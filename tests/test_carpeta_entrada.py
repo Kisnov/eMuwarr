@@ -52,9 +52,13 @@ def falsos(monkeypatch):
 
     def encolar(conn, entries, tracker_ids, **kw):
         estado["encolados"].append((entries, list(tracker_ids), kw))
-        return {"lote_id": "x", "encolados": len(tracker_ids), "saltados": 0,
-                "resultados": [{"item_id": entries[0]["item_id"], "tracker": t, "status": "queued", "job_id": 1,
-                                "errors": []} for t in tracker_ids]}
+        ids = [conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status, lote_id) "
+                            "VALUES (?, 'x', 'x', ?, 'queued', ?)", (entries[0]["item_id"], t, kw.get("batch_id"))
+                            ).lastrowid for t in tracker_ids]   # the queue's own rows, as enqueue_batch writes them
+        conn.commit()
+        return {"lote_id": kw.get("batch_id") or "x", "encolados": len(tracker_ids), "saltados": 0,
+                "resultados": [{"item_id": entries[0]["item_id"], "tracker": t, "status": "queued", "job_id": i,
+                                "errors": []} for t, i in zip(tracker_ids, ids)]}
 
     monkeypatch.setattr(batches, "enqueue_batch", encolar)
     return estado
@@ -235,9 +239,10 @@ def test_sube_sola_solo_si_todo_esta_verde(conn, raiz, instancia, falsos):
     assert entradas[0]["campos"] == {"tag": "GRUPO"} and entradas[0]["checks"]["ready"]
     (aviso,) = _avisos(conn)
     assert aviso["title"] == "Subida encolada" and "(beta)" in aviso["body"]
+    ((lote,),) = conn.execute("SELECT lote_id FROM upload_jobs").fetchall()
     assert _marca(conn, "Oppenheimer") | {"firma": None} == {"estado": "encolado", "firma": None, "encolado": ["emu"],
                                                              "trackers": {"emu": {"estado": "listo"}},
-                                                             "generacion": 1}
+                                                             "generacion": 1, "lote": lote}
 
 
 def test_anonima_sin_marcar_deja_decidir_a_las_marcas_del_grupo(conn, raiz, instancia, falsos):
@@ -1293,24 +1298,35 @@ def test_si_la_cola_lo_tomo_aunque_diga_que_no_se_anuncia_encolado(conn, raiz, i
     assert aviso["title"] == "Subida encolada" and _marca(conn, "Oppenheimer")["estado"] == "encolado"
 
 
-def test_mover_la_carpeta_cancela_lo_que_encolo_sola_y_no_empezo(conn, raiz, instancia, falsos, monkeypatch, tmp_path):
-    from emuwarez_uploadrr.services import upload_execution
+def test_mover_la_carpeta_cancela_lo_que_encolo_sola_y_no_empezo(conn, raiz, instancia, falsos, tmp_path):
+    """Only its own attempt's jobs (by batch id) and only those still waiting, in the move's own commit. A job the user
+    queued for the same file stays."""
     from emuwarez_uploadrr.services.instances import update_instance
-    cancelados = []
-    monkeypatch.setattr(upload_execution, "cancel_upload_job", lambda job_id, conn=None: cancelados.append(job_id))
     _activar(conn, instancia, auto_upload=True)
     _dejar(raiz, CON_ID)
     _vigilar(conn)
     _vigilar(conn)
-    item = conn.execute("SELECT id FROM library_items WHERE item_type = 'movie'").fetchone()["id"]
-    job = conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) VALUES "
-                       "(?, 'x', 'x', 'emu', 'queued')", (item,)).lastrowid
-    conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) VALUES "
-                 "(?, 'x', 'x', 'emu', 'uploading')", (item,))   # already running: it read the old file
+    item, auto = conn.execute("SELECT library_item_id, id FROM upload_jobs").fetchone()
+    manual = conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) VALUES "
+                          "(?, 'x', 'x', 'nobs', 'queued')", (item,)).lastrowid
     conn.commit()
     (tmp_path / "nueva").mkdir()
     update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
-    assert cancelados == [job]
+    estados = dict(conn.execute("SELECT id, status FROM upload_jobs").fetchall())
+    assert estados == {auto: "cancelled", manual: "queued"}
+
+
+def test_mover_la_carpeta_no_cancela_lo_que_ya_empezo(conn, raiz, instancia, falsos, tmp_path):
+    from emuwarez_uploadrr.services.instances import update_instance
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    conn.execute("UPDATE upload_jobs SET status = 'preparing'")   # a worker took it: it read the old file already
+    conn.commit()
+    (tmp_path / "nueva").mkdir()
+    update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
+    assert [r[0] for r in conn.execute("SELECT status FROM upload_jobs")] == ["preparing"]
 
 
 def test_lo_que_cambio_entre_la_medida_y_las_marcas_no_cuenta_como_que_ya_estaba(conn, raiz, instancia, falsos,
@@ -1464,7 +1480,8 @@ def test_una_carpeta_montada_de_nuevo_no_cambia_lo_que_ya_estaba():
 
 
 def test_lo_encolado_que_cancelo_un_traslado_no_se_anuncia(conn, raiz, instancia, falsos, monkeypatch):
-    """Queued, then the folder moved and its job was cancelled before the notice: «Subida encolada» would be false."""
+    """Queued, then the folder moved and its job was cancelled before the notice: «Subida encolada» would be false,
+    and a job the user queued afterwards for the same tracker doesn't make it true."""
     _activar(conn, instancia, auto_upload=True)
     _dejar(raiz, CON_ID)
     pasado = []
@@ -1475,15 +1492,141 @@ def test_lo_encolado_que_cancelo_un_traslado_no_se_anuncia(conn, raiz, instancia
     monkeypatch.setattr(intake_folder, "_notify", real)
     (done,) = pasado
     assert done[0][1].get("encolado") == ["emu"]
-    item = done[0][0]["id"]
+    item, job = conn.execute("SELECT library_item_id, id FROM upload_jobs").fetchone()
+    conn.execute("UPDATE upload_jobs SET status = 'cancelled' WHERE id = ?", (job,))
     conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) VALUES "
-                 "(?, 'x', 'x', 'emu', 'failed')", (item,))   # an earlier attempt: not what was queued now
-    job = conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) VALUES "
-                       "(?, 'x', 'x', 'emu', 'cancelled')", (item,)).lastrowid
+                 "(?, 'x', 'x', 'emu', 'queued')", (item,))   # queued by hand afterwards: not this attempt's
     conn.commit()
     intake_folder.folder_moved(conn, instancia.id, {})   # bumps the generation, like the move that cancelled it
     conn.commit()
     assert intake_folder._notify(conn, "Entrada", done, instancia.id) == [] and _avisos(conn) == []
-    conn.execute("UPDATE upload_jobs SET status = 'queued' WHERE id = ?", (job,))   # not cancelled: announced
+    conn.execute("UPDATE upload_jobs SET status = 'queued' WHERE id = ?", (job,))   # its own job still waits: announced
     conn.commit()
     assert len(intake_folder._notify(conn, "Entrada", done, instancia.id)) == 1
+
+
+def test_un_trabajo_que_no_pudo_arrancar_no_cuenta_como_encolado(conn, raiz, instancia, falsos, monkeypatch):
+    """The queue wrote the job but its thread couldn't start (failed, never started): not «Subida encolada»."""
+    encolar = batches.enqueue_batch
+
+    def sin_hilo(conn_, entries, tracker_ids, **kw):
+        respuesta = encolar(conn_, entries, tracker_ids, **kw)
+        conn_.execute("UPDATE upload_jobs SET status = 'failed'")   # what _lanzar_trabajo leaves
+        conn_.commit()
+        for r in respuesta["resultados"]:
+            r.update(status="blocked", errors=["No se pudo arrancar la subida"])
+        return respuesta
+
+    monkeypatch.setattr(batches, "enqueue_batch", sin_hilo)
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    marca = _marca(conn, "Oppenheimer")
+    assert marca["estado"] == "listo" and marca["sin_subir_solo"]
+    assert [a["title"] for a in _avisos(conn)] == ["Listo para subir"]
+
+
+def test_la_lista_al_activar_conserva_un_video_que_no_se_puede_medir(raiz, monkeypatch):
+    f = _dejar(raiz, CON_ID)
+    monkeypatch.setattr(intake_folder, "_identity", lambda path: None)   # its stat fails right then
+    assert intake_folder.snapshot(str(raiz)) == {str(f): None}
+
+
+def test_la_lista_al_activar_no_entra_en_las_carpetas_de_un_disco(raiz, monkeypatch):
+    from emuwarez_uploadrr.services.library import carpeta
+    _dejar(raiz, "Peli (2020)/BDMV/BACKUP/STREAM/00001.m2ts")
+    monkeypatch.setattr(carpeta, "_videos", lambda root: [])
+    assert intake_folder._video_names(str(raiz)) == set()
+
+
+def test_un_fichero_que_ya_estaba_en_un_recurso_montado_despues_no_se_sube_solo(conn, raiz, instancia, falsos,
+                                                                                monkeypatch):
+    """The list said the folder was empty (only a local placeholder: the share wasn't mounted). A file of the share whose
+    time a tool moved forward still has the entry it had: announced, never uploaded alone."""
+    f = _dejar(raiz, CON_ID)
+    monkeypatch.setattr(intake_folder, "snapshot", lambda url: {})
+    _activar(conn, instancia, auto_upload=True)
+    monkeypatch.setattr(intake_folder, "_in_folder_before", lambda path, rules: True)   # its ctime: before turning on
+    futuro = time.time() + 120
+    os.utime(f, (futuro, futuro))
+    _vigilar(conn)
+    _vigilar(conn)
+    assert falsos["encolados"] == []
+    assert _marca(conn, "Oppenheimer")["sin_subir_solo"] == "es de antes de activar la carpeta de entrada: súbelo tú"
+
+
+def test_la_entrada_de_un_fichero_se_mira_en_el_disco(tmp_path):
+    f = tmp_path / "a.mkv"
+    f.write_bytes(b"x")
+    assert intake_folder._in_folder_before(str(f), {"activada": time.time() + 60})
+    assert not intake_folder._in_folder_before(str(f), {"activada": time.time() - 60})
+    assert intake_folder._in_folder_before(str(tmp_path / "no-existe"), {"activada": time.time() - 60})
+    assert not intake_folder._in_folder_before(str(f), {"activada": 0})
+
+
+def test_moverla_mientras_otro_la_mueve_toma_la_lista_de_su_destino(conn, raiz, instancia, isolated_db, tmp_path,
+                                                                      monkeypatch):
+    """The path was read before the lock; another edit moved the folder meanwhile. Going back to the first path still
+    lists what is there, instead of leaving no list (everything there judged by date)."""
+    from emuwarez_uploadrr.services import instances
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    _dejar(raiz, CON_ID)
+    otra_ruta = tmp_path / "otra"
+    otra_ruta.mkdir()
+    real, llamadas = instances.get_instance, []
+
+    def otro_la_mueve(c, instance_id):
+        found = real(c, instance_id)
+        llamadas.append(1)
+        if len(llamadas) == 1:
+            otra = connect(isolated_db / "emuwarez_uploadrr.db")
+            otra.execute("UPDATE instances SET url = ? WHERE id = ?", (str(otra_ruta), instance_id))
+            otra.commit()
+            otra.close()
+        return found
+
+    monkeypatch.setattr(instances, "get_instance", otro_la_mueve)
+    instances.update_instance(conn, instancia.id, url=str(raiz))
+    base = json.loads(get_setting_raw(conn, intake_folder._base_key(instancia.id)))
+    assert list(base) == ["ficheros"] and list(base["ficheros"]) == [str(raiz / CON_ID)]
+
+
+def test_si_el_lote_dice_encolado_solo_para_uno_cuenta_lo_que_de_verdad_tomo(conn, raiz, instancia, falsos,
+                                                                              monkeypatch):
+    """One tracker answered «queued», the other's job was written but its answer lost: both are queued."""
+    monkeypatch.setattr(intake_folder.trackers, "motivo_para_no_subir", lambda conn, t: None)
+    encolar = batches.enqueue_batch
+
+    def pierde_la_segunda(conn_, entries, tracker_ids, **kw):
+        respuesta = encolar(conn_, entries, tracker_ids, **kw)
+        respuesta["resultados"][1].update(status="blocked", errors=["read after commit failed"])
+        return respuesta
+
+    monkeypatch.setattr(batches, "enqueue_batch", pierde_la_segunda)
+    _activar(conn, instancia, auto_upload=True, trackers=["emu", "nobs"])
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert sorted(_marca(conn, "Oppenheimer")["encolado"]) == ["emu", "nobs"]
+
+
+def test_cancelar_al_mover_cierra_el_aviso_del_lote(conn, raiz, instancia, falsos, tmp_path, monkeypatch):
+    """«Una por lote»: the job the move cancels may be the batch's last live one, so its notice is asked for."""
+    from emuwarez_uploadrr.services.instances import update_instance
+    pedidos = []
+    monkeypatch.setattr(batches, "notify_if_its_batch_finishes", lambda job_id: pedidos.append(job_id) or False)
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    (job,) = [r[0] for r in conn.execute("SELECT id FROM upload_jobs")]
+    (tmp_path / "nueva").mkdir()
+    update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
+    assert pedidos == [job]
+
+
+def test_el_lote_del_intento_en_curso_manda_sobre_uno_anterior():
+    assert intake_folder._attempt_batch({"encolando": ["emu"], "encolando_lote": "nuevo", "lote": "viejo"}) == "nuevo"
+    assert intake_folder._attempt_batch({"lote": "viejo"}) == "viejo"
+    assert intake_folder._attempt_batch({}) is None

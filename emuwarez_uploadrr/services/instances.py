@@ -74,6 +74,10 @@ def add_instance(
     return int(cur.lastrowid)
 
 
+class _MovedMeanwhile(Exception):
+    """update_instance: the folder moved between the list of its new path and the locked write."""
+
+
 def update_instance(
     conn: sqlite3.Connection,
     instance_id: int,
@@ -84,10 +88,12 @@ def update_instance(
     enabled: Optional[bool] = None,
     is_4k: Optional[bool] = None,
     is_anime: Optional[bool] = None,
+    _retries: int = 2,
 ) -> bool:
     sets = []
     params = []
     present = None
+    actual = None
     if url is not None:
         actual = get_instance(conn, instance_id)
         sets.append("url = ?")
@@ -128,34 +134,44 @@ def update_instance(
     # A new path rewrites the intake rules, and switching the folder off must stop a check about to queue one of its
     # files: their lock is taken before the database's (the order every intake writer follows) and held until the
     # commit, so a rules save can't read them in between and undo the move, and a check sees the switch or holds it.
-    with rules_guard(url is not None or enabled is not None):
-        if not conn.in_transaction:
-            # The write lock first, then the read: another edit can't commit between what we read as «before» and our
-            # UPDATE, so a change of server is always seen and the note of the old one dropped.
-            conn.execute("BEGIN IMMEDIATE")
-        before_row = conn.execute("SELECT url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
-        before = (before_row["url"], before_row["api_key"]) if before_row is not None else None
-        cur = conn.execute(
-            f"UPDATE instances SET {', '.join(sets)} WHERE id = ?",
-            params,
-        )
-        if cur.rowcount and (url is not None or api_key is not None):
-            actual_row = conn.execute("SELECT url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
-            if before is not None and actual_row is not None and (actual_row["url"], actual_row["api_key"]) != before:
-                forget_instance_sync(conn, instance_id)
-                if actual_row["url"] != before[0]:
-                    from .intake_folder import folder_moved, queued_on_move
-                    dropped = queued_on_move(conn, instance_id)   # its queued «Subir sola» jobs don't follow it
-                    folder_moved(conn, instance_id, present)   # what the new folder already holds isn't new
-        if name is not None:
-            # La biblioteca guarda el nombre de la instancia en cada ficha; si no, hasta la próxima sincronización
-            # (días, con la instancia apagada) la interfaz sigue enseñando el viejo.
-            conn.execute("UPDATE library_items SET instance_name = ? WHERE instance_id = ?", (name, instance_id))
-        conn.commit()
+    try:
+        with rules_guard(url is not None or enabled is not None):
+            began = not conn.in_transaction
+            if began:
+                # The write lock first, then the read: another edit can't commit between what we read as «before» and
+                # our UPDATE, so a change of server is always seen and the note of the old one dropped.
+                conn.execute("BEGIN IMMEDIATE")
+            before_row = conn.execute("SELECT url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
+            before = (before_row["url"], before_row["api_key"]) if before_row is not None else None
+            if (began and _retries > 0 and actual is not None and actual.type == InstanceType.CARPETA.value
+                    and before is not None and before[0] != actual.url):
+                # Another edit moved it after the list above was taken (or decided not to take one): read it again.
+                conn.rollback()
+                raise _MovedMeanwhile()
+            cur = conn.execute(
+                f"UPDATE instances SET {', '.join(sets)} WHERE id = ?",
+                params,
+            )
+            if cur.rowcount and (url is not None or api_key is not None):
+                actual_row = conn.execute("SELECT url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
+                if before is not None and actual_row is not None and (actual_row["url"], actual_row["api_key"]) != before:
+                    forget_instance_sync(conn, instance_id)
+                    if actual_row["url"] != before[0]:
+                        from .intake_folder import cancel_on_move, folder_moved
+                        dropped = cancel_on_move(conn, instance_id)   # its queued «Subir sola» jobs don't follow it
+                        folder_moved(conn, instance_id, present)   # what the new folder already holds isn't new
+            if name is not None:
+                # La biblioteca guarda el nombre de la instancia en cada ficha; si no, hasta la próxima sincronización
+                # (días, con la instancia apagada) la interfaz sigue enseñando el viejo.
+                conn.execute("UPDATE library_items SET instance_name = ? WHERE instance_id = ?", (name, instance_id))
+            conn.commit()
+    except _MovedMeanwhile:
+        return update_instance(conn, instance_id, url=url, api_key=api_key, name=name, enabled=enabled,
+                               is_4k=is_4k, is_anime=is_anime, _retries=_retries - 1)
     if dropped:
-        from .intake_folder import cancel_after_move
+        from .intake_folder import after_move_cancelled
         moved = get_instance(conn, instance_id)
-        cancel_after_move(conn, moved.name if moved else str(instance_id), dropped)
+        after_move_cancelled(conn, moved.name if moved else str(instance_id), dropped)
     return cur.rowcount > 0
 
 

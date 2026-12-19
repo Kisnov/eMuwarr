@@ -21,6 +21,7 @@ import os
 import sqlite3
 import threading
 import time
+from datetime import datetime, timezone
 from typing import Optional
 
 from .. import i18n
@@ -155,6 +156,7 @@ def _same_file(then: Optional[list], now: Optional[list]) -> bool:
 
 def _video_names(root: str) -> set[str]:
     """Like the library's walk (`_videos`, same folders skipped), without asking whether each entry is a file."""
+    from .full_disc import DISC_FOLDERS
     from .library.carpeta import _RE_MUESTRA, EXTENSIONES_VIDEO
     from .upload_folder import uploads_roots
     uploads = {os.path.realpath(r) for r in uploads_roots()}
@@ -163,8 +165,9 @@ def _video_names(root: str) -> set[str]:
         raise exc
     found = set()
     for folder, subfolders, files in os.walk(root, onerror=fail):
+        # A disc's own folders are left to `_videos`, which takes its main stream (and walks one merely named so).
         subfolders[:] = [d for d in subfolders if not d.startswith(".") and not _RE_MUESTRA.search(d)
-                         and os.path.realpath(os.path.join(folder, d)) not in uploads]
+                         and d not in DISC_FOLDERS and os.path.realpath(os.path.join(folder, d)) not in uploads]
         found.update(os.path.join(folder, name) for name in files
                      if os.path.splitext(name)[1].lower() in EXTENSIONES_VIDEO and not name.startswith(".")
                      and not _RE_MUESTRA.search(name))
@@ -279,32 +282,56 @@ def folder_moved(conn: sqlite3.Connection, instance_id: int, present: Optional[d
                 sort_keys=True))
 
 
-def queued_on_move(conn: sqlite3.Connection, instance_id: int) -> list[int]:
-    """The jobs «Subir sola» queued for this folder's files that haven't started yet. The folder is moving: another file
-    at the new path can take over that library row, and the job would upload it on the old file's approval. The caller
-    cancels them once its move is committed."""
-    jobs: list[int] = []
+def cancel_on_move(conn: sqlite3.Connection, instance_id: int) -> list[int]:
+    """The jobs «Subir sola» queued for this folder's files that haven't started yet, cancelled in the caller's
+    transaction (the move's): another file at the new path can take over that library row, and the job would upload it
+    on the old file's approval. Only this folder's own attempts (their batch id, `lote`), never a job the user queued,
+    and only from 'queued' in one write, so one a worker took meanwhile is left alone. Does NOT commit: the caller hands
+    the result to `after_move_cancelled` once it has."""
+    from .upload_states import asignacion_etapa_parada
+    now = datetime.now(timezone.utc).isoformat()
+    stop, stop_params = asignacion_etapa_parada()
+    cancelled: list[int] = []
     for row in _files(conn, instance_id):
-        mark = _raw(row).get("entrada") or {}
-        if mark.get("estado") == QUEUED or mark.get("encolando"):
-            jobs += [r["id"] for r in conn.execute(
-                "SELECT id FROM upload_jobs WHERE library_item_id = ? AND status = 'queued'", (row["id"],)).fetchall()]
-    return jobs
-
-
-def cancel_after_move(conn: sqlite3.Connection, folder: str, jobs: list[int]) -> None:
-    """Cancels what `queued_on_move` found, if it still hasn't started (one that started read the old file already)."""
-    from .upload_execution import cancel_upload_job
-    for job_id in jobs:
-        row = conn.execute("SELECT status FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
-        if row is None or row["status"] != "queued":
+        batch = _attempt_batch(_raw(row).get("entrada") or {})
+        if not batch:
             continue
+        for job in conn.execute("SELECT id FROM upload_jobs WHERE library_item_id = ? AND lote_id = ? AND status = 'queued'",
+                                (row["id"], batch)).fetchall():
+            cur = conn.execute(
+                f"UPDATE upload_jobs SET status = 'cancelled', stage = 'cancelled', finished_at = ?, updated_at = ?, "
+                f"{stop} WHERE id = ? AND status = 'queued'", (now, now, *stop_params, job["id"]))
+            if cur.rowcount:
+                cancelled.append(job["id"])
+    return cancelled
+
+
+def after_move_cancelled(conn: sqlite3.Connection, folder: str, jobs: list[int]) -> None:
+    """After the move's commit: what `cancel_on_move` cancelled leaves the queue and the UI hears of it."""
+    from .batches import notify_if_its_batch_finishes
+    from .events import EVENT_UPLOAD_STATUS, publish
+    from .request_readiness import refresh_after_upload
+    from .upload_execution import append_upload_log
+    from .upload_queue import retirar_de_la_cola
+    for job_id in jobs:
         try:
-            cancel_upload_job(job_id, conn=conn)
+            retirar_de_la_cola(job_id)
+            append_upload_log(job_id, "info", i18n.t("Cancelada: la carpeta de entrada cambió de ruta antes de que "
+                                                     "empezara."), stream="system", conn=conn)
+            publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": "cancelled", "stage": "cancelled"})
+            refresh_after_upload(job_id)
+            notify_if_its_batch_finishes(job_id)   # «Una por lote»: this may have been the batch's last live job
             logger.info("Carpeta de entrada «%s»: la carpeta cambió de ruta; se cancela la subida %s que encoló sola",
                         folder, job_id)
-        except Exception:   # noqa: BLE001 - one that can't be cancelled doesn't stop the others
-            logger.exception("Carpeta de entrada «%s»: no se pudo cancelar la subida %s", folder, job_id)
+        except Exception:   # noqa: BLE001 - the row is cancelled already; one that can't be told doesn't stop the others
+            logger.exception("Carpeta de entrada «%s»: no se pudo terminar de cancelar la subida %s", folder, job_id)
+
+
+def _attempt_batch(mark: dict) -> Optional[str]:
+    """The batch id of the mark's queuing attempt (the one under way while it is being queued): its jobs are the ones
+    carrying it (`lote_id`)."""
+    batch = mark.get("encolando_lote") if mark.get("encolando") else mark.get("lote")
+    return batch if isinstance(batch, str) and batch else None
 
 
 def _still_stands(conn: sqlite3.Connection, instance_id: int, rules: dict) -> bool:
@@ -547,13 +574,13 @@ def _note_queuing(conn: sqlite3.Connection, row: dict, targets: list[str]) -> st
     return batch_id
 
 
-def _queued_by_attempt(conn: sqlite3.Connection, row: dict) -> Optional[list[str]]:
-    """The trackers the last queuing attempt really queued, by its batch id. None when the queue can't be read: the
-    mark keeps its batch id and the next check settles it."""
+def _queued_by_attempt(conn: sqlite3.Connection, row: dict) -> Optional[dict]:
+    """The last queuing attempt as the queue saw it (`_settle`: «encolado» and «lote» when it took any). None when the
+    queue can't be read: the mark keeps its batch id and the next check settles it."""
     try:
         current = conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (row["id"],)).fetchone()
         mark = (_raw(current).get("entrada") or {}) if current else {}
-        return _settle(conn, row, mark).get("encolado") or [] if mark.get("encolando") else []
+        return _settle(conn, row, mark) if mark.get("encolando") else {}
     except sqlite3.Error:
         logger.exception("Carpeta de entrada: no se pudo leer la cola para «%s»", row["title"])
         return None
@@ -565,6 +592,18 @@ def _written_before(row: dict, rules: dict) -> bool:
     mtime = _raw(row).get("mtime")
     activated = rules.get("activada") or 0
     return isinstance(mtime, (int, float)) and bool(activated) and mtime < int(activated)
+
+
+def _in_folder_before(path: str, rules: dict) -> bool:
+    """Whether the file's entry (the link itself) dates from before the folder became an intake folder (its ctime).
+    Unreadable: as if it did, so it isn't uploaded alone."""
+    activated = rules.get("activada") or 0
+    if not activated:
+        return False
+    try:
+        return os.lstat(path).st_ctime < int(activated)
+    except OSError:
+        return True
 
 
 def _sent_to(conn: sqlite3.Connection, item_id: int, tracker: str) -> bool:
@@ -579,16 +618,18 @@ def _sent_to(conn: sqlite3.Connection, item_id: int, tracker: str) -> bool:
 
 
 def _settle(conn: sqlite3.Connection, row: dict, mark: dict) -> dict:
-    """A mark left while its file was being queued: queued or not, as the queue says."""
+    """A mark left while its file was being queued: queued or not, as the queue says. A job of the attempt counts as
+    queued unless it failed without ever starting (its thread couldn't be started: the queue never took it)."""
     if not mark.get("encolando"):
         return mark
     settled = {k: v for k, v in mark.items() if k not in ("encolando", "encolando_lote", "encolando_desde")}
+    batch = _attempt_batch(mark)
     jobs = [r["tracker"] for r in conn.execute(
-        "SELECT tracker FROM upload_jobs WHERE library_item_id = ? AND lote_id = ?",
-        (row["id"], mark.get("encolando_lote") or "")).fetchall()] if mark.get("encolando_lote") else []
+        "SELECT tracker FROM upload_jobs WHERE library_item_id = ? AND lote_id = ?"
+        " AND (status != 'failed' OR started_at IS NOT NULL)", (row["id"], batch)).fetchall()] if batch else []
     queued = [t for t in mark["encolando"] if t in jobs]
     if queued:
-        settled.update(estado=QUEUED, encolado=queued)
+        settled.update(estado=QUEUED, encolado=queued, lote=batch)
     else:
         settled["sin_subir_solo"] = i18n.t("se cortó antes de encolarlo")
     return settled
@@ -783,13 +824,12 @@ def _still_pending(conn: sqlite3.Connection, item_id: int, mark: dict, generatio
     if generation is not None and stored.get("generacion") != generation:
         if not mark.get("encolado"):
             return False
-        # Queued, then the folder moved and that move cancelled what hadn't started: nothing left to announce. Only a
-        # failed or cancelled job can be older than this queueing (`_sent_to` skips a tracker with a live or done one).
-        trackers_queued = [t for t in mark["encolado"] if isinstance(t, str)]
-        if not trackers_queued or not conn.execute(
-                "SELECT 1 FROM upload_jobs WHERE library_item_id = ? AND status NOT IN ('cancelled', 'failed') "
-                "AND tracker IN (%s)"
-                % ",".join("?" * len(trackers_queued)), (item_id, *trackers_queued)).fetchone():
+        # Queued, then the folder moved and that move cancelled what hadn't started: nothing left to announce. Only
+        # this attempt's own jobs (its batch id): a later one the user queued doesn't make it true.
+        batch = _attempt_batch(mark)
+        if not batch or not conn.execute(
+                "SELECT 1 FROM upload_jobs WHERE library_item_id = ? AND lote_id = ?"
+                " AND status NOT IN ('cancelled', 'failed')", (item_id, batch)).fetchone():
             return False
     return bool(stored.get("aviso_pendiente")) and stored.get("firma") == mark.get("firma")
 
@@ -891,8 +931,11 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
             if by_date_only:
                 new_mark["sin_subir_solo"] = i18n.t(
                     "no se pudo leer la carpeta al activarla y no hay forma de saber si ya estaba: súbelo tú")
-            elif rules.get("auto_upload") and result["estado"] == READY and _written_before(row, rules):
-                # Whatever the baseline said (a share that only showed up later), an old file isn't uploaded alone.
+            elif rules.get("auto_upload") and result["estado"] == READY and (
+                    _written_before(row, rules) or _in_folder_before(row["path"], rules)):
+                # Whatever the baseline said (a share that only showed up later), an old file isn't uploaded alone:
+                # one last written before, or whose entry was already there (a share mounted later keeps its ctimes,
+                # even for a file whose time a tool moved forward; one copied or moved in gets a new one).
                 by_date_only = True
                 new_mark["sin_subir_solo"] = i18n.t("es de antes de activar la carpeta de entrada: súbelo tú")
             # Written before anything is queued: a check that can't write it (a library sync started) queues nothing
@@ -903,7 +946,7 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                 _write_mark(conn, row["id"], new_mark)
             if rules.get("auto_upload") and result["estado"] == READY and not by_date_only:
                 try:
-                    queued, why_not = auto_upload(conn, row, rules, result, instance.id)
+                    _queued, why_not = auto_upload(conn, row, rules, result, instance.id)
                 except RulesChanged:
                     # Judged by rules that no longer stand: unmarked and unannounced, the next check judges it again.
                     try:
@@ -914,18 +957,17 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                     break
                 except Exception:   # noqa: BLE001 - whatever stopped it, the file is still announced as ready
                     logger.exception("Carpeta de entrada «%s»: «%s» no se pudo encolar", instance.name, row["title"])
-                    queued, why_not = [], i18n.t("falló al encolarlo (mira el registro)")
-                if not queued:
-                    # A failure after the queue's commit reports the tracker as not queued although its job exists:
-                    # the batch id in the stored mark says what really happened.
-                    really = _queued_by_attempt(conn, row)
-                    if really is None:
-                        continue   # can't tell now: the stored mark (batch id, notice owed) is settled next check
-                    queued = really
-                if queued:
-                    new_mark.update(estado=QUEUED, encolado=queued)
+                    why_not = i18n.t("falló al encolarlo (mira el registro)")
+                # What the queue really took, by the attempt's batch id, whatever it answered: a failure after its
+                # commit reports a tracker as not queued although its job exists, and one that answered «queued»
+                # doesn't say the others didn't.
+                really = _queued_by_attempt(conn, row)
+                if really is None:
+                    continue   # can't tell now: the stored mark (batch id, notice owed) is settled next check
+                if really.get("encolado"):
+                    new_mark.update(estado=QUEUED, encolado=really["encolado"], lote=really["lote"])
                 else:
-                    new_mark["sin_subir_solo"] = why_not
+                    new_mark["sin_subir_solo"] = why_not or really.get("sin_subir_solo") or i18n.t("No se pudo encolar.")
                     logger.info("Carpeta de entrada «%s»: «%s» no se sube solo: %s", instance.name, row["title"],
                                 why_not)
                 try:
