@@ -174,9 +174,17 @@ def _screenshots(conn: sqlite3.Connection) -> list[dict]:
             data = json.loads(raw or "{}")
         except ValueError:
             data = {}
+        if not isinstance(data, dict):
+            data = {}
         # The stored URL is the direct image when there is one (img_url, raw_url), else the host's page (web_url).
         direct = url in (data.get("img_url"), data.get("raw_url"))
-        found.append({"job_id": job_id, "url": url, "direct": direct})
+        probes = {url: direct}
+        # Uploadrr's description links and shows `raw_url` (uploadrr/src/utils/descgen.py), which can differ from
+        # the stored one (a host's thumbnail as img_url): ask it too, since that's what the tracker page shows.
+        raw_url = data.get("raw_url")
+        if isinstance(raw_url, str) and raw_url.startswith(("http://", "https://")):
+            probes.setdefault(raw_url, True)
+        found.append({"job_id": job_id, "url": url, "direct": direct, "probes": probes})
     return found
 
 
@@ -185,39 +193,55 @@ def dead_reason(state: str) -> Optional[str]:
             NO_ANSWER: t("El host no responde.")}.get(state)
 
 
-def _ask(conn: sqlite3.Connection, urls: dict[str, bool], probe_fn: Callable[[str, bool], Optional[str]], budget_s: float,
-         clock: Callable[[], float]) -> dict[str, str]:
+def _ask(conn: sqlite3.Connection, groups: dict[str, dict[str, bool]],
+         probe_fn: Callable[[str, bool], Optional[str]], budget_s: float, clock: Callable[[], float]) -> dict[str, str]:
     """The state of each URL asked in this run: from where the last run stopped, in rounds, until all are asked or
-    the time is up (then the cursor stays at the last one asked). A URL with no answer is asked once more if there
-    is time left; one that isn't stays unknown (one failure isn't a dead host)."""
+    the time is up (then the cursor stays at the last one asked). A screenshot's URLs (`groups`: stored URL -> every
+    URL to ask for it) are asked together, so one cut by the time is judged whole in a later run. A URL with no answer
+    is asked once more if there is time left; one that isn't stays unknown (one failure isn't a dead host)."""
     from ..database import get_state, set_state
-    ordered = sorted(urls)
+    ordered = sorted(groups)
     cursor = get_state(conn, CURSOR_KEY) or ""
     start = bisect_right(ordered, cursor) if cursor else 0
     ordered = ordered[start:] + ordered[:start]
     deadline = clock() + budget_s
+    direct = {u: d for probes in groups.values() for u, d in probes.items()}
+    states: dict[str, str] = {}
 
-    def ask(url: str) -> Optional[str]:
+    def ask_one(url: str) -> Optional[str]:
         # Checked as each request starts, not per round: a round already handed to the pool can't run past the time.
         left = deadline - clock()
         if left <= 0:
             return None
         # The real probe also gets the run's time left, so one that starts near the end can't run past it.
-        return probe_fn(url, urls[url], left) if probe_fn is _REAL_PROBE else probe_fn(url, urls[url])
+        return probe_fn(url, direct[url], left) if probe_fn is _REAL_PROBE else probe_fn(url, direct[url])
 
-    states: dict[str, str] = {}
+    def ask(key: str) -> Optional[dict[str, str]]:
+        found: dict[str, str] = {}
+        for url in groups[key]:
+            # A URL two screenshots share is asked once (a race between threads only costs a second request).
+            state = states.get(url) or found.get(url) or ask_one(url)
+            if state is None:
+                return None  # out of time partway: the whole screenshot waits for the next run
+            found[url] = state
+        return found
+
+    done: list[str] = []
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         for i in range(0, len(ordered), ROUND):
             part = ordered[i:i + ROUND]
-            answers = [(u, a) for u, a in zip(part, pool.map(ask, part)) if a is not None]
-            states.update(answers)
+            answers = [(k, a) for k, a in zip(part, pool.map(ask, part)) if a is not None]
+            for key, found in answers:
+                states.update(found)
+                done.append(key)
             if len(answers) < len(part):
                 break
         again = [u for u, s in states.items() if s == NO_ANSWER]
         # One that isn't asked again in time stays unknown: one failure isn't a dead host.
-        states.update((u, UNKNOWN if a is None else a) for u, a in zip(again, pool.map(ask, again)))
-    # The next run starts at the first URL not asked (the pool may have started a later one first).
-    first_left = next((i for i, u in enumerate(ordered) if u not in states), None)
+        states.update((u, UNKNOWN if a is None else a) for u, a in zip(again, pool.map(ask_one, again)))
+    # The next run starts at the first screenshot not asked (the pool may have started a later one first).
+    finished = set(done)
+    first_left = next((i for i, k in enumerate(ordered) if k not in finished), None)
     if first_left is None:
         set_state(conn, CURSOR_KEY, "")
     elif first_left:
@@ -233,9 +257,14 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
     Returns `checked`, `dead` (URLs found dead in this run), `jobs` (the uploads they belong to) and `new_jobs`
     (those that got a newly dead one in this run)."""
     shots = _screenshots(conn)
-    urls = {s["url"]: s["direct"] for s in shots}
-    states = _ask(conn, urls, probe_fn or probe, budget_s, clock)
-    shots = [s for s in shots if s["url"] in states]
+    groups: dict[str, dict[str, bool]] = {}
+    for shot in shots:
+        group = groups.setdefault(shot["url"], {})
+        for url, direct in shot["probes"].items():
+            group[url] = group.get(url, False) or direct
+    states = _ask(conn, groups, probe_fn or probe, budget_s, clock)
+    # A screenshot is judged only once all its URLs were asked in this run.
+    shots = [s for s in shots if all(u in states for u in s["probes"])]
     # A host that answers nothing counts as down only when some other host answered: otherwise it's our network.
     answered = {urlparse(u).hostname for u, s in states.items() if s in (OK, GONE, NOT_IMAGE, ANSWERED)}
     if not answered:
@@ -252,6 +281,11 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
                 # The host answered for other images: this one is a passing failure, not a dead host.
                 states[url] = UNKNOWN
 
+    def shot_state(shot: dict) -> str:
+        # Dead when any of its URLs is (the tracker page shows that one broken); healthy only when all load.
+        mine = [states[u] for u in shot["probes"]]
+        return next((s for s in mine if dead_reason(s)), OK if all(s == OK for s in mine) else UNKNOWN)
+
     newly_dead: set[int] = set()
     changed: set[int] = set()
     stored = 0
@@ -261,7 +295,7 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
         marked = {(r[0], r[1]) for r in conn.execute(
             f"SELECT upload_job_id, url FROM upload_artifacts WHERE artifact_type = '{DEAD}'")}
         for shot in shots:
-            state = states[shot["url"]]
+            state = shot_state(shot)
             reason = dead_reason(state)
             if reason:
                 if (shot["job_id"], shot["url"]) in marked:
@@ -273,10 +307,12 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
                         (shot["job_id"], DEAD, shot["url"], reason, now, shot["job_id"])).rowcount:
                     marked.add((shot["job_id"], shot["url"]))
                     newly_dead.add(shot["job_id"])
-            elif state == OK:
-                if conn.execute(f"DELETE FROM upload_artifacts WHERE artifact_type = '{DEAD}' AND upload_job_id = ? "
-                                "AND url = ?", (shot["job_id"], shot["url"])).rowcount:
-                    changed.add(shot["job_id"])
+            elif state == OK and (shot["job_id"], shot["url"]) in marked:
+                # Only a pair that has a mark: a DELETE per healthy screenshot would scan the table each time.
+                conn.execute(f"DELETE FROM upload_artifacts WHERE artifact_type = '{DEAD}' AND upload_job_id = ? "
+                             "AND url = ?", (shot["job_id"], shot["url"]))
+                marked.discard((shot["job_id"], shot["url"]))
+                changed.add(shot["job_id"])
         note = _note(conn, sorted(newly_dead))
         if note:
             # In the same transaction as the rows: a restart in between can't mark them without the bell knowing.
@@ -286,7 +322,7 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
         # The summary is read before the commit too: a query that fails undoes the pass (cursor, marks, note).
         # Both counted over this run's URLs of the uploads that still exist, so the summary's two numbers speak of the
         # same thing and a deleted upload isn't counted.
-        dead_shots = [shot for shot in shots if dead_reason(states[shot["url"]])]
+        dead_shots = [shot for shot in shots if dead_reason(shot_state(shot))]
         candidates = sorted({shot["job_id"] for shot in dead_shots})
         left: set[int] = set()
         for i in range(0, len(candidates), 500):  # in batches: SQLite caps the parameters of one query
@@ -308,7 +344,7 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
     if changed:
         from .events import EVENT_SCREENSHOTS, publish
         publish(EVENT_SCREENSHOTS, {"job_ids": sorted(changed)})
-    return {"checked": len(states), "dead": dead, "jobs": jobs, "new_jobs": sorted(newly_dead)}
+    return {"checked": len({s["url"] for s in shots}), "dead": dead, "jobs": jobs, "new_jobs": sorted(newly_dead)}
 
 
 def _note(conn: sqlite3.Connection, new: list[int]) -> Optional[tuple[str, str]]:

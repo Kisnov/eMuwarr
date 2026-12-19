@@ -801,7 +801,9 @@ def tick_due_tasks() -> list[dict]:
     init_db(conn)
     results = []
     try:
-        for task_key in claim_due_tasks(conn):
+        # The screenshot scan waits on outside image hosts for up to its time budget: it goes last, so it never
+        # holds back a backup or maintenance due in the same tick.
+        for task_key in sorted(claim_due_tasks(conn), key=lambda key: key == TASK_SCREENSHOTS):
             try:
                 results.append(run_scheduled_task(conn, task_key, manual=False))
             except Exception as exc:

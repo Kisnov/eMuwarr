@@ -170,8 +170,15 @@ def _quitar_caidas(meta_path: Path) -> str | None:
     from its local copy (or takes them again) and keeps the healthy ones. Returns the line for the log, or None."""
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    except FileNotFoundError:
+        return None  # gone since: Uploadrr makes the screenshots again
+    except ValueError:
+        return None  # not ours to fix: Uploadrr reads it the same way
+    except OSError as exc:
+        # A passing read failure: launching with --resume could hand Uploadrr the dead links once it reads again.
+        raise CapturasSinQuitar(t(
+            "No se pudo comprobar qué capturas de la preparación anterior ya no cargan ({error}). No se lanza "
+            "Uploadrr, para no publicar enlaces rotos: reinténtalo.", error=texto_de_error(exc))) from None
     lista = meta.get("image_list") if isinstance(meta, dict) else None
     if isinstance(lista, list):  # the old shape: only main screenshots
         secciones = [lista]

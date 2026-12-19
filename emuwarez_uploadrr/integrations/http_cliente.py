@@ -428,6 +428,9 @@ def pedir_publica(url: str, *, timeout: float, limite: int, plazo: Optional[floa
                     continue
                 cuerpo = bytearray()
                 for trozo in (() if recibida.status_code in (404, 410) else recibida.iter_raw()):
+                    # httpx's read timeout is per chunk: a host dripping bytes would outlive the deadline.
+                    if plazo is not None and time.monotonic() > plazo:
+                        raise httpx.ReadTimeout("out of time")
                     cuerpo.extend(trozo[: limite - len(cuerpo)])
                     if len(cuerpo) >= limite:
                         break

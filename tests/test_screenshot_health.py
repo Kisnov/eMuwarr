@@ -47,6 +47,13 @@ def _saved(conn, tmp_path):
     return uploadrr, ruta, iid, job
 
 
+def _one_url_each(conn):
+    """Drop the screenshots' separate raw_url, so each is asked by one URL (for the tests that count asks)."""
+    conn.execute("UPDATE upload_artifacts SET raw_json = json_remove(raw_json, '$.raw_url') "
+                 "WHERE artifact_type = 'captura'")
+    conn.commit()
+
+
 def _dead_rows(conn):
     return conn.execute("SELECT upload_job_id, url, value FROM upload_artifacts WHERE artifact_type = 'captura_caida' "
                         "ORDER BY url").fetchall()
@@ -240,6 +247,7 @@ def test_one_silent_image_of_a_host_that_answers_is_not_dead(db_conn, tmp_path):
 
 def test_a_silent_host_is_asked_twice(db_conn, tmp_path):
     _saved(db_conn, tmp_path)
+    _one_url_each(db_conn)
     asked: list[str] = []
 
     def flaky(url, direct):
@@ -258,6 +266,7 @@ def test_a_silent_host_is_asked_twice(db_conn, tmp_path):
 
 def test_the_second_ask_keeps_to_the_time_too(db_conn, tmp_path, monkeypatch):
     _saved(db_conn, tmp_path)
+    _one_url_each(db_conn)
     monkeypatch.setattr(sh, "ROUND", 4)
     asked: list[str] = []
     # In time for the deadline and the 4 first asks; past it by the second ask.
@@ -269,6 +278,7 @@ def test_the_second_ask_keeps_to_the_time_too(db_conn, tmp_path, monkeypatch):
 
 def test_a_round_stops_asking_when_the_time_is_up(db_conn, tmp_path):
     _saved(db_conn, tmp_path)
+    _one_url_each(db_conn)
     asked: list[str] = []
     looks = itertools.count()
     # One round of 4 (ROUND is 40): the time runs out after the deadline and two asks, inside the round.
@@ -279,6 +289,7 @@ def test_a_round_stops_asking_when_the_time_is_up(db_conn, tmp_path):
 
 def test_one_run_stops_at_its_time_and_the_next_goes_on(db_conn, tmp_path, monkeypatch):
     _saved(db_conn, tmp_path)
+    _one_url_each(db_conn)
     monkeypatch.setattr(sh, "ROUND", 1)
     asked: list[str] = []
 
@@ -693,6 +704,7 @@ def _cursor(conn):
 def test_a_failed_pass_keeps_the_cursor_where_it_was(db_conn, tmp_path, monkeypatch):
     from emuwarez_uploadrr.services import notification_center
     _saved(db_conn, tmp_path)
+    _one_url_each(db_conn)
     clock = itertools.count()  # each request one second: only the first two fit in the budget
 
     def broken(*a, **kw):
@@ -1054,3 +1066,111 @@ def test_a_summary_that_fails_undoes_the_pass(db_conn, tmp_path):
         sh.check(Conn(), probe_fn=lambda url, direct: sh.GONE if url.endswith("Peli-0.png") else sh.OK)
     assert _dead_rows(db_conn) == []
     assert not real_execute("SELECT 1 FROM notifications WHERE event_type = 'capturas_caidas'").fetchone()
+
+
+def test_a_dead_raw_url_marks_the_screenshot(db_conn, tmp_path):
+    # The tracker page links and shows raw_url (uploadrr's descgen): a dead one is a broken screenshot there.
+    _u, _r, _i, job = _saved(db_conn, tmp_path)
+    row = db_conn.execute("SELECT id, url, raw_json FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = "
+                          "'captura' ORDER BY id LIMIT 1", (job,)).fetchone()
+    datos = json.loads(row["raw_json"])
+    datos["raw_url"] = "https://i.ibb.co/full/raw.png"
+    db_conn.execute("UPDATE upload_artifacts SET raw_json = ? WHERE id = ?", (json.dumps(datos), row["id"]))
+    db_conn.commit()
+    asked = []
+
+    def probe_fn(url, direct):
+        asked.append(url)
+        return sh.GONE if url == "https://i.ibb.co/full/raw.png" else sh.OK
+
+    result = sh.check(db_conn, probe_fn=probe_fn)
+    assert "https://i.ibb.co/full/raw.png" in asked
+    assert result["dead"] == [row["url"]]  # the mark keys on the stored URL, which sembrar matches
+    assert [r["url"] for r in _dead_rows(db_conn)] == [row["url"]]
+    # It stays marked while the raw one is dead, and clears once both load.
+    sh.check(db_conn, probe_fn=probe_fn)
+    assert sh.counts(db_conn, job) == (1, 4)
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.OK)
+    assert sh.counts(db_conn, job) == (0, 4)
+
+
+def test_a_healthy_screenshot_with_no_mark_deletes_nothing(db_conn, tmp_path):
+    _saved(db_conn, tmp_path)
+    statements = []
+    db_conn.set_trace_callback(statements.append)
+    try:
+        sh.check(db_conn, probe_fn=lambda url, direct: sh.OK)
+    finally:
+        db_conn.set_trace_callback(None)
+    assert not [s for s in statements if s.lstrip().upper().startswith("DELETE")]
+
+
+def test_a_meta_json_that_cant_be_read_stops_the_resume(tmp_path, monkeypatch):
+    from pathlib import Path
+    meta = tmp_path / "meta.json"
+    meta.write_text(json.dumps({"image_list": [{"img_url": "https://i.ibb.co/x/a.png"}]}), encoding="utf-8")
+    real_read = Path.read_text
+
+    def flaky(self, *a, **kw):
+        if self == meta:
+            raise OSError("Input/output error")
+        return real_read(self, *a, **kw)
+
+    monkeypatch.setattr(Path, "read_text", flaky)
+    with pytest.raises(ca.CapturasSinQuitar):  # launching with --resume could reuse the dead links on a later read
+        ca._quitar_caidas(meta)
+
+
+def test_a_meta_json_gone_since_lets_uploadrr_make_them_again(tmp_path):
+    assert ca._quitar_caidas(tmp_path / "missing" / "meta.json") is None
+
+
+def test_a_body_dripped_past_the_deadline_is_cut(monkeypatch):
+    # httpx's read timeout is per chunk: a host sending a byte at a time must not keep the slot past the deadline.
+    now = [1000.0]
+    monkeypatch.setattr(http_cliente.time, "monotonic", lambda: now[0])
+    sent = []
+
+    class Drip(httpx.SyncByteStream):
+        def __iter__(self):
+            for _ in range(50):
+                now[0] += 1
+                sent.append(1)
+                yield b"x"
+
+    monkeypatch.setattr(http_cliente, "_transporte_de_prueba",
+                        httpx.MockTransport(lambda request: httpx.Response(200, stream=Drip())))
+    with pytest.raises(http_cliente.ErrorConexion) as exc:
+        http_cliente.pedir_publica("https://i.ibb.co/a.png", timeout=15, limite=1000, plazo=now[0] + 5)
+    assert exc.value.tiempo_agotado and exc.value.respondio
+    assert len(sent) < 10
+
+
+def test_a_screenshot_cut_by_the_time_is_asked_whole_next_run(db_conn, tmp_path, monkeypatch):
+    _saved(db_conn, tmp_path)  # each screenshot has two URLs: the stored one and its raw_url
+    monkeypatch.setattr(sh, "ROUND", 1)
+    monkeypatch.setattr(sh, "WORKERS", 1)
+    asked: list[str] = []
+
+    def run(**kw):
+        return sh.check(db_conn, probe_fn=lambda url, direct: asked.append(url) or sh.OK, **kw)
+
+    ticks = iter(range(100))  # deadline at 4: the first screenshot's two asks fit, the second's first only
+    assert run(budget_s=4, clock=lambda: next(ticks))["checked"] == 1
+    assert len(asked) == 3
+    first_run = list(asked)
+    asked.clear()
+    assert run()["checked"] == 4
+    assert asked[:2] == [first_run[2], first_run[2].replace("/t/", "/")]  # the next run starts at the cut one, whole
+
+
+def test_the_scan_runs_last_in_its_tick(isolated_db, monkeypatch):
+    # It waits on outside hosts for up to its budget: a backup or maintenance due in the same tick goes first.
+    from emuwarez_uploadrr.services import scheduler
+    order: list[str] = []
+    monkeypatch.setattr(scheduler, "claim_due_tasks",
+                        lambda conn: [scheduler.TASK_SCREENSHOTS, scheduler.TASK_BACKUP, scheduler.TASK_MAINTENANCE])
+    monkeypatch.setattr(scheduler, "run_scheduled_task",
+                        lambda conn, key, manual: order.append(key) or {"task_key": key, "status": "completed"})
+    scheduler.tick_due_tasks()
+    assert order == [scheduler.TASK_BACKUP, scheduler.TASK_MAINTENANCE, scheduler.TASK_SCREENSHOTS]
