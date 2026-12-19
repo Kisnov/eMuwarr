@@ -369,14 +369,20 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
     were saved or the folder moved meanwhile (that edit stands, and the next check takes the baseline again)."""
     from .library import _sin_sincronizar, sync_instance_con_candado
     from .library.carpeta import ruta_de_carpeta
+    if _device(ruta_de_carpeta(instance.url)) is None:
+        return   # unreadable root: no point scanning it (the same wait as below)
     sync_instance_con_candado(conn, instance.id)
-    device = _device(ruta_de_carpeta(instance.url))
+    device = _device(ruta_de_carpeta(instance.url))   # again after the scan: a share mounted meanwhile shows here
+    if device is None:
+        # The root can't be read right now (a share dropping): a baseline without its identity couldn't tell a share
+        # mounted later. It waits for a check that can read it.
+        return
     stored_base = get_setting_raw(conn, _base_key(instance.id))
     since = _base_since(conn, instance.id)
     listed = _listed(conn, instance.id)
     kept, listed_on = _base_device(conn, instance.id)
-    if listed is not None and kept and (listed_on is None or device is None or listed_on != device):
-        # A share was mounted between the list and this check (or either side couldn't tell): the list may be of the
+    if listed is not None and kept and (listed_on is None or listed_on != device):
+        # A share was mounted between the list and this check (or the list couldn't tell): the list may be of the
         # disk under it. Like without one, by when each entry appeared since it was turned on (announced, never
         # uploaded alone).
         listed, since = None, rules.get("activada") or time.time()
