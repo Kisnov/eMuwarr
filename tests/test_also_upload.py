@@ -720,6 +720,27 @@ def test_copy_publishes_with_the_sources_title(db_conn, tmp_path):
     assert comando["command_args"][comando["command_args"].index("-mt") + 1] == "Peli 2022 JAP"
 
 
+def test_upload_made_outside_emuwarr_is_copied_from_where_qbittorrent_seeds_it(db_conn, pipeline, tmp_path):
+    """An adopted upload (services/external_uploads.also_upload) has qBittorrent's content outside the uploads folder,
+    with its own name and no fingerprints: the copy uploads that very file, prepares nothing and resumes Uploadrr."""
+    seeded = tmp_path / "torrents" / "Peli.2020.1080p.WEB-DL-GRUPO.mkv"
+    seeded.parent.mkdir()
+    os.link(pipeline.origen, seeded)
+    iid = _peli(db_conn, str(pipeline.origen))
+    source = _trabajo(db_conn, iid, status="completed", stage="completed", torrent_subido=1,
+                      prepared_path=str(seeded), result_torrent_id="101", adoptada_qbit_hash="a" * 40,
+                      uploadrr_command_json=json.dumps({"title": "Peli 2020 1080p WEB-DL"}))
+    nobs = _trabajo(db_conn, iid, tracker="nobs", copia_de_job_id=source)
+
+    uq._run_queued_job(nobs)
+
+    fila = _fila(db_conn, nobs)
+    assert fila["status"] != "failed", _logs(db_conn, nobs)
+    assert fila["prepared_path"] == str(seeded) and fila["reanuda_uploadrr"] == 1
+    assert pipeline.preparados == [] and not os.path.exists(pipeline.destino)
+    assert os.path.samefile(seeded, pipeline.origen)  # untouched
+
+
 def test_without_file_in_the_source_it_is_not_uploaded(db_conn, pipeline):
     iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
     db_conn.execute("UPDATE upload_jobs SET prepared_path = NULL WHERE id = ?", (emu,))
@@ -743,6 +764,59 @@ def test_pack_takes_its_episode_names_by_sxxeyy(tmp_path):
     assert uq._con_nombres_de_la_fuente(str(carpeta), ficheros, True) == [
         (1, "/o/1.mkv", "Serie 2022 S02E01 JAP.mkv"), (2, "/o/2.mkv", "Serie 2022 S02E02 JAP.mkv"),
         (3, "/o/3.mkv", "Serie 2026 S02E03 JPN.mkv")]
+
+
+def test_pack_takes_the_library_files_own_name_first_whatever_name_the_copy_asks_with(tmp_path):
+    """The library's .mpg is in the pack beside another .mkv of that SxxEyy: the copy, which asks with its own
+    nomenclature, takes the .mpg as the fingerprints (asked with the library name) did. Extras never count."""
+    carpeta = tmp_path / "Serie S01"
+    carpeta.mkdir()
+    for n in ("Serie.S01E01.1080p.mpg", "Serie.S01E01.720p.mkv", "Serie.S01E01.1080p.nfo", "Serie.S01E02.720p.mkv",
+              "Serie.S01E02.720p.srt"):
+        (carpeta / n).write_bytes(b"x")
+    (carpeta / "Serie.S01E03.mkv").mkdir()  # a folder is never an episode
+    ficheros = [(1, "/lib/Serie.S01E01.1080p.mpg", "Serie (2020) S01E01 1080p.mkv"),
+                (2, "/lib/Serie - S01E02.mkv", "Serie (2020) S01E02 1080p.mkv"),
+                (3, "/lib/Serie.S01E03.mkv", "Serie (2020) S01E03 1080p.mkv")]
+    assert uq._con_nombres_de_la_fuente(str(carpeta), ficheros, True) == [
+        (1, "/lib/Serie.S01E01.1080p.mpg", "Serie.S01E01.1080p.mpg"),
+        (2, "/lib/Serie - S01E02.mkv", "Serie.S01E02.720p.mkv"),
+        (3, "/lib/Serie.S01E03.mkv", "Serie (2020) S01E03 1080p.mkv")]
+
+
+def test_a_copy_is_not_written_when_its_source_changed_after_the_check(db_conn, monkeypatch, tmp_path, sin_hilos):
+    """Another request can re-adopt the source from another torrent between also_upload's qBittorrent check and the
+    insert: the copy is refused there, never pointed at a source other than the one checked."""
+    _clave(db_conn, "nobs")
+    _iid, emu, ruta = _emu_completada(db_conn, tmp_path)
+    fuente = dict(_fila(db_conn, emu))
+    otra = tmp_path / "Otra.mkv"
+    otra.write_bytes(b"y")
+    db_conn.execute("UPDATE upload_jobs SET prepared_path = ?, adoptada_qbit_hash = 'bb' WHERE id = ?",
+                    (str(otra), emu))
+    db_conn.commit()
+
+    r = uq.queue_copia_a_otro_tracker(db_conn, fuente, "nobs")
+
+    assert r["status"] == "blocked" and r["job"] is None
+    assert r["errors"] == [f"La subida #{emu} cambió mientras se encolaba: vuelve a intentarlo."]
+    assert not db_conn.execute("SELECT 1 FROM upload_jobs WHERE copia_de_job_id = ?", (emu,)).fetchone()
+    # Same file and torrent, but taken by another library item: refused too.
+    otro_item = _peli(db_conn, str(tmp_path / "orig-Otra.mkv"))
+    db_conn.execute("UPDATE upload_jobs SET prepared_path = ?, adoptada_qbit_hash = NULL, library_item_id = ? "
+                    "WHERE id = ?", (str(ruta), otro_item, emu))
+    db_conn.commit()
+    assert uq.queue_copia_a_otro_tracker(db_conn, fuente, "nobs")["status"] == "blocked"
+    # Or with other fingerprints of the file: refused too.
+    db_conn.execute("UPDATE upload_jobs SET library_item_id = ?, huellas_preparacion_json = '[1]' WHERE id = ?",
+                    (fuente["library_item_id"], emu))
+    db_conn.commit()
+    assert uq.queue_copia_a_otro_tracker(db_conn, fuente, "nobs")["status"] == "blocked"
+    # Unchanged, the same source queues its copy.
+    db_conn.execute("UPDATE upload_jobs SET huellas_preparacion_json = ? WHERE id = ?",
+                    (fuente["huellas_preparacion_json"], emu))
+    db_conn.commit()
+    assert uq.queue_copia_a_otro_tracker(db_conn, fuente, "nobs")["status"] != "blocked"
 
 
 def test_retry_remains_a_copy(db_conn, tmp_path, sin_hilos):
@@ -863,6 +937,39 @@ def test_queued_copy_whose_original_changed_fails_before_waiting_or_checking(db_
     assert fila["status"] == "failed" and "ahora es de GRUPOB" in fila["error_message"]
     assert not any("Comprobando integridad" in m for m in _logs(db_conn, nobs))
     assert pipeline.preparados == [] and fila["prepared_path"] is None
+
+
+def test_queued_copy_whose_original_changed_while_waiting_for_a_slot_fails(db_conn, pipeline, monkeypatch):
+    """The slot can take as long as the uploads ahead: the source is checked again once it has it."""
+    iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
+    nobs = _trabajo(db_conn, iid, tracker="nobs", copia_de_job_id=emu)
+    from emuwarez_uploadrr.services.upload_execution import _upload_concurrency_gate as gate
+    acquire = gate.acquire
+
+    def replaced_while_waiting(job_id, **kw):
+        replacement = pipeline.origen.parent / "nuevo.mkv"
+        replacement.write_bytes(b"y" * 100)
+        os.replace(replacement, pipeline.origen)
+        return acquire(job_id, **kw)
+    monkeypatch.setattr(gate, "acquire", replaced_while_waiting)
+
+    uq._run_queued_job(nobs)
+
+    fila = _fila(db_conn, nobs)
+    assert fila["status"] == "failed" and "otro archivo" in fila["error_message"]
+    assert pipeline.preparados == [] and fila["prepared_path"] is None
+
+
+def test_a_copy_of_a_source_deleted_meanwhile_is_not_written(db_conn, tmp_path):
+    """Read by one request, deleted by another before the copy is written: the copy is refused, not left orphaned."""
+    _iid, emu, _ruta = _emu_completada(db_conn, tmp_path)
+    _clave(db_conn, "nobs")
+    fuente = _fila(db_conn, emu)
+    db_conn.execute("DELETE FROM upload_jobs WHERE id = ?", (emu,))
+    db_conn.commit()
+    r = uq.queue_copia_a_otro_tracker(db_conn, fuente, "nobs")
+    assert r["status"] == "blocked" and r["errors"] == ["Subida no encontrada."], r
+    assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 0
 
 
 def test_a_source_blocked_at_first_stays_blocked_for_the_whole_request(db_conn, monkeypatch, tmp_path, sin_hilos):

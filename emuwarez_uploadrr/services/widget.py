@@ -73,7 +73,8 @@ def contadores(conn: sqlite3.Connection) -> dict[str, int]:
     - subiendo / subidas_fallidas: los `uploads_running` y `uploads_failed` del Panel. Las fallidas son las que
       siguen en la lista de Subidas: desaparecen al borrarlas o reintentarlas.
     - en_cola: subidas esperando su turno o preparándose (aún no lanzadas).
-    - subidas_hoy: subidas terminadas con éxito desde las 00:00 de la zona horaria del servidor.
+    - subidas_hoy: subidas terminadas con éxito desde las 00:00 de la zona horaria del servidor (no las hechas fuera
+      de eMuwarr que se añaden para subirlas a otros trackers).
     """
     from .request_readiness import get_dashboard_readiness_counts
     from .upload_queue import dashboard_upload_counters
@@ -87,7 +88,7 @@ def contadores(conn: sqlite3.Connection) -> dict[str, int]:
     en_cola = _cuenta("SELECT COUNT(*) FROM upload_jobs WHERE status IN ('queued', 'staging', 'preparing')")
     # datetime() entiende las dos formas en que se escribe la fecha (con «T» y +00:00, o CURRENT_TIMESTAMP).
     hoy = _cuenta(
-        "SELECT COUNT(*) FROM upload_jobs WHERE status = 'completed' "
+        "SELECT COUNT(*) FROM upload_jobs WHERE status = 'completed' AND adoptada_qbit_hash IS NULL "
         "AND datetime(COALESCE(finished_at, updated_at)) >= datetime(?)",
         (_inicio_de_hoy_utc(),),
     )

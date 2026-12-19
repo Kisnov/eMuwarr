@@ -48,6 +48,7 @@ from .upload_states import ACTIVE_JOB_STATUSES, asignacion_etapa_parada, escribi
 from .events import EVENT_UPLOAD_STATUS, publish
 from . import trackers
 from .full_disc import disc_folder_root
+from .filesystem_safety import VIDEO_EXTENSIONS
 
 # Remux overrides the user edited in the wizard's "Ver Pistas" card are
 # persisted on the job row itself (remux_overrides_json): a later retry has
@@ -210,6 +211,11 @@ def _esperar_a_la_anterior(job_id: int) -> bool:
         time.sleep(ESPERA_ENTRE_TRACKERS_S)
 
 
+# What external_uploads._adopt_row may rewrite on a source nothing copies yet: a copy is written only if these are
+# still what «Subir también a…» checked.
+_COPY_SOURCE_STATE = ("library_item_id", "prepared_path", "adoptada_qbit_hash", "huellas_preparacion_json")
+
+
 def _insert_and_start_queued_job(
     conn, item: dict, *,
     request_item_id: int | None = None,
@@ -229,10 +235,12 @@ def _insert_and_start_queued_job(
     personal_release: bool | None = None,
     tracker: str = trackers.POR_DEFECTO,
     copia_de_job_id: int | None = None,
+    copia_de_estado: tuple | None = None,
     descripcion: str | None = None,
     subir_igualmente: bool = False,
     comprobar_incierta: bool = False,
     trailer: str | None = None,
+    written: list | None = None,
 ) -> dict:
     """Shared by queue_upload_for_item() and queue_retry_for_job(): insert a
     fresh 'queued' row for `item` and start its pipeline right away.
@@ -339,6 +347,21 @@ def _insert_and_start_queued_job(
                     "SELECT * FROM upload_jobs WHERE id = ?", (retry_of_job_id,)).fetchone()), tracker)):
                 conn.execute("ROLLBACK")
                 return {"status": "incierta", "job": None, "errors": [aviso]}
+        # A copy's source can go meanwhile (an upload made outside whose own request queued nothing deletes its
+        # record), or another request can adopt it again (another torrent, library item or fingerprints): checked where
+        # the copy is written, so it never points at nothing nor at a source other than the one checked
+        # (`copia_de_estado`: the source's _COPY_SOURCE_STATE as also_upload validated it).
+        if copia_de_job_id:
+            fuente_ahora = conn.execute(f"SELECT {', '.join(_COPY_SOURCE_STATE)} FROM upload_jobs WHERE id = ?",
+                                        (copia_de_job_id,)).fetchone()
+            if not fuente_ahora:
+                conn.execute("ROLLBACK")
+                return {"status": "blocked", "job": None, "errors": [i18n.t("Subida no encontrada.")]}
+            if copia_de_estado is not None and tuple(fuente_ahora) != tuple(copia_de_estado):
+                conn.execute("ROLLBACK")
+                return {"status": "blocked", "job": None, "errors": [i18n.t(
+                    "La subida #{job_id} cambió mientras se encolaba: vuelve a intentarlo.",
+                    job_id=copia_de_job_id)]}
         activa = trabajo_activo(conn, item["id"], tracker)
         if activa:
             conn.execute("ROLLBACK")
@@ -393,6 +416,8 @@ def _insert_and_start_queued_job(
     finally:
         conn.isolation_level = prior_isolation
     job_id = cursor.lastrowid
+    if written is not None:  # the caller learns it even if something below raises (external_uploads.also_upload)
+        written.append(job_id)
 
     # Nace un trabajo. Hay que avisar AQUÍ y no confiar en escribir_estado(),
     # que solo cubre los UPDATE: crear es un INSERT y no pasa por ella. Sin
@@ -404,6 +429,8 @@ def _insert_and_start_queued_job(
     refresh_after_upload(job_id)
 
     _lanzar_trabajo(job_id)
+    if written is not None:  # its thread started: whatever its status says later, it was queued
+        written.append(True)
 
     from .upload_execution import get_upload_job
     return {"status": "queued", "job": get_upload_job(job_id, conn=conn)}
@@ -645,7 +672,8 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
             conn.close()
 
 
-def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str | None = None) -> dict:
+def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str | None = None,
+                               written: list | None = None) -> dict:
     """«Subir también a…»: encola la subida a `tracker` de lo que `fuente` (una subida completada a otro tracker) ya
     sembró, con su mismo fichero de la carpeta de subidas. Fija la propuesta de nombre y los ajustes del pack de
     `fuente` para que salga el mismo nombre; si aun así saliera otro, la preparación falla (_paso_preparar).
@@ -685,9 +713,11 @@ def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str
         lote_id=lote_id,
         tracker=tracker,
         copia_de_job_id=fuente["id"],
+        copia_de_estado=tuple(fuente.get(c) for c in _COPY_SOURCE_STATE),
         # La misma descripción propia que llevó en el otro tracker.
         descripcion=fuente.get("descripcion"),
         trailer=fuente.get("trailer"),
+        written=written,
     )
 
 
@@ -1138,13 +1168,34 @@ def _opciones_elegidas(job_id: int, conn) -> dict:
             "personal_release": None if fila[1] is None else bool(fila[1])}
 
 
+# How far up a chain of «Subir también a…» copies adopted_ancestor_id looks (a guard; real chains are a few long).
+_MAX_COPY_CHAIN = 50
+
+
+def adopted_ancestor_id(conn, job_id: int) -> int | None:
+    """The record of an upload made outside eMuwarr (`adoptada_qbit_hash`) that `job_id` is, or that it comes from
+    through its chain of «Subir también a…» copies (`copia_de_job_id`); None for one that doesn't. Only that chain
+    counts: an upload made with eMuwarr of the same file is not a copy of it."""
+    fila = conn.execute(
+        "WITH RECURSIVE chain(id, source, adopted, depth) AS ("
+        " SELECT id, copia_de_job_id, adoptada_qbit_hash, 0 FROM upload_jobs WHERE id = ?"
+        " UNION ALL SELECT u.id, u.copia_de_job_id, u.adoptada_qbit_hash, c.depth + 1"
+        " FROM upload_jobs u JOIN chain c ON u.id = c.source WHERE c.adopted IS NULL AND c.depth < ?)"
+        " SELECT id FROM chain WHERE adopted IS NOT NULL LIMIT 1", (job_id, _MAX_COPY_CHAIN)).fetchone()
+    return fila[0] if fila else None
+
+
 def _titulo_de_la_copia(job_id: int, conn) -> str | None:
     """«Subir también a…»: el nombre con que se publicó la subida de origen (su `-mt`), aunque la nomenclatura haya
-    cambiado luego. None si no es una copia."""
+    cambiado luego. None si no es una copia, or for eMuwarez when the source is or comes from an upload made outside
+    eMuwarr (adopted_ancestor_id): its name there follows another tracker's rules, and eMuwarez takes its own
+    nomenclature."""
     fila = conn.execute(
-        "SELECT f.uploadrr_command_json, f.nomenclature_snapshot_json, f.prepared_path FROM upload_jobs j "
-        "JOIN upload_jobs f ON f.id = j.copia_de_job_id WHERE j.id = ?", (job_id,)).fetchone()
-    if not fila:
+        "SELECT f.uploadrr_command_json, f.nomenclature_snapshot_json, f.prepared_path, f.id, "
+        "j.tracker FROM upload_jobs j JOIN upload_jobs f ON f.id = j.copia_de_job_id WHERE j.id = ?",
+        (job_id,)).fetchone()
+    if not fila or ((fila[4] or trackers.POR_DEFECTO) == trackers.EMU.id
+                    and adopted_ancestor_id(conn, fila[3]) is not None):
         return None
     for crudo, clave in ((fila[0], "title"), (fila[1], "proposed_torrent_name")):
         try:
@@ -1571,6 +1622,63 @@ def original_cambiado(conn, job: dict) -> bool:
     return sorted(sorted((h or {}).items()) for h in actuales) != sorted(sorted(h.items()) for h in huellas.values())
 
 
+def _library_files(conn, item_id: int) -> list[tuple[int, str]]:
+    """(id, path here) of `item_id`'s library files: a movie's or episode's own, or a season's episodes."""
+    from .path_mapping import get_path_mappings, resolve_local_path
+    mappings = get_path_mappings(conn)  # read once, not per episode
+    return [(i, resolve_local_path(p, mappings=mappings) or p) for i, p in conn.execute(
+        "SELECT id, path FROM library_items WHERE path IS NOT NULL AND path != '' AND ((id = ? AND item_type != "
+        "'season') OR (parent_id = ? AND item_type = 'episode'))", (item_id, item_id))]
+
+
+def pack_names_missing(conn, season_id: int, folder: str) -> list[str]:
+    """The library episodes of `season_id` that a copy from `folder` (a pack made elsewhere) wouldn't find there: it
+    finds each by its library name, else its SxxEyy (_con_nombres_de_la_fuente), so a file named otherwise is missing,
+    and so is one with no SxxEyy at all, even with a file of its very name there (nothing would tell two episodes of
+    one size apart)."""
+    named = _con_nombres_de_la_fuente(folder, [(i, f, os.path.basename(f)) for i, f in _library_files(conn, season_id)],
+                                      True)
+    return [n for _i, _f, n in named if not _EPISODIO.search(n) or not os.path.isfile(os.path.join(folder, n))]
+
+
+def library_fingerprints(conn, item_id: int, prepared: str, is_season: bool, *,
+                         linked: bool = False) -> tuple[str | None, list[str]]:
+    """(`huellas_preparacion_json` for `prepared` (a movie's file or disc, or a season's folder) made from `item_id`'s
+    library files as they are now, keyed by their names in `prepared` like a preparation keys them, so
+    `original_cambiado` sees the library replace them later, or None if one can't be read; the names whose library
+    file is not what `prepared` holds now). `prepared` is content seeded elsewhere (an upload made outside eMuwarr):
+    a library file that is no longer that content (another size, or for a full disc not one of its streams) means the
+    library was replaced after it was matched, and fingerprints taken now would describe the new release. `linked`:
+    it was matched as the library's very file (its path, or a hardlink), so only that same file still is; otherwise
+    another file of the same size is (a copy matched by size, which the report left to review). With no library file
+    left at all for `item_id`, `prepared`'s own name differs: there is nothing to tell a later replacement by."""
+    named = _con_nombres_de_la_fuente(prepared, [(i, f, os.path.basename(f)) for i, f in _library_files(conn, item_id)],
+                                      is_season)
+    if not named:
+        return None, [os.path.basename(prepared.rstrip("/\\")) or prepared]
+    prints: dict[str, dict | None] = {}
+    differs: list[str] = []
+    for _i, f, n in named:
+        prints[n] = _huella_de(f)
+        seeded = os.path.join(prepared, n) if is_season else prepared
+        if os.path.isdir(seeded):  # a full disc: the library's file is one of its streams
+            try:
+                same = os.path.commonpath([os.path.realpath(f), os.path.realpath(seeded)]) == os.path.realpath(seeded)
+            except ValueError:
+                same = False
+        else:
+            try:
+                same = os.path.samefile(f, seeded)
+            except OSError:
+                same = False
+            if not same and not linked:
+                mine = _huella_de(seeded)
+                same = bool(mine and prints[n] and mine["tamano"] == prints[n]["tamano"])
+        if not same:
+            differs.append(n)
+    return (json.dumps(prints) if prints and all(prints.values()) else None), differs
+
+
 def _library_groups(conn, item_id: int) -> list[str]:
     """The release groups of the files the library has now for `item_id` (a movie, or a season's episodes)."""
     rows = conn.execute(
@@ -1668,18 +1776,42 @@ def _motivo_preparacion_cambiada(anterior: dict, destino: str, ficheros: list, i
 
 
 _EPISODIO = re.compile(r"S\d+E\d+(?:-?E\d+)*", re.IGNORECASE)
+# What goes beside an episode in a pack and is never the episode itself.
+_ACOMPANANTES = frozenset({".nfo", ".srt", ".sub", ".idx", ".ass", ".ssa", ".vtt", ".sup", ".txt", ".jpg", ".jpeg",
+                           ".png", ".sfv", ".md5", ".url", ".torrent", ".part", ".!qb"})
 
 
 def _con_nombres_de_la_fuente(destino: str, ficheros: list, is_season: bool) -> list:
-    """`ficheros` con los nombres que ya tienen en `destino` (lo preparado por la subida de origen): un capítulo por su
-    SxxEyy. El que no se encuentra conserva el suyo y la comprobación de la preparación dice que falta."""
+    """`ficheros` con los nombres que ya tienen en `destino` (lo preparado por la subida de origen): un capítulo por el
+    nombre de su fichero de la biblioteca si ese mismo está allí, si no por su SxxEyy. El que no se encuentra conserva
+    el suyo y la comprobación de la preparación dice que falta."""
     if not is_season:
         return [(i, f, os.path.basename(destino)) for i, f, _n in ficheros]
     try:
-        por_capitulo = {m.group(0).upper(): n for n in sorted(os.listdir(destino)) if (m := _EPISODIO.search(n))}
+        presentes = sorted(n for n in os.listdir(destino) if os.path.isfile(os.path.join(destino, n))
+                           and os.path.splitext(n)[1].lower() not in _ACOMPANANTES)
     except OSError:
         return ficheros
-    return [(i, f, por_capitulo.get(m.group(0).upper(), n) if (m := _EPISODIO.search(n)) else n) for i, f, n in ficheros]
+    # A .nfo or .srt with the same SxxEyy (an adopted pack is qBittorrent's folder as it is) never takes the
+    # episode's place, and a known video wins over a file of another extension (.mpg, .vob…), which still counts alone.
+    por_capitulo: dict[str, str] = {}
+    for n in presentes:
+        if not (m := _EPISODIO.search(n)):
+            continue
+        clave = m.group(0).upper()
+        if clave not in por_capitulo or (os.path.splitext(n)[1].lower() in VIDEO_EXTENSIONS) >= (
+                os.path.splitext(por_capitulo[clave])[1].lower() in VIDEO_EXTENSIONS):
+            por_capitulo[clave] = n
+    nombres = set(presentes)
+
+    def nombre(f: str, n: str) -> str:
+        # The library file's very name there (its .mpg beside another .mkv of that SxxEyy) is that one, whatever name
+        # the caller asks with (a copy asks with its own nomenclature, the checks with the library's).
+        if _EPISODIO.search(os.path.basename(f)) and os.path.basename(f) in nombres:
+            return os.path.basename(f)
+        m = _EPISODIO.search(n)
+        return por_capitulo.get(m.group(0).upper(), n) if m else n
+    return [(i, f, nombre(f, n)) for i, f, n in ficheros]
 
 
 def _preparada_para_otro_tracker(conn, ruta: str, t: "_Trabajo") -> dict | None:
@@ -2245,6 +2377,9 @@ def _run_queued_job(job_id: int) -> None:
     paso_actual = None
     lanzada = False
     try:
+        # And once more with the slot: waiting for it can take as long as the uploads ahead of it.
+        if _copy_no_longer_valid(job_id):
+            return
         trabajo = _cargar_trabajo(job_id, conn)
         if trabajo is None:
             return

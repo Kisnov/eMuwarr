@@ -627,6 +627,15 @@ def _fichero_de_mas(carpeta: Path, en_torrent: set, meta: dict) -> Optional[str]
     return None
 
 
+def _ruta_segura(partes) -> bool:
+    """Las partes de la ruta de un fichero del torrent no salen de su carpeta: ni vacías, ni «.»/«..», ni absolutas ni
+    con separadores o unidad (C:) dentro (el .torrent viene de fuera: un tracker o qBittorrent)."""
+    separadores = {os.sep, os.altsep or os.sep}  # un «\\» en Linux es un carácter más del nombre
+    return bool(partes) and all(isinstance(p, str) and p not in ("", ".", "..") and "\0" not in p
+                                and not any(c in p for c in separadores) and not os.path.isabs(p)
+                                and not os.path.splitdrive(p)[0] for p in partes)
+
+
 def fichero_distinto(torrent_path: Path, contenido: Path, meta: Optional[dict] = None) -> Optional[str]:
     """El primer fichero del torrent que falta en contenido o tiene otro tamaño (relativo a su raíz), o un fichero de
     contenido que el torrent no lleva y TorrentMaker metería con `meta`, o None. Un torrent de un solo fichero contra una
@@ -647,6 +656,8 @@ def fichero_distinto(torrent_path: Path, contenido: Path, meta: Optional[dict] =
         if contenido.name != info["name"]:  # la raíz del torrent es parte de la ruta en qBittorrent
             return info["name"]
         for fichero in info["files"]:
+            if not _ruta_segura(fichero["path"]):
+                return "/".join(map(str, fichero["path"])) or "?"
             relativo = Path(*fichero["path"])
             local = contenido / relativo
             if not local.is_file() or local.stat().st_size != fichero["length"]:
@@ -654,6 +665,57 @@ def fichero_distinto(torrent_path: Path, contenido: Path, meta: Optional[dict] =
         return _fichero_de_mas(contenido, {Path(*f["path"]).as_posix() for f in info["files"]}, meta)
     except Exception as e:
         return f"el .torrent ({type(e).__name__})"
+
+
+def pieza_distinta(torrent_path: Path, contenido: Path) -> Optional[str]:
+    """Tras fichero_distinto (mismos ficheros y tamaños): la primera, la del medio o la última pieza del torrent cuyo
+    hash no es el de lo que hay en `contenido`, o None. Con los mismos tamaños y otros bytes (otro encode del mismo
+    nombre y peso), un BASE.torrent hecho con él no se sembraría desde la subida. Lee tres piezas, no todo."""
+    import hashlib
+    try:
+        info = Torrent.read(torrent_path, validate=False).metainfo["info"]
+        largo_pieza = int(info["piece length"])
+        piezas = bytes(info["pieces"])
+        if "length" in info:
+            tramos = [(contenido / info["name"] if contenido.is_dir() else contenido, int(info["length"]))]
+        else:  # un fichero de relleno (BEP 47, attr «p») son ceros que no están en disco
+            if not all(_ruta_segura(f["path"]) for f in info["files"]):
+                return "una ruta del .torrent fuera de su carpeta"
+            tramos = [(None if "p" in str(f.get("attr", "")) else contenido / Path(*f["path"]), int(f["length"]))
+                      for f in info["files"]]
+        total = sum(largo for _f, largo in tramos)
+        cuantas = -(-total // largo_pieza)
+        for i in sorted({0, cuantas // 2, cuantas - 1}) if cuantas else []:
+            inicio = i * largo_pieza
+            sha1 = hashlib.sha1()
+            _leer_tramo(tramos, inicio, min(largo_pieza, total - inicio), sha1.update)
+            if sha1.digest() != piezas[i * 20:(i + 1) * 20]:
+                return f"la pieza {i + 1} de {cuantas}"
+        return None
+    except Exception as e:
+        return f"el .torrent ({type(e).__name__})"
+
+
+def _leer_tramo(tramos: list, inicio: int, largo: int, dar) -> None:
+    """Da a `dar`, a trozos de 1 MiB, `largo` bytes desde `inicio` de los ficheros de `tramos` puestos uno tras otro,
+    como los ve el torrent (una pieza de 64 MiB no se tiene entera en memoria)."""
+    desde = 0
+    for fichero, tamano in tramos:
+        hasta = desde + tamano
+        if hasta > inicio and desde < inicio + largo:
+            a, b = max(inicio, desde) - desde, min(inicio + largo, hasta) - desde
+            if fichero is None:
+                dar(bytes(b - a))
+            else:
+                with open(fichero, "rb") as f:
+                    f.seek(a)
+                    while a < b:
+                        trozo = f.read(min(1 << 20, b - a))
+                        if not trozo:
+                            return  # más corto de lo que dice: el hash no coincidirá
+                        dar(trozo)
+                        a += len(trozo)
+        desde = hasta
 
 
 def _base_torrent_valido(torrent_path: Path) -> bool:

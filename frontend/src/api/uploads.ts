@@ -520,3 +520,29 @@ export interface ExternalUploadsReport {
 export async function getExternalUploads(): Promise<ExternalUploadsReport> {
   return api.get<ExternalUploadsReport>('/uploads/externas')
 }
+
+// «Subir también a…» for uploads made outside eMuwarr chosen in that report: each one still ready is recorded as a
+// completed upload of its tracker and goes to each chosen tracker its row offers. `loteId`: the batch of an earlier
+// request, to stay in it (a long selection goes in several).
+export interface ExternalPick { source: string; torrent_id: number }
+
+export interface ExternalAlsoUploadResult extends ExternalPick {
+  tracker: string
+  status: 'queued' | 'blocked'
+  job_id: number | null
+  nuevo_job_id: number | null
+  motivo: string | null
+}
+
+export interface ExternalAlsoUploadResponse {
+  lote_id: string | null
+  encolados: number
+  saltados: number
+  resultados: ExternalAlsoUploadResult[]
+}
+
+export async function alsoUploadExternal(uploads: ExternalPick[], trackers: string[], loteId?: string | null): Promise<ExternalAlsoUploadResponse> {
+  return api.post<ExternalAlsoUploadResponse>('/uploads/externas/subir-tambien', {
+    uploads, trackers, ...(loteId ? { lote_id: loteId } : {}),
+  })
+}

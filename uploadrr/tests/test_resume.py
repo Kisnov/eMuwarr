@@ -418,6 +418,57 @@ def test_fichero_distinto_con_un_solo_fichero_en_una_carpeta(tmp_path):
     assert torrentman.fichero_distinto(tmp_path / "t.torrent", carpeta) == "Serie.S01E01.mkv"
 
 
+def test_pieza_distinta_mira_la_primera_la_del_medio_y_la_ultima(tmp_path):
+    """Un pack de varios ficheros con piezas que cruzan de uno a otro: los mismos bytes pasan; otro byte en el
+    fichero de la pieza del medio o de la última, con el mismo tamaño, no."""
+    pack = tmp_path / "Serie.S01"
+    pack.mkdir()
+    # 50,000 + 40,000 + 7 bytes in 16 KiB pieces: 6 of them; the middle one (3) and the last (5) cross a file.
+    for n, tamano in ((1, 50_000), (2, 40_000), (3, 7)):
+        (pack / f"Serie.S01E0{n}.mkv").write_bytes(bytes([n]) * tamano)
+    t = Torrent(path=pack, private=True, piece_size=16_384)
+    t.generate()
+    t.write(tmp_path / "t.torrent")
+    assert torrentman.fichero_distinto(tmp_path / "t.torrent", pack) is None
+    assert torrentman.pieza_distinta(tmp_path / "t.torrent", pack) is None
+    for fichero, en in (("Serie.S01E01.mkv", 49_999), ("Serie.S01E03.mkv", -1)):
+        datos = bytearray((pack / fichero).read_bytes())
+        datos[en] ^= 0xFF
+        (pack / fichero).write_bytes(bytes(datos))
+        assert torrentman.fichero_distinto(tmp_path / "t.torrent", pack) is None
+        assert torrentman.pieza_distinta(tmp_path / "t.torrent", pack).startswith("la pieza ")
+        datos[en] ^= 0xFF
+        (pack / fichero).write_bytes(bytes(datos))
+    # Un solo fichero dentro de la carpeta de la subida, como lo busca fichero_distinto.
+    _torrent_valido(tmp_path / "uno.torrent", pack / "Serie.S01E01.mkv")
+    assert torrentman.pieza_distinta(tmp_path / "uno.torrent", pack) is None
+    assert torrentman.pieza_distinta(tmp_path / "uno.torrent", pack / "Serie.S01E01.mkv") is None
+
+
+def test_un_torrent_con_rutas_fuera_de_su_carpeta_no_se_lee(tmp_path):
+    """Un .torrent de fuera con «..» o una ruta absoluta en sus ficheros: ni se mira ese fichero ni se hashea."""
+    import hashlib
+
+    import bencodepy
+
+    pack = tmp_path / "Serie.S01"
+    pack.mkdir()
+    (pack / "Serie.S01E01.mkv").write_bytes(b"a" * 10)
+    fuera = tmp_path / "secreto.bin"
+    fuera.write_bytes(b"b" * 10)
+    (pack / "sub").mkdir()
+    for ruta in ([b"..", b"secreto.bin"], [str(fuera).encode()], [b"sub/../../secreto.bin"]):
+        info = {b"name": b"Serie.S01", b"piece length": 16384,
+                b"files": [{b"path": [b"Serie.S01E01.mkv"], b"length": 10}, {b"path": ruta, b"length": 10}],
+                b"pieces": hashlib.sha1(b"a" * 10 + b"b" * 10).digest()}
+        (tmp_path / "t.torrent").write_bytes(bencodepy.encode({b"info": info}))
+        assert torrentman.fichero_distinto(tmp_path / "t.torrent", pack)
+        assert torrentman.pieza_distinta(tmp_path / "t.torrent", pack)
+    # Un «\\» es un carácter más del nombre en Linux (un zip de Windows descomprimido): no es salir de la carpeta.
+    assert torrentman._ruta_segura(["Extras\\Featurette.mkv"]) is (os.sep != "\\")
+    assert torrentman._ruta_segura([".pad", "0"]) and not torrentman._ruta_segura(["a\0b"])
+
+
 def test_un_capitulo_que_llega_despues_no_reutiliza_el_torrent_del_pack(tmp_path):
     """El torrent solo comprobaba sus ficheros: E03 en la carpeta y no en el torrent pasaba por bueno."""
     pack = tmp_path / "Serie.S01"

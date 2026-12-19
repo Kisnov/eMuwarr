@@ -697,6 +697,22 @@ describe('el aviso «Sin trailer»', () => {
     await pulsar(boton('Ver todas')!)
     await esperar(() => !ultimaPeticion()?.sin_trailer)
   })
+
+  it('«Ver el lote» con «Ver solo estas» puesto enseña el lote entero, sin ese filtro', async () => {
+    const SIN_EN_LOTE = { ...SIN, lote_id: LOTE, lote_total: 3 }
+    vi.mocked(getUploads).mockImplementation(async q => (q?.lote_id ? [SIN_EN_LOTE, TANDA] : q?.sin_trailer ? [SIN_EN_LOTE] : [SIN_EN_LOTE, CON]))
+    vi.mocked(contarSinTrailer).mockResolvedValue(3)
+    vi.mocked(getUploadJob).mockResolvedValue({ ...SIN_EN_LOTE, display_title: 'Platos Sucios (2024) - Temporada 6' })
+    await pagina()
+    await pulsar(boton('Ver solo estas')!)
+    await esperar(() => ultimaPeticion()?.sin_trailer === true)
+    await pulsar(filaDe('Platos Sucios - Temporada 6').querySelector('.sub-titulo')!)
+    await esperar(() => boton('Ver el lote'))
+    await pulsar(boton('Ver el lote')!)
+    await esperar(() => ultimaPeticion()?.lote_id === LOTE)
+    expect(ultimaPeticion()?.sin_trailer).toBeFalsy()
+    expect(ultimoRecuento()?.sin_trailer).toBeFalsy()
+  })
 })
 
 describe('«Subir también a…»', () => {

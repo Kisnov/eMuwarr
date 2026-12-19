@@ -181,7 +181,13 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   «Subir también a…» (`services/also_upload.py`) creates those jobs for a completed upload to any tracker, to any other
   with a key, never its own (`copia_de_job_id`: same file and name or fail, no fingerprints needed for old uploads; a copy
   to eMuwarez gets its language rule at enqueue, since it skips the wizard) after checking qBittorrent has that torrent
-  at 100 % with the uploads-folder file as `content_path` (`seeding_qbit.completo_en_qbit`).
+  at 100 % with the uploads-folder file as `content_path` (`seeding_qbit.completo_en_qbit`). An upload made outside eMuwarr
+  enters it from the «Subidas hechas fuera» report (`external_uploads.also_upload`) as a completed row with
+  `adoptada_qbit_hash` whose `prepared_path` is qBittorrent's content wherever it is (inside `allowed_roots`), used in place, with the library's
+  fingerprints (`upload_queue.library_fingerprints`; a movie seeded as a folder of its own isn't offered yet); its copies take their
+  base only from that torrent (`QBIT:<adoptada_qbit_hash>`) or the tracker .torrent of an upload of that file, and keep the report's duplicate checks
+  (`external_uploads.already_yours_on`); a copy of it (or of a copy of it) to
+  eMuwarez takes eMuwarez's nomenclature instead of its name (`_titulo_de_la_copia`).
   «Reenviar a qBittorrent» (`upload_execution/reenvio_qbit.py`) launches the same argv plus `--resume --solo-cliente <id>`:
   Uploadrr only re-adds that torrent of the `-tk` tracker to qBittorrent, exits 0 only if it was added and never prints `Torrent URL:`.
   After a normal upload, a `cliente` event with reason `faltan_ficheros`/`error_ficheros` (qBittorrent took it but can't read

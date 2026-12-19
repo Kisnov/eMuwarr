@@ -263,4 +263,6 @@ queue: dict[str, str] = {
     "(sin ruta)": "(no path)",
     " y ": " and ",
     "error desconocido": "unknown error",
+    "La subida #{job_id} cambió mientras se encolaba: vuelve a intentarlo.":
+        "Upload #{job_id} changed while it was being queued: try again.",
 }

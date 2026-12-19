@@ -1780,6 +1780,36 @@ class ExternalUploadsReport(BaseModel):
     rows: list[ExternalUploadRow]
 
 
+class ExternalUploadPick(BaseModel):
+    source: str = Field(max_length=16)  # the tracker it is on
+    torrent_id: int = Field(ge=1)
+
+
+class ExternalAlsoUploadBody(BaseModel):
+    """«Subir también a…» for uploads made outside eMuwarr, chosen in the report, and the trackers to send them to."""
+    uploads: list[ExternalUploadPick] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
+    trackers: list[str] = Field(min_length=1, max_length=8)
+    # The batch of an earlier request, to stay in it: the window sends a long selection in several requests.
+    lote_id: Optional[str] = Field(None, pattern=BATCH_ID_PATTERN)
+
+
+class ExternalAlsoUploadResult(BaseModel):
+    source: str
+    torrent_id: int
+    tracker: str
+    status: str  # "queued" | "blocked"
+    job_id: Optional[int] = None  # the completed upload it went from (made with eMuwarr or recorded for this)
+    nuevo_job_id: Optional[int] = None
+    motivo: Optional[str] = None
+
+
+class ExternalAlsoUploadResponse(BaseModel):
+    lote_id: Optional[str] = None
+    encolados: int
+    saltados: int
+    resultados: list[ExternalAlsoUploadResult]
+
+
 class UploadQueueResponse(BaseModel):
     status: str
     job: Optional[UploadJobDetail] = None

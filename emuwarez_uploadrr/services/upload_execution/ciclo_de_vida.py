@@ -423,6 +423,28 @@ def _ya_no_esta(ruta: str) -> bool:
 ENLACES_SEMBRADOS_SIN_FILA = "enlaces_sembrados_sin_fila"
 
 
+def _copy_of_adopted(conn, chain: list[int]) -> int | None:
+    """A copy that keeps a row of `chain` from being deleted, or None. The record of an upload made outside eMuwarr
+    (`adoptada_qbit_hash`) is what its copies to other trackers check against (adopted_ancestor_id: its torrent's
+    pieces, your uploads there), through every copy between them: such a record, or a copy coming from one, goes only
+    after its own copies."""
+    from ..upload_queue import adopted_ancestor_id
+    copias = conn.execute(
+        f"SELECT j.id, MIN(c.id) FROM upload_jobs j JOIN upload_jobs c ON c.copia_de_job_id = j.id "
+        f"WHERE j.id IN ({','.join('?' * len(chain))}) GROUP BY j.id ORDER BY j.id", chain).fetchall()
+    return next((c for j, c in copias if adopted_ancestor_id(conn, j) is not None), None)
+
+
+def _copy_first(job_id: int, copy_id: int) -> dict:
+    return {
+        "ok": False,
+        "error": "invalid_status",
+        "message": t("La subida #{copy_id} es una copia de esta a otro tracker y sale de una subida hecha fuera "
+                     "de eMuwarr, que se comprueba con este registro: bórrala antes.", copy_id=copy_id),
+        "job_id": job_id,
+    }
+
+
 def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -> dict:
     """Permanently remove a job and everything registered about it (logs,
     artifacts) — never the real media file, which lives in Radarr/Sonarr's own
@@ -491,6 +513,9 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
                              "(status={status}).", status=estados),
                 "job_id": job_id,
             }
+        copia = _copy_of_adopted(conn, chain)
+        if copia is not None:
+            return _copy_first(job_id, copia)
         # Una cancelada cuyo hilo aún termina el paso en curso sigue escribiendo en su fila y en la carpeta de subidas.
         from ..upload_queue import _condicion_activa
         condicion, parametros = _condicion_activa()
@@ -570,6 +595,15 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
             if ahora != sin_fila:
                 set_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA, sorted(ahora))
                 conn.commit()  # dentro del cerrojo: otro borrado a la vez lee la lista ya escrita
+        # Checked again where the rows go, under the write lock: a copy queued since the first check (its enqueue
+        # checks its source under the same lock) keeps them. What ran above only ever spares an adopted record's
+        # content: it is completed, so its prepared_path counts as in use. (Taken after LINKS_LOCK, never inside it.)
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        copia = _copy_of_adopted(conn, chain)
+        if copia is not None:
+            conn.rollback()
+            return _copy_first(job_id, copia)
         conn.execute(f"DELETE FROM upload_artifacts WHERE upload_job_id IN ({marcas})", chain)
         conn.execute(f"DELETE FROM upload_job_logs WHERE upload_job_id IN ({marcas})", chain)
         conn.execute(f"UPDATE filesystem_operations SET upload_job_id = NULL WHERE upload_job_id IN ({marcas})", chain)

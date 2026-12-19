@@ -320,4 +320,8 @@ uploads: dict[str, str] = {
     "Esta subida no tiene ningún aviso de tráiler que marcar.": "This upload has no trailer warning to mark.",
     "No se pudo borrar la subida.": "Could not delete the upload.",
     "El servidor se está apagando; no se lanza Uploadrr.": "The server is shutting down; Uploadrr is not launched.",
+    "La subida #{copy_id} es una copia de esta a otro tracker y sale de una subida hecha fuera de eMuwarr, que se "
+    "comprueba con este registro: bórrala antes.":
+        "Upload #{copy_id} is a copy of this one to another tracker and comes from an upload made outside eMuwarr, "
+        "which is checked against this record: delete that one first.",
 }

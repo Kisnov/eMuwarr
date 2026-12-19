@@ -257,15 +257,34 @@ def base_desde_para(job: dict, conn, uploadrr_path: str) -> list[str] | None:
     None if not needed."""
     if not job.get("reanuda_uploadrr") or not uploadrr_path or not job.get("prepared_path"):
         return None
-    if base_reutilizable(uploadrr_path, job["prepared_path"]):
-        return None
+    from ..upload_queue import adopted_ancestor_id
     otras = uploads_with_same_file(job, conn)
+    # An upload made outside eMuwarr (external_uploads._adopt_row) seeds from its own torrent. A copy that comes from
+    # one (its chain of copies, adopted_ancestor_id) takes its base from that torrent (its info-hash), else from the
+    # .torrent of the record or another copy of that same chain (same pieces): never a BASE.torrent left in
+    # `tmp/<nombre>` by another file of the same name, nor any other torrent qBittorrent or a tracker has of it. One
+    # that doesn't come from one may still take a base from such a chain (the same file; Uploadrr checks the pieces,
+    # `base_no_coincide`), but only after every other upload of that file.
+    root = adopted_ancestor_id(conn, job["copia_de_job_id"]) if job.get("copia_de_job_id") else None
+    chain_of = {o["id"]: adopted_ancestor_id(conn, o["id"]) for o in otras}
+    if root is not None:
+        otras = [o for o in otras if chain_of[o["id"]] == root]
+    else:
+        otras = sorted(otras, key=lambda o: chain_of[o["id"]] is not None)  # stable: their order otherwise
+    adoptada = None
+    if root is not None:
+        fila = conn.execute("SELECT adoptada_qbit_hash FROM upload_jobs WHERE id = ?", (root,)).fetchone()
+        adoptada = str(fila[0]).lower() if fila and fila[0] else None
+    if not adoptada and base_reutilizable(uploadrr_path, job["prepared_path"]):
+        return None
     if not otras:
         return None
     fuentes = [f"{tracker_del_trabajo(otra).uploadrr}:{str(otra['result_torrent_id']).strip()}"
                for otra in otras if str(otra["result_torrent_id"]).strip().isdecimal()]
     if not supports_several_base_sources(uploadrr_path):
         return fuentes[:1] or None
+    if adoptada:
+        return [f"QBIT:{adoptada}"] + fuentes
     from ..seeding_qbit import content_infohashes
     try:
         en_qbit = content_infohashes(conn, job["prepared_path"])
