@@ -1349,3 +1349,74 @@ def test_en_una_carpeta_montada_sin_videos_lo_que_llega_sube_solo(conn, raiz, in
     for _ in range(3):
         _vigilar(conn)
     assert len(falsos["encolados"]) == 1
+
+
+def test_no_se_sube_solo_si_la_subida_leeria_una_copia_preparada_de_fuera(conn, raiz, instancia, falsos, tmp_path,
+                                                                          monkeypatch):
+    preparada = _dejar(tmp_path / "subidas", "Oppenheimer.2023.1080p.mkv")
+    real = intake_folder._files
+    # A copy an earlier upload left, which the worker would read instead of the file in the folder.
+    monkeypatch.setattr(intake_folder, "_files", lambda c, i: [{**f, "prepared_path": str(preparada)} for f in real(c, i)])
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    (aviso,) = _avisos(conn)
+    assert falsos["encolados"] == []
+    assert aviso["body"] == _listo_sin_subir("es un enlace a un archivo de fuera de la carpeta de entrada: súbelo tú")
+
+
+def test_si_no_se_puede_leer_la_cola_la_marca_espera_a_la_siguiente_vuelta(conn, raiz, instancia, falsos, monkeypatch):
+    import sqlite3
+
+    def encola_y_falla_despues(c, entries, tracker_ids, **kw):
+        c.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, lote_id) VALUES (?, 'x', 'x', ?, ?)",
+                  (entries[0]["item_id"], tracker_ids[0], kw["batch_id"]))
+        c.commit()
+        return {"resultados": [{"item_id": entries[0]["item_id"], "tracker": tracker_ids[0], "status": "blocked",
+                                "errors": ["boom"]}]}
+
+    real_settle = intake_folder._settle
+    rota = [True]
+
+    def settle(c, row, mark):
+        if rota[0] and mark.get("encolando"):
+            raise sqlite3.OperationalError("database is locked")
+        return real_settle(c, row, mark)
+
+    monkeypatch.setattr(batches, "enqueue_batch", encola_y_falla_despues)
+    monkeypatch.setattr(intake_folder, "_settle", settle)
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert _avisos(conn) == [] and _marca(conn, "Oppenheimer")["encolando_lote"]   # kept for the next check
+    rota[0] = False
+    _vigilar(conn)
+    (aviso,) = _avisos(conn)
+    assert aviso["title"] == "Subida encolada" and len(conn.execute("SELECT id FROM upload_jobs").fetchall()) == 1
+
+
+def test_la_lista_al_activar_no_entra_donde_la_biblioteca_no_entra(raiz, monkeypatch):
+    f = _dejar(raiz, CON_ID)
+    (raiz / "Sample").mkdir()
+    monkeypatch.setattr(os, "walk", _walk_que_falla_en(raiz / "Sample", os.walk))
+    assert intake_folder.snapshot(str(raiz)) == [str(f)]
+
+
+def _walk_que_falla_en(carpeta, real):
+    def walk(top, onerror=None, **kw):
+        for folder, subfolders, files in real(top, onerror=onerror, **kw):
+            if os.path.realpath(folder) == os.path.realpath(carpeta) and onerror:
+                onerror(PermissionError(13, "denegado", folder))
+            yield folder, subfolders, files
+    return walk
+
+
+def test_las_filas_que_se_juzgan_traen_la_copia_preparada(conn, raiz, instancia, falsos):
+    _activar(conn, instancia)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    (fila,) = intake_folder._files(conn, instancia.id)
+    assert "prepared_path" in fila   # what the worker would read: _inside_folder needs it

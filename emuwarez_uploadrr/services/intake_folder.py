@@ -134,13 +134,17 @@ def snapshot(url: str) -> Optional[list[str]]:
 
 
 def _video_names(root: str) -> set[str]:
+    """Like the library's walk (`_videos`, same folders skipped), without asking whether each entry is a file."""
     from .library.carpeta import _RE_MUESTRA, EXTENSIONES_VIDEO
+    from .upload_folder import uploads_roots
+    uploads = {os.path.realpath(r) for r in uploads_roots()}
 
     def fail(exc: OSError) -> None:
         raise exc
     found = set()
     for folder, subfolders, files in os.walk(root, onerror=fail):
-        subfolders[:] = [d for d in subfolders if not d.startswith(".")]
+        subfolders[:] = [d for d in subfolders if not d.startswith(".") and not _RE_MUESTRA.search(d)
+                         and os.path.realpath(os.path.join(folder, d)) not in uploads]
         found.update(os.path.join(folder, name) for name in files
                      if os.path.splitext(name)[1].lower() in EXTENSIONES_VIDEO and not name.startswith(".")
                      and not _RE_MUESTRA.search(name))
@@ -365,7 +369,8 @@ def _signature(row) -> str:
 def _files(conn: sqlite3.Connection, instance_id: int) -> list[dict]:
     from ..models import LocalStatus
     return [dict(r) for r in conn.execute(
-        "SELECT id, item_type, parent_id, title, path, size_bytes, tmdb_id, poster_url, raw_json FROM library_items "
+        "SELECT id, item_type, parent_id, title, path, prepared_path, size_bytes, tmdb_id, poster_url, raw_json "
+        "FROM library_items "
         "WHERE instance_id = ? AND item_type IN ('movie', 'episode') AND local_status = ? AND path IS NOT NULL",
         (instance_id, LocalStatus.AVAILABLE.value),
     ).fetchall()]
@@ -501,14 +506,16 @@ def _note_queuing(conn: sqlite3.Connection, row: dict, targets: list[str]) -> st
     return batch_id
 
 
-def _queued_by_attempt(conn: sqlite3.Connection, row: dict) -> list[str]:
-    """The trackers the last queuing attempt really queued, by its batch id."""
+def _queued_by_attempt(conn: sqlite3.Connection, row: dict) -> Optional[list[str]]:
+    """The trackers the last queuing attempt really queued, by its batch id. None when the queue can't be read: the
+    mark keeps its batch id and the next check settles it."""
     try:
         current = conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (row["id"],)).fetchone()
         mark = (_raw(current).get("entrada") or {}) if current else {}
         return _settle(conn, row, mark).get("encolado") or [] if mark.get("encolando") else []
     except sqlite3.Error:
-        return []
+        logger.exception("Carpeta de entrada: no se pudo leer la cola para «%s»", row["title"])
+        return None
 
 
 def _sent_to(conn: sqlite3.Connection, item_id: int, tracker: str) -> bool:
@@ -848,7 +855,10 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                 if not queued:
                     # A failure after the queue's commit reports the tracker as not queued although its job exists:
                     # the batch id in the stored mark says what really happened.
-                    queued = _queued_by_attempt(conn, row) or queued
+                    really = _queued_by_attempt(conn, row)
+                    if really is None:
+                        continue   # can't tell now: the stored mark (batch id, notice owed) is settled next check
+                    queued = really
                 if queued:
                     new_mark.update(estado=QUEUED, encolado=queued)
                 else:
