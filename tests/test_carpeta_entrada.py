@@ -344,7 +344,8 @@ def test_reglas_validas_y_al_borrar_la_carpeta_se_van(conn, instancia):
     assert guardadas == {"enabled": True, "trackers": ["emu"], "tag": "GRUPO", "anonymous": False,
                          "auto_upload": False, "base_pendiente": True, "generacion": 1, "dispositivo": None}
     tras_la_base = intake_folder.get_rules(conn, instancia.id)
-    assert tras_la_base.pop("dispositivo") == os.stat(instancia.url).st_dev   # the baseline records the device
+    st = os.stat(instancia.url)
+    assert tras_la_base.pop("dispositivo") == [st.st_dev, st.st_ino]   # the baseline records the folder's root
     assert tras_la_base | {"activada": 0} == {k: v for k, v in guardadas.items() if k != "dispositivo"} | {
         "base_pendiente": False, "activada": 0}
     remove_instance(conn, instancia.id)
@@ -1642,7 +1643,7 @@ def test_un_recurso_montado_despues_de_la_base_no_trae_nada_nuevo(conn, raiz, in
     it: another device. Its files are taken as already there, not announced, let alone uploaded."""
     _activar(conn, instancia, auto_upload=True)
     real = intake_folder._device
-    monkeypatch.setattr(intake_folder, "_device", lambda root: real(root) + 1)   # the share, now mounted
+    monkeypatch.setattr(intake_folder, "_device", lambda root: [real(root)[0] + 1, real(root)[1]])   # the share, now mounted
     monkeypatch.setattr(intake_folder, "_appeared_after", lambda path, since: False)   # its entries are old
     _dejar(raiz, CON_ID)
     for _ in range(4):
@@ -1655,7 +1656,7 @@ def test_lo_que_llega_mientras_cambia_el_recurso_se_avisa_sin_subirse_solo(conn,
     _activar(conn, instancia, auto_upload=True)
     _vigilar(conn)
     real = intake_folder._device
-    monkeypatch.setattr(intake_folder, "_device", lambda root: real(root) + 1)
+    monkeypatch.setattr(intake_folder, "_device", lambda root: [real(root)[0] + 1, real(root)[1]])
     _dejar(raiz, CON_ID)   # its entry is newer than the last look at the folder
     for _ in range(4):
         _vigilar(conn)
@@ -1768,7 +1769,7 @@ def test_un_reinicio_que_cambia_el_dispositivo_no_vuelve_a_anunciar_nada(conn, r
     assert antes["estado"] == "encolado" and len(_avisos(conn)) == 1
     intake_folder._SEEN_AT.clear()   # the restart
     real = intake_folder._device
-    monkeypatch.setattr(intake_folder, "_device", lambda root: real(root) + 1)
+    monkeypatch.setattr(intake_folder, "_device", lambda root: [real(root)[0] + 1, real(root)[1]])
     for _ in range(4):
         _vigilar(conn)
     assert _marca(conn, "Oppenheimer") == antes and len(_avisos(conn)) == 1 and len(falsos["encolados"]) == 1
@@ -1792,3 +1793,18 @@ def test_no_sube_sola_la_copia_que_tomo_la_ficha_de_otra(conn, raiz, instancia, 
     assert len(falsos["encolados"]) == 1
     assert _listo_sin_subir("tomó la ficha de otra copia con el mismo título y año: confírmala tú") in [
         a["body"] for a in _avisos(conn)]
+
+
+def test_un_montaje_bind_del_mismo_disco_tambien_cuenta_como_recurso_montado(conn, raiz, instancia, falsos,
+                                                                            monkeypatch):
+    """A bind mount of the same filesystem keeps the device but puts another directory at the root: its files are
+    taken as already there too."""
+    _activar(conn, instancia, auto_upload=True)
+    real = intake_folder._device
+    monkeypatch.setattr(intake_folder, "_device", lambda root: [real(root)[0], real(root)[1] + 1])
+    monkeypatch.setattr(intake_folder, "_appeared_after", lambda path, since: False)   # its entries are old
+    _dejar(raiz, CON_ID)
+    for _ in range(4):
+        _vigilar(conn)
+    assert _marca(conn, "Oppenheimer")["estado"] == "previo"
+    assert _avisos(conn) == [] and falsos["encolados"] == []

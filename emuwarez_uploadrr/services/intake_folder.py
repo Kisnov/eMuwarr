@@ -69,8 +69,9 @@ def _default_rules() -> dict:
     # folder, or now points elsewhere); the next check scans it and does that instead of announcing anything.
     # «generacion» goes up with every save and path change: a check acts only on the rules it read if they still stand.
     # «activada»: when it became an intake folder (or moved); a file last written before that never goes up alone.
-    # «dispositivo»: the device the folder was on when its baseline was taken. Another one means a share was mounted
-    # there (or mounted again): what shows up then isn't new by itself (`_share_changed`).
+    # «dispositivo»: the folder root's [device, inode] when its baseline was taken. Another one means a share was
+    # mounted there (or mounted again; a bind mount of the same filesystem keeps the device but brings another
+    # directory): what shows up then isn't new by itself (`_share_changed`).
     return {"enabled": False, "trackers": [trackers.POR_DEFECTO], "tag": "", "anonymous": False, "auto_upload": False,
             "base_pendiente": False, "generacion": 0, "activada": 0, "dispositivo": None}
 
@@ -205,7 +206,9 @@ def get_rules(conn: sqlite3.Connection, instance_id: int) -> dict:
         rules.update({k: v for k, v in stored.items() if k in rules})
     if not isinstance(rules["generacion"], int):
         rules["generacion"] = 0
-    if not isinstance(rules["dispositivo"], int) or isinstance(rules["dispositivo"], bool):
+    device = rules["dispositivo"]
+    if not (isinstance(device, list) and len(device) == 2
+            and all(isinstance(n, int) and not isinstance(n, bool) for n in device)):
         rules["dispositivo"] = None
     rules["trackers"] = [t for t in rules["trackers"] if isinstance(t, str) and t in trackers.TRACKERS] if isinstance(
         rules["trackers"], list) else []
@@ -420,15 +423,17 @@ def _listed(conn: sqlite3.Connection, instance_id: int) -> Optional[dict[str, Op
     return {p: (i if isinstance(i, list) else None) for p, i in files.items() if isinstance(p, str)}
 
 
-def _device(root: str) -> Optional[int]:
+def _device(root: str) -> Optional[list]:
+    """[device, inode] of the folder's root: a mount on it, even a bind mount of the same filesystem, changes it."""
     try:
-        return int(os.stat(root).st_dev)
+        st = os.stat(root)
     except OSError:
         return None
+    return [int(st.st_dev), int(st.st_ino)]
 
 
 def _share_changed(conn: sqlite3.Connection, instance, rules: dict) -> None:
-    """The folder is on another device than at its baseline: a share was mounted there after it (or mounted again).
+    """The folder's root is another one than at its baseline: a share was mounted there after it (or mounted again).
     Its files can't be told apart from new ones by the list, so the baseline is taken again by when each entry appeared:
     what was already on the share counts as there, and what appeared since the folder was last seen is announced but
     never uploaded alone (`.por_fecha`)."""
@@ -445,7 +450,7 @@ def _share_changed(conn: sqlite3.Connection, instance, rules: dict) -> None:
             {**current, "base_pendiente": True, "generacion": current["generacion"] + 1, "dispositivo": None},
             sort_keys=True))
         conn.commit()
-    logger.info("Carpeta de entrada «%s»: la carpeta está en otro dispositivo (un recurso montado); se vuelve a tomar "
+    logger.info("Carpeta de entrada «%s»: la carpeta es otra (un recurso montado); se vuelve a tomar "
                 "lo que ya había", instance.name)
 
 
