@@ -726,6 +726,74 @@ describe('película', () => {
       expect(area().value).toBe('nueva')
     })
 
+    // Same item (E1) alone and then as the first of a batch: the batch must not take over its draft.
+    const alResumenDeCapitulos = async (...capitulos: string[]) => {
+      await pulsar(await esperar(() => tarjeta('Selección de capítulos')))
+      for (const c of capitulos) await pulsar(boton(c))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => boton('← Volver'))
+    }
+    const escribir = async (valor: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area(), valor)
+        area().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+    const volverALaSeleccion = async () => {
+      await pulsar(boton('← Volver'))
+      await pulsar(await esperar(() => boton('Volver a la selección')))
+    }
+
+    it("a batch on the same item doesn't overwrite its draft, which comes back when it is alone again", async () => {
+      m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+      m(nom.getNomenclatureFields).mockImplementation(async id => respuestaCampos({ title: 'Serie', tag: `G${id}` }) as never)
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      await abrir(TEMPORADA)
+      await alResumenDeCapitulos('E01')
+      await escribir('Solo E1')
+      await volverALaSeleccion()
+
+      // A batch has no description of its own; only its trackers can change.
+      await alResumenDeCapitulos('E02')
+      expect(area()).toBeNull()
+      await pulsar(casilla('N.O.B.S'))
+      expect(JSON.parse(sessionStorage.getItem('emuwarr.borradorSubida.21')!).descripcion).toBe('Solo E1')
+      await volverALaSeleccion()
+
+      await alResumenDeCapitulos('E02')
+      expect(area().value).toBe('Solo E1')
+      expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([true, false])
+    })
+
+    it("a file read still pending when another episode is chosen doesn't write into that one's description", async () => {
+      m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+      m(nom.getNomenclatureFields).mockImplementation(async id => respuestaCampos({ title: 'Serie', tag: `G${id}` }) as never)
+      await abrir(TEMPORADA)
+      await alResumenDeCapitulos('E01')
+      const lenta = new File(['vieja'], 'vieja.txt')
+      const lectura = diferida<string>()
+      lenta.text = () => lectura.promesa
+      const archivo = document.querySelector<HTMLInputElement>('.asist-descripcion-archivo input[type="file"]')!
+      await act(async () => {
+        Object.defineProperty(archivo, 'files', { value: [lenta], configurable: true })
+        archivo.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await volverALaSeleccion()
+
+      await pulsar(await esperar(() => tarjeta('Selección de capítulos')))
+      await pulsar(boton('E01'))
+      await pulsar(boton('E02'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('Serie WEB-DL AMZN [G22]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => area())
+      await act(async () => { lectura.resolver('vieja') })
+      expect(area().value).toBe('')
+      expect(sessionStorage.getItem('emuwarr.borradorSubida.22')).toBeNull()
+    })
+
     it('un .txt cargado o soltado se añade tras la plantilla; otro tipo de archivo, no', async () => {
       m(fetchSettings).mockResolvedValue({ upload_tags: ['GRP'], descripcion_plantilla: 'firma' } as never)
       await alResumen()
