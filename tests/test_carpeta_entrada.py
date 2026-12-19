@@ -1755,3 +1755,20 @@ def test_lo_que_queda_por_identificar_es_de_esa_carpeta(conn, raiz, instancia, f
     monkeypatch.setattr(carpeta_mod, "contar_pendientes", lambda c, instance_id=None: llamadas.append(instance_id) or 0)
     carpeta_mod.identificar_pendientes(conn, segundos=1, instance_id=instancia.id)
     assert llamadas and set(llamadas) == {instancia.id}
+
+
+def test_un_reinicio_que_cambia_el_dispositivo_no_vuelve_a_anunciar_nada(conn, raiz, instancia, falsos, monkeypatch):
+    """A NAS reboot can renumber the share's device (btrfs, ZFS, FUSE), and the app restarts with it: what was already
+    announced or queued keeps its mark, is not announced again, and keeps its batch id."""
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    antes = _marca(conn, "Oppenheimer")
+    assert antes["estado"] == "encolado" and len(_avisos(conn)) == 1
+    intake_folder._SEEN_AT.clear()   # the restart
+    real = intake_folder._device
+    monkeypatch.setattr(intake_folder, "_device", lambda root: real(root) + 1)
+    for _ in range(4):
+        _vigilar(conn)
+    assert _marca(conn, "Oppenheimer") == antes and len(_avisos(conn)) == 1 and len(falsos["encolados"]) == 1

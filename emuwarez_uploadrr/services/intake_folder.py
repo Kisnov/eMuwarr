@@ -282,6 +282,7 @@ def folder_moved(conn: sqlite3.Connection, instance_id: int, present: Optional[d
     with _RULES:
         rules = get_rules(conn, instance_id)
         _OBSERVED.pop(int(instance_id), None)
+        _SEEN_AT.pop(int(instance_id), None)
         if rules["enabled"]:
             _store_base(conn, instance_id, present)
             set_setting(conn, _key(instance_id), json.dumps(
@@ -393,7 +394,7 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
             by_date = set(rows) - present
         try:
             _store_paths(conn, _by_date_key(instance.id), by_date)
-            _mark_existing(conn, instance.id, present)
+            _mark_existing(conn, instance.id, present, keep_marked=_base_keeps_marks(conn, instance.id))
             _store_absent(conn, instance.id, absent)
             delete_setting(conn, _base_key(instance.id))
             current = get_rules(conn, instance.id)
@@ -436,7 +437,9 @@ def _share_changed(conn: sqlite3.Connection, instance, rules: dict) -> None:
             return
         since = _SEEN_AT.get(instance.id) or rules.get("activada") or time.time()
         _OBSERVED.pop(instance.id, None)
-        set_setting(conn, _base_key(instance.id), json.dumps({"desde": since}))
+        # Only what this spell hasn't judged yet goes by date: a remount (a NAS reboot can renumber a btrfs, ZFS or
+        # FUSE device) never brings back, or forgets, what was announced or queued.
+        set_setting(conn, _base_key(instance.id), json.dumps({"desde": since, "conservar": True}))
         current = get_rules(conn, instance.id)
         set_setting(conn, _key(instance.id), json.dumps(
             {**current, "base_pendiente": True, "generacion": current["generacion"] + 1, "dispositivo": None},
@@ -444,6 +447,14 @@ def _share_changed(conn: sqlite3.Connection, instance, rules: dict) -> None:
         conn.commit()
     logger.info("Carpeta de entrada «%s»: la carpeta está en otro dispositivo (un recurso montado); se vuelve a tomar "
                 "lo que ya había", instance.name)
+
+
+def _base_keeps_marks(conn: sqlite3.Connection, instance_id: int) -> bool:
+    try:
+        stored = json.loads(get_setting_raw(conn, _base_key(instance_id)) or "null")
+    except (TypeError, ValueError):
+        return False
+    return isinstance(stored, dict) and stored.get("conservar") is True
 
 
 def _base_since(conn: sqlite3.Connection, instance_id: int) -> Optional[float]:
@@ -463,6 +474,7 @@ def forget_rules(conn: sqlite3.Connection, instance_id: int) -> None:
         delete_setting(conn, _absent_key(instance_id))
         delete_setting(conn, _by_date_key(instance_id))
         _OBSERVED.pop(int(instance_id), None)
+        _SEEN_AT.pop(int(instance_id), None)
 
 
 def _raw(row) -> dict:
@@ -488,10 +500,14 @@ def _files(conn: sqlite3.Connection, instance_id: int) -> list[dict]:
     ).fetchall()]
 
 
-def _mark_existing(conn: sqlite3.Connection, instance_id: int, present: Optional[set[str]]) -> None:
+def _mark_existing(conn: sqlite3.Connection, instance_id: int, present: Optional[set[str]], *,
+                   keep_marked: bool = False) -> None:
     # Every file that was there when it was turned on (all of them when that list is missing), whatever an earlier
     # spell as an intake folder left on it: it is not new. One that arrived since keeps going as new.
+    # `keep_marked` (the same spell, on a share mounted again): a file this spell already judged keeps its mark.
     for row in _files(conn, instance_id):
+        if keep_marked and _raw(row).get("entrada"):
+            continue
         if present is not None and row["path"] not in present:
             _write_mark(conn, row["id"], None, commit=False)   # what an earlier spell left on it doesn't count
             continue
