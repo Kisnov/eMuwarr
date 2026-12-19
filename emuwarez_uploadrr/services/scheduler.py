@@ -50,6 +50,8 @@ TASK_INSTANCE_WATCH = "vigilar-instancias"
 TASK_EMU_CUENTA = "leer-cuenta-emu"
 TASK_EMU_MIS_SUBIDAS = "leer-mis-subidas-emu"
 TASK_SCREENSHOTS = "comprobar-capturas"
+# An executor's status for "another run of this task is still going": nothing about the task's schedule changes.
+ALREADY_RUNNING = "already_running"
 TASK_RESUMEN_PETICIONES = "resumen-peticiones"
 TASK_CARPETAS = "identificar-carpetas"
 TASK_INTAKE = "vigilar-carpetas-entrada"
@@ -560,7 +562,8 @@ def _con_registro(conn: sqlite3.Connection, task_key: str, trabajo: Callable[[],
     if estado == "busy":
         discard_task(conn, run_id)
     else:
-        finish_task(conn, run_id, estado, resumen)
+        # The history and its UI know "skipped": a run that found another one going is shown as that.
+        finish_task(conn, run_id, "skipped" if estado == ALREADY_RUNNING else estado, resumen)
     return estado, resumen
 
 
@@ -726,6 +729,10 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
             next_run_at = _now().isoformat()
             conn.execute("UPDATE scheduled_tasks SET next_run_at = ? WHERE task_key = ?", (next_run_at, task_key))
             conn.commit()
+        elif status == ALREADY_RUNNING:
+            # Another run of it is still going: that one writes the result and the next run, so its claim (and the
+            # schedule a restart would read) stays as it is.
+            next_run_at = task.get("next_run_at")
         else:
             next_run = _proxima_ejecucion(task, _now())
             if retry_after is not None:
@@ -753,9 +760,10 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
         log_event(logger, "task", "fail", "Tarea programada", task=task_key, manual=manual,
                   durationMs=duration_ms(empezada), error=None if task_key == TASK_EMU_CUENTA else summary)
     else:
-        log_event(logger, "task", "end", "Tarea programada", level=logging.DEBUG if status == "busy" or task_key in SIN_HISTORIAL else None,
+        log_event(logger, "task", "end", "Tarea programada",
+                  level=logging.DEBUG if status in ("busy", ALREADY_RUNNING) or task_key in SIN_HISTORIAL else None,
                   task=task_key, manual=manual, status=status, durationMs=duration_ms(empezada))
-    if status == "busy":
+    if status in ("busy", ALREADY_RUNNING):
         publish(EVENT_TASK_SKIPPED, {"task_key": task_key})
         return {"task_key": task_key, "status": "skipped", "summary": summary, "next_run_at": next_run_at}
     # "Últimas tareas ejecutadas" sondeaba cada 30 segundos. Aquí termina toda

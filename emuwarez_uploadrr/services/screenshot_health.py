@@ -28,7 +28,7 @@ import sqlite3
 import threading
 import time
 from bisect import bisect_right
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Callable, Optional
 from urllib.parse import unquote, urlparse
@@ -214,9 +214,10 @@ def _ask(conn: sqlite3.Connection, groups: dict[str, dict[str, bool]],
             # A URL that is one screenshot's image and another's page is judged as an image (the stricter check).
             direct[url] = direct.get(url, False) or is_direct
     states: dict[str, str] = {}
-    # Answers shared at once between groups in the same round: a URL two screenshots share gets one verdict.
-    shared: dict[str, str] = {}
-    shared_lock = threading.Lock()
+    # One request per URL in a run: the first group to need it asks, the others wait for that answer, so a URL two
+    # screenshots share gets one verdict (no second request racing it and overwriting a passing failure or success).
+    in_flight: dict[str, Future] = {}
+    in_flight_lock = threading.Lock()
 
     def ask_one(url: str) -> Optional[str]:
         # Checked as each request starts, not per round: a round already handed to the pool can't run past the time.
@@ -229,15 +230,20 @@ def _ask(conn: sqlite3.Connection, groups: dict[str, dict[str, bool]],
     def ask(key: str) -> Optional[dict[str, str]]:
         found: dict[str, str] = {}
         for url in groups[key]:
-            # A URL two screenshots share is asked once (a race between threads only costs a second request).
-            with shared_lock:
-                state = shared.get(url)
+            with in_flight_lock:
+                answer = in_flight.get(url)
+                mine = answer is None
+                if mine:
+                    answer = in_flight[url] = Future()
+            if mine:
+                try:
+                    answer.set_result(ask_one(url))
+                except BaseException as exc:
+                    answer.set_exception(exc)
+                    raise
+            state = answer.result()  # the owner's ask is bounded by the run's deadline
             if state is None:
-                state = ask_one(url)
-                if state is None:
-                    return None  # out of time partway: the whole screenshot waits for the next run
-                with shared_lock:
-                    state = shared.setdefault(url, state)  # two threads that asked it at once keep the first answer
+                return None  # out of time partway: the whole screenshot waits for the next run
             found[url] = state
         return found
 
@@ -316,10 +322,14 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
                 if (shot["job_id"], shot["url"]) in marked:
                     continue
                 # Only for an upload that still exists: one deleted while the URLs were asked is skipped.
+                # The links that failed go with the mark: another upload can share one of them (its raw_url) under
+                # a different stored URL, and the reuse at upload time rules that one out too.
+                links = sorted(u for u in shot["probes"] if dead_reason(states[u]))
                 if conn.execute(
-                        "INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, created_at) "
-                        "SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM upload_jobs WHERE id = ?)",
-                        (shot["job_id"], DEAD, shot["url"], reason, now, shot["job_id"])).rowcount:
+                        "INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, raw_json, created_at) "
+                        "SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM upload_jobs WHERE id = ?)",
+                        (shot["job_id"], DEAD, shot["url"], reason, json.dumps({"links": links}), now,
+                         shot["job_id"])).rowcount:
                     marked.add((shot["job_id"], shot["url"]))
                     newly_dead.add(shot["job_id"])
             elif state == OK and (shot["job_id"], shot["url"]) in marked:
@@ -408,7 +418,8 @@ def run_task(conn: sqlite3.Connection) -> tuple[str, str]:
     """The scheduled task: check (which warns in the bell about uploads that lost a screenshot), summarise. A
     second run while one is still asking (a tick after the claim's grace) skips."""
     if not _RUNNING.acquire(blocking=False):
-        return "skipped", t("Ya hay una comprobación de capturas en marcha.")
+        from .scheduler import ALREADY_RUNNING
+        return ALREADY_RUNNING, t("Ya hay una comprobación de capturas en marcha.")
     try:
         result = check(conn)
     finally:

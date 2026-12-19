@@ -148,9 +148,15 @@ def _caidas_entre(conn, urls: set) -> set[str]:
     ordenadas, caidas = sorted(urls), set()
     for i in range(0, len(ordenadas), 500):
         parte = ordenadas[i:i + 500]
-        caidas.update(f["url"] for f in conn.execute(
-            "SELECT DISTINCT url FROM upload_artifacts WHERE artifact_type = 'captura_caida' "
-            f"AND url IN ({','.join('?' * len(parte))})", parte).fetchall())
+        marcas = ",".join("?" * len(parte))
+        # Under its stored URL, or under one of the links that failed (another upload's raw_url can be one of them).
+        caidas.update(f[0] for f in conn.execute(
+            "SELECT url FROM upload_artifacts WHERE artifact_type = 'captura_caida' "
+            f"AND url IN ({marcas}) "
+            "UNION SELECT e.value FROM upload_artifacts a, "
+            "json_each(CASE WHEN json_valid(a.raw_json) THEN a.raw_json END, '$.links') e "
+            "WHERE a.artifact_type = 'captura_caida' "
+            f"AND e.value IN ({marcas})", parte + parte).fetchall())
     return caidas
 
 

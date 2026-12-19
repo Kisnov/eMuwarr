@@ -408,7 +408,7 @@ def test_a_second_run_while_one_asks_skips(db_conn, tmp_path):
         status, summary = sh.run_task(db_conn)
     finally:
         sh._RUNNING.release()
-    assert (status, summary) == ("skipped", "Ya hay una comprobación de capturas en marcha.")
+    assert (status, summary) == ("already_running", "Ya hay una comprobación de capturas en marcha.")
 
 
 def test_the_task_is_scheduled_weekly():
@@ -1224,3 +1224,106 @@ def test_a_link_that_is_an_image_somewhere_is_asked_as_one(db_conn, tmp_path):
     flags: dict[str, bool] = {}
     sh.check(db_conn, probe_fn=lambda url, direct: flags.setdefault(url, direct) and sh.OK or sh.OK)
     assert flags[page] is True
+
+
+def test_a_failed_upload_sharing_the_dead_raw_link_isnt_reused(db_conn, tmp_path):
+    # A completed upload A and a failed one B keep different stored URLs but the same raw link. The check only reads
+    # A; when that raw link dies, B's set must not be reused either.
+    uploadrr, ruta, iid, job = _saved(db_conn, tmp_path)
+    shutil.rmtree(uploadrr / "tmp" / ruta.name)
+    rows = db_conn.execute("SELECT id, raw_json FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = "
+                           "'captura' ORDER BY id", (job,)).fetchall()
+    cols = ", ".join(r[1] for r in db_conn.execute("PRAGMA table_info(upload_jobs)") if r[1] != "id")
+    failed = db_conn.execute(f"INSERT INTO upload_jobs ({cols}) SELECT {cols} FROM upload_jobs WHERE id = ?",
+                             (job,)).lastrowid
+    db_conn.execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (failed,))
+    db_conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, raw_json, created_at) "
+                    "SELECT ?, artifact_type, url, value, raw_json, created_at FROM upload_artifacts "
+                    "WHERE upload_job_id = ? AND artifact_type = 'huella_capturas'", (failed, job))
+    shared_raw = json.loads(rows[0]["raw_json"])["raw_url"]
+    for row in rows:
+        datos = json.loads(row["raw_json"])
+        datos["img_url"] = datos["img_url"].replace("/t/", "/thumb-b/")  # B's own stored URL
+        db_conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, raw_json, created_at) "
+                        "VALUES (?, 'captura', ?, ?, 'now')", (failed, datos["img_url"], json.dumps(datos)))
+    db_conn.commit()
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url == shared_raw else sh.OK)
+    assert ca._caidas_entre(db_conn, {shared_raw}) == {shared_raw}
+    meta = uploadrr / "tmp" / ruta.name / "meta.json"
+    assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None  # neither A's set nor B's
+    assert not meta.exists()
+
+
+def test_a_kept_preparation_drops_a_dead_raw_link_marked_under_another_url(db_conn, tmp_path):
+    uploadrr, ruta, iid, job = _saved(db_conn, tmp_path)
+    meta = uploadrr / "tmp" / ruta.name / "meta.json"
+    shared_raw = "https://i.ibb.co/shared/raw.png"
+    data = json.loads(meta.read_text(encoding="utf-8"))
+    main = data["image_list"]["main"] if isinstance(data["image_list"], dict) else data["image_list"]
+    main[0]["raw_url"] = shared_raw
+    meta.write_text(json.dumps(data), encoding="utf-8")
+    other = "https://img.example/t/other.png"
+    db_conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, raw_json, created_at) "
+                    "VALUES (?, 'captura_caida', ?, 'gone', ?, 'now')", (job, other, json.dumps({"links": [shared_raw]})))
+    db_conn.commit()
+    assert ca._quitar_caidas(meta) is not None
+    data = json.loads(meta.read_text(encoding="utf-8"))
+    main = data["image_list"]["main"] if isinstance(data["image_list"], dict) else data["image_list"]
+    assert not any(shared_raw in (img.get("raw_url"), img.get("img_url")) for img in main)
+
+
+def test_a_shared_link_asked_by_two_threads_is_one_request(db_conn, tmp_path, monkeypatch):
+    # Two screenshots in one round share a raw link: only one request goes out and both wait for it, so a second
+    # answer can't race the first (and a passing failure is still asked again).
+    import threading
+    _u, _r, _i, job = _saved(db_conn, tmp_path)
+    _one_url_each(db_conn)
+    raw = "https://img.example/full.png"
+    for name in ("a", "b", "c", "d"):
+        _add_shot(db_conn, job, f"https://img.example/t/{name}.png", img_url=f"https://img.example/t/{name}.png",
+                  raw_url=raw)
+    calls: list[str] = []
+    lock = threading.Lock()
+
+    def probe_fn(url, direct):
+        if url != raw:
+            return sh.OK
+        with lock:
+            calls.append(url)
+            n = len(calls)
+        if n == 1:
+            import time
+            time.sleep(0.2)  # the other threads reach the shared link while this request is out
+            return sh.NO_ANSWER
+        return sh.OK  # the one retry of a link that didn't answer
+
+    sh.check(db_conn, probe_fn=probe_fn)
+    assert len(calls) == 2  # the first request and its one retry, whatever the threads did
+    assert _dead_rows(db_conn) == []
+
+
+def test_an_overlapping_run_leaves_the_schedule_alone(isolated_db, monkeypatch):
+    # "Run now" while the weekly scan is going: the second caller must not retire the first one's claim.
+    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarez_uploadrr.services import scheduler
+    conn = connect(db_path())
+    init_db(conn)
+    try:
+        scheduler.ensure_default_tasks(conn)
+        conn.execute("UPDATE scheduled_tasks SET next_run_at = '2026-01-01T00:05:00+00:00', last_status = NULL "
+                     "WHERE task_key = ?", (scheduler.TASK_SCREENSHOTS,))
+        conn.commit()
+        assert sh._RUNNING.acquire(blocking=False)
+        try:
+            result = scheduler.run_scheduled_task(conn, scheduler.TASK_SCREENSHOTS, manual=True)
+        finally:
+            sh._RUNNING.release()
+        row = conn.execute("SELECT next_run_at, last_status FROM scheduled_tasks WHERE task_key = ?",
+                           (scheduler.TASK_SCREENSHOTS,)).fetchone()
+        assert result["status"] == "skipped"
+        assert (row["next_run_at"], row["last_status"]) == ("2026-01-01T00:05:00+00:00", None)
+        # Its history row says «skipped», a status the UI knows, never the internal one.
+        assert not conn.execute("SELECT 1 FROM task_runs WHERE status = 'already_running'").fetchone()
+        assert conn.execute("SELECT 1 FROM task_runs WHERE status = 'skipped'").fetchone()
+    finally:
+        conn.close()
