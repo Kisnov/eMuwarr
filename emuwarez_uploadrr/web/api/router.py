@@ -29,6 +29,7 @@ from .system import router as system_router
 from .events import router as events_router
 from .widget import router as widget_router
 from .mcp import router as mcp_router
+from .ai import router as ai_router
 from .stats import router as stats_router
 
 api_router = APIRouter(prefix="/api")
@@ -66,4 +67,5 @@ api_router.include_router(system_router)
 api_router.include_router(events_router)
 api_router.include_router(widget_router)
 api_router.include_router(mcp_router)
+api_router.include_router(ai_router)
 api_router.include_router(stats_router)

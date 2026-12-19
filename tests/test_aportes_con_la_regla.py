@@ -1,5 +1,6 @@
 """Lo que se guarda en `library_items.emu_aportes` (filtro «Aportas», «Mejoras posibles», peticiones) sale de
-conclusion_duplicados, la misma regla que enseña la ficha: hay aporte si y solo si la conclusión es un trump."""
+conclusion_duplicados, la misma regla que enseña la ficha: hay aporte si y solo si la conclusión es un trump, o si solo
+hay otras resoluciones y la tuya es mayor o va en castellano."""
 from __future__ import annotations
 
 import json
@@ -39,7 +40,8 @@ def _guardado_y_ficha(conn, item):
     ficha = get_item_comparison(conn, item)
     assert row["emu_in_catalog"] == 1
     assert json.loads(row["emu_aportes"]) == ficha["aportes"]
-    assert ficha.get("only_episodes") or bool(ficha["aportes"]) == (ficha["conclusion"]["nivel"] == "trump")
+    assert ficha.get("only_episodes") or ficha["conclusion"]["nivel"] == "otra-resolucion" \
+        or bool(ficha["aportes"]) == (ficha["conclusion"]["nivel"] == "trump")
     return ficha
 
 
@@ -61,10 +63,19 @@ def test_audio_esp_que_no_tiene_ninguno_es_un_aporte(db_conn):
 
 
 def test_audio_esp_con_peor_calidad_sigue_siendo_un_aporte_de_idioma(db_conn):
-    item = _peli(db_conn, resolution="720p", audio="spa")
+    item = _peli(db_conn, source="WEBRip", audio="spa")
     _torrent(db_conn, "Peli (2020) 1080p WEB-DL VOSE", has_spanish=0)
 
     assert _guardado_y_ficha(db_conn, item)["aportes"] == [{"dim": "idioma", "detail": "ESP"}]
+
+
+def test_among_other_resolutions_a_higher_one_and_spanish_are_contributions(db_conn):
+    item = _peli(db_conn, resolution="720p", audio="spa")
+    _torrent(db_conn, "Peli (2020) 1080p WEB-DL VOSE", has_spanish=0)
+
+    ficha = _guardado_y_ficha(db_conn, item)
+
+    assert ficha["conclusion"]["nivel"] == "otra-resolucion" and ficha["aportes"] == [{"dim": "idioma", "detail": "ESP"}]
 
 
 @pytest.mark.parametrize("mia, torrents, aporte", [
@@ -85,11 +96,21 @@ def test_una_copia_mejor_que_todo_aporta_lo_que_la_hace_mejor(db_conn, mia, torr
 def test_mejor_que_uno_y_peor_que_otro_no_es_un_aporte(db_conn):
     item = _peli(db_conn, source="BluRay")
     _torrent(db_conn, "Peli (2020) 1080p WEB-DL")
-    _torrent(db_conn, "Peli (2020) 2160p WEB-DL", resolution="2160p")
+    _torrent(db_conn, "Peli (2020) 1080p Remux", source="Remux")
 
     ficha = _guardado_y_ficha(db_conn, item)
 
     assert ficha["conclusion"]["nivel"] == "mixto" and ficha["aportes"] == []
+
+
+def test_a_higher_resolution_does_not_count_against_yours(db_conn):
+    item = _peli(db_conn, source="BluRay")
+    _torrent(db_conn, "Peli (2020) 1080p WEB-DL")
+    _torrent(db_conn, "Peli (2020) 2160p WEB-DL", resolution="2160p")
+
+    ficha = _guardado_y_ficha(db_conn, item)
+
+    assert ficha["conclusion"]["nivel"] == "trump" and ficha["aportes"] == [{"dim": "source", "detail": "BluRay"}]
 
 
 @pytest.mark.parametrize("tus_capitulos, aportes", [((1, 2), [{"dim": "pack", "detail": "Pack de temporada"}]),

@@ -45,7 +45,7 @@ export function PantallaAsistente(props: PropsAsistente) {
   const a = useAsistente(props)
   useAvance(a, props.onAvance)
   const { item, step, needsSelection, targetIsSeason, batchQueue, seasonQueue, episodeQueue } = a
-  const { cerrarModal, confirmandoCierre, setConfirmandoCierre, onClose, estadoParaLaSesion } = a
+  const { cerrarModal, descartarYCerrar, confirmandoCierre, setConfirmandoCierre, estadoParaLaSesion } = a
   const pasos = pasosDelAsistente(needsSelection)
   const idTitulo = useId()
   const instancias = useInstancias()
@@ -155,7 +155,7 @@ export function PantallaAsistente(props: PropsAsistente) {
             </p>
             <div className="modal-actions">
               <button className="btn btn-secondary" type="button" onClick={() => setConfirmandoCierre(false)}>{t('Seguir editando')}</button>
-              <button className="btn btn-danger" type="button" onClick={onClose}>{t('Cerrar y descartar')}</button>
+              <button className="btn btn-danger" type="button" onClick={descartarYCerrar}>{t('Cerrar y descartar')}</button>
             </div>
           </div>
         </Modal>

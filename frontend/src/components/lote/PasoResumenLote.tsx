@@ -44,6 +44,7 @@ export const primerFallo = (c: UploadChecksResult | undefined): string => {
 
 const CLASE_NIVEL: Record<string, string> = {
   duplicado: 'lote-emu-mal', peor: 'lote-emu-mal', mixto: 'lote-emu-aviso', 'sin-comparar': 'lote-emu-aviso', trump: 'lote-emu-bien',
+  'otra-resolucion': 'lote-emu-bien',
 }
 
 export function PasoResumenLote({

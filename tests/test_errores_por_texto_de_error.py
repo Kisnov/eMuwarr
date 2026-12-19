@@ -22,6 +22,7 @@ PERMITIDOS: dict[tuple[str, str], str] = {
     ("web/api/setup.py", "setup_admin"): "aquí SetupError solo lleva un texto fijo de setup_service",
     ("web/api/setup.py", "setup_complete"): "aquí SetupError solo lleva un texto fijo de setup_service",
     ("web/api/maintenance.py", "upload_backup"): "el ValueError lo lanza CopiaSubida con un texto nuestro",
+    ("web/api/ai.py", "update_ai"): "ai_assistant.save lanza ValueError solo con textos fijos nuestros, sin la URL ni la clave",
     ("services/backup_service.py", "_motivo_de_rechazo"): "FilterError de tarfile sobre un miembro de la copia local",
 }
 

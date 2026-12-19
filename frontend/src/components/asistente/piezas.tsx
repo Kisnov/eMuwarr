@@ -221,7 +221,7 @@ export function CasillasTrackers({ trackers, elegidos, onElegir, disabled }: {
   disabled: boolean
 }) {
   return (
-    <span className="asist-marcas">
+    <span className="asist-marcas asist-trackers">
       {trackers.map(tr => (
         <label key={tr.id} className="asist-casilla">
           <input type="checkbox" checked={elegidos.includes(tr.id)} disabled={disabled}
