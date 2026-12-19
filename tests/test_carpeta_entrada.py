@@ -62,8 +62,10 @@ def falsos(monkeypatch):
 
 @pytest.fixture
 def raiz(tmp_path):
+    """The intake folder, mounted: it holds something that isn't a video (a fully empty one looks unmounted)."""
     r = tmp_path / "entrada"
     r.mkdir()
+    (r / "leeme.txt").write_text("x")
     return r
 
 
@@ -839,11 +841,15 @@ def test_lo_que_ya_estaba_y_no_se_leyo_al_activar_no_es_nuevo_cuando_aparece(con
 
 
 def test_una_carpeta_vacia_o_sin_montar_no_deja_lista(raiz):
-    """An unmounted share looks like an empty folder: no list, rather than one that makes everything on it new."""
+    """An unmounted share looks like a fully empty folder: no list, rather than one that makes everything on it new.
+    One that holds anything else is there: its list is empty."""
+    assert intake_folder.snapshot(str(raiz)) == []
+    (raiz / "leeme.txt").unlink()
     assert intake_folder.snapshot(str(raiz)) is None
 
 
 def test_lo_que_llega_a_una_carpeta_vacia_antes_del_primer_vistazo_es_nuevo(conn, raiz, instancia, falsos):
+    (raiz / "leeme.txt").unlink()   # fully empty: no list, it goes by when the file appeared
     intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})   # empty when turned on
     _dejar(raiz, CON_ID)        # dropped before the first check
     for _ in range(3):
@@ -852,6 +858,7 @@ def test_lo_que_llega_a_una_carpeta_vacia_antes_del_primer_vistazo_es_nuevo(conn
 
 
 def test_lo_de_un_recurso_que_vuelve_a_montarse_no_es_nuevo(conn, raiz, instancia, falsos):
+    (raiz / "leeme.txt").unlink()
     intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})   # an unmounted share
     _dejar(raiz, CON_ID)        # it comes back, with files whose entries are older than that moment
     set_setting_canonical(conn, intake_folder._base_key(instancia.id), json.dumps({"desde": time.time() + 3600}))
@@ -1214,6 +1221,7 @@ def test_un_fichero_que_no_se_puede_juzgar_no_para_a_los_demas(conn, raiz, insta
 
 
 def test_lo_nuevo_solo_por_su_fecha_se_avisa_pero_no_se_sube_solo(conn, raiz, instancia, falsos):
+    (raiz / "leeme.txt").unlink()   # fully empty: maybe an unmounted share
     intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"], "auto_upload": True})
     _dejar(raiz, CON_ID)   # empty when turned on: only its ctime says it is new
     for _ in range(3):
@@ -1320,3 +1328,24 @@ def test_lo_que_cambio_entre_la_medida_y_las_marcas_no_cuenta_como_que_ya_estaba
     for _ in range(3):
         _vigilar(conn)
     assert _marca(conn, "Oppenheimer")["estado"] != "previo" and len(_avisos(conn)) == 1
+
+
+def test_un_recurso_que_se_monta_despues_del_primer_vistazo_no_es_nuevo(conn, raiz, instancia, falsos):
+    (raiz / "leeme.txt").unlink()
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"], "auto_upload": True})
+    set_setting_canonical(conn, intake_folder._base_key(instancia.id), json.dumps({"desde": time.time() + 3600}))
+    conn.commit()
+    _vigilar(conn)   # still unmounted: nothing to go by, the baseline waits
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is True
+    _dejar(raiz, CON_ID)   # mounted now, with a file older than the moment intake started
+    for _ in range(3):
+        _vigilar(conn)
+    assert _avisos(conn) == [] and falsos["encolados"] == [] and _marca(conn, "Oppenheimer")["estado"] == "previo"
+
+
+def test_en_una_carpeta_montada_sin_videos_lo_que_llega_sube_solo(conn, raiz, instancia, falsos):
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"], "auto_upload": True})
+    _dejar(raiz, CON_ID)   # before the first check, in a folder known to be there (it held a text file)
+    for _ in range(3):
+        _vigilar(conn)
+    assert len(falsos["encolados"]) == 1

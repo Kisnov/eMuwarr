@@ -115,15 +115,20 @@ def _base_key(instance_id: int) -> str:
 
 def snapshot(url: str) -> Optional[list[str]]:
     """The videos a folder holds right now, read before any lock or transaction (it walks the disk). Only the names: a
-    file whose size can't be read is still there. None when the folder can't be read, or holds no video (an unmounted
-    share looks just like an empty folder): no list (an empty one would make everything on a share that comes back new,
-    and upload it alone). The first check then goes by when each file appeared instead (`_store_base`)."""
+    file whose size can't be read is still there. An empty list only for a folder that holds something else (a file,
+    a subfolder): it is there and readable. None when it can't be read or holds nothing at all, which is also what an
+    unmounted share looks like: no list (an empty one would make everything on a share that comes back new, and upload
+    it alone). The first check then goes by when each file appeared instead (`_store_base`)."""
     from .library.carpeta import _videos, ruta_de_carpeta
     try:
         root = ruta_de_carpeta(url)
         # Also every video name, whether or not it could be stat'ed right now: one that fails for a moment is still
         # there, and left out of the list it would count as new (and go up alone).
-        return sorted(set(_videos(root)) | _video_names(root)) or None
+        found = sorted(set(_videos(root)) | _video_names(root))
+        if found:
+            return found
+        with os.scandir(root) as entries:
+            return [] if any(True for _ in entries) else None
     except (OSError, IntegrationError):
         return None
 
@@ -309,6 +314,10 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
             # (a sync added it meanwhile) is new, like one that appeared since; neither goes up alone.
             # Only the same row as measured: one a sync replaced meanwhile (another size or time) is new too.
             rows = {row["path"]: _signature(row) for row in _files(conn, instance.id)}
+            if not rows:
+                # Still nothing to go by: a share that isn't mounted yet looks just like this. The baseline waits for
+                # the first files, and judges them by when they appeared then (never uploaded alone).
+                return
             present = {p for p, sig in rows.items() if measured.get(p) == (sig, False)}
             by_date = set(rows) - present
         _store_paths(conn, _by_date_key(instance.id), by_date)
