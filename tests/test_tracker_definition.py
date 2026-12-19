@@ -112,6 +112,34 @@ def test_an_uploadrr_with_files_this_version_cannot_read_is_passed_over(tmp_path
     assert trackers._first_readable((good, good)) == good / "data" / "trackers"
 
 
+def test_a_folder_with_one_file_it_cannot_read_is_passed_over_whole(tmp_path):
+    """A half-updated Uploadrr (eMuwarez's file new, another one old) would stop the app: the next folder is used."""
+    half = _uploadrr_with(tmp_path / "half", _raw("EMU"))
+    _write(half / "data" / "trackers", {**_raw("NOBS"), "version": 1})
+    good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
+    assert trackers._first_readable((half, good)) == good / "data" / "trackers"
+    # With nothing better it is still the one named, so the error says which file and why.
+    with pytest.raises(td.DefinitionError, match=r"NOBS\.json.*version 1"):
+        trackers.load_trackers(trackers._first_readable((half,)))
+
+
+def test_a_folder_that_cannot_be_opened_is_passed_over_and_never_looked_at_after_a_good_one(tmp_path, monkeypatch):
+    good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
+    locked = _uploadrr_with(tmp_path / "locked", _raw("EMU"))
+    looked = []
+    is_file = Path.is_file
+
+    def no_permission(self):
+        if locked in self.parents:
+            looked.append(self)
+            raise PermissionError(13, "Permission denied", str(self))
+        return is_file(self)
+
+    monkeypatch.setattr(Path, "is_file", no_permission)
+    assert trackers._first_readable((good, locked)) == good / "data" / "trackers" and not looked
+    assert trackers._first_readable((locked, good)) == good / "data" / "trackers" and looked
+
+
 def test_with_no_readable_folder_the_error_says_what_is_wrong(tmp_path):
     old = _uploadrr_with(tmp_path / "old", {**_raw("EMU"), "version": 1})
     empty = _uploadrr_with(tmp_path / "empty", None)
@@ -186,12 +214,20 @@ def _changed(path: str, value) -> dict:
     ("rules.banned_groups", ["YIFY", ""], "rules.banned_groups[1]"),
     ("rules.banned_groups", ["YIFY", "yify"], "repeats 'yify'"),
     ("rules.group_required_types", ["webrip"], "webrip"),
+    # The app compares them with its own `-t` type as written: a token of the table in another spelling never matches.
+    ("rules.group_required_types", ["ENCODE"], "lowercase, no hyphens): ENCODE"),
+    ("rules.group_required_types", ["web-dl"], "lowercase, no hyphens): web-dl"),
     ("naming", "uploadrr", "naming"),
     ("naming.style", "english", "naming.style"),
     ("image_hosts", ["imgbox", 3], "image_hosts[1]"),
     ("types", [{"id": "4", "tokens": ["webdl"]}], "types[0]"),
     ("types", [{"id": 4}], "types[0].tokens"),
     ("types", [{"id": 4, "tokens": ["encode"]}, {"id": 5, "tokens": ["encode"]}], "token on two entries"),
+    # Uploadrr looks a token up without case or hyphens: these two are one, and the later id would win.
+    ("types", [{"id": 4, "tokens": ["encode", "web-dl"]}, {"id": 5, "tokens": ["WEBDL"]}], "two entries: WEBDL"),
+    ("categories", [{"id": 1, "label": "Movie", "tokens": ["movie"]}, {"id": 1, "label": "TV", "tokens": ["tv"]}],
+     "categories[1] repeats the id 1"),
+    ("defaults", {"categories": 0, "types": 99, "resolutions": 10}, "defaults.types is 99"),
     ("defaults", {"categories": 0, "types": 0}, "defaults"),
     ("search", {"resolution_groups": [["3", "4"]], "category_groups": {}}, "search.resolution_groups"),
     ("search", {"resolution_groups": [[3, 4]]}, "search"),

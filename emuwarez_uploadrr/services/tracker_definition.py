@@ -150,24 +150,32 @@ _RULES = {
 _NAMING = {"style": (_one_of(NAMING_STYLES), "emu")}
 
 
+def token_key(token: str) -> str:
+    """A token as it is looked up: Uploadrr ignores case and hyphens, so `web-dl`, `WEBDL` and `webdl` are one."""
+    return token.casefold().replace("-", "")
+
+
 def _ids(value: Any, where: str) -> List[Dict[str, Any]]:
-    """One id section: every entry an id and its tokens, and no token on two entries (Uploadrr sends the id of the
-    token it gets)."""
+    """One id section: every entry an id of its own (the app labels a request by it) and its tokens, and no token
+    on two entries, however it is written (Uploadrr sends the id of the token it gets)."""
     if not isinstance(value, list):
         raise DefinitionError(f"{where} must be a list")
-    tokens: List[str] = []
+    ids: List[int] = []
+    owner: Dict[str, int] = {}
     for i, entry in enumerate(value):
         here = f"{where}[{i}]"
         if not isinstance(entry, dict) or not _is_int(entry.get("id")):
             raise DefinitionError(f"{here} needs a whole-number id")
+        if entry["id"] in ids:
+            raise DefinitionError(f"{here} repeats the id {entry['id']}")
+        ids.append(entry["id"])
         if "label" in entry:
             _text(entry["label"], f"{here}.label")
         if not isinstance(entry.get("tokens"), list):
             raise DefinitionError(f"{here}.tokens must be a list")
-        tokens += [_text(token, f"{here}.tokens") for token in entry["tokens"]]
-    repeated = sorted({token for token in tokens if tokens.count(token) > 1})
-    if repeated:
-        raise DefinitionError(f"{where} has a token on two entries: {', '.join(repeated)}")
+        for token in entry["tokens"]:
+            if owner.setdefault(token_key(_text(token, f"{here}.tokens")), i) != i:
+                raise DefinitionError(f"{where} has a token on two entries: {token}")
     return value
 
 
@@ -211,10 +219,17 @@ def validate(raw: Any) -> Dict[str, Any]:
     if isinstance(raw, dict) and raw.get("version") != VERSION:
         raise DefinitionError(f"version {raw.get('version')!r}: this eMuwarr reads version {VERSION}")
     definition = _object(raw, "the file", _FILE)
-    type_tokens = {token.lower() for entry in definition["types"] for token in entry["tokens"]}
-    unknown = [t for t in definition["rules"]["group_required_types"] if t.lower() not in type_tokens]
+    for section in ID_SECTIONS:
+        # What goes out for a token the table doesn't have: one of its ids, or 0 (none: nothing is uploaded with it).
+        default = definition["defaults"][section]
+        if default and default not in {entry["id"] for entry in definition[section]}:
+            raise DefinitionError(f"defaults.{section} is {default}, an id its {section} don't have (0: none)")
+    # The app compares these with the type it sends as `-t`, as written: lowercase and with no hyphens.
+    type_tokens = {token for entry in definition["types"] for token in entry["tokens"]}
+    unknown = [t for t in definition["rules"]["group_required_types"] if t not in type_tokens or t != token_key(t)]
     if unknown:
-        raise DefinitionError(f"rules.group_required_types names a type its table doesn't have: {', '.join(unknown)}")
+        raise DefinitionError("rules.group_required_types names a type its table doesn't have, or not the way the app "
+                              f"writes it (lowercase, no hyphens): {', '.join(unknown)}")
     return definition
 
 
@@ -241,5 +256,5 @@ def load_all(directory: Path) -> List[Dict[str, Any]]:
     return definitions
 
 
-__all__ = ["VERSION", "PLATFORMS", "LANGUAGE_RULES", "NAMING_STYLES", "ID_SECTIONS", "RESERVED_IDS", "DefinitionError", "validate",
-           "load", "load_all"]
+__all__ = ["VERSION", "PLATFORMS", "LANGUAGE_RULES", "NAMING_STYLES", "ID_SECTIONS", "RESERVED_IDS", "DefinitionError",
+           "token_key", "validate", "load", "load_all"]

@@ -59,24 +59,33 @@ _EMU_ID, _EMU_FILE = "emu", "EMU.json"
 
 
 def _first_readable(roots: tuple[Path, ...]) -> Path:
-    """Of the Uploadrr folders in `roots`, the `data/trackers` of the first whose eMuwarez file this version reads.
-    With none readable, the first that has the file (load_trackers then says what is wrong with it)."""
+    """Of the Uploadrr folders in `roots`, the `data/trackers` of the first this version reads whole, eMuwarez's file
+    and every other. They are looked at in order and only as far as needed: a later folder that can't even be opened
+    never matters when an earlier one is good. With none readable, the first that has eMuwarez's file (load_trackers
+    then says what is wrong with it)."""
     candidates = list(dict.fromkeys(root / "data" / "trackers" for root in roots))
-    present = [c for c in candidates if (c / _EMU_FILE).is_file()]
-    for candidate in present:
+    fallback = None
+    for candidate in candidates:
         try:
-            tracker_definition.load(candidate / _EMU_FILE)
-        except tracker_definition.DefinitionError:
+            if not (candidate / _EMU_FILE).is_file():
+                continue
+            fallback = fallback or candidate
+            definitions = tracker_definition.load_all(candidate)
+        except (OSError, tracker_definition.DefinitionError):  # no permission to look, or a file it can't use
             continue
-        return candidate
-    return present[0] if present else candidates[0]
+        if any(d["site"]["id"] == _EMU_ID for d in definitions):
+            return candidate
+    return fallback or candidates[0]
 
 
 @functools.lru_cache(maxsize=1)
 def definitions_dir() -> Path:
-    """Where the tracker files are, Uploadrr's `data/trackers`: this checkout's or, in the image, /opt/Uploadrr's,
-    both of this app's own commit. `UPLOADRR_PATH` can point at another Uploadrr, older or newer, whose files this
-    version doesn't read: it is only used when its files are readable, so it never stops the app."""
+    """Where the tracker files are: the `uploadrr/data/trackers` next to this package (the checkout's, or the copy
+    the Dockerfile puts there), of this app's own commit; without it (the package installed alone), Uploadrr's own.
+    `UPLOADRR_PATH` can point at another Uploadrr, older or newer, whose files this version doesn't read: it is only
+    used when its files are readable, so it never stops the app. The Uploadrr an upload is launched with
+    (`uploadrr.path`) can be yet another: it must have the same file for that tracker
+    (upload_execution.config.comprobar_fichero_del_tracker)."""
     return _first_readable((Path(__file__).resolve().parents[2] / "uploadrr", Path(DEFAULT_UPLOADRR_PATH),
                             Path("/opt/Uploadrr")))
 

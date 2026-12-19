@@ -140,7 +140,8 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `config_uploadrr/<job>.yaml` next to the DB (`<job>-reenvio.yaml` for «Reenviar a qBittorrent»; dir 0700, file 0600 via `O_EXCL`,
   deleted after the process, swept at startup, never in a backup), passed as `--config <absolute path>` (global, like `--eventos`),
   and the user's files are never written (`test_config_uploadrr_por_subida.py` has the golden files). The checkout must have
-  `"config": true` in its `contrato_eventos.json`; an older `uploadrr.path` fails the job with a clear error (`sin_config_por_subida`).
+  `"config": true` in its `contrato_eventos.json`; an older `uploadrr.path` fails the job with a clear error (`sin_config_por_subida`),
+  and so does one whose `data/trackers/<X>.json` for the job's tracker is not the app's (`comprobar_fichero_del_tracker`).
   At startup `migrar_config_bak` turns the `config.yaml.bak` older versions left into `config.yaml` once (it was the real
   config) and moves it aside as `config.yaml.migrado`;
   progress and result parsing in `uploadrr_progress.py` / `upload_result_parser.py` match its output lines
@@ -204,7 +205,9 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `services/tracker_rules.py`; `banned_groups`, `movies_only` and `min_resolution`, checked first by `rules_for_upload`),
   `naming` (`emu`: eMuwarez's name as `-mt`; `uploadrr`: no `-mt`, so Uploadrr's class names it), `image_hosts` and its ids
   (read from its `/torrents/create` form, never guessed; a row in `docs/trackers-ids.md`). `services/trackers.py` builds
-  `TRACKERS` from those files at import (a bad file stops the app with the reason), so the app needs no row. It still
+  `TRACKERS` from those files at import (a bad file stops the app with the reason), so the app needs no row. It reads
+  the `uploadrr/data/trackers` next to its package (the image carries that copy too), and an upload is only launched
+  with an Uploadrr whose file for that tracker is the same (`comprobar_fichero_del_tracker`, like `sin_config_por_subida`). It still
   needs a `Unit3dConTabla` class with no console questions, and its logo in `frontend/src/assets/trackers/<id>.png`.
   `tests/test_complete_trackers.py` fails when one is
   missing. Everything else follows: its key in Settings (`ajustes_registro` generates it; GET `/settings` lists
