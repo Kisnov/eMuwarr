@@ -69,7 +69,7 @@ def test_audio_esp_con_peor_calidad_sigue_siendo_un_aporte_de_idioma(db_conn):
     assert _guardado_y_ficha(db_conn, item)["aportes"] == [{"dim": "idioma", "detail": "ESP"}]
 
 
-def test_en_otra_resolucion_aporta_la_resolucion_mayor_y_el_castellano(db_conn):
+def test_among_other_resolutions_a_higher_one_and_spanish_are_contributions(db_conn):
     item = _peli(db_conn, resolution="720p", audio="spa")
     _torrent(db_conn, "Peli (2020) 1080p WEB-DL VOSE", has_spanish=0)
 
@@ -103,7 +103,7 @@ def test_mejor_que_uno_y_peor_que_otro_no_es_un_aporte(db_conn):
     assert ficha["conclusion"]["nivel"] == "mixto" and ficha["aportes"] == []
 
 
-def test_una_resolucion_mayor_no_cuenta_frente_a_la_tuya(db_conn):
+def test_a_higher_resolution_does_not_count_against_yours(db_conn):
     item = _peli(db_conn, source="BluRay")
     _torrent(db_conn, "Peli (2020) 1080p WEB-DL")
     _torrent(db_conn, "Peli (2020) 2160p WEB-DL", resolution="2160p")

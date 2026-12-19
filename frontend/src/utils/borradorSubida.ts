@@ -36,3 +36,11 @@ export function guardarBorrador(id: number, borrador: BorradorSubida): boolean {
 export function olvidarBorrador(id: number): void {
   try { sessionStorage.removeItem(PREFIJO + id) } catch { /* nothing to remove */ }
 }
+
+/** Whether this tab keeps any draft: closing the tab loses them (sessionStorage), so it warns first. */
+export function hayBorradores(): boolean {
+  try {
+    for (let i = 0; i < sessionStorage.length; i++) if (sessionStorage.key(i)?.startsWith(PREFIJO)) return true
+  } catch { /* without storage there are none */ }
+  return false
+}

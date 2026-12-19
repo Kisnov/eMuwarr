@@ -660,6 +660,51 @@ describe('película', () => {
       expect(sessionStorage.length).toBe(0)
     })
 
+    it('a saved tracker that is no longer offered (its key removed) gives way to eMuwarez', async () => {
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      await alResumen()
+      await pulsar(casilla('N.O.B.S'))
+      await pulsar(casilla('eMuwarez'))
+      await desmontar()
+
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }])
+      await alResumen()
+      expect(boton('Subir a eMuwarez')?.disabled).toBe(false)
+    })
+
+    it("opened from a request, the request's tracker wins over the saved ones", async () => {
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      await alResumen()
+      await pulsar(casilla('N.O.B.S'))
+      await pulsar(casilla('eMuwarez'))
+      await desmontar()
+
+      await abrir(PELICULA, { preselect: { tracker: 'emu' } })
+      await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('✓ Todo listo para subir'))
+      expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([true, false])
+    })
+
+    it('a file read overtaken by another one is dropped when it finishes', async () => {
+      await alResumen()
+      const archivo = document.querySelector<HTMLInputElement>('.asist-descripcion-archivo input[type="file"]')!
+      const cargar = async (f: File) => {
+        await act(async () => {
+          Object.defineProperty(archivo, 'files', { value: [f], configurable: true })
+          archivo.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+      }
+      const lenta = new File(['vieja'], 'vieja.txt')
+      const lectura = diferida<string>()
+      lenta.text = () => lectura.promesa
+      await cargar(lenta)
+      await cargar(new File(['nueva'], 'nueva.txt'))
+      await esperar(() => area().value === 'nueva')
+      await act(async () => { lectura.resolver('vieja') })
+      expect(area().value).toBe('nueva')
+    })
+
     it('un .txt cargado o soltado se añade tras la plantilla; otro tipo de archivo, no', async () => {
       m(fetchSettings).mockResolvedValue({ upload_tags: ['GRP'], descripcion_plantilla: 'firma' } as never)
       await alResumen()

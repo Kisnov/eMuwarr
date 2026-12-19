@@ -434,10 +434,10 @@ def _decide(mine: dict, match: dict) -> tuple[Optional[str], Optional[str]]:
 
 
 def _otra_resolucion(mine: dict, row: dict) -> Optional[str]:
-    """"mayor" o "menor" si tu copia tiene otra resolución que ese torrent (las dos conocidas), None si es la misma o no
-    se sabe. Otra resolución no compite con la que hay: los trackers buscan los duplicados por resolución. "menor-hd":
-    la tuya, por debajo de 1080, frente a una de 1080 o más (lo que un tracker con `prefers_1080` sigue comparando).
-    1080i and 1080p are the same resolution here (both 1080 lines): the quality comparison still ranks them."""
+    """"mayor" or "menor" when your copy has another resolution than that torrent (both known), None when it is the
+    same or unknown. Another resolution doesn't compete with what is there: trackers look for duplicates per
+    resolution. "menor-hd": yours below 1080 against one of 1080 or more (what a tracker with `prefers_1080` still
+    compares). 1080i and 1080p are the same resolution here (both 1080 lines): the quality comparison still ranks them."""
     mia, suya = _res_altura(mine.get("resolution")), _res_altura(row.get("resolution"))
     if not mia or not suya or mia == suya:
         return None
@@ -459,6 +459,8 @@ def _comparados(mine: dict, rows: list[dict], itype: str) -> list[dict]:
              "release_group": grupo_del_nombre(r["name"]),
              "aporta_audio": _aporta_audio(mine, r),
              "otra_resolucion": _otra_resolucion(mine, r),
+             # A season or an episode: some trackers want the 1080p of a series when there is one (N.O.B.S).
+             "serie": itype in ("season", "episode"),
              # El pack de la temporada de un capítulo: ya lo tiene.
              "pack": itype == "episode" and _es_pack(r["name"]),
              # Un capítulo suelto no es el pack de la temporada: no se le compara.
@@ -474,22 +476,22 @@ def _solo_capitulos(rows: list[dict], eps: list[dict]) -> tuple[bool, bool]:
     return bool(sueltos) and None not in sueltos, bool(sueltos - {None}) and sueltos - {None} <= tuyos
 
 
-def _aportes(mine: dict, matches: list[dict], eps: Optional[list[dict]] = None) -> list[dict]:
-    """Lo que tu copia mejora ({dim, detail}), solo si conclusion_duplicados dice que es un trump o que solo hay otras
-    resoluciones. `eps`: los capítulos de una temporada."""
+def _aportes(mine: dict, matches: list[dict], eps: Optional[list[dict]] = None, tracker: Tracker = EMU) -> list[dict]:
+    """What your copy improves ({dim, detail}), only when conclusion_duplicados says it is a trump or that there are
+    only other resolutions, by `tracker`'s rules (eMuwarez's for the stored `emu_aportes`). `eps`: a season's episodes."""
     if eps is not None:
         solo, todos = _solo_capitulos(matches, eps)
         if solo:
             # Sin pack en el catálogo, la ficha dice «Aportas» si tienes todos sus capítulos.
             return [{"dim": "pack", "detail": t("Pack de temporada")}] if todos else []
-    conclusion = conclusion_duplicados(matches)
+    conclusion = conclusion_duplicados(matches, tracker)
     if conclusion and conclusion["nivel"] == "otra-resolucion":
         # Only other resolutions there: a higher one is one the tracker lacks, and so is Spanish audio none of them has.
         return ([{"dim": "resolucion", "detail": mine["resolution"]}] if conclusion["clase"] == "mejor" else []) + \
             ([{"dim": "idioma", "detail": "ESP"}] if all(m["aporta_audio"] for m in matches) else [])
     if not conclusion or conclusion["nivel"] != "trump":
         return []
-    matches = [m for m in matches if not _convive(m, EMU)]
+    matches = [m for m in matches if not _convive(m, tracker)]
     veredictos = [m["veredicto"] for m in matches]
     aportes: list[dict] = []
     if "mejor" in veredictos and "igual" not in veredictos and "peor" not in veredictos:
@@ -822,9 +824,11 @@ def catalogo_leido(conn: sqlite3.Connection, tracker: Tracker) -> Optional[str]:
 
 
 def _convive(match: dict, tracker: Tracker) -> bool:
-    """Si ese torrent es de otra resolución que no compite con tu copia en `tracker`."""
+    """Whether that torrent is of another resolution that doesn't compete with your copy on `tracker`."""
     otra = match.get("otra_resolucion")
-    return otra in ("mayor", "menor") or (otra == "menor-hd" and not tracker.prefers_1080)
+    if otra == "menor-hd":
+        return not (tracker.prefers_1080 or (tracker.prefers_1080_series and match.get("serie")))
+    return otra in ("mayor", "menor")
 
 
 def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Optional[dict]:
@@ -972,7 +976,7 @@ def get_item_comparison(conn: sqlite3.Connection, item_id: int, *,
         "mine_available": mine.get("size") is not None,
         "matches": matches,
         "in_catalog": 1 if matches else 0,
-        "aportes": _aportes(mine, matches, eps if itype == "season" else None),
+        "aportes": _aportes(mine, matches, eps if itype == "season" else None, tracker),
         "conclusion": conclusion_duplicados(matches, tracker),
     }
     if itype == "season":

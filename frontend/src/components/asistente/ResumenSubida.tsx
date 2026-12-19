@@ -1,7 +1,7 @@
 // El paso Resumen: lo que se va a mandar y lo que el catálogo local de cada tracker elegido ya tiene de lo mismo. Es la
 // última ocasión de ver una categoría, una pista o un duplicado equivocados, y sirve igual para una película, un pack
 // y una tanda de temporadas o capítulos.
-import { useId, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useId, useRef, useState, type DragEvent } from 'react'
 import { t } from "../../i18n"
 import { withOwnName, soloA } from '../../utils/elegibilidad'
 import { timeAgo } from '../../utils/format'
@@ -46,6 +46,9 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   // The box as it is now: what was typed while the file was being read is kept.
   const descripcionActual = useRef(descripcion)
   descripcionActual.current = descripcion
+  // A read still pending when the Resumen goes or moves to another item is dropped: its text belongs to the old one.
+  const lectura = useRef(0)
+  useEffect(() => () => { lectura.current++ }, [targetId, esTanda])
   const noCabe = () => t('No cabe: la descripción pasaría de {max} caracteres.', { max: MAX_DESCRIPCION.toLocaleString() })
   const cargarArchivo = async (archivo: File | undefined) => {
     setErrorArchivo(null)
@@ -59,13 +62,15 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
       setErrorArchivo(noCabe())
       return
     }
+    const esta = ++lectura.current
     let texto: string
     try {
       texto = (await archivo.text()).replace(/\r\n?/g, '\n').trim()
     } catch {
-      setErrorArchivo(t('No se pudo leer el archivo.'))
+      if (esta === lectura.current) setErrorArchivo(t('No se pudo leer el archivo.'))
       return
     }
+    if (esta !== lectura.current) return
     const antes = descripcionActual.current
     const junto = antes.trim() ? `${antes.trimEnd()}\n\n${texto}` : texto
     if (junto.length > MAX_DESCRIPCION) {

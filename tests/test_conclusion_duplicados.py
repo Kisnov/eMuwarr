@@ -131,9 +131,9 @@ def _res(veredicto, otra, resolucion="720p", aporta_audio=False):
             "resolution": resolucion}
 
 
-def test_una_resolucion_mayor_que_todo_lo_que_hay_no_es_un_trump_sino_otra_que_convive():
-    """Un 1080p frente a un 720p no lo sustituye: los trackers buscan duplicados por resolución, y Milnueve avisaba
-    de un posible trump."""
+def test_a_higher_resolution_than_everything_is_not_a_trump_but_lives_beside_it():
+    """A 1080p doesn't replace a 720p: trackers look for duplicates per resolution, and Milnueve used to warn of a
+    possible trump."""
     for tracker in ("emu", "mnv", "nobs"):
         assert conclusion_duplicados([_res("mejor", "mayor")], obtener(tracker)) == {
             "nivel": "otra-resolucion", "clase": "mejor", "ya_lo_tiene": False,
@@ -141,44 +141,44 @@ def test_una_resolucion_mayor_que_todo_lo_que_hay_no_es_un_trump_sino_otra_que_c
                      "duplicado."}
 
 
-def test_solo_cuenta_lo_que_hay_en_tu_resolucion():
-    # Un 720p mejorado aparte, en tu 1080p hay uno igual: duplicado; uno peor: trump.
+def test_only_your_resolution_counts():
+    # A 720p improved upon aside, your 1080p has an equal one: duplicate; a worse one: trump.
     assert conclusion_duplicados([_res("mejor", "mayor"), _res("igual", None, "1080p")])["nivel"] == "duplicado"
     trump = conclusion_duplicados([_res("mejor", "mayor"), _res("mejor", None, "1080p")])
     assert trump["texto"] == "Tu copia mejora el torrent que hay: puede ser un trump. Revisa las reglas de trumps antes de subir."
-    # El audio en castellano solo cuenta frente a los de tu resolución.
+    # Spanish audio only counts against those of your resolution.
     assert conclusion_duplicados([_res("mejor", "mayor"), _res("igual", None, "1080p", aporta_audio=True)])[
         "nivel"] == "trump"
 
 
-def test_una_resolucion_menor_convive_salvo_donde_solo_se_admite_si_no_hay_1080p():
+def test_a_lower_resolution_coexists_except_where_taken_only_without_a_1080p():
     menor = [_res("peor", "menor-hd", "2160p"), _res("peor", "menor-hd", "1080p")]
     emu = conclusion_duplicados(menor)
     assert emu["nivel"] == "otra-resolucion" and emu["clase"] is None and not emu["ya_lo_tiene"]
     assert emu["texto"] == ("Solo hay otras resoluciones (2160p, 1080p): la tuya convive con ellas, así que no es un "
                             "trump ni un duplicado.")
-    # Milnueve: 720p solo si no hay 1080p; un 1080p junto a un 2160p sí convive.
+    # Milnueve: 720p only without a 1080p; a 1080p next to a 2160p does coexist.
     assert conclusion_duplicados(menor, obtener("mnv"))["nivel"] == "peor"
     assert conclusion_duplicados([_res("peor", "menor", "2160p")], obtener("mnv"))["nivel"] == "otra-resolucion"
 
 
-def test_el_pack_de_la_temporada_hace_duplicado_un_capitulo_de_otra_resolucion():
+def test_the_season_pack_makes_an_episode_of_another_resolution_a_duplicate():
     pack = {**_res("mejor", "mayor"), "pack": True}
     assert conclusion_duplicados([pack])["texto"] == "Ya está el pack de la temporada: un capítulo suelto no se puede subir."
     assert conclusion_duplicados([pack])["ya_lo_tiene"] is True
 
 
-def test_cual_es_la_otra_resolucion():
+def test_which_other_resolution():
     from emuwarez_uploadrr.services.emu_catalog import _otra_resolucion
     otra = lambda mia, suya: _otra_resolucion({"resolution": mia}, {"resolution": suya})  # noqa: E731
     assert [otra("1080p", "720p"), otra("1080p", "2160p"), otra("720p", "1080p"), otra("576p", "720p"),
             otra("1080p", "1080p"), otra(None, "720p")] == ["mayor", "menor", "menor-hd", "menor", None, None]
-    # 1080i y 1080p son la misma resolución (1080 líneas): compiten, y el 1080i cuenta como 1080 frente a un 720p.
+    # 1080i and 1080p are the same resolution (1080 lines): they compete, and a 1080i counts as 1080 against a 720p.
     assert [otra("1080i", "1080p"), otra("1080p", "1080i"), otra("720p", "1080i"), otra("1080i", "720p")] == [
         None, None, "menor-hd", "mayor"]
 
 
-def test_un_1080i_frente_a_un_1080p_que_ya_hay_sigue_comparandose(db_conn):
+def test_a_1080i_against_an_existing_1080p_is_still_compared(db_conn):
     from emuwarez_uploadrr.database import set_state
     from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY, get_item_comparison
     peli = _pelicula(db_conn, "1")
@@ -193,7 +193,7 @@ def test_un_1080i_frente_a_un_1080p_que_ya_hay_sigue_comparandose(db_conn):
     assert c["conclusion"]["nivel"] != "otra-resolucion" and c["conclusion"]["ya_lo_tiene"] is True
 
 
-def test_una_resolucion_mayor_es_lo_que_aportas(db_conn):
+def test_a_higher_resolution_is_what_you_contribute(db_conn):
     from emuwarez_uploadrr.database import set_state
     from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY, get_item_comparison
     peli = _pelicula(db_conn, "1")
@@ -207,7 +207,7 @@ def test_una_resolucion_mayor_es_lo_que_aportas(db_conn):
     assert c["matches"][0]["otra_resolucion"] == "mayor"
     assert c["conclusion"]["nivel"] == "otra-resolucion"
     assert c["aportes"] == [{"dim": "resolucion", "detail": "1080p"}]
-    # Lo que pondría en el nombre manda: un 720p es el mismo, y ahí sí compara.
+    # What would go in the name rules: a 720p is the same one, and there it does compare.
     assert get_item_comparison(db_conn, peli, resolution="720p")["conclusion"]["nivel"] == "duplicado"
 
 
@@ -217,3 +217,30 @@ def test_un_pack_va_en_castellano_si_lo_van_todos_sus_capitulos():
     assert _temporada_en_castellano([cap("spa"), cap("spa"), cap(None, size=None)]) is True  # el que falta no cuenta
     assert _temporada_en_castellano([cap("spa"), cap("jpn")]) is False
     assert _temporada_en_castellano([cap(None, size=None)]) is False
+
+
+def test_nobs_compares_a_series_below_1080_with_its_1080p_but_not_a_film():
+    """N.O.B.S asks for 720p series only when there is no 1080p; films have no such rule."""
+    serie = {**_res("peor", "menor-hd", "1080p"), "serie": True}
+    pelicula = {**_res("peor", "menor-hd", "1080p"), "serie": False}
+    assert conclusion_duplicados([serie], obtener("nobs"))["nivel"] == "peor"
+    assert conclusion_duplicados([pelicula], obtener("nobs"))["nivel"] == "otra-resolucion"
+    assert conclusion_duplicados([serie])["nivel"] == "otra-resolucion"
+
+
+def test_contributions_follow_the_requested_trackers_rule(db_conn):
+    """On Milnueve a 1080p still competes with a 720p copy: a BluRay better than the 720p WEB-DL but worse than the
+    1080p is mixed there, and contributes nothing, as the conclusion says."""
+    from emuwarez_uploadrr.database import set_state
+    from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY, get_item_comparison
+    peli = _pelicula(db_conn, "1")
+    for res in ("720p", "1080p"):
+        db_conn.execute("INSERT INTO emu_catalog (tracker, category, tmdb_id, resolution, source, name) "
+                        "VALUES ('mnv', 'Películas', '1', ?, 'WEB-DL', ?)", (res, f"Peli {res} WEB-DL"))
+    set_state(db_conn, f"{SYNC_COMPLETED_STATE_KEY}.mnv", "2026-11-24T00:00:00")
+    db_conn.commit()
+
+    c = get_item_comparison(db_conn, peli, resolution="720p", source="BluRay", tracker=obtener("mnv"))
+
+    assert c["conclusion"]["nivel"] not in ("trump", "otra-resolucion")
+    assert c["aportes"] == []

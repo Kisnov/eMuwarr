@@ -201,6 +201,15 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     trackersParaSubir, trackersElegidos, setTrackersElegidos, elegirTracker: elegirDestino, destinos, destinoSubida,
     listo: destinosListos,
   } = useDestinos()
+  // A ticked tracker no longer offered (its key was removed in Ajustes since the draft was saved) would leave nothing
+  // to upload to and no box to untick: it goes, and if none is left of a non-empty choice, eMuwarez (always there).
+  useEffect(() => {
+    if (!trackersParaSubir.length) return
+    const hay = (id: string) => trackersParaSubir.some(d => d.id === id)
+    if (trackersElegidos.every(hay)) return
+    const quedan = trackersElegidos.filter(hay)
+    setTrackersElegidos(quedan.length ? quedan : [trackersParaSubir.find(d => d.id === 'emu')?.id ?? trackersParaSubir[0].id])
+  }, [trackersParaSubir, trackersElegidos, setTrackersElegidos])
   // The item whose Resumen was typed in (description, trailer, trackers): it is kept for the next opening of the
   // wizard on it (utils/borradorSubida.ts). Not for a batch, which has no description of its own.
   const borradorDe = useRef<number | null>(null)
@@ -208,7 +217,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const esTandaAhora = useRef(false)
   // Something of this item's draft was changed: closing the browser tab warns, since sessionStorage dies with it.
   const escritoEnResumen = useRef(false)
-  esTandaAhora.current = esTanda(seleccion)
+  const tanda = esTanda(seleccion)
+  esTandaAhora.current = tanda
   // A change in the Resumen: one item's is kept as its draft (closing the wizard won't ask, closing the tab will);
   // a batch keeps none, so there it counts as an unsaved change like any other.
   const tocarBorrador = () => {
@@ -222,8 +232,9 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }
   // The trackers chosen last time for this item, if they were changed by hand, less those its rules no longer admit
   // (`reglas`, when known); null: the usual ones.
+  // Opened from a request, its tracker is the starting choice, not the draft's.
   const trackersGuardados = (id: number | null, reglas?: readonly ReglasConNombre[]) => {
-    const guardados = id != null ? leerBorrador(id)?.trackers : null
+    const guardados = id != null && !preselect?.tracker ? leerBorrador(id)?.trackers : null
     if (!guardados) return null
     const admitidos = reglas ? guardados.filter(d => reglas.some(r => r.tracker === d && r.permitido)) : guardados
     // All unticked on purpose stays so; all no longer admitted, the usual ones.
@@ -293,13 +304,13 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }
   // What was typed is kept for this item as it changes, so closing the wizard in any way doesn't lose it.
   useEffect(() => {
-    if (targetId == null || borradorDe.current !== targetId) return
+    if (targetId == null || tanda || borradorDe.current !== targetId) return
     const guardado = guardarBorrador(targetId, {
       descripcion, descripcionPorTracker, trailer, trackers: trackersTocados.current ? trackersElegidos : null,
     })
     // Not kept (the browser refused it): closing the wizard asks again before losing it.
     if (!guardado) editado.current = true
-  }, [targetId, descripcion, descripcionPorTracker, trailer, trackersElegidos])
+  }, [targetId, tanda, descripcion, descripcionPorTracker, trailer, trackersElegidos])
   // La propia de un tracker solo cuenta mientras se ve: con un solo destino, el Resumen enseña solo la común.
   const descripcionDe = (id: string) => (destinos.length > 1 ? descripcionPorTracker[id] : undefined) ?? descripcion
   const opcionesTag = Array.from(new Set([fields.tag, initialTag, ...(gruposDeSubida.length ? gruposDeSubida : ['EMUWAREZ'])].filter(Boolean))) as string[]
@@ -899,16 +910,28 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     setSeasonPlan(null); setSeasonPlanError(null)
     // Nor the previous item's name: until this one's arrives, «Continuar» waits.
     setPreview(null)
-    // Ni la descripción: las notas de un capítulo no son las del siguiente. Lo escrito antes para este, sí.
-    const borrador = targetId != null && !esTandaAhora.current ? leerBorrador(targetId) : null
+  }, [targetId])
+
+  // Nor the description: one episode's notes aren't the next one's. What was written before for this one, yes. Also
+  // when the selection turns into a batch on the same target (no draft: a batch owns none) or back into that item.
+  const resumenDe = useRef<number | null | undefined>(undefined)
+  useEffect(() => {
+    const otro = resumenDe.current !== targetId
+    resumenDe.current = targetId
+    const borrador = targetId != null && !tanda ? leerBorrador(targetId) : null
     borradorDe.current = borrador ? targetId : null
-    trackersTocados.current = !!borrador?.trackers
+    trackersTocados.current = !!borrador?.trackers && !preselect?.tracker
+    // A restored draft is still only in this tab: closing it warns.
+    escritoEnResumen.current = !!borrador
+    // A batch keeps what was typed for it, except on another target, which starts from the template as always.
+    if (tanda && !otro) return
     setDescripcion(borrador?.descripcion ?? plantilla.current); setDescripcionPorTracker(borrador?.descripcionPorTracker ?? {})
     setTrailer(borrador?.trailer ?? '')
     // A film or an episode opened alone: the trackers ticked last time, even before (or without) the eligibility
     // answer, which then drops those it no longer admits. A season or episode picked in step 0 gets them on picking.
-    if (!needsSelection && borrador?.trackers) setTrackersElegidos(borrador.trackers)
-  }, [targetId, needsSelection, setTrackersElegidos])
+    if (!needsSelection && trackersTocados.current && borrador?.trackers) setTrackersElegidos(borrador.trackers)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per target; a request's tracker doesn't change
+  }, [targetId, tanda, needsSelection, setTrackersElegidos])
 
   const detalles = useDetallesTemporada({
     targetId, targetIsSeason, objetivoActual, versionDatosPack, fields, proveedorElegido, idiomasPorTemporada,
@@ -1304,6 +1327,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     const encolados: { id: string; nombre: string }[] = []
     const yaEnCola = () => {
       if (!encolados.length) return ''
+      // The draft keeps what is still to upload, not the usual ones (the queued tracker would be refused again).
+      tocarBorrador(); trackersTocados.current = true
       setTrackersElegidos(prev => prev.filter(x => !encolados.some(e => e.id === x)))
       // Si queda un solo destino con descripción propia, pasa a ser la común: con uno solo es la que se enseña y se sube.
       const quedan = destinos.filter(d => !encolados.some(e => e.id === d.id))
@@ -1383,6 +1408,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         for (const el of elementos) fallos.set(el.item_id, motivo)
       }
     }
+    // An item queued with the batch leaves nothing pending: its own draft goes, as when it is queued alone.
+    for (const r of respuesta?.resultados ?? []) if (r.status === 'queued') olvidarBorrador(r.item_id)
     const results: typeof batchResults = []
     for (const id of cola) {
       const title = tituloDe(id)
