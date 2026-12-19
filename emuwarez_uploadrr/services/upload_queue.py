@@ -1144,18 +1144,34 @@ def _opciones_elegidas(job_id: int, conn) -> dict:
             "personal_release": None if fila[1] is None else bool(fila[1])}
 
 
+# How far up a chain of «Subir también a…» copies adopted_ancestor_id looks (a guard; real chains are a few long).
+_MAX_COPY_CHAIN = 50
+
+
+def adopted_ancestor_id(conn, job_id: int) -> int | None:
+    """The record of an upload made outside eMuwarr (`adoptada_qbit_hash`) that `job_id` is, or that it comes from
+    through its chain of «Subir también a…» copies (`copia_de_job_id`); None for one that doesn't. Only that chain
+    counts: an upload made with eMuwarr of the same file is not a copy of it."""
+    fila = conn.execute(
+        "WITH RECURSIVE chain(id, source, adopted, depth) AS ("
+        " SELECT id, copia_de_job_id, adoptada_qbit_hash, 0 FROM upload_jobs WHERE id = ?"
+        " UNION ALL SELECT u.id, u.copia_de_job_id, u.adoptada_qbit_hash, c.depth + 1"
+        " FROM upload_jobs u JOIN chain c ON u.id = c.source WHERE c.adopted IS NULL AND c.depth < ?)"
+        " SELECT id FROM chain WHERE adopted IS NOT NULL LIMIT 1", (job_id, _MAX_COPY_CHAIN)).fetchone()
+    return fila[0] if fila else None
+
+
 def _titulo_de_la_copia(job_id: int, conn) -> str | None:
     """«Subir también a…»: el nombre con que se publicó la subida de origen (su `-mt`), aunque la nomenclatura haya
-    cambiado luego. None si no es una copia, or for eMuwarez when the source seeds an upload made outside eMuwarr
-    (`adoptada_qbit_hash` on it, or on the record its own copies started from: same item and file): its name there
-    follows another tracker's rules, and eMuwarez takes its own nomenclature."""
+    cambiado luego. None si no es una copia, or for eMuwarez when the source is or comes from an upload made outside
+    eMuwarr (adopted_ancestor_id): its name there follows another tracker's rules, and eMuwarez takes its own
+    nomenclature."""
     fila = conn.execute(
-        "SELECT f.uploadrr_command_json, f.nomenclature_snapshot_json, f.prepared_path, "
-        "f.adoptada_qbit_hash IS NOT NULL OR EXISTS (SELECT 1 FROM upload_jobs a WHERE a.adoptada_qbit_hash IS NOT NULL "
-        "AND a.prepared_path = f.prepared_path AND a.library_item_id = f.library_item_id), "
+        "SELECT f.uploadrr_command_json, f.nomenclature_snapshot_json, f.prepared_path, f.id, "
         "j.tracker FROM upload_jobs j JOIN upload_jobs f ON f.id = j.copia_de_job_id WHERE j.id = ?",
         (job_id,)).fetchone()
-    if not fila or (fila[3] and (fila[4] or trackers.POR_DEFECTO) == trackers.EMU.id):
+    if not fila or ((fila[4] or trackers.POR_DEFECTO) == trackers.EMU.id
+                    and adopted_ancestor_id(conn, fila[3]) is not None):
         return None
     for crudo, clave in ((fila[0], "title"), (fila[1], "proposed_torrent_name")):
         try:

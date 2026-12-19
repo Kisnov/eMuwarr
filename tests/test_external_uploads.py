@@ -2,6 +2,7 @@
 torrent and to a library item, and where it could also go. Read-only: nothing is written."""
 from __future__ import annotations
 
+import json
 import os
 import time
 
@@ -612,6 +613,19 @@ def test_the_copy_of_an_adopted_upload_takes_its_name_except_on_emuwarez(conn, m
                                                         copy["id"])).lastrowid
     conn.commit()
     assert upload_queue._titulo_de_la_copia(second, conn) is None
+    # An upload made with eMuwarr of that same file, not a copy of the one made outside, keeps its title there.
+    own = conn.execute(
+        "INSERT INTO upload_jobs (library_item_id, title, path, prepared_path, status, tracker, result_torrent_id, "
+        "uploadrr_command_json) VALUES (?, 'propia', ?, ?, 'completed', 'mnv', '5', ?)",
+        (source["library_item_id"], source["prepared_path"], source["prepared_path"],
+         json.dumps({"title": "Peli 2020 propia"}))).lastrowid
+    third = conn.execute(
+        "INSERT INTO upload_jobs (library_item_id, title, path, status, tracker, copia_de_job_id) "
+        "VALUES (?, 'copia', ?, 'queued', 'emu', ?)", (source["library_item_id"], source["prepared_path"],
+                                                        own)).lastrowid
+    conn.commit()
+    assert upload_queue._titulo_de_la_copia(third, conn) == "Peli 2020 propia"
+    assert eu.adopted_of(conn, dict(conn.execute("SELECT * FROM upload_jobs WHERE id = ?", (own,)).fetchone())) is None
     # An upload made with eMuwarr keeps its title on eMuwarez too.
     conn.execute("UPDATE upload_jobs SET adoptada_qbit_hash = NULL WHERE id = ?", (source["id"],))
     conn.execute("UPDATE upload_jobs SET tracker = 'emu' WHERE id = ?", (copy["id"],))

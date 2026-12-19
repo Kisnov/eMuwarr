@@ -571,14 +571,14 @@ def _adopt_row(conn: sqlite3.Connection, row: dict) -> tuple[Optional[int], str,
 
 def adopted_of(conn: sqlite3.Connection, job: dict) -> Optional[dict]:
     """The record of an upload made outside eMuwarr that `job` (a completed upload) seeds from: itself, or the one its
-    copies started from (same item and content). None for one made with eMuwarr."""
+    chain of «Subir también a…» copies started from (upload_queue.adopted_ancestor_id). None for one made with
+    eMuwarr, even of the same file."""
+    from .upload_queue import adopted_ancestor_id
     if job.get("adoptada_qbit_hash"):
         return job
-    if not job.get("prepared_path") or not job.get("library_item_id"):
+    if job.get("id") is None or (found_id := adopted_ancestor_id(conn, job["id"])) is None:
         return None
-    found = conn.execute(
-        "SELECT * FROM upload_jobs WHERE adoptada_qbit_hash IS NOT NULL AND prepared_path = ? AND library_item_id = ? "
-        "ORDER BY id DESC LIMIT 1", (job["prepared_path"], job["library_item_id"])).fetchone()
+    found = conn.execute("SELECT * FROM upload_jobs WHERE id = ?", (found_id,)).fetchone()
     return dict(found) if found else None
 
 
