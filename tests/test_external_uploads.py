@@ -829,3 +829,23 @@ def test_a_pack_whose_episodes_are_not_named_by_sxxeyy_is_not_sent(conn, monkeyp
     assert _jobs(conn) == []
     assert out["resultados"][0]["motivo"] == (
         "En la carpeta no se reconoce por su SxxEyy: Serie - S01E01.mkv, Serie - S01E02.mkv.")
+
+
+def test_a_send_that_fails_halfway_leaves_no_record_without_copies(conn, monkeypatch, tmp_path, enqueue):
+    """The first upload is recorded, the second's recording raises: the first one's record goes with the error."""
+    a, b = (_file(tmp_path, f"{n}.mkv") for n in ("A", "B"))
+    _movie(conn, a, GiB)
+    _movie(conn, b, 2 * GiB)
+    _read(conn, "emu", (1, "A", GiB), (2, "B", 2 * GiB))
+    _qbit(monkeypatch, _torrent(a, GiB), _torrent(b, 2 * GiB))
+    adopt = eu._adopt_row
+
+    def second_fails(c, row):
+        if row["torrent_id"] == 2:
+            raise RuntimeError("disco lleno")
+        return adopt(c, row)
+    monkeypatch.setattr(eu, "_adopt_row", second_fails)
+
+    with pytest.raises(RuntimeError):
+        eu.also_upload(conn, [("emu", 1), ("emu", 2)], ["nobs"])
+    assert _jobs(conn) == []

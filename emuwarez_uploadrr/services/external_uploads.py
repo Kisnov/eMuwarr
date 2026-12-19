@@ -647,29 +647,41 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
         if go:
             to_adopt.append((row, go))
     created: dict[int, dict] = {}
-    for row, go in to_adopt:
-        job_id, new = _adopt_row(conn, row)
-        plan[job_id] = ((row["source"], row["torrent_id"]), go)
-        if new:
-            created[job_id] = row
+    try:
+        for row, go in to_adopt:
+            job_id, new = _adopt_row(conn, row)
+            plan[job_id] = ((row["source"], row["torrent_id"]), go)
+            if new:
+                created[job_id] = row
 
-    pairs = sum(len(go) for _key, go in plan.values())
-    batch_id = batch_id or (new_batch_id() if pairs > 1 else None)
-    # «Subir también a…» crosses its job ids with its trackers: one call per set of trackers.
-    groups: dict[tuple[str, ...], list[int]] = {}
-    for job_id, (_key, go) in plan.items():
-        if go:
-            groups.setdefault(tuple(go), []).append(job_id)
-    for go, job_ids in groups.items():
-        try:
-            outcome = also.also_upload(conn, job_ids, list(go), batch_id)
-        except also.AlsoUploadRejected as e:  # checked above; only if something changed meanwhile
-            results += [_result(*plan[j][0], t, job_id=j, reason=" ".join(e.args[0])) for j in job_ids for t in go]
-            continue
-        for r in outcome["resultados"]:
-            (source, torrent_id), _go = plan[r["job_id"]]
-            results.append(_result(source, torrent_id, r["tracker"], r["status"], job_id=r["job_id"],
-                                   new_job_id=r["nuevo_job_id"], reason=r["motivo"]))
+        pairs = sum(len(go) for _key, go in plan.values())
+        batch_id = batch_id or (new_batch_id() if pairs > 1 else None)
+        # «Subir también a…» crosses its job ids with its trackers: one call per set of trackers.
+        groups: dict[tuple[str, ...], list[int]] = {}
+        for job_id, (_key, go) in plan.items():
+            if go:
+                groups.setdefault(tuple(go), []).append(job_id)
+        for go, job_ids in groups.items():
+            try:
+                outcome = also.also_upload(conn, job_ids, list(go), batch_id)
+            except also.AlsoUploadRejected as e:  # checked above; only if something changed meanwhile
+                results += [_result(*plan[j][0], t, job_id=j, reason=" ".join(e.args[0])) for j in job_ids for t in go]
+                continue
+            for r in outcome["resultados"]:
+                (source, torrent_id), _go = plan[r["job_id"]]
+                results.append(_result(source, torrent_id, r["tracker"], r["status"], job_id=r["job_id"],
+                                       new_job_id=r["nuevo_job_id"], reason=r["motivo"]))
+    except BaseException:
+        # Something failed halfway: what this request recorded and nothing copies yet goes (_settle_adopted keeps one
+        # another request's copy uses), so no completed upload stands for nothing.
+        if conn.in_transaction:
+            conn.rollback()
+        for job_id, row in created.items():
+            try:
+                _settle_adopted(conn, job_id, row, queued=False)
+            except Exception:  # the first error is the one to report
+                pass
+        raise
     for job_id, row in created.items():
         queued = any(r["job_id"] == job_id and r["status"] == "queued" for r in results)
         _settle_adopted(conn, job_id, row, queued)
