@@ -779,6 +779,7 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
                 groups.setdefault(tuple(go), []).append(job_id)
         for go, job_ids in groups.items():
             partial: list[dict] = []
+            before = conn.execute("SELECT COALESCE(MAX(id), 0) FROM upload_jobs").fetchone()[0]
             try:
                 outcome = also.also_upload(conn, job_ids, list(go), batch_id, partial=partial)
             except also.AlsoUploadRejected as e:  # checked above; only if something changed meanwhile
@@ -793,9 +794,20 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
                     conn.rollback()
                 outcome = {"resultados": partial}
                 reached = {(r["job_id"], r["tracker"]) for r in partial}
+                # A copy written (and committed) before the error, without its result: queued all the same. Only rows
+                # this call can have written: newer than it, from these sources and in this batch.
+                marks = ",".join("?" * len(job_ids))
+                written = {(r[0], r[1]): r[2] for r in conn.execute(
+                    f"SELECT copia_de_job_id, tracker, id FROM upload_jobs WHERE id > ? AND copia_de_job_id IN ({marks}) "
+                    "AND lote_id IS ?", (before, *job_ids, batch_id))}
                 reason = i18n.t("No se pudo encolar por un error inesperado: {error}", error=str(e) or type(e).__name__)
-                results += [_result(*plan[j][0], t, job_id=j, reason=reason)
-                            for j in job_ids for t in go if (j, t) not in reached]
+                for j in job_ids:
+                    for t in go:
+                        if (j, t) in reached:
+                            continue
+                        new_id = written.get((j, t))
+                        results.append(_result(*plan[j][0], t, "queued" if new_id else "blocked", job_id=j,
+                                               new_job_id=new_id, reason=None if new_id else reason))
             for r in outcome["resultados"]:
                 (source, torrent_id), _go = plan[r["job_id"]]
                 results.append(_result(source, torrent_id, r["tracker"], r["status"], job_id=r["job_id"],

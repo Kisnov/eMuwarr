@@ -937,6 +937,36 @@ def test_an_error_while_queuing_keeps_the_copies_already_queued_and_says_why_for
     assert out["encolados"] == 1 and out["saltados"] == 1
 
 
+def test_an_error_after_a_copy_was_written_still_reports_it_as_queued(conn, monkeypatch, tmp_path, enqueue):
+    """The second copy is written and committed, then something raises before its result comes back: it is reported as
+    queued with its id, and its record stays."""
+    from emuwarez_uploadrr.services import upload_queue
+    a, b = (_file(tmp_path, f"{n}.mkv") for n in ("A", "B"))
+    _movie(conn, a, GiB)
+    _movie(conn, b, 2 * GiB)
+    _read(conn, "emu", (1, "A", GiB), (2, "B", 2 * GiB))
+    _qbit(monkeypatch, _torrent(a, GiB), _torrent(b, 2 * GiB))
+    queue = upload_queue.queue_copia_a_otro_tracker
+    calls = []
+
+    def fails_after_writing(c, source, tracker, **kw):
+        calls.append(source["id"])
+        r = queue(c, source, tracker, **kw)
+        if len(calls) == 2:
+            raise RuntimeError("se cortó")
+        return r
+    monkeypatch.setattr(upload_queue, "queue_copia_a_otro_tracker", fails_after_writing)
+
+    out = eu.also_upload(conn, [("emu", 1), ("emu", 2)], ["nobs"])
+
+    jobs = _jobs(conn)
+    copies = {j["copia_de_job_id"]: j["id"] for j in jobs if j["copia_de_job_id"]}
+    assert len(jobs) == 4 and len(copies) == 2
+    by_torrent = {r["torrent_id"]: r for r in out["resultados"]}
+    assert all(r["status"] == "queued" and r["nuevo_job_id"] == copies[r["job_id"]] for r in by_torrent.values())
+    assert out["encolados"] == 2
+
+
 def test_two_of_your_uploads_of_one_size_need_the_name_to_tell_their_torrent(conn, monkeypatch, tmp_path):
     """A size shared by two of your uploads on that tracker says nothing about which one a torrent is."""
     path = _file(tmp_path)
