@@ -151,6 +151,25 @@ def test_an_upload_with_no_size_is_ambiguous_when_another_of_that_name_could_own
     assert rows[101]["state"] == eu.READY and rows[101]["path"] == str(a)
 
 
+def test_an_upload_with_a_size_is_ambiguous_when_another_of_that_name_has_none(conn, monkeypatch, tmp_path):
+    """Upload 102 has a size, 101 the same name and none: the torrent of 102's size and name may be 101's."""
+    a = _file(tmp_path, "Peli.2020.1080p.mkv")
+    _movie(conn, a, GiB)
+    _read(conn, "emu", (101, "Peli 2020 1080p", None), (102, "Peli 2020 1080p", GiB))
+    _qbit(monkeypatch, _torrent(a, GiB))
+    rows = {r["torrent_id"]: r for r in eu.report(conn)["rows"]}
+    assert rows[102]["state"] == eu.AMBIGUOUS and rows[102]["path"] is None
+    # The upload page in the torrent's comment still says whose it is.
+    _qbit(monkeypatch, _torrent(a, GiB, comment=f"{obtener('emu').url}/torrents/102"))
+    rows = {r["torrent_id"]: r for r in eu.report(conn)["rows"]}
+    assert rows[102]["state"] == eu.READY and rows[102]["path"] == str(a)
+    # A torrent of that size under another name can't be the one with no size's (it is found by name only).
+    other = _file(tmp_path, "Otro.Nombre.mkv")
+    _qbit(monkeypatch, _torrent(other, GiB))
+    rows = {r["torrent_id"]: r for r in eu.report(conn)["rows"]}
+    assert rows[102]["path"] == str(other) and rows[102]["state"] != eu.AMBIGUOUS
+
+
 def test_content_seeded_through_a_symlink_outside_the_uploads_folder_is_not_offered(conn, monkeypatch, tmp_path):
     """The launch refuses a symlink outside the uploads folder (consultas): the report says so instead of offering it."""
     real = _file(tmp_path, "Real.mkv")
@@ -846,6 +865,36 @@ def test_a_season_record_keys_its_fingerprints_by_the_episode_names_in_the_pack(
     assert library_fingerprints(conn, season, str(pack), True)[0] is None
 
 
+def test_a_season_pack_with_extras_named_by_the_episode_keeps_the_videos(conn, tmp_path):
+    """A .nfo or .srt with the episode's SxxEyy sorts after its .mkv: the episode is still the video."""
+    import json
+
+    from emuwarez_uploadrr.services.upload_queue import library_fingerprints, pack_names_missing
+    library, pack = tmp_path / "lib", tmp_path / "seed" / "Serie.S01.GRUPO"
+    library.mkdir()
+    pack.mkdir(parents=True)
+    for n in (1, 2):
+        (library / f"Serie - S01E0{n}.mkv").write_bytes(b"x")
+        (pack / f"Serie.S01E0{n}.1080p.mkv").write_bytes(b"x")
+        (pack / f"Serie.S01E0{n}.1080p.nfo").write_bytes(b"info de mas tamano")
+        (pack / f"Serie.S01E0{n}.1080p.srt").write_bytes(b"12")
+    season = _season(conn, *(str(library / f"Serie - S01E0{n}.mkv") for n in (1, 2)))
+    assert pack_names_missing(conn, season, str(pack)) == []
+    prints, differs = library_fingerprints(conn, season, str(pack), True)
+    assert differs == []
+    assert sorted(json.loads(prints)) == ["Serie.S01E01.1080p.mkv", "Serie.S01E02.1080p.mkv"]
+    # An episode in a container that isn't a common video one is still found by its SxxEyy, beside its extras.
+    (pack / "Serie.S01E02.1080p.mkv").unlink()
+    (pack / "Serie.S01E02.1080p.mpg").write_bytes(b"x")
+    (library / "Serie - S01E02.mkv").rename(library / "Serie - S01E02.mpg")
+    conn.execute("UPDATE library_items SET path = ? WHERE parent_id = ? AND episode_number = 2",
+                 (str(library / "Serie - S01E02.mpg"), season))
+    conn.commit()
+    assert pack_names_missing(conn, season, str(pack)) == []
+    assert sorted(json.loads(library_fingerprints(conn, season, str(pack), True)[0])) == [
+        "Serie.S01E01.1080p.mkv", "Serie.S01E02.1080p.mpg"]
+
+
 def test_a_movie_seeded_as_a_folder_goes_nowhere_yet(conn, monkeypatch, tmp_path, enqueue):
     """A copy of a movie prepares one file (or a full disc): a folder with the video and its .nfo is said, not sent."""
     folder = tmp_path / "seed" / "Peli.2020.1080p.WEB-DL-GRUPO"
@@ -1154,11 +1203,17 @@ def test_a_reused_record_with_its_line_is_deleted_whole_when_nothing_goes(conn, 
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
         {"id": 0, "type": "audio", "properties": {"language": "und"}}]}})
 
+    from emuwarez_uploadrr.services import events
+    seen = []
+    monkeypatch.setattr(events, "publish", lambda name, data: seen.append((name, data)))
+
     out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
 
     assert out["encolados"] == 0 and out["resultados"][0]["motivo"]
     assert _jobs(conn) == []
     assert not conn.execute("SELECT 1 FROM upload_job_logs WHERE upload_job_id = ?", (source["id"],)).fetchone()
+    # A page that read it while the destinations were checked drops it.
+    assert (events.EVENT_UPLOAD_STATUS, {"job_id": source["id"]}) in seen
 
 
 def test_an_adopted_record_with_copies_is_not_deleted_before_them(conn, monkeypatch, tmp_path, enqueue):

@@ -148,13 +148,16 @@ def _content(t: dict) -> str:
 
 
 def find_torrent(upload: dict, tracker_id: str, indexes: dict[str, dict], *, twins: int = 1, namesakes: int = 1,
-                 sized_namesakes: frozenset = frozenset()) -> tuple[Optional[dict], bool]:
+                 sized_namesakes: frozenset = frozenset(), sizeless_namesake: bool = False
+                 ) -> tuple[Optional[dict], bool]:
     """(the qBittorrent torrent of `upload` on `tracker_id`, or None; whether None is because it is ambiguous).
     `twins`: how many of your uploads on that tracker have its size. With more than one, a size says nothing about
     which of them a torrent is: only its name can, or it is ambiguous. `namesakes`: how many have its size (or, with
     none, no size either) and its name_key too; with more than one, only the torrent's page link can tell them apart.
     `sized_namesakes`: for one with no size, the sizes of your uploads there with its name_key: a torrent found by
-    name with one of those sizes may be theirs, so it is ambiguous."""
+    name with one of those sizes may be theirs, so it is ambiguous. `sizeless_namesake`: for one with a size, whether
+    one with its name_key and no size is there too: a torrent of that size with that name may be that one's (found by
+    name alone), so it is ambiguous; one of that size under another name can't be."""
     by_page = indexes["page"].get((tracker_id, upload["torrent_id"])) or []
     if by_page:
         return (by_page[0], False) if len(by_page) == 1 else (None, True)
@@ -172,9 +175,11 @@ def find_torrent(upload: dict, tracker_id: str, indexes: dict[str, dict], *, twi
         candidates = of_tracker(indexes["size"].get(upload["tamano"]))
         if twins > 1:
             named = [t for t in candidates if name_key(t["name"]) == key]
-            return (named[0], False) if len(named) == 1 else (None, bool(candidates))
+            return (named[0], False) if len(named) == 1 and not sizeless_namesake else (None, bool(candidates))
         if len(candidates) > 1:
             candidates = [t for t in candidates if name_key(t["name"]) == key] or candidates
+        if sizeless_namesake and any(name_key(t["name"]) == key for t in candidates):
+            return None, True
     else:
         candidates = of_tracker(indexes["name"].get(key))
         if any(t["total_size"] in sized_namesakes for t in candidates):
@@ -469,7 +474,8 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
                 upload, tracker.id, indexes, twins=size_counts[tracker.id][upload["tamano"]] if upload["tamano"] else 1,
                 namesakes=pair_counts[tracker.id][(upload["tamano"] or None, name_key(upload["nombre"]))],
                 sized_namesakes=frozenset() if upload["tamano"] else frozenset(
-                    sized_by_name.get(tracker.id, {}).get(name_key(upload["nombre"]), ())))
+                    sized_by_name.get(tracker.id, {}).get(name_key(upload["nombre"]), ())),
+                sizeless_namesake=bool(upload["tamano"]) and pair_counts[tracker.id][(None, name_key(upload["nombre"]))] > 0)
             if torrent is None:
                 matched.append((tracker, upload, AMBIGUOUS if ambiguous else NO_TORRENT, None, None, {}))
                 continue
@@ -694,6 +700,7 @@ def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bo
     conn.commit()  # BEGIN IMMEDIATE can't open inside a transaction a caller left
     prior = conn.isolation_level
     conn.isolation_level = None
+    deleted = False
     try:
         conn.execute("BEGIN IMMEDIATE")
         now = conn.execute(f"SELECT {', '.join(_COPY_SOURCE_STATE)} FROM upload_jobs "
@@ -705,7 +712,7 @@ def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bo
             conn.execute("DELETE FROM upload_job_logs WHERE upload_job_id = ?", (job_id,))
             conn.execute("DELETE FROM upload_artifacts WHERE upload_job_id = ?", (job_id,))
             conn.execute("DELETE FROM upload_jobs WHERE id = ?", (job_id,))
-            here = False
+            here, deleted = False, True
         conn.execute("COMMIT")
     except BaseException:
         if conn.in_transaction:
@@ -713,6 +720,8 @@ def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bo
         raise
     finally:
         conn.isolation_level = prior
+    if deleted:  # a page that read it meanwhile drops it
+        publish(EVENT_UPLOAD_STATUS, {"job_id": job_id})
     if not here:
         return
     try:

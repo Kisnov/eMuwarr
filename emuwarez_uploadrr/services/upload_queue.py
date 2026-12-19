@@ -48,6 +48,7 @@ from .upload_states import ACTIVE_JOB_STATUSES, asignacion_etapa_parada, escribi
 from .events import EVENT_UPLOAD_STATUS, publish
 from . import trackers
 from .full_disc import disc_folder_root
+from .filesystem_safety import VIDEO_EXTENSIONS
 
 # Remux overrides the user edited in the wizard's "Ver Pistas" card are
 # persisted on the job row itself (remux_overrides_json): a later retry has
@@ -1774,6 +1775,9 @@ def _motivo_preparacion_cambiada(anterior: dict, destino: str, ficheros: list, i
 
 
 _EPISODIO = re.compile(r"S\d+E\d+(?:-?E\d+)*", re.IGNORECASE)
+# What goes beside an episode in a pack and is never the episode itself.
+_ACOMPANANTES = frozenset({".nfo", ".srt", ".sub", ".idx", ".ass", ".ssa", ".vtt", ".sup", ".txt", ".jpg", ".jpeg",
+                           ".png", ".sfv", ".md5", ".url", ".torrent", ".part", ".!qb"})
 
 
 def _con_nombres_de_la_fuente(destino: str, ficheros: list, is_season: bool) -> list:
@@ -1782,7 +1786,18 @@ def _con_nombres_de_la_fuente(destino: str, ficheros: list, is_season: bool) -> 
     if not is_season:
         return [(i, f, os.path.basename(destino)) for i, f, _n in ficheros]
     try:
-        por_capitulo = {m.group(0).upper(): n for n in sorted(os.listdir(destino)) if (m := _EPISODIO.search(n))}
+        # A .nfo or .srt with the same SxxEyy (an adopted pack is qBittorrent's folder as it is) never takes the
+        # episode's place, and a known video wins over a file of another extension (.mpg, .vob…), which still counts
+        # alone.
+        por_capitulo: dict[str, str] = {}
+        for n in sorted(os.listdir(destino)):
+            ext = os.path.splitext(n)[1].lower()
+            if ext in _ACOMPANANTES or not (m := _EPISODIO.search(n)):
+                continue
+            clave = m.group(0).upper()
+            if clave not in por_capitulo or (ext in VIDEO_EXTENSIONS) >= (
+                    os.path.splitext(por_capitulo[clave])[1].lower() in VIDEO_EXTENSIONS):
+                por_capitulo[clave] = n
     except OSError:
         return ficheros
     return [(i, f, por_capitulo.get(m.group(0).upper(), n) if (m := _EPISODIO.search(n)) else n) for i, f, n in ficheros]
