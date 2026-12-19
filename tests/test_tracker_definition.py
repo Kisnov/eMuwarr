@@ -1,0 +1,212 @@
+"""The tracker files (`uploadrr/data/trackers/<X>.json`, version 2) and what reads them: tracker_definition checks a
+file whole, and services/trackers.py builds the app's tracker list from them.
+
+- every shipped file is valid, and Uploadrr's own reader (`src/utils/ids_tracker.py`) takes it too;
+- a file with a mistake stops with a message that names the file and the key, and never gives a half-read tracker;
+- what a file leaves out is the family's default.
+"""
+from __future__ import annotations
+
+import copy
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+from emuwarez_uploadrr import constants
+from emuwarez_uploadrr.services import tracker_definition as td
+from emuwarez_uploadrr.services import trackers
+
+ROOT = Path(__file__).resolve().parents[1]
+FILES = ROOT / "uploadrr" / "data" / "trackers"
+
+
+def _raw(name: str = "OE") -> dict:
+    return json.loads((FILES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def _minimal() -> dict:
+    """The least a file can say: who it is and its ids."""
+    raw = _raw("NOBS")
+    return {"version": 2, "tracker": "NEW", "site": {"id": "new", "name": "New", "url": "https://new.example",
+                                                     "platform": "unit3d"},
+            **{key: raw[key] for key in (*td.ID_SECTIONS, "defaults", "search")}}
+
+
+def _write(directory: Path, raw: dict, name: str | None = None) -> Path:
+    path = directory / f"{name or raw['tracker']}.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    return path
+
+
+# --- the shipped files ---
+
+def test_the_app_reads_the_files_of_this_checkout():
+    assert trackers.definitions_dir().resolve() == FILES.resolve()
+    assert {f"{t.uploadrr}.json" for t in trackers.TRACKERS.values()} == {p.name for p in FILES.glob("*.json")}
+
+
+def test_every_shipped_file_is_valid_for_the_app_and_for_uploadrr():
+    spec = importlib.util.spec_from_file_location("_ids_tracker_real", ROOT / "uploadrr/src/utils/ids_tracker.py")
+    uploadrr_reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(uploadrr_reader)
+    for path in sorted(FILES.glob("*.json")):
+        definition = td.load(path)
+        assert uploadrr_reader.cargar_ids(definition["tracker"])["tracker"] == path.stem
+
+
+def test_emuwarez_comes_first_and_is_the_default():
+    assert next(iter(trackers.TRACKERS)) == trackers.EMU.id == trackers.POR_DEFECTO == "emu"
+    assert trackers.EMU.url == constants.EMU_BASE_URL
+    assert trackers.EMU.language_rules == trackers.EMU_RULES and trackers.EMU.naming == trackers.NAMING_EMU
+
+
+def test_the_trackers_keep_their_order_ids_and_names():
+    """The ids are stored in every `tracker` column and prefix the settings: they never change."""
+    assert [(t.id, t.uploadrr, t.prefijo_ajustes) for t in trackers.TRACKERS.values()] == [
+        ("emu", "EMU", "emu"), ("nobs", "NOBS", "nobs"), ("mnv", "MNV", "mnv"), ("ttr", "TTR", "ttr"),
+        ("lt", "LT", "lt"), ("dark", "DARK", "dark"), ("oe", "OE", "oe"), ("rf", "RF", "rf"), ("ihd", "IHD", "ihd")]
+    assert all(getattr(trackers, t.uploadrr) is t for t in trackers.TRACKERS.values())
+
+
+def test_what_makes_each_tracker_different_is_read_from_its_file():
+    t = trackers.TRACKERS
+    assert (t["mnv"].accepts_catalan, t["mnv"].latino_category) == (True, True)
+    assert t["ttr"].accepts_vose is False and t["nobs"].accepts_vose is True
+    assert {x.id for x in t.values() if x.language_rules == trackers.ENGLISH_RULES} == {"dark", "oe", "rf", "ihd"}
+    assert {x.id for x in t.values() if x.naming == trackers.NAMING_UPLOADRR} == {"dark", "oe", "rf", "ihd", "lt"}
+    assert t["lt"].language_rules == trackers.LATIN_RULES and t["lt"].ids_checked is False
+    assert [x.id for x in t.values() if not x.ids_checked] == ["lt"]
+    assert [x.id for x in t.values() if not x.has_requests_api] == ["oe"]
+    assert t["oe"].group_required_types == ("encode",) and "pixhost" not in t["oe"].hosts_imagen
+    assert t["rf"].movies_only and t["ihd"].min_resolution == 1080
+    assert "YIFY" in t["dark"].banned_groups and t["lt"].banned_groups == ("EVO", "BTM", "ZAX")
+    assert not t["emu"].banned_groups and not t["nobs"].banned_groups and not t["rf"].banned_groups
+
+
+# --- defaults ---
+
+def test_a_file_with_only_its_site_and_ids_is_a_plain_spanish_speaking_tracker(tmp_path):
+    _write(tmp_path, _minimal())
+    _write(tmp_path, _raw("EMU"))
+    loaded = trackers.load_trackers(tmp_path)
+    assert list(loaded) == ["emu", "new"]  # no `order`: after the ones that have it
+    assert loaded["new"] == trackers.Tracker(id="new", nombre="New", url="https://new.example", plataforma="unit3d",
+                                             prefijo_ajustes="new", uploadrr="NEW")
+
+
+def test_trackers_without_an_order_go_last_by_id(tmp_path):
+    for name, site_id in (("ZZZ", "zzz"), ("AAA", "aaa")):
+        _write(tmp_path, {**_minimal(), "tracker": name, "site": {**_minimal()["site"], "id": site_id}})
+    _write(tmp_path, _raw("EMU"))
+    assert list(trackers.load_trackers(tmp_path)) == ["emu", "aaa", "zzz"]
+
+
+# --- mistakes ---
+
+def _changed(path: str, value) -> dict:
+    """OE's file with the key at `path` (dotted) set to `value`."""
+    raw = copy.deepcopy(_raw())
+    *parents, key = path.split(".")
+    node = raw
+    for parent in parents:
+        node = node[parent]
+    node[key] = value
+    return raw
+
+
+@pytest.mark.parametrize("path, value, says", [
+    ("version", 1, "version 1"),
+    ("version", 3, "version 3"),
+    ("tracker", "oe", "the file.tracker"),
+    ("baned_groups", ["YIFY"], "baned_groups"),
+    ("rules.baned_groups", ["YIFY"], "baned_groups"),
+    ("site.id", "OE", "site.id"),
+    ("site.id", "o", "site.id"),
+    ("site.name", "", "site.name"),
+    ("site.url", "http://onlyencodes.cc", "site.url"),
+    ("site.url", "https://onlyencodes.cc/", "site.url"),
+    ("site.url", "https://user:key@onlyencodes.cc", "site.url"),
+    ("site.url", "https://onlyencodes.cc:8443", "site.url"),
+    ("site.url", "https://onlyencodes.cc/api", "site.url"),
+    ("site.platform", "gazelle", "site.platform"),
+    ("site.order", -1, "site.order"),
+    ("site.ids_checked", "no", "site.ids_checked"),
+    ("site.requests_api", 0, "site.requests_api"),
+    ("rules.language", "french", "rules.language"),
+    ("rules.accepts_catalan", "yes", "rules.accepts_catalan"),
+    ("rules.movies_only", 1, "rules.movies_only"),
+    ("rules.min_resolution", "1080", "rules.min_resolution"),
+    ("rules.min_resolution", True, "rules.min_resolution"),
+    ("rules.banned_groups", "YIFY", "rules.banned_groups"),
+    ("rules.banned_groups", ["YIFY", ""], "rules.banned_groups[1]"),
+    ("rules.banned_groups", ["YIFY", "yify"], "repeats 'yify'"),
+    ("rules.group_required_types", ["webrip"], "webrip"),
+    ("naming", "uploadrr", "naming"),
+    ("naming.style", "english", "naming.style"),
+    ("image_hosts", ["imgbox", 3], "image_hosts[1]"),
+    ("types", [{"id": "4", "tokens": ["webdl"]}], "types[0]"),
+    ("types", [{"id": 4}], "types[0].tokens"),
+    ("types", [{"id": 4, "tokens": ["encode"]}, {"id": 5, "tokens": ["encode"]}], "token on two entries"),
+    ("defaults", {"categories": 0, "types": 0}, "defaults"),
+    ("search", {"resolution_groups": [["3", "4"]], "category_groups": {}}, "search.resolution_groups"),
+    ("search", {"resolution_groups": [[3, 4]]}, "search"),
+])
+def test_a_mistake_is_refused_and_named(tmp_path, path, value, says):
+    file = _write(tmp_path, _changed(path, value), "OE")
+    with pytest.raises(td.DefinitionError) as error:
+        td.load(file)
+    assert "OE.json" in str(error.value) and says in str(error.value)
+
+
+@pytest.mark.parametrize("missing", ["site", "tracker", "categories", "types", "resolutions", "defaults", "search"])
+def test_a_missing_part_is_refused(tmp_path, missing):
+    raw = _raw()
+    del raw[missing]
+    with pytest.raises(td.DefinitionError, match=missing):
+        td.load(_write(tmp_path, raw, "OE"))
+
+
+@pytest.mark.parametrize("text", ["{not json", "[]", '"OE"'])
+def test_a_file_that_is_not_a_definition_is_refused(tmp_path, text):
+    (tmp_path / "OE.json").write_text(text, encoding="utf-8")
+    with pytest.raises(td.DefinitionError, match=r"OE\.json"):
+        td.load(tmp_path / "OE.json")
+
+
+def test_the_file_is_named_after_its_tracker(tmp_path):
+    with pytest.raises(td.DefinitionError, match="not the file's name"):
+        td.load(_write(tmp_path, _raw(), "OTHER"))
+
+
+def test_two_files_cannot_share_an_id(tmp_path):
+    _write(tmp_path, _raw("EMU"))
+    _write(tmp_path, {**_minimal(), "site": {**_minimal()["site"], "id": "emu"}})
+    with pytest.raises(td.DefinitionError, match="the id emu"):
+        trackers.load_trackers(tmp_path)
+
+
+def test_without_emuwarez_there_is_no_tracker_list(tmp_path):
+    _write(tmp_path, _minimal())
+    with pytest.raises(td.DefinitionError, match="No eMuwarez tracker file"):
+        trackers.load_trackers(tmp_path)
+    with pytest.raises(td.DefinitionError, match="No eMuwarez tracker file"):
+        trackers.load_trackers(tmp_path / "missing")
+
+
+def test_one_bad_file_stops_the_whole_list(tmp_path):
+    """Never a list with a tracker missing: its rows in the database would have no tracker to belong to."""
+    _write(tmp_path, _raw("EMU"))
+    (tmp_path / "NOBS.json").write_text("{", encoding="utf-8")
+    with pytest.raises(td.DefinitionError, match=r"NOBS\.json"):
+        trackers.load_trackers(tmp_path)
+
+
+def test_validating_does_not_touch_what_it_is_given():
+    raw = _raw()
+    before = copy.deepcopy(raw)
+    definition = td.validate(raw)
+    assert raw == before
+    assert definition["rules"]["accepts_vose"] is True and definition["site"]["ids_checked"] is True
+    assert isinstance(definition["rules"]["banned_groups"], tuple)

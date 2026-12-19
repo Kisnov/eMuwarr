@@ -23,6 +23,7 @@ PERMITIDOS: dict[tuple[str, str], str] = {
     ("web/api/setup.py", "setup_complete"): "aquí SetupError solo lleva un texto fijo de setup_service",
     ("web/api/maintenance.py", "upload_backup"): "el ValueError lo lanza CopiaSubida con un texto nuestro",
     ("services/backup_service.py", "_motivo_de_rechazo"): "FilterError de tarfile sobre un miembro de la copia local",
+    ("services/tracker_definition.py", "load"): "a local tracker file that can't be read or parsed: no URL, no key",
 }
 
 _REGISTRO = {"logger", "log", "logging", "_log", "_logger"}

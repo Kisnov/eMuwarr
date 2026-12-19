@@ -165,7 +165,7 @@ Normas ([Reglas](https://torrenteros.org/pages/1) y [Guía para subir](https://t
 
 [lat-team.com](https://lat-team.com), UNIT3D. **Ids sin comprobar contra el formulario**: la cuenta de Gabriel no puede
 subir ahora (`/torrents/create` da 403), así que salen de los filtros de búsqueda de `/torrents`. Hasta entonces la app no sube
-a Lat-Team (`Tracker.ids_checked=False`: no se ofrece y no se encola). Cuando el staff
+a Lat-Team (`site.ids_checked: false` en su fichero: no se ofrece y no se encola). Cuando el staff
 reactive las subidas hay que releerlos de `/torrents/create` (opciones de `category_id`, `type_id`, `resolution_id`) y
 corregir `uploadrr/data/trackers/LT.json` si algo no coincide, y quitar `ids_checked=False`. Normas leídas de sus wikis «Reglas de Subida» y «Titulo
 Torrent».
@@ -220,8 +220,8 @@ Tipos 1-6 como NOBS y Milnueve (Full Disc, Remux, Encode, WEB-DL, WEBRip, HDTV),
   solo subtítulos si existe una versión latina».
 ## DarkPeers (DARK)
 
-Leído el 03/12/2026 de su formulario `/torrents/create` y de sus normas (`pages/1` §4, `pages/9`). UNIT3D; fila
-`dark` de `services/trackers.py`, `uploadrr/data/trackers/DARK.json`, clase `uploadrr/src/trackers/DARK.py`
+Leído el 03/12/2026 de su formulario `/torrents/create` y de sus normas (`pages/1` §4, `pages/9`). UNIT3D; su
+fichero `uploadrr/data/trackers/DARK.json` (de él sale su fila `dark` en la app), clase `uploadrr/src/trackers/DARK.py`
 (`source_flag` «DarkPeers»). Reglas de idioma inglesas (`ENGLISH_RULES`) y nombre de Uploadrr (sin `-mt`): se sube a
 mano, con la clave puesta.
 
@@ -241,7 +241,7 @@ Normas del tracker:
 - Películas y series con audio en inglés o nórdico, o el original; sin él, subtítulos en inglés o nórdico.
 - Nada de trackers públicos ni de sitios DDL; entre 3 y 6 capturas; sin subtítulos incrustados; solo temporadas
   sueltas o episodios.
-- Grupos prohibidos (`pages/9`), 70 en `Tracker.banned_groups`.
+- Grupos prohibidos (`pages/9`), 70 en `rules.banned_groups` de su fichero.
 
 Qué hace eMuwarr: aplica la regla de idioma inglesa, rechaza los grupos prohibidos (`tracker_rules.tracker_reason`)
 y los formatos sin tipo, y nombra con el de Uploadrr. El grupo del nombre lo manda la app (`-g`, o `-g0` sin grupo):
@@ -252,8 +252,8 @@ nombre original del release ni los subtítulos incrustados. La guía de nombres 
 
 ## OnlyEncodes+ (OE)
 
-Leído el 03/12/2026 de su formulario `/torrents/create` y de sus normas (`wikis/2`). UNIT3D; fila `oe` de
-`services/trackers.py`, `uploadrr/data/trackers/OE.json`, clase `uploadrr/src/trackers/OE.py` (`source_flag` «OE»).
+Leído el 03/12/2026 de su formulario `/torrents/create` y de sus normas (`wikis/2`). UNIT3D; su fichero
+`uploadrr/data/trackers/OE.json` (de él sale su fila `oe` en la app), clase `uploadrr/src/trackers/OE.py` (`source_flag` «OE»).
 Reglas de idioma inglesas (`ENGLISH_RULES`) y nombre de Uploadrr (sin `-mt`).
 
 | Categoría | Id | Token |
@@ -324,7 +324,7 @@ Tabla: `uploadrr/data/trackers/IHD.json`. Mismas reglas de idioma y nombre que R
   estándares de título en su web (no leídos).
 - **Nombre:** el de Uploadrr con la etiqueta de idioma como la escribe InfinityHD: `DUAL` → `Dual-Audio`, `MULTI` →
   `Multi` (`IHD.edit_name`).
-- **Grupos prohibidos:** los de su `wikis/5` (leída el 11/12/2026), en `Tracker.banned_groups`, sin EVO (solo admitido en
+- **Grupos prohibidos:** los de su `wikis/5` (leída el 11/12/2026), en `rules.banned_groups` de su fichero, sin EVO (solo admitido en
   WEB-DL) ni MT/MTeam (solo en Full Disc): las excepciones por tipo no se modelan.
 - **Lo que hace eMuwarr:** mínimo 1080, grupos prohibidos, regla del inglés y el nombre. **Lo que no:** ficheros extra,
   códecs y canales de audio, subtítulos ingleses, CRF/multipaso, ni las reglas de series en emisión o cajas.
