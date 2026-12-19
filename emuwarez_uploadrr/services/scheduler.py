@@ -624,6 +624,80 @@ def _run_maintenance(conn: sqlite3.Connection) -> tuple[str, str]:
     return _con_registro(conn, TASK_MAINTENANCE, lambda: ejecutar_mantenimiento(conn))
 
 
+def _sin_instancias(conn: sqlite3.Connection) -> Optional[str]:
+    """No instance to sync and no library left. With items still stored (every instance turned off) the run goes on:
+    its recompute pass refreshes what depends on settings (e.g. «ignorar especiales») that no other event refreshes."""
+    from .instances import list_instances
+    if list_instances(conn, enabled_only=True) or conn.execute("SELECT 1 FROM library_items LIMIT 1").fetchone():
+        return None
+    return t("No hay instancias activas que sincronizar")
+
+
+def _sin_claves(conn: sqlite3.Connection) -> Optional[str]:
+    """No tracker has its API key set in Configuración (the old CLI config's key is read by the request sync only):
+    nothing to read from any."""
+    from .trackers import TRACKERS, tiene_clave
+    if any(tiene_clave(conn, tr) for tr in TRACKERS.values()):
+        return None
+    return t("Sin ninguna API key de tracker en Configuración")
+
+
+def _sin_clave_de_emuwarez(conn: sqlite3.Connection) -> Optional[str]:
+    """The request sync needs eMuwarez's own key (it fails without it, whatever other trackers have)."""
+    from .requests import _resolve_emu_api_key
+    return None if _resolve_emu_api_key(conn) else t("Sin API key de eMuwarez en Configuración")
+
+
+def _sin_carpetas_de_entrada(conn: sqlite3.Connection) -> Optional[str]:
+    from .intake_folder import nothing_to_watch
+    return nothing_to_watch(conn)
+
+
+def _sin_instancias_que_vigilar(conn: sqlite3.Connection) -> Optional[str]:
+    from .instance_watch import nothing_to_watch
+    return nothing_to_watch(conn)
+
+
+def _nada_que_identificar(conn: sqlite3.Connection) -> Optional[str]:
+    from .library.carpeta import nada_que_identificar
+    return t("No hay nada por identificar en las carpetas manuales") if nada_que_identificar(conn) else None
+
+
+def _nada_que_resumir(conn: sqlite3.Connection) -> Optional[str]:
+    from .request_digest import nothing_to_send
+    return nothing_to_send(conn)
+
+
+# The tasks that can have nothing to do, each with a cheap check (database reads only, never the network) that answers
+# why, or None when there is work. `run_scheduled_task` asks it first: with a reason the task is not run at all (no
+# «started» event, no task_runs row, no tracker call) and its last result says why, as «Omitido». The check is repeated
+# on every turn of the task, so one that gets work (a folder marked as intake, a key set) runs on its next turn.
+_SIN_TRABAJO: dict[str, Callable[[sqlite3.Connection], Optional[str]]] = {
+    TASK_LIBRARY_SYNC: _sin_instancias,
+    TASK_EMU_SYNC: _sin_clave_de_emuwarez,
+    TASK_EMU_CATALOG_FULL: _sin_claves,
+    TASK_EMU_CATALOG_NEW: _sin_claves,
+    TASK_CARPETAS: _nada_que_identificar,
+    TASK_INTAKE: _sin_carpetas_de_entrada,
+    TASK_INSTANCE_WATCH: _sin_instancias_que_vigilar,
+    TASK_EMU_CUENTA: _sin_claves,
+    TASK_EMU_MIS_SUBIDAS: _sin_claves,
+    TASK_RESUMEN_PETICIONES: _nada_que_resumir,
+}
+
+
+def _motivo_sin_trabajo(conn: sqlite3.Connection, task_key: str) -> Optional[str]:
+    """Why the task has nothing to do now, or None to run it. A check that fails never stops the task from running."""
+    comprobar = _SIN_TRABAJO.get(task_key)
+    if comprobar is None:
+        return None
+    try:
+        return comprobar(conn)
+    except Exception:  # noqa: BLE001 - the task's own run reports whatever is wrong
+        logger.exception("No se pudo comprobar si la tarea «%s» tiene algo que hacer", task_key)
+        return None
+
+
 _EXECUTORS = {
     TASK_LIBRARY_SYNC: _run_library_sync,
     TASK_EMU_SYNC: _run_emu_sync,
@@ -682,25 +756,31 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
     # A request made before this run is served by it; one made while it runs is seen at the end.
     delete_state(conn, _clave_pedida(task_key))
     conn.commit()   # even with nothing deleted: the DELETE opened a write transaction the executor must not wait on
-    with _RUNNING_LOCK:
-        _RUNNING[task_key] = _RUNNING.get(task_key, 0) + 1
-    publish(EVENT_TASK_STARTED, {"task_key": task_key})
-    # Frequent tasks, and the start of a task retried each minute while the app is busy, log at DEBUG unless they fail.
-    nivel = logging.DEBUG if task_key in SIN_HISTORIAL or task_key in _BUSY_LAST_TIME else None
     empezada = monotonic_clock.monotonic()
-    log_event(logger, "task", "start", "Tarea programada", level=nivel, task=task_key, manual=manual)
     retry_after: Optional[float] = None
-    try:
-        status, summary, *rest = executor(conn)
-        if rest and rest[0] is not None:
-            retry_after = float(rest[0])
-    except Exception as exc:
-        status, summary = "failed", texto_de_error(exc)
-    finally:
+    sin_trabajo = _motivo_sin_trabajo(conn, task_key)
+    if sin_trabajo is not None:
+        # Nothing to do: not run, not announced as running, and its turn is logged at DEBUG.
+        status, summary = "skipped", sin_trabajo
+        logger.debug("Tarea programada «%s» sin nada que hacer: %s", task_key, sin_trabajo)
+    else:
         with _RUNNING_LOCK:
-            _RUNNING[task_key] -= 1
-            if _RUNNING[task_key] <= 0:
-                del _RUNNING[task_key]
+            _RUNNING[task_key] = _RUNNING.get(task_key, 0) + 1
+        publish(EVENT_TASK_STARTED, {"task_key": task_key})
+        # Frequent tasks, and the start of a task retried each minute while the app is busy, log at DEBUG unless they fail.
+        nivel = logging.DEBUG if task_key in SIN_HISTORIAL or task_key in _BUSY_LAST_TIME else None
+        log_event(logger, "task", "start", "Tarea programada", level=nivel, task=task_key, manual=manual)
+        try:
+            status, summary, *rest = executor(conn)
+            if rest and rest[0] is not None:
+                retry_after = float(rest[0])
+        except Exception as exc:
+            status, summary = "failed", texto_de_error(exc)
+        finally:
+            with _RUNNING_LOCK:
+                _RUNNING[task_key] -= 1
+                if _RUNNING[task_key] <= 0:
+                    del _RUNNING[task_key]
 
     if status == "busy":
         _BUSY_LAST_TIME.add(task_key)
@@ -740,7 +820,8 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
         log_event(logger, "task", "fail", "Tarea programada", task=task_key, manual=manual,
                   durationMs=duration_ms(empezada), error=None if task_key == TASK_EMU_CUENTA else summary)
     else:
-        log_event(logger, "task", "end", "Tarea programada", level=logging.DEBUG if status == "busy" or task_key in SIN_HISTORIAL else None,
+        log_event(logger, "task", "end", "Tarea programada",
+                  level=logging.DEBUG if status == "busy" or task_key in SIN_HISTORIAL or sin_trabajo is not None else None,
                   task=task_key, manual=manual, status=status, durationMs=duration_ms(empezada))
     if status == "busy":
         publish(EVENT_TASK_SKIPPED, {"task_key": task_key})
