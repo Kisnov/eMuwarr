@@ -67,15 +67,15 @@ def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tra
             if _expired(saved, REFRESH_WAIT if refresh else TTL) and (
                     refresh or not clave_rechazada(key, tracker.uploadrr)):
                 saved = _fetch(conn, key, saved, tracker)
-    profile = saved.get("perfil") or {}
+    shown = _shown(saved.get("perfil") or {})
     return {
         "configured": bool(key),
         "tracker": tracker.id,
         "nombre": tracker.nombre,
         "url": tracker.url,
-        **_shown(profile),
+        **shown,
         # Sin perfil todavía, el usuario de Ajustes basta para los enlaces.
-        "username": profile.get("username") or ajuste_de_tracker(conn, "username", tracker.id) or None,
+        "username": shown["username"] or ajuste_de_tracker(conn, "username", tracker.id) or None,
         "updated_at": saved.get("leido_at"),
         "error": saved.get("error"),
     }
@@ -100,6 +100,13 @@ def _size_text(value: Any) -> Optional[str]:
     return f"{n:.2f} {_UNITS[unit]}"
 
 
+def _group_name(value: Any) -> Optional[str]:
+    """The group's name: a string, or the `name` of the object a fork may send instead."""
+    if isinstance(value, dict):
+        value = value.get("name")
+    return str(value) if value not in (None, "") and not isinstance(value, (dict, list)) else None
+
+
 def _shown(profile: dict[str, Any]) -> dict[str, Any]:
     """The saved profile with each field in the type the Panel expects, whatever the tracker sent: every UNIT3D
     version and fork writes /api/user a bit differently (sizes and the ratio as numbers, the bonus with thousands
@@ -113,9 +120,11 @@ def _shown(profile: dict[str, Any]) -> dict[str, Any]:
             shown[field] = None if value is None else _int(value)
         elif field == "seedbonus":
             shown[field] = None if value is None else _number(value)
-        elif field == "group" and isinstance(value, dict):
-            shown[field] = str(value.get("name") or "") or None
-        else:  # username, group, ratio («∞» included)
+        elif field == "group":
+            shown[field] = _group_name(value)
+        elif field == "ratio" and isinstance(value, (int, float)) and not isinstance(value, bool):
+            shown[field] = f"{value:.2f}"  # as UNIT3D writes it, without float noise
+        else:  # username, ratio as text («∞» included)
             shown[field] = None if value is None or isinstance(value, (dict, list)) else str(value)
     return shown
 
@@ -136,6 +145,8 @@ def _fetch(conn: sqlite3.Connection, key: str, saved: dict[str, Any], tracker: T
     changes = None
     try:
         data = emu_get_user(key, tracker.url, tracker=tracker.uploadrr, nombre=tracker.nombre)
+        # The group is saved by name everywhere (history, account alerts), whatever shape the tracker sent.
+        data = {**data, "group": _group_name(data.get("group"))}
     except IntegrationError as exc:
         logger.warning("No se pudo leer el perfil de %s: %s", tracker.nombre, texto_de_error(exc))
         new["error"] = texto_de_error(exc)

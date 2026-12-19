@@ -23,7 +23,7 @@ from .runtime import get_config_dir
 _RING_MAX = 5000
 _ring: deque[dict] = deque(maxlen=_RING_MAX)
 # A traceback keeps its last lines (where it failed) up to this many characters: the ring holds thousands of records.
-_MAX_TRACEBACK = 8000
+_MAX_TRACEBACK = 4000
 
 # Número de orden de cada registro, siempre creciente: es lo que el cliente manda como `since` para pedir solo lo
 # nuevo (el `ts` no sirve: dos registros pueden compartir marca de tiempo). Arranca en la hora en microsegundos, así
@@ -77,7 +77,10 @@ def _message_with_traceback(record: logging.LogRecord) -> str:
         record.exc_text = tapar_claves(logging.Formatter().formatException(record.exc_info))
     if not record.exc_text:
         return message
-    return f"{message.rstrip()}\n{record.exc_text[-_MAX_TRACEBACK:]}"
+    tb = record.exc_text
+    if len(tb) > _MAX_TRACEBACK:
+        tb = "…" + tb[-_MAX_TRACEBACK:]
+    return f"{message.rstrip()}\n{tb}"
 
 
 class RingBufferHandler(logging.Handler):

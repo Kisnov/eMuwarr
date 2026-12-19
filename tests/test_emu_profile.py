@@ -289,7 +289,7 @@ def test_a_tracker_that_writes_its_profile_differently_does_not_break_the_panel(
     def perfiles(api_key, base_url=None, **kw):
         if api_key == "clave":
             return dict(USUARIO)
-        return {"username": "Kisnov", "group": {"name": "Núcleo"}, "uploaded": 1319413953331,
+        return {"username": 12345, "group": {"name": "Núcleo"}, "uploaded": 1319413953331,
                 "downloaded": 0, "ratio": 21511.57, "buffer": -1073741824, "seeding": "72", "leeching": None,
                 "seedbonus": "1,299,366.75", "hit_and_runs": 0.0}
 
@@ -297,9 +297,12 @@ def test_a_tracker_that_writes_its_profile_differently_does_not_break_the_panel(
     resp = client.get("/api/dashboard/emu-perfil", headers=auth_headers)
     assert resp.status_code == 200
     otro = resp.json()["otros"][0]
+    assert otro["username"] == "12345"
     assert {k: otro[k] for k in ("group", "uploaded", "downloaded", "ratio", "buffer", "seeding", "leeching",
                                  "seedbonus", "hit_and_runs")} == {
         "group": "Núcleo", "uploaded": "1.20 TiB", "downloaded": "0.00 B", "ratio": "21511.57",
         "buffer": "-1.00 GiB", "seeding": 72, "leeching": None, "seedbonus": 1299366.75, "hit_and_runs": 0}
+    # The group is stored by name too (history and account alerts read it).
+    assert get_json_state(conn, "nobs.perfil")["perfil"]["group"] == "Núcleo"
     # eMuwarez's, written the usual way, is unchanged.
     assert (resp.json()["uploaded"], resp.json()["ratio"], resp.json()["seedbonus"]) == ("1.2 TiB", "4.1", 12345.5)
