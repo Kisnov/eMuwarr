@@ -625,15 +625,19 @@ def _run_maintenance(conn: sqlite3.Connection) -> tuple[str, str]:
 
 
 def _sin_instancias(conn: sqlite3.Connection) -> Optional[str]:
+    """No instance to sync and no library left. With items still stored (every instance turned off) the run goes on:
+    its recompute pass refreshes what depends on settings (e.g. «ignorar especiales») that no other event refreshes."""
     from .instances import list_instances
-    return None if list_instances(conn, enabled_only=True) else t("No hay instancias activas que sincronizar")
+    if list_instances(conn, enabled_only=True) or conn.execute("SELECT 1 FROM library_items LIMIT 1").fetchone():
+        return None
+    return t("No hay instancias activas que sincronizar")
 
 
 def _sin_claves(conn: sqlite3.Connection) -> Optional[str]:
-    """No tracker has its API key set (eMuwarez's counts from the old CLI config too): nothing to read from any."""
-    from .requests import _resolve_emu_api_key
+    """No tracker has its API key set in Configuración (the old CLI config's key is read by the request sync only):
+    nothing to read from any."""
     from .trackers import TRACKERS, tiene_clave
-    if _resolve_emu_api_key(conn) or any(tiene_clave(conn, tr) for tr in TRACKERS.values()):
+    if any(tiene_clave(conn, tr) for tr in TRACKERS.values()):
         return None
     return t("Sin ninguna API key de tracker en Configuración")
 
