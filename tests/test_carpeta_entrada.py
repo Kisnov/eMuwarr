@@ -1822,3 +1822,20 @@ def test_un_recurso_montado_antes_de_la_primera_comprobacion_no_se_sube_solo(con
     for _ in range(4):
         _vigilar(conn)
     assert falsos["encolados"] == [] and [a["title"] for a in _avisos(conn)] == ["Listo para subir"]
+
+
+@pytest.mark.parametrize("falla_en", ["activacion", "comprobacion"])
+def test_sin_poder_leer_la_identidad_de_la_carpeta_la_lista_no_basta_para_subir_solo(conn, raiz, instancia, falsos,
+                                                                                     monkeypatch, falla_en):
+    """The root's identity couldn't be read when it was listed, or at the first check: the list can't be told from
+    the mount point's own disk, so that check goes by date too."""
+    _dejar(raiz, ".keep")
+    real = intake_folder._device
+    if falla_en == "activacion":
+        monkeypatch.setattr(intake_folder, "_device", lambda root: None)
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"], "auto_upload": True})
+    monkeypatch.setattr(intake_folder, "_device", real if falla_en == "activacion" else (lambda root: None))
+    _dejar(raiz, CON_ID)
+    for _ in range(4):
+        _vigilar(conn)
+    assert falsos["encolados"] == [] and [a["title"] for a in _avisos(conn)] == ["Listo para subir"]

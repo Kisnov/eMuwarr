@@ -374,10 +374,11 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
     stored_base = get_setting_raw(conn, _base_key(instance.id))
     since = _base_since(conn, instance.id)
     listed = _listed(conn, instance.id)
-    listed_on = _base_device(conn, instance.id)
-    if listed is not None and listed_on is not None and device is not None and listed_on != device:
-        # A share was mounted between the list and this check: the list is of the disk under it. Like without one,
-        # by when each entry appeared since it was turned on (announced, never uploaded alone).
+    kept, listed_on = _base_device(conn, instance.id)
+    if listed is not None and kept and (listed_on is None or device is None or listed_on != device):
+        # A share was mounted between the list and this check (or either side couldn't tell): the list may be of the
+        # disk under it. Like without one, by when each entry appeared since it was turned on (announced, never
+        # uploaded alone).
         listed, since = None, rules.get("activada") or time.time()
     measured_rows = {row["path"]: _signature(row) for row in _files(conn, instance.id)}
     # Read off the disk before the locks. Without a list, when each file appeared; with one, whether each listed path
@@ -483,14 +484,17 @@ def _base_keeps_marks(conn: sqlite3.Connection, instance_id: int) -> bool:
     return isinstance(stored, dict) and stored.get("conservar") is True
 
 
-def _base_device(conn: sqlite3.Connection, instance_id: int) -> Optional[list]:
-    """The root's identity `_store_base` kept with its list, or None (none read, or an older list)."""
+def _base_device(conn: sqlite3.Connection, instance_id: int) -> tuple[bool, Optional[list]]:
+    """(whether `_store_base` kept the root's identity with its list, that identity or None when it couldn't be read).
+    An older list kept none: (False, None)."""
     try:
         stored = json.loads(get_setting_raw(conn, _base_key(instance_id)) or "null")
     except (TypeError, ValueError):
-        return None
-    device = stored.get("dispositivo") if isinstance(stored, dict) else None
-    return device if isinstance(device, list) and len(device) == 2 else None
+        return False, None
+    if not isinstance(stored, dict) or "dispositivo" not in stored:
+        return False, None
+    device = stored["dispositivo"]
+    return True, (device if isinstance(device, list) and len(device) == 2 else None)
 
 
 def _base_since(conn: sqlite3.Connection, instance_id: int) -> Optional[float]:
