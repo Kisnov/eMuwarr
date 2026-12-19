@@ -202,13 +202,19 @@ def remove_instance(conn: sqlite3.Connection, instance_id: int) -> bool:
     vez que una sincronización de biblioteca (lanza SyncAlreadyRunning): la que fuera por ella volvería a escribirlo."""
     from .library import _sin_sincronizar, volver_a_cruzar_peticiones
     from .intake_folder import rules_guard
+    from .intake_folder import after_move_cancelled, cancel_on_move
+    instance = get_instance(conn, instance_id)
     with _sin_sincronizar(), rules_guard():
+        # Its intake folder's waiting «Subir sola» jobs go with it (in this commit); the user's own jobs stay.
+        dropped = cancel_on_move(conn, instance_id)
         _, peticiones = borrar_biblioteca(conn, "instance_id = ?", (instance_id,))
         cur = conn.execute("DELETE FROM instances WHERE id = ?", (instance_id,))
         conn.execute("DELETE FROM app_state WHERE key = ?", (_last_sync_key(instance_id),))
         from .intake_folder import forget_rules
         forget_rules(conn, instance_id)
         conn.commit()
+    if dropped:
+        after_move_cancelled(conn, instance.name if instance else str(instance_id), dropped)
     volver_a_cruzar_peticiones(conn, peticiones)
     return cur.rowcount > 0
 

@@ -1661,3 +1661,97 @@ def test_lo_que_llega_mientras_cambia_el_recurso_se_avisa_sin_subirse_solo(conn,
         _vigilar(conn)
     assert falsos["encolados"] == [] and [a["title"] for a in _avisos(conn)] == ["Listo para subir"]
     assert "súbelo tú" in _marca(conn, "Oppenheimer")["sin_subir_solo"]
+
+
+def test_no_se_sube_solo_si_la_subida_leeria_otra_copia_dentro_de_la_carpeta(conn, raiz, instancia, falsos, monkeypatch):
+    preparada = _dejar(raiz, "preparadas/Oppenheimer.2023.1080p.mkv")   # inside the folder, but another file
+    real = intake_folder._files
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    monkeypatch.setattr(intake_folder, "_files", lambda c, i: [
+        {**f, "prepared_path": str(preparada)} if "Oppenheimer (2023)" in f["path"] else f for f in real(c, i)])
+    for _ in range(3):
+        _vigilar(conn)
+    assert falsos["encolados"] == []
+    assert "la subida leería otro archivo" in _marca(conn, "Oppenheimer (2023)")["sin_subir_solo"]
+
+
+def test_borrar_la_carpeta_cancela_lo_que_encolo_sola(conn, raiz, instancia, falsos):
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    item, auto = conn.execute("SELECT library_item_id, id FROM upload_jobs").fetchone()
+    manual = conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) VALUES "
+                          "(?, 'x', 'x', 'nobs', 'queued')", (item,)).lastrowid
+    conn.commit()
+    remove_instance(conn, instancia.id)
+    estados = dict(conn.execute("SELECT id, status FROM upload_jobs").fetchall())
+    assert estados == {auto: "cancelled", manual: "queued"}
+
+
+def test_reactivarla_no_pierde_de_quien_es_lo_encolado(conn, raiz, instancia, falsos, tmp_path):
+    """Switched off and on again: its files are «already there» now, but a job it queued earlier is still its own, so a
+    move still cancels it."""
+    from emuwarez_uploadrr.services.instances import update_instance
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    intake_folder.save_rules(conn, instancia.id, {"enabled": False, "trackers": ["emu"]})
+    _activar(conn, instancia, auto_upload=True)
+    assert _marca(conn, "Oppenheimer")["estado"] == "previo"
+    (tmp_path / "nueva").mkdir()
+    update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
+    assert [r[0] for r in conn.execute("SELECT status FROM upload_jobs")] == ["cancelled"]
+
+
+def test_si_falla_la_base_a_medias_no_se_pierde_la_lista(conn, raiz, instancia, falsos, monkeypatch):
+    _dejar(raiz, CON_ID)
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    lista = get_setting_raw(conn, intake_folder._base_key(instancia.id))
+    real = intake_folder.set_setting
+
+    def falla_al_guardar_las_reglas(c, key, value):   # after the list was deleted, the last write fails
+        if key == intake_folder._key(instancia.id):
+            raise RuntimeError("disk full")
+        return real(c, key, value)
+
+    monkeypatch.setattr(intake_folder, "set_setting", falla_al_guardar_las_reglas)
+    _vigilar(conn)
+    conn.commit()   # what the scheduler does after the task
+    assert get_setting_raw(conn, intake_folder._base_key(instancia.id)) == lista
+    monkeypatch.setattr(intake_folder, "set_setting", real)
+    _vigilar(conn)
+    assert _marca(conn, "Oppenheimer")["estado"] == "previo"
+
+
+def test_el_aviso_no_nombra_el_tracker_cuya_subida_se_cancelo(conn, raiz, instancia, falsos, monkeypatch):
+    monkeypatch.setattr(intake_folder.trackers, "motivo_para_no_subir", lambda conn, t: None)
+    _activar(conn, instancia, auto_upload=True, trackers=["emu", "nobs"])
+    _dejar(raiz, CON_ID)
+    pasado = []
+    real = intake_folder._notify
+    monkeypatch.setattr(intake_folder, "_notify", lambda c, folder, done, *_: pasado.append(done) or [])
+    _vigilar(conn)
+    _vigilar(conn)
+    monkeypatch.setattr(intake_folder, "_notify", real)
+    (done,) = pasado
+    conn.execute("UPDATE upload_jobs SET status = 'cancelled' WHERE tracker = 'nobs'")
+    conn.commit()
+    intake_folder._notify(conn, "Entrada", done, instancia.id)
+    (aviso,) = _avisos(conn)
+    assert "eMuwarez" in aviso["body"] and "N.O.B.S" not in aviso["body"]
+
+
+def test_lo_que_queda_por_identificar_es_de_esa_carpeta(conn, raiz, instancia, falsos, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import library
+    from emuwarez_uploadrr.services.library import carpeta as carpeta_mod
+    _dejar(raiz, SIN_ID)
+    library.sync_instance(conn, instancia)
+    conn.execute("UPDATE library_items SET tmdb_id = NULL, raw_json = '{}' WHERE item_type = 'movie'")   # still to do
+    conn.commit()
+    llamadas = []
+    monkeypatch.setattr(carpeta_mod, "contar_pendientes", lambda c, instance_id=None: llamadas.append(instance_id) or 0)
+    carpeta_mod.identificar_pendientes(conn, segundos=1, instance_id=instancia.id)
+    assert llamadas and set(llamadas) == {instancia.id}

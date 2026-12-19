@@ -316,7 +316,7 @@ def cancel_on_move(conn: sqlite3.Connection, instance_id: int) -> list[int]:
 
 
 def after_move_cancelled(conn: sqlite3.Connection, folder: str, jobs: list[int]) -> None:
-    """After the move's commit: what `cancel_on_move` cancelled leaves the queue and the UI hears of it."""
+    """After the move's (or the deletion's) commit: what `cancel_on_move` cancelled leaves the queue and the UI hears of it."""
     from .batches import notify_if_its_batch_finishes
     from .events import EVENT_UPLOAD_STATUS, publish
     from .request_readiness import refresh_after_upload
@@ -325,12 +325,13 @@ def after_move_cancelled(conn: sqlite3.Connection, folder: str, jobs: list[int])
     for job_id in jobs:
         try:
             retirar_de_la_cola(job_id)
-            append_upload_log(job_id, "info", i18n.t("Cancelada: la carpeta de entrada cambió de ruta antes de que "
-                                                     "empezara."), stream="system", conn=conn)
+            append_upload_log(job_id, "info", i18n.t("Cancelada: la carpeta de entrada cambió de ruta o se borró antes "
+                                                     "de que empezara."), stream="system", conn=conn)
             publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": "cancelled", "stage": "cancelled"})
             refresh_after_upload(job_id)
             notify_if_its_batch_finishes(job_id)   # «Una por lote»: this may have been the batch's last live job
-            logger.info("Carpeta de entrada «%s»: la carpeta cambió de ruta; se cancela la subida %s que encoló sola",
+            logger.info("Carpeta de entrada «%s»: la carpeta cambió de ruta o se borró; se cancela la subida %s que "
+                        "encoló sola",
                         folder, job_id)
         except Exception:   # noqa: BLE001 - the row is cancelled already; one that can't be told doesn't stop the others
             logger.exception("Carpeta de entrada «%s»: no se pudo terminar de cancelar la subida %s", folder, job_id)
@@ -390,14 +391,18 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
                 return
             present = {p for p in unchanged if appeared.get(p) is False}
             by_date = set(rows) - present
-        _store_paths(conn, _by_date_key(instance.id), by_date)
-        _mark_existing(conn, instance.id, present)
-        _store_absent(conn, instance.id, absent)
-        delete_setting(conn, _base_key(instance.id))
-        current = get_rules(conn, instance.id)
-        set_setting(conn, _key(instance.id), json.dumps({**current, "base_pendiente": False, "dispositivo": device},
-                                                       sort_keys=True))
-        conn.commit()
+        try:
+            _store_paths(conn, _by_date_key(instance.id), by_date)
+            _mark_existing(conn, instance.id, present)
+            _store_absent(conn, instance.id, absent)
+            delete_setting(conn, _base_key(instance.id))
+            current = get_rules(conn, instance.id)
+            set_setting(conn, _key(instance.id), json.dumps(
+                {**current, "base_pendiente": False, "dispositivo": device}, sort_keys=True))
+            conn.commit()
+        except BaseException:
+            conn.rollback()   # all or nothing: the next check takes it again from the same list
+            raise
 
 
 def _listed(conn: sqlite3.Connection, instance_id: int) -> Optional[dict[str, Optional[list]]]:
@@ -490,7 +495,10 @@ def _mark_existing(conn: sqlite3.Connection, instance_id: int, present: Optional
         if present is not None and row["path"] not in present:
             _write_mark(conn, row["id"], None, commit=False)   # what an earlier spell left on it doesn't count
             continue
-        _write_mark(conn, row["id"], {"estado": PREVIOUS, "firma": _signature(row)}, commit=False)
+        mark = {"estado": PREVIOUS, "firma": _signature(row)}
+        if batch := _attempt_batch(_raw(row).get("entrada") or {}):
+            mark["lote"] = batch   # a job «Subir sola» queued earlier is still its own: a move cancels it
+        _write_mark(conn, row["id"], mark, commit=False)
 
 
 def _write_mark(conn: sqlite3.Connection, item_id: int, mark: Optional[dict], *, commit: bool = True) -> None:
@@ -731,6 +739,17 @@ def _inside_folder(conn: sqlite3.Connection, row: dict, instance_id: int) -> boo
     return True
 
 
+def _reads_same_file(conn: sqlite3.Connection, row: dict) -> bool:
+    """Whether the upload would read the very file this check watched settle, not a prepared copy or a mapped path."""
+    from .path_mapping import resolve_local_path, ruta_de_lectura
+    read = ruta_de_lectura(row, conn) or row["path"]
+    read = resolve_local_path(read, conn) or read
+    try:
+        return os.path.samefile(read, row["path"])
+    except OSError:
+        return False
+
+
 def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, green: dict, fields: dict,
                           targets: list[str], instance_id: Optional[int]) -> tuple[list[str], Optional[str]]:
     """auto_upload's last step, under the library, rules and catalog locks."""
@@ -746,6 +765,8 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
         unchanged = False
     if not unchanged:
         return [], i18n.t("el archivo cambió mientras se comprobaba")
+    if not _reads_same_file(conn, row):
+        return [], i18n.t("la subida leería otro archivo (una copia preparada o una ruta asignada): súbelo tú")
     targets = [t for t in targets if not _sent_to(conn, row["id"], t)]
     if not targets:
         return [], i18n.t("ya se subió (o se está subiendo) a ese tracker")
@@ -797,7 +818,7 @@ def _notices(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]
         per = mark.get("trackers") or {}
         if state == QUEUED:
             body = i18n.t("Nuevo en «{carpeta}»: se ha encolado solo para {trackers} (beta).", carpeta=folder,
-                          trackers=_names(mark["encolado"]))
+                          trackers=_names(_still_queued(conn, row["id"], mark)))
             notices.append(([row], i18n.t("Subida encolada"), body, {"link": "/uploads", **common}))
         elif state == READY:
             body = i18n.t("Nuevo en «{carpeta}»: se puede subir a {trackers}.", carpeta=folder,
@@ -871,6 +892,18 @@ def _still_pending(conn: sqlite3.Connection, item_id: int, mark: dict, generatio
                 " AND status NOT IN ('cancelled', 'failed')", (item_id, batch)).fetchone():
             return False
     return bool(stored.get("aviso_pendiente")) and stored.get("firma") == mark.get("firma")
+
+
+def _still_queued(conn: sqlite3.Connection, item_id: int, mark: dict) -> list[str]:
+    """The trackers the notice can still name as queued: those of the attempt whose job wasn't cancelled or failed since
+    (a move cancels what hadn't started). All of them when none is left or the queue can't tell."""
+    batch = _attempt_batch(mark)
+    if not batch:
+        return mark["encolado"]
+    live = {r["tracker"] for r in conn.execute(
+        "SELECT tracker FROM upload_jobs WHERE library_item_id = ? AND lote_id = ? AND retry_of_job_id IS NULL"
+        " AND status NOT IN ('cancelled', 'failed')", (item_id, batch)).fetchall()}
+    return [t for t in mark["encolado"] if t in live] or mark["encolado"]
 
 
 def _clear_pending(conn: sqlite3.Connection, rows: list, marks: dict, generation: Optional[int] = None) -> None:

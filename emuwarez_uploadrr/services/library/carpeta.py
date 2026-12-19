@@ -919,7 +919,7 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
     from ..tmdb_titles import tmdb_configured
     vacio = {"identificadas": 0, "propuestas": 0, "quedan": 0, "error": None, "parada": None}
     if not tmdb_configured(conn):
-        return {**vacio, "estado": "sin_clave", "quedan": contar_pendientes(conn)}
+        return {**vacio, "estado": "sin_clave", "quedan": contar_pendientes(conn, instance_id)}
     if not _PASADA.acquire(blocking=False):
         return {**vacio, "estado": "en_marcha"}
     try:
@@ -966,7 +966,7 @@ def identificar_pendientes(conn, *, segundos: float | None = None, pausa: float 
             if hechas["identificada"] or hechas["propuesta"]:
                 from ..events import EVENT_SYNC_FINISHED, publish
                 publish(EVENT_SYNC_FINISHED, {"que": "biblioteca"})
-        quedan = contar_pendientes(conn)
+        quedan = contar_pendientes(conn, instance_id)
         logger.info("Identificación de carpetas manuales: %d por sus ids, %d con propuesta; quedan %d",
                     hechas["identificada"], hechas["propuesta"], quedan)
         return {"estado": "hecha", "identificadas": hechas["identificada"], "propuestas": hechas["propuesta"],
