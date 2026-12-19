@@ -9,6 +9,7 @@ import { AccountCard } from './config/AccountCard'
 import { SessionsCard } from './config/SessionsCard'
 import { WidgetCard } from './config/WidgetCard'
 import { McpCard, McpIcon } from './config/McpCard'
+import { AiCard, AiIcon } from './config/AiCard'
 import { EmuwarezCard } from './config/EmuwarezCard'
 import { OtrosTrackersCard } from './config/OtrosTrackersCard'
 import { TmdbCard } from './config/TmdbCard'
@@ -77,6 +78,7 @@ const AREAS: AreaDef[] = [
   { id: 'otros-trackers', title: t('Otros trackers'), group: 'conexiones', words: t('clave api key tracker'), icon: s => <IconoEnchufe size={s} /> },
   { id: 'tmdb', title: 'TMDb', group: 'conexiones', words: t('clave api key token pais'), icon: s => <ServiceIcon type="tmdb" size={s} /> },
   { id: 'qbittorrent', title: 'qBittorrent', group: 'conexiones', words: t('cliente torrent seeding qui'), icon: s => <ServiceIcon type="qbittorrent" size={s} /> },
+  { id: 'asistente-ia', title: t('Asistente de IA'), group: 'conexiones', words: t('ia llm modelo ollama lm studio claude openai openrouter gemini carpeta manual nombres'), icon: s => <AiIcon size={s} /> },
   { id: 'subida', title: t('Subida'), group: 'subida', words: t('pistas remux reflink capturas paralelo plantilla logo'), icon: s => <IconoSubida size={s} /> },
   { id: 'proveedores-video', title: t('Proveedores de vídeo'), group: 'subida', words: t('plataformas streaming source'), icon: s => <VideoIcon size={s} /> },
   { id: 'proveedores-imagenes', title: t('Proveedores de imágenes'), group: 'subida', words: t('capturas screenshots clave api key imgbox imgbb ptpimg pixhost'), icon: s => <ServiceIcon type="imghost" size={s} /> },
@@ -141,7 +143,7 @@ const MOUNTED_ON_OPEN = new Set(['diagnostico', 'backup'])
 
 // Areas that don't show the shared form: they load and save on their own, so they work even when the settings could
 // not be read. Every other area shows the load error (and «Reintentar») instead of a form full of defaults.
-const WITHOUT_FORM = new Set(['notificaciones', 'cuenta', 'widget', 'mcp', 'diagnostico', 'backup'])
+const WITHOUT_FORM = new Set(['notificaciones', 'cuenta', 'widget', 'mcp', 'asistente-ia', 'diagnostico', 'backup'])
 // Areas outside the shared form whose editors hold settings a backup also carries: out of reach while a restore is
 // sent or read back, so a draft made meanwhile isn't dropped by their remount, nor an older copy saved over it.
 const LOCKED_BY_RESTORE = new Set(['notificaciones', 'diagnostico'])
@@ -391,6 +393,7 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
     case 'cuenta': return { facts: t('Usuario, contraseña y sesiones abiertas.') }
     case 'widget': return { facts: t('Una clave de solo lectura para Homepage.') }
     case 'mcp': return { facts: t('Un asistente de IA consulta eMuwarr y, si lo permites, lanza sincronizaciones.') }
+    case 'asistente-ia': return { facts: t('Un modelo de lenguaje propone el título de los ficheros difíciles de las carpetas manuales.') }
     case 'diagnostico': {
       if (errorEstado) return { facts: <span className="aj-dato--error">{t('No se pudo leer el estado.')}</span> }
       if (!status) return { facts: <Skeleton /> }
@@ -1098,6 +1101,7 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
             {renderArea('otros-trackers', <OtrosTrackersCard form={form} />)}
             {renderArea('tmdb', <TmdbCard form={form} />)}
             {renderArea('qbittorrent', <QbitCard form={form} />)}
+            {renderArea('asistente-ia', <AiCard open={area === 'asistente-ia'} />)}
             {renderArea('subida', <UploadCard form={form} active={area === 'subida' && !searching} />)}
             {renderArea('proveedores-video', <ProveedoresVideoCard form={form} />)}
             {renderArea('proveedores-imagenes', <ProveedoresImagenesCard form={form} />)}

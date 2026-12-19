@@ -993,7 +993,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
             </button>
           </Tooltip>
         )}
-        {porIdentificar && items.some(i => i.sugerencia_tmdb) && (
+        {porIdentificar && items.some(i => i.sugerencia_tmdb && i.sugerencia_tmdb.origen !== 'ia') && (
           <Tooltip content={t('Acepta la ficha que el escaneo encontró en TMDb en cada una que la tenga; las demás siguen por identificar')}>
             <button type="button" className="btn btn-primary btn-sm" onClick={confirmarSugeridas} disabled={confirmandoSugeridas}>
               {confirmandoSugeridas ? t('Confirmando…') : t('Confirmar las sugeridas')}

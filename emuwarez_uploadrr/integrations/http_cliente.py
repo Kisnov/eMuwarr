@@ -224,6 +224,7 @@ def pedir(
     en_sesion: Optional[httpx.Client] = None,
     limite: Optional[int] = None,
     solo_seguras: bool = False,
+    sin_redirecciones: bool = False,
 ) -> httpx.Response:
     """Hace la petición y devuelve la respuesta ya leída entera (2xx/3xx tras seguir las redirecciones).
 
@@ -236,7 +237,10 @@ def pedir(
     Con `solo_seguras` cada redirección se comprueba antes de seguirla y corta con `ErrorConexion` una que baje a
     `http://` o que vaya a otro servidor (otro nombre, otro puerto; ver `_mismo_servidor`): la URL de la petición
     puede llevar una clave y no debe viajar en claro (tampoco hacia un proxy del entorno, por eso no hay excepción
-    para loopback) ni a un tercero."""
+    para loopback) ni a un tercero.
+
+    Con `sin_redirecciones` no se sigue ninguna: una respuesta 3xx es un `ErrorConexion`. Para una clave en una
+    cabecera propia (X-Api-Key), que httpx sí reenviaría a otro servidor."""
     if solo_seguras and limite is not None:
         # La lectura limitada sigue las redirecciones sin mirarlas: mejor negarse que fingir que protege.
         raise ValueError("solo_seguras no se puede combinar con limite")
@@ -245,7 +249,14 @@ def pedir(
         cabeceras["Content-Type"] = "application/x-www-form-urlencoded"
     usar = en_sesion if en_sesion is not None else cliente(verify)
     try:
-        if solo_seguras:
+        if sin_redirecciones:
+            respuesta = usar.request(
+                metodo.upper(), url, headers=cabeceras, content=contenido, timeout=httpx.Timeout(timeout),
+                follow_redirects=False,
+            )
+            if respuesta.is_redirect:
+                raise ErrorConexion(t("el servidor ha respondido con una redirección"), legible=True)
+        elif solo_seguras:
             respuesta = _pedir_solo_seguras(usar, metodo.upper(), url, cabeceras, contenido, timeout)
         elif limite is None:
             respuesta = usar.request(

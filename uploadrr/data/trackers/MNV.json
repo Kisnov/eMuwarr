@@ -7,7 +7,8 @@
     "language": "spanish",
     "accepts_catalan": true,
     "latino_category": true,
-    "notes": "Catalan-only audio counts only for an anime series («Anime en Catalan» is a series category): the staff does not take other series or films with only Catalan audio (2026-12-09)."
+    "prefers_1080": true,
+    "notes": "Catalan-only audio counts only for an anime series («Anime en Catalan» is a series category): the staff does not take other series or films with only Catalan audio (2026-12-09). A 720p is taken only when there is no 1080p («solo si no hay 1080p»)."
   },
   "naming": {"style": "emu"},
   "categories": [

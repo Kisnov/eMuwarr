@@ -74,6 +74,9 @@ def test_what_makes_each_tracker_different_is_read_from_its_file():
     t = trackers.TRACKERS
     assert (t["mnv"].accepts_catalan, t["mnv"].latino_category) == (True, True)
     assert t["ttr"].accepts_vose is False and t["nobs"].accepts_vose is True
+    # Who takes a copy below 1080 only while there is no 1080p (emu_catalog.conclusion_duplicados).
+    assert [i for i, x in t.items() if x.prefers_1080] == ["mnv"]
+    assert [i for i, x in t.items() if x.prefers_1080_series] == ["nobs"]
     assert {x.id for x in t.values() if x.language_rules == trackers.ENGLISH_RULES} == {"dark", "oe", "rf", "ihd"}
     assert {x.id for x in t.values() if x.naming == trackers.NAMING_UPLOADRR} == {"dark", "oe", "rf", "ihd", "lt"}
     assert t["lt"].language_rules == trackers.LATIN_RULES and t["lt"].ids_checked is False
@@ -215,6 +218,8 @@ def _changed(path: str, value) -> dict:
     ("rules.language", "french", "rules.language"),
     ("rules.accepts_catalan", "yes", "rules.accepts_catalan"),
     ("rules.movies_only", 1, "rules.movies_only"),
+    ("rules.prefers_1080", "yes", "rules.prefers_1080"),
+    ("rules.prefers_1080_series", 1, "rules.prefers_1080_series"),
     ("rules.min_resolution", "1080", "rules.min_resolution"),
     ("rules.min_resolution", True, "rules.min_resolution"),
     ("rules.banned_groups", "YIFY", "rules.banned_groups"),

@@ -9,9 +9,12 @@ export function ChipPorIdentificar({ item, onIdentificar, className }: {
   className?: string
 }) {
   const s = item.sugerencia_tmdb
-  const ayuda = s
-    ? t('¿Es {title}? Confírmalo para poder subirlo.', { title: `${s.titulo}${s.anio ? ` (${s.anio})` : ''}` })
-    : t('Busca su ficha en TMDb y confírmala para poder subirlo.')
+  const titulo = s ? `${s.titulo}${s.anio ? ` (${s.anio})` : ''}` : ''
+  const ayuda = !s
+    ? t('Busca su ficha en TMDb y confírmala para poder subirlo.')
+    : s.origen === 'ia'
+      ? t('Sugerencia de IA: ¿es {title}? Compruébalo y confírmalo para poder subirlo.', { title: titulo })
+      : t('¿Es {title}? Confírmalo para poder subirlo.', { title: titulo })
   return (
     <Tooltip content={ayuda}>
       <button

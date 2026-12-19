@@ -49,6 +49,7 @@ import { youtubeId } from './trailer'
 import { useDestinos } from './useDestinos'
 import { useDetallesTemporada } from './useDetallesTemporada'
 import { useNombresTanda } from './useNombresTanda'
+import { guardarBorrador, leerBorrador, olvidarBorrador, type BorradorSubida } from '../../utils/borradorSubida'
 
 // Las pestañas del paso «Nombre y pistas».
 export type PestanaArchivo = 'nomenclatura' | 'pistas' | 'mediainfo'
@@ -192,12 +193,58 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       setGruposAnonimos(s.upload_tags_anonimos ?? [])
       setMarcasPorTracker(s.marcas_por_tracker ?? {})
       plantilla.current = s.descripcion_plantilla ?? ''
-      setDescripcion(d => d || plantilla.current)
+      // A description kept from an earlier opening wins, even an emptied one.
+      if (borradorDe.current == null) setDescripcion(d => d || plantilla.current)
     }).catch(() => { /* quedan los de siempre */ })
   }, [])
   const {
-    trackersParaSubir, trackersElegidos, setTrackersElegidos, elegirTracker, destinos, destinoSubida, listo: destinosListos,
+    trackersParaSubir, trackersElegidos, setTrackersElegidos, elegirTracker: elegirDestino, destinos, destinoSubida,
+    listo: destinosListos,
   } = useDestinos()
+  // A ticked tracker no longer offered (its key was removed in Ajustes since the draft was saved) would leave nothing
+  // to upload to and no box to untick: it goes, and if none is left of a non-empty choice, eMuwarez (always there).
+  useEffect(() => {
+    if (!trackersParaSubir.length) return
+    const hay = (id: string) => trackersParaSubir.some(d => d.id === id)
+    if (trackersElegidos.every(hay)) return
+    const quedan = trackersElegidos.filter(hay)
+    setTrackersElegidos(quedan.length ? quedan : [trackersParaSubir.find(d => d.id === 'emu')?.id ?? trackersParaSubir[0].id])
+  }, [trackersParaSubir, trackersElegidos, setTrackersElegidos])
+  // The item whose Resumen was typed in (description, trailer, trackers): it is kept for the next opening of the
+  // wizard on it (utils/borradorSubida.ts). Not for a batch, which has no description of its own.
+  const borradorDe = useRef<number | null>(null)
+  const trackersTocados = useRef(false)
+  // The draft's trackers are what a partial queue left to upload (BorradorSubida.pendientes).
+  const colaParcial = useRef(false)
+  const esTandaAhora = useRef(false)
+  // Something of this item's draft was changed: closing the browser tab warns, since sessionStorage dies with it.
+  const escritoEnResumen = useRef(false)
+  const tanda = esTanda(seleccion)
+  esTandaAhora.current = tanda
+  // A change in the Resumen: one item's is kept as its draft (closing the wizard won't ask, closing the tab will);
+  // a batch keeps none, so there it counts as an unsaved change like any other.
+  const tocarBorrador = () => {
+    if (esTandaAhora.current) { editado.current = true; return }
+    borradorDe.current = targetId
+    escritoEnResumen.current = true
+  }
+  const elegirTracker = (id: string, si: boolean) => {
+    tocarBorrador(); trackersTocados.current = true
+    elegirDestino(id, si)
+  }
+  // The trackers chosen last time for this item, if they were changed by hand, less those its rules no longer admit
+  // (`reglas`, when known); null: the usual ones.
+  // Opened from a request, its tracker is the starting choice, not the draft's, unless the draft holds what was left
+  // to upload after a partial queue.
+  const valenGuardados = (b: BorradorSubida | null) => !!b?.trackers && (!preselect?.tracker || !!b.pendientes)
+  const trackersGuardados = (id: number | null, reglas?: readonly ReglasConNombre[]) => {
+    const borrador = id != null ? leerBorrador(id) : null
+    const guardados = valenGuardados(borrador) ? borrador!.trackers : null
+    if (!guardados) return null
+    const admitidos = reglas ? guardados.filter(d => reglas.some(r => r.tracker === d && r.permitido)) : guardados
+    // All unticked on purpose stays so; all no longer admitted, the usual ones.
+    return admitidos.length || !guardados.length ? admitidos : null
+  }
   // Con más de un tracker, qué admite cada uno (el pack, cada capítulo, la película): el paso «Contenido» deja elegir
   // lo que admite alguno, no solo eMuwarez, y el Resumen marca de entrada los que lo admiten. Solo con eMuwarez no se
   // pide: todo sigue con su regla, como siempre.
@@ -233,7 +280,11 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }
   // Una película o un capítulo abierto solo: los destinos de entrada en cuanto se sabe qué trackers lo admiten.
   useEffect(() => {
-    if (!needsSelection && elegibilidad) setTrackersElegidos(destinosDeEntradaDeVarios([elegibilidad.trackers], preselect?.tracker))
+    if (!needsSelection && elegibilidad) {
+      setTrackersElegidos(trackersGuardados(item.id, elegibilidad.trackers)
+        ?? destinosDeEntradaDeVarios([elegibilidad.trackers], preselect?.tracker))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the draft is read once, when the eligibility arrives
   }, [needsSelection, elegibilidad, setTrackersElegidos, preselect?.tracker])
   // La descripción propia (BBCode) del Resumen: la misma para todos los trackers, salvo los que tengan la suya.
   const [descripcion, setDescripcion] = useState('')
@@ -245,17 +296,27 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     const { [id]: _quitada, ...resto } = d
     return si ? { ...resto, [id]: descripcion } : resto
   })
-  // Escribirla cuenta como un cambio: cerrar el asistente pide confirmación antes de perderla.
-  const escribirDescripcion = (texto: string) => { editado.current = true; setDescripcion(texto) }
+  const elegirDescripcionPropia = (id: string, si: boolean) => { tocarBorrador(); descripcionPropia(id, si) }
+  const escribirDescripcion = (texto: string) => { tocarBorrador(); setDescripcion(texto) }
   // The trailer pasted in the Resumen (a YouTube link): it replaces TMDb's in the description. Empty: TMDb's.
   const [trailer, setTrailer] = useState('')
-  const editTrailer = (texto: string) => { editado.current = true; setTrailer(texto) }
+  const editTrailer = (texto: string) => { tocarBorrador(); setTrailer(texto) }
   const trailerId = youtubeId(trailer)
   const trailerInvalid = trailer.trim() !== '' && trailerId == null
   const editarDescripcionDe = (id: string, texto: string) => {
-    editado.current = true
+    tocarBorrador()
     setDescripcionPorTracker(d => ({ ...d, [id]: texto }))
   }
+  // What was typed is kept for this item as it changes, so closing the wizard in any way doesn't lose it.
+  useEffect(() => {
+    if (targetId == null || tanda || borradorDe.current !== targetId) return
+    const guardado = guardarBorrador(targetId, {
+      descripcion, descripcionPorTracker, trailer, trackers: trackersTocados.current ? trackersElegidos : null,
+      pendientes: colaParcial.current,
+    })
+    // Not kept (the browser refused it): closing the wizard asks again before losing it.
+    if (!guardado) editado.current = true
+  }, [targetId, tanda, descripcion, descripcionPorTracker, trailer, trackersElegidos])
   // La propia de un tracker solo cuenta mientras se ve: con un solo destino, el Resumen enseña solo la común.
   const descripcionDe = (id: string) => (destinos.length > 1 ? descripcionPorTracker[id] : undefined) ?? descripcion
   const opcionesTag = Array.from(new Set([fields.tag, initialTag, ...(gruposDeSubida.length ? gruposDeSubida : ['EMUWAREZ'])].filter(Boolean))) as string[]
@@ -487,7 +548,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       camposDe.current = null
       cargadoPara.current = null
       // Los destinos de entrada de lo elegido: si eMuwarez no lo admite, los que sí; de una tanda, los de cada uno.
-      setTrackersElegidos(destinosDeEntradaDeVarios((esTanda(nueva) ? nueva.ids : [nueva.objetivo]).map(reglasDe), preselect?.tracker))
+      setTrackersElegidos((esTanda(nueva) ? null : trackersGuardados(nueva.objetivo, reglasDe(nueva.objetivo)))
+        ?? destinosDeEntradaDeVarios((esTanda(nueva) ? nueva.ids : [nueva.objetivo]).map(reglasDe), preselect?.tracker))
     }
     setStep(1)
   }
@@ -824,9 +886,15 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     if (editado.current && batchPhase !== 'done') setConfirmandoCierre(true)
     else onClose()
   }
+  // «Cerrar y descartar» means it: the saved draft goes too, so reopening starts from the template again.
+  const descartarYCerrar = () => {
+    if (targetId != null && !esTandaAhora.current) olvidarBorrador(targetId)  // a batch owns no draft: an item's stays
+    borradorDe.current = null
+    onClose()
+  }
   // Lo que la sesión necesita saber de este asistente (utils/asistenteSesion.ts).
   const estadoParaLaSesion = () => ({
-    cambios: editado.current && batchPhase !== 'done', ocupado, terminado: batchPhase === 'done',
+    cambios: (editado.current || escritoEnResumen.current) && batchPhase !== 'done', ocupado, terminado: batchPhase === 'done',
   })
   // Desmontado sin cerrarse (se dejó por otra subida): el plan a medias tampoco sigue en el servidor.
   useEffect(() => () => {
@@ -848,10 +916,29 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     setSeasonPlan(null); setSeasonPlanError(null)
     // Nor the previous item's name: until this one's arrives, «Continuar» waits.
     setPreview(null)
-    // Ni la descripción: las notas de un capítulo no son las del siguiente.
-    setDescripcion(plantilla.current); setDescripcionPorTracker({})
-    setTrailer('')
   }, [targetId])
+
+  // Nor the description: one episode's notes aren't the next one's. What was written before for this one, yes. Also
+  // when the selection turns into a batch on the same target (no draft: a batch owns none) or back into that item.
+  const resumenDe = useRef<number | null | undefined>(undefined)
+  useEffect(() => {
+    const otro = resumenDe.current !== targetId
+    resumenDe.current = targetId
+    const borrador = targetId != null && !tanda ? leerBorrador(targetId) : null
+    borradorDe.current = borrador ? targetId : null
+    trackersTocados.current = valenGuardados(borrador)
+    colaParcial.current = !!borrador?.pendientes && trackersTocados.current
+    // A restored draft is still only in this tab: closing it warns.
+    escritoEnResumen.current = !!borrador
+    // A batch keeps what was typed for it, except on another target, which starts from the template as always.
+    if (tanda && !otro) return
+    setDescripcion(borrador?.descripcion ?? plantilla.current); setDescripcionPorTracker(borrador?.descripcionPorTracker ?? {})
+    setTrailer(borrador?.trailer ?? '')
+    // A film or an episode opened alone: the trackers ticked last time, even before (or without) the eligibility
+    // answer, which then drops those it no longer admits. A season or episode picked in step 0 gets them on picking.
+    if (!needsSelection && trackersTocados.current && borrador?.trackers) setTrackersElegidos(borrador.trackers)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per target; a request's tracker doesn't change
+  }, [targetId, tanda, needsSelection, setTrackersElegidos])
 
   const detalles = useDetallesTemporada({
     targetId, targetIsSeason, objetivoActual, versionDatosPack, fields, proveedorElegido, idiomasPorTemporada,
@@ -1247,6 +1334,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     const encolados: { id: string; nombre: string }[] = []
     const yaEnCola = () => {
       if (!encolados.length) return ''
+      // The draft keeps what is still to upload, not the usual ones (the queued tracker would be refused again).
+      tocarBorrador(); trackersTocados.current = true; colaParcial.current = true
       setTrackersElegidos(prev => prev.filter(x => !encolados.some(e => e.id === x)))
       // Si queda un solo destino con descripción propia, pasa a ser la común: con uno solo es la que se enseña y se sube.
       const quedan = destinos.filter(d => !encolados.some(e => e.id === d.id))
@@ -1294,6 +1383,9 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         }
         encolados.push({ id: tracker, nombre })
       }
+      // Queued: the next opening starts afresh.
+      olvidarBorrador(targetId)
+      borradorDe.current = null
       onDone?.()
       onNavigate?.('uploads')
       onClose()
@@ -1323,6 +1415,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         for (const el of elementos) fallos.set(el.item_id, motivo)
       }
     }
+    // An item queued with the batch leaves nothing pending: its own draft goes, as when it is queued alone.
+    for (const r of respuesta?.resultados ?? []) if (r.status === 'queued') olvidarBorrador(r.item_id)
     const results: typeof batchResults = []
     for (const id of cola) {
       const title = tituloDe(id)
@@ -1462,13 +1556,13 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     incierta, setIncierta,
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker,
     trackersParaSubir, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, reglasDe,
-    descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
+    descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia: elegirDescripcionPropia, editarDescripcionDe,
     trailer, editTrailer, trailerInvalid,
     batchQueue, batchIsEpisodes, batchItemTitle, batchItemLabel, batchPhase, batchResults,
     batchViewId, setBatchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso,
     batchChecksError, batchAnterior, repetirComprobacionesTanda, uploadAllSeasons, uploadAllEpisodes, nombresTanda,
     // Cerrar
-    cerrarModal, estadoParaLaSesion, confirmandoCierre, setConfirmandoCierre, aplicarATodas, editarElemento,
+    cerrarModal, descartarYCerrar, estadoParaLaSesion, confirmandoCierre, setConfirmandoCierre, aplicarATodas, editarElemento,
   }
 }
 

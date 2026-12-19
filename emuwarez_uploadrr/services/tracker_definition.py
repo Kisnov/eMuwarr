@@ -10,6 +10,8 @@ What a file holds (version 2):
   goes in every list), `ids_checked` (false: nothing is uploaded there yet) and `requests_api`.
 - `rules`: what it accepts. `language` picks the family of language rules (services/tracker_rules.py) and the rest
   adjusts it or refuses a copy outright (banned groups, films only, a minimum resolution, types that need a group).
+  `prefers_1080` (or `prefers_1080_series`, for series only): it takes a copy below 1080 only while it has no 1080p,
+  so the duplicate check still compares the two.
 - `naming`: whose name the upload carries on the tracker, eMuwarez's or the one Uploadrr makes.
 - `image_hosts`: the screenshot hosts it accepts; empty, any.
 - `categories`, `types`, `resolutions`, `defaults`, `search`: its UNIT3D ids, read from its upload form.
@@ -141,6 +143,8 @@ _RULES = {
     "accepts_catalan": (_flag, False),
     "latino_category": (_flag, False),
     "accepts_vose": (_flag, True),
+    "prefers_1080": (_flag, False),
+    "prefers_1080_series": (_flag, False),
     "movies_only": (_flag, False),
     "min_resolution": (_count, 0),
     "banned_groups": (_texts, ()),

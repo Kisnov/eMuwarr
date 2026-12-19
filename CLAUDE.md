@@ -202,7 +202,8 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 - Adding a UNIT3D tracker: its file `uploadrr/data/trackers/<X>.json` (version 2, checked whole by
   `services/tracker_definition.py`, which refuses a key it doesn't know): `site` (id, name, url, `order`, `ids_checked`),
   `rules` (`language` emu/spanish/english/latin plus `accepts_catalan`/`latino_category`, read by
-  `services/tracker_rules.py`; `banned_groups`, `movies_only` and `min_resolution`, checked first by `rules_for_upload`),
+  `services/tracker_rules.py`; `banned_groups`, `movies_only` and `min_resolution`, checked first by `rules_for_upload`;
+  `prefers_1080`/`prefers_1080_series`, read by the duplicate rule),
   `naming` (`emu`: eMuwarez's name as `-mt`; `uploadrr`: no `-mt`, so Uploadrr's class names it), `image_hosts` and its ids
   (read from its `/torrents/create` form, never guessed; a row in `docs/trackers-ids.md`). `services/trackers.py` builds
   `TRACKERS` from those files at import (a bad file stops the app with the reason), so the app needs no row. It reads
@@ -224,9 +225,13 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   one: `omitir`), «Subir también a…» and the library detail card. The duplicate/trump rule lives only in
   `emu_catalog.conclusion_duplicados` (each available comparison carries its `conclusion`: level, class, sentence,
   `ya_lo_tiene`); the frontend only shows it. It counts quality (`veredicto`) and audio (`aporta_audio`: Spanish no
-  torrent has is an improvement even at equal or worse quality). `emu_aportes` comes from it too (`_aportes`, at each
-  catalog or library sync): non-empty only when the conclusion is a trump (or, for a season eMuwarez only has as
-  loose episodes, when you have them all: the pack), so «Aportas», the Panel and requests agree with the card.
+  torrent has is an improvement even at equal or worse quality), and only against torrents of your resolution: another
+  resolution lives beside yours (`otra_resolucion`, 1080i counting as 1080p; level `otra-resolucion` when there is nothing else), except one of
+  1080 (not 2160p) against your copy below 1080 where the tracker takes that only without a 1080p (`Tracker.prefers_1080`,
+  Milnueve; `prefers_1080_series` for seasons and episodes only, N.O.B.S).
+  `emu_aportes` comes from it too (`_aportes`, at each catalog or library sync): non-empty only when the conclusion is a
+  trump, a higher resolution or Spanish among other resolutions (or, for a season eMuwarez only has as loose
+  episodes, when you have them all: the pack), so «Aportas», the Panel and requests agree with the card.
 - One UNIT3D client: every eMuwarez request, the app's (`emu.cliente`) and Uploadrr's (`Unit3d._cliente`), goes through
   `integrations/cliente_unit3d.py`. It builds URL and headers (`User-Agent: emuwarr/<version>`; `_lanzar_uploadrr` passes the
   version as `EMUWARR_VERSION`), sends the key only to the tracker's own origin and takes a slot in the limiter first. The key goes
