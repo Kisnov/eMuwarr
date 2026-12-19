@@ -342,6 +342,49 @@ def _repartir_cupo(listas: list[list], cupo: int) -> list[list]:
     return [lista[:cuota] for lista, cuota in zip(listas, cuotas)]
 
 
+# The episodes whose file counts as the copy, as in the library detail (requests._AVAILABLE).
+_COPY_STATUSES = (LocalStatus.AVAILABLE.value, LocalStatus.UPLOADED.value, LocalStatus.UPLOADING.value)
+
+
+def _season_release_groups(conn: sqlite3.Connection, recs: list[dict]) -> None:
+    """Fill a season's (or a whole-series request's) release groups from its episodes: those rows store none (the
+    season rollup only keeps quality and languages), so without this no season showed its group. `release_groups`
+    lists them all; `release_group` is set only when every episode agrees, like the rollup's other fields. A missing
+    one (group 3) has no copy to upload, so it shows none."""
+    def target(d: dict) -> int:
+        return int(d.get("library_target_id") or d["id"])
+
+    def rolled(d: dict) -> bool:
+        return d["item_type"] in ("season", "series") and d["rec_group"] != 3
+
+    ids = sorted({target(d) for d in recs if rolled(d)})
+    groups: dict[int, set[str]] = {}
+    if ids:
+        # An episode counts for its season and for its series (a whole-series request).
+        for r in conn.execute(
+            """SELECT e.parent_id AS season_id, p.parent_id AS series_id, e.release_group FROM library_items e
+               JOIN library_items p ON p.id = e.parent_id
+               WHERE e.item_type = 'episode' AND e.local_status IN (SELECT value FROM json_each(?))
+                 AND e.release_group IS NOT NULL AND TRIM(e.release_group) <> ''
+                 AND (e.parent_id IN (SELECT value FROM json_each(?))
+                      OR p.parent_id IN (SELECT value FROM json_each(?)))""",
+            (json.dumps(_COPY_STATUSES), json.dumps(ids), json.dumps(ids)),
+        ):
+            for owner in (r["season_id"], r["series_id"]):
+                groups.setdefault(owner, set()).add(r["release_group"].strip())
+    for d in recs:
+        if rolled(d):
+            found = sorted(groups.get(target(d), ()), key=str.casefold)
+            d["release_groups"] = found
+            d["release_group"] = found[0] if len(found) == 1 else None
+        elif d["item_type"] in ("season", "series"):
+            d["release_groups"] = []
+            d["release_group"] = None
+        else:
+            own = (d.get("release_group") or "").strip()
+            d["release_groups"] = [own] if own else []
+
+
 def get_dashboard_recommendations(
     conn: sqlite3.Connection, *, limit: int = 100, totals: dict[int, int] | None = None,
 ) -> list[dict]:
@@ -593,6 +636,7 @@ def get_dashboard_recommendations(
         por_grupo = [[d for d in recs if d["rec_group"] == g] for g in (2, 3, 4)]
         recs = [d for lista in _repartir_cupo(por_grupo, limit - len(g1_recs)) for d in lista]
     recs = g1_recs + recs
+    _season_release_groups(conn, recs)
     # Los idiomas salen ya como códigos de eMuwarez (ESP primero), los mismos que lleva el nombre del torrent.
     for d in recs:
         d["audio_languages"] = _split_languages(d.get("audio_languages"))

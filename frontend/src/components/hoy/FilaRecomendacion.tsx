@@ -8,6 +8,7 @@ import { IconoPuntos } from '../Iconos'
 import { CasillaLote } from '../lote/CasillaLote'
 import { HoverTitle } from '../Tooltip'
 import { Cartel } from './Cartel'
+import { gruposDeRelease } from '../GruposDeRelease'
 import { t } from '../../i18n'
 
 // One recommendation row (poster, title, spec line, what the copy adds, group and languages, reward and action),
@@ -50,7 +51,9 @@ export function FilaRecomendacion({ item, extra, verPeticion, accion, onVerFicha
 }) {
   const recompensa = recompensaDeRecomendacion(item)
   const spec = [lineaDeEspecificaciones(item), extra].filter(Boolean).join(' · ')
-  const grupo = item.release_group?.trim()
+  // A season whose episodes come from several groups says «Varios (n)», with the groups in the tip.
+  const grupos = gruposDeRelease(item)
+  const grupo = grupos.length > 1 ? t('Varios ({n})', { n: grupos.length }) : grupos[0]?.trim()
   const audio = item.audio_languages ?? []
   const subs = item.subtitle_languages ?? []
   // A title cut short shows itself whole in its tip; checked as the pointer or the focus comes to it, not on every
@@ -91,7 +94,7 @@ export function FilaRecomendacion({ item, extra, verPeticion, accion, onVerFicha
         {(grupo || audio.length > 0 || subs.length > 0 || verPeticion) && (
           <div className="panel-item-meta">
             {grupo && (
-              <span className="panel-rg" title={grupo}>
+              <span className="panel-rg" title={grupos.join(', ')}>
                 <span className="vicon"><ReleaseGroupValueIcon /></span>
                 <span className="solo-lector">{t('Grupo de release: ')}</span><span className="panel-rg-texto">{grupo}</span>
               </span>

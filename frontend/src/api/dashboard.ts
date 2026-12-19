@@ -37,6 +37,8 @@ export interface DashboardRecommendationItem {
   has_spanish_subs?: number | null
   // La copia que se subiría: su grupo de release y sus idiomas como códigos de eMuwarez (ESP primero).
   release_group?: string | null
+  // Every group of that copy: a season's lists its episodes' (several when they differ, and then release_group is null).
+  release_groups?: string[]
   audio_languages?: string[]
   subtitle_languages?: string[]
   // Solo grupo 4: lo que tu copia aporta frente a lo que ya hay en eMuwarez.
