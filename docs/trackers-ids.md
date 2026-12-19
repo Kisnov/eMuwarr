@@ -221,8 +221,7 @@ Tipos 1-6 como NOBS y Milnueve (Full Disc, Remux, Encode, WEB-DL, WEBRip, HDTV),
 ## DarkPeers (DARK)
 
 Leído el 03/12/2026 de su formulario `/torrents/create` y de sus normas (`pages/1` §4, `pages/9`). UNIT3D; su
-fichero `uploadrr/data/trackers/DARK.json` (de él salen su fila `dark` en la app y su clase de Uploadrr; `source_flag`
-«DarkPeers»). Reglas de idioma inglesas (`ENGLISH_RULES`) y nombre de Uploadrr (sin `-mt`): se sube a
+fichero `uploadrr/data/trackers/DARK.json` (de él salen su fila `dark` en la app y su clase de Uploadrr). Reglas de idioma inglesas (`ENGLISH_RULES`) y nombre de Uploadrr (sin `-mt`): se sube a
 mano, con la clave puesta.
 
 | Categoría | Id | Token |
@@ -253,7 +252,7 @@ nombre original del release ni los subtítulos incrustados. La guía de nombres 
 ## OnlyEncodes+ (OE)
 
 Leído el 03/12/2026 de su formulario `/torrents/create` y de sus normas (`wikis/2`). UNIT3D; su fichero
-`uploadrr/data/trackers/OE.json` (de él salen su fila `oe` en la app y su clase de Uploadrr; `source_flag` «OE»).
+`uploadrr/data/trackers/OE.json` (de él salen su fila `oe` en la app y su clase de Uploadrr).
 Reglas de idioma inglesas (`ENGLISH_RULES`) y nombre de Uploadrr (sin `-mt`).
 
 | Categoría | Id | Token |

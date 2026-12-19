@@ -42,7 +42,7 @@ class Tracker:
     # The same for series only (N.O.B.S: 720p for series, «1080p si existe»; no minimum for films).
     prefers_1080_series: bool = False
     # The upload's name on the tracker: NAMING_EMU, eMuwarez's (sent as `-mt`), or NAMING_UPLOADRR, the one Uploadrr
-    # makes (its tracker class's `edit_name`, or the standard English name). The uploads-folder file keeps eMuwarez's.
+    # makes (the standard English name, written the way its file's `naming.format` and `replace` say). The uploads-folder file keeps eMuwarez's.
     naming: str = "emu"
     # Upload types (Uploadrr's `-t`) that must carry a release group on this tracker: without one the app refuses them.
     group_required_types: tuple[str, ...] = ()

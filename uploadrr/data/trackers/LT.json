@@ -11,7 +11,7 @@
     "notes": "The original-language audio plus the Latino dub. Its ids come from its search filters, not from its upload form (it answered 403), so ids_checked stays false."
   },
   "naming": {"style": "uploadrr", "format": "latino"},
-  "upload": {"source_flag": "Lat-Team \"Poder Latino\"", "torrent_comment": "Torrent descargado de Lat-Team."},
+  "upload": {"torrent_comment": "Torrent descargado de Lat-Team."},
   "categories": [
     {"id": 1, "label": "Peliculas", "tokens": ["movie"]},
     {"id": 2, "label": "TV Series", "tokens": ["tv"]},

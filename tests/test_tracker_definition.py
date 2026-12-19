@@ -58,10 +58,11 @@ def test_uploadrr_reads_the_files_with_the_same_module():
     assert ours == (ROOT / "uploadrr" / "src" / "utils" / "tracker_definition.py").read_bytes()
     # Uploadrr still runs on Python 3.9 outside the image: nothing newer than it, nothing outside the stdlib.
     import ast
+    ast.parse(ours, feature_version=(3, 9))
     imported = {(node.module if isinstance(node, ast.ImportFrom) else alias.name).split(".")[0]
                 for node in ast.walk(ast.parse(ours)) if isinstance(node, (ast.Import, ast.ImportFrom))
                 for alias in node.names}
-    assert imported == {"__future__", "json", "re", "pathlib", "typing"}
+    assert imported == {"__future__", "copy", "json", "re", "pathlib", "typing"}
 
 
 def test_emuwarez_comes_first_and_is_the_default():
@@ -105,10 +106,7 @@ def test_what_uploadrr_does_differently_per_tracker_is_in_the_file_too():
     assert d["OE"]["type_by_codec"]["encode"] == {"hevc": 10, "h265": 10, "x265": 10, "avc": 15, "h264": 15,
                                                   "x264": 15, "av1": 14, "*": 16}
     assert [name for name, x in sorted(d.items()) if x["type_by_codec"]] == ["OE"]
-    # The `source` of the .torrent is part of its infohash: these never change.
-    assert {name: x["upload"]["source_flag"] for name, x in d.items()} == {
-        "EMU": "eMuwarez", "NOBS": "NOBS", "MNV": "Milnueve", "TTR": "TTR", "LT": 'Lat-Team "Poder Latino"',
-        "DARK": "DarkPeers", "OE": "OE", "RF": "ReelFliX", "IHD": "InfinityHD"}
+    assert sorted(name for name, x in d.items() if x["upload"]["torrent_comment"]) == ["LT", "MNV", "NOBS", "TTR"]
     assert d["EMU"]["upload"]["torrent_comment"] == "" and "Lat-Team" in d["LT"]["upload"]["torrent_comment"]
 
 
@@ -200,9 +198,19 @@ def test_a_file_with_only_its_site_and_ids_is_a_plain_spanish_speaking_tracker(t
                                              prefijo_ajustes="new", uploadrr="NEW")
 
 
+def test_any_other_codec_can_be_none():
+    """A tracker with a type per codec and no «other» type: `*` is 0 and nothing is uploaded with another codec."""
+    raw = {**_raw(), "type_by_codec": {"encode": {"avc": 15, "hevc": 10, "*": 0}}}
+    assert td.validate(raw)["type_by_codec"]["encode"]["*"] == 0
+
+
 def test_a_file_that_says_nothing_about_the_upload_gets_the_plain_one():
     definition = td.validate(_minimal())
-    assert definition["upload"] == {"source_flag": "New", "torrent_comment": ""}  # the source flag: its name
+    assert definition["upload"] == {"torrent_comment": ""}
+    other = td.validate(_minimal())
+    for key in ("rules", "naming", "upload", "type_by_codec"):  # each file its own, never one object for all
+        assert definition[key] == other[key] and definition[key] is not other[key]
+    assert definition["naming"]["replace"] is not other["naming"]["replace"]
     assert definition["naming"] == {"style": "emu", "format": "standard", "replace": {}}
     assert definition["type_by_codec"] == {} and definition["rules"]["bans_adult"] is False
 
@@ -266,10 +274,19 @@ def _changed(path: str, value) -> dict:
     ("naming.format", "english", "naming.format"),
     ("naming.replace", ["DUAL"], "naming.replace"),
     ("naming.replace", {"DUAL": ""}, "naming.replace.DUAL"),
+    # A key that could never be found as a whole word, or would be found inside another (WEB-DL DUAL -> WEB-DLX).
+    ("naming.replace", {"DD+": "DDP"}, "naming.replace has the key 'DD+'"),
+    ("naming.replace", {"[CAST]": "(CAST)"}, "naming.replace has the key '[CAST]'"),
+    ("naming.replace", {" DUAL": "X"}, "naming.replace has the key ' DUAL'"),
+    ("naming.replace", {"": "X"}, "naming.replace has the key ''"),
+    # eMuwarez's name comes from the app: these would say something the upload never does.
+    ("naming", {"style": "emu", "format": "latino"}, "naming.format and naming.replace are for the name Uploadrr makes"),
+    ("naming", {"style": "emu", "replace": {"DUAL": "Dual-Audio"}}, "naming.format and naming.replace are for"),
     ("rules.bans_adult", "yes", "rules.bans_adult"),
     ("upload", "OE", "upload"),
-    ("upload.source_flag", "", "upload.source_flag"),
-    ("upload.coment", "x", "coment"),
+    ("upload", {"torrent_comment": ""}, "upload.torrent_comment"),
+    ("upload", {"source_flag": "OE"}, "source_flag"),  # nothing ever read it: not a key
+    ("upload", {"coment": "x"}, "coment"),
     ("type_by_codec", {"encode": {}}, "type_by_codec"),
     ("type_by_codec", {"encode": 15}, "type_by_codec"),
     ("type_by_codec", {"webrip": {"*": 16}}, "names a type its table doesn't have: webrip"),
@@ -278,9 +295,19 @@ def _changed(path: str, value) -> dict:
     # Without `*` an AV1 encode would go to the type of the `encode` token, x265's.
     ("type_by_codec", {"encode": {"avc": 15, "hevc": 10}}, "type_by_codec.encode needs a '*' entry"),
     ("type_by_codec", {"encode": {"avc": "15", "*": 16}}, "type_by_codec.encode.avc"),
+    # Only `*` can be 0 (nothing is uploaded with another codec); a listed codec is one of its types.
+    ("type_by_codec", {"encode": {"avc": 0, "*": 16}}, "type_by_codec.encode.avc must be a type id"),
+    ("type_by_codec", {"encode": {"avc": 15, "*": -1}}, "type_by_codec.encode.* must be a type id (or 0: none)"),
+    ("type_by_codec", {"encode": {"avc": 15, "*": False}}, "type_by_codec.encode.*"),
+    # Uploadrr looks the type up without case or hyphens: one of these two would silently win.
+    ("type_by_codec", {"web-dl": {"avc": 15, "*": 16}, "WEBDL": {"*": 16}}, "has one type twice: web-dl and WEBDL"),
     ("image_hosts", ["imgbox", 3], "image_hosts[1]"),
     ("types", [{"id": "4", "tokens": ["webdl"]}], "types[0]"),
     ("types", [{"id": 4}], "types[0].tokens"),
+    ("types", [{"id": -4, "tokens": ["webdl"]}], "types[0] needs a whole-number id, 1 or more"),
+    ("types", [{"id": 0, "tokens": ["webdl"]}], "types[0] needs a whole-number id, 1 or more"),
+    ("types", [{"id": 4, "tokens": ["webdl"], "tokns": ["web-dl"]}], "types[0] has a key this version doesn't know: tokns"),
+    ("types", [{"id": 4, "tokens": ["webdl"], "note": 3}], "types[0].note"),
     ("types", [{"id": 4, "tokens": ["encode"]}, {"id": 5, "tokens": ["encode"]}], "token on two entries"),
     ("types", [{"id": 4, "tokens": ["encode", "encode"]}], "types[0].tokens has a token twice: encode"),
     # Uploadrr looks a token up without case or hyphens: these two are one, and the later id would win.
@@ -289,8 +316,12 @@ def _changed(path: str, value) -> dict:
      "categories[1] repeats the id 1"),
     ("defaults", {"categories": 0, "types": 99, "resolutions": 10}, "defaults.types is 99"),
     ("defaults", {"categories": 0, "types": 0}, "defaults"),
+    ("defaults", {"categories": 0, "types": 0, "resolutions": 10, "resolution": 3}, "and nothing else"),
+    ("defaults", {"categories": -1, "types": 0, "resolutions": 10}, "defaults.categories"),
     ("search", {"resolution_groups": [["3", "4"]], "category_groups": {}}, "search.resolution_groups"),
     ("search", {"resolution_groups": [[3, 4]]}, "search"),
+    ("search", {"resolution_groups": [[3, -4]], "category_groups": {}}, "search.resolution_groups"),
+    ("search", {"resolution_groups": [[3, 4]], "category_groups": {}, "type_groups": []}, "and nothing else"),
 ])
 def test_a_mistake_is_refused_and_named(tmp_path, path, value, says):
     file = _write(tmp_path, _changed(path, value), "OE")

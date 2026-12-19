@@ -212,7 +212,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `services/tracker_rules.py`; `banned_groups`, `movies_only` and `min_resolution`, checked first by `rules_for_upload`;
   `prefers_1080`/`prefers_1080_series`, read by the duplicate rule),
   `naming` (`emu`: eMuwarez's name as `-mt`; `uploadrr`: no `-mt`, so Uploadrr names it, the way `format`/`replace` say),
-  `image_hosts`, `upload` (`source_flag`, `torrent_comment`), `type_by_codec` and its ids
+  `image_hosts`, `upload` (`torrent_comment`), `type_by_codec` and its ids
   (read from its `/torrents/create` form, never guessed; a row in `docs/trackers-ids.md`). `services/trackers.py` builds
   `TRACKERS` from those files at import (a bad file stops the app with the reason), and Uploadrr its class
   (`src/trackers/unit3d_tabla.py`, one generic class; `uploadrr/src/utils/tracker_definition.py` is a byte-identical copy

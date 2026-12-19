@@ -23,7 +23,7 @@ values, including case and type.
 
 ## 3. Follow them to the payload
 Run the prep step that consumes them (`src/prep.py`, `src/videoprocessor.py`) with mediainfo mocked, then each tracker
-the change reaches (`src/trackers/unit3d_tabla.py`: `clase_de("EMU")`, `clase_de("NOBS")`…) up to the data it would
+the change reaches (`src/trackers/unit3d_tabla.py`: `class_for("EMU")`, `class_for("NOBS")`…) up to the data it would
 POST: `get_cat_id`, `get_type_id`, `get_res_id`, name. Compare ids with `uploadrr/data/trackers/` and
 `docs/trackers-ids.md`. A 0 or a missing id is a failure. `uploadrr/tests/test_unit3d.py` has a fake UNIT3D tracker on
 localhost to point the upload at.

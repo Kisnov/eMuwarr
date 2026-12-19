@@ -67,7 +67,6 @@ class Unit3d:
     Base class for Unit3D trackers.
     Subclasses must define:
     - tracker: str
-    - source_flag: str
     - domain: str
     - allowed_imghosts: list[str]
     - banned_groups: list[str] or dict

@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from src.trackers.unit3d_tabla import clase_de
-LT = clase_de("LT")
+from src.trackers.unit3d_tabla import class_for
+LT = class_for("LT")
 
 
 def _mi(audio=(), text=()):

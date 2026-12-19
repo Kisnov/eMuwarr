@@ -37,8 +37,8 @@ the default.
 - Settings key, id labels and series categories follow from the file (CLAUDE.md, "Adding a UNIT3D tracker").
 
 ## 4. Uploadrr side
-- No code: `load_trackers` builds the tracker's class from its file (`unit3d_tabla.clase_de`). What it does differently
-  when uploading is data in the same file: `upload` (`source_flag`, `torrent_comment`), `naming.format` / `replace`,
+- No code: `load_trackers` builds the tracker's class from its file (`unit3d_tabla.class_for`). What it does differently
+  when uploading is data in the same file: `upload` (`torrent_comment`), `naming.format` / `replace`,
   `type_by_codec`, `rules.bans_adult`. Something no key covers is a new key in `tracker_definition.py` (both copies) read
   by the generic class, never a class of its own.
 - After adding or changing a file, regenerate the frozen payloads and read the diff: from `uploadrr/`,

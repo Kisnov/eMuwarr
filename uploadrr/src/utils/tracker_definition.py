@@ -15,13 +15,13 @@ What a file holds (version 2):
   `bans_adult` makes Uploadrr refuse adult content there.
 - `naming`: whose name the upload carries on the tracker (`style`: eMuwarez's or the one Uploadrr makes) and how
   Uploadrr writes its own: `format` (`standard`, or `latino`: no AKA and [SUBS] / [CAST] before the group) and
-  `replace` (whole words it spells differently: `{"DUAL": "Dual-Audio"}`).
+  `replace` (whole words it spells differently: `{"DUAL": "Dual-Audio"}`). Both are for `style` `uploadrr` only.
 - `image_hosts`: the screenshot hosts it accepts; empty, any.
-- `upload`: fixed values of its torrents: `source_flag` (the `source` of the .torrent; left out, its name) and
-  `torrent_comment` (left out, eMuwarr's).
+- `upload`: fixed values of its torrents: `torrent_comment` (left out, eMuwarr's).
 - `categories`, `types`, `resolutions`, `defaults`, `search`: its UNIT3D ids, read from its upload form.
 - `type_by_codec`: for a tracker with one type per video codec, `{"encode": {"avc": 15, "hevc": 10, "*": 16}}`: the
-  id of that type by codec (lowercase, no dots or hyphens), `*` (always there) being any other codec.
+  id of that type by codec (lowercase, no dots or hyphens), `*` (always there) being any other codec; `*` can be 0:
+  nothing is uploaded with another codec.
 
 Anything a file leaves out is the family's default, so a plain Spanish-speaking UNIT3D is `tracker`, `site` and its
 ids. A key this module doesn't know is an error, not something to skip: a typo in `baned_groups` must not upload a
@@ -32,6 +32,7 @@ Stdlib only and nothing from the app: `uploadrr/src/utils/tracker_definition.py`
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 from pathlib import Path
@@ -54,6 +55,9 @@ _SITE_ID = re.compile(r"[a-z][a-z0-9]{1,15}")
 _UPLOADRR_NAME = re.compile(r"[A-Z][A-Z0-9]{1,15}")
 # An origin and nothing else: no path, port, credentials or query to send the key along with.
 _ORIGIN = re.compile(r"https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
+# A word `naming.replace` can find whole: it starts and ends with a letter or a digit.
+_WORD = re.compile(r"[A-Za-z0-9]+(?:[-.][A-Za-z0-9]+)*")
+_ENTRY_KEYS = frozenset({"id", "label", "note", "tokens"})
 _REQUIRED = object()
 
 
@@ -75,6 +79,10 @@ def _flag(value: Any, where: str) -> bool:
 
 def _is_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_id(value: Any) -> bool:
+    return _is_int(value) and value > 0
 
 
 def _count(value: Any, where: str) -> int:
@@ -135,7 +143,7 @@ def _object(value: Any, where: str, fields: Dict[str, Tuple[Callable[[Any, str],
         elif default is _REQUIRED:
             raise DefinitionError(f"{where}.{key} is missing")
         else:
-            out[key] = default
+            out[key] = copy.deepcopy(default)  # never one object shared by every file that leaves the key out
     return out
 
 
@@ -165,10 +173,15 @@ _RULES = {
 
 
 def _words(value: Any, where: str) -> Dict[str, str]:
-    """Whole words and what replaces each."""
+    """Whole words and what replaces each. A key with a space, or one that starts or ends with a sign (`DD+`), could
+    never be found as a whole word, or would be found inside another."""
     if not isinstance(value, dict):
         raise DefinitionError(f"{where} must be an object")
-    return {_text(word, where): _text(replacement, f"{where}.{word}") for word, replacement in value.items()}
+    for word in value:
+        if not isinstance(word, str) or not _WORD.fullmatch(word):
+            raise DefinitionError(f"{where} has the key {word!r}: one word of letters and digits (a hyphen or a dot "
+                                  "only inside it)")
+    return {word: _text(replacement, f"{where}.{word}") for word, replacement in value.items()}
 
 
 _NAMING = {
@@ -176,7 +189,7 @@ _NAMING = {
     "format": (_one_of(NAMING_FORMATS), "standard"),
     "replace": (_words, {}),
 }
-_UPLOAD = {"source_flag": (_text, ""), "torrent_comment": (_text, "")}
+_UPLOAD = {"torrent_comment": (_text, "")}
 
 
 def token_key(token: str) -> str:
@@ -193,13 +206,17 @@ def _ids(value: Any, where: str) -> List[Dict[str, Any]]:
     owner: Dict[str, int] = {}
     for i, entry in enumerate(value):
         here = f"{where}[{i}]"
-        if not isinstance(entry, dict) or not _is_int(entry.get("id")):
-            raise DefinitionError(f"{here} needs a whole-number id")
+        if not isinstance(entry, dict) or not _is_id(entry.get("id")):
+            raise DefinitionError(f"{here} needs a whole-number id, 1 or more")
+        unknown = sorted(set(entry) - _ENTRY_KEYS)
+        if unknown:
+            raise DefinitionError(f"{here} has a key this version doesn't know: {', '.join(unknown)}")
         if entry["id"] in ids:
             raise DefinitionError(f"{here} repeats the id {entry['id']}")
         ids.append(entry["id"])
-        if "label" in entry:
-            _text(entry["label"], f"{here}.label")
+        for key in ("label", "note"):
+            if key in entry:
+                _text(entry[key], f"{here}.{key}")
         if not isinstance(entry.get("tokens"), list):
             raise DefinitionError(f"{here}.tokens must be a list")
         for token in entry["tokens"]:
@@ -209,25 +226,32 @@ def _ids(value: Any, where: str) -> List[Dict[str, Any]]:
 
 
 def _id_groups(groups: Any, where: str) -> None:
-    if not isinstance(groups, list) or not all(isinstance(g, list) and all(_is_int(i) for i in g) for g in groups):
+    if not isinstance(groups, list) or not all(isinstance(g, list) and all(_is_id(i) for i in g) for g in groups):
         raise DefinitionError(f"{where} must be lists of ids")
 
 
 def _defaults(value: Any, where: str) -> Dict[str, int]:
-    if not isinstance(value, dict) or not all(_is_int(value.get(section)) for section in ID_SECTIONS):
-        raise DefinitionError(f"{where} needs an id for each of {', '.join(ID_SECTIONS)}")
+    if not isinstance(value, dict) or set(value) != set(ID_SECTIONS):
+        raise DefinitionError(f"{where} needs an id for each of {', '.join(ID_SECTIONS)}, and nothing else")
+    for section in ID_SECTIONS:
+        _count(value[section], f"{where}.{section}")
     return value
 
 
 def _type_by_codec(value: Any, where: str) -> Dict[str, Dict[str, int]]:
     if not isinstance(value, dict) or not all(isinstance(codecs, dict) and codecs for codecs in value.values()):
         raise DefinitionError(f"{where} must be an object of type: {{codec: id}}")
+    owner: Dict[str, str] = {}
     for type_token, codecs in value.items():
+        # Uploadrr looks the type up ignoring case and hyphens: `web-dl` and `WEBDL` would be one, and one would win.
+        if owner.setdefault(token_key(_text(type_token, where)), type_token) != type_token:
+            raise DefinitionError(f"{where} has one type twice: {owner[token_key(type_token)]} and {type_token}")
         if ANY_CODEC not in codecs:  # without it a codec the file doesn't list would go to another codec's type
             raise DefinitionError(f"{where}.{type_token} needs a {ANY_CODEC!r} entry: the id of any other codec")
         for codec, type_id in codecs.items():
-            if not _is_int(type_id):
-                raise DefinitionError(f"{where}.{type_token}.{codec} must be a type id")
+            if not (_is_id(type_id) or (codec == ANY_CODEC and type_id == 0 and _is_int(type_id))):
+                raise DefinitionError(f"{where}.{type_token}.{codec} must be a type id"
+                                      + (" (or 0: none)" if codec == ANY_CODEC else ""))
             if codec != ANY_CODEC and not re.fullmatch(r"[a-z0-9]+", codec):
                 raise DefinitionError(f"{where}.{type_token} has the codec {codec!r}: lowercase letters and digits, "
                                       f"with no dots or hyphens (h264), or {ANY_CODEC}")
@@ -235,8 +259,9 @@ def _type_by_codec(value: Any, where: str) -> Dict[str, Dict[str, int]]:
 
 
 def _search(value: Any, where: str) -> Dict[str, Any]:
-    if not isinstance(value, dict) or not isinstance(value.get("category_groups"), dict):
-        raise DefinitionError(f"{where} needs resolution_groups and category_groups")
+    if (not isinstance(value, dict) or set(value) != {"resolution_groups", "category_groups"}
+            or not isinstance(value["category_groups"], dict)):
+        raise DefinitionError(f"{where} needs resolution_groups and category_groups, and nothing else")
     _id_groups(value.get("resolution_groups"), f"{where}.resolution_groups")
     _id_groups(list(value["category_groups"].values()), f"{where}.category_groups")
     return value
@@ -281,11 +306,13 @@ def validate(raw: Any) -> Dict[str, Any]:
     for type_token, codecs in definition["type_by_codec"].items():
         if token_key(type_token) not in type_keys:
             raise DefinitionError(f"type_by_codec names a type its table doesn't have: {type_token}")
-        strangers = sorted(str(i) for i in set(codecs.values()) - type_ids)
+        strangers = sorted(str(i) for i in set(codecs.values()) - type_ids - {0})
         if strangers:
             raise DefinitionError(f"type_by_codec.{type_token} uses an id its types don't have: {', '.join(strangers)}")
-    if not definition["upload"]["source_flag"]:
-        definition["upload"] = {**definition["upload"], "source_flag": definition["site"]["name"]}
+    naming = definition["naming"]
+    if naming["style"] != "uploadrr" and (naming["format"] != NAMING_FORMATS[0] or naming["replace"]):
+        raise DefinitionError("naming.format and naming.replace are for the name Uploadrr makes: with the style "
+                              f"{naming['style']!r} they would never be used")
     return definition
 
 

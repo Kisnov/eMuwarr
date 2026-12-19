@@ -8,7 +8,7 @@
     "accepts_vose": false
   },
   "naming": {"style": "emu"},
-  "upload": {"source_flag": "TTR", "torrent_comment": "Torrent descargado de Torrenteros."},
+  "upload": {"torrent_comment": "Torrent descargado de Torrenteros."},
   "categories": [
     {"id": 1, "label": "Movies", "tokens": ["movie"]},
     {"id": 2, "label": "TV", "tokens": ["tv"]},

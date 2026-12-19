@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from src.trackers import unit3d_tabla
 from src.utils.console import log
 
 
@@ -19,14 +20,13 @@ def load_json(filepath: Path) -> Dict:
 def load_trackers(tracker_names: List[str], config: Dict) -> Dict:
     """The class of each tracker asked for, built from its tracker file (`data/trackers/<TRACKER>.json`,
     src/trackers/unit3d_tabla.py). One without a file, or with a mistake in it, is not loaded."""
-    from src.trackers import unit3d_tabla  # here, not above: it imports the tracker base, which imports this module's users
     tracker_registry = {}
     for tracker in set(t.strip().upper() for t in tracker_names if t.strip()):
-        if not unit3d_tabla.ruta(tracker).is_file():
+        if not unit3d_tabla.definition_path(tracker).is_file():
             log.error(f"[bold]Tracker not found: {tracker}[/bold]")
             continue
         try:
-            tracker_class = unit3d_tabla.clase_de(tracker)
+            tracker_class = unit3d_tabla.class_for(tracker)
             instance = tracker_class(config=config)
             tracker_registry[instance.tracker] = {"class": tracker_class, "type": getattr(instance, "type", "other")}
         except Exception as e:

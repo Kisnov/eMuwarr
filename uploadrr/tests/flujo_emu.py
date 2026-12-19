@@ -37,10 +37,11 @@ from src import clients
 from src.databases import imdb
 from src.mediainfo import MediaInfoHandler
 from src.progress import ProgressManager
-from src.trackers.unit3d_tabla import clase_de
-EMU = clase_de("EMU")
+from src.trackers.unit3d_tabla import class_for
 from src.utils.console import console
 from tracker_falso import FakeTracker
+
+EMU = class_for("EMU")
 
 RAIZ = Path(__file__).resolve().parents[1]
 GOLDEN = Path(__file__).parent / "golden"

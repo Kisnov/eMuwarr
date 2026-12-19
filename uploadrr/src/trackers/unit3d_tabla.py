@@ -1,6 +1,6 @@
 """The one class of every tracker eMuwarr uploads to: a UNIT3D whose ids, name rules and fixed values come from its
 tracker file, `data/trackers/<TRACKER>.json` (src/utils/tracker_definition.py says what it holds). No tracker has code
-of its own: `clase_de("OE")` builds its class from the file, and `load_trackers` asks for it by the `-tk` name.
+of its own: `class_for("OE")` builds its class from the file, and `load_trackers` asks for it by the `-tk` name.
 """
 import re
 from pathlib import Path
@@ -8,9 +8,11 @@ from typing import Any, Dict, Tuple
 
 from src.trackers.UNIT3D import COMENTARIO_TORRENT, Unit3d
 from src.utils import tracker_definition
+from rich.markup import escape
+
 from src.utils.console import console
 
-CARPETA = Path(__file__).resolve().parents[2] / "data" / "trackers"
+DIRECTORY = Path(__file__).resolve().parents[2] / "data" / "trackers"
 
 _COMMENTARY = ("comment", "comentario", "director", "review")
 _LATINO_WORDS = {"latino", "latin", "latam", "latinoamericano"}
@@ -20,8 +22,8 @@ _LATINO_REGIONS = ("419", "mx", "ar", "co", "cl", "pe", "ve", "uy", "ec", "bo", 
 _ADULT_KEYWORDS = ("porn", "hentai", "erotic", "animation", "sex")
 
 
-def ruta(tracker: str) -> Path:
-    return CARPETA / f"{tracker}.json"
+def definition_path(tracker: str) -> Path:
+    return DIRECTORY / f"{tracker}.json"
 
 
 def _is_spanish(track: Dict[str, Any]) -> bool:
@@ -77,44 +79,46 @@ class Unit3dConTabla(Unit3d):
     duplicates with a type 0.
     """
 
-    banned_groups = [""]  # the app refuses a tracker's banned groups before it launches: it knows the group
-
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         if "tracker" not in cls.__dict__:  # a subclass of a tracker's class is that same tracker, as it stands
             return
-        definicion = tracker_definition.load(ruta(cls.tracker))
-        cls.definicion = definicion
-        cls.nombre = definicion["site"]["name"]
-        cls.domain = definicion["site"]["url"]
-        cls.source_flag = definicion["upload"]["source_flag"]
-        cls.comentario_torrent = definicion["upload"]["torrent_comment"] or COMENTARIO_TORRENT
-        cls.allowed_imghosts = list(definicion["image_hosts"])
-        cls.defaults = {seccion: str(valor) for seccion, valor in definicion["defaults"].items()}
-        cls.category_ids = cls._ids_por_token("categories", str.upper)
-        cls.resolution_ids = cls._ids_por_token("resolutions", str.lower)
-        cls.type_ids = cls._ids_por_token("types", cls._token_de_tipo)
-        cls.type_by_codec = {cls._token_de_tipo(tipo): {codec: str(i) for codec, i in codecs.items()}
-                             for tipo, codecs in definicion["type_by_codec"].items()}
-        busqueda = definicion["search"]
-        cls.resolution_groups = [[str(i) for i in grupo] for grupo in busqueda["resolution_groups"]]
-        cls.category_groups = {c.upper(): [str(i) for i in g] for c, g in busqueda["category_groups"].items()}
+        definition = tracker_definition.load(definition_path(cls.tracker))
+        cls.definition = definition
+        cls.site_name = definition["site"]["name"]
+        cls.domain = definition["site"]["url"]
+        cls.comentario_torrent = definition["upload"]["torrent_comment"] or COMENTARIO_TORRENT
+        cls.allowed_imghosts = list(definition["image_hosts"])
+        cls.banned_groups = [""]  # the app refuses a tracker's banned groups before it launches: it knows the group
+        cls.defaults = {section: str(value) for section, value in definition["defaults"].items()}
+        cls.category_ids = cls._ids_by_token("categories", str.upper)
+        cls.resolution_ids = cls._ids_by_token("resolutions", str.lower)
+        cls.type_ids = cls._ids_by_token("types", cls._type_token)
+        cls.type_by_codec = {cls._type_token(token): {codec: str(i) for codec, i in codecs.items()}
+                             for token, codecs in definition["type_by_codec"].items()}
+        search = definition["search"]
+        cls.resolution_groups = [[str(i) for i in group] for group in search["resolution_groups"]]
+        cls.category_groups = {c.upper(): [str(i) for i in g] for c, g in search["category_groups"].items()}
+        # One pass over the name, so a replacement is never replaced again by the next word.
+        words = definition["naming"]["replace"]
+        cls._replace = (re.compile(r"\b(?:" + "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+                                   + r")\b") if words else None)
 
     @staticmethod
-    def _token_de_tipo(token: str) -> str:
+    def _type_token(token: str) -> str:
         return token.upper().replace("-", "")
 
     @classmethod
-    def _ids_por_token(cls, seccion: str, clave) -> Dict[str, str]:
-        """Token as it comes in meta (normalised with `clave`) -> id as text, the way the form sends it."""
-        return {clave(t): str(e["id"]) for e in cls.definicion[seccion] for t in e["tokens"]}
+    def _ids_by_token(cls, section: str, key) -> Dict[str, str]:
+        """Token as it comes in meta (normalised with `key`) -> id as text, the way the form sends it."""
+        return {key(t): str(e["id"]) for e in cls.definition[section] for t in e["tokens"]}
 
     async def get_cat_id(self, meta: Dict[str, Any]) -> str:
         """The one of `--variante` (token `<CATEGORY>_<VARIANT>`, e.g. MOVIE_ANIME) when the table has it; otherwise the
         plain one: eMuwarez has no anime categories and its anime goes to films or series."""
-        variante = meta.get("variante")
-        if variante:
-            cat_id = self.category_ids.get(f"{meta['category']}_{variante.upper()}")
+        variant = meta.get("variante")
+        if variant:
+            cat_id = self.category_ids.get(f"{meta['category']}_{variant.upper()}")
             if cat_id:
                 return cat_id
         return self.category_ids.get(meta["category"], self.defaults["categories"])
@@ -124,42 +128,39 @@ class Unit3dConTabla(Unit3d):
 
     async def get_type_id(self, meta: Dict[str, Any]) -> str:
         """The id of the type's token; where the tracker has one type per video codec (`type_by_codec`, OnlyEncodes+'s
-        encodes), the one of this codec, or its `*` for any other: never another codec's type."""
-        por_codec = self.type_by_codec.get(meta["type"])
-        if por_codec:
-            tipo = por_codec.get(_codec(meta)) or por_codec.get(tracker_definition.ANY_CODEC)
-            if tipo:
-                return tipo
+        encodes), the one of this codec, or its `*` for any other: never another codec's type. A `*` of 0 is "none":
+        `checks.pre_upload_checks` doesn't upload with it."""
+        by_codec = self.type_by_codec.get(meta["type"])
+        if by_codec:
+            return by_codec.get(_codec(meta)) or by_codec[tracker_definition.ANY_CODEC]
         return self.type_ids.get(meta["type"], self.defaults["types"])
 
     async def banned_content(self, meta: Dict[str, Any]) -> Tuple[bool, bool]:
         """With `rules.bans_adult` (ReelFliX): porn and erotica are refused outright, and anything flagged as adult
         gets a warning."""
-        if not self.definicion["rules"]["bans_adult"]:
+        if not self.definition["rules"]["bans_adult"]:
             return False, False
         adult = meta.get("adult", False)
         keywords = [k.strip() for k in str(meta.get("keywords", "")).lower().split(",")]
         porn = "XXX" in str(meta.get("uuid", "")) or any(k in keywords for k in _ADULT_KEYWORDS)
         if meta.get("xxx") or (porn and adult):
-            console.print(f"[bold red]{self.nombre} strictly prohibits Porn/Hentai.")
+            console.print(f"[bold red]{escape(self.site_name)} strictly prohibits Porn/Hentai.")
             return True, True
         if adult:
-            console.print(f"[bold red]Flagged as adult content. {self.nombre} bans all porn/erotica.")
+            console.print(f"[bold red]Flagged as adult content. {escape(self.site_name)} bans all porn/erotica.")
             return True, False
         return False, False
 
     def edit_name(self, meta: Dict[str, Any]) -> str:
         """Uploadrr's name the way the tracker writes it (`naming` in its file); the app's `-mt` goes before this."""
-        if self.definicion["naming"]["format"] == "latino":
-            name = self._nombre_latino(meta)
-        else:
-            name = self._nombre_normal(meta)
-        for palabra, otra in self.definicion["naming"]["replace"].items():
-            name = re.sub(rf"\b{re.escape(palabra)}\b", lambda _: otra, name)
+        naming = self.definition["naming"]
+        name = self._latino_name(meta) if naming["format"] == "latino" else self._standard_name(meta)
+        if self._replace:
+            name = self._replace.sub(lambda found: naming["replace"][found.group()], name)
         return name[:255]
 
     @staticmethod
-    def _nombre_normal(meta: Dict[str, Any]) -> str:
+    def _standard_name(meta: Dict[str, Any]) -> str:
         built_name = meta["name"]
         title = meta.get("title", "")
         aka = meta.get("aka", "")
@@ -172,15 +173,15 @@ class Unit3dConTabla(Unit3d):
 
         # Over 255: the AKA goes, then the resolution, then the type, until it fits; if it still doesn't, it is cut.
         # One pass: a loop would never end on a name that is still too long without the three.
-        for sobra in (aka, meta.get("resolution", ""), meta.get("type", "")):
+        for extra in (aka, meta.get("resolution", ""), meta.get("type", "")):
             if len(emu_name) <= 255:
                 break
-            if sobra:
-                emu_name = emu_name.replace(sobra, "")
+            if extra:
+                emu_name = emu_name.replace(extra, "")
         return emu_name[:255]
 
     @staticmethod
-    def _nombre_latino(meta: Dict[str, Any]) -> str:
+    def _latino_name(meta: Dict[str, Any]) -> str:
         """Without the AKA and with [SUBS] or [CAST] before the group tag."""
         name = meta["name"]
         aka = meta.get("aka", "")
@@ -195,11 +196,11 @@ class Unit3dConTabla(Unit3d):
         return base[:255 - len(suffix)].rstrip() + suffix
 
 
-_CLASES: Dict[str, type] = {}
+_CLASSES: Dict[str, type] = {}
 
 
-def clase_de(tracker: str) -> type:
+def class_for(tracker: str) -> type:
     """The class of the tracker with that file (`-tk`'s name), made once. DefinitionError without a usable file."""
-    if tracker not in _CLASES:
-        _CLASES[tracker] = type(tracker, (Unit3dConTabla,), {"tracker": tracker, "__doc__": f"{tracker}, from its file."})
-    return _CLASES[tracker]
+    if tracker not in _CLASSES:
+        _CLASSES[tracker] = type(tracker, (Unit3dConTabla,), {"tracker": tracker, "__doc__": f"{tracker}, from its file."})
+    return _CLASSES[tracker]

@@ -12,7 +12,7 @@ with stdin closed and `HOME=/` when the container has no user. A tracker the app
 
 Only the trackers the app uploads to live here, one file each: `data/trackers/<X>.json` (who it is, what it accepts,
 its ids and what its upload does differently). The app's `services/trackers.py` builds its list from those files and
-`src/trackers/unit3d_tabla.py` the tracker's class (`clase_de("OE")`, which `load_trackers` asks for by the `-tk` name):
+`src/trackers/unit3d_tabla.py` the tracker's class (`class_for("OE")`, which `load_trackers` asks for by the `-tk` name):
 one generic `Unit3dConTabla`, no code per tracker. `src/utils/tracker_definition.py`, which checks a file whole, is a
 byte-identical copy of the app's `services/tracker_definition.py`: change both together. `tests/golden/trackers.json`
 freezes what each tracker sends (`python -m tests.test_trackers_dorado --regenerar` after an intended change, and read
