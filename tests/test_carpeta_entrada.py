@@ -1969,3 +1969,81 @@ def test_un_montaje_durante_el_escaneo_de_la_base_la_deja_pendiente(conn, raiz, 
     monkeypatch.setattr(intake_folder, "_device", cambia_a_media)
     _vigilar(conn)
     assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is True
+
+
+def test_mover_la_carpeta_antes_de_apuntar_el_intento_cancela_lo_suyo(conn, raiz, instancia, falsos, tmp_path,
+                                                                       monkeypatch):
+    """A move right after the queue took the job, before the check stored what it took: the job, linked by the queue
+    to an earlier failure of the item, is still cancelled (its id went into the mark under the locks)."""
+    from emuwarez_uploadrr.services import library
+    from emuwarez_uploadrr.services.instances import update_instance
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    library.sync_instance(conn, instancia)
+    item = conn.execute("SELECT id FROM library_items WHERE item_type = 'movie'").fetchone()[0]
+    falsos["reintento_de"] = conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) "
+                                          "VALUES (?, 'x', 'x', 'emu', 'failed')", (item,)).lastrowid
+    conn.commit()
+    (tmp_path / "nueva").mkdir()
+
+    def se_mueve_antes(c, row):
+        update_instance(c, instancia.id, url=str(tmp_path / "nueva"))
+        return None   # the check can't tell now
+    monkeypatch.setattr(intake_folder, "_queued_by_attempt", se_mueve_antes)
+    _vigilar(conn)
+    _vigilar(conn)
+    (auto,) = [r[0] for r in conn.execute("SELECT id FROM upload_jobs WHERE lote_id IS NOT NULL").fetchall()]
+    assert conn.execute("SELECT status FROM upload_jobs WHERE id = ?", (auto,)).fetchone()[0] == "cancelled"
+
+
+def test_un_reintento_del_usuario_en_el_mismo_lote_no_es_del_intento(conn, raiz, instancia, falsos, tmp_path):
+    """A mark that only names its batch: a retry the user made of the attempt's job keeps that batch, and a move
+    doesn't cancel it; the attempt's own job, even one linked to an earlier failure, is cancelled."""
+    from emuwarez_uploadrr.services import library
+    from emuwarez_uploadrr.services.instances import update_instance
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    library.sync_instance(conn, instancia)
+    item = conn.execute("SELECT id FROM library_items WHERE item_type = 'movie'").fetchone()[0]
+    nuevo = "INSERT INTO upload_jobs (library_item_id, title, path, tracker, status, lote_id, retry_of_job_id) " \
+            "VALUES (?, 'x', 'x', ?, ?, ?, ?)"
+    antes = conn.execute(nuevo, (item, "emu", "failed", None, None)).lastrowid
+    propio = conn.execute(nuevo, (item, "nobs", "queued", "lote1", antes)).lastrowid
+    fallido = conn.execute(nuevo, (item, "emu", "failed", "lote1", None)).lastrowid
+    del_usuario = conn.execute(nuevo, (item, "emu", "queued", "lote1", fallido)).lastrowid
+    fila = conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (item,)).fetchone()
+    raw = json.loads(fila[0])
+    raw["entrada"] = {"estado": "encolado", "encolado": ["emu", "nobs"], "lote": "lote1", "firma": "x"}
+    conn.execute("UPDATE library_items SET raw_json = ? WHERE id = ?", (json.dumps(raw), item))
+    conn.commit()
+    (tmp_path / "nueva").mkdir()
+    update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
+    estado = dict(conn.execute("SELECT id, status FROM upload_jobs").fetchall())
+    assert estado[propio] == "cancelled"
+    assert estado[del_usuario] == "queued"
+
+
+def test_un_montaje_del_mismo_disco_en_una_subcarpeta_no_se_sube_solo(conn, raiz, instancia, falsos, monkeypatch,
+                                                                        tmp_path):
+    """A bind mount of the same disk keeps the device number: the mount table tells it apart (spaces come escaped)."""
+    tabla = tmp_path / "mountinfo"
+    montada = raiz / "otra cosa"
+    tabla.write_text("22 1 8:1 / / rw - ext4 /dev/sda1 rw\n"
+                     f"40 22 8:1 /x {str(montada).replace(' ', chr(92) + '040')} rw - ext4 /dev/sda1 rw\n")
+    monkeypatch.setattr(intake_folder, "MOUNTINFO", str(tabla))
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, "otra cosa/" + CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert falsos["encolados"] == []
+    assert _avisos(conn)[0]["body"] == _listo_sin_subir(
+        "está en otro disco montado dentro de la carpeta de entrada: súbelo tú")
+
+
+def test_sin_tabla_de_montajes_se_sube_por_el_dispositivo(conn, raiz, instancia, falsos, monkeypatch, tmp_path):
+    monkeypatch.setattr(intake_folder, "MOUNTINFO", str(tmp_path / "no-existe"))
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert len(falsos["encolados"]) == 1

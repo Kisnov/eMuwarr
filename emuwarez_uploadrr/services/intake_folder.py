@@ -18,6 +18,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -326,17 +327,17 @@ def cancel_on_move(conn: sqlite3.Connection, instance_id: int) -> list[int]:
     cancelled: list[int] = []
     for row in _files(conn, instance_id):
         mark = _raw(row).get("entrada") or {}
-        own = [int(j) for j in mark.get("trabajos") or [] if isinstance(j, int) and not isinstance(j, bool)]
+        own = _own_jobs(mark)
         batch = _attempt_batch(mark)
-        if own and not mark.get("encolando"):
+        if own:
             # The jobs the attempt itself created, even one the queue linked to an earlier failure of the item.
             found = conn.execute(
                 f"SELECT id FROM upload_jobs WHERE library_item_id = ? AND status = 'queued' AND id IN "
                 f"({','.join('?' * len(own))})", (row["id"], *own)).fetchall()
         elif batch:
-            # Not settled yet (or an older mark): its batch's, never a retry, which, even in the same batch, is the user's.
-            found = conn.execute("SELECT id FROM upload_jobs WHERE library_item_id = ? AND lote_id = ? AND status = "
-                                 "'queued' AND retry_of_job_id IS NULL", (row["id"], batch)).fetchall()
+            # Its ids not stored yet (or an older mark): its batch's, never the user's retry of one of them.
+            found = conn.execute(f"SELECT id FROM upload_jobs WHERE library_item_id = ? AND {_OWN_IN_BATCH} AND status"
+                                 " = 'queued'", (row["id"], batch, batch)).fetchall()
         else:
             continue
         for job in found:
@@ -379,6 +380,17 @@ def _attempt_batch(mark: dict) -> Optional[str]:
     carrying it (`lote_id`)."""
     batch = mark.get("encolando_lote") if mark.get("encolando") else mark.get("lote")
     return batch if isinstance(batch, str) and batch else None
+
+
+# A batch's jobs that the attempt itself created: not a retry of another job of that same batch, which the user asked
+# for (a retry keeps its original's batch). One the queue linked to an earlier failure of the item, from before the
+# attempt, is still the attempt's own.
+_OWN_IN_BATCH = ("lote_id = ? AND (retry_of_job_id IS NULL OR retry_of_job_id NOT IN "
+                 "(SELECT id FROM upload_jobs WHERE lote_id = ?))")
+
+
+def _own_jobs(mark: dict) -> list[int]:
+    return [int(j) for j in mark.get("trabajos") or [] if isinstance(j, int) and not isinstance(j, bool)]
 
 
 def _still_stands(conn: sqlite3.Connection, instance_id: int, rules: dict) -> bool:
@@ -710,8 +722,27 @@ def _note_queuing(conn: sqlite3.Connection, row: dict, targets: list[str]) -> st
     current = conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (row["id"],)).fetchone()
     mark = (_raw(current).get("entrada") or {}) if current else {}
     batch_id = new_batch_id()
+    mark = {k: v for k, v in mark.items() if k != "trabajos"}   # an earlier attempt's: never this one's
     _write_mark(conn, row["id"], {**mark, "encolando": targets, "encolando_lote": batch_id})
     return batch_id
+
+
+def _note_jobs(conn: sqlite3.Connection, row: dict, batch_id: str) -> None:
+    """Right after the queue took them, still under the locks a move takes: the attempt's job ids go into the mark
+    («trabajos»), so a move before the check settles it cancels exactly those, and a retry the user makes later never
+    counts as one. A failed write leaves it to `_settle`, which tells them apart by batch."""
+    try:
+        current = conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (row["id"],)).fetchone()
+        mark = (_raw(current).get("entrada") or {}) if current else {}
+        if mark.get("encolando_lote") != batch_id:
+            return
+        own = [r["id"] for r in conn.execute(
+            f"SELECT id FROM upload_jobs WHERE library_item_id = ? AND {_OWN_IN_BATCH} ORDER BY id",
+            (row["id"], batch_id, batch_id)).fetchall()]
+        if own:
+            _write_mark(conn, row["id"], {**mark, "trabajos": own})
+    except sqlite3.Error:
+        logger.exception("Carpeta de entrada: no se pudieron apuntar los trabajos de «%s»", row["title"])
 
 
 def _queued_by_attempt(conn: sqlite3.Connection, row: dict) -> Optional[dict]:
@@ -765,15 +796,15 @@ def _settle(conn: sqlite3.Connection, row: dict, mark: dict) -> dict:
     settled = {k: v for k, v in mark.items() if k not in ("encolando", "encolando_lote", "encolando_desde")}
     batch = _attempt_batch(mark)
     jobs = [(r["id"], r["tracker"]) for r in conn.execute(
-        "SELECT id, tracker FROM upload_jobs WHERE library_item_id = ? AND lote_id = ?"
-        " AND (status != 'failed' OR started_at IS NOT NULL)", (row["id"], batch)).fetchall()] if batch else []
+        f"SELECT id, tracker FROM upload_jobs WHERE library_item_id = ? AND {_OWN_IN_BATCH}"
+        " AND (status != 'failed' OR started_at IS NOT NULL)", (row["id"], batch, batch)).fetchall()] if batch else []
     queued = [t for t in mark["encolando"] if t in {tracker for _, tracker in jobs}]
     if queued:
-        # «trabajos»: the jobs this attempt created, whatever their `retry_of_job_id` (the queue links one to an earlier
-        # failed job of the item): the provenance a move or a deletion cancels by. Read right after the attempt, before
-        # the user could retry any of them.
-        settled.update(estado=QUEUED, encolado=queued, lote=batch,
-                       trabajos=sorted(job_id for job_id, tracker in jobs if tracker in queued))
+        # «trabajos»: the jobs this attempt created, the provenance a move or a deletion cancels by. Those stored right
+        # after the queue took them, when there are; else its batch's that aren't the user's retries.
+        taken = sorted(job_id for job_id, tracker in jobs if tracker in queued)
+        own = [j for j in _own_jobs(mark) if j in taken] or taken
+        settled.update(estado=QUEUED, encolado=queued, lote=batch, trabajos=own)
     else:
         settled["sin_subir_solo"] = i18n.t("se cortó antes de encolarlo")
     return settled
@@ -818,6 +849,13 @@ def auto_upload(conn: sqlite3.Connection, row: dict, rules: dict, result: dict,
         return [], i18n.t("Hay una sincronización de biblioteca en marcha")
 
 
+def _root(conn: sqlite3.Connection, instance_id: int) -> Optional[str]:
+    from .instances import get_instance
+    from .library.carpeta import ruta_de_carpeta
+    instance = get_instance(conn, instance_id)
+    return ruta_de_carpeta(instance.url) if instance is not None else None
+
+
 def _inside_folder(conn: sqlite3.Connection, row: dict, instance_id: int) -> bool:
     """Whether the file, links followed, is in the intake folder itself: what is put there decides what goes up alone,
     not another file a link there points at."""
@@ -839,17 +877,52 @@ def _inside_folder(conn: sqlite3.Connection, row: dict, instance_id: int) -> boo
     return True
 
 
-def _on_other_mount(path: str, rules: dict) -> bool:
-    """Whether the file sits on another device than the folder's root had at its baseline: a share mounted on a
-    subfolder, which the root's identity doesn't see change (`_share_changed`). Its files can't be told from arrivals,
-    so none goes up alone. Unreadable: as if it did."""
-    device = rules.get("dispositivo")
-    if not device:
-        return False
+MOUNTINFO = "/proc/self/mountinfo"
+
+
+def _mount_points() -> Optional[list[str]]:
+    """Every mount point the system has (Linux's mount table), so a bind mount of the same disk, which keeps its
+    device number, is seen too. None where the table can't be read."""
     try:
-        return os.stat(path).st_dev != device[0]
+        with open(MOUNTINFO, encoding="utf-8", errors="surrogateescape") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return None
+    points = []
+    for line in lines:
+        fields = line.split(" ")
+        if len(fields) > 4:
+            # Spaces, tabs, newlines and backslashes come escaped as octal (\040...).
+            points.append(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), fields[4]))
+    return points
+
+
+def _on_other_mount(path: str, rules: dict, root: Optional[str] = None) -> bool:
+    """Whether the file sits on something mounted inside the folder: another device than the folder's root had at its
+    baseline, or (with `root`) any mount point between the root and the file, a bind mount of the same disk too. The
+    root's identity doesn't see either change (`_share_changed`), so its files can't be told from arrivals and none
+    goes up alone. Unreadable: as if it did."""
+    device = rules.get("dispositivo")
+    try:
+        if device and os.stat(path).st_dev != device[0]:
+            return True
     except OSError:
         return True
+    if root is None:
+        return False
+    points = _mount_points()
+    if points is None:
+        return False   # no mount table (not Linux): the device check above is all there is
+    try:
+        root = os.path.realpath(root)
+        target = os.path.realpath(path)   # the file itself can be a bind mount, not only a folder above it
+        for point in points:
+            if point != root and os.path.commonpath([root, point]) == root \
+                    and os.path.commonpath([point, target]) == point:
+                return True
+    except ValueError:
+        return True
+    return False
 
 
 def _reads_same_file(conn: sqlite3.Connection, row: dict) -> bool:
@@ -878,7 +951,7 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
         unchanged = False
     if not unchanged:
         return [], i18n.t("el archivo cambió mientras se comprobaba")
-    if _on_other_mount(row["path"], rules):
+    if _on_other_mount(row["path"], rules, _root(conn, instance_id) if instance_id is not None else None):
         return [], i18n.t("está en otro disco montado dentro de la carpeta de entrada: súbelo tú")
     if not _reads_same_file(conn, row):
         return [], i18n.t("la subida leería otro archivo (una copia preparada o una ruta asignada): súbelo tú")
@@ -897,6 +970,8 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
                                batch_id=batch_id)
     except BatchRejected as exc:
         return [], "; ".join(exc.reasons)
+    if batch_id is not None:
+        _note_jobs(conn, row, batch_id)
     done = [r["tracker"] for r in queued["resultados"] if r["status"] == "queued"]
     if done:
         return done, None
@@ -1016,11 +1091,11 @@ def _still_pending(conn: sqlite3.Connection, item_id: int, mark: dict, generatio
 def _live_trackers(conn: sqlite3.Connection, item_id: int, mark: dict) -> Optional[set[str]]:
     """The trackers whose job of this attempt wasn't cancelled or failed since (a move cancels what hadn't started).
     Its own jobs: «trabajos», else its batch's that aren't the user's retries. None when the mark names neither."""
-    own = [j for j in mark.get("trabajos") or [] if isinstance(j, int) and not isinstance(j, bool)]
+    own = _own_jobs(mark)
     if own:
         sql, params = f"id IN ({','.join('?' * len(own))})", own
     elif batch := _attempt_batch(mark):
-        sql, params = "lote_id = ? AND retry_of_job_id IS NULL", [batch]
+        sql, params = _OWN_IN_BATCH, [batch, batch]
     else:
         return None
     return {r["tracker"] for r in conn.execute(
