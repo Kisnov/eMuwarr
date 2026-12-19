@@ -45,7 +45,8 @@ _FICHA = ("tmdb_id", "imdb_id", "tvdb_id", "title", "original_title", "english_t
 # What a scan keeps from the stored raw_json of a film or series: the TMDb proposal, how it was identified
 # («identificacion»: id, usuario, sugerencia or copia), whether its ids were already tried and TMDb doesn't have
 # them, and whether the AI assistant was already asked about it («ia»).
-_RAW_GUARDADO = ("candidatos", "sugerencia", "identificacion", "ids_fallidos", "ia", "sugerencia_ia", "fichero_identificado")
+_RAW_GUARDADO = ("candidatos", "sugerencia", "identificacion", "ids_fallidos", "ia", "sugerencia_ia", "fichero_identificado",
+                 "carpeta_confirmada")
 
 # Ids the way Radarr, Sonarr, Jellyfin and Plex write them in folder and file names: {tmdb-123}, {tmdbid-123},
 # [tmdbid=123], {imdb-tt123}, [imdbid-tt123], {tvdb-123}.
@@ -718,6 +719,9 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
     tmdb_id = str(tmdb_id).strip()
     if not tmdb_id.isdigit():
         raise ValueError(i18n.t("El id de TMDb es un número"))
+    # Which file each film got the record on: read before TMDb answers (a file put at its path meanwhile then differs
+    # from it) and outside the write lock (a share can be slow to answer).
+    huellas = {f["id"]: huella_de_fichero(f.get("path")) for f in _iguales(conn, fila)} if kind == "movie" else {}
     datos = tmdb.get_details(kind, tmdb_id, conn=conn)
     externos = datos.get("external_ids") or {}
     titulo = datos.get("title" if kind == "movie" else "name") or datos.get("original_title" if kind == "movie"
@@ -737,8 +741,6 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
         for t in datos.get("seasons") or [] if isinstance(t, dict) and t.get("season_number") is not None
     }
     comunes = {k: ficha[k] for k in ("tmdb_id", "imdb_id", "tvdb_id", "year", "original_title")}
-    # Which file each film got the record on, read before the write lock (a share can be slow to answer).
-    huellas = {f["id"]: huella_de_fichero(f.get("path")) for f in _iguales(conn, fila)} if kind == "movie" else {}
     # TMDb ya está leído: con el candado solo se escribe, y se relee lo guardado por si un escaneo lo cambió mientras.
     with _sin_sincronizar(), _escritura_inmediata(conn):
         actual = ficha_principal(conn, item_id)
@@ -763,6 +765,9 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
                 raw["fichero_identificado"] = huellas.get(principal["id"]) or {"ilegible": True}
             if kind == "tv":
                 raw["temporadas"] = temporadas
+                if origen == "usuario" and principal.get("path"):
+                    # The folder the user saw when choosing: a season folder that comes later isn't covered by it.
+                    raw["carpeta_confirmada"] = principal["path"]
             _escribir(conn, principal["id"], {**ficha, "raw_json": json.dumps(raw, ensure_ascii=False)})
             if kind == "tv":
                 _identificar_capitulos(conn, principal["id"], titulo, temporadas, comunes)

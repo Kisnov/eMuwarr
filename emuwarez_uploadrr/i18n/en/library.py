@@ -190,6 +190,7 @@ library: dict[str, str] = {
     "Listo para subir": "Ready to upload",
     "No hay carpetas de entrada": "No intake folders",
     "No se ha subido solo: {motivo}.": "It wasn't uploaded by itself: {motivo}.",
+    "No se ha subido solo a {trackers}: {motivo}.": "It wasn't uploaded by itself to {trackers}: {motivo}.",
     "No se puede subir": "Can't be uploaded",
     "Nuevo en una carpeta de entrada": "New in an intake folder",
     "Nuevo en «{carpeta}»: confirma su ficha de TMDb en Biblioteca para poder subirlo.":

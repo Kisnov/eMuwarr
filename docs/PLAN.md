@@ -25,7 +25,8 @@ fichero en el mismo PR que cierra un punto: bórralo.**
 
 - **«Subir sola» ligada al fichero que se comprobó.** Hoy el trabajo encolado lleva la ruta: si el fichero se cambia
   por otro del mismo tamaño en el mismo segundo, o un enlace simbólico se cambia para apuntar fuera de la carpeta, entre
-  la comprobación y la subida, se sube lo nuevo. Guardar en el trabajo la huella aprobada (y que el destino real está
+  la comprobación y la subida, se sube lo nuevo. Lo mismo si se mueve la carpeta mientras un worker ya tomó el trabajo
+  (no se cancela) y una sincronización pasa su ficha a otro fichero de la ruta nueva. Guardar en el trabajo la huella aprobada (y que el destino real está
   dentro de la carpeta) y que el worker la compruebe al abrir el fichero, antes de enlazarlo; la firma de la biblioteca
   pasaría a usar `st_mtime_ns`. Toca la ruta de subida: con revisión de CodeRabbit.
 

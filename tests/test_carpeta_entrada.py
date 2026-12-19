@@ -270,6 +270,10 @@ def test_con_varios_trackers_cada_uno_pasa_su_entorno(conn, raiz, instancia, fal
     _vigilar(conn)
     ((entradas, trackers_, _),) = falsos["encolados"]
     assert trackers_ == ["nobs"] and entradas[0]["checks"]["tracker"] == "nobs"
+    # Why eMuwarez was left out is in the notice, not lost behind the tracker that went.
+    assert _avisos(conn)[0]["body"] == (
+        "Nuevo en «Entrada»: se ha encolado solo para N.O.B.S (beta). No se ha subido solo a eMuwarez: falla una "
+        "comprobación del entorno (qBittorrent, hosts de imágenes o el tracker).")
 
 
 _AVISOS = "tiene avisos en las comprobaciones, falta leer el catálogo del tracker o ya hay algo de este título"
@@ -2077,6 +2081,29 @@ def test_otra_pelicula_en_la_misma_ruta_no_hereda_la_identificacion(conn, raiz, 
         "el archivo no es el que se identificó (otro ocupa su ruta): confirma su ficha tú")
 
 
+def test_otra_pelicula_puesta_mientras_responde_tmdb_no_hereda_la_identificacion(conn, raiz, instancia, falsos,
+                                                                                monkeypatch):
+    """The file is read before TMDb answers: one put at its path during that call is not the one identified."""
+    from emuwarez_uploadrr.services.library.carpeta import huella_de_fichero, otro_fichero
+    _activar(conn, instancia)
+    f = _dejar(raiz, SIN_ID)
+    for _ in range(2):
+        _vigilar(conn)
+    (pelicula,) = [r[0] for r in conn.execute("SELECT id FROM library_items WHERE item_type = 'movie'").fetchall()]
+    real = tmdb.get_details
+
+    def y_lo_cambian(*a, **k):
+        st = os.stat(f)
+        nuevo = raiz / "otro.tmp"
+        nuevo.write_bytes(b"y" * (st.st_size + 2))
+        os.replace(nuevo, f)
+        return real(*a, **k)
+    monkeypatch.setattr(tmdb, "get_details", y_lo_cambian)
+    carpeta.identificar(conn, pelicula, "872585", origen="usuario")
+    raw = json.loads(conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (pelicula,)).fetchone()[0])
+    assert otro_fichero(raw["fichero_identificado"], huella_de_fichero(str(f)))
+
+
 def test_un_capitulo_con_el_id_de_otro_titulo_no_se_sube_solo(conn, raiz, instancia, falsos, monkeypatch):
     monkeypatch.setattr(tmdb, "get_details", lambda kind, i, **_: {
         "id": int(i), "name": "Shōgun", "original_name": "Shōgun", "first_air_date": "2024-02-27",
@@ -2109,6 +2136,25 @@ def test_el_resumen_no_cuenta_como_encolado_lo_que_ya_no_sigue_en_cola(conn, rai
 
 def test_mover_cancela_lo_encolado_aunque_la_biblioteca_haya_quitado_su_fila(conn, raiz, instancia, falsos, tmp_path):
     from emuwarez_uploadrr.services.instances import update_instance
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    (auto,) = [r[0] for r in conn.execute("SELECT id FROM upload_jobs").fetchall()]
+    conn.execute("UPDATE upload_jobs SET library_item_id = NULL")   # the sync dropped the file's row
+    conn.execute("DELETE FROM library_items WHERE item_type = 'movie'")
+    conn.commit()
+    (tmp_path / "nueva").mkdir()
+    update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
+    assert conn.execute("SELECT status FROM upload_jobs WHERE id = ?", (auto,)).fetchone()[0] == "cancelled"
+
+
+def test_mover_cancela_lo_encolado_aunque_no_se_apuntara_al_encolarlo(conn, raiz, instancia, falsos, tmp_path,
+                                                                       monkeypatch):
+    """The ids couldn't be stored right after the queue took them (a failed write): settling the attempt stores them,
+    so a move after the library dropped the row still cancels them."""
+    from emuwarez_uploadrr.services.instances import update_instance
+    monkeypatch.setattr(intake_folder, "_note_jobs", lambda *a, **k: None)
     _activar(conn, instancia, auto_upload=True)
     _dejar(raiz, CON_ID)
     _vigilar(conn)
@@ -2226,3 +2272,54 @@ def test_una_serie_confirmada_por_el_usuario_no_mira_el_id_de_su_carpeta(conn, r
     for _ in range(3):
         _vigilar(conn)
     assert len(falsos["encolados"]) == antes + 1
+
+
+def test_una_temporada_que_llega_despues_de_confirmar_la_serie_cuenta_su_id(conn, raiz, instancia, falsos,
+                                                                            monkeypatch):
+    """The user confirmed the series knowing its folders; a season folder that came later with another title's id
+    isn't covered by that and doesn't go up alone."""
+    monkeypatch.setattr(tmdb, "get_details", lambda kind, i, **_: {
+        "id": int(i), "name": "Shōgun", "original_name": "Shōgun", "first_air_date": "2024-02-27",
+        "external_ids": {"imdb_id": "tt2788316", "tvdb_id": 392573}, "poster_path": "/serie.jpg",
+        "seasons": [{"season_number": 1, "episode_count": 10, "air_date": "2024-02-27"},
+                    {"season_number": 2, "episode_count": 10, "air_date": "2026-02-27"}]})
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, "Shogun (2024) {tmdb-999}/Season 01/Shogun.2024.S01E01.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    for _ in range(3):
+        _vigilar(conn)
+    serie = conn.execute("SELECT id FROM library_items WHERE item_type = 'series'").fetchone()[0]
+    carpeta.identificar(conn, serie, "126308", origen="usuario")
+    antes = len(falsos["encolados"])
+    _dejar(raiz, "Shogun (2024) {tmdb-999}/Season 02 {tvdb-1}/"
+                 "Shogun.2024.S02E01.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    for _ in range(3):
+        _vigilar(conn)
+    assert len(falsos["encolados"]) == antes
+    capitulo = dict(conn.execute("SELECT * FROM library_items WHERE item_type = 'episode' AND path LIKE '%S02E01%'")
+                    .fetchone())
+    assert intake_folder._identified_by(conn, capitulo) == "otro_titulo"
+
+
+def test_una_temporada_que_llega_cuando_ya_no_queda_la_confirmada_cuenta_su_id(conn, raiz, instancia, falsos,
+                                                                               monkeypatch):
+    """The folder the user saw is kept with the record: once its episodes are gone (uploaded and cleared), the series'
+    current folder is the new season's, and that season's id still counts."""
+    monkeypatch.setattr(tmdb, "get_details", lambda kind, i, **_: {
+        "id": int(i), "name": "Shōgun", "original_name": "Shōgun", "first_air_date": "2024-02-27",
+        "external_ids": {"imdb_id": "tt2788316", "tvdb_id": 392573}, "poster_path": "/serie.jpg",
+        "seasons": [{"season_number": 1, "episode_count": 10, "air_date": "2024-02-27"},
+                    {"season_number": 2, "episode_count": 10, "air_date": "2026-02-27"}]})
+    _activar(conn, instancia, auto_upload=True)
+    primero = _dejar(raiz, "Shogun (2024) {tmdb-999}/Season 01/"
+                           "Shogun.2024.S01E01.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    for _ in range(3):
+        _vigilar(conn)
+    serie = conn.execute("SELECT id FROM library_items WHERE item_type = 'series'").fetchone()[0]
+    carpeta.identificar(conn, serie, "126308", origen="usuario")
+    antes = len(falsos["encolados"])
+    os.remove(primero)
+    _dejar(raiz, "Shogun (2024) {tmdb-999}/Season 02 {tvdb-1}/"
+                 "Shogun.2024.S02E01.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    for _ in range(3):
+        _vigilar(conn)
+    assert len(falsos["encolados"]) == antes
