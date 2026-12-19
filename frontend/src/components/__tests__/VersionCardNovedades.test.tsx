@@ -6,7 +6,7 @@ vi.mock('../../api/maintenance', () => ({ getVersionInfo: vi.fn(), getNovedades:
 
 import { getNovedades, getVersionInfo } from '../../api/maintenance'
 import { VersionCard } from '../../pages/ajustes/diagnostico/VersionCard'
-import { boton, desmontar, esperar, montar, pulsar, texto } from './dom'
+import { boton, desmontar, diferida, esperar, montar, pulsar, texto } from './dom'
 
 beforeEach(() => {
   vi.mocked(getVersionInfo).mockResolvedValue({
@@ -33,5 +33,16 @@ describe('VersionCard novedades', () => {
     await esperar(() => texto().includes('Servidor MCP'))
     expect(getNovedades).toHaveBeenCalledWith(true)
     expect(texto()).toContain('Novedades de la versión 2.9.0')
+  })
+
+  it('ignores a second click while the history is still loading', async () => {
+    const respuesta = diferida<Awaited<ReturnType<typeof getNovedades>>>()
+    vi.mocked(getNovedades).mockReset().mockReturnValue(respuesta.promesa)
+    await montar(<VersionCard />)
+    await esperar(() => boton('Ver novedades'))
+    await pulsar(boton('Ver novedades'))
+    expect(boton('Ver novedades')!.disabled).toBe(true)
+    await pulsar(boton('Ver novedades'))
+    expect(getNovedades).toHaveBeenCalledTimes(1)
   })
 })

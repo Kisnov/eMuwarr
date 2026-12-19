@@ -15,9 +15,12 @@ export function VersionCard({ active = true }: { active?: boolean }) {
   // El historial de novedades, abierto con «Ver novedades» (se pide al pulsar: no hace falta hasta entonces).
   const [historial, setHistorial] = useState<NovedadesVersion[] | null>(null)
   const [errorHistorial, setErrorHistorial] = useState(false)
+  // Mientras se pide, el botón no admite otro clic: una respuesta tardía no puede reabrir lo que ya se cerró.
+  const [pidiendoHistorial, setPidiendoHistorial] = useState(false)
   const verNovedades = async () => {
     setErrorHistorial(false)
-    try { setHistorial((await getNovedades(true)).versiones) } catch { setErrorHistorial(true) }
+    setPidiendoHistorial(true)
+    try { setHistorial((await getNovedades(true)).versiones) } catch { setErrorHistorial(true) } finally { setPidiendoHistorial(false) }
   }
   const mensaje = useSettingsMessage()
   const activeRef = useRef(active)
@@ -75,7 +78,7 @@ export function VersionCard({ active = true }: { active?: boolean }) {
         titulo={t('Versión')}
         lateral={(
           <span className="aj-acciones">
-            <button className="btn btn-secondary btn-sm" type="button" onClick={verNovedades}>{t('Ver novedades')}</button>
+            <button className="btn btn-secondary btn-sm" type="button" onClick={verNovedades} disabled={pidiendoHistorial}>{t('Ver novedades')}</button>
             <button className="btn btn-secondary btn-sm" type="button"
                     onClick={() => cargar(true)} disabled={comprobando}>
               {comprobando ? t('Comprobando…') : t('Comprobar ahora')}
