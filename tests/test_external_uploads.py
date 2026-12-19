@@ -715,7 +715,7 @@ def test_the_record_keeps_the_library_fingerprints_and_a_replaced_release_stops_
 def test_a_season_record_keys_its_fingerprints_by_the_episode_names_in_the_pack(conn, tmp_path):
     import json
 
-    from emuwarez_uploadrr.services.upload_queue import library_fingerprints
+    from emuwarez_uploadrr.services.upload_queue import library_fingerprints, original_cambiado
     library, pack = tmp_path / "lib", tmp_path / "seed" / "Serie.S01.GRUPO"
     library.mkdir()
     pack.mkdir(parents=True)
@@ -725,6 +725,15 @@ def test_a_season_record_keys_its_fingerprints_by_the_episode_names_in_the_pack(
     season = _season(conn, *(str(library / f"Serie - S01E0{n}.mkv") for n in (1, 2)))
     prints = json.loads(library_fingerprints(conn, season, str(pack), True))
     assert sorted(prints) == ["Serie.S01E01.1080p.mkv", "Serie.S01E02.1080p.mkv"]
+    record = {"library_item_id": season, "huellas_preparacion_json": json.dumps(prints)}
+    assert not original_cambiado(conn, record)
+    # An episode the library drops (while a copy waits for its slot, say) is a change too.
+    conn.execute("UPDATE library_items SET path = NULL WHERE parent_id = ? AND episode_number = 2", (season,))
+    conn.commit()
+    assert original_cambiado(conn, record)
+    conn.execute("UPDATE library_items SET path = ? WHERE parent_id = ? AND episode_number = 2",
+                 (str(library / "Serie - S01E02.mkv"), season))
+    conn.commit()
     (library / "Serie - S01E02.mkv").unlink()  # one can't be read: nothing is known
     assert library_fingerprints(conn, season, str(pack), True) is None
 
