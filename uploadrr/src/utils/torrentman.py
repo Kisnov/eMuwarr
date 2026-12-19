@@ -627,6 +627,15 @@ def _fichero_de_mas(carpeta: Path, en_torrent: set, meta: dict) -> Optional[str]
     return None
 
 
+def _ruta_segura(partes) -> bool:
+    """Las partes de la ruta de un fichero del torrent no salen de su carpeta: ni vacías, ni «.»/«..», ni absolutas ni
+    con separadores o unidad (C:) dentro (el .torrent viene de fuera: un tracker o qBittorrent)."""
+    separadores = {os.sep, os.altsep or os.sep}  # un «\\» en Linux es un carácter más del nombre
+    return bool(partes) and all(isinstance(p, str) and p not in ("", ".", "..") and "\0" not in p
+                                and not any(c in p for c in separadores) and not os.path.isabs(p)
+                                and not os.path.splitdrive(p)[0] for p in partes)
+
+
 def fichero_distinto(torrent_path: Path, contenido: Path, meta: Optional[dict] = None) -> Optional[str]:
     """El primer fichero del torrent que falta en contenido o tiene otro tamaño (relativo a su raíz), o un fichero de
     contenido que el torrent no lleva y TorrentMaker metería con `meta`, o None. Un torrent de un solo fichero contra una
@@ -647,6 +656,8 @@ def fichero_distinto(torrent_path: Path, contenido: Path, meta: Optional[dict] =
         if contenido.name != info["name"]:  # la raíz del torrent es parte de la ruta en qBittorrent
             return info["name"]
         for fichero in info["files"]:
+            if not _ruta_segura(fichero["path"]):
+                return "/".join(map(str, fichero["path"])) or "?"
             relativo = Path(*fichero["path"])
             local = contenido / relativo
             if not local.is_file() or local.stat().st_size != fichero["length"]:
@@ -668,6 +679,8 @@ def pieza_distinta(torrent_path: Path, contenido: Path) -> Optional[str]:
         if "length" in info:
             tramos = [(contenido / info["name"] if contenido.is_dir() else contenido, int(info["length"]))]
         else:  # un fichero de relleno (BEP 47, attr «p») son ceros que no están en disco
+            if not all(_ruta_segura(f["path"]) for f in info["files"]):
+                return "una ruta del .torrent fuera de su carpeta"
             tramos = [(None if "p" in str(f.get("attr", "")) else contenido / Path(*f["path"]), int(f["length"]))
                       for f in info["files"]]
         total = sum(largo for _f, largo in tramos)
