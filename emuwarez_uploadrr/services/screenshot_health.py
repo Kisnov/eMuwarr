@@ -51,32 +51,42 @@ CURSOR_KEY = "capturas_cursor"
 _SLOTS = threading.BoundedSemaphore(WORKERS)
 
 OK, GONE, NOT_IMAGE, NO_ANSWER, UNKNOWN = "ok", "gone", "not_image", "no_answer", "unknown"
+# The host answered but the screenshot can't be judged (a 5xx, a web page at its own address, a body that isn't an
+# image): stored like `unknown`, but it still shows the host is up, so another URL of it that got no answer isn't dead.
+ANSWERED = "answered"
+
+# The first bytes of the image formats the hosts serve.
+_IMAGE_MAGIC = (b"\x89PNG", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"BM")
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def probe(url: str, direct: bool) -> Optional[str]:
+def probe(url: str, direct: bool, limit: Optional[float] = None) -> Optional[str]:
     """One URL's state: ok, gone (404/410), not_image (a direct link that answers a web page or another image),
-    no_answer (the host can't be reached at all) or unknown (timeout, 5xx, TLS, too many redirects, anything else);
-    None when it wasn't asked at all (no free slot in time)."""
+    no_answer (the host can't be reached at all), answered (the host answered, but not with something to judge:
+    5xx, a web page or a body that isn't an image at a direct link's own address) or unknown (timeout, TLS, too many
+    redirects, anything else); None when it wasn't asked at all (no free slot in time). `limit` caps the seconds the
+    whole call may take, the wait for a slot included (the run's own time left)."""
     from ..integrations.http_cliente import ErrorConexion, ErrorHTTP, PlazoAgotado, con_plazo, pedir_publica
     # A request the clock limit leaves behind keeps running in its thread: it keeps its slot until it really ends,
     # so no more than WORKERS requests are ever out at once, abandoned ones included.
     # One clock limit covers both the wait for a slot and the request itself.
-    limit = TIMEOUT_S * 2
+    limit = TIMEOUT_S * 2 if limit is None else min(limit, TIMEOUT_S * 2)
     deadline = time.monotonic() + limit
     # No free slot in time (requests left behind still hold them) is None: not asked, so the run stops there and
     # the next one starts from this URL instead of counting it as checked.
-    if not _SLOTS.acquire(timeout=limit):
+    if limit <= 0 or not _SLOTS.acquire(timeout=limit):
         return None
     left = deadline - time.monotonic()
     if left <= 0:
         _SLOTS.release()
         return None
+    started = threading.Event()
 
     def ask() -> object:
+        started.set()
         try:
             return pedir_publica(url, timeout=TIMEOUT_S, limite=READ_LIMIT)
         finally:
@@ -86,7 +96,7 @@ def probe(url: str, direct: bool) -> Optional[str]:
         # The whole call has a clock limit too: the client's timeout doesn't cover a DNS lookup that hangs.
         response = con_plazo(ask, left)
     except ErrorHTTP as exc:
-        return GONE if exc.status in (404, 410) else UNKNOWN
+        return GONE if exc.status in (404, 410) else ANSWERED
     except ErrorConexion as exc:
         # Only a failed connection (DNS, refused, unreachable) says the host is gone; a host that answered with a
         # redirect loop, a broken TLS handshake or a cut response did answer, and a private address isn't asked.
@@ -94,16 +104,30 @@ def probe(url: str, direct: bool) -> Optional[str]:
             return UNKNOWN
         return NO_ANSWER
     except PlazoAgotado:
-        return UNKNOWN
+        return UNKNOWN  # the request may still start or run: its own thread gives the slot back
     except Exception:  # a malformed URL, anything odd: not a verdict
+        if not started.is_set():
+            _SLOTS.release()  # the thread never ran (it couldn't start): its slot is free again
         return UNKNOWN
     if not direct:
         return OK
     kind = (response.headers.get("content-type") or "").lower()
     if _redirected(response, url) and (kind.startswith("text/html") or _placeholder_name(response)):
         return NOT_IMAGE
-    # A web page at the image's own address is most likely a passing maintenance or anti-bot page: no verdict.
-    return UNKNOWN if kind.startswith("text/html") else OK
+    # Only a body that is an image says it loads again (a 200 with a JSON error or a 204 doesn't). A web page at the
+    # image's own address is most likely a passing maintenance or anti-bot page: no verdict either.
+    return OK if _is_image(response.content, kind) else ANSWERED
+
+
+_REAL_PROBE = probe
+
+
+def _is_image(body: bytes, kind: str) -> bool:
+    if not body:
+        return False
+    if body.startswith(_IMAGE_MAGIC) or (body[:4] == b"RIFF" and body[8:12] == b"WEBP"):
+        return True
+    return kind.startswith("image/") and not kind.startswith("image/svg")
 
 
 # Whole words in the name of the image a host sends a deleted one to (Imgur's removed.png and the like).
@@ -170,7 +194,11 @@ def _ask(conn: sqlite3.Connection, urls: dict[str, bool], probe_fn: Callable[[st
 
     def ask(url: str) -> Optional[str]:
         # Checked as each request starts, not per round: a round already handed to the pool can't run past the time.
-        return None if clock() >= deadline else probe_fn(url, urls[url])
+        left = deadline - clock()
+        if left <= 0:
+            return None
+        # The real probe also gets the run's time left, so one that starts near the end can't run past it.
+        return probe_fn(url, urls[url], left) if probe_fn is _REAL_PROBE else probe_fn(url, urls[url])
 
     states: dict[str, str] = {}
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -204,7 +232,7 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
     states = _ask(conn, urls, probe_fn or probe, budget_s, clock)
     shots = [s for s in shots if s["url"] in states]
     # A host that answers nothing counts as down only when some other host answered: otherwise it's our network.
-    answered = {urlparse(u).hostname for u, s in states.items() if s in (OK, GONE, NOT_IMAGE)}
+    answered = {urlparse(u).hostname for u, s in states.items() if s in (OK, GONE, NOT_IMAGE, ANSWERED)}
     if not answered:
         for url, state in states.items():
             if state == NO_ANSWER:
@@ -259,9 +287,15 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
     if changed:
         from .events import EVENT_SCREENSHOTS, publish
         publish(EVENT_SCREENSHOTS, {"job_ids": sorted(changed)})
-    # Both counted over this run's URLs, so the summary's two numbers speak of the same thing.
-    dead = sorted(u for u, s in states.items() if dead_reason(s))
-    jobs = sorted({shot["job_id"] for shot in shots if dead_reason(states[shot["url"]])})
+    # Both counted over this run's URLs of the uploads that still exist, so the summary's two numbers speak of the
+    # same thing and a deleted upload isn't counted.
+    left = {shot["job_id"] for shot in shots}
+    if left:
+        marks = ",".join("?" * len(left))
+        left = {r[0] for r in conn.execute(f"SELECT id FROM upload_jobs WHERE id IN ({marks})", sorted(left))}
+    kept = [shot for shot in shots if shot["job_id"] in left and dead_reason(states[shot["url"]])]
+    dead = sorted({shot["url"] for shot in kept})
+    jobs = sorted({shot["job_id"] for shot in kept})
     return {"checked": len(states), "dead": dead, "jobs": jobs, "new_jobs": sorted(newly_dead)}
 
 
@@ -316,6 +350,10 @@ def run_task(conn: sqlite3.Connection) -> tuple[str, str]:
         result = check(conn)
     finally:
         _RUNNING.release()
-    summary = t("{checked} capturas comprobadas, {dead} caídas en {jobs} subidas.", checked=result["checked"],
-                dead=len(result["dead"]), jobs=len(result["jobs"]))
+    if len(result["jobs"]) == 1:
+        summary = t("{checked} capturas comprobadas, {dead} caídas en una subida.", checked=result["checked"],
+                    dead=len(result["dead"]))
+    else:
+        summary = t("{checked} capturas comprobadas, {dead} caídas en {jobs} subidas.", checked=result["checked"],
+                    dead=len(result["dead"]), jobs=len(result["jobs"]))
     return "completed", summary

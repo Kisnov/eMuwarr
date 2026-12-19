@@ -25,6 +25,13 @@ PUBLIC_IP = "93.184.216.34"
 
 
 @pytest.fixture(autouse=True)
+def _own_slots(monkeypatch):
+    """Each test has its own request slots: one a stub leaves taken (or a thread gives back late) can't reach another."""
+    import threading
+    monkeypatch.setattr(sh, "_SLOTS", threading.BoundedSemaphore(sh.WORKERS))
+
+
+@pytest.fixture(autouse=True)
 def _names_resolve_to_a_public_address(monkeypatch):
     """The test hosts don't exist: every name resolves to one public address unless a test says otherwise."""
     monkeypatch.setattr(http_cliente, "_resolver", lambda host, port, **kw: [(2, 1, 6, "", (PUBLIC_IP, port))])
@@ -46,17 +53,22 @@ def _dead_rows(conn):
 
 @pytest.mark.parametrize("answer, direct, state", [
     ((200, "image/png"), True, sh.OK),
-    ((200, "text/html; charset=utf-8"), True, sh.UNKNOWN),  # a maintenance or anti-bot page: no verdict
+    ((200, "text/html; charset=utf-8"), True, sh.ANSWERED),  # a maintenance or anti-bot page: no verdict
     ((200, "text/html"), False, sh.OK),          # a host's page for the image is a web page
     ((404, "text/html"), True, sh.GONE),
     ((410, "text/html"), True, sh.GONE),
-    ((500, "text/html"), True, sh.UNKNOWN),
-    ((403, "text/html"), True, sh.UNKNOWN),
+    ((500, "text/html"), True, sh.ANSWERED),     # the host is up, the screenshot can't be judged
+    ((403, "text/html"), True, sh.ANSWERED),
+    ((200, "application/json"), True, sh.ANSWERED),  # an error in JSON doesn't say the image loads again
+    ((204, ""), True, sh.ANSWERED),
+    ((200, "application/octet-stream", b"\x89PNG\r\n\x1a\n"), True, sh.OK),  # an image by its first bytes
+    ((200, "application/octet-stream", b"RIFF\x00\x00\x00\x00WEBPVP8 "), True, sh.OK),
 ])
 def test_probe_reads_the_answer(monkeypatch, answer, direct, state):
-    status, kind = answer
-    _transport(monkeypatch, lambda request: httpx.Response(status, headers={"content-type": kind},
-                                                           stream=httpx.ByteStream(b"x")))
+    status, kind, *body = answer
+    body = body[0] if body else (b"" if status == 204 else b"x")
+    _transport(monkeypatch, lambda request: httpx.Response(status, headers={"content-type": kind} if kind else {},
+                                                           stream=httpx.ByteStream(body)))
     assert sh.probe("https://i.ibb.co/a.png", direct) == state
 
 
@@ -343,7 +355,7 @@ def test_the_task_warns_once_about_new_ones(db_conn, tmp_path, monkeypatch):
     _u, _r, _i, job = _saved(db_conn, tmp_path)
     monkeypatch.setattr(sh, "probe", lambda url, direct: sh.GONE)
     status, summary = sh.run_task(db_conn)
-    assert status == "completed" and summary == "4 capturas comprobadas, 4 caídas en 1 subidas."
+    assert status == "completed" and summary == "4 capturas comprobadas, 4 caídas en una subida."
     notes = db_conn.execute("SELECT event_type, title, body, entity_type, entity_id, level FROM notifications").fetchall()
     assert [tuple(n)[:2] for n in notes] == [("capturas_caidas", "Capturas caídas en una subida")]
     assert tuple(notes[0])[3:] == ("upload_job", job, "warning")
@@ -395,7 +407,7 @@ def test_english_text(db_conn, tmp_path, monkeypatch):
         _status, summary = sh.run_task(db_conn)
     finally:
         set_language("es")
-    assert summary == "4 screenshots checked, 4 dead in 1 uploads."
+    assert summary == "4 screenshots checked, 4 dead in one upload."
 
 
 # ---- «Subir también a…» doesn't reuse them -------------------------------------------------------------------------
@@ -503,6 +515,37 @@ def test_the_proxy_is_chosen_on_the_url_as_given(monkeypatch):
     assert http_cliente._proxy_para(url) == "http://other.lan:8080"
     monkeypatch.setenv("NO_PROXY", "i.example")
     assert http_cliente._proxy_para(url) is None  # decided on the name, before it's swapped for the address
+    monkeypatch.setenv("NO_PROXY", "i.example:8443")  # a host left out only on one port
+    assert http_cliente._proxy_para(httpx.URL("https://i.example:8443/a.png")) is None
+    assert http_cliente._proxy_para(url) == "http://other.lan:8080"
+
+
+def test_the_next_public_address_is_tried_when_one_doesnt_answer(monkeypatch):
+    monkeypatch.setattr(http_cliente, "_resolver",
+                        lambda host, port, **kw: [(2, 1, 6, "", ("93.184.216.34", port)),
+                                                  (2, 1, 6, "", ("93.184.216.35", port))])
+    tried = []
+
+    def handler(request):
+        tried.append(request.url.host)
+        if request.url.host == "93.184.216.34":
+            raise httpx.ConnectError("connection refused")
+        return httpx.Response(200, headers={"content-type": "image/png"}, stream=httpx.ByteStream(b"\x89PNG"))
+
+    monkeypatch.setattr(http_cliente, "_transporte_de_prueba", httpx.MockTransport(handler))
+    assert sh.probe("https://i.ibb.co/a.png", True) == sh.OK
+    assert tried == ["93.184.216.34", "93.184.216.35"]
+
+
+def test_a_redirect_to_a_host_that_doesnt_answer_isnt_the_first_host_gone(monkeypatch):
+    def handler(request):
+        if request.headers["host"] == "i.ibb.co":
+            return httpx.Response(302, headers={"location": "https://cdn.example/a.png"})
+        raise httpx.ConnectError("connection refused")
+
+    _transport(monkeypatch, lambda request: handler(request))
+    # i.ibb.co answered (with the redirect): its own URL can't count as a host that doesn't answer.
+    assert sh.probe("https://i.ibb.co/a.png", True) == sh.UNKNOWN
 
 
 def test_each_hop_has_its_own_client(monkeypatch):
@@ -547,26 +590,30 @@ def test_an_abandoned_request_keeps_its_slot(monkeypatch):
 
 
 def test_waiting_for_a_slot_counts_against_the_same_clock_limit(monkeypatch):
-    import threading
-    import time as _time
+    import types
+    now = [100.0]
     seen = []
 
-    def slow(url, **kw):
-        _time.sleep(5)
+    class Slots:
+        def acquire(self, timeout):
+            now[0] += 25.0  # a slot frees 25 s into the 30 s limit
+            return True
+
+        def release(self):
+            pass
 
     def plazo(fn, seconds):
         seen.append(seconds)
         raise http_cliente.PlazoAgotado()
 
-    monkeypatch.setattr(http_cliente, "pedir_publica", slow)
+    monkeypatch.setattr(sh, "time", types.SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(sh, "_SLOTS", Slots())
     monkeypatch.setattr(http_cliente, "con_plazo", plazo)
-    monkeypatch.setattr(sh, "TIMEOUT_S", 0.1)
-    slots = threading.BoundedSemaphore(1)
-    slots.acquire()
-    monkeypatch.setattr(sh, "_SLOTS", slots)
-    threading.Timer(0.15, slots.release).start()  # the slot frees most of the way through the limit
     assert sh.probe("https://x.example/a.png", True) == sh.UNKNOWN
-    assert len(seen) == 1 and seen[0] <= 0.2 - 0.15 + 0.02  # only what is left of the one limit
+    assert seen == [sh.TIMEOUT_S * 2 - 25.0]  # only what is left of the one limit
+    seen.clear()
+    assert sh.probe("https://x.example/a.png", True, limit=20.0) is None  # the run had less time left than that
+    assert seen == []
 
 
 def test_an_upload_deleted_while_asking_is_skipped(db_conn, tmp_path):
@@ -658,7 +705,8 @@ def test_a_failed_rewrite_leaves_the_preparation_as_it_was(db_conn, tmp_path, mo
         raise OSError("No space left on device")
 
     monkeypatch.setattr(os, "replace", full_disk)
-    assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
+    with pytest.raises(ca.CapturasSinQuitar):  # not launched: Uploadrr would publish the dead link again
+        ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr))
     assert meta_path.read_text(encoding="utf-8") == before
     assert [p.name for p in meta_path.parent.iterdir() if p.name.endswith(".nuevo")] == []
 
@@ -678,7 +726,8 @@ def test_a_write_cut_halfway_leaves_the_preparation_as_it_was(db_conn, tmp_path,
         return real_write(self, data, *a, **kw)
 
     monkeypatch.setattr(Path, "write_text", cut)
-    assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
+    with pytest.raises(ca.CapturasSinQuitar):  # not launched: Uploadrr would publish the dead link again
+        ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr))
     assert meta_path.read_text(encoding="utf-8") == before
     assert [p.name for p in meta_path.parent.iterdir() if p.name.endswith(".nuevo")] == []
 
@@ -754,7 +803,7 @@ def test_two_names_on_one_address_never_share_a_tls_connection(tmp_path, monkeyp
     port = server.server_address[1]
     monkeypatch.setattr(http_cliente, "_transporte_de_prueba", None)
     monkeypatch.setattr(http_cliente, "_proxy_para", lambda url: None)
-    monkeypatch.setattr(http_cliente, "_direccion_publica", lambda url: "127.0.0.1")
+    monkeypatch.setattr(http_cliente, "_direcciones_publicas", lambda url: ["127.0.0.1"])
     monkeypatch.setattr(http_cliente, "_contexto_ssl", lambda verify: ssl.create_default_context(cadata=trusted_ca))
     try:
         assert http_cliente.pedir_publica(f"https://good.test:{port}/a.png", timeout=5, limite=10).content == b"png"
@@ -764,3 +813,63 @@ def test_two_names_on_one_address_never_share_a_tls_connection(tmp_path, monkeyp
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_a_set_with_a_dead_secondary_url_isnt_reused(db_conn, tmp_path):
+    uploadrr, ruta, iid, job = _saved(db_conn, tmp_path)
+    shutil.rmtree(uploadrr / "tmp" / ruta.name)
+    row = db_conn.execute("SELECT id, raw_json FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = "
+                          "'captura' ORDER BY id LIMIT 1", (job,)).fetchone()
+    datos = json.loads(row["raw_json"])
+    datos["raw_url"] = "https://i.ibb.co/other/raw.png"  # dead under another upload, where it was the main URL
+    db_conn.execute("UPDATE upload_artifacts SET raw_json = ? WHERE id = ?", (json.dumps(datos), row["id"]))
+    db_conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, created_at) "
+                    "VALUES (?, 'captura_caida', ?, 'gone', '2026-01-01')", (job, "https://i.ibb.co/other/raw.png"))
+    db_conn.commit()
+    assert ca.sembrar(_nobs(db_conn, iid, ruta), str(uploadrr)) is None
+    assert not (uploadrr / "tmp" / ruta.name / "meta.json").exists()
+
+
+def test_a_host_that_answered_with_an_error_isnt_a_host_that_doesnt_answer(db_conn, tmp_path):
+    _saved(db_conn, tmp_path)
+    states = {"Peli-0.png": sh.ANSWERED, "Peli-1.png": sh.NO_ANSWER}
+
+    def probe_fn(url, direct):
+        if "ibb.co" in url:
+            return states.get(url.rsplit("/", 1)[-1], sh.OK)
+        return sh.OK
+
+    sh.check(db_conn, probe_fn=probe_fn)
+    assert _dead_rows(db_conn) == []  # i.ibb.co answered (a 5xx) for another of its screenshots
+
+
+def test_the_bell_keeps_a_selection_saved_meanwhile(db_conn):
+    from emuwarez_uploadrr import database
+    from emuwarez_uploadrr.services.settings import set_setting
+    set_setting(db_conn, "notify.ui.events", "version_available")
+    db_conn.commit()
+    real_execute = db_conn.execute
+    saved = []
+
+    class Conn:
+        def execute(self, sql, *a):
+            result = real_execute(sql, *a)
+            if sql.startswith("SELECT value FROM settings") and not saved:
+                saved.append(1)  # the user saves an empty selection between the read and the write
+                real_execute("UPDATE settings SET value = '' WHERE key = 'notify.ui.events'")
+            return result
+
+    database.activar_evento_en_la_campana(Conn(), "capturas_caidas")
+    assert real_execute("SELECT value FROM settings WHERE key = 'notify.ui.events'").fetchone()[0] == ""
+
+
+def test_a_thread_that_cant_start_gives_its_slot_back(monkeypatch):
+    import threading
+
+    def no_thread(fn, seconds):
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(http_cliente, "con_plazo", no_thread)
+    monkeypatch.setattr(sh, "_SLOTS", threading.BoundedSemaphore(1))
+    assert sh.probe("https://x.example/a.png", True) == sh.UNKNOWN
+    assert sh._SLOTS.acquire(blocking=False)  # the one slot is free again

@@ -869,8 +869,9 @@ def _activar_evento_en_la_campana(conn: sqlite3.Connection, evento: str) -> None
     if evento in codigos:
         return
     codigos.append(evento)
-    conn.execute("UPDATE settings SET value = ? WHERE key = 'notify.ui.events'",
-                 (",".join(codigos),))
+    # Only over the value just read: a selection the user saves in between (an empty one too) stays as saved.
+    conn.execute("UPDATE settings SET value = ? WHERE key = 'notify.ui.events' AND value = ?",
+                 (",".join(codigos), fila["value"]))
 
 
 def activar_evento_en_la_campana(conn: sqlite3.Connection, evento: str) -> None:

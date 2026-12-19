@@ -297,8 +297,8 @@ def _sin_conexion(exc: httpx.RequestError) -> bool:
     return not any(palabra in texto_error for palabra in ("ssl", "certificate", "tls"))
 
 
-def _direccion_publica(url: httpx.URL) -> str:
-    """The address to connect to for `url`: refuses a destination that is not on the public internet (loopback,
+def _direcciones_publicas(url: httpx.URL) -> list[str]:
+    """The addresses to connect to for `url`, in the resolver's order: refuses a destination that is not on the public internet (loopback,
     private, link-local, reserved...), since `pedir_publica` asks URLs that strangers chose and they must not make the
     app call into the user's network. Every address the name resolves to must be public."""
     if url.scheme not in ("http", "https") or not url.host:
@@ -312,7 +312,7 @@ def _direccion_publica(url: httpx.URL) -> str:
         raise ErrorConexion(f"no address for {url.host}", sin_conexion=True)
     if any(not ip.is_global for ip in ips):
         raise ErrorConexion(f"not a public address: {url.host}")
-    return str(ips[0])
+    return list(dict.fromkeys(str(ip) for ip in ips))
 
 
 def _proxy_para(url: httpx.URL) -> Optional[str]:
@@ -323,7 +323,9 @@ def _proxy_para(url: httpx.URL) -> Optional[str]:
     import urllib.request  # only for the environment's proxy settings
     proxies = urllib.request.getproxies()
     proxy = proxies.get(url.scheme) or proxies.get("all")
-    if not proxy or urllib.request.proxy_bypass(url.host):
+    # NO_PROXY may name a host with its port (`example.test:8443`): the check gets the port when the URL has one.
+    destino = f"{url.host}:{url.port}" if url.port else url.host
+    if not proxy or urllib.request.proxy_bypass(destino):
         return None
     return proxy
 
@@ -340,53 +342,70 @@ def pedir_publica(url: str, *, timeout: float, limite: int) -> httpx.Response:
     """GET of a URL someone else chose (a hosted image), reading at most `limite` bytes of the answer.
 
     Redirects are followed by hand, up to `_MAX_REDIRECCIONES`. For each destination, the first one too, the name is
-    resolved once here, every address must be public (`_direccion_publica`), and the connection goes to that checked
+    resolved once here, every address must be public (`_direcciones_publicas`), and the connection goes to that checked
     address (the name still goes as Host and as the TLS server name, so the certificate is checked for it): a name
-    that answers differently on a second lookup (DNS rebinding) can't send it elsewhere. Each hop has its own client
+    that answers differently on a second lookup (DNS rebinding) can't send it elsewhere. When nothing answers at one
+    address, the name's next public address is tried. Once some hop answered, a later failed connection is not
+    `sin_conexion` (the original host is up). Each hop has its own client
     (`_cliente_de_un_salto`), so no connection is shared between names or with the rest of the app. Any public host
     is fine, so a host that sends its images to a CDN still works. Behind a proxy from the environment the proxy
     connects by name, so only the lookup here is checked (an accepted limit: the proxy is the user's egress policy).
     A redirect's own body is never read. The response's `url` is the final one, with its name. Raises like `pedir`;
     a destination that is not public is an `ErrorConexion` that is not `sin_conexion`."""
     actual = httpx.URL(url)
+    respondio = False  # once a hop answered, a later failure doesn't mean the original host is unreachable
     try:
         for _ in range(_MAX_REDIRECCIONES + 1):
-            ip = _direccion_publica(actual)
+            direcciones = _direcciones_publicas(actual)
             proxy = _proxy_para(actual)
-            cabeceras = {"Accept-Encoding": "identity"}
-            with _cliente_de_un_salto(proxy) as usar:
-                if proxy:
-                    # The proxy connects by name (and a tunnel checks the certificate against what it's given): no pin.
-                    peticion = usar.build_request("GET", actual, headers=cabeceras, timeout=httpx.Timeout(timeout))
-                else:
-                    cabeceras["Host"] = actual.netloc.decode("ascii")
-                    peticion = usar.build_request("GET", actual.copy_with(host=ip), headers=cabeceras,
-                                                  timeout=httpx.Timeout(timeout),
-                                                  extensions={"sni_hostname": actual.host})
-                recibida = usar.send(peticion, stream=True, follow_redirects=False)
+            # The proxy connects by name (and a tunnel checks the certificate against what it's given): no pin.
+            destinos: list[Optional[str]] = [None] if proxy else list(direcciones)
+            for n, ip in enumerate(destinos):
+                cabeceras = {"Accept-Encoding": "identity"}
+                usar = _cliente_de_un_salto(proxy)
                 try:
-                    ubicacion = recibida.headers.get("location")
-                    if recibida.is_redirect and ubicacion:
-                        actual = actual.join(ubicacion)
-                        continue
-                    cuerpo = bytearray()
-                    for trozo in recibida.iter_raw():
-                        cuerpo.extend(trozo[: limite - len(cuerpo)])
-                        if len(cuerpo) >= limite:
-                            break
-                    propias = [(k, v) for k, v in recibida.headers.raw
-                               if k.lower() not in (b"content-encoding", b"content-length")]
-                    respuesta = httpx.Response(recibida.status_code, headers=propias, content=bytes(cuerpo),
-                                               request=httpx.Request("GET", actual))
-                    break
-                finally:
-                    recibida.close()
+                    if ip is None:
+                        peticion = usar.build_request("GET", actual, headers=cabeceras, timeout=httpx.Timeout(timeout))
+                    else:
+                        cabeceras["Host"] = actual.netloc.decode("ascii")
+                        peticion = usar.build_request("GET", actual.copy_with(host=ip), headers=cabeceras,
+                                                      timeout=httpx.Timeout(timeout),
+                                                      extensions={"sni_hostname": actual.host})
+                    recibida = usar.send(peticion, stream=True, follow_redirects=False)
+                except (httpx.ConnectError, httpx.ConnectTimeout):
+                    usar.close()
+                    if n == len(destinos) - 1:
+                        raise
+                    continue  # nothing answered at this address: the name's next public one may
+                except BaseException:
+                    usar.close()
+                    raise
+                break
+            respondio = True
+            try:
+                ubicacion = recibida.headers.get("location")
+                if recibida.is_redirect and ubicacion:
+                    actual = actual.join(ubicacion)
+                    continue
+                cuerpo = bytearray()
+                for trozo in recibida.iter_raw():
+                    cuerpo.extend(trozo[: limite - len(cuerpo)])
+                    if len(cuerpo) >= limite:
+                        break
+                propias = [(k, v) for k, v in recibida.headers.raw
+                           if k.lower() not in (b"content-encoding", b"content-length")]
+                respuesta = httpx.Response(recibida.status_code, headers=propias, content=bytes(cuerpo),
+                                           request=httpx.Request("GET", actual))
+                break
+            finally:
+                recibida.close()
+                usar.close()
         else:
             raise ErrorConexion("too many redirects")
     except httpx.TimeoutException as exc:
         raise ErrorConexion(_motivo(exc), tiempo_agotado=True) from None
     except httpx.RequestError as exc:
-        raise ErrorConexion(_motivo(exc), sin_conexion=_sin_conexion(exc)) from None
+        raise ErrorConexion(_motivo(exc), sin_conexion=_sin_conexion(exc) and not respondio) from None
     if respuesta.status_code >= 400:
         raise ErrorHTTP(respuesta)
     return respuesta

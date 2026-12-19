@@ -142,6 +142,8 @@ tasks: dict[str, str] = {
         "(the host deleted it or closed). «Upload also to…» doesn't reuse dead screenshots.",
     "{checked} capturas comprobadas, {dead} caídas en {jobs} subidas.":
         "{checked} screenshots checked, {dead} dead in {jobs} uploads.",
+    "{checked} capturas comprobadas, {dead} caídas en una subida.":
+        "{checked} screenshots checked, {dead} dead in one upload.",
     "El host la ha borrado.": "The host deleted it.",
     "El enlace ya no lleva a una imagen.": "The link no longer leads to an image.",
     "El host no responde.": "The host does not answer.",

@@ -66,7 +66,7 @@ EVENT_TYPES: dict[str, str] = {
 # móvil y se repetiría en cada actualización. En la campana sí aparece por
 # defecto, que es donde se mira el estado de la aplicación.
 # Que el asistente haya terminado de comprobar solo le sirve a quien tiene la aplicación abierta.
-# Las capturas caídas de subidas antiguas (tarea semanal) se miran y se arreglan desde la aplicación, sin prisa.
+# Dead screenshots of old uploads (weekly task) are looked at and fixed from the app, with no hurry.
 # The intake folder names files and folders the user may not want in a chat: opt-in there.
 SOLO_UI_POR_DEFECTO: frozenset[str] = frozenset({"version_available", "upload_prepared", "capturas_caidas",
                                                  "intake_ready"})

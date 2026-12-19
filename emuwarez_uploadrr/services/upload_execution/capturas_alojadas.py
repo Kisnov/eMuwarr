@@ -18,6 +18,7 @@ from ...database import db, rows_to_dicts
 from ...i18n import t
 from ..trackers import Tracker
 from .comun import _now
+from .config import ConfigNoPreparada
 from .consultas import tracker_del_trabajo
 
 # Copia de IMGHOST_DOMAINS de Uploadrr (uploadrr/src/screenshots/rehoster.py): el dominio de las imágenes de cada id.
@@ -28,6 +29,11 @@ IMGHOST_DOMAINS = {
 }
 
 _URLS = ("img_url", "raw_url", "web_url")
+
+
+class CapturasSinQuitar(ConfigNoPreparada):
+    """The screenshots found dead couldn't be dropped from the kept preparation: launching would hand Uploadrr their
+    broken links again, so the job fails with this (shown as is) and its retry tries again."""
 _SUYOS = "artifact_type IN ('captura', 'huella_capturas')"
 
 
@@ -109,6 +115,13 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
             "AND url IN (SELECT url FROM upload_artifacts WHERE artifact_type = 'captura' AND upload_job_id = ?) "
             "ORDER BY id", (job_id, job_id, job_id)).fetchall())
             for job_id in anteriores]
+        # A dead mark is stored under one upload's main URL, but a set hands Uploadrr all three fields: any of them
+        # found dead under any upload rules the set out.
+        todas = {u for filas in por_subida for f in filas if f["artifact_type"] == "captura"
+                 for u in _urls_de_la_fila(f)}
+        caidas = _caidas_entre(conn, todas)
+    por_subida = [filas for filas in por_subida
+                  if not any(set(_urls_de_la_fila(f)) & caidas for f in filas if f["artifact_type"] == "captura")]
     if not por_subida:
         return None
     actuales = huellas(prepared)
@@ -126,6 +139,27 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
         return None
     return t("Capturas: se pasan a Uploadrr las {n} que la subida #{job_id} dejó alojadas (su carpeta temporal ya no "
              "estaba), para no volver a hacerlas ni a subirlas.", n=len(distintas), job_id=filas[0]["upload_job_id"])
+
+
+def _caidas_entre(conn, urls: set) -> set[str]:
+    """Which of `urls` the weekly check found dead, asked in batches (a 1,000-episode pack has thousands)."""
+    ordenadas, caidas = sorted(urls), set()
+    for i in range(0, len(ordenadas), 500):
+        parte = ordenadas[i:i + 500]
+        caidas.update(f["url"] for f in conn.execute(
+            "SELECT DISTINCT url FROM upload_artifacts WHERE artifact_type = 'captura_caida' "
+            f"AND url IN ({','.join('?' * len(parte))})", parte).fetchall())
+    return caidas
+
+
+def _urls_de_la_fila(fila: dict) -> list[str]:
+    """Every URL a stored screenshot hands Uploadrr (its three fields), plus the one it is stored under."""
+    try:
+        datos = json.loads(fila.get("raw_json") or "{}")
+    except (TypeError, ValueError):
+        datos = {}
+    urls = [datos.get(k) for k in _URLS] if isinstance(datos, dict) else []
+    return [u for u in [fila.get("url"), *urls] if isinstance(u, str) and u]
 
 
 def _quitar_caidas(meta_path: Path) -> str | None:
@@ -149,9 +183,7 @@ def _quitar_caidas(meta_path: Path) -> str | None:
     if not urls:
         return None
     with db() as conn:
-        caidas = {f["url"] for f in conn.execute(
-            f"SELECT DISTINCT url FROM upload_artifacts WHERE artifact_type = 'captura_caida' "
-            f"AND url IN ({','.join('?' * len(urls))})", sorted(urls)).fetchall()}
+        caidas = _caidas_entre(conn, urls)
     quitadas = 0
     for imgs in secciones:
         for img in imgs if isinstance(imgs, list) else []:
@@ -168,9 +200,11 @@ def _quitar_caidas(meta_path: Path) -> str | None:
     try:
         nuevo.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
         os.replace(nuevo, meta_path)
-    except OSError:
+    except OSError as exc:
         nuevo.unlink(missing_ok=True)
-        return None
+        raise CapturasSinQuitar(t(
+            "No se pudieron quitar de la preparación anterior las capturas que ya no cargan ({error}). No se lanza "
+            "Uploadrr, para no publicar enlaces rotos: reinténtalo.", error=exc.strerror or str(exc))) from None
     return t("Capturas: {n} de la preparación anterior ya no cargan; Uploadrr las vuelve a subir.", n=quitadas)
 
 

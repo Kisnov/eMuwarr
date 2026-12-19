@@ -300,6 +300,26 @@ def test_si_reutilizarlas_falla_la_subida_se_lanza_igual(db_conn, tmp_path, monk
     assert popen.called and get_upload_job(nobs, conn=db_conn)["status"] == "completed"
 
 
+def test_si_no_se_pueden_quitar_las_caidas_no_se_lanza(db_conn, tmp_path, monkeypatch):
+    uploadrr, ruta, iid, _emu = _peli_subida(db_conn, tmp_path)
+    nobs = _nobs(db_conn, iid, ruta)["id"]
+    monkeypatch.setattr(ejecucion, "preparar_config_de_la_subida", lambda *a: None)
+
+    def sin_quitar(*_a):
+        raise ca.CapturasSinQuitar("no se pudieron quitar")
+
+    monkeypatch.setattr(ca, "sembrar", sin_quitar)
+    with patch("subprocess.Popen") as popen:
+        ejecucion._run_uploadrr_subprocess(nobs, {
+            "executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"], "cwd": str(uploadrr),
+            "command_preview": "python3 upload.py x", "runtime_type": "uploadrr_emu", "source_path": str(ruta),
+            "config": str(tmp_path / "c.yaml")}, [])
+
+    trabajo = get_upload_job(nobs, conn=db_conn)
+    assert not popen.called and trabajo["status"] == "failed"
+    assert "no se pudieron quitar" in trabajo["error_message"]
+
+
 def test_tras_un_timeout_tambien_se_guardan(db_conn, tmp_path, monkeypatch):
     uploadrr, ruta, iid, _emu = _peli_subida(db_conn, tmp_path)
     jid = _trabajo(db_conn, iid, status="ready", prepared_path=str(ruta))

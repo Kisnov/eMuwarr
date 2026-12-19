@@ -211,6 +211,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 huellas_al_lanzar = capturas_alojadas.huellas(cmd["source_path"])
                 if aviso := capturas_alojadas.sembrar(job, cwd):
                     append_upload_log(job_id, "info", aviso, stream="system")
+            except capturas_alojadas.CapturasSinQuitar:
+                raise  # their broken links would be published: the job fails and its retry tries again
             except Exception:  # sin ellas Uploadrr las rehace: no frena la subida
                 logger.exception("Subida %s: no se pudieron reutilizar las capturas alojadas", job_id)
         proc = _lanzar_uploadrr(job_id, [executable] + args, cwd)

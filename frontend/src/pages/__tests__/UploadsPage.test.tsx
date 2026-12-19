@@ -609,6 +609,8 @@ describe('las capturas caídas en el detalle abierto desde la lista', () => {
     vi.mocked(getUploadJob).mockResolvedValue({ ...SUELTA, display_title: 'Película suelta', capturas_caidas: 0, capturas_total: 6 })
     const antes = vi.mocked(getUploadJob).mock.calls.length
     await act(async () => { oyente({ tipo: 'capturas-comprobadas', job_ids: [99] }) })
+    // Past the hook's grouping delay: a reload the event had scheduled would have happened by now.
+    await act(async () => { await new Promise(r => setTimeout(r, 500)) })
     expect(vi.mocked(getUploadJob).mock.calls.length).toBe(antes)
     await act(async () => { oyente({ tipo: 'capturas-comprobadas', job_ids: [SUELTA.id] }) })
     await esperar(() => document.querySelector('.dsub-capturas-caidas') === null)
