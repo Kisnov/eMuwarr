@@ -144,20 +144,20 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
 
 
 def _caidas_entre(conn, urls: set) -> set[str]:
-    """Which of `urls` the weekly check found dead, asked in batches (a 1,000-episode pack has thousands)."""
-    ordenadas, caidas = sorted(urls), set()
-    for i in range(0, len(ordenadas), 500):
-        parte = ordenadas[i:i + 500]
-        marcas = ",".join("?" * len(parte))
+    """Which of `urls` the weekly check found dead. The dead marks are few (only screenshots that stopped loading), so
+    they are read once and matched here: a 1,000-episode pack's thousands of URLs never become SQL variables."""
+    muertas: set[str] = set()
+    for url, raw in conn.execute(
+            "SELECT url, raw_json FROM upload_artifacts WHERE artifact_type = 'captura_caida'").fetchall():
+        muertas.add(url)
         # Under its stored URL, or under one of the links that failed (another upload's raw_url can be one of them).
-        caidas.update(f[0] for f in conn.execute(
-            "SELECT url FROM upload_artifacts WHERE artifact_type = 'captura_caida' "
-            f"AND url IN ({marcas}) "
-            "UNION SELECT e.value FROM upload_artifacts a, "
-            "json_each(CASE WHEN json_valid(a.raw_json) THEN a.raw_json END, '$.links') e "
-            "WHERE a.artifact_type = 'captura_caida' "
-            f"AND e.value IN ({marcas})", parte + parte).fetchall())
-    return caidas
+        try:
+            enlaces = json.loads(raw or "{}").get("links") or []
+        except (ValueError, AttributeError):
+            continue
+        if isinstance(enlaces, list):
+            muertas.update(e for e in enlaces if isinstance(e, str))
+    return muertas & set(urls)
 
 
 def _urls_de_la_fila(captura: dict) -> list[str]:

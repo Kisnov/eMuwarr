@@ -372,3 +372,17 @@ def test_una_subida_cancelada_no_se_anuncia_como_fallida(db_conn, tmp_path, monk
 
     assert not popen.called and avisos == []
     assert get_upload_job(nobs, conn=db_conn)["status"] == "cancelled"
+
+
+def test_dead_links_are_found_among_thousands_of_urls(db_conn, tmp_path):
+    # A 1,000-episode pack hands thousands of URLs: none of them may become an SQL variable (old SQLite allows 999).
+    conn = db_conn
+    job_id = _trabajo(conn, _peli(conn, str(tmp_path / "orig.mkv")), status="completed")
+    marks = [("https://i.ibb.co/a/1500.png", None),
+             ("https://i.ibb.co/a/x.png", '{"links": ["https://i.ibb.co/r/2500.png"]}'),
+             ("https://i.ibb.co/a/y.png", "not json"),
+             ("https://i.ibb.co/a/z.png", '{"links": "https://i.ibb.co/r/7.png"}')]
+    conn.executemany("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, created_at, raw_json) "
+                     "VALUES (?, 'captura_caida', ?, '2026-12-19', ?)", [(job_id, u, r) for u, r in marks])
+    urls = {f"https://i.ibb.co/a/{n}.png" for n in range(3000)} | {f"https://i.ibb.co/r/{n}.png" for n in range(3000)}
+    assert ca._caidas_entre(conn, urls) == {"https://i.ibb.co/a/1500.png", "https://i.ibb.co/r/2500.png"}
