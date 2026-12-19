@@ -38,6 +38,10 @@ export function AiCard({ open = true }: { open?: boolean }) {
   const dirty = useRef(false)
   // Bumped by every load and by the start and end of every change: a load answering after either is stale.
   const loads = useRef(0)
+  // Changes still waiting for the server: a load that answers meanwhile may predate them, so it is dropped.
+  const pending = useRef(0)
+  // A load dropped that way is made again once the changes are over (a test or a failed change answers no status).
+  const dropped = useRef(false)
 
   const adopt = useCallback((s: AiStatus) => {
     setStatus(s)
@@ -54,6 +58,7 @@ export function AiCard({ open = true }: { open?: boolean }) {
     try {
       const s = await getAi()
       if (mine !== loads.current) return  // a later load answers for both
+      if (pending.current > 0) { dropped.current = true; return }
       if (dirty.current) setStatus(s)
       else adopt(s)
     } catch {
@@ -69,13 +74,19 @@ export function AiCard({ open = true }: { open?: boolean }) {
     setBusy(true)
     setMsg(null)
     loads.current++
+    pending.current++
     try {
       await action()
     } catch (e: unknown) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) })
     } finally {
+      pending.current--
       loads.current++
       setBusy(false)
+      if (pending.current === 0 && dropped.current) {
+        dropped.current = false
+        void load()
+      }
     }
   }
 

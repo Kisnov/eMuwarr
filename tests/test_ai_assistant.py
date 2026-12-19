@@ -734,3 +734,30 @@ def test_encendido_no_se_puede_dejar_sin_modelo(conn):
     assert ai_assistant.provider(conn) is not None
     ai_assistant.save(conn, enabled=False)
     ai_assistant.save(conn, model="")  # off, it can be left incomplete
+
+
+def test_la_serie_se_pregunta_otra_vez_si_el_unico_id_era_del_capitulo_borrado(
+        conn, raiz, tmdb_falso, http_falso, monkeypatch):
+    # Only the second episode's name carries an id, and TMDb doesn't know it: the series is asked about (by its first
+    # episode). Once the second one is gone, the series has no ids any more, so the answer given while it had them and
+    # its suggestion go and it is asked again, although the episode asked about is still there.
+    monkeypatch.setattr(tmdb, "find", lambda *a, **k: {"tv_results": []})
+    primero, con_id = "Series/xq7.rara/xq7.rara.S01E01.mkv", "Series/xq7.rara/xq7.rara.S01E02 [imdbid-tt7654321].mkv"
+    _escanear(conn, raiz, primero, con_id)
+    _encender(conn)
+    http_falso.responde(respuesta(200, json=_openai("no sé")))
+    carpeta.identificar_pendientes(conn, pausa=0)
+    serie = conn.execute("SELECT * FROM library_items WHERE item_type = 'series'").fetchone()
+    raw = json.loads(serie["raw_json"])
+    assert raw["ids"] == {"imdb": "tt7654321"} and raw["ia"] == {"estado": "sin_respuesta", "ruta": primero}
+    raw["sugerencia_ia"] = {"tmdb_id": "77", "origen": "ia"}  # as if it had answered with a title
+    conn.execute("UPDATE library_items SET raw_json = ? WHERE id = ?", (json.dumps(raw), serie["id"]))
+    conn.commit()
+    (raiz / con_id).unlink()
+    library.sync_instance(conn, get_instance(conn, serie["instance_id"]))
+    raw = json.loads(conn.execute("SELECT raw_json FROM library_items WHERE item_type = 'series'").fetchone()[0])
+    assert "ids" not in raw and "ia" not in raw and "sugerencia_ia" not in raw
+    http_falso.peticiones.clear()
+    carpeta.identificar_pendientes(conn, pausa=0)
+    enviado = json.loads(http_falso.ultima.content)["messages"][1]["content"]
+    assert enviado == f"Path: {primero}"
