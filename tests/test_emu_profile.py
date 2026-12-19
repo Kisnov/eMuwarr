@@ -306,3 +306,18 @@ def test_a_tracker_that_writes_its_profile_differently_does_not_break_the_panel(
     assert get_json_state(conn, "nobs.perfil")["perfil"]["group"] == "Núcleo"
     # eMuwarez's, written the usual way, is unchanged.
     assert (resp.json()["uploaded"], resp.json()["ratio"], resp.json()["seedbonus"]) == ("1.2 TiB", "4.1", 12345.5)
+
+
+def test_a_group_cached_as_an_object_is_not_an_account_alert(conn, llamadas, monkeypatch):
+    """A profile saved before the group was stored by name holds `{"name": …}`: the same group read again is no change."""
+    avisos = []
+    monkeypatch.setattr(emu_profile, "notify_changes", lambda c, antes, ahora: avisos.append((antes, ahora)))
+    get_profile(conn)
+    guardado = get_json_state(conn, PROFILE_STATE_KEY)
+    guardado["perfil"]["group"] = {"name": "Uploader"}
+    set_json_state(conn, PROFILE_STATE_KEY, guardado)
+    conn.commit()
+    _intento_hace(conn, timedelta(hours=2))
+    get_profile(conn)
+    antes, ahora = avisos[-1]
+    assert antes["group"] == ahora["group"] == "Uploader"

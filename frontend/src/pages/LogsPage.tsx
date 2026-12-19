@@ -245,9 +245,11 @@ export function LogsPage() {
 
   const copiar = useCallback(async (texto: string, que: string) => {
     // On plain http (the usual LAN install) `navigator.clipboard` doesn't exist: the helper falls back to execCommand.
-    setCopiado(await copiarTexto(texto) ? que : 'error')
+    const ok = await copiarTexto(texto)
+    setCopiado(ok ? que : 'error')
     if (avisoCopiado.current) window.clearTimeout(avisoCopiado.current)
-    avisoCopiado.current = window.setTimeout(() => setCopiado(null), AVISO_COPIADO_MS)
+    // The «copy it by hand» notice stays until the next attempt; only «Copiado» goes back on its own.
+    avisoCopiado.current = ok ? window.setTimeout(() => setCopiado(null), AVISO_COPIADO_MS) : null
   }, [])
 
   // Estable entre repintados para no invalidar el memo de las líneas.

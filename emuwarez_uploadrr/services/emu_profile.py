@@ -158,7 +158,10 @@ def _fetch(conn: sqlite3.Connection, key: str, saved: dict[str, Any], tracker: T
             set_setting(conn, tracker.clave("username"), str(data["username"]))
         save_snapshot(conn, data, tracker=tracker)
         # Los avisos de la cuenta son los de eMuwarez.
-        changes = (saved.get("perfil"), new["perfil"]) if tracker is EMU else None
+        before = saved.get("perfil")
+        if before:  # a profile cached before the group was saved by name must not look like a group change
+            before = {**before, "group": _group_name(before.get("group"))}
+        changes = (before, new["perfil"]) if tracker is EMU else None
     set_json_state(conn, f"{tracker.id}.perfil", new)
     conn.commit()
     # Después del commit: cada aviso confirma el suyo, y Discord/Telegram no se esperan con la transacción abierta.
