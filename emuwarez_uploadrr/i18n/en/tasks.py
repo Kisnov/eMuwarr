@@ -135,6 +135,19 @@ tasks: dict[str, str] = {
     "{n} torrents nuevos, {total} en catálogo": "{n} new torrents, {total} in the catalogue",
     "{n} torrents descargados, {total} en catálogo": "{n} torrents downloaded, {total} in the catalogue",
     ", {n} elementos comparados": ", {n} items compared",
+    # services/screenshot_health.py (the «Comprobar capturas» task)
+    "Comprobar capturas": "Check screenshots",
+    "Pide una vez cada captura alojada de tus subidas terminadas y avisa de las que ya no se ven (el host la borró o cerró). «Subir también a…» no reutiliza capturas caídas.":
+        "Asks once for each hosted screenshot of your finished uploads and warns about the ones that no longer load "
+        "(the host deleted it or closed). «Upload also to…» doesn't reuse dead screenshots.",
+    "{checked} capturas comprobadas, {dead} caídas en {jobs} subidas.":
+        "{checked} screenshots checked, {dead} dead in {jobs} uploads.",
+    "{checked} capturas comprobadas, {dead} caídas en una subida.":
+        "{checked} screenshots checked, {dead} dead in one upload.",
+    "El host la ha borrado.": "The host deleted it.",
+    "El enlace ya no lleva a una imagen.": "The link no longer leads to an image.",
+    "El host no responde.": "The host does not answer.",
+    "Ya hay una comprobación de capturas en marcha.": "A screenshot check is already running.",
     "Con «Un resumen al día» en Ajustes → Notificaciones, manda a Discord y Telegram un solo mensaje con las peticiones que ya puedes rellenar, cada una con su enlace para subirla. No llama a ningún tracker.":
         "With «One daily digest» in Settings → Notifications, sends Discord and Telegram a single message with the "
         "requests you can fill, each with its link to upload it. It calls no tracker.",

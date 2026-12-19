@@ -869,8 +869,15 @@ def _activar_evento_en_la_campana(conn: sqlite3.Connection, evento: str) -> None
     if evento in codigos:
         return
     codigos.append(evento)
-    conn.execute("UPDATE settings SET value = ? WHERE key = 'notify.ui.events'",
-                 (",".join(codigos),))
+    # Only over the value just read: a selection the user saves in between (an empty one too) stays as saved.
+    conn.execute("UPDATE settings SET value = ? WHERE key = 'notify.ui.events' AND value = ?",
+                 (",".join(codigos), fila["value"]))
+
+
+def activar_evento_en_la_campana(conn: sqlite3.Connection, evento: str) -> None:
+    """`_activar_evento_en_la_campana` for a service that turns on its own new event once, outside the migrations
+    (services/screenshot_health.py, with its own app_state mark)."""
+    _activar_evento_en_la_campana(conn, evento)
 
 
 def _migrate_ui_recibe_aviso_de_version(conn: sqlite3.Connection) -> None:
@@ -2122,7 +2129,7 @@ def set_json_state(conn: sqlite3.Connection, key: str, value: Any) -> None:
 
 __all__ = [
     "DB_FILE", "SCHEMA_VERSION", "db_path", "connect", "db", "init_db", "preparar_base", "olvidar_esquema",
-    "BaseMasNuevaError", "borrar_peticiones", "borrar_biblioteca",
+    "BaseMasNuevaError", "borrar_peticiones", "borrar_biblioteca", "activar_evento_en_la_campana",
     "row_to_dict", "rows_to_dicts", "get_state", "set_state", "delete_state",
     "get_json_state", "set_json_state",
     "CANONICAL_SETTING_ALIASES", "get_setting_canonical",

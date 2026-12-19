@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -300,6 +301,26 @@ def test_si_reutilizarlas_falla_la_subida_se_lanza_igual(db_conn, tmp_path, monk
     assert popen.called and get_upload_job(nobs, conn=db_conn)["status"] == "completed"
 
 
+def test_si_no_se_pueden_quitar_las_caidas_no_se_lanza(db_conn, tmp_path, monkeypatch):
+    uploadrr, ruta, iid, _emu = _peli_subida(db_conn, tmp_path)
+    nobs = _nobs(db_conn, iid, ruta)["id"]
+    monkeypatch.setattr(ejecucion, "preparar_config_de_la_subida", lambda *a: None)
+
+    def sin_quitar(*_a):
+        raise ca.CapturasSinQuitar("no se pudieron quitar")
+
+    monkeypatch.setattr(ca, "sembrar", sin_quitar)
+    with patch("subprocess.Popen") as popen:
+        ejecucion._run_uploadrr_subprocess(nobs, {
+            "executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"], "cwd": str(uploadrr),
+            "command_preview": "python3 upload.py x", "runtime_type": "uploadrr_emu", "source_path": str(ruta),
+            "config": str(tmp_path / "c.yaml")}, [])
+
+    trabajo = get_upload_job(nobs, conn=db_conn)
+    assert not popen.called and trabajo["status"] == "failed"
+    assert "no se pudieron quitar" in trabajo["error_message"]
+
+
 def test_tras_un_timeout_tambien_se_guardan(db_conn, tmp_path, monkeypatch):
     uploadrr, ruta, iid, _emu = _peli_subida(db_conn, tmp_path)
     jid = _trabajo(db_conn, iid, status="ready", prepared_path=str(ruta))
@@ -314,3 +335,40 @@ def test_tras_un_timeout_tambien_se_guardan(db_conn, tmp_path, monkeypatch):
     assert get_upload_job(jid, conn=db_conn)["stage"] == "timeout"
     assert db_conn.execute("SELECT COUNT(*) FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = 'captura'",
                            (jid,)).fetchone()[0] == 4
+
+
+def test_si_no_se_pueden_leer_las_marcas_no_se_reanuda(db_conn, tmp_path, monkeypatch):
+    uploadrr, ruta, iid, _emu = _peli_subida(db_conn, tmp_path)
+    meta = uploadrr / "tmp" / ruta.name / "meta.json"
+    meta.parent.mkdir(parents=True, exist_ok=True)
+    meta.write_text(json.dumps({"image_list": [{"img_url": "https://i.ibb.co/x/a.png"}]}), encoding="utf-8")
+
+    def rota(*_a):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(ca, "_caidas_entre", rota)
+    with pytest.raises(ca.CapturasSinQuitar):
+        ca._quitar_caidas(meta)
+
+
+def test_una_subida_cancelada_no_se_anuncia_como_fallida(db_conn, tmp_path, monkeypatch):
+    uploadrr, ruta, iid, _emu = _peli_subida(db_conn, tmp_path)
+    nobs = _nobs(db_conn, iid, ruta)["id"]
+    monkeypatch.setattr(ejecucion, "preparar_config_de_la_subida", lambda *a: None)
+    avisos = []
+    monkeypatch.setattr(ejecucion, "_notify_upload_failed", lambda *a: avisos.append(a))
+
+    def cancelada_y_sin_quitar(*_a):
+        db_conn.execute("UPDATE upload_jobs SET status = 'cancelled' WHERE id = ?", (nobs,))
+        db_conn.commit()
+        raise ca.CapturasSinQuitar("no se pudieron quitar")
+
+    monkeypatch.setattr(ca, "sembrar", cancelada_y_sin_quitar)
+    with patch("subprocess.Popen") as popen:
+        ejecucion._run_uploadrr_subprocess(nobs, {
+            "executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"], "cwd": str(uploadrr),
+            "command_preview": "python3 upload.py x", "runtime_type": "uploadrr_emu", "source_path": str(ruta),
+            "config": str(tmp_path / "c.yaml")}, [])
+
+    assert not popen.called and avisos == []
+    assert get_upload_job(nobs, conn=db_conn)["status"] == "cancelled"

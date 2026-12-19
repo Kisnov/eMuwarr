@@ -70,6 +70,9 @@ EVENT_TASK_SKIPPED = "tarea-aplazada"
 EVENT_SYNC_STARTED = "sync-empezada"
 # A whole-file decode check (services/decode_check.py) started, moved on or finished: the item's page asks again.
 EVENT_DECODE_CHECK = "comprobacion-descodificacion"
+# The weekly screenshot check (services/screenshot_health.py) marked or cleared dead screenshots of these uploads
+# (`job_ids`): an open upload detail asks for its counts again.
+EVENT_SCREENSHOTS = "capturas-comprobadas"
 
 # Cuántos avisos se le guardan a un cliente que no lee. Al llenarse se tira el
 # más viejo: son órdenes de recargar, y la última vale por todas las anteriores.

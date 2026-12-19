@@ -55,6 +55,8 @@ EVENT_TYPES: dict[str, str] = {
     "cuenta_grupo_cambia": N_("Cambio de grupo en eMuwarez"),
     "cuenta_buffer_negativo": N_("Buffer negativo en eMuwarez"),
     "cuenta_seeding_baja": N_("Bajón de seeding en eMuwarez"),
+    # services/screenshot_health.py: uploads whose hosted screenshots stopped loading since the last check.
+    "capturas_caidas": N_("Capturas caídas en tus subidas"),
 }
 
 # Eventos que NO se mandan a Discord/Telegram salvo que se pidan a mano.
@@ -64,8 +66,10 @@ EVENT_TYPES: dict[str, str] = {
 # móvil y se repetiría en cada actualización. En la campana sí aparece por
 # defecto, que es donde se mira el estado de la aplicación.
 # Que el asistente haya terminado de comprobar solo le sirve a quien tiene la aplicación abierta.
+# Dead screenshots of old uploads (weekly task) are looked at and fixed from the app, with no hurry.
 # The intake folder names files and folders the user may not want in a chat: opt-in there.
-SOLO_UI_POR_DEFECTO: frozenset[str] = frozenset({"version_available", "upload_prepared", "intake_ready"})
+SOLO_UI_POR_DEFECTO: frozenset[str] = frozenset({"version_available", "upload_prepared", "capturas_caidas",
+                                                 "intake_ready"})
 
 # When a channel has never been configured, default to forwarding every event
 # (so enabling Discord/Telegram "just works" without extra clicks).
@@ -344,7 +348,7 @@ def avisar_subida_preparada(
 
 
 __all__ = [
-    "EVENT_TYPES", "SOLO_UI_POR_DEFECTO",
+    "EVENT_TYPES", "SOLO_UI_POR_DEFECTO", "forward",
     "app_link", "app_url", "send_outside",
     "avisar_subida_preparada",
     "channel_events",
