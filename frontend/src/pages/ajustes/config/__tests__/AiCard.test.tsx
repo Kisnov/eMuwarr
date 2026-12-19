@@ -16,6 +16,8 @@ vi.mock('../../../../api/ai', () => api)
 
 import { AiCard } from '../AiCard'
 
+// The status badge, read whole: «Desactivado» contains «Activado».
+const insignia = () => document.querySelector('.aj-estado')?.textContent ?? null
 const modelo = () => document.querySelector<HTMLInputElement>('input[placeholder="qwen3:8b"]') ?? undefined
 
 beforeEach(() => {
@@ -27,22 +29,21 @@ afterEach(async () => { await desmontar(); vi.clearAllMocks() })
 describe('AiCard', () => {
   it('keeps the switch on when a load started before turning it on answers later', async () => {
     await montar(<AiCard />)
-    await esperar(() => texto().includes('Desactivado'))
+    await esperar(() => insignia() === 'Desactivado')
     const tarde = diferida<AiStatus>()
     api.getAi.mockReturnValueOnce(tarde.promesa)
     await repintar(<AiCard open={false} />)
     await repintar(<AiCard open />)  // a reload is in flight
     await pulsar(document.querySelector('input[role="switch"]')!)
-    await esperar(() => texto().includes('Activado'))
+    await esperar(() => insignia() === 'Activado')
     tarde.resolver(estado)  // the old «off» arrives after the change
     await new Promise(r => setTimeout(r, 0))
-    expect(texto()).toContain('Activado')
-    expect(texto()).not.toContain('Desactivado')
+    expect(insignia()).toBe('Activado')
   })
 
   it('locks the fields while saving and counts typed edits as unsaved', async () => {
     await montar(<AiCard />)
-    await esperar(() => texto().includes('Desactivado'))
+    await esperar(() => insignia() === 'Desactivado')
     expect(hasUnsavedChanges()).toBe(false)
     await escribir(modelo(), 'otro')
     expect(hasUnsavedChanges()).toBe(true)
@@ -60,32 +61,32 @@ describe('AiCard', () => {
   // it: it is dropped, so nothing on screen moves until the change itself answers.
   async function recargaDurante(respuesta: AiStatus) {
     const antes = modelo()!.value
-    const encendido = texto().includes('Activado')
+    const estadoAntes = insignia()
     api.getAi.mockResolvedValueOnce(respuesta)
     await repintar(<AiCard open={false} />)
     await repintar(<AiCard open />)
     await new Promise(r => setTimeout(r, 0))
     expect(api.getAi.mock.calls.length).toBeGreaterThanOrEqual(2)
     expect(modelo()!.value).toBe(antes)
-    expect(texto().includes('Activado')).toBe(encendido)
+    expect(insignia()).toBe(estadoAntes)
   }
 
   it('drops a load that answers while turning the switch on is pending', async () => {
     await montar(<AiCard />)
-    await esperar(() => texto().includes('Desactivado'))
+    await esperar(() => insignia() === 'Desactivado')
     const cambio = diferida<AiStatus>()
     api.updateAi.mockReturnValueOnce(cambio.promesa)
     await pulsar(document.querySelector('input[role="switch"]')!)
     await recargaDurante({ ...estado, model: 'viejo' })
     api.getAi.mockResolvedValue({ ...estado, enabled: true })  // the server, once the change is in
     cambio.resolver({ ...estado, enabled: true })
-    await esperar(() => texto().includes('Activado'))
-    expect(texto()).not.toContain('Desactivado')
+    await esperar(() => insignia() === 'Activado')
+    expect(insignia()).toBe('Activado')
   })
 
   it('drops a load that answers while a save is pending', async () => {
     await montar(<AiCard />)
-    await esperar(() => texto().includes('Desactivado'))
+    await esperar(() => insignia() === 'Desactivado')
     await escribir(modelo(), 'otro')
     const guardado = diferida<AiStatus>()
     api.updateAi.mockReturnValueOnce(guardado.promesa)
@@ -115,13 +116,13 @@ describe('AiCard', () => {
 
   it('loads again after a connection test during which a load was dropped', async () => {
     await montar(<AiCard />)
-    await esperar(() => texto().includes('Desactivado'))
+    await esperar(() => insignia() === 'Desactivado')
     const prueba = diferida<{ ok: boolean; message: string }>()
     api.testAi.mockReturnValueOnce(prueba.promesa)
     await pulsar(boton('Probar conexión'))
     await recargaDurante({ ...estado, enabled: true })
     api.getAi.mockResolvedValueOnce({ ...estado, enabled: true })  // turned on elsewhere meanwhile
     prueba.resolver({ ok: true, message: 'ok' })
-    await esperar(() => texto().includes('Activado'))
+    await esperar(() => insignia() === 'Activado')
   })
 })
