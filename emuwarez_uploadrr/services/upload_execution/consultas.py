@@ -257,15 +257,22 @@ def base_desde_para(job: dict, conn, uploadrr_path: str) -> list[str] | None:
     None if not needed."""
     if not job.get("reanuda_uploadrr") or not uploadrr_path or not job.get("prepared_path"):
         return None
-    if base_reutilizable(uploadrr_path, job["prepared_path"]):
-        return None
     otras = uploads_with_same_file(job, conn)
+    # An upload made outside eMuwarr (external_uploads._adopt_row) seeds from its own torrent: the base is always that
+    # one (its info-hash), else the .torrent of an upload of that file on its tracker (it or a copy of it, same pieces),
+    # never a BASE.torrent left in `tmp/<nombre>` by another file of the same name nor any other torrent qBittorrent
+    # happens to have of it.
+    adoptada = next((str(o["adoptada_qbit_hash"]).lower() for o in otras if o.get("adoptada_qbit_hash")), None)
+    if not adoptada and base_reutilizable(uploadrr_path, job["prepared_path"]):
+        return None
     if not otras:
         return None
     fuentes = [f"{tracker_del_trabajo(otra).uploadrr}:{str(otra['result_torrent_id']).strip()}"
                for otra in otras if str(otra["result_torrent_id"]).strip().isdecimal()]
     if not supports_several_base_sources(uploadrr_path):
         return fuentes[:1] or None
+    if adoptada:
+        return [f"QBIT:{adoptada}"] + fuentes
     from ..seeding_qbit import content_infohashes
     try:
         en_qbit = content_infohashes(conn, job["prepared_path"])

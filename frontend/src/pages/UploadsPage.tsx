@@ -881,7 +881,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // «Ver el lote» desde el detalle de una de sus subidas: de vuelta a la tabla, con el lote entero (sin otros filtros).
   const verLote = (loteId: string) => {
     closeUpload()
-    setSearch(''); setStatusFilter(''); setTypeFilter('')
+    setSearch(''); setStatusFilter(''); setTypeFilter(''); setSoloSinTrailer(false)
     setLoteFiltro(loteId)
   }
   // El mismo salto que CLAVE_ABRIR_LOTE, pero con Subidas ya montada: la campana, al pulsar el aviso de un lote.
@@ -1404,7 +1404,10 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
           )}
         </div>
       </div>
-      {externalOpen && <ExternalUploadsModal onClose={() => setExternalOpen(false)} />}
+      {externalOpen && (
+        <ExternalUploadsModal onClose={() => setExternalOpen(false)}
+          onQueued={loteId => { if (loteId) verLote(loteId); else load({ silent: true }) }} />
+      )}
       {subirTambien && (
         <SubirTambienModal inicial={subirTambien.inicial} onClose={() => setSubirTambien(null)}
           onEncolado={loteId => { if (loteId) verLote(loteId); else load({ silent: true }) }} />

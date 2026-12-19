@@ -15,9 +15,32 @@ external_uploads: dict[str, str] = {
         "qBittorrent seeds it from {path}, and eMuwarr can't see it at that path.",
     "qBittorrent no tiene ningún torrent que case con esta subida (por enlace, tamaño o nombre).":
         "qBittorrent has no torrent that matches this upload (by link, size or name).",
+    "Casado solo por tamaño con otro fichero que el de la biblioteca: comprueba que es el mismo release.":
+        "Matched only by size with a file other than the library's: check that it is the same release.",
     "Casado solo por tamaño y nombre: comprueba que la carpeta es la de la biblioteca.":
         "Matched only by size and name: check that the folder is the library's.",
     "Varios elementos de la biblioteca casan con este fichero: no se adivina cuál es.":
         "Several library items match this file: none is guessed.",
     "Sin catálogo de {tracker}: mira si ya lo tiene.": "No {tracker} catalog: check whether it has it already.",
+    "Subida hecha fuera de eMuwarr ({tracker}, torrent {id}): se añade para subirla también a otros trackers con el "
+    "contenido que siembra qBittorrent ({path}), sin tocarlo.":
+        "Upload made outside eMuwarr ({tracker}, torrent {id}): added to upload it to other trackers too with the content "
+        "qBittorrent seeds ({path}), without touching it.",
+    "Ya no está entre tus subidas leídas de {tracker}, o qBittorrent no responde.":
+        "It is no longer among your read uploads of {tracker}, or qBittorrent doesn't answer.",
+    "Su contenido ({path}) está fuera de los allowed_roots configurados.":
+        "Its content ({path}) is outside the configured allowed_roots.",
+    "No va a {tracker}.": "It doesn't go to {tracker}.",
+    "En la carpeta no se reconoce por su SxxEyy: {files}.": "Not recognised in the folder by its SxxEyy: {files}.",
+    "Es una película en una carpeta: de momento solo se llevan a otros trackers las de un fichero, los discos "
+    "completos y las temporadas.":
+        "It is a movie in a folder: for now only single-file movies, full discs and seasons go to other trackers.",
+    "Ya está en Subidas (#{id}): llévala a otros trackers desde allí, con «Subir también a…».":
+        "It is already in Uploads (#{id}): take it to other trackers from there, with “Also upload to…”.",
+    "La biblioteca ya no tiene lo que siembra qBittorrent ({files}): vuelve a abrir el informe.":
+        "The library no longer has what qBittorrent seeds ({files}): open the report again.",
+    "qBittorrent ya no siembra entero el torrent {hash}… de la subida hecha fuera de eMuwarr con «{name}»: "
+    "la copia necesita sus mismas piezas.":
+        "qBittorrent no longer seeds the whole torrent {hash}… of the upload made outside eMuwarr with “{name}”: "
+        "the copy needs its very pieces.",
 }

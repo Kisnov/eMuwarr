@@ -23,6 +23,11 @@ export function motivosDelRechazo(e: ApiClientError): string[] {
 // Lo único que acepta el servidor como `lote_id`: 12 caracteres hexadecimales en minúscula.
 export const PATRON_LOTE_ID = /^[0-9a-f]{12}$/
 
+// A batch id made here, for a selection sent in several requests: the same shape as the server's (new_batch_id).
+export function nuevoLoteId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('')
+}
+
 // Con la que Subidas recoge, al entrar, el lote recién encolado desde «Subir por lotes» (como emuwarez_open_upload).
 export const CLAVE_ABRIR_LOTE = 'emuwarez_open_lote'
 // Y el aviso para cuando Subidas ya está montada (la campana, al pulsar el aviso de un lote; como emuwarez:open-upload).

@@ -720,6 +720,27 @@ def test_copy_publishes_with_the_sources_title(db_conn, tmp_path):
     assert comando["command_args"][comando["command_args"].index("-mt") + 1] == "Peli 2022 JAP"
 
 
+def test_upload_made_outside_emuwarr_is_copied_from_where_qbittorrent_seeds_it(db_conn, pipeline, tmp_path):
+    """An adopted upload (services/external_uploads.also_upload) has qBittorrent's content outside the uploads folder,
+    with its own name and no fingerprints: the copy uploads that very file, prepares nothing and resumes Uploadrr."""
+    seeded = tmp_path / "torrents" / "Peli.2020.1080p.WEB-DL-GRUPO.mkv"
+    seeded.parent.mkdir()
+    os.link(pipeline.origen, seeded)
+    iid = _peli(db_conn, str(pipeline.origen))
+    source = _trabajo(db_conn, iid, status="completed", stage="completed", torrent_subido=1,
+                      prepared_path=str(seeded), result_torrent_id="101", adoptada_qbit_hash="a" * 40,
+                      uploadrr_command_json=json.dumps({"title": "Peli 2020 1080p WEB-DL"}))
+    nobs = _trabajo(db_conn, iid, tracker="nobs", copia_de_job_id=source)
+
+    uq._run_queued_job(nobs)
+
+    fila = _fila(db_conn, nobs)
+    assert fila["status"] != "failed", _logs(db_conn, nobs)
+    assert fila["prepared_path"] == str(seeded) and fila["reanuda_uploadrr"] == 1
+    assert pipeline.preparados == [] and not os.path.exists(pipeline.destino)
+    assert os.path.samefile(seeded, pipeline.origen)  # untouched
+
+
 def test_without_file_in_the_source_it_is_not_uploaded(db_conn, pipeline):
     iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
     db_conn.execute("UPDATE upload_jobs SET prepared_path = NULL WHERE id = ?", (emu,))
@@ -863,6 +884,39 @@ def test_queued_copy_whose_original_changed_fails_before_waiting_or_checking(db_
     assert fila["status"] == "failed" and "ahora es de GRUPOB" in fila["error_message"]
     assert not any("Comprobando integridad" in m for m in _logs(db_conn, nobs))
     assert pipeline.preparados == [] and fila["prepared_path"] is None
+
+
+def test_queued_copy_whose_original_changed_while_waiting_for_a_slot_fails(db_conn, pipeline, monkeypatch):
+    """The slot can take as long as the uploads ahead: the source is checked again once it has it."""
+    iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
+    nobs = _trabajo(db_conn, iid, tracker="nobs", copia_de_job_id=emu)
+    from emuwarez_uploadrr.services.upload_execution import _upload_concurrency_gate as gate
+    acquire = gate.acquire
+
+    def replaced_while_waiting(job_id, **kw):
+        replacement = pipeline.origen.parent / "nuevo.mkv"
+        replacement.write_bytes(b"y" * 100)
+        os.replace(replacement, pipeline.origen)
+        return acquire(job_id, **kw)
+    monkeypatch.setattr(gate, "acquire", replaced_while_waiting)
+
+    uq._run_queued_job(nobs)
+
+    fila = _fila(db_conn, nobs)
+    assert fila["status"] == "failed" and "otro archivo" in fila["error_message"]
+    assert pipeline.preparados == [] and fila["prepared_path"] is None
+
+
+def test_a_copy_of_a_source_deleted_meanwhile_is_not_written(db_conn, tmp_path):
+    """Read by one request, deleted by another before the copy is written: the copy is refused, not left orphaned."""
+    _iid, emu, _ruta = _emu_completada(db_conn, tmp_path)
+    _clave(db_conn, "nobs")
+    fuente = _fila(db_conn, emu)
+    db_conn.execute("DELETE FROM upload_jobs WHERE id = ?", (emu,))
+    db_conn.commit()
+    r = uq.queue_copia_a_otro_tracker(db_conn, fuente, "nobs")
+    assert r["status"] == "blocked" and r["errors"] == ["Subida no encontrada."], r
+    assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 0
 
 
 def test_a_source_blocked_at_first_stays_blocked_for_the_whole_request(db_conn, monkeypatch, tmp_path, sin_hilos):

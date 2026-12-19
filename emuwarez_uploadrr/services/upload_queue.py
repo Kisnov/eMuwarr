@@ -339,6 +339,12 @@ def _insert_and_start_queued_job(
                     "SELECT * FROM upload_jobs WHERE id = ?", (retry_of_job_id,)).fetchone()), tracker)):
                 conn.execute("ROLLBACK")
                 return {"status": "incierta", "job": None, "errors": [aviso]}
+        # A copy's source can go meanwhile (an upload made outside whose own request queued nothing deletes its
+        # record): checked where the copy is written, so it never points at nothing.
+        if copia_de_job_id and not conn.execute("SELECT 1 FROM upload_jobs WHERE id = ?",
+                                                (copia_de_job_id,)).fetchone():
+            conn.execute("ROLLBACK")
+            return {"status": "blocked", "job": None, "errors": [i18n.t("Subida no encontrada.")]}
         activa = trabajo_activo(conn, item["id"], tracker)
         if activa:
             conn.execute("ROLLBACK")
@@ -1138,13 +1144,34 @@ def _opciones_elegidas(job_id: int, conn) -> dict:
             "personal_release": None if fila[1] is None else bool(fila[1])}
 
 
+# How far up a chain of «Subir también a…» copies adopted_ancestor_id looks (a guard; real chains are a few long).
+_MAX_COPY_CHAIN = 50
+
+
+def adopted_ancestor_id(conn, job_id: int) -> int | None:
+    """The record of an upload made outside eMuwarr (`adoptada_qbit_hash`) that `job_id` is, or that it comes from
+    through its chain of «Subir también a…» copies (`copia_de_job_id`); None for one that doesn't. Only that chain
+    counts: an upload made with eMuwarr of the same file is not a copy of it."""
+    fila = conn.execute(
+        "WITH RECURSIVE chain(id, source, adopted, depth) AS ("
+        " SELECT id, copia_de_job_id, adoptada_qbit_hash, 0 FROM upload_jobs WHERE id = ?"
+        " UNION ALL SELECT u.id, u.copia_de_job_id, u.adoptada_qbit_hash, c.depth + 1"
+        " FROM upload_jobs u JOIN chain c ON u.id = c.source WHERE c.adopted IS NULL AND c.depth < ?)"
+        " SELECT id FROM chain WHERE adopted IS NOT NULL LIMIT 1", (job_id, _MAX_COPY_CHAIN)).fetchone()
+    return fila[0] if fila else None
+
+
 def _titulo_de_la_copia(job_id: int, conn) -> str | None:
     """«Subir también a…»: el nombre con que se publicó la subida de origen (su `-mt`), aunque la nomenclatura haya
-    cambiado luego. None si no es una copia."""
+    cambiado luego. None si no es una copia, or for eMuwarez when the source is or comes from an upload made outside
+    eMuwarr (adopted_ancestor_id): its name there follows another tracker's rules, and eMuwarez takes its own
+    nomenclature."""
     fila = conn.execute(
-        "SELECT f.uploadrr_command_json, f.nomenclature_snapshot_json, f.prepared_path FROM upload_jobs j "
-        "JOIN upload_jobs f ON f.id = j.copia_de_job_id WHERE j.id = ?", (job_id,)).fetchone()
-    if not fila:
+        "SELECT f.uploadrr_command_json, f.nomenclature_snapshot_json, f.prepared_path, f.id, "
+        "j.tracker FROM upload_jobs j JOIN upload_jobs f ON f.id = j.copia_de_job_id WHERE j.id = ?",
+        (job_id,)).fetchone()
+    if not fila or ((fila[4] or trackers.POR_DEFECTO) == trackers.EMU.id
+                    and adopted_ancestor_id(conn, fila[3]) is not None):
         return None
     for crudo, clave in ((fila[0], "title"), (fila[1], "proposed_torrent_name")):
         try:
@@ -1569,6 +1596,57 @@ def original_cambiado(conn, job: dict) -> bool:
         return True
     # Con repeticiones: dos capítulos pueden ser el mismo inodo, y sustituir uno no tiene que pasar por igual.
     return sorted(sorted((h or {}).items()) for h in actuales) != sorted(sorted(h.items()) for h in huellas.values())
+
+
+def _library_files(conn, item_id: int) -> list[tuple[int, str]]:
+    """(id, path here) of `item_id`'s library files: a movie's or episode's own, or a season's episodes."""
+    from .path_mapping import resolve_local_path
+    return [(i, resolve_local_path(p, conn=conn) or p) for i, p in conn.execute(
+        "SELECT id, path FROM library_items WHERE path IS NOT NULL AND path != '' AND ((id = ? AND item_type != "
+        "'season') OR (parent_id = ? AND item_type = 'episode'))", (item_id, item_id))]
+
+
+def pack_names_missing(conn, season_id: int, folder: str) -> list[str]:
+    """The library episodes of `season_id` that a copy from `folder` (a pack made elsewhere) wouldn't find there: it
+    finds each by its SxxEyy (_con_nombres_de_la_fuente), so a file named otherwise is missing."""
+    named = _con_nombres_de_la_fuente(folder, [(i, f, os.path.basename(f)) for i, f in _library_files(conn, season_id)],
+                                      True)
+    return [n for _i, _f, n in named if not os.path.isfile(os.path.join(folder, n))]
+
+
+def library_fingerprints(conn, item_id: int, prepared: str, is_season: bool, *,
+                         linked: bool = False) -> tuple[str | None, list[str]]:
+    """(`huellas_preparacion_json` for `prepared` (a movie's file or disc, or a season's folder) made from `item_id`'s
+    library files as they are now, keyed by their names in `prepared` like a preparation keys them, so
+    `original_cambiado` sees the library replace them later, or None if one can't be read; the names whose library
+    file is not what `prepared` holds now). `prepared` is content seeded elsewhere (an upload made outside eMuwarr):
+    a library file that is no longer that content (another size, or for a full disc not one of its streams) means the
+    library was replaced after it was matched, and fingerprints taken now would describe the new release. `linked`:
+    it was matched as the library's very file (its path, or a hardlink), so only that same file still is; otherwise
+    another file of the same size is (a copy matched by size, which the report left to review)."""
+    named = _con_nombres_de_la_fuente(prepared, [(i, f, os.path.basename(f)) for i, f in _library_files(conn, item_id)],
+                                      is_season)
+    prints: dict[str, dict | None] = {}
+    differs: list[str] = []
+    for _i, f, n in named:
+        prints[n] = _huella_de(f)
+        seeded = os.path.join(prepared, n) if is_season else prepared
+        if os.path.isdir(seeded):  # a full disc: the library's file is one of its streams
+            try:
+                same = os.path.commonpath([os.path.realpath(f), os.path.realpath(seeded)]) == os.path.realpath(seeded)
+            except ValueError:
+                same = False
+        else:
+            try:
+                same = os.path.samefile(f, seeded)
+            except OSError:
+                same = False
+            if not same and not linked:
+                mine = _huella_de(seeded)
+                same = bool(mine and prints[n] and mine["tamano"] == prints[n]["tamano"])
+        if not same:
+            differs.append(n)
+    return (json.dumps(prints) if prints and all(prints.values()) else None), differs
 
 
 def _library_groups(conn, item_id: int) -> list[str]:
@@ -2245,6 +2323,9 @@ def _run_queued_job(job_id: int) -> None:
     paso_actual = None
     lanzada = False
     try:
+        # And once more with the slot: waiting for it can take as long as the uploads ahead of it.
+        if _copy_no_longer_valid(job_id):
+            return
         trabajo = _cargar_trabajo(job_id, conn)
         if trabajo is None:
             return
