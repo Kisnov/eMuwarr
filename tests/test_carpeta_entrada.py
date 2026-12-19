@@ -382,6 +382,7 @@ def test_solo_en_una_carpeta_manual(conn):
 def test_la_tarea_esta_registrada_y_sin_carpetas_no_hace_nada(conn):
     r = scheduler.run_scheduled_task(conn, scheduler.TASK_INTAKE)
     assert (r["status"], r["summary"]) == ("completed", "No hay carpetas de entrada")
+    # Called as the task itself (the scheduler skips it before this when no folder is set up: test_tareas_sin_trabajo).
 
 
 def test_api_lee_y_guarda_las_reglas(client, auth_headers, raiz):
