@@ -179,11 +179,14 @@ def _video_names(root: str) -> set[str]:
     return found
 
 
-def _store_base(conn: sqlite3.Connection, instance_id: int, present: Optional[dict]) -> None:
+def _store_base(conn: sqlite3.Connection, instance_id: int, present: Optional[dict],
+                device: Optional[list] = None) -> None:
     """With a list (`snapshot`), those files as they were then. Without a list (`present` None), the moment it started: the first check counts as new only a file whose entry
     appeared in the folder after it (its ctime), so one dropped into an empty folder before that check is still new,
-    while the files of a share that was unmounted then keep their old ctime and count as already there."""
-    value = {"desde": time.time()} if present is None else {"ficheros": present}
+    while the files of a share that was unmounted then keep their old ctime and count as already there. `device`: the
+    root's identity (`_device`) read just before the list; a share mounted before the first check makes the list
+    another disk's, and that check goes by date instead (`_take_baseline`)."""
+    value = {"desde": time.time()} if present is None else {"ficheros": present, "dispositivo": device}
     set_setting(conn, _base_key(instance_id), json.dumps(value))
 
 
@@ -244,7 +247,10 @@ def save_rules(conn: sqlite3.Connection, instance_id: int, rules: dict) -> dict:
     # is new. If the folder moves while it is read, it is read again at the new path (a few times at most).
     for attempt in range(MOVE_RETRIES):
         before = get_instance(conn, instance_id)
-        present = snapshot(before.url) if new["enabled"] and before is not None and before.type == "carpeta" else None
+        present = device_then = None
+        if new["enabled"] and before is not None and before.type == "carpeta":
+            device_then = root_identity(before.url)
+            present = snapshot(before.url)
         with _RULES:
             if not conn.in_transaction:
                 conn.execute("BEGIN IMMEDIATE")   # read and write in one go, also against a writer without this lock
@@ -268,7 +274,7 @@ def save_rules(conn: sqlite3.Connection, instance_id: int, rules: dict) -> dict:
                     if current["base_pendiente"]:
                         pass   # the list taken when that started (or by the move) stands
                     elif not moved:
-                        _store_base(conn, instance_id, present)
+                        _store_base(conn, instance_id, present, device_then)
                     else:
                         # Still moving after every try: no list, so the first check goes by when each file appeared.
                         _store_base(conn, instance_id, None)
@@ -278,7 +284,8 @@ def save_rules(conn: sqlite3.Connection, instance_id: int, rules: dict) -> dict:
     return new
 
 
-def folder_moved(conn: sqlite3.Connection, instance_id: int, present: Optional[dict] = None) -> None:
+def folder_moved(conn: sqlite3.Connection, instance_id: int, present: Optional[dict] = None,
+                 device: Optional[list] = None) -> None:
     """The folder now points at another path: what was already there (`present`, read by the caller before its
     transaction) is recorded as such by the next check, like when it became an intake folder, instead of being
     announced (or uploaded) as new. Does NOT commit."""
@@ -287,7 +294,7 @@ def folder_moved(conn: sqlite3.Connection, instance_id: int, present: Optional[d
         _OBSERVED.pop(int(instance_id), None)
         _SEEN_AT.pop(int(instance_id), None)
         if rules["enabled"]:
-            _store_base(conn, instance_id, present)
+            _store_base(conn, instance_id, present, device)
             set_setting(conn, _key(instance_id), json.dumps(
                 {**rules, "base_pendiente": True, "generacion": rules["generacion"] + 1, "activada": time.time(),
                  "dispositivo": None},
@@ -367,6 +374,11 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
     stored_base = get_setting_raw(conn, _base_key(instance.id))
     since = _base_since(conn, instance.id)
     listed = _listed(conn, instance.id)
+    listed_on = _base_device(conn, instance.id)
+    if listed is not None and listed_on is not None and device is not None and listed_on != device:
+        # A share was mounted between the list and this check: the list is of the disk under it. Like without one,
+        # by when each entry appeared since it was turned on (announced, never uploaded alone).
+        listed, since = None, rules.get("activada") or time.time()
     measured_rows = {row["path"]: _signature(row) for row in _files(conn, instance.id)}
     # Read off the disk before the locks. Without a list, when each file appeared; with one, whether each listed path
     # still holds the file listed (`_same_file`: one moved or copied over it since is new).
@@ -423,6 +435,15 @@ def _listed(conn: sqlite3.Connection, instance_id: int) -> Optional[dict[str, Op
     return {p: (i if isinstance(i, list) else None) for p, i in files.items() if isinstance(p, str)}
 
 
+def root_identity(url: str) -> Optional[list]:
+    """`_device` of a folder given by its instance url; None when it can't be read."""
+    from .library.carpeta import ruta_de_carpeta
+    try:
+        return _device(ruta_de_carpeta(url))
+    except (ValueError, IntegrationError):
+        return None
+
+
 def _device(root: str) -> Optional[list]:
     """[device, inode] of the folder's root: a mount on it, even a bind mount of the same filesystem, changes it."""
     try:
@@ -460,6 +481,16 @@ def _base_keeps_marks(conn: sqlite3.Connection, instance_id: int) -> bool:
     except (TypeError, ValueError):
         return False
     return isinstance(stored, dict) and stored.get("conservar") is True
+
+
+def _base_device(conn: sqlite3.Connection, instance_id: int) -> Optional[list]:
+    """The root's identity `_store_base` kept with its list, or None (none read, or an older list)."""
+    try:
+        stored = json.loads(get_setting_raw(conn, _base_key(instance_id)) or "null")
+    except (TypeError, ValueError):
+        return None
+    device = stored.get("dispositivo") if isinstance(stored, dict) else None
+    return device if isinstance(device, list) and len(device) == 2 else None
 
 
 def _base_since(conn: sqlite3.Connection, instance_id: int) -> Optional[float]:

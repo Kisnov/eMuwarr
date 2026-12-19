@@ -92,17 +92,18 @@ def update_instance(
 ) -> bool:
     sets = []
     params = []
-    present = None
+    present = moved_to = None
     actual = None
     if url is not None:
         actual = get_instance(conn, instance_id)
         sets.append("url = ?")
         params.append(_destino(actual.type if actual else "", url))
         if actual is not None and actual.type == InstanceType.CARPETA.value and params[-1] != actual.url:
-            from .intake_folder import snapshot
+            from .intake_folder import root_identity, snapshot
             # Read before the transaction (it walks the disk), and only when the path changes: a pause or a rename
             # never waits on the disk. Whether intake is on is read only under its lock (it can be turned on meanwhile),
             # so any folder that moves is listed. An unreadable new path leaves no list (snapshot gives None).
+            moved_to = root_identity(params[-1])   # before the list: a mount after it is told apart
             present = snapshot(params[-1])
     if api_key is not None:
         sets.append("api_key = ?")
@@ -159,7 +160,7 @@ def update_instance(
                     if actual_row["url"] != before[0]:
                         from .intake_folder import cancel_on_move, folder_moved
                         dropped = cancel_on_move(conn, instance_id)   # its queued «Subir sola» jobs don't follow it
-                        folder_moved(conn, instance_id, present)   # what the new folder already holds isn't new
+                        folder_moved(conn, instance_id, present, moved_to)   # what the new folder already holds isn't new
             if name is not None:
                 # La biblioteca guarda el nombre de la instancia en cada ficha; si no, hasta la próxima sincronización
                 # (días, con la instancia apagada) la interfaz sigue enseñando el viejo.

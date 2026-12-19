@@ -591,8 +591,8 @@ def test_mover_la_carpeta_retiene_las_reglas_hasta_guardar(conn, raiz, instancia
     intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
     real, esperas = intake_folder.folder_moved, []
 
-    def mover_y_probar(c, instance_id, present=None):
-        real(c, instance_id, present)
+    def mover_y_probar(c, instance_id, present=None, device=None):
+        real(c, instance_id, present, device)
         hilo = threading.Thread(target=_intentar_tomar_las_reglas, args=(esperas,))
         hilo.start()
         hilo.join()
@@ -1595,7 +1595,7 @@ def test_moverla_mientras_otro_la_mueve_toma_la_lista_de_su_destino(conn, raiz, 
     monkeypatch.setattr(instances, "get_instance", otro_la_mueve)
     instances.update_instance(conn, instancia.id, url=str(raiz))
     base = json.loads(get_setting_raw(conn, intake_folder._base_key(instancia.id)))
-    assert list(base) == ["ficheros"] and list(base["ficheros"]) == [str(raiz / CON_ID)]
+    assert list(base["ficheros"]) == [str(raiz / CON_ID)] and base["dispositivo"] == intake_folder._device(str(raiz))
 
 
 def test_si_el_lote_dice_encolado_solo_para_uno_cuenta_lo_que_de_verdad_tomo(conn, raiz, instancia, falsos,
@@ -1808,3 +1808,17 @@ def test_un_montaje_bind_del_mismo_disco_tambien_cuenta_como_recurso_montado(con
         _vigilar(conn)
     assert _marca(conn, "Oppenheimer")["estado"] == "previo"
     assert _avisos(conn) == [] and falsos["encolados"] == []
+
+
+def test_un_recurso_montado_antes_de_la_primera_comprobacion_no_se_sube_solo(conn, raiz, instancia, falsos,
+                                                                              monkeypatch):
+    """Turned on over the mount point's own disk (a placeholder: an empty list), the share is mounted before the
+    first check. That list is another disk's: the check goes by when each entry appeared, and nothing goes up alone."""
+    _dejar(raiz, ".keep")
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"], "auto_upload": True})
+    real = intake_folder._device
+    monkeypatch.setattr(intake_folder, "_device", lambda root: [real(root)[0] + 1, real(root)[1]])   # mounted
+    _dejar(raiz, CON_ID)   # on the share; a tool left its times after the activation
+    for _ in range(4):
+        _vigilar(conn)
+    assert falsos["encolados"] == [] and [a["title"] for a in _avisos(conn)] == ["Listo para subir"]
