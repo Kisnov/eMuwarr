@@ -70,6 +70,7 @@ from typing import Any, Optional
 
 from .. import i18n
 from ..i18n import N_
+from ..integrations.base import texto_de_error
 from ..models import LocalStatus
 from . import emu_catalog, my_torrents, seeding_qbit, trackers
 from .also_upload import targets as upload_targets
@@ -800,7 +801,7 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
                 written = {(r[0], r[1]): r[2] for r in conn.execute(
                     f"SELECT copia_de_job_id, tracker, id FROM upload_jobs WHERE id > ? AND copia_de_job_id IN ({marks}) "
                     "AND lote_id IS ?", (before, *job_ids, batch_id))}
-                reason = i18n.t("No se pudo encolar por un error inesperado: {error}", error=str(e) or type(e).__name__)
+                reason = i18n.t("No se pudo encolar por un error inesperado: {error}", error=texto_de_error(e) or type(e).__name__)
                 for j in job_ids:
                     for t in go:
                         if (j, t) in reached:
