@@ -2030,6 +2030,27 @@ def test_un_reintento_del_usuario_en_el_mismo_lote_no_es_del_intento(conn, raiz,
     assert estado[del_usuario] == "queued"
 
 
+def test_el_lote_guardado_por_la_carpeta_no_cancela_un_reintento_del_usuario(conn, raiz, instancia, falsos, tmp_path):
+    """By the batch ids the folder stored, with no row left: its own job is cancelled, the user's retry isn't, and the
+    key goes with the move."""
+    from emuwarez_uploadrr.services.instances import update_instance
+    _activar(conn, instancia, auto_upload=True)
+    nuevo = "INSERT INTO upload_jobs (library_item_id, title, path, tracker, status, lote_id, retry_of_job_id) " \
+            "VALUES (NULL, 'x', 'x', ?, ?, ?, ?)"
+    propio = conn.execute(nuevo, ("nobs", "queued", "lote1", None)).lastrowid
+    fallido = conn.execute(nuevo, ("emu", "failed", "lote1", None)).lastrowid
+    del_usuario = conn.execute(nuevo, ("emu", "queued", "lote1", fallido)).lastrowid
+    conn.execute("INSERT INTO settings (key, value) VALUES (?, ?)",
+                 (intake_folder._batches_key(instancia.id), json.dumps(["lote1"])))
+    conn.commit()
+    (tmp_path / "nueva").mkdir()
+    update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
+    estado = dict(conn.execute("SELECT id, status FROM upload_jobs").fetchall())
+    assert estado[propio] == "cancelled"
+    assert estado[del_usuario] == "queued"
+    assert intake_folder._stored_batches(conn, instancia.id) == []
+
+
 def test_un_montaje_del_mismo_disco_en_una_subcarpeta_no_se_sube_solo(conn, raiz, instancia, falsos, monkeypatch,
                                                                         tmp_path):
     """A bind mount of the same disk keeps the device number: the mount table tells it apart (spaces come escaped)."""
@@ -2163,6 +2184,27 @@ def test_mover_cancela_lo_encolado_aunque_no_se_apuntara_al_encolarlo(conn, raiz
     conn.execute("UPDATE upload_jobs SET library_item_id = NULL")   # the sync dropped the file's row
     conn.execute("DELETE FROM library_items WHERE item_type = 'movie'")
     conn.commit()
+    (tmp_path / "nueva").mkdir()
+    update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
+    assert conn.execute("SELECT status FROM upload_jobs WHERE id = ?", (auto,)).fetchone()[0] == "cancelled"
+
+
+def test_mover_cancela_lo_encolado_aunque_la_fila_se_fuera_antes_de_apuntarlo(conn, raiz, instancia, falsos,
+                                                                              tmp_path, monkeypatch):
+    """Its ids weren't stored and the library dropped the row before the attempt was settled: the batch id the folder
+    kept before queuing still finds the job."""
+    from emuwarez_uploadrr.services.instances import update_instance
+
+    def se_va_la_fila(conn_, row, *a, **k):
+        conn_.execute("UPDATE upload_jobs SET library_item_id = NULL")
+        conn_.execute("DELETE FROM library_items WHERE id = ?", (row["id"],))
+        conn_.commit()
+    monkeypatch.setattr(intake_folder, "_note_jobs", se_va_la_fila)
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    (auto,) = [r[0] for r in conn.execute("SELECT id FROM upload_jobs").fetchall()]
     (tmp_path / "nueva").mkdir()
     update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
     assert conn.execute("SELECT status FROM upload_jobs WHERE id = ?", (auto,)).fetchone()[0] == "cancelled"

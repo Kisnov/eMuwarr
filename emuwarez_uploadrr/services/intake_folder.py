@@ -93,6 +93,21 @@ def _jobs_key(instance_id: int) -> str:
     return f"{SETTING_PREFIX}{int(instance_id)}.trabajos"
 
 
+def _batches_key(instance_id: int) -> str:
+    """The batch ids of this folder's queuing attempts that may still have jobs waiting, stored before each attempt
+    queues anything: a move or a deletion finds those jobs by them even when nothing else about the attempt was kept
+    (its job ids couldn't be stored and the library dropped the file's row)."""
+    return f"{SETTING_PREFIX}{int(instance_id)}.lotes"
+
+
+def _stored_batches(conn: sqlite3.Connection, instance_id: int) -> list[str]:
+    try:
+        stored = json.loads(get_setting_raw(conn, _batches_key(instance_id)) or "[]")
+    except ValueError:
+        return []
+    return [b for b in stored if isinstance(b, str) and b] if isinstance(stored, list) else []
+
+
 def _stored_jobs(conn: sqlite3.Connection, instance_id: int) -> list[int]:
     try:
         stored = json.loads(get_setting_raw(conn, _jobs_key(instance_id)) or "[]")
@@ -367,7 +382,17 @@ def cancel_on_move(conn: sqlite3.Connection, instance_id: int) -> list[int]:
             f"{stop} WHERE id = ? AND status = 'queued'", (now, now, *stop_params, job_id))
         if cur.rowcount:
             cancelled.append(job_id)
+    # And by the attempts' batch ids, stored before they queued: never a retry the user made of one of them.
+    for batch in _stored_batches(conn, instance_id):
+        for job in conn.execute(f"SELECT id FROM upload_jobs WHERE {_OWN_IN_BATCH} AND status = 'queued'",
+                                (batch, batch)).fetchall():
+            cur = conn.execute(
+                f"UPDATE upload_jobs SET status = 'cancelled', stage = 'cancelled', finished_at = ?, updated_at = ?, "
+                f"{stop} WHERE id = ? AND status = 'queued'", (now, now, *stop_params, job["id"]))
+            if cur.rowcount:
+                cancelled.append(job["id"])
     delete_setting(conn, _jobs_key(instance_id))
+    delete_setting(conn, _batches_key(instance_id))
     return cancelled
 
 
@@ -582,6 +607,7 @@ def forget_rules(conn: sqlite3.Connection, instance_id: int) -> None:
         delete_setting(conn, _absent_key(instance_id))
         delete_setting(conn, _by_date_key(instance_id))
         delete_setting(conn, _jobs_key(instance_id))
+        delete_setting(conn, _batches_key(instance_id))
         _OBSERVED.pop(int(instance_id), None)
         _SEEN_AT.pop(int(instance_id), None)
 
@@ -778,16 +804,21 @@ def _catalog_clear(conn: sqlite3.Connection, item_id: int, tracker_id: str) -> b
     return comparison.get("available", True) is not False and not comparison.get("conclusion")
 
 
-def _note_queuing(conn: sqlite3.Connection, row: dict, targets: list[str]) -> str:
+def _note_queuing(conn: sqlite3.Connection, row: dict, targets: list[str], instance_id: int) -> str:
     """Before queuing: the mark says to which trackers and with which batch id, so a check cut right before or after
     the queue took it can tell which happened from the queue itself (`_settle`): only this attempt's jobs carry it.
-    The caller holds the library lock. Returns the batch id."""
+    The folder keeps the batch id too, for a move or a deletion. The caller holds the library and rules locks. Returns
+    the batch id."""
     from .batches import new_batch_id
     current = conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (row["id"],)).fetchone()
     mark = (_raw(current).get("entrada") or {}) if current else {}
     batch_id = new_batch_id()
     mark = {k: v for k, v in mark.items() if k != "trabajos"}   # an earlier attempt's: never this one's
-    _write_mark(conn, row["id"], {**mark, "encolando": targets, "encolando_lote": batch_id})
+    # Earlier attempts' stay while any of their jobs still waits.
+    kept = [b for b in _stored_batches(conn, instance_id) if conn.execute(
+        "SELECT 1 FROM upload_jobs WHERE lote_id = ? AND status = 'queued' LIMIT 1", (b,)).fetchone()]
+    set_setting(conn, _batches_key(instance_id), json.dumps([*kept, batch_id]))
+    _write_mark(conn, row["id"], {**mark, "encolando": targets, "encolando_lote": batch_id})   # commits both
     return batch_id
 
 
@@ -1086,7 +1117,7 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
     left_out = i18n.t("el catálogo del tracker tiene algo de este título desde que se comprobó") if clear != targets else None
     targets = clear
     first = sorted(targets, key=lambda t: t != trackers.POR_DEFECTO)[0]
-    batch_id = _note_queuing(conn, row, targets) if instance_id is not None else None
+    batch_id = _note_queuing(conn, row, targets, instance_id) if instance_id is not None else None
     try:
         # Unticked «Anónima» leaves it to the group's own marks in each tracker, like the wizard does.
         queued = enqueue_batch(conn, [{"item_id": row["id"], "checks": green[first], "campos": fields["fields"]}],
