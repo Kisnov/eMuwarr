@@ -705,7 +705,10 @@ def auto_upload(conn: sqlite3.Connection, row: dict, rules: dict, result: dict,
     from .source_assistant import build_editable_nomenclature_fields
     from .upload_checks import run_upload_checks
 
-    if _identified_by(conn, row) not in ("id", "usuario"):
+    how = _identified_by(conn, row)
+    if how == "copia":
+        return [], i18n.t("tomó la ficha de otra copia con el mismo título y año: confírmala tú")
+    if how not in ("id", "usuario"):
         return [], i18n.t("se identificó con una propuesta de TMDb, no por su id: confírmala tú")
     green = result.get("_green") or {}
     if not green:

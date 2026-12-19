@@ -205,6 +205,8 @@ library: dict[str, str] = {
         "an environment check fails (qBittorrent, image hosts or the tracker)",
     "se identificó con una propuesta de TMDb, no por su id: confírmala tú":
         "it was identified with a TMDb proposal, not by its id: confirm it yourself",
+    "tomó la ficha de otra copia con el mismo título y año: confírmala tú":
+        "it took the record of another copy with the same title and year: confirm it yourself",
     "tiene avisos en las comprobaciones, falta leer el catálogo del tracker o ya hay algo de este título":
         "it has warnings in its checks, the tracker's catalog hasn't been read, or there is already something of this title",
     "falló al encolarlo (mira el registro)": "queuing it failed (see the log)",

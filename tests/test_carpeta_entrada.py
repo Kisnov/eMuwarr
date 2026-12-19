@@ -1772,3 +1772,23 @@ def test_un_reinicio_que_cambia_el_dispositivo_no_vuelve_a_anunciar_nada(conn, r
     for _ in range(4):
         _vigilar(conn)
     assert _marca(conn, "Oppenheimer") == antes and len(_avisos(conn)) == 1 and len(falsos["encolados"]) == 1
+
+
+def test_no_sube_sola_la_copia_que_tomo_la_ficha_de_otra(conn, raiz, instancia, falsos):
+    """A copy matched to the identified one only by title and year inherits its record, not its «id» origin: it
+    waits for the user instead of uploading alone."""
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, "Oppenheimer.2023.2160p.AMZN.WEB-DL.DDP5.1.H.265-GRUPO.mkv")   # no id of its own
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    filas = {r["path"].rsplit("/", 1)[-1]: dict(r) for r in conn.execute(
+        "SELECT * FROM library_items WHERE item_type = 'movie'").fetchall()}
+    copia = filas["Oppenheimer.2023.2160p.AMZN.WEB-DL.DDP5.1.H.265-GRUPO.mkv"]
+    propia = next(f for nombre, f in filas.items() if "1080p" in nombre)
+    assert copia["tmdb_id"] == propia["tmdb_id"] == "872585"
+    assert intake_folder._identified_by(conn, copia) == "copia"
+    assert intake_folder._identified_by(conn, propia) == "id"
+    assert len(falsos["encolados"]) == 1
+    assert _listo_sin_subir("tomó la ficha de otra copia con el mismo título y año: confírmala tú") in [
+        a["body"] for a in _avisos(conn)]

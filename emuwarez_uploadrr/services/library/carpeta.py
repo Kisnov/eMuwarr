@@ -43,7 +43,7 @@ _RE_MUESTRA = re.compile(r"(^|[\W_])sample([\W_]|$)", re.IGNORECASE)
 _FICHA = ("tmdb_id", "imdb_id", "tvdb_id", "title", "original_title", "english_title", "year", "poster_url",
           "backdrop_url")
 # What a scan keeps from the stored raw_json of a film or series: the TMDb proposal, how it was identified
-# («identificacion»: id, usuario or sugerencia) and whether its ids were already tried and TMDb doesn't have them.
+# («identificacion»: id, usuario, sugerencia or copia) and whether its ids were already tried and TMDb doesn't have them.
 _RAW_GUARDADO = ("candidatos", "sugerencia", "identificacion", "ids_fallidos")
 
 # Ids the way Radarr, Sonarr, Jellyfin and Plex write them in folder and file names: {tmdb-123}, {tmdbid-123},
@@ -653,7 +653,8 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
     sincronización de biblioteca en marcha lanza SyncAlreadyRunning: el escaneo pisaría lo confirmado.
 
     `origen` is kept as raw_json «identificacion»: "usuario" (chosen in the dialog), "sugerencia" (a name-based
-    proposal confirmed in bulk) or "id" (an id in its name or .nfo). Anything but the user's own choice doesn't touch a
+    proposal confirmed in bulk) or "id" (an id in its name or .nfo); a copy that only shares title and year gets
+    "copia". Anything but the user's own choice doesn't touch a
     copy whose own ids say it is another title. With `ids_usados` (automatic, by those ids) it raises Superada instead
     of writing when the row was identified meanwhile, its ids are no longer those, or its folder was turned off."""
     fila = ficha_principal(conn, item_id)
@@ -693,7 +694,11 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
             if origen != "usuario" and principal["id"] != actual["id"] and not _ids_compatibles(principal, ficha):
                 continue
             raw = {k: v for k, v in _raw(principal).items() if k in ("guessit", "mtime", "entrada")}
-            raw["identificacion"] = origen
+            # A copy matched only by title and year inherits the record, not how it was found: "copia" unless its own
+            # ids agree (the intake folder only uploads alone what was identified directly).
+            propia = principal["id"] == actual["id"] or bool(_raw(principal).get("ids")
+                                                         and _ids_compatibles(principal, ficha))
+            raw["identificacion"] = origen if propia else "copia"
             if kind == "tv":
                 raw["temporadas"] = temporadas
             _escribir(conn, principal["id"], {**ficha, "raw_json": json.dumps(raw, ensure_ascii=False)})
