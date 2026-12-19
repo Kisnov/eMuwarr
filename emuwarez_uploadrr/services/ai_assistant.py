@@ -193,7 +193,8 @@ def save(conn: sqlite3.Connection, *, enabled: Optional[bool] = None, api_type: 
 
 def _save_locked(conn: sqlite3.Connection, *, enabled, api_type, base_url, model, api_key, clear_key) -> None:
     current = _snapshot(conn)
-    if enabled:
+    # What will be saved must still work if the assistant stays on: an update that leaves `enabled` out counts too.
+    if enabled if enabled is not None else current["enabled"]:
         final_type = api_type if api_type is not None else current["api_type"]
         final_model = model if model is not None else current["model"]
         final_url = base_url if base_url is not None else current["base_url"]

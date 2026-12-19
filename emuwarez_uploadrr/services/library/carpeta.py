@@ -919,8 +919,15 @@ def _propuesta_de_ia(kind: str, guess, conn, plazo=None) -> Optional[dict]:
 def _rechazo_de_la_pregunta(exc: IntegrationError) -> bool:
     """A provider answer about this one question (a 4xx such as a content filter's 400), not the provider, its URL,
     its key or its quota failing: the title is marked and the pass goes on with the next one."""
-    # 402: the account can't pay for the call (credits, budget), not this question.
+    # 402: the account can't pay for the call (credits, budget), not this question. Some providers say the same, or
+    # that the key is wrong, with a 400 (Anthropic's low credit balance, Gemini's invalid key): their words tell.
+    if exc.status == 400 and _DE_LA_CUENTA.search(getattr(exc, "detalle", None) or ""):
+        return False
     return exc.status is not None and 400 <= exc.status < 500 and exc.status not in (401, 402, 403, 404, 408, 429)
+
+
+_DE_LA_CUENTA = re.compile(r"credit|billing|balance|payment|quota|insufficient|api[ _-]?key|unauthori[sz]ed|"
+                           r"permission|expired", re.IGNORECASE)
 
 
 # The least time left in a pass worth starting a title with: the model gets it minus TMDB_RESERVA.

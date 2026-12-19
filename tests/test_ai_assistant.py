@@ -712,3 +712,25 @@ def test_un_fichero_cambiado_mientras_contesta_no_se_anota(conn, raiz, tmdb_fals
     monkeypatch.setattr(carpeta, "_ruta_para_ia", lambda conn, fila: next(rutas))
     assert carpeta.identificar_pendientes(conn, pausa=0)["sugeridas_ia"] == 0
     assert "ia" not in _peli(conn)["raw"]
+
+
+def test_un_400_de_la_cuenta_para_la_pasada_sin_marcar(conn, raiz, tmdb_falso, http_falso):
+    _escanear(conn, raiz, RARO, "Pelis/zz9.otra.2020.mkv")
+    _encender(conn)
+    sin_saldo = {"type": "error", "error": {"type": "invalid_request_error",
+                                            "message": "Your credit balance is too low to access the API."}}
+    http_falso.responde(respuesta(400, json=sin_saldo), respuesta(400, json=sin_saldo))
+    r = carpeta.identificar_pendientes(conn, pausa=0)
+    assert r["error_ia"] and r["quedan_ia"] == 2
+    assert all("ia" not in json.loads(f["raw_json"]) for f in conn.execute("SELECT raw_json FROM library_items"))
+
+
+def test_encendido_no_se_puede_dejar_sin_modelo(conn):
+    _encender(conn)
+    with pytest.raises(ValueError):
+        ai_assistant.save(conn, model="")
+    with pytest.raises(ValueError):
+        ai_assistant.save(conn, base_url="")
+    assert ai_assistant.provider(conn) is not None
+    ai_assistant.save(conn, enabled=False)
+    ai_assistant.save(conn, model="")  # off, it can be left incomplete
