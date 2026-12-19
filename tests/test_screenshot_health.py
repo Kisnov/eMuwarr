@@ -1327,3 +1327,17 @@ def test_an_overlapping_run_leaves_the_schedule_alone(isolated_db, monkeypatch):
         assert conn.execute("SELECT 1 FROM task_runs WHERE status = 'skipped'").fetchone()
     finally:
         conn.close()
+
+
+def test_a_raw_link_that_fails_later_joins_the_existing_mark(db_conn, tmp_path):
+    # The stored URL fails first, the raw link in a later run: the mark must learn the raw link too, or another
+    # upload sharing it could still reuse it.
+    _u, _r, _i, job = _saved(db_conn, tmp_path)
+    _one_url_each(db_conn)
+    stored, raw = "https://img.example/t/a.png", "https://img.example/a.png"
+    _add_shot(db_conn, job, stored, img_url=stored, raw_url=raw)
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url == stored else sh.OK)
+    assert ca._caidas_entre(db_conn, {raw}) == set()
+    sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE if url in (stored, raw) else sh.OK)
+    assert ca._caidas_entre(db_conn, {raw}) == {raw}
+    assert len(_dead_rows(db_conn)) == 1

@@ -312,31 +312,46 @@ def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], 
     stored = 0
     now = _now()
     try:
-        # The marks already there, read once (not one lookup per new mark while the write transaction is open).
-        marked = {(r[0], r[1]) for r in conn.execute(
-            f"SELECT upload_job_id, url FROM upload_artifacts WHERE artifact_type = '{DEAD}'")}
+        # The marks already there, read once (not one lookup per new mark while the write transaction is open): pair ->
+        # (row id, the links it holds).
+        marked: dict[tuple[int, str], tuple[int, list]] = {}
+        for row_id, job_id, url, raw in conn.execute(
+                f"SELECT id, upload_job_id, url, raw_json FROM upload_artifacts WHERE artifact_type = '{DEAD}'"):
+            try:
+                held = json.loads(raw or "{}").get("links") or []
+            except (ValueError, AttributeError):
+                held = []
+            marked[(job_id, url)] = (row_id, held if isinstance(held, list) else [])
         for shot in shots:
             state = shot_state(shot)
             reason = dead_reason(state)
+            pair = (shot["job_id"], shot["url"])
             if reason:
-                if (shot["job_id"], shot["url"]) in marked:
-                    continue
-                # Only for an upload that still exists: one deleted while the URLs were asked is skipped.
                 # The links that failed go with the mark: another upload can share one of them (its raw_url) under
                 # a different stored URL, and the reuse at upload time rules that one out too.
                 links = sorted(u for u in shot["probes"] if dead_reason(states[u]))
-                if conn.execute(
-                        "INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, raw_json, created_at) "
-                        "SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM upload_jobs WHERE id = ?)",
-                        (shot["job_id"], DEAD, shot["url"], reason, json.dumps({"links": links}), now,
-                         shot["job_id"])).rowcount:
-                    marked.add((shot["job_id"], shot["url"]))
+                if pair in marked:
+                    row_id, held = marked[pair]
+                    # Already marked: a link that fails now (the raw one after the stored one) joins those it holds.
+                    merged = sorted(set(held) | set(links))
+                    if merged != sorted(held):
+                        conn.execute("UPDATE upload_artifacts SET raw_json = ? WHERE id = ?",
+                                     (json.dumps({"links": merged}), row_id))
+                        marked[pair] = (row_id, merged)
+                    continue
+                # Only for an upload that still exists: one deleted while the URLs were asked is skipped.
+                cursor = conn.execute(
+                    "INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, value, raw_json, created_at) "
+                    "SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM upload_jobs WHERE id = ?)",
+                    (shot["job_id"], DEAD, shot["url"], reason, json.dumps({"links": links}), now, shot["job_id"]))
+                if cursor.rowcount:
+                    marked[pair] = (cursor.lastrowid, links)
                     newly_dead.add(shot["job_id"])
-            elif state == OK and (shot["job_id"], shot["url"]) in marked:
+            elif state == OK and pair in marked:
                 # Only a pair that has a mark: a DELETE per healthy screenshot would scan the table each time.
                 conn.execute(f"DELETE FROM upload_artifacts WHERE artifact_type = '{DEAD}' AND upload_job_id = ? "
                              "AND url = ?", (shot["job_id"], shot["url"]))
-                marked.discard((shot["job_id"], shot["url"]))
+                marked.pop(pair, None)
                 changed.add(shot["job_id"])
         note = _note(conn, sorted(newly_dead))
         if note:
