@@ -1301,3 +1301,22 @@ def test_mover_la_carpeta_cancela_lo_que_encolo_sola_y_no_empezo(conn, raiz, ins
     (tmp_path / "nueva").mkdir()
     update_instance(conn, instancia.id, url=str(tmp_path / "nueva"))
     assert cancelados == [job]
+
+
+def test_lo_que_cambio_entre_la_medida_y_las_marcas_no_cuenta_como_que_ya_estaba(conn, raiz, instancia, falsos,
+                                                                                    monkeypatch):
+    real, llamadas = intake_folder._files, []
+
+    def otra_firma_la_primera_vez(c, instance_id):   # measured as the old file; a sync then read a new one there
+        llamadas.append(1)
+        filas = real(c, instance_id)
+        return [{**f, "size_bytes": (f["size_bytes"] or 0) + 1} for f in filas] if len(llamadas) == 1 else filas
+
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    _dejar(raiz, CON_ID)
+    set_setting_canonical(conn, intake_folder._base_key(instancia.id), json.dumps({"desde": time.time() + 3600}))
+    conn.commit()
+    monkeypatch.setattr(intake_folder, "_files", otra_firma_la_primera_vez)
+    for _ in range(3):
+        _vigilar(conn)
+    assert _marca(conn, "Oppenheimer")["estado"] != "previo" and len(_avisos(conn)) == 1

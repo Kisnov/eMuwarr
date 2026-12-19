@@ -292,8 +292,8 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
     sync_instance_con_candado(conn, instance.id)
     since = _base_since(conn, instance.id)
     # When each file appeared, read off the disk before the locks (only when no list was taken).
-    measured = ({row["path"]: _appeared_after(row["path"], since) for row in _files(conn, instance.id)}
-                if since is not None else {})
+    measured = ({row["path"]: (_signature(row), _appeared_after(row["path"], since))
+                 for row in _files(conn, instance.id)} if since is not None else {})
     # A scan meanwhile would write its own copy of these rows over the marks; a save, its rules under this write.
     with _sin_sincronizar(), _RULES:
         if not _still_stands(conn, instance.id, rules):
@@ -307,9 +307,10 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
         if present is None and _base_since(conn, instance.id) == since and since is not None:
             # No list: what was there is what was measured as older than the moment it started. A file not measured
             # (a sync added it meanwhile) is new, like one that appeared since; neither goes up alone.
-            paths = {row["path"] for row in _files(conn, instance.id)}
-            present = {p for p in paths if measured.get(p) is False}
-            by_date = paths - present
+            # Only the same row as measured: one a sync replaced meanwhile (another size or time) is new too.
+            rows = {row["path"]: _signature(row) for row in _files(conn, instance.id)}
+            present = {p for p, sig in rows.items() if measured.get(p) == (sig, False)}
+            by_date = set(rows) - present
         _store_paths(conn, _by_date_key(instance.id), by_date)
         _mark_existing(conn, instance.id, present)
         # Listed then but not in the library yet: marked as already there when they turn up, not announced as new.
