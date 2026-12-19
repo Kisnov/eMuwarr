@@ -28,8 +28,9 @@ export function leerBorrador(id: number): BorradorSubida | null {
   }
 }
 
-export function guardarBorrador(id: number, borrador: BorradorSubida): void {
-  try { sessionStorage.setItem(PREFIJO + id, JSON.stringify(borrador)) } catch { /* without storage it isn't kept */ }
+/** False when the browser refused to store it (no storage, quota): then it is not kept. */
+export function guardarBorrador(id: number, borrador: BorradorSubida): boolean {
+  try { sessionStorage.setItem(PREFIJO + id, JSON.stringify(borrador)); return true } catch { return false }
 }
 
 export function olvidarBorrador(id: number): void {

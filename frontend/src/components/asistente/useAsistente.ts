@@ -206,8 +206,16 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const borradorDe = useRef<number | null>(null)
   const trackersTocados = useRef(false)
   const esTandaAhora = useRef(false)
+  // Something of this item's draft was changed: closing the browser tab warns, since sessionStorage dies with it.
+  const escritoEnResumen = useRef(false)
   esTandaAhora.current = esTanda(seleccion)
-  const tocarBorrador = () => { if (!esTandaAhora.current) borradorDe.current = targetId }
+  // A change in the Resumen: one item's is kept as its draft (closing the wizard won't ask, closing the tab will);
+  // a batch keeps none, so there it counts as an unsaved change like any other.
+  const tocarBorrador = () => {
+    if (esTandaAhora.current) { editado.current = true; return }
+    borradorDe.current = targetId
+    escritoEnResumen.current = true
+  }
   const elegirTracker = (id: string, si: boolean) => {
     tocarBorrador(); trackersTocados.current = true
     elegirDestino(id, si)
@@ -273,26 +281,24 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     return si ? { ...resto, [id]: descripcion } : resto
   })
   const elegirDescripcionPropia = (id: string, si: boolean) => { tocarBorrador(); descripcionPropia(id, si) }
-  // What is typed in the Resumen (description, trailer) is kept as this item's draft, so closing the wizard doesn't
-  // ask before losing it; closing the browser tab still does (sessionStorage dies with it): `escritoEnResumen`.
-  const escritoEnResumen = useRef(false)
-  const escribirDescripcion = (texto: string) => { escritoEnResumen.current = true; tocarBorrador(); setDescripcion(texto) }
+  const escribirDescripcion = (texto: string) => { tocarBorrador(); setDescripcion(texto) }
   // The trailer pasted in the Resumen (a YouTube link): it replaces TMDb's in the description. Empty: TMDb's.
   const [trailer, setTrailer] = useState('')
-  const editTrailer = (texto: string) => { escritoEnResumen.current = true; tocarBorrador(); setTrailer(texto) }
+  const editTrailer = (texto: string) => { tocarBorrador(); setTrailer(texto) }
   const trailerId = youtubeId(trailer)
   const trailerInvalid = trailer.trim() !== '' && trailerId == null
   const editarDescripcionDe = (id: string, texto: string) => {
-    escritoEnResumen.current = true
     tocarBorrador()
     setDescripcionPorTracker(d => ({ ...d, [id]: texto }))
   }
   // What was typed is kept for this item as it changes, so closing the wizard in any way doesn't lose it.
   useEffect(() => {
     if (targetId == null || borradorDe.current !== targetId) return
-    guardarBorrador(targetId, {
+    const guardado = guardarBorrador(targetId, {
       descripcion, descripcionPorTracker, trailer, trackers: trackersTocados.current ? trackersElegidos : null,
     })
+    // Not kept (the browser refused it): closing the wizard asks again before losing it.
+    if (!guardado) editado.current = true
   }, [targetId, descripcion, descripcionPorTracker, trailer, trackersElegidos])
   // La propia de un tracker solo cuenta mientras se ve: con un solo destino, el Resumen enseña solo la común.
   const descripcionDe = (id: string) => (destinos.length > 1 ? descripcionPorTracker[id] : undefined) ?? descripcion
@@ -865,7 +871,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }
   // «Cerrar y descartar» means it: the saved draft goes too, so reopening starts from the template again.
   const descartarYCerrar = () => {
-    if (targetId != null) olvidarBorrador(targetId)
+    if (targetId != null && !esTandaAhora.current) olvidarBorrador(targetId)  // a batch owns no draft: an item's stays
     borradorDe.current = null
     onClose()
   }

@@ -895,6 +895,26 @@ describe('cerrar', () => {
     expect(texto()).not.toContain('¿Descartar los cambios?')
   })
 
+  it('si el navegador no deja guardar el borrador, cerrar vuelve a preguntar', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('cuota') })
+    try {
+      await abrir(PELICULA)
+      await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('✓ Todo listo para subir'))
+      const area = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Descripción propia (BBCode)"]')!
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, 'Notas')
+        area.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await pulsar(boton('Cerrar el asistente'))
+      expect(onClose).not.toHaveBeenCalled()
+      expect(texto()).toContain('¿Descartar los cambios?')
+    } finally {
+      setItem.mockRestore()
+    }
+  })
+
   it('«Cerrar y descartar» también borra la descripción guardada', async () => {
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
