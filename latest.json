@@ -1,7 +1,7 @@
 {
-  "commit": "db68e603954b3a0776255b3ae061db3566b85bbd",
-  "fecha": "2026-12-14 13:27 UTC",
-  "digest": "sha256:87582f0d51cff28dd5400ceabbf13b61828bea1fbefa2e5a2d54ed89a6b838c6",
-  "notas": "Nuevo fondo espacial y tema Espacio, tarjetas de cuenta de vuelta en el Panel, mejoras en Subidas, Peticiones (botón Subir por fila), Biblioteca (columnas Grupo y Proveedor), Estadísticas y Tareas en dos columnas, y filtros de vistas guardadas agrupados en una sola etiqueta.",
-  "version": "2.8.3"
+  "commit": "a6f21acabc01dd62ec091960f6d1884d961e7acb",
+  "fecha": "2026-12-19 10:15 UTC",
+  "digest": "sha256:4b7e449ad1cdae3a68430272514ced32b13c5f3c23333939e670582d93797e58",
+  "notas": "Correcciones y mejoras",
+  "version": "2.9.0"
 }
