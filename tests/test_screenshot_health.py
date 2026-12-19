@@ -540,8 +540,8 @@ def test_an_abandoned_request_keeps_its_slot(monkeypatch):
     monkeypatch.setattr(sh, "TIMEOUT_S", 0.05)
     monkeypatch.setattr(sh, "_SLOTS", threading.BoundedSemaphore(2))
     try:
-        assert [sh.probe(f"https://x.example/{i}.png", True) for i in range(3)] == [sh.UNKNOWN] * 3
-        assert len(started) == 2  # the third found no free slot: the two left behind still hold theirs
+        assert [sh.probe(f"https://x.example/{i}.png", True) for i in range(3)] == [sh.UNKNOWN, sh.UNKNOWN, None]
+        assert len(started) == 2  # the third found no free slot (not asked): the two left behind still hold theirs
     finally:
         release.set()
 
@@ -594,6 +594,36 @@ def test_a_failed_note_keeps_nothing(db_conn, tmp_path, monkeypatch):
     with pytest.raises(sqlite3.OperationalError):
         sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE)
     assert _dead_rows(db_conn) == []  # still new for the next run, which warns about them
+
+
+def _cursor(conn):
+    row = conn.execute("SELECT value FROM app_state WHERE key = ?", (sh.CURSOR_KEY,)).fetchone()
+    return row[0] if row else None
+
+
+def test_a_failed_pass_keeps_the_cursor_where_it_was(db_conn, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import notification_center
+    _saved(db_conn, tmp_path)
+    clock = itertools.count()  # each request one second: only the first two fit in the budget
+
+    def broken(*a, **kw):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(notification_center, "emit", broken)
+    monkeypatch.setattr(sh, "WORKERS", 1)
+    with pytest.raises(sqlite3.OperationalError):
+        sh.check(db_conn, probe_fn=lambda url, direct: sh.GONE, budget_s=2, clock=lambda: next(clock))
+    assert _cursor(db_conn) is None  # the next run asks those URLs again
+
+
+def test_a_url_with_no_free_slot_is_not_counted_as_asked(db_conn, tmp_path):
+    _saved(db_conn, tmp_path)
+    urls = sorted(u for (u,) in db_conn.execute("SELECT DISTINCT url FROM upload_artifacts WHERE artifact_type = "
+                                                "'captura'").fetchall())
+    result = sh.check(db_conn, probe_fn=lambda url, direct: None if url == urls[1] else sh.OK)
+    assert urls[1] not in [u for u in urls if u in result.get("dead", [])]
+    assert result["checked"] < len(urls)
+    assert _cursor(db_conn) == urls[0]  # the next run starts at the one that wasn't asked
 
 
 def test_the_summary_counts_this_run_only(db_conn, tmp_path):

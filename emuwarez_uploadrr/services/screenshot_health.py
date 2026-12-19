@@ -57,21 +57,24 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def probe(url: str, direct: bool) -> str:
+def probe(url: str, direct: bool) -> Optional[str]:
     """One URL's state: ok, gone (404/410), not_image (a direct link that answers a web page or another image),
-    no_answer (the host can't be reached at all) or unknown (timeout, 5xx, TLS, too many redirects, anything else)."""
+    no_answer (the host can't be reached at all) or unknown (timeout, 5xx, TLS, too many redirects, anything else);
+    None when it wasn't asked at all (no free slot in time)."""
     from ..integrations.http_cliente import ErrorConexion, ErrorHTTP, PlazoAgotado, con_plazo, pedir_publica
     # A request the clock limit leaves behind keeps running in its thread: it keeps its slot until it really ends,
     # so no more than WORKERS requests are ever out at once, abandoned ones included.
     # One clock limit covers both the wait for a slot and the request itself.
     limit = TIMEOUT_S * 2
     deadline = time.monotonic() + limit
+    # No free slot in time (requests left behind still hold them) is None: not asked, so the run stops there and
+    # the next one starts from this URL instead of counting it as checked.
     if not _SLOTS.acquire(timeout=limit):
-        return UNKNOWN
+        return None
     left = deadline - time.monotonic()
     if left <= 0:
         _SLOTS.release()
-        return UNKNOWN
+        return None
 
     def ask() -> object:
         try:
@@ -153,7 +156,7 @@ def dead_reason(state: str) -> Optional[str]:
             NO_ANSWER: t("El host no responde.")}.get(state)
 
 
-def _ask(conn: sqlite3.Connection, urls: dict[str, bool], probe_fn: Callable[[str, bool], str], budget_s: float,
+def _ask(conn: sqlite3.Connection, urls: dict[str, bool], probe_fn: Callable[[str, bool], Optional[str]], budget_s: float,
          clock: Callable[[], float]) -> dict[str, str]:
     """The state of each URL asked in this run: from where the last run stopped, in rounds, until all are asked or
     the time is up (then the cursor stays at the last one asked). A URL with no answer is asked once more if there
@@ -186,11 +189,11 @@ def _ask(conn: sqlite3.Connection, urls: dict[str, bool], probe_fn: Callable[[st
         set_state(conn, CURSOR_KEY, "")
     elif first_left:
         set_state(conn, CURSOR_KEY, ordered[first_left - 1])
-    conn.commit()
+    # Not committed here: `check` commits the cursor with the marks and the note, so a pass that fails keeps neither.
     return states
 
 
-def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], str]] = None,
+def check(conn: sqlite3.Connection, *, probe_fn: Optional[Callable[[str, bool], Optional[str]]] = None,
           budget_s: float = TIME_BUDGET_S, clock: Callable[[], float] = time.monotonic) -> dict:
     """Ask the screenshot URLs of the finished uploads once (as many as fit in `budget_s`), store the dead ones and
     put a note in the bell, in the same transaction, for the uploads that lost one.
