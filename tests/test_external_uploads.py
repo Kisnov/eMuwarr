@@ -997,3 +997,38 @@ def test_subir_tambien_from_an_adopted_upload_keeps_the_reports_duplicate_checks
     conn.commit()
     _read(conn, "mnv", (9, "Peli (2020) 1080p WEB-DL", 3 * GiB))
     assert eu.already_yours_on(conn, {**source, "adoptada_qbit_hash": None}, "mnv") is None
+
+
+def test_already_yours_on_reads_qbittorrent_once_per_request(conn, monkeypatch, tmp_path, enqueue):
+    """«Subir también a…» asks this for every upload and tracker: with one memo, qBittorrent's list is read and
+    indexed by content once, and each upload's record looked up once, however many pairs are asked."""
+    from emuwarez_uploadrr.services import seeding_qbit
+    _item, path = _ready(conn, monkeypatch, tmp_path)
+    eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    source, copy = _jobs(conn)
+    conn.execute("UPDATE upload_jobs SET status = 'completed', result_torrent_id = '77', prepared_path = ? WHERE id = ?",
+                 (str(path), copy["id"]))
+    conn.commit()
+    copy = dict(conn.execute("SELECT * FROM upload_jobs WHERE id = ?", (copy["id"],)).fetchone())
+    _qbit(monkeypatch, _torrent(path, 3 * GiB),
+          {**_torrent(path, 3 * GiB, tracker=f"{obtener('mnv').url}/announce/x"), "hash": "b" * 40})
+    real, reads, lookups = seeding_qbit.torrent_list, [], []
+    monkeypatch.setattr(seeding_qbit, "torrent_list", lambda c: reads.append(1) or real(c))
+    real_adopted = eu.adopted_of
+    monkeypatch.setattr(eu, "adopted_of", lambda c, j: lookups.append(j["id"]) or real_adopted(c, j))
+    memo: dict = {}
+    for job in (source, copy, source):
+        assert eu.already_yours_on(conn, job, "mnv", memo) == "Ya lo tienes subido a Milnueve."
+        assert eu.already_yours_on(conn, job, "ttr", memo) is None
+    assert len(reads) == 1 and sorted(lookups) == sorted([source["id"], copy["id"]])
+    # And the callers share one: the list of «Subir también a…» and a send to several trackers.
+    from emuwarez_uploadrr.services import also_upload as also
+    for tracker in ("ttr", "mnv"):
+        set_setting(conn, f"{tracker}.api_key", "clave")
+    conn.commit()
+    reads.clear()
+    assert also.candidates(conn) and len(reads) == 1
+    reads.clear()
+    out = also.also_upload(conn, [source["id"], copy["id"]], ["ttr", "mnv"])
+    assert [r["motivo"] for r in out["resultados"] if r["tracker"] == "mnv"] == ["Ya lo tienes subido a Milnueve."] * 2
+    assert len(reads) == 1

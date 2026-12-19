@@ -582,19 +582,31 @@ def adopted_of(conn: sqlite3.Connection, job: dict) -> Optional[dict]:
     return dict(found) if found else None
 
 
-def already_yours_on(conn: sqlite3.Connection, job: dict, tracker_id: str) -> Optional[str]:
+def already_yours_on(conn: sqlite3.Connection, job: dict, tracker_id: str,
+                     memo: Optional[dict] = None) -> Optional[str]:
     """For a completed upload that seeds an upload made outside eMuwarr (adopted_of), why it is already on
     `tracker_id` by the report's own checks, which «Subir también a…» doesn't have: a torrent of that same content
     qBittorrent announces to it, or one of your uploads there with the size and name of the one made outside. None
-    otherwise, and for one made with eMuwarr (its uploads are in the app)."""
-    adopted = adopted_of(conn, job)
+    otherwise, and for one made with eMuwarr (its uploads are in the app). `memo`: one dict for a whole request that
+    asks about many uploads and trackers, so each upload's record is looked up once and qBittorrent's list is indexed
+    by content once, not walked again for every pair."""
+    memo = {} if memo is None else memo
+    key = ("adopted", job.get("id"))
+    if job.get("id") is None or key not in memo:
+        memo[key] = adopted_of(conn, job)
+    adopted = memo[key]
     if adopted is None:
         return None
     target = trackers.obtener(tracker_id)
     said = i18n.t("Ya lo tienes subido a {tracker}.", tracker=target.nombre)
-    torrents, _message = seeding_qbit.torrent_list(conn)
-    content = _norm(adopted["prepared_path"])
-    if torrents and any(_norm(_content(t)) == content and seeding_qbit.announces_to(t, target.id) for t in torrents):
+    if "seeded" not in memo:
+        torrents, _message = seeding_qbit.torrent_list(conn)
+        seeded: dict[str, list[dict]] = {}
+        for t in torrents or ():
+            if (content := _norm(_content(t))):
+                seeded.setdefault(content, []).append(t)
+        memo["seeded"] = seeded
+    if any(seeding_qbit.announces_to(t, target.id) for t in memo["seeded"].get(_norm(adopted["prepared_path"]), ())):
         return said
     torrent_id = str(adopted["result_torrent_id"] or "").strip()
     own = conn.execute("SELECT nombre, tamano FROM emu_mis_torrents WHERE tracker = ? AND torrent_id = ?",
