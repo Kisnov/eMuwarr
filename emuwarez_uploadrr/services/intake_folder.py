@@ -426,6 +426,17 @@ def _note_queuing(conn: sqlite3.Connection, row: dict, targets: list[str]) -> st
     return batch_id
 
 
+def _sent_to(conn: sqlite3.Connection, item_id: int, tracker: str) -> bool:
+    """Whether this file already went to that tracker: a completed upload, one whose result is uncertain (its POST
+    started), or one still running."""
+    from .upload_queue import trabajo_activo
+    if trabajo_activo(conn, item_id, tracker):
+        return True
+    return conn.execute(
+        "SELECT 1 FROM upload_jobs WHERE library_item_id = ? AND tracker = ?"
+        " AND (status = 'completed' OR post_iniciado_at IS NOT NULL) LIMIT 1", (item_id, tracker)).fetchone() is not None
+
+
 def _settle(conn: sqlite3.Connection, row: dict, mark: dict) -> dict:
     """A mark left while its file was being queued: queued or not, as the queue says."""
     if not mark.get("encolando"):
@@ -509,6 +520,9 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
         unchanged = False
     if not unchanged:
         return [], i18n.t("el archivo cambió mientras se comprobaba")
+    targets = [t for t in targets if not _sent_to(conn, row["id"], t)]
+    if not targets:
+        return [], i18n.t("ya se subió (o se está subiendo) a ese tracker")
     targets = [t for t in targets if _catalog_clear(conn, row["id"], t)]
     if not targets:
         return [], i18n.t("el catálogo del tracker tiene algo de este título desde que se comprobó")
@@ -652,6 +666,7 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
     done: list[tuple[dict, dict]] = []
     given: list[tuple[dict, dict]] = []
     absent = _absent(conn, instance.id)
+    failure: Optional[Exception] = None
     try:
         for row in _files(conn, instance.id):
             signature = _signature(row)
@@ -670,6 +685,13 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                 continue
             if mark.get("estado") == PREVIOUS:
                 continue   # it was there before: never announced, even if it changes (track edits, a new copy)
+            if mark.get("estado") == QUEUED or mark.get("encolando"):
+                # Queued is final: the upload itself edits the file (remux, track titles), which doesn't make it new.
+                settled = _settle(conn, row, mark)
+                if settled.get("encolado"):
+                    if mark.get("aviso_pendiente"):
+                        done.append((row, settled))
+                    continue
             # Marked by a check cut before its notice: announced now. Unless it was judged by rules that changed since
             # (a check that saw them change couldn't always unmark it) and nothing was queued: then it's judged again.
             if mark.get("firma") == signature and mark.get("aviso_pendiente"):
@@ -682,11 +704,17 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                 continue
             if _identification_owed(conn, row):
                 continue   # its search is still to come (a pass cut short, or busy): judged once it has had it
+            if mark and any(_sent_to(conn, row["id"], t) for t in rules["trackers"]):
+                continue   # changed after it was uploaded (by hand, or by the upload's own edits): not new again
             try:
                 result = evaluate(conn, row, rules)
             except (IntegrationError, OSError) as exc:
                 logger.warning("Carpeta de entrada «%s»: no se pudo comprobar «%s»: %s", instance.name, row["title"],
                                texto_de_error(exc))
+                continue
+            except Exception as exc:   # noqa: BLE001 - one file that can't be judged doesn't stop the others
+                logger.exception("Carpeta de entrada «%s»: no se pudo comprobar «%s»", instance.name, row["title"])
+                failure = failure or exc   # the check still ends as failed, once the rest are judged
                 continue
             # «aviso_pendiente» until the notice is stored: a check cut in between announces it next time.
             # «generacion»: the rules it was judged by. A pending mark left by older rules is judged again.
@@ -727,6 +755,8 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                     pass   # the first mark stands; the notice below still says what happened
             done.append((row, new_mark))
             logger.info("Carpeta de entrada «%s»: «%s» queda «%s»", instance.name, row["title"], new_mark["estado"])
+        if failure is not None:
+            raise failure
     finally:
         if done:   # what was marked is announced, even when a later file stopped the check
             given = _notify(conn, instance.name, done)

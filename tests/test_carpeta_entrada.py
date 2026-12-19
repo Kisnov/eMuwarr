@@ -1144,3 +1144,70 @@ def test_si_la_ruta_cambia_mientras_se_activa_lo_de_la_nueva_no_es_nuevo(conn, r
         _vigilar(conn)
     assert _marca(conn, "Oppenheimer")["estado"] == "previo"   # the new path was read again, not left without a list
     assert _marca(conn, "Llega")["estado"] != "previo" and len(_avisos(conn)) == 1
+
+
+def _cambiar_hora(f, segundos=10):
+    st = os.stat(f)
+    os.utime(f, (st.st_atime, st.st_mtime + segundos))
+
+
+def test_lo_encolado_no_vuelve_a_ser_nuevo_cuando_la_subida_edita_el_fichero(conn, raiz, instancia, falsos):
+    _activar(conn, instancia, auto_upload=True)
+    f = _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    _cambiar_hora(f)   # the upload remuxes it / retitles its tracks in place
+    for _ in range(3):
+        _vigilar(conn)
+    assert len(falsos["encolados"]) == 1 and len(_avisos(conn)) == 1
+    assert _marca(conn, "Oppenheimer")["estado"] == "encolado"
+
+
+def test_lo_subido_a_mano_no_se_anuncia_otra_vez_si_cambia(conn, raiz, instancia, falsos):
+    falsos["checks"] = {"ready": False, "checks": [{"status": "fail"}]}
+    _activar(conn, instancia, auto_upload=True)
+    f = _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert len(_avisos(conn)) == 1 and falsos["encolados"] == []
+    item = conn.execute("SELECT id FROM library_items WHERE item_type = 'movie'").fetchone()["id"]
+    conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) VALUES (?, 'x', 'x', 'emu', "
+                 "'completed')", (item,))   # fixed and uploaded by hand
+    conn.commit()
+    falsos["checks"] = dict(VERDE)
+    _cambiar_hora(f)
+    for _ in range(3):
+        _vigilar(conn)
+    assert len(_avisos(conn)) == 1 and falsos["encolados"] == []
+
+
+def test_no_se_encola_otra_vez_a_un_tracker_al_que_ya_se_subio(conn, raiz, instancia, falsos):
+    _activar(conn, instancia)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    row = dict(conn.execute("SELECT * FROM library_items WHERE item_type = 'movie'").fetchone())
+    conn.execute("INSERT INTO upload_jobs (library_item_id, title, path, tracker, status) VALUES (?, 'x', 'x', 'emu', "
+                 "'completed')", (row["id"],))
+    conn.commit()
+    rules = intake_folder.get_rules(conn, instancia.id)
+    assert intake_folder._queue_if_still_clear(conn, row, rules, {"emu": VERDE}, falsos["campos"], ["emu"],
+                                               instancia.id) == ([], "ya se subió (o se está subiendo) a ese tracker")
+
+
+def test_un_fichero_que_no_se_puede_juzgar_no_para_a_los_demas(conn, raiz, instancia, falsos, monkeypatch):
+    real = intake_folder.evaluate
+
+    def falla_con_uno(c, row, rules):
+        if "Oppenheimer" in row["path"]:
+            raise ValueError("inesperado")
+        return real(c, row, rules)
+
+    monkeypatch.setattr(intake_folder, "evaluate", falla_con_uno)
+    _activar(conn, instancia)
+    _dejar(raiz, CON_ID)
+    _dejar(raiz, "Dune.Part.Two.2024.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    _vigilar(conn)
+    estado, resumen, _ = _vigilar(conn)
+    assert estado == "failed" and "inesperado" in resumen   # still reported
+    assert len(_avisos(conn)) == 1 and _marca(conn, "Dune") and _marca(conn, "Oppenheimer") is None

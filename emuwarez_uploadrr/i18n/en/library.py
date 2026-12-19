@@ -168,6 +168,7 @@ library: dict[str, str] = {
     "el catálogo del tracker tiene algo de este título desde que se comprobó":
         "the tracker's catalog has something of this title since it was checked",
     "se cortó antes de encolarlo": "it was cut off before it was queued",
+    "ya se subió (o se está subiendo) a ese tracker": "it was already uploaded (or is uploading) to that tracker",
     "el archivo cambió mientras se comprobaba": "the file changed while it was being checked",
     "Ya se están vigilando las carpetas de entrada": "The intake folders are already being checked",
     "El grupo no puede tener / ni \\ ni pasar de {n} caracteres": "The group can't have / or \\ or be longer than {n} characters",
