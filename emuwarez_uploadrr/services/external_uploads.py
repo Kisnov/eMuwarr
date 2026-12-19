@@ -36,7 +36,8 @@ More than one left is ambiguous: nothing is guessed.
 
 MATCHING A TORRENT TO A LIBRARY ITEM. Its content as qBittorrent reports it must exist here at that same path: the new
 torrent is added to qBittorrent with it. Then, for a single file: the movie or episode whose file is that path (with the
-library's path mappings), else the only one of exactly that size. For a folder: a full disc's root (BDMV or VIDEO_TS
+library's path mappings), else the only one of exactly that size; unless that is the very same file (a hardlink), it
+may be another copy, so where it could go is only something to review. For a folder: a full disc's root (BDMV or VIDEO_TS
 inside) is that movie; else the movie or season whose files are in it, if the torrent holds all of them plus at most
 PACK_EXTRAS_MAX of extras (.nfo, subtitles), so a pack with episodes missing is not the season; else, for a folder the
 library doesn't know, the only item whose files add up to its size that way and whose year (a movie) or season number
@@ -171,6 +172,7 @@ class _Library:
         self.name_marks.update((r["id"], f"s{r['season_number']:02d}") for r in conn.execute(
             "SELECT id, season_number FROM library_items WHERE item_type = 'season' AND season_number IS NOT NULL"))
         self.file_sizes: dict[int, list[int]] = {}
+        self.file_paths: dict[int, str] = {}  # where each file is seen here (mapped)
         # A full disc's root (the folder holding BDMV or VIDEO_TS) is the torrent: it matches by path alone, since
         # the disc's other streams and menus are not in the library's size.
         self.disc_roots: dict[str, set[int]] = {}
@@ -185,6 +187,7 @@ class _Library:
                 self.by_folder.setdefault(posixpath.dirname(path), set()).add(owner)
                 if f["item_type"] == "movie" and (root := disc_folder_root(path)):
                     self.disc_roots.setdefault(_norm(root), set()).add(owner)
+            self.file_paths[f["id"]] = resolve_local_path(f["path"], mappings=mappings) or f["path"]
             if f["size_bytes"]:
                 self.file_sizes.setdefault(f["size_bytes"], []).append(f["id"])
                 if owner is not None:
@@ -199,11 +202,20 @@ class _Library:
         own = self.owner_sizes.get(item_id)
         return bool(size and own and own <= size <= own + PACK_EXTRAS_MAX)
 
+    def _same_file(self, content: str, item_id: int) -> bool:
+        try:
+            return os.path.samefile(content, self.file_paths[item_id])
+        except (OSError, KeyError):
+            return False
+
     def item_for(self, content: str, size: Optional[int], is_folder: bool) -> tuple[Optional[int], bool]:
         """(the item, or None; whether it was only guessed by a size window, so the files may be another copy)."""
         if not is_folder:
-            ids = self.by_path.get(content) or set(self.file_sizes.get(size or 0) or ())
-            return _only(ids), False
+            if ids := self.by_path.get(content):
+                return _only(ids), False
+            # By size alone: verified only if it is the library's very file (a hardlink), else another copy.
+            item_id = _only(set(self.file_sizes.get(size or 0) or ()))
+            return item_id, item_id not in (None, SEVERAL_ITEMS) and not self._same_file(content, item_id)
         # An item whose path is this very folder, or a full disc's root.
         if ids := self.by_path.get(content) or self.disc_roots.get(content):
             return _only(ids), False
@@ -340,6 +352,7 @@ def _your_uploads(conn: sqlite3.Connection, tracker: trackers.Tracker) -> list[d
 
 
 GUESSED_FOLDER = N_("Casado solo por tamaño y nombre: comprueba que la carpeta es la de la biblioteca.")
+GUESSED_FILE = N_("Casado solo por tamaño con otro fichero que el de la biblioteca: comprueba que es el mismo release.")
 MOVIE_FOLDER = N_("Es una película en una carpeta: de momento solo se llevan a otros trackers las de un fichero, "
                   "los discos completos y las temporadas.")
 
@@ -422,15 +435,15 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
             if not os.path.exists(content):
                 matched.append((tracker, upload, UNREACHABLE, torrent, None, {"path": content}))
                 continue
-            item_id, guessed = library.item_for(content, torrent.get("total_size") or upload["tamano"],
-                                                os.path.isdir(content))
+            is_folder = os.path.isdir(content)
+            item_id, guessed = library.item_for(content, torrent.get("total_size") or upload["tamano"], is_folder)
             if item_id is None or item_id == SEVERAL_ITEMS:
                 matched.append((tracker, upload, NO_ITEM, torrent, None,
                                 {"reason": _REASONS[_SEVERAL_ITEMS]} if item_id == SEVERAL_ITEMS else {}))
                 continue
             matched.append((tracker, upload, READY, torrent, item_id, {
-                "guessed": GUESSED_FOLDER if guessed else None,
-                "folder": os.path.isdir(content) and content not in library.disc_roots
+                "guessed": (GUESSED_FOLDER if is_folder else GUESSED_FILE) if guessed else None,
+                "folder": is_folder and content not in library.disc_roots
                 and _norm(content) not in library.disc_roots}))
 
     items = _items(conn, sorted({m[4] for m in matched if m[4] is not None}))
@@ -567,6 +580,7 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
     with nothing recorded, when something would fail them all (a tracker without its key, an empty request)."""
     from . import also_upload as also
     from .batches import MAX_BATCH_ITEMS, new_batch_id
+    from .upload_queue import pack_names_missing
     from .uploadrr_contract import get_allowed_roots, path_within_allowed_roots
 
     uploads = list(dict.fromkeys((str(s), int(i)) for s, i in uploads))
@@ -613,6 +627,11 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
             continue
         if not path_within_allowed_roots(row["path"], allowed_roots):
             reason = i18n.t("Su contenido ({path}) está fuera de los allowed_roots configurados.", path=row["path"])
+            results += [_result(source, torrent_id, t, reason=reason) for t in wanted]
+            continue
+        if row["item_type"] == "season" and (missing := pack_names_missing(conn, row["item_id"], row["path"])):
+            reason = i18n.t("En la carpeta no se reconoce por su SxxEyy: {files}.", files=", ".join(missing[:3]) + (
+                "…" if len(missing) > 3 else ""))
             results += [_result(source, torrent_id, t, reason=reason) for t in wanted]
             continue
         destinations = {d["tracker"]: d for d in row["destinations"]}

@@ -146,6 +146,22 @@ describe('ExternalUploadsModal', () => {
     expect(calls[1][2]).toBe(calls[0][2])
   })
 
+  it('after a send, a row skipped everywhere stays marked and one that went does not', async () => {
+    vi.mocked(getExternalUploads).mockResolvedValue(report({ rows: [row({}), row({ torrent_id: 2, name: 'Otra' })] }))
+    vi.mocked(alsoUploadExternal).mockResolvedValue(queued({ saltados: 1, resultados: [
+      ...queued().resultados,
+      { source: 'emu', torrent_id: 2, tracker: 'nobs', status: 'blocked', job_id: null, nuevo_job_id: null, motivo: 'No tiene idioma.' },
+    ] }))
+    await montar(<ExternalUploadsModal onClose={() => {}} />)
+    await esperar(() => box('Otra'))
+    await pulsar(box('Peli 2020 1080p')!)
+    await pulsar(box('Otra')!)
+    await pulsar(boton('Subir 2 subidas'))
+    await esperar(() => texto().includes('1 en cola'))
+    await esperar(() => vi.mocked(getExternalUploads).mock.calls.length === 2)
+    expect([box('Peli 2020 1080p')!.checked, box('Otra')!.checked]).toEqual([false, true])
+  })
+
   it('a failed send says why and keeps the marks', async () => {
     vi.mocked(getExternalUploads).mockResolvedValue(report())
     vi.mocked(alsoUploadExternal).mockRejectedValue(new Error('Falta la clave de API de N.O.B.S'))

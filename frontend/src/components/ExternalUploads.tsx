@@ -113,14 +113,14 @@ export function ExternalUploadsModal({ onClose, onQueued }: {
     setNames(Object.fromEntries(rows.map(r => [rowKey(r), r.item_title || r.name])))
     const picks = toSend.map(r => ({ source: r.source, torrent_id: r.torrent_id }))
     let sum: ExternalAlsoUploadResponse | null = null
-    const sent: string[] = []
+    let sent = 0
     // Several requests share one batch, reserved here: the first may queue too little to get one from the server.
     const lote = picks.length > MAX_ELEMENTOS_LOTE ? nuevoLoteId() : undefined
     try {
       for (const batch of enTandas(picks, MAX_ELEMENTOS_LOTE)) {
-        setSending({ done: sent.length, total: picks.length })
+        setSending({ done: sent, total: picks.length })
         sum = addUp(sum, await alsoUploadExternal(batch, [...chosen], lote ?? sum?.lote_id))
-        sent.push(...batch.map(rowKey))
+        sent += batch.length
       }
     } catch (e) {
       setSendFailure(error(e, t('No se pudo encolar.')))
@@ -130,8 +130,9 @@ export function ExternalUploadsModal({ onClose, onQueued }: {
     if (!sum) return
     setResult(sum)
     if (sum.encolados) {
-      // Only what was sent: what you marked meanwhile stays.
-      setPicked(p => new Set([...p].filter(k => !sent.includes(k))))
+      // Only what went to some tracker: what you marked meanwhile, and what was skipped everywhere, stays marked.
+      const queuedKeys = new Set(sum.resultados.filter(r => r.status === 'queued').map(rowKey))
+      setPicked(p => new Set([...p].filter(k => !queuedKeys.has(k))))
       setAttempt(n => n + 1)
       onQueued?.(sum.lote_id)
     }

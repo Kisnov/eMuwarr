@@ -2,6 +2,7 @@
 torrent and to a library item, and where it could also go. Read-only: nothing is written."""
 from __future__ import annotations
 
+import os
 import time
 
 import pytest
@@ -519,7 +520,8 @@ def test_a_chosen_upload_is_recorded_once_and_goes_to_the_other_tracker(conn, mo
     again = eu.also_upload(conn, [("emu", 101)], ["nobs"])
     assert len(_jobs(conn)) == 2
     assert again["encolados"] == 0 and again["resultados"][0]["job_id"] == source["id"]
-    assert again["resultados"][0]["motivo"].startswith(f"Ya está en Subidas (#{source['id']})")
+    assert again["resultados"][0]["motivo"] == (f"Ya está en Subidas (#{source['id']}): llévala a otros trackers "
+                                                "desde allí, con «Subir también a…».")
     # And the report counts it as made with eMuwarr now: «Subir también a…» offers it.
     assert eu.report(conn)["sources"][0]["made_with_app"] == 1
 
@@ -749,7 +751,8 @@ def test_a_movie_seeded_as_a_folder_goes_nowhere_yet(conn, monkeypatch, tmp_path
 
     row = _only(eu.report(conn))
     assert (row["state"], row["item_id"], row["destinations"]) == (eu.NOWHERE, item, [])
-    assert row["reason"].startswith("Es una película en una carpeta")
+    assert row["reason"] == ("Es una película en una carpeta: de momento solo se llevan a otros trackers las de un "
+                             "fichero, los discos completos y las temporadas.")
     out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
     assert _jobs(conn) == [] and out["resultados"][0]["motivo"] == row["reason"]
 
@@ -757,7 +760,7 @@ def test_a_movie_seeded_as_a_folder_goes_nowhere_yet(conn, monkeypatch, tmp_path
 def test_an_unknown_source_tracker_is_rejected(client, auth_headers):
     body = {"uploads": [{"source": "nadie", "torrent_id": 1}], "trackers": ["nobs"]}
     r = client.post("/api/uploads/externas/subir-tambien", json=body, headers=auth_headers)
-    assert r.status_code == 422 and "Tracker desconocido" in r.text
+    assert r.status_code == 422 and r.json() == {"detail": "Tracker desconocido: 'nadie'."}
 
 
 def test_a_record_another_requests_copy_uses_is_not_deleted(conn, monkeypatch, tmp_path, enqueue):
@@ -786,3 +789,43 @@ def test_a_record_left_without_copies_is_offered_again_and_reused(conn, monkeypa
     source, copy = _jobs(conn)
     assert source["id"] == job_id and copy["copia_de_job_id"] == job_id and out["encolados"] == 1
     assert eu.report(conn)["sources"][0]["made_with_app"] == 1
+
+
+def test_a_file_matched_only_by_size_is_to_review_unless_it_is_the_librarys_own(conn, monkeypatch, tmp_path):
+    """qBittorrent seeds another path of the same size: a hardlink of the library's file is it; a copy may not be."""
+    library = tmp_path / "lib" / "Peli (2020).mkv"
+    library.parent.mkdir()
+    library.write_bytes(b"x")
+    _movie(conn, library, 3 * GiB)
+    seeded = tmp_path / "seed" / "Peli.2020.1080p.WEB-DL-GRUPO.mkv"
+    seeded.parent.mkdir()
+    os.link(library, seeded)
+    _read(conn, "emu", (1, "Peli (2020) 1080p WEB-DL", 3 * GiB))
+    _qbit(monkeypatch, _torrent(seeded, 3 * GiB))
+    assert _only(eu.report(conn))["destinations"][0]["state"] == eu.POSSIBLE
+
+    seeded.unlink()
+    seeded.write_bytes(b"x")  # a copy: same size, another file
+    destination = _only(eu.report(conn))["destinations"][0]
+    assert destination == {"tracker": "nobs", "state": eu.REVIEW, "text": (
+        "Casado solo por tamaño con otro fichero que el de la biblioteca: comprueba que es el mismo release.")}
+
+
+def test_a_pack_whose_episodes_are_not_named_by_sxxeyy_is_not_sent(conn, monkeypatch, tmp_path, enqueue):
+    """A copy finds each episode in the pack by its SxxEyy: one it wouldn't find is said before recording anything."""
+    library, pack = tmp_path / "lib", tmp_path / "seed" / "Serie.S01.Temporada"
+    library.mkdir()
+    pack.mkdir(parents=True)
+    for n in (1, 2):
+        (library / f"Serie - S01E0{n}.mkv").write_bytes(b"x")
+        (pack / f"Capitulo {n}.mkv").write_bytes(b"x")
+    _season(conn, *(str(library / f"Serie - S01E0{n}.mkv") for n in (1, 2)))
+    _read(conn, "emu", (7, "Serie S01", 2 * GiB + 100))
+    _qbit(monkeypatch, _torrent(pack, 2 * GiB + 100))
+    assert _only(eu.report(conn))["state"] == eu.READY
+
+    out = eu.also_upload(conn, [("emu", 7)], ["nobs"])
+
+    assert _jobs(conn) == []
+    assert out["resultados"][0]["motivo"] == (
+        "En la carpeta no se reconoce por su SxxEyy: Serie - S01E01.mkv, Serie - S01E02.mkv.")

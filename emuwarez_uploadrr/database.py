@@ -1159,8 +1159,10 @@ def _migrate_upload_jobs_adoptada(conn: sqlite3.Connection) -> None:
     """Schema 71: `adoptada_qbit_hash`, set only on the completed row that stands for an upload made outside eMuwarr
     (services/external_uploads._adopt_row): the info-hash of the qBittorrent torrent that seeds it. It tells that row
     apart (a copy of it to eMuwarez takes eMuwarez's nomenclature, not its name). NULL for every upload made with
-    eMuwarr. New nullable column, so running it twice is harmless."""
+    eMuwarr. New nullable column, so running it twice is harmless. Also an index on `copia_de_job_id`: the report
+    asks, for every such row, whether a copy of it exists."""
     _anadir_columna(conn, "upload_jobs", "adoptada_qbit_hash", "TEXT")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_upload_jobs_copia_de ON upload_jobs(copia_de_job_id)")
 
 
 def _migrate_mcp_tokens(conn: sqlite3.Connection) -> None:
