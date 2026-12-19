@@ -276,6 +276,18 @@ def test_con_varios_trackers_cada_uno_pasa_su_entorno(conn, raiz, instancia, fal
         "comprobación del entorno (qBittorrent, hosts de imágenes o el tracker).")
 
 
+def test_el_aviso_dice_por_que_no_fue_a_un_tracker_bloqueado(conn, raiz, instancia, falsos, monkeypatch):
+    """A tracker blocked when checked, while another one was queued: the notice names it with its own reason."""
+    monkeypatch.setattr(intake_folder.trackers, "motivo_para_no_subir",
+                        lambda conn, t: "falta su clave" if t == "emu" else None)
+    _activar(conn, instancia, auto_upload=True, trackers=["nobs", "emu"])
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert _avisos(conn)[0]["body"] == (
+        "Nuevo en «Entrada»: se ha encolado solo para N.O.B.S (beta). No se ha subido solo a eMuwarez: falta su clave.")
+
+
 _AVISOS = "tiene avisos en las comprobaciones, falta leer el catálogo del tracker o ya hay algo de este título"
 
 
@@ -2339,6 +2351,27 @@ def test_una_temporada_que_llega_despues_de_confirmar_la_serie_cuenta_su_id(conn
     assert len(falsos["encolados"]) == antes
     capitulo = dict(conn.execute("SELECT * FROM library_items WHERE item_type = 'episode' AND path LIKE '%S02E01%'")
                     .fetchone())
+    assert intake_folder._identified_by(conn, capitulo) == "otro_titulo"
+
+
+def test_una_serie_confirmada_antes_de_guardar_su_carpeta_cuenta_todos_los_ids(conn, raiz, instancia, falsos,
+                                                                              monkeypatch):
+    """A record confirmed before the folder the user saw was kept: no folder is skipped."""
+    monkeypatch.setattr(tmdb, "get_details", lambda kind, i, **_: {
+        "id": int(i), "name": "Shōgun", "original_name": "Shōgun", "first_air_date": "2024-02-27",
+        "external_ids": {"imdb_id": "tt2788316", "tvdb_id": 392573}, "poster_path": "/serie.jpg",
+        "seasons": [{"season_number": 2, "episode_count": 10, "air_date": "2026-02-27"}]})
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, "Shogun (2024) {tmdb-126308}/Season 02 {tvdb-1}/Shogun.2024.S02E01.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
+    for _ in range(3):
+        _vigilar(conn)
+    serie = conn.execute("SELECT id FROM library_items WHERE item_type = 'series'").fetchone()[0]
+    carpeta.identificar(conn, serie, "126308", origen="usuario")
+    raw = json.loads(conn.execute("SELECT raw_json FROM library_items WHERE id = ?", (serie,)).fetchone()[0])
+    raw.pop("carpeta_confirmada")
+    conn.execute("UPDATE library_items SET raw_json = ? WHERE id = ?", (json.dumps(raw), serie))
+    conn.commit()
+    capitulo = dict(conn.execute("SELECT * FROM library_items WHERE item_type = 'episode'").fetchone())
     assert intake_folder._identified_by(conn, capitulo) == "otro_titulo"
 
 

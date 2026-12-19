@@ -714,14 +714,15 @@ def _names_other_title(conn: sqlite3.Connection, row: dict, series, how: str) ->
         parts = os.path.relpath(row["path"], root).split(os.sep) if root else [os.path.basename(row["path"])]
     except ValueError:
         parts = [os.path.basename(row["path"])]
-    if how == "usuario":
+    # A record confirmed before that folder was kept skips none (the series' current path may be a new season's).
+    confirmed = _raw(series).get("carpeta_confirmada") if how == "usuario" else None
+    if confirmed:
         try:
-            confirmed = _raw(series).get("carpeta_confirmada") or series["path"]   # older records: the current one
-            shared = os.path.commonpath([row["path"], confirmed]) if confirmed else None
-            below = os.path.relpath(row["path"], shared).split(os.sep) if shared else []
+            below = os.path.relpath(row["path"], os.path.commonpath([row["path"], confirmed])).split(os.sep)
         except ValueError:
             below = []
-        parts = below if 0 < len(below) <= len(parts) else parts[-1:]
+        if 0 < len(below) <= len(parts):
+            parts = below
     own = {"tmdb": series["tmdb_id"], "imdb": series["imdb_id"], "tvdb": series["tvdb_id"]}
     # One its series has with another value, or of a source the series has none of (it can't be checked): not alone.
     return any(not own.get(source) or str(own[source]).lower() != value
@@ -944,9 +945,10 @@ def _settle(conn: sqlite3.Connection, row: dict, mark: dict) -> dict:
 
 
 def auto_upload(conn: sqlite3.Connection, row: dict, rules: dict, result: dict,
-                instance_id: Optional[int] = None) -> tuple[list[str], Optional[str]]:
-    """Queues the file to the trackers that can take it unattended. (trackers queued, why not, when none). RulesChanged
-    when the rules it was checked with no longer stand."""
+                instance_id: Optional[int] = None, left_out: Optional[dict] = None) -> tuple[list[str], Optional[str]]:
+    """Queues the file to the trackers that can take it unattended. (trackers queued, why not, when none). `left_out`
+    gets why each tracker it could go to wasn't queued, when others were. RulesChanged when the rules it was checked
+    with no longer stand."""
     from .source_assistant import build_editable_nomenclature_fields
     from .upload_checks import run_upload_checks
 
@@ -973,13 +975,13 @@ def auto_upload(conn: sqlite3.Connection, row: dict, rules: dict, result: dict,
                and _green(run_upload_checks(conn, row["id"], scope="environment", tracker=t))]
     if not targets:
         return [], i18n.t("falla una comprobación del entorno (qBittorrent, hosts de imágenes o el tracker)")
-    # Why a tracker it could go to is left out while others go: said in its notice, not lost behind the ones queued.
-    ready = [t for t, p in (result.get("trackers") or {}).items() if p.get("estado") == READY]
-    left_out = None
-    if any(t not in green for t in ready):
-        left_out = i18n.t("tiene avisos en las comprobaciones, falta leer el catálogo del tracker o ya hay algo de este título")
-    elif any(t in green and t not in targets for t in ready):
-        left_out = i18n.t("falla una comprobación del entorno (qBittorrent, hosts de imágenes o el tracker)")
+    # Why each tracker it could go to is left out while others go: said in its notice, not lost behind those queued.
+    left = {} if left_out is None else left_out
+    for t, p in (result.get("trackers") or {}).items():
+        if p.get("estado") == READY and t not in green:
+            left[t] = i18n.t("tiene avisos en las comprobaciones, falta leer el catálogo del tracker o ya hay algo de este título")
+        elif p.get("estado") == READY and t not in targets:
+            left[t] = i18n.t("falla una comprobación del entorno (qBittorrent, hosts de imágenes o el tracker)")
     # Right before queuing, and with no save in between: the rules it was checked with still stand, the file is still
     # the one checked, and no tracker's catalog got something of this title meanwhile (the daily read can add it).
     # The catalog's writes wait from that read until the job is in the queue (CATALOG_WRITES). The library lock first,
@@ -988,8 +990,7 @@ def auto_upload(conn: sqlite3.Connection, row: dict, rules: dict, result: dict,
     from .library import SyncAlreadyRunning, _sin_sincronizar
     try:
         with _sin_sincronizar(), _RULES, CATALOG_WRITES:
-            done, why = _queue_if_still_clear(conn, row, rules, green, fields, targets, instance_id)
-        return done, why or (left_out if done else None)
+            return _queue_if_still_clear(conn, row, rules, green, fields, targets, instance_id, left)
     except SyncAlreadyRunning:
         return [], i18n.t("Hay una sincronización de biblioteca en marcha")
 
@@ -1083,8 +1084,10 @@ def _reads_same_file(conn: sqlite3.Connection, row: dict) -> bool:
 
 
 def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, green: dict, fields: dict,
-                          targets: list[str], instance_id: Optional[int]) -> tuple[list[str], Optional[str]]:
-    """auto_upload's last step, under the library, rules and catalog locks."""
+                          targets: list[str], instance_id: Optional[int],
+                          left: Optional[dict] = None) -> tuple[list[str], Optional[str]]:
+    """auto_upload's last step, under the library, rules and catalog locks. `left`: why a tracker wasn't queued."""
+    left = {} if left is None else left
     from .batches import BatchRejected, enqueue_batch
     if instance_id is not None and not _still_stands(conn, instance_id, rules):
         raise RulesChanged()
@@ -1114,7 +1117,9 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
     clear = [t for t in targets if _catalog_clear(conn, row["id"], t)]
     if not clear:
         return [], i18n.t("el catálogo del tracker tiene algo de este título desde que se comprobó")
-    left_out = i18n.t("el catálogo del tracker tiene algo de este título desde que se comprobó") if clear != targets else None
+    for t in targets:
+        if t not in clear:
+            left[t] = i18n.t("el catálogo del tracker tiene algo de este título desde que se comprobó")
     targets = clear
     first = sorted(targets, key=lambda t: t != trackers.POR_DEFECTO)[0]
     batch_id = _note_queuing(conn, row, targets, instance_id) if instance_id is not None else None
@@ -1129,8 +1134,11 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
         _note_jobs(conn, row, batch_id, instance_id)
     done = [r["tracker"] for r in queued["resultados"] if r["status"] == "queued"]
     errors = [e for r in queued["resultados"] if r["status"] != "queued" for e in r.get("errors") or []]
+    for r in queued["resultados"]:
+        if r["status"] != "queued":
+            left[r["tracker"]] = (r.get("errors") or [i18n.t("No se pudo encolar.")])[0]
     if done:
-        return done, errors[0] if errors else left_out   # why the others didn't go, for its notice
+        return done, None
     return [], errors[0] if errors else i18n.t("No se pudo encolar.")
 
 
@@ -1171,10 +1179,18 @@ def _notices(conn: sqlite3.Connection, folder: str, done: list[tuple[dict, dict]
         if state == QUEUED and (still := _still_queued(conn, row["id"], mark, live[row["id"]])):
             body = i18n.t("Nuevo en «{carpeta}»: se ha encolado solo para {trackers} (beta).", carpeta=folder,
                           trackers=_names(still))
-            others = [t for t, p in per.items() if p["estado"] == READY and t not in (mark.get("encolado") or [])]
-            if others and mark.get("sin_subir_solo"):
-                body += " " + i18n.t("No se ha subido solo a {trackers}: {motivo}.", trackers=_names(others),
-                                     motivo=mark["sin_subir_solo"])
+            # Every other target, with its own reason: blocked when checked, or left out when queuing.
+            not_queued = mark.get("no_encolados") or {}
+            by_reason: dict[str, list[str]] = {}
+            for t, p in per.items():
+                if t in (mark.get("encolado") or []):
+                    continue
+                reason = not_queued.get(t) if p["estado"] == READY else p.get("motivo")
+                if reason:
+                    by_reason.setdefault(reason, []).append(t)
+            for reason, ids in by_reason.items():
+                body += " " + i18n.t("No se ha subido solo a {trackers}: {motivo}.", trackers=_names(ids),
+                                     motivo=reason)
             notices.append(([row], i18n.t("Subida encolada"), body, {"link": "/uploads", **common}))
         elif state == QUEUED:
             # Every job it queued was cancelled or failed before this notice: said so, not «queued».
@@ -1403,7 +1419,8 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                 _write_mark(conn, row["id"], new_mark)
             if rules.get("auto_upload") and result["estado"] == READY and not by_date_only:
                 try:
-                    _queued, why_not = auto_upload(conn, row, rules, result, instance.id)
+                    left: dict[str, str] = {}
+                    _queued, why_not = auto_upload(conn, row, rules, result, instance.id, left)
                 except RulesChanged:
                     # Judged by rules that no longer stand: unmarked and unannounced, the next check judges it again.
                     try:
@@ -1424,8 +1441,10 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                 if really.get("encolado"):
                     new_mark.update(estado=QUEUED, encolado=really["encolado"], lote=really["lote"],
                                     trabajos=really.get("trabajos") or [])
-                    if why_not:   # some of them only: why the others weren't, for its notice
-                        new_mark["sin_subir_solo"] = why_not
+                    # Some of them only: why each other one wasn't, for its notice.
+                    not_queued = {t: why for t, why in left.items() if t not in really["encolado"]}
+                    if not_queued:
+                        new_mark["no_encolados"] = not_queued
                 else:
                     new_mark["sin_subir_solo"] = why_not or really.get("sin_subir_solo") or i18n.t("No se pudo encolar.")
                     logger.info("Carpeta de entrada «%s»: «%s» no se sube solo: %s", instance.name, row["title"],
