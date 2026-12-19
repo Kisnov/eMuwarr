@@ -22,10 +22,12 @@ Reuses existing sync functions/logging wherever they already exist:
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 import sqlite3
 import threading
+import time as monotonic_clock
 from datetime import datetime, time, timedelta, timezone, tzinfo
 from typing import Callable, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -33,6 +35,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from ..i18n import N_, language, t
 from ..integrations.base import texto_de_error
 from .events import EVENT_TASK, EVENT_TASK_SKIPPED, EVENT_TASK_STARTED, publish
+from .structured_log import duration_ms, log_event
+
+logger = logging.getLogger("emuwarez.scheduler")
 
 TASK_LIBRARY_SYNC = "sync-library"
 TASK_EMU_SYNC = "sync-emu-requests"
@@ -45,8 +50,12 @@ TASK_INSTANCE_WATCH = "vigilar-instancias"
 TASK_EMU_CUENTA = "leer-cuenta-emu"
 TASK_EMU_MIS_SUBIDAS = "leer-mis-subidas-emu"
 TASK_SCREENSHOTS = "comprobar-capturas"
+TASK_RESUMEN_PETICIONES = "resumen-peticiones"
+TASK_CARPETAS = "identificar-carpetas"
 
 # task_key, name, description, default_interval_minutes, min_interval_minutes, manual_allowed, run_at (HH:MM o None)
+MONTHLY_MINUTES = 43200  # 30 days
+
 DEFAULT_TASKS: list[tuple[str, str, str, int, int, int, Optional[str]]] = [
     (
         TASK_LIBRARY_SYNC,
@@ -63,14 +72,20 @@ DEFAULT_TASKS: list[tuple[str, str, str, int, int, int, Optional[str]]] = [
     (
         TASK_EMU_CATALOG_FULL,
         N_("Sincronizar catálogo (completo)"),
-        N_("Vuelve a descargar todo el catálogo de eMuwarez y de cada otro tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez por semana, para gastar pocas llamadas de la API."),
-        10080, 1440, 1, None,
+        N_("Vuelve a descargar todo el catálogo de eMuwarez y de cada otro tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez al mes: los nuevos ya entran cada día."),
+        MONTHLY_MINUTES, 1440, 1, None,
     ),
     (
         TASK_EMU_CATALOG_NEW,
         N_("Sincronizar catálogo (nuevo)"),
         N_("Lee solo los torrents nuevos del catálogo de eMuwarez y de cada otro tracker con clave, y los que un moderador aprobó tarde: unas pocas llamadas de la API por tracker. Los borrados los ve la completa."),
         1440, 60, 1, None,
+    ),
+    (
+        TASK_CARPETAS,
+        N_("Identificar carpetas manuales"),
+        N_("Identifica en TMDb lo que hay en tus carpetas manuales: por el id que lleve el nombre o el .nfo ({tmdb-…}, [imdbid-tt…]), y si no, buscando el título para que confirmes la propuesta. Con miles de títulos lo reparte en pasadas de dos minutos seguidas, y arranca sola al escanear una carpeta con títulos nuevos."),
+        60, 15, 1, None,
     ),
     (
         TASK_INSTANCE_WATCH,
@@ -95,6 +110,12 @@ DEFAULT_TASKS: list[tuple[str, str, str, int, int, int, Optional[str]]] = [
         N_("Comprobar capturas"),
         N_("Pide una vez cada captura alojada de tus subidas terminadas y avisa de las que ya no se ven (el host la borró o cerró). «Subir también a…» no reutiliza capturas caídas."),
         10080, 1440, 1, None,
+    ),
+    (
+        TASK_RESUMEN_PETICIONES,
+        N_("Resumen de peticiones"),
+        N_("Con «Un resumen al día» en Ajustes → Notificaciones, manda a Discord y Telegram un solo mensaje con las peticiones que ya puedes rellenar, cada una con su enlace para subirla. No llama a ningún tracker."),
+        1440, 60, 1, "10:00",
     ),
     (
         TASK_CHECK_VERSION,
@@ -138,6 +159,10 @@ _HORA_FIJA = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 # Task keys that used to be scheduled but were removed — pruned on seed so they
 # stop appearing in the Tareas page.
 OBSOLETE_TASKS: list[str] = []
+# Tasks whose first run waits their interval: the daily «only new» read came with an update right after a full read.
+WAIT_FIRST_INTERVAL: frozenset[str] = frozenset({TASK_EMU_CATALOG_NEW})
+_OLD_FULL_CATALOG_INTERVAL = 10080
+FULL_CATALOG_MONTHLY_STATE_KEY = "scheduler.full_catalog_monthly"
 
 
 def _now() -> datetime:
@@ -186,21 +211,48 @@ def _proxima_ejecucion(task: dict, desde: datetime) -> datetime:
 def ensure_default_tasks(conn: sqlite3.Connection) -> None:
     """Idempotent seed — safe to call on every request."""
     for task_key, name, description, interval, min_interval, manual_allowed, run_at in DEFAULT_TASKS:
+        # A task that arrives with an update waits its interval for its first run, instead of firing at startup.
+        first_run = (_now() + timedelta(minutes=interval)).isoformat() if task_key in WAIT_FIRST_INTERVAL else None
         conn.execute(
             """INSERT OR IGNORE INTO scheduled_tasks
-               (task_key, name, description, interval_minutes, min_interval_minutes, manual_allowed, run_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (task_key, name, description, interval, min_interval, manual_allowed, run_at),
+               (task_key, name, description, interval_minutes, min_interval_minutes, manual_allowed, run_at,
+                next_run_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (task_key, name, description, interval, min_interval, manual_allowed, run_at, first_run),
         )
         # El nombre y la descripción son de la app y pueden cambiar entre versiones; cada cuánto corre es del usuario.
         conn.execute(
             "UPDATE scheduled_tasks SET name = ?, description = ? WHERE task_key = ? AND (name != ? OR description != ?)",
             (name, description, task_key, name, description),
         )
+    _full_catalog_weekly_to_monthly(conn)
     # Prune tasks that used to be scheduled but no longer are.
     for task_key in OBSOLETE_TASKS:
         conn.execute("DELETE FROM scheduled_tasks WHERE task_key = ?", (task_key,))
     conn.commit()
+
+
+def _full_catalog_weekly_to_monthly(conn: sqlite3.Connection) -> None:
+    """Once: the full catalog read was weekly until the daily «only new» one came; a row still on the old default
+    becomes monthly, counted from its last run. One the user set to another interval keeps it."""
+    from ..database import get_state, set_state
+    if get_state(conn, FULL_CATALOG_MONTHLY_STATE_KEY):
+        return
+    row = conn.execute("SELECT last_run_at, run_at FROM scheduled_tasks WHERE task_key = ? AND interval_minutes = ?",
+                       (TASK_EMU_CATALOG_FULL, _OLD_FULL_CATALOG_INTERVAL)).fetchone()
+    if row and not row["run_at"]:
+        try:
+            base = datetime.fromisoformat(row["last_run_at"]) if row["last_run_at"] else None
+        except ValueError:
+            base = None
+        conn.execute("UPDATE scheduled_tasks SET interval_minutes = ? WHERE task_key = ?",
+                     (MONTHLY_MINUTES, TASK_EMU_CATALOG_FULL))
+        if base is not None:  # never run: its next run stays as it was
+            if base.tzinfo is None:
+                base = base.replace(tzinfo=timezone.utc)
+            conn.execute("UPDATE scheduled_tasks SET next_run_at = ? WHERE task_key = ?",
+                         ((base + timedelta(minutes=MONTHLY_MINUTES)).isoformat(), TASK_EMU_CATALOG_FULL))
+    set_state(conn, FULL_CATALOG_MONTHLY_STATE_KEY, "1")
 
 
 def list_scheduled_tasks(conn: sqlite3.Connection) -> list[dict]:
@@ -349,6 +401,47 @@ def _run_instance_watch(conn: sqlite3.Connection) -> tuple[str, str]:
     return watch_instances(conn)
 
 
+def _run_identificar_carpetas(conn: sqlite3.Connection) -> tuple[str, str, Optional[float]]:
+    # No task_runs row, like vigilar-instancias: with nothing to identify there's nothing to record («Ver logs» shows
+    # its last run instead: SIN_HISTORIAL). The third value is run_scheduled_task's retry_after: 0 when titles are
+    # left (the next pass a minute later), None for the usual interval.
+    from .library.carpeta import identificar_pendientes
+    r = identificar_pendientes(conn)
+    if r["estado"] == "sin_clave":
+        if not r["quedan"]:
+            return "completed", t("No hay nada por identificar en las carpetas manuales"), None
+        return "skipped", t("Falta la clave de TMDb: {n} títulos de carpetas manuales esperan", n=r["quedan"]), None
+    if r["estado"] == "en_marcha":
+        return "skipped", t("Ya hay una identificación de carpetas manuales en marcha"), None
+    if r["estado"] == "nada":
+        return "completed", t("No hay nada por identificar en las carpetas manuales"), None
+    resumen = t("{identificadas} identificados por su id, {propuestas} con propuesta de TMDb; quedan {quedan} por "
+                "buscar", identificadas=r["identificadas"], propuestas=r["propuestas"], quedan=r["quedan"])
+    if r["error"]:
+        resumen += " " + t("(se paró: {motivo})", motivo=r["error"])
+        hizo_algo = r["identificadas"] or r["propuestas"]
+        # TMDb failing: the next pass waits for the usual interval, even after some progress. A sync that started:
+        # the next tick, right after it.
+        return ("completed" if hizo_algo else "failed"), resumen, (
+            0.0 if r["parada"] == "sincronizacion" and r["quedan"] > 0 else None)
+    return "completed", resumen, (0.0 if r["quedan"] > 0 else None)
+
+
+def _clave_pedida(task_key: str) -> str:
+    return f"tarea_pedida:{task_key}"
+
+
+def pedir_pronto(conn: sqlite3.Connection, task_key: str) -> None:
+    """Brings an enabled task forward to the next tick (within a minute), unless it is due sooner already. Asked while
+    it runs, it runs again right after: the request is kept apart (app_state) so the end of that run can't lose it."""
+    from ..database import set_state
+    ahora = _now_iso()
+    set_state(conn, _clave_pedida(task_key), ahora)
+    conn.execute("UPDATE scheduled_tasks SET next_run_at = ? WHERE task_key = ? AND enabled = 1 "
+                 "AND (next_run_at IS NULL OR next_run_at > ?)", (ahora, task_key, ahora))
+    conn.commit()
+
+
 def _run_emu_cuenta(conn: sqlite3.Connection) -> tuple[str, str]:
     # Sin fila en task_runs, como vigilar-instancias: cada hora llenaría «Últimas tareas ejecutadas».
     # eMuwarez y luego cada otro tracker con clave: el fallo de uno no para a los demás.
@@ -455,7 +548,9 @@ def _con_registro(conn: sqlite3.Connection, task_key: str, trabajo: Callable[[],
 # - la descarga completa del catálogo, que apunta cada lectura del catálogo (completa o de lo nuevo) como «sync-emu-catalog»;
 # - las que corren tan a menudo que llenarían «Últimas tareas ejecutadas»: de ellas, la última ejecución, la de la tarea.
 NOMBRE_EN_TASK_RUNS = {TASK_EMU_CATALOG_FULL: "sync-emu-catalog", TASK_EMU_CATALOG_NEW: "sync-emu-catalog"}
-SIN_HISTORIAL = frozenset({TASK_INSTANCE_WATCH, TASK_EMU_CUENTA})
+SIN_HISTORIAL = frozenset({TASK_INSTANCE_WATCH, TASK_EMU_CUENTA, TASK_CARPETAS})
+# Tasks whose last run found the app busy (an upload running): their retries every minute log at DEBUG.
+_BUSY_LAST_TIME: set[str] = set()
 
 
 def historial_de_tarea(conn: sqlite3.Connection, task_key: str, limit: int = 20) -> dict:
@@ -510,6 +605,11 @@ def _avisar_copia_fallida(conn: sqlite3.Connection, motivo: str) -> None:
     emit(conn, "backup_failed", t("La copia de seguridad programada ha fallado"), motivo, level="error")
 
 
+def _run_resumen_peticiones(conn: sqlite3.Connection) -> tuple[str, str]:
+    from .request_digest import enviar_resumen
+    return _con_registro(conn, TASK_RESUMEN_PETICIONES, lambda: enviar_resumen(conn))
+
+
 def _run_maintenance(conn: sqlite3.Connection) -> tuple[str, str]:
     from .maintenance_service import ejecutar_mantenimiento
 
@@ -522,12 +622,14 @@ _EXECUTORS = {
     TASK_EMU_CATALOG_FULL: _run_emu_catalog_full,
     TASK_EMU_CATALOG_NEW: _run_emu_catalog_new,
     TASK_INSTANCE_WATCH: _run_instance_watch,
+    TASK_CARPETAS: _run_identificar_carpetas,
     TASK_EMU_CUENTA: _run_emu_cuenta,
     TASK_EMU_MIS_SUBIDAS: _run_emu_mis_subidas,
     TASK_SCREENSHOTS: _run_screenshots,
     TASK_CHECK_VERSION: _run_check_version,
     TASK_BACKUP: _run_backup,
     TASK_MAINTENANCE: _run_maintenance,
+    TASK_RESUMEN_PETICIONES: _run_resumen_peticiones,
 }
 
 
@@ -568,9 +670,17 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
     if executor is None:
         raise ValueError(t("Sin ejecutor registrado para: {task}", task=task_key))
 
+    from ..database import delete_state
+    # A request made before this run is served by it; one made while it runs is seen at the end.
+    delete_state(conn, _clave_pedida(task_key))
+    conn.commit()   # even with nothing deleted: the DELETE opened a write transaction the executor must not wait on
     with _RUNNING_LOCK:
         _RUNNING[task_key] = _RUNNING.get(task_key, 0) + 1
     publish(EVENT_TASK_STARTED, {"task_key": task_key})
+    # Frequent tasks, and the start of a task retried each minute while the app is busy, log at DEBUG unless they fail.
+    nivel = logging.DEBUG if task_key in SIN_HISTORIAL or task_key in _BUSY_LAST_TIME else None
+    empezada = monotonic_clock.monotonic()
+    log_event(logger, "task", "start", "Tarea programada", level=nivel, task=task_key, manual=manual)
     retry_after: Optional[float] = None
     try:
         status, summary, *rest = executor(conn)
@@ -584,26 +694,49 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
             if _RUNNING[task_key] <= 0:
                 del _RUNNING[task_key]
 
-    task = get_scheduled_task(conn, task_key) or task  # el horario pudo cambiar mientras corría
     if status == "busy":
-        # Una subida en marcha: se reintenta en el siguiente tick, sin tocar la última ejecución ni avisar cada minuto.
-        next_run_at = _now().isoformat()
-        conn.execute("UPDATE scheduled_tasks SET next_run_at = ? WHERE task_key = ?", (next_run_at, task_key))
-        conn.commit()
+        _BUSY_LAST_TIME.add(task_key)
+    else:
+        _BUSY_LAST_TIME.discard(task_key)
+    try:
+        task = get_scheduled_task(conn, task_key) or task  # el horario pudo cambiar mientras corría
+        if status == "busy":
+            # Una subida en marcha: se reintenta en el siguiente tick, sin tocar la última ejecución ni avisar cada minuto.
+            next_run_at = _now().isoformat()
+            conn.execute("UPDATE scheduled_tasks SET next_run_at = ? WHERE task_key = ?", (next_run_at, task_key))
+            conn.commit()
+        else:
+            next_run = _proxima_ejecucion(task, _now())
+            if retry_after is not None:
+                # A throttled run tries again a minute after the throttle lifts, if that comes before its next turn.
+                next_run = min(next_run, _now() + timedelta(seconds=max(0.0, retry_after) + 60))
+            next_run_at = next_run.isoformat()
+            conn.execute(
+                """UPDATE scheduled_tasks
+                   SET last_run_at = ?, last_status = ?, last_summary = ?, next_run_at = ?, updated_at = CURRENT_TIMESTAMP
+                   WHERE task_key = ?""",
+                (_now_iso(), status, summary, next_run_at, task_key),
+            )
+            # pedir_pronto while it ran (a scan with new titles) wins over the usual interval. Read after writing the schedule:
+            # a request after this line sets its own next run, one before it is still here.
+            if delete_state(conn, _clave_pedida(task_key)) and task["enabled"]:
+                next_run_at = _now_iso()
+                conn.execute("UPDATE scheduled_tasks SET next_run_at = ? WHERE task_key = ?", (next_run_at, task_key))
+            conn.commit()
+    except Exception as exc:
+        log_event(logger, "task", "fail", "Tarea programada: no se pudo guardar el resultado", task=task_key,
+                  manual=manual, status=status, durationMs=duration_ms(empezada), error=texto_de_error(exc))
+        raise
+    if status == "failed":
+        # The account task's summary also carries the healthy trackers' ratio and bonus: the log only says it failed.
+        log_event(logger, "task", "fail", "Tarea programada", task=task_key, manual=manual,
+                  durationMs=duration_ms(empezada), error=None if task_key == TASK_EMU_CUENTA else summary)
+    else:
+        log_event(logger, "task", "end", "Tarea programada", level=logging.DEBUG if status == "busy" or task_key in SIN_HISTORIAL else None,
+                  task=task_key, manual=manual, status=status, durationMs=duration_ms(empezada))
+    if status == "busy":
         publish(EVENT_TASK_SKIPPED, {"task_key": task_key})
         return {"task_key": task_key, "status": "skipped", "summary": summary, "next_run_at": next_run_at}
-    next_run = _proxima_ejecucion(task, _now())
-    if retry_after is not None:
-        # A throttled run tries again a minute after the throttle lifts, if that comes before its next turn.
-        next_run = min(next_run, _now() + timedelta(seconds=max(0.0, retry_after) + 60))
-    next_run_at = next_run.isoformat()
-    conn.execute(
-        """UPDATE scheduled_tasks
-           SET last_run_at = ?, last_status = ?, last_summary = ?, next_run_at = ?, updated_at = CURRENT_TIMESTAMP
-           WHERE task_key = ?""",
-        (_now_iso(), status, summary, next_run_at, task_key),
-    )
-    conn.commit()
     # "Últimas tareas ejecutadas" sondeaba cada 30 segundos. Aquí termina toda
     # tarea, la lance el reloj o el botón de Ejecutar ahora.
     publish(EVENT_TASK, {"task_key": task_key, "status": status})
@@ -658,9 +791,9 @@ def tick_due_tasks() -> list[dict]:
 
 
 __all__ = [
-    "TASK_LIBRARY_SYNC", "TASK_EMU_SYNC", "TASK_EMU_CATALOG_FULL", "TASK_EMU_CATALOG_NEW", "TASK_INSTANCE_WATCH", "TASK_EMU_CUENTA", "TASK_EMU_MIS_SUBIDAS", "TASK_SCREENSHOTS", "TASK_CHECK_VERSION", "TASK_BACKUP", "TASK_MAINTENANCE", "DEFAULT_TASKS",
+    "TASK_LIBRARY_SYNC", "TASK_EMU_SYNC", "TASK_EMU_CATALOG_FULL", "TASK_EMU_CATALOG_NEW", "TASK_INSTANCE_WATCH", "TASK_EMU_CUENTA", "TASK_EMU_MIS_SUBIDAS", "TASK_CARPETAS", "TASK_SCREENSHOTS", "TASK_CHECK_VERSION", "TASK_BACKUP", "TASK_MAINTENANCE", "TASK_RESUMEN_PETICIONES", "DEFAULT_TASKS",
     "ensure_default_tasks", "list_scheduled_tasks", "get_scheduled_task",
     "set_task_interval", "set_task_schedule", "opciones_de_tarea", "set_task_options",
     "zona_horaria", "nombre_zona_horaria", "siguiente_a_hora_fija",
-    "run_scheduled_task", "running_task_keys", "claim_due_tasks", "tick_due_tasks",
+    "run_scheduled_task", "running_task_keys", "pedir_pronto", "claim_due_tasks", "tick_due_tasks",
 ]

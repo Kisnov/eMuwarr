@@ -27,6 +27,12 @@ vi.mock('../../api/system', () => ({ getUploadConcurrencyEstimate: vi.fn() }))
 vi.mock('../../api/widget', () => ({
   getWidgetKeyStatus: vi.fn(), generateWidgetKey: vi.fn(), removeWidgetKey: vi.fn(),
 }))
+vi.mock('../../api/mcp', () => ({
+  getMcp: vi.fn(async () => ({
+    enabled: false, path: '/mcp', local_hosts: ['localhost'], env_hosts: [], allowed_hosts: [], scopes: ['read'], tokens: [],
+  })),
+  updateMcp: vi.fn(), createMcpToken: vi.fn(), revokeMcpToken: vi.fn(), revokeAllMcpTokens: vi.fn(),
+}))
 
 import { fetchSettings, updateSettings } from '../../api/settings'
 import {
@@ -101,6 +107,8 @@ const AJUSTES: SettingsData = {
   notify_discord_events: [],
   notify_telegram_events: [],
   notify_lote_modo: 'por_subida',
+  notify_peticiones_modo: 'al_momento',
+  notify_app_url: null,
   series_ignore_specials: true,
   sincronizar_al_volver_instancia: true,
   recent_activity_limit: 100,
@@ -781,7 +789,7 @@ describe('Configuración: overview, areas and address', () => {
       .toEqual(['Conexiones', 'Subida y biblioteca', 'Esta instalación', 'Mantenimiento'])
     expect([...nav.querySelectorAll('.aj-lateral__nombre')].map(a => a.textContent)).toEqual([
       'eMuwarez', 'Otros trackers', 'TMDb', 'qBittorrent', 'Subida', 'Proveedores de vídeo', 'Proveedores de imágenes',
-      'Biblioteca', 'Notificaciones', 'Interfaz', 'Cuenta', 'Widget para Homepage', 'Diagnóstico', 'Backup',
+      'Biblioteca', 'Notificaciones', 'Interfaz', 'Cuenta', 'Widget para Homepage', 'Integración MCP', 'Diagnóstico', 'Backup',
     ])
     const flag = (id: string) => nav.querySelector(`a[href="/settings/${id}"] .aj-lateral__marca`)?.textContent
     expect(flag('tmdb')).toBe('Sin clave')
@@ -1514,6 +1522,29 @@ describe('Configuración: notifications', () => {
     expect(payload.notify_discord_events).toEqual([])
   })
 
+  it('los avisos de peticiones: el resumen diario y la dirección de la app se guardan', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => structuredClone(AJUSTES))
+    await notifications()
+    const modo = document.getElementById('aviso-peticiones') as HTMLSelectElement
+    expect(modo.value).toBe('al_momento')
+    expect([...modo.options].map(o => o.textContent)).toEqual(['Una por petición, al momento', 'Un resumen al día'])
+    const direccion = document.getElementById('aviso-direccion-app') as HTMLInputElement
+    expect(direccion.value).toBe('')
+    expect(direccion.placeholder).toBe(window.location.origin)
+
+    await escribir(modo, 'resumen')
+    expect(texto()).toContain('El resumen sale por los canales que tengan marcado')
+    // «Usar la de esta pestaña» fills it with the address the app is open at, and then hides.
+    await pulsar(boton('Usar la de esta pestaña'))
+    expect(direccion.value).toBe(window.location.origin)
+    expect(document.body.textContent).not.toContain('Usar la de esta pestaña')
+    expect(cambios()).toBe('Las notificaciones han cambiado')
+    await pulsar(boton('Guardar'))
+    const payload = vi.mocked(updateSettings).mock.calls[0][0]
+    expect(payload.notify_peticiones_modo).toBe('resumen')
+    expect(payload.notify_app_url).toBe(window.location.origin)
+  })
+
   it('marcar un evento cambia lo que se envía', async () => {
     await notifications()
     await pulsar(document.querySelector('input[aria-label="Subida terminada en Discord"]')!)
@@ -2188,7 +2219,7 @@ describe('Configuración: nothing unsaved is lost, and the recovery tools stay r
     expect(document.querySelector('.aj-resumen__error')?.textContent).toContain('sin conexión')
     expect(rowFacts('tmdb')).toContain('No se pudo leer el estado.')
     expect(rowState('tmdb')).toBe('')
-    expect(document.querySelectorAll('a.aj-fila-area')).toHaveLength(14)
+    expect(document.querySelectorAll('a.aj-fila-area')).toHaveLength(15)
 
     await openArea('diagnostico')
     expect(openAreas()).toEqual(['diagnostico'])

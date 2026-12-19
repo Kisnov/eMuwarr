@@ -78,4 +78,27 @@ requests: dict[str, str] = {
     "Readiness recalculado: {n} peticiones, {errors} errores": "Readiness recalculated: {n} requests, {errors} errors",
     "Readiness no calculado para esta petición": "Readiness not calculated for this request",
     "No encontrada": "Not found",
+    # web/api/auto_requests.py
+    "Elige eMuwarez o un tracker con su clave de API puesta en Configuración.":
+        "Choose eMuwarez or a tracker whose API key is set in Settings.",
+    "Los días deben estar entre 1 y 365.": "Days must be between 1 and 365.",
+    "La recompensa mínima es de 100 de bonus.": "The minimum bounty is 100 bonus points.",
+    "Ese tracker no tiene ese tipo.": "That tracker has no such type.",
+    "Ese tracker no tiene esa resolución.": "That tracker has no such resolution.",
+    "Valor no válido en las peticiones automáticas: {campo}.": "Invalid value in automatic requests: {campo}.",
+    "⬆️ Subir: {url}": "⬆️ Upload: {url}",
+    "No hay peticiones nuevas que resumir": "No new requests to summarise",
+    "Ninguna de las peticiones apuntadas se puede rellenar ya": "None of the noted requests can be filled any more",
+    "Resumen de peticiones": "Requests digest",
+    "Puedes rellenar una petición:": "You can fill one request:",
+    "Puedes rellenar {n} peticiones:": "You can fill {n} requests:",
+    "Y {resto} más.": "And {resto} more.",
+    "Todas en Peticiones: {url}": "All of them in Requests: {url}",
+    "Resumen enviado con {n} peticiones": "Digest sent with {n} requests",
+    "El resumen diario está desactivado (Ajustes → Notificaciones)":
+        "The daily digest is off (Settings → Notifications)",
+    "Ningún canal tiene marcado un aviso de peticiones: no se ha enviado":
+        "No channel has a request notice ticked: nothing was sent",
+    "Discord y Telegram no aceptaron el resumen: se reintentará en el siguiente":
+        "Discord and Telegram did not take the digest: it will be retried with the next one",
 }

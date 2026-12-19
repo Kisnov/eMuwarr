@@ -844,3 +844,15 @@ def test_una_sync_entera_solo_pide_las_paginas_de_peticiones(db_conn, monkeypatc
 
     assert (result["status"], result["imported"], result["matched"]) == ("ok", 3, 0)
     assert len(pedidas) == 2 and all("/api/requests/filter" in u for u in pedidas)
+
+
+def test_el_filtro_de_estado_del_tracker_separa_las_llenas(db_conn):
+    """«Llenas» y «Abiertas» usan los mismos FILLED_STATUSES que «Para pedir» (cualquier mayúscula)."""
+    from emuwarez_uploadrr.services.requests import list_request_items
+    for emu_id, estado in (("a", "Filled"), ("b", "1"), ("c", "open"), ("d", None)):
+        db_conn.execute("INSERT INTO request_items(tracker,emu_id,title,emu_status) VALUES ('emu', ?, 'Peli', ?)",
+                        (emu_id, estado))
+    db_conn.commit()
+    ids = lambda estado: sorted(i["emu_id"] for i in list_request_items(db_conn, emu_status=estado)["items"])
+    assert ids("filled") == ["a", "b"]
+    assert ids("open") == ["c", "d"]

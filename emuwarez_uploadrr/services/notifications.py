@@ -59,7 +59,8 @@ def send_discord(webhook_url: Optional[str], message: str, *, poster_url: Option
     if not url.startswith(("http://", "https://")):
         return _fail("discord", "invalid_url", t("URL de webhook de Discord inválida"))
 
-    body: dict = {"content": message}
+    # Discord refuses a message over 2000 characters: cut it rather than lose it.
+    body: dict = {"content": message if len(message) <= 2000 else message[:1999] + "…"}
     large_poster = _poster_url_large(poster_url)
     if large_poster:
         body["embeds"] = [{"image": {"url": large_poster}}]

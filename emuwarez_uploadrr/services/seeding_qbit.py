@@ -161,6 +161,9 @@ def _resumir(t: dict[str, Any]) -> dict[str, Any]:
         "progress": _numero(t.get("progress"), 0.0), "ratio": _numero(t.get("ratio"), 0.0),
         "uploaded": int(_numero(t.get("uploaded"), 0) or 0),
         "num_complete": _numero(t.get("num_complete")), "num_incomplete": _numero(t.get("num_incomplete")),
+        # Every file of the torrent, selected or not (`size` is only the selected ones): what a tracker reports.
+        # The whole torrent's size; `size` is only the files selected for download, so it is not a fallback.
+        "total_size": int(_numero(t.get("total_size"), 0) or 0),
     }
 
 
@@ -214,6 +217,20 @@ def _torrents(url: str, usuario: str, clave: str, *, refrescar: bool) -> tuple[O
         return lista, motivo, _cache[1]
 
 
+def torrent_list(conn: sqlite3.Connection) -> tuple[Optional[list[dict[str, Any]]], Optional[str]]:
+    """(qBittorrent's torrents, already summarised, or None; why not). From the short cache: for a read-only report."""
+    url, usuario, clave, _etiqueta = _configuracion(conn)
+    if not url:
+        return None, i18n.t(MENSAJE_SIN_CONFIGURAR)
+    torrents, motivo, _leido = _torrents(url, usuario, clave, refrescar=False)
+    return torrents, None if torrents is not None else (motivo or i18n.t(MENSAJE_SIN_RESPUESTA))
+
+
+def is_whole(t: dict[str, Any]) -> bool:
+    """Whether qBittorrent has the whole torrent and can seed it (100 %, no error, not checking)."""
+    return (t.get("progress") or 0) >= 1 and estado_de(t)[0] in ("sembrando", "en_cola", "pausado")
+
+
 def estado_de(t: dict[str, Any]) -> tuple[str, str]:
     """(clave, etiqueta) del estado de un torrent ya resumido."""
     estado, progreso = t.get("state", ""), t.get("progress") or 0.0
@@ -242,6 +259,27 @@ def _del_tracker(candidatos: list[dict[str, Any]], tracker_id: str, result_url: 
     if len(candidatos) > 1 and result_url:
         candidatos = [t for t in candidatos if result_url.rstrip("/") in t["urls"]] or candidatos
     return candidatos
+
+
+def of_tracker(candidates: list[dict[str, Any]], tracker_id: str) -> list[dict[str, Any]]:
+    """`candidates` that may be `tracker_id`'s torrent (_del_tracker): without those known to be another tracker's
+    and, when several are left, only those known to be its own."""
+    return _del_tracker(candidates, tracker_id, None)
+
+
+_TORRENT_URL = re.compile(r"/torrents/(\d+)(?:[/?#]|$)")
+
+
+def torrent_ids_in_comment(t: dict[str, Any], tracker_id: str) -> set[int]:
+    """The ids of the `tracker_id` torrent pages (…/torrents/<id>) in a summarised torrent's comment: a .torrent
+    downloaded from a UNIT3D tracker, or made by Uploadrr, carries its own."""
+    mios = _dominios(tracker_id)
+    return {int(m[1]) for u in t["urls"] if _es_de([_host(u)], mios) and (m := _TORRENT_URL.search(u))}
+
+
+def announces_to(t: dict[str, Any], tracker_id: str) -> bool:
+    """Whether a summarised torrent is known to be `tracker_id`'s (its announce or its comment's URLs)."""
+    return _es_de(t["hosts"], _dominios(tracker_id))
 
 
 def _unico(candidatos: list[dict[str, Any]], etiqueta: str) -> Optional[dict[str, Any]]:

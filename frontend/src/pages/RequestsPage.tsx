@@ -60,6 +60,8 @@ import { getUploads } from '../api/uploads'
 import { ACTIVE_JOB_STATUSES } from '../utils/uploadStatus'
 import type { PreseleccionDePeticion } from '../components/asistente/useAsistente'
 import { locale, t } from '../i18n'
+import { AutoRequestsModal } from '../components/AutoRequestsModal'
+import { getAutoRequestCandidates } from '../api/autoRequests'
 
 // Fallback for "Consultar en eMuwarez" while we don't have the exact
 // per-request URL yet — points at the general requests listing instead of
@@ -1003,12 +1005,60 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     finally { dropUnopenedWizardPlace() }
   }
 
+  // The «Subir» link of a request notice on Discord/Telegram: /requests/<id>?subir=1 opens the wizard for that request,
+  // like its row's «Subir». When it can't be uploaded now (no match any more, its upload already started) or the read
+  // fails, the request's detail opens instead: it says why.
+  const uploadFromLink = async (requestId: number) => {
+    const mark = viewMark()
+    const stillHere = () => stillAt(mark)
+    try {
+      const d = await getRequestDetail(requestId)
+      if (!stillHere()) return
+      const target = d.match ? (d.match.library_target_id ?? d.match.library_item_id ?? d.library_item_id) : null
+      const fresh = {
+        compatibility_status: d.match ? d.match.status : d.compatibility_status,
+        library_item_id: d.library_item_id ?? d.match?.library_item_id ?? null,
+        readiness_status: d.readiness_status,
+      }
+      if (target != null && rowUpload(fresh) !== null) {
+        // Like a row's «Subir»: closing the wizard without uploading comes back to Peticiones at this request.
+        rememberPlace(requestId, 'upload')
+        try {
+          await openUploadOrThrow(target, {
+            season: d.req_season,
+            episode: d.req_scope === 'episode' ? d.req_episode : null,
+            tracker: d.tracker,
+          }, requestId, stillHere)
+        } finally {
+          dropUnopenedWizardPlace()
+        }
+        return
+      }
+    } catch { /* the detail below says what it can */ }
+    if (stillHere()) openRequestDetail(requestId)
+  }
+
   // «Ver la subida», on a row or in the detail of a request whose upload is running or queued. The list doesn't carry
   // the job's id, so the active uploads are read once: the one linked to this request opens in Subidas; for an older
   // job not linked to it, the one of its library row (the matched row or the season asked for) to the same tracker,
   // never another tracker's upload of the same file. Without one, Subidas opens on its list, where it is. While the
   // read is out, further presses do nothing (`viewingUpload`).
   const [viewingUpload, setViewingUpload] = useState<number | null>(null)
+  // «Para pedir»: how many missing items are due for a request (the count on its button), and whether it is open.
+  const [paraPedir, setParaPedir] = useState<number | null>(null)
+  const [paraPedirAbierto, setParaPedirAbierto] = useState(false)
+  // One generation for both writers of the count: a sync's read and the open window's own read. The latest wins.
+  const paraPedirGen = useRef(0)
+  useEffect(() => {
+    const gen = ++paraPedirGen.current
+    getAutoRequestCandidates()
+      .then(r => { if (gen === paraPedirGen.current) setParaPedir(r.candidates.length) })
+      .catch(() => { if (gen === paraPedirGen.current) setParaPedir(null) })
+  }, [requestsStatus?.last_sync_at, lastInvalidatedAt])
+  const paraPedirLeido = useCallback((n: number) => {
+    ++paraPedirGen.current
+    setParaPedir(n)
+  }, [])
   const viewingRef = useRef(false)
   const viewUpload = async (item: RequestItemResponse, libraryIds: (number | null | undefined)[] = [item.library_item_id]) => {
     if (viewingRef.current) return
@@ -1474,7 +1524,12 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   // back/forward navigation (popstate), which happens well after mount.
   useEffect(() => {
     const id = getDetailIdFromPath('requests')
-    if (id != null) openRequestDetail(id)
+    const params = new URLSearchParams(window.location.search)
+    if (id != null && params.has('subir')) {
+      // The address keeps the request, not the «open the wizard» order: a reload or Back doesn't open it again.
+      window.history.replaceState({}, '', `/requests/${id}`)
+      void uploadFromLink(id)
+    } else if (id != null) openRequestDetail(id)
 
     const onPopState = () => {
       const popId = getDetailIdFromPath('requests')
@@ -1701,6 +1756,13 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
             </div>
           </div>
           <div className="pet-fila">
+            <Tooltip content={t('Lo que Radarr y Sonarr llevan días sin encontrar y el tracker no tiene: para pedirlo')}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setParaPedirAbierto(true)}>
+                {paraPedir ? t('Para pedir ({n})', { n: paraPedir }) : t('Para pedir')}
+              </button>
+            </Tooltip>
+            {paraPedirAbierto && <AutoRequestsModal onClose={() => setParaPedirAbierto(false)} onChanged={paraPedirLeido}
+              refreshKey={`${requestsStatus?.last_sync_at ?? ''}|${lastInvalidatedAt ?? ''}`} />}
             <SyncInfo
               syncStatus={requestsStatus}
               onSync={startRequestsSync}

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import signal
 import subprocess
@@ -28,6 +29,7 @@ from ..uploadrr_events import (
     prepare_file,
 )
 from ..uploadrr_progress import parse_uploadrr_progress
+from ..structured_log import duration_ms, log_event
 from . import capturas_alojadas, procesos
 from .comun import (
     CONFIRMATION_TOKEN,
@@ -93,11 +95,20 @@ def _run_uploadrr_subprocess(job_id: int, cmd: dict, secrets: list[str], *, pre_
     if not pre_gated and not _upload_concurrency_gate.acquire(
             job_id, cancelada=lambda: _esta_cancelado(job_id)):
         append_upload_log(job_id, "info", t("Subida cancelada mientras esperaba turno; no se lanza."), stream="system")
+        log_event(logger, "upload", "end", "Subida cancelada mientras esperaba turno", job=job_id, resultado="cancelled")
         return
     try:
         _run_uploadrr_subprocess_body(job_id, cmd, secrets)
     finally:
         _upload_concurrency_gate.release()
+
+
+def _estado_para_el_log(job_id: int) -> str:
+    """The job's status for a log line; never raises."""
+    try:
+        return (get_upload_job(job_id) or {}).get("status") or "?"
+    except Exception:
+        return "?"
 
 
 def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) -> None:
@@ -117,6 +128,16 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
 
     started_dt = datetime.now(timezone.utc)
     started_at = started_dt.isoformat()
+    empezada = time.monotonic()
+    registro = {"cerrado": False}
+
+    def _log_upload(phase, message, **fields) -> None:
+        """The run's one end or fail line; without one (a cancel), the `finally` below writes it. Only the first
+        counts: a step after the end line that fails doesn't add a fail line to an upload that worked."""
+        if registro["cerrado"]:
+            return
+        registro["cerrado"] = True
+        log_event(logger, "upload", phase, message, **fields)
     timeout = cmd.get("timeout") or None
 
     # Todo dentro del try: un fallo en cualquier paso (la base bloqueada al
@@ -366,6 +387,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 last_error_at=finished_at,
             ):
                 append_upload_log(job_id, "error", msg, stream="system")
+                _log_upload("fail", "Subida fallida por timeout", job=job_id,
+                            tracker=job.get("tracker"), durationMs=duration_ms(empezada), timeout=timeout)
                 _notify_upload_failed(job_id, msg, result_url=subido.get("result_url"))
             return
 
@@ -451,8 +474,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 t("Proceso finalizado correctamente (exit code 0). Duración: {seconds}s", seconds=duration_seconds),
                 stream="system",
             )
-            logger.info("Subida completada (job %s) en %ss%s", job_id, duration_seconds,
-                        f" → {result['result_url']}" if result["result_url"] else "")
+            _log_upload("end", "Subida completada", job=job_id, tracker=job.get("tracker"),
+                        durationMs=duration_ms(empezada), url=result["result_url"] or None)
             _check_trailer_and_log(job_id)
             if result["season_pack_warning"]:
                 # Un aviso que no se puede registrar no cambia una subida ya hecha.
@@ -488,12 +511,16 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 t("Proceso fallido (exit code {code}). Duración: {seconds}s", code=returncode, seconds=duration_seconds),
                 stream="system",
             )
-            logger.warning("Subida fallida (job %s, exit %s): %s", job_id, returncode, safe_err[:300])
+            _log_upload("fail", "Subida fallida", job=job_id, tracker=job.get("tracker"),
+                        exit=returncode, durationMs=duration_ms(empezada), error=safe_err)
             _notify_upload_failed(job_id, safe_err, result_url=subido.get("result_url"))
 
     except FileNotFoundError as exc:
         finished_at = _now()
         msg = t("Ejecutable no encontrado: {error}", error=texto_de_error(exc))
+        # First, so a DB that fails below can't leave the run without its fail line.
+        _log_upload("fail", "Subida fallida", level=logging.ERROR, job=job_id,
+                    durationMs=duration_ms(empezada), error=msg)
         _finalize_job_status(
             job_id, "failed",
             stage="failed",
@@ -502,11 +529,12 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             last_error_at=finished_at,
         )
         append_upload_log(job_id, "error", msg, stream="system")
-        logger.error("Subida fallida (job %s): %s", job_id, msg)
         _notify_upload_failed(job_id, msg)
     except Exception as exc:
         finished_at = _now()
         msg = redact_secrets(texto_de_error(exc), secrets)
+        _log_upload("fail", "Subida fallida: excepción inesperada", level=logging.ERROR, job=job_id,
+                    durationMs=duration_ms(empezada), error=msg)
         _finalize_job_status(
             job_id, "failed",
             stage="failed",
@@ -516,13 +544,16 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         )
         append_upload_log(job_id, "error", msg if isinstance(exc, ConfigNoPreparada) else t("Excepción inesperada: {error}", error=msg),
                           stream="system")
-        logger.error("Subida fallida (job %s): excepción inesperada: %s", job_id, msg)
         _notify_upload_failed(job_id, msg)
     finally:
         _soltar_proceso(job_id, proc)
         borrar_config_de_la_subida(config_ruta)
         delete_file(descripcion_ruta)
         delete_file(eventos_ruta)
+        if not registro["cerrado"]:
+            # Cancelled before launch or while running: the start line still gets its end (after the cleanup).
+            log_event(logger, "upload", "end", "Subida terminada sin resultado", job=job_id,
+                      resultado=_estado_para_el_log(job_id), durationMs=duration_ms(empezada))
 
 
 def _lanzar_uploadrr(job_id: int, argv: list[str], cwd: str) -> subprocess.Popen:
@@ -812,9 +843,15 @@ def start_upload_job(
             kwargs={"pre_gated": pre_gated},
             daemon=True,
         )
-        hilo.start()
-        logger.info("Subida iniciada (job %s): «%s»", job_id,
-                    (job or {}).get("title") or (job or {}).get("torrent_name") or "?")
+        # Before the thread starts, so its end or fail line can't come first.
+        log_event(logger, "upload", "start", "Subida iniciada", job=job_id, tracker=(job or {}).get("tracker"),
+                  titulo=(job or {}).get("title") or (job or {}).get("torrent_name") or "?")
+        try:
+            hilo.start()
+        except RuntimeError as exc:
+            log_event(logger, "upload", "fail", "Subida: no se pudo arrancar el hilo", level=logging.ERROR,
+                      job=job_id, error=texto_de_error(exc))
+            raise
 
         final = {"status": "running", "stage": "running"}
         if wait:

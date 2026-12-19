@@ -94,8 +94,10 @@ def _lo_que_se_lee(conn, ids) -> tuple:
 
 def test_la_sincronizacion_guarda_solo_lo_que_se_lee():
     assert json.loads(movie_to_library_item(PELICULA, **_INSTANCIA).raw_json) == {
-        "added": "2024-03-01T10:00:00Z", "monitored": True, "status": "released"}
-    assert json.loads(series_to_library_item(SERIE, **_INSTANCIA).raw_json) == {"added": "2023-05-01T10:00:00Z"}
+        "added": "2024-03-01T10:00:00Z", "monitored": True, "status": "released", "digitalRelease": None,
+        "physicalRelease": None}
+    assert json.loads(series_to_library_item(SERIE, **_INSTANCIA).raw_json) == {"added": "2023-05-01T10:00:00Z",
+                                                                                "monitored": True}
     assert season_to_library_item(SERIE, TEMPORADA, parent_id=1, **_INSTANCIA).raw_json is None
     assert json.loads(episode_to_library_item(CAPITULOS[0], None, SERIE, **_INSTANCIA).raw_json) == {"episode": {
         "airDate": "2021-01-01", "airDateUtc": "2021-01-01T20:00:00Z", "monitored": True, "title": "Cap 1"}}
@@ -170,7 +172,7 @@ def test_sin_sitio_para_compactar_recorta_pero_no_compacta(conn, monkeypatch, ca
 
     _migrar_desde_57(conn)
 
-    assert _raw(conn, "series")[0] == {"added": "2023-05-01T10:00:00Z"}
+    assert _raw(conn, "series")[0] == {"added": "2023-05-01T10:00:00Z", "monitored": True}
     assert _libres(conn) > 0
     assert "No hay sitio para compactar" in caplog.text
 
@@ -213,7 +215,7 @@ def test_si_falla_la_compactacion_arranca_igual(conn, monkeypatch, caplog, sente
     _migrar_desde_57(conn)
 
     assert _version(conn) == str(database.SCHEMA_VERSION)
-    assert _raw(conn, "series") == [{"added": "2023-05-01T10:00:00Z"}]
+    assert _raw(conn, "series") == [{"added": "2023-05-01T10:00:00Z", "monitored": True}]
     assert aviso in caplog.text
 
 

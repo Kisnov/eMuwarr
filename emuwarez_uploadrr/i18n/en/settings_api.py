@@ -26,4 +26,7 @@ settings_api: dict[str, str] = {
     "No se puede quitar: {nombres}": "Cannot remove: {nombres}",
     "API key de TMDb inválida: {motivo}": "Invalid TMDb API key: {motivo}",
     "No se ha guardado la API key de eMuwarez: {motivo}": "The eMuwarez API key was not saved: {motivo}",
+    "La dirección de eMuwarr debe empezar por http:// o https://, incluir un host válido y no llevar usuario, contraseña, «?» ni «#»":
+        "eMuwarr's address must start with http:// or https://, include a valid host and carry no username, password, "
+        "«?» or «#»",
 }
