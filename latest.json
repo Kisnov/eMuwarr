@@ -1,7 +1,53 @@
 {
-  "commit": "a6f21acabc01dd62ec091960f6d1884d961e7acb",
-  "fecha": "2026-12-19 10:15 UTC",
-  "digest": "sha256:4b7e449ad1cdae3a68430272514ced32b13c5f3c23333939e670582d93797e58",
-  "notas": "Correcciones y mejoras",
-  "version": "2.9.0"
+  "novedades": {
+    "es": [
+      {
+        "titulo": "Carpeta de entrada",
+        "detalle": "Prepara lo nuevo y avisa cuando está listo para subir."
+      },
+      {
+        "titulo": "Novedades al actualizar",
+        "detalle": "Esta ventana: la primera vez que abres la web tras actualizar, te cuenta qué ha cambiado."
+      },
+      {
+        "titulo": "Subir a otros trackers lo subido fuera",
+        "detalle": "En «Subidas hechas fuera» marcas las que quieras y se suben a otros trackers con el mismo fichero, en un lote."
+      },
+      {
+        "titulo": "Aviso de capturas que ya no cargan",
+        "detalle": "Una tarea semanal te avisa de las capturas de subidas antiguas que han dejado de funcionar."
+      },
+      {
+        "titulo": "Menos fallos",
+        "detalle": "Las tareas sin nada que hacer ya no se ejecutan, el Panel no falla con el perfil de algunos trackers e Ideas muestra el grupo de release de las temporadas."
+      }
+    ],
+    "en": [
+      {
+        "titulo": "Intake folder",
+        "detalle": "Prepares what is new and tells you when it is ready to upload."
+      },
+      {
+        "titulo": "What's new after updating",
+        "detalle": "This window: the first time you open the web UI after updating, it tells you what changed."
+      },
+      {
+        "titulo": "Upload to other trackers what was uploaded elsewhere",
+        "detalle": "In «Subidas hechas fuera» tick the ones you want and they are uploaded to other trackers with the same file, in one batch."
+      },
+      {
+        "titulo": "Notice of screenshots that no longer load",
+        "detalle": "A weekly task warns you about screenshots of old uploads that stopped working."
+      },
+      {
+        "titulo": "Fewer bugs",
+        "detalle": "Tasks with nothing to do no longer run, the Panel no longer fails on some trackers' profile and Ideas shows the release group of seasons."
+      }
+    ]
+  },
+  "commit": "1843da6f5ea8414cfd617dde5f5f7bc10d5d17b1",
+  "fecha": "2026-12-20 06:07 UTC",
+  "digest": "sha256:5a49d8f88f3a50b62bc09e431472d21a29091dc65116e1aa12ea5d5c98420d49",
+  "notas": "Carpeta de entrada, aviso de novedades al actualizar, subir a otros trackers lo subido fuera, aviso de capturas caídas y varias correcciones.",
+  "version": "2.10.0"
 }
