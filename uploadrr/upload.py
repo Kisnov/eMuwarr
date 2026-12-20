@@ -248,7 +248,7 @@ class Uploadrr:
                 if item_meta.get("solo_cliente") is not None:
                     # Ya está en el tracker: sin capturas, duplicados, torrent ni subida, solo el cliente.
                     fallo = await self._solo_cliente(
-                        item_meta, tracker_registry if resend_registry is None else resend_registry)
+                        item_meta, tracker_registry if resend_registry is None else resend_registry, trackers)
                     successful += int(fallo is None)
                     skipped += int(fallo is not None)
                     if fallo is not None:
@@ -386,12 +386,16 @@ class Uploadrr:
         if successful < total:
             sys.exit(1)
 
-    async def _solo_cliente(self, meta: Dict[str, Any], tracker_registry: Dict[str, Any]) -> Optional[str]:
+    async def _solo_cliente(self, meta: Dict[str, Any], tracker_registry: Dict[str, Any],
+                            asked: Optional[List[str]] = None) -> Optional[str]:
         """--solo-cliente: baja del tracker de `-tk` (EMU, NOBS, MNV… cualquier UNIT3D) el .torrent firmado de un torrent
-        ya subido y lo añade al cliente. Devuelve None si se añadió, o el motivo por el que no."""
-        # Un solo tracker: el id del torrent es de ese tracker y de ningún otro.
+        ya subido y lo añade al cliente. Devuelve None si se añadió, o el motivo por el que no. `asked`: the names
+        `-tk` gave, loaded or not."""
+        # Un solo tracker: el id del torrent es de ese tracker y de ningún otro. Counted on what `-tk` names, not on what
+        # loaded: a second name without a file (in the checkout or in --tracker-files) is dropped from the registry, and
+        # the one left would pass for the id's owner.
         tracker = None
-        if len(tracker_registry) == 1:
+        if len(tracker_registry) == 1 and len({t for t in (tracker_registry if asked is None else asked) if t}) == 1:
             (nombre, datos), = tracker_registry.items()
             tracker = datos["class"](config=self.config)
         if not hasattr(tracker, "descargar_subido"):

@@ -660,6 +660,32 @@ def test_a_resend_does_not_take_the_other_tracker_when_one_of_two_has_unchecked_
         assert Qbit.anadidos == []
 
 
+@pytest.mark.parametrize("per_item", [False, True], ids=["run", "item"])
+def test_a_resend_does_not_take_the_other_tracker_when_one_of_two_has_no_file(flujo, monkeypatch, run_folder, per_item):
+    """-tk names two and only one has a file (here, in the run's folder; a name that is no tracker does the same).
+    The one that loaded is not «the» tracker of the id: nothing is asked of it and nothing reaches the client."""
+    (run_folder / "EMU.json").write_bytes((unit3d_tabla.DIRECTORY / "EMU.json").read_bytes())
+    flujo.config["TRACKERS"]["NOBS"] = {"api_key": TOKEN, "anon": False}
+
+    codigo, _ = _solo_cliente(flujo, monkeypatch, per_item=per_item,
+                              argv=["-tk", "EMU,NOBS", *ARGV_PELICULA[2:], "--tracker-files", str(run_folder)])
+
+    assert codigo == 1
+    eventos = _revisar(flujo)
+    assert _resultado(eventos) == ("cliente_fallido", False)
+    assert _codigos(eventos, "cliente")[0]["motivo"] == "sin_emu"
+    assert flujo.tracker.requests == [] and Qbit.anadidos == []
+
+
+@pytest.mark.parametrize("names", ["EMU,emu", "EMU,", ", EMU"])
+def test_a_resend_with_one_tracker_named_twice_or_beside_a_blank_is_still_that_trackers(flujo, monkeypatch, names):
+    """Counted like the list that is loaded: upper-cased, and a blank name is no tracker."""
+    codigo, _ = _solo_cliente(flujo, monkeypatch, argv=["-tk", names, *ARGV_PELICULA[2:]])
+
+    assert codigo == 0
+    assert _resultado(_revisar(flujo)) == ("cliente_ok", True)
+
+
 def test_a_run_that_also_uploads_needs_a_tracker_it_may_upload_to(flujo, monkeypatch):
     """One item resends and another uploads, both to a tracker with unchecked ids: the upload has nowhere to go, so
     the run ends before either."""
@@ -873,11 +899,10 @@ def test_a_tracker_files_flag_the_parser_reads_another_way_ends_the_run(flujo, r
 
 @pytest.mark.parametrize("flags", [["--tracker-files="], ["--tracker-files", ""], ["--tracker-files= "]],
                          ids=["equals", "separate", "blank"])
-def test_a_tracker_files_flag_without_a_folder_ends_the_run(flujo, run_folder, tmp_path, monkeypatch, flags):
-    """An empty path is the working directory to `Path`: with a tracker's file there, the run would upload with a file
-    nobody handed it. Neither that folder nor the checkout's is read."""
-    (tmp_path / "EMU.json").write_bytes((unit3d_tabla.DIRECTORY / "EMU.json").read_bytes())
-    monkeypatch.chdir(tmp_path)
+def test_a_tracker_files_flag_without_a_folder_ends_the_run(flujo, run_folder, flags):
+    """An empty path is the working directory to `Path` (the run's is `flujo.base`): with a tracker's file there, the
+    run would upload with a file nobody handed it. Neither that folder nor the checkout's is read."""
+    (flujo.base / "EMU.json").write_bytes((unit3d_tabla.DIRECTORY / "EMU.json").read_bytes())
     checkout = unit3d_tabla.DIRECTORY
     flujo.tracker_que_acepta()
 
