@@ -296,7 +296,7 @@ def auth_headers(admin_token):
 
 def with_tracker_files(uploadrr_dir: Path) -> Path:
     """A fake Uploadrr folder with the tracker files the app read, in its data/trackers: like one without --config,
-    the app launches no Uploadrr whose file for the upload's tracker is another (check_tracker_file)."""
+    the app launches no Uploadrr whose tracker files are not those (check_tracker_files)."""
     from emuwarez_uploadrr.services.trackers import definitions_dir
 
     shutil.copytree(definitions_dir(), uploadrr_dir / "data" / "trackers", dirs_exist_ok=True)

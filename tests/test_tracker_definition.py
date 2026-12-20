@@ -156,7 +156,7 @@ def test_the_id_labels_come_from_the_same_folder_as_the_rows():
 
 
 def test_each_file_is_kept_as_it_was_read():
-    """What an Uploadrr about to be launched is compared with (upload_execution.config.check_tracker_file)."""
+    """What an Uploadrr about to be launched is compared with (upload_execution.config.check_tracker_files)."""
     assert set(trackers._FILES) == {p.name for p in FILES.glob("*.json")}
     assert trackers.file_as_read(trackers.EMU) == (FILES / "EMU.json").read_bytes()
     assert trackers.file_as_read(dataclasses.replace(trackers.EMU, uploadrr="NEW")) is None

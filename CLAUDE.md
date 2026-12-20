@@ -142,7 +142,9 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   deleted after the process, swept at startup, never in a backup), passed as `--config <absolute path>` (global, like `--eventos`),
   and the user's files are never written (`test_config_uploadrr_por_subida.py` has the golden files). The checkout must have
   `"config": true` in its `contrato_eventos.json`; an older `uploadrr.path` fails the job with a clear error (`sin_config_por_subida`),
-  and so does one whose `data/trackers/<X>.json` for the job's tracker is not the one the app read at start (`check_tracker_file`).
+  and so does one that doesn't say it reads tracker files the way this app expects (`"tracker_files"` in that contract equal to
+  `uploadrr_events.TRACKER_FILES_READER`, raised on both sides whenever Uploadrr does something else with a file) or whose
+  `data/trackers/*.json` are not, every one, the files the app read at start (`check_tracker_files`).
   At startup `migrar_config_bak` turns the `config.yaml.bak` older versions left into `config.yaml` once (it was the real
   config) and moves it aside as `config.yaml.migrado`;
   progress and result parsing in `uploadrr_progress.py` / `upload_result_parser.py` match its output lines
@@ -218,9 +220,10 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   (`src/trackers/unit3d_tabla.py`, one generic class; `uploadrr/src/utils/tracker_definition.py` is a byte-identical copy
   of the app's module), so a tracker has no code of its own on either side. The app reads the `uploadrr/data/trackers`
   next to its package (the image carries that copy too) and no other folder, and doesn't start without it: the address a
-  tracker's key is sent to comes from these files. An upload is only launched with an Uploadrr whose file for that
-  tracker is the one the app read when it started (`check_tracker_file`, like `sin_config_por_subida`;
-  `trackers.file_as_read`). It still needs its logo in
+  tracker's key is sent to comes from these files. An upload is only launched with an Uploadrr whose tracker files are,
+  all of them, the ones the app read when it started (`check_tracker_files`, like `sin_config_por_subida`;
+  `trackers.files_as_read`: a `--base-desde` source is another tracker), and Uploadrr itself loads no tracker whose file
+  says `ids_checked` false (`loads.load_trackers`). It still needs its logo in
   `frontend/src/assets/trackers/<id>.png` (`tests/test_complete_trackers.py`). Everything else follows: its key in Settings (`ajustes_registro` generates it; GET `/settings` lists
   `other_trackers`, PUT takes `tracker_api_keys`), its id labels (`emu._etiquetas_de`), its series categories (labels whose
   tokens are all `tv*`) and its rate limit (`limitador_compartido.DEFAULT_CAPACITY` unless `CAPACIDAD` lists it). The

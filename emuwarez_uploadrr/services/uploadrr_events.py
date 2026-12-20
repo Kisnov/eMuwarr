@@ -26,6 +26,10 @@ logger = logging.getLogger("emuwarez.upload")
 
 CONTRACT_NAME = "contrato_eventos.json"
 KNOWN_VERSIONS = (1,)
+# What Uploadrr does with a tracker file (`data/trackers/<X>.json`), as its contract's `tracker_files` says it. 1: every
+# tracker's class is built from its file alone, checked by the shared validator (src/utils/tracker_definition.py).
+# Raised on both sides, in the same change, whenever Uploadrr reads something else from a file or acts on it another way.
+TRACKER_FILES_READER = 1
 
 
 def _contract(uploadrr_dir: str | os.PathLike | None) -> dict:
@@ -54,6 +58,14 @@ def supports_several_base_sources(uploadrr_dir: str | os.PathLike | None) -> boo
     """Whether `--base-desde` can be repeated and take `QBIT:<info-hash>` (`"base_desde_varias": true`): the torrent
     comes from qBittorrent first, then from each tracker that has the same file. An older checkout takes one TRACKER:ID."""
     return _contract(uploadrr_dir).get("base_desde_varias") is True
+
+
+def reads_tracker_files(uploadrr_dir: str | os.PathLike | None) -> bool:
+    """Whether the checkout does with a tracker file what this app expects (`"tracker_files"` equal to
+    TRACKER_FILES_READER): the same bytes in `data/trackers` prove nothing about an Uploadrr that reads them another
+    way (an older one took only the id tables from them and kept each tracker's rules in a class of its own)."""
+    reader = _contract(uploadrr_dir).get("tracker_files")
+    return type(reader) is int and reader == TRACKER_FILES_READER
 
 
 def events_path(job_id: int, *, resend: bool = False) -> Path:
