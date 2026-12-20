@@ -8,12 +8,16 @@ copies this folder to `/opt/Uploadrr` and runs it unattended as a subprocess:
 `python upload.py PATH -tk EMU -mt NAME -tmdb ID -ua -c movie -res RES` (series: `-c tv`, plus `-season SXX -episode EXX`)
 
 with stdin closed and `HOME=/` when the container has no user. A tracker the app sets to Uploadrr's naming gets no
-`-mt`: the name is its class's `edit_name` (`Unit3d.upload`: `manual_name` > `edit_name` > `meta["name"]`).
+`-mt`: the name is `Unit3dConTabla.edit_name`'s (`Unit3d.upload`: `manual_name` > `edit_name` > `meta["name"]`).
 
-Only the trackers the app uploads to live here: EMU and the `Unit3dConTabla` classes of the trackers in the app's
-`services/trackers.py`, which reads one file per tracker, `data/trackers/<X>.json` (who it is, what it accepts and
-its ids). The inherited ones were removed in December 2026. A new tracker is added from scratch (its tracker file, a
-class and a logo), not revived from git history.
+Only the trackers the app uploads to live here, one file each: `data/trackers/<X>.json` (who it is, what it accepts,
+its ids and what its upload does differently). The app's `services/trackers.py` builds its list from those files and
+`src/trackers/unit3d_tabla.py` the tracker's class (`class_for("OE")`, which `load_trackers` asks for by the `-tk` name):
+one generic `Unit3dConTabla`, no code per tracker. `src/utils/tracker_definition.py`, which checks a file whole, is a
+byte-identical copy of the app's `services/tracker_definition.py`: change both together. `tests/golden/trackers.json`
+freezes what each tracker sends (`python -m tests.test_trackers_dorado --regenerar` after an intended change, and read
+the diff). The inherited trackers were removed in December 2026. A new tracker is added from scratch (its tracker
+file and a logo), not revived from git history.
 
 ## Workflow
 

@@ -5,7 +5,6 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
-import re
 import shutil
 import sqlite3
 from pathlib import Path
@@ -188,11 +187,12 @@ def test_hosts_admitidos(url, admite):
 
 
 def test_los_hosts_admitidos_son_los_de_uploadrr_emu():
-    raiz = Path(__file__).resolve().parents[1] / "uploadrr" / "src" / "trackers"
+    """Los que la clase de Uploadrr de cada tracker tiene de verdad: su prueba dorada los guarda (`allowed_imghosts`)."""
+    dorado = json.loads((Path(__file__).resolve().parents[1] / "uploadrr" / "tests" / "golden" / "trackers.json")
+                        .read_text("utf-8"))
     for tracker in trackers.TRACKERS.values():
-        texto = (raiz / f"{tracker.uploadrr}.py").read_text("utf-8")
-        lista = re.search(r"allowed_imghosts = \[(.*?)\]", texto).group(1)
-        assert tuple(re.findall(r"[\"']([^\"']+)[\"']", lista)) == tracker.hosts_imagen, tracker.id
+        assert tuple(dorado[tracker.uploadrr]["fixed"]["allowed_imghosts"]) == tracker.hosts_imagen, tracker.id
+    assert trackers.OE.hosts_imagen  # y alguno tiene lista: la comparación no es de vacío con vacío
 
 
 def test_sin_capturas_guardadas_se_rehacen(db_conn, tmp_path):

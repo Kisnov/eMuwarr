@@ -14,12 +14,14 @@ import torf
 
 import src.trackers.UNIT3D as unit3d
 import upload
-from src.trackers.EMU import EMU
-from src.trackers.MNV import MNV
-from src.trackers.NOBS import NOBS
+from src.trackers.unit3d_tabla import class_for
 from src.trackers.UNIT3D import DupeSearchError
 from src.utils import limitador
 from tracker_falso import FakeTracker
+
+EMU = class_for("EMU")
+MNV = class_for("MNV")
+NOBS = class_for("NOBS")
 
 TOKEN = "clave-de-prueba"
 BEARER = f"Bearer {TOKEN}"

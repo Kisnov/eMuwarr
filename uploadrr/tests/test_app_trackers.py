@@ -1,28 +1,68 @@
-"""The classes of the trackers the app uploads to (one per `data/trackers/<X>.json`): they import, take their ids from
-the table and keep their own checks."""
+"""The trackers the app uploads to (one per `data/trackers/<X>.json`): each gets its class from its file, with no code of
+its own, and a file that can't be used gives no tracker rather than an upload with invented ids."""
 import asyncio
-import importlib
+import json
 from pathlib import Path
 
 import pytest
 
 from src.screenshots.rehoster import RehostManager
-from src.trackers.unit3d_tabla import Unit3dConTabla
+from src.trackers import unit3d_tabla
+from src.trackers.unit3d_tabla import Unit3dConTabla, class_for
+from src.utils import tracker_definition
+from src.utils.loads import load_trackers
 
 TABLAS = sorted(p.stem for p in (Path(__file__).resolve().parents[1] / "data" / "trackers").glob("*.json"))
 CONFIG = {"TRACKERS": {}, "DEFAULT": {}}
 
 
 @pytest.mark.parametrize("tracker", TABLAS)
-def test_each_class_imports_and_reads_its_table(tracker):
-    cls = getattr(importlib.import_module(f"src.trackers.{tracker}"), tracker)
-    assert issubclass(cls, Unit3dConTabla) and cls.tracker == tracker
+def test_each_tracker_is_a_class_made_from_its_file(tracker):
+    cls = class_for(tracker)
+    assert issubclass(cls, Unit3dConTabla) and cls.tracker == cls.__name__ == tracker
+    assert cls is class_for(tracker)  # made once: what a test patches is what load_trackers hands out
+    assert load_trackers([tracker.lower()], CONFIG)[tracker] == {"class": cls, "type": "unit3d"}
+    definition = tracker_definition.load(unit3d_tabla.definition_path(tracker))
+    assert cls.domain == definition["site"]["url"] and cls.allowed_imghosts == list(definition["image_hosts"])
+
+
+def test_no_tracker_has_a_module_of_its_own():
+    modules = {p.stem for p in Path(unit3d_tabla.__file__).parent.glob("*.py")}
+    assert not modules & set(TABLAS), "a tracker is its file in data/trackers, not a class in src/trackers"
+
+
+@pytest.fixture
+def carpeta(tmp_path, monkeypatch):
+    monkeypatch.setattr(unit3d_tabla, "DIRECTORY", tmp_path)
+    monkeypatch.setattr(unit3d_tabla, "_CLASSES", {})
+    return tmp_path
+
+
+def test_a_tracker_without_a_file_is_not_loaded(carpeta):
+    """upload.py then ends with «No valid trackers» instead of uploading with invented ids."""
+    assert load_trackers(["EMU"], {"TRACKERS": {"EMU": {"api_key": "x"}}, "DEFAULT": {}}) == {}
+
+
+@pytest.mark.parametrize("break_it", [
+    lambda raw: "{not json",
+    lambda raw: json.dumps({**raw, "version": 1}),
+    lambda raw: json.dumps({k: v for k, v in raw.items() if k != "types"}),
+    lambda raw: json.dumps({**raw, "types": [{"id": "4", "tokens": ["webdl"]}]}),
+    lambda raw: json.dumps({**raw, "defaults": {"categories": 0, "types": 0}}),
+    lambda raw: json.dumps({**raw, "baned_groups": []}),
+], ids=["broken-json", "old-version", "no-types", "text-id", "no-default", "unknown-key"])
+def test_a_tracker_with_a_bad_file_is_not_loaded(carpeta, break_it):
+    raw = json.loads((Path(__file__).resolve().parents[1] / "data" / "trackers" / "EMU.json").read_text(encoding="utf-8"))
+    (carpeta / "EMU.json").write_text(break_it(raw), encoding="utf-8")
+    with pytest.raises(tracker_definition.DefinitionError, match=r"EMU\.json"):
+        class_for("EMU")
+    assert load_trackers(["EMU"], CONFIG) == {}
+    assert "EMU" not in unit3d_tabla._CLASSES  # a mended file is read again
 
 
 @pytest.mark.parametrize("category, cat_id", [("MOVIE", "4"), ("TV", "3")])
 def test_infinityhd_anime_goes_to_its_anime_categories(category, cat_id):
-    from src.trackers.IHD import IHD
-    ihd = IHD(config=CONFIG)
+    ihd = class_for("IHD")(config=CONFIG)
     assert asyncio.run(ihd.get_cat_id({"category": category, "variante": "anime"})) == cat_id
     assert asyncio.run(ihd.get_cat_id({"category": category})) == {"MOVIE": "1", "TV": "2"}[category]
 
@@ -30,8 +70,8 @@ def test_infinityhd_anime_goes_to_its_anime_categories(category, cat_id):
 @pytest.mark.parametrize("meta, banned", [({"xxx": True}, (True, True)), ({"adult": True}, (True, False)),
                                           ({"keywords": "drama, war"}, (False, False))])
 def test_reelflix_bans_adult_content(meta, banned):
-    from src.trackers.RF import RF
-    assert asyncio.run(RF(config=CONFIG).banned_content(meta)) == banned
+    assert asyncio.run(class_for("RF")(config=CONFIG).banned_content(meta)) == banned
+    assert asyncio.run(class_for("DARK")(config=CONFIG).banned_content(meta)) == (False, False)
 
 
 def test_an_image_host_id_matches_its_domain():
@@ -40,3 +80,36 @@ def test_an_image_host_id_matches_its_domain():
     assert RehostManager._extract_host("https://i.ibb.co/a.png", {"imgbb"}) == "imgbb"
     assert RehostManager._extract_host("https://lensdump.example.net/a.png", {"lensdump"}) == ""
     assert RehostManager._extract_host("https://lensdump/a.png", {"lensdump"}) == ""
+
+
+def _with_file(carpeta, tracker, change):
+    """The class of `tracker` from its shipped file after `change(raw)`."""
+    raw = json.loads((Path(__file__).resolve().parents[1] / "data" / "trackers" / f"{tracker}.json").read_text("utf-8"))
+    change(raw)
+    (carpeta / f"{tracker}.json").write_text(json.dumps(raw), encoding="utf-8")
+    return class_for(tracker)(config=CONFIG)
+
+
+def test_any_other_codec_can_be_no_type_at_all(carpeta):
+    """`*` at 0: `checks.pre_upload_checks` refuses the type 0, so a codec nobody listed is not uploaded there."""
+    oe = _with_file(carpeta, "OE", lambda raw: raw.update(type_by_codec={"Encode": {"avc": 15, "*": 0}}))
+    assert asyncio.run(oe.get_type_id({"type": "ENCODE", "video_codec": "AVC"})) == "15"
+    assert asyncio.run(oe.get_type_id({"type": "ENCODE", "video_codec": "VP9"})) == "0"
+    assert asyncio.run(oe.get_type_id({"type": "ENCODE"})) == "0"
+    assert asyncio.run(oe.get_type_id({"type": "REMUX", "video_codec": "VP9"})) == oe.type_ids["REMUX"]
+
+
+def test_words_are_replaced_whole_and_only_once(carpeta):
+    """One pass: what replaces a word is never replaced again by the next one, and a word inside another stays."""
+    replace = {"DUAL": "MULTI", "MULTI": "Multi", "WEB-DL": "WEB", "DD": "Dolby"}
+    ihd = _with_file(carpeta, "IHD", lambda raw: raw["naming"].update(replace=replace))
+    name = ihd.edit_name({"name": "DUALITY 2024 1080p WEB-DL DUAL MULTI DD+ 5.1 DD 2.0 x264-GRUPO"})
+    assert name == "DUALITY 2024 1080p WEB MULTI Multi Dolby+ 5.1 Dolby 2.0 x264-GRUPO"
+
+
+def test_a_site_name_with_brackets_does_not_break_the_refusal(carpeta, capsys):
+    """The name goes into a console line with markup: brackets in it are text, not a tag that fails to close."""
+    rf = _with_file(carpeta, "RF", lambda raw: raw["site"].update(name="Reel[/red]FliX [HD]"))
+    assert asyncio.run(rf.banned_content({"xxx": True})) == (True, True)
+    assert asyncio.run(rf.banned_content({"adult": True})) == (True, False)
+    assert "Reel[/red]FliX [HD] strictly prohibits" in capsys.readouterr().out

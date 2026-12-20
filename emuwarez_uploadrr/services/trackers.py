@@ -24,8 +24,8 @@ class Tracker:
     url: str              # origen fijo: si el tracker cambia de dominio, se cambia en su fichero
     plataforma: str       # "unit3d": habla con integrations/cliente_unit3d.py
     prefijo_ajustes: str  # espacio de nombres de sus ajustes: `emu` → emu.api_key, emu.username…
-    uploadrr: str         # su nombre en Uploadrr: `-tk`, TRACKERS.<uploadrr> y src/trackers/<uploadrr>.py
-    hosts_imagen: tuple[str, ...] = ()  # los `allowed_imghosts` de su clase en Uploadrr; vacío: cualquiera
+    uploadrr: str         # su nombre en Uploadrr: `-tk`, TRACKERS.<uploadrr> y data/trackers/<uploadrr>.json
+    hosts_imagen: tuple[str, ...] = ()  # `image_hosts` de su fichero (los `allowed_imghosts` de Uploadrr); vacío: cualquiera
     # What it refuses besides the language (tracker_rules.rules_for_upload): release groups, series, low resolutions.
     banned_groups: tuple[str, ...] = ()
     movies_only: bool = False
@@ -42,7 +42,7 @@ class Tracker:
     # The same for series only (N.O.B.S: 720p for series, «1080p si existe»; no minimum for films).
     prefers_1080_series: bool = False
     # The upload's name on the tracker: NAMING_EMU, eMuwarez's (sent as `-mt`), or NAMING_UPLOADRR, the one Uploadrr
-    # makes (its tracker class's `edit_name`, or the standard English name). The uploads-folder file keeps eMuwarez's.
+    # makes (the standard English name, written the way its file's `naming.format` and `replace` say). The uploads-folder file keeps eMuwarez's.
     naming: str = "emu"
     # Upload types (Uploadrr's `-t`) that must carry a release group on this tracker: without one the app refuses them.
     group_required_types: tuple[str, ...] = ()

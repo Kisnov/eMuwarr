@@ -12,7 +12,7 @@ import pytest
 from src.args import build_parser, normalize_args
 from src.clients import Clients
 from src.progress import ProgressManager
-from src.trackers.EMU import EMU
+from src.trackers.unit3d_tabla import class_for
 from src.utils.checks import pre_upload_checks
 from src.utils.console import console
 from src.utils.upload import upload_to_trackers
@@ -35,6 +35,8 @@ from test_unit3d import (  # noqa: F401
     tracker,
     upload_meta,
 )
+
+EMU = class_for("EMU")
 
 
 class EMUConTimeoutCorto(EMU):

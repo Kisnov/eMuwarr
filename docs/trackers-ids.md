@@ -1,7 +1,7 @@
 # Ids de UNIT3D de NOBS y Milnueve (fase B)
 
 Recogidos el 22/11/2026 de los formularios de subida (`/torrents/create`) con la sesión de Gabriel. Comparados con la
-tabla de eMuwarez (`uploadrr/data/trackers/EMU.json`, que lee `src/utils/ids_tracker.py`) y con la tabla genérica de
+tabla de eMuwarez (`uploadrr/data/trackers/EMU.json`, que lee `src/utils/tracker_definition.py`) y con la tabla genérica de
 `uploadrr/src/trackers/UNIT3D.py` (la base de `Unit3dConTabla`). Los dos son UNIT3D: `/api/torrents/filter`
 sin clave → 401 JSON `{"message":"Unauthenticated."}`.
 
@@ -221,8 +221,7 @@ Tipos 1-6 como NOBS y Milnueve (Full Disc, Remux, Encode, WEB-DL, WEBRip, HDTV),
 ## DarkPeers (DARK)
 
 Leído el 03/12/2026 de su formulario `/torrents/create` y de sus normas (`pages/1` §4, `pages/9`). UNIT3D; su
-fichero `uploadrr/data/trackers/DARK.json` (de él sale su fila `dark` en la app), clase `uploadrr/src/trackers/DARK.py`
-(`source_flag` «DarkPeers»). Reglas de idioma inglesas (`ENGLISH_RULES`) y nombre de Uploadrr (sin `-mt`): se sube a
+fichero `uploadrr/data/trackers/DARK.json` (de él salen su fila `dark` en la app y su clase de Uploadrr). Reglas de idioma inglesas (`ENGLISH_RULES`) y nombre de Uploadrr (sin `-mt`): se sube a
 mano, con la clave puesta.
 
 | Categoría | Id | Token |
@@ -253,7 +252,7 @@ nombre original del release ni los subtítulos incrustados. La guía de nombres 
 ## OnlyEncodes+ (OE)
 
 Leído el 03/12/2026 de su formulario `/torrents/create` y de sus normas (`wikis/2`). UNIT3D; su fichero
-`uploadrr/data/trackers/OE.json` (de él sale su fila `oe` en la app), clase `uploadrr/src/trackers/OE.py` (`source_flag` «OE»).
+`uploadrr/data/trackers/OE.json` (de él salen su fila `oe` en la app y su clase de Uploadrr).
 Reglas de idioma inglesas (`ENGLISH_RULES`) y nombre de Uploadrr (sin `-mt`).
 
 | Categoría | Id | Token |
@@ -271,10 +270,11 @@ Reglas de idioma inglesas (`ENGLISH_RULES`) y nombre de Uploadrr (sin `-mt`).
 | Remux | 20 | `remux` |
 | WEB-DL | 21 | `webdl`, `web-dl` |
 
-El tipo de un encode lo elige `OE.get_type_id` por el códec de vídeo: AVC (x264) al 15, AV1 al 14 y el resto, al 10; el
-token `encode` del 10 solo sirve para que la app sepa que OE admite encodes. No hay WEBRip ni HDTV: esas copias se
-rechazan antes de subir (`uploadrr_contract.motivo_sin_tipo`). Resoluciones: las mismas que NOBS. Búsqueda de
-duplicados: resolución [[3, 4]], movie [1], tv [2].
+El tipo de un encode lo elige `type_by_codec` de su fichero por el códec de vídeo: AVC (x264) al 15, AV1 al 14, HEVC
+(x265) al 10 y cualquier otro códec, al 16 (Other/Unknown); el token `encode` del 10 solo sirve para que la app sepa
+que OE admite encodes. No hay WEBRip ni HDTV: esas copias se rechazan antes de subir
+(`uploadrr_contract.motivo_sin_tipo`). Resoluciones: las mismas que NOBS. Búsqueda de duplicados: resolución [[3, 4]],
+movie [1], tv [2].
 
 Normas del tracker: los encodes llevan grupo o tag personal (NOGRP solo con permiso del staff); al menos 3 capturas,
 nunca en Imgur, Postimg ni PixHost; el contenido que no es inglés necesita subtítulos en inglés o doblaje al inglés;
@@ -323,7 +323,7 @@ Tabla: `uploadrr/data/trackers/IHD.json`. Mismas reglas de idioma y nombre que R
   capítulo hasta 72 h después del final; multitemporada solo de cajas retail; nombres Scene/P2P devueltos al original;
   estándares de título en su web (no leídos).
 - **Nombre:** el de Uploadrr con la etiqueta de idioma como la escribe InfinityHD: `DUAL` → `Dual-Audio`, `MULTI` →
-  `Multi` (`IHD.edit_name`).
+  `Multi` (`naming.replace` de su fichero).
 - **Grupos prohibidos:** los de su `wikis/5` (leída el 11/12/2026), en `rules.banned_groups` de su fichero, sin EVO (solo admitido en
   WEB-DL) ni MT/MTeam (solo en Full Disc): las excepciones por tipo no se modelan.
 - **Lo que hace eMuwarr:** mínimo 1080, grupos prohibidos, regla del inglés y el nombre. **Lo que no:** ficheros extra,

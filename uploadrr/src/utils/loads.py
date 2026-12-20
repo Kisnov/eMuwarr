@@ -1,8 +1,8 @@
-import importlib
 import json
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from src.trackers import unit3d_tabla
 from src.utils.console import log
 
 
@@ -18,19 +18,15 @@ def load_json(filepath: Path) -> Dict:
 
 
 def load_trackers(tracker_names: List[str], config: Dict) -> Dict:
-    """Dynamically load tracker modules."""
-    src_dir = Path(__file__).resolve().parent.parent
-    tracker_dir = src_dir / "trackers"
+    """The class of each tracker asked for, built from its tracker file (`data/trackers/<TRACKER>.json`,
+    src/trackers/unit3d_tabla.py). One without a file, or with a mistake in it, is not loaded."""
     tracker_registry = {}
     for tracker in set(t.strip().upper() for t in tracker_names if t.strip()):
-        module_name = f"src.trackers.{tracker}"
-        tracker_file = tracker_dir / f"{tracker}.py"
-        if not tracker_file.exists():
+        if not unit3d_tabla.definition_path(tracker).is_file():
             log.error(f"[bold]Tracker not found: {tracker}[/bold]")
             continue
         try:
-            module = importlib.import_module(module_name)
-            tracker_class = getattr(module, tracker)
+            tracker_class = unit3d_tabla.class_for(tracker)
             instance = tracker_class(config=config)
             tracker_registry[instance.tracker] = {"class": tracker_class, "type": getattr(instance, "type", "other")}
         except Exception as e:

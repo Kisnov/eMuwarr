@@ -3,7 +3,8 @@ import asyncio
 
 import pytest
 
-from src.trackers.OE import OE
+from src.trackers.unit3d_tabla import class_for
+OE = class_for("OE")
 
 
 def _type_id(type_, codec=None):

@@ -15,8 +15,7 @@ import torf
 
 import upload
 from contrato_eventos import validar, validar_linea_final
-from src.trackers.EMU import EMU
-from src.trackers.NOBS import NOBS
+from src.trackers.unit3d_tabla import class_for
 from flujo_emu import (
     EPISODIO,
     GOLDEN,
@@ -32,6 +31,9 @@ from flujo_emu import (
     comparar_con_golden,
 )
 from test_transcripcion_dorada import ARGV_EPISODIO, ARGV_PELICULA
+
+EMU = class_for("EMU")
+NOBS = class_for("NOBS")
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="las rutas y los saltos de línea de Rich son los de Linux")
 
@@ -514,7 +516,7 @@ def test_base_desde_sigue_con_el_otro_tracker_si_qbittorrent_y_emu_fallan(flujo,
     flujo.tracker.routes[("GET", "/api/torrents/42")] = lambda q: (522, b"")
     flujo.tracker.routes[("GET", "/api/torrents/77")] = lambda q: (200, {"data": {"attributes": atributos}})
     flujo.config["TRACKERS"]["MNV"] = {"api_key": TOKEN, "anon": False}
-    from src.trackers.MNV import MNV
+    MNV = class_for("MNV")
     monkeypatch.setattr(MNV, "domain", flujo.tracker.url)
     _sin_hashear(monkeypatch)
 

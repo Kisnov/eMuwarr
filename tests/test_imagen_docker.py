@@ -99,8 +99,7 @@ def test_the_app_carries_its_own_copy_of_the_tracker_files():
     from emuwarez_uploadrr.services import trackers
 
     assert "COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/" in DOCKERFILE
-    # Without that folder next to the package the app doesn't start: both are copied under /app, where the package is
-    # installed in place (`-e`), and .dockerignore leaves the tracker files in.
+    # No start without the tracker files next to the package: both under /app (`-e`), kept in by .dockerignore.
     steps = ["WORKDIR /app", "COPY emuwarez_uploadrr/ ./emuwarez_uploadrr/",
              "COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/", "RUN pip install --no-cache-dir --no-deps -e ."]
     at = [DOCKERFILE.index(f"\n{step}\n") for step in steps]

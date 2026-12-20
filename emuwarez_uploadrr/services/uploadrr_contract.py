@@ -286,7 +286,7 @@ def build_uploadrr_emu_command(
     `release_format` is the nomenclature's source code (WEB-DL, BDRemux…), sent as `-t`.
 
     Without `torrent_name` there is no `-mt`: a tracker with Uploadrr's naming (trackers.NAMING_UPLOADRR) gets the
-    name its class's `edit_name` makes, or Uploadrr's standard one.
+    name Uploadrr makes, written the way its file's `naming` says.
 
     `grupo`, for those trackers, is the group that name carries: `-g <grupo>`, or `-g0` when it is "" (none). None
     adds neither, and Uploadrr guesses the group from the file name (tracker_rules.uploadrr_group).
