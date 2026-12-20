@@ -122,7 +122,7 @@ RUN rm -rf /opt/Uploadrr/data/cookies /opt/Uploadrr/tmp \
 COPY emuwarez_uploader.py ./
 COPY emuwarez_uploadrr/ ./emuwarez_uploadrr/
 # The app's own copy of the tracker files (services/trackers.py reads ./uploadrr/data/trackers, no other): its tracker
-# list never depends on what is mounted over /opt/Uploadrr. An upload still needs Uploadrr's to be the same files.
+# list never depends on what is mounted over /opt/Uploadrr. Each upload hands Uploadrr a copy of these (--tracker-files).
 COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/
 
 RUN pip install --no-cache-dir --no-deps -e .

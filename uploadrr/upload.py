@@ -21,6 +21,7 @@ from src.utils.checks import pre_upload_checks
 from src.utils.config import check_python_version, load_yaml_config
 from src.utils import eventos
 from src.utils.console import console, log, redactor, set_log_level
+from src.trackers import unit3d_tabla
 from src.utils.loads import load_trackers
 from src.utils.meta import edit_meta, limpiar_tmp_item, load_existing_meta, marcar_paso_hecho, queda_estado_viejo, save_meta
 from src.utils.queue import apply_delay, expand_auto_queue, normalize_trackers
@@ -97,6 +98,13 @@ class Uploadrr:
         global_meta = normalize_args(global_ns)
         global_meta.pop("eventos", None)  # la ruta ya está en el emisor y no va a meta.json
         global_meta.pop("config", None)  # ya se leyó en main(); un --resume no tiene por qué traer la misma
+        # This run's, so not for meta.json. main() already took it from argv, before anything read a tracker file: if
+        # the parser sees another folder (the flag cut short, or given twice), the run would not be reading the one asked.
+        tracker_files = global_meta.pop("tracker_files", None)
+        if tracker_files is not None and Path(tracker_files).resolve() != unit3d_tabla.DIRECTORY:
+            console.print("[red]❌ --tracker-files: escribe la opción entera y una sola vez.[/red]")
+            eventos.resultado(False, "args_invalidos")
+            sys.exit(1)
         global_meta = apply_special_logic({**base_meta, **global_meta})
 
         # =====================================================================
@@ -144,9 +152,13 @@ class Uploadrr:
         # 8. VALIDATE TRACKERS
         # =====================================================================
         trackers = normalize_trackers(global_meta)
-        # --solo-cliente uploads nothing: it only takes the .torrent that is already there.
-        tracker_registry = load_trackers(trackers, self.config, for_upload=global_meta.get("solo_cliente") is None)
-        if not any(t in tracker_registry for t in trackers):
+        # An item with --solo-cliente (the flag can be its own) uploads nothing: it only takes the .torrent that is
+        # already there, also from a tracker nothing may be uploaded to yet. So two lists, each loaded only if an item
+        # needs it, and the run needs a tracker in the one its uploads use (in the other when every item is a resend).
+        resends = [item.get("solo_cliente") is not None for item in queue]
+        tracker_registry = load_trackers(trackers, self.config) if not all(resends) else {}
+        resend_registry = load_trackers(trackers, self.config, for_upload=False) if any(resends) else {}
+        if not any(t in (resend_registry if all(resends) else tracker_registry) for t in trackers):
             console.print(f"[bold red]❌ No valid trackers: {', '.join(trackers)}[/bold red]")
             eventos.resultado(False, "sin_trackers")
             sys.exit(1)
@@ -155,7 +167,7 @@ class Uploadrr:
         # 9. RUN QUEUE
         # =====================================================================
         try:
-            await self._process_queue(queue, global_meta, trackers, tracker_registry, base_dir)
+            await self._process_queue(queue, global_meta, trackers, tracker_registry, base_dir, resend_registry)
         except KeyboardInterrupt:
             console.print("\n[yellow]⚠️ Upload interrupted by user.[/yellow]")
             eventos.resultado(False, "interrumpido")
@@ -168,8 +180,10 @@ class Uploadrr:
         trackers: List[str],
         tracker_registry: Dict[str, Any],
         base_dir: Path,
+        resend_registry: Optional[Dict[str, Any]] = None,
     ) -> None:
-        """Process the upload queue — one item at a time."""
+        """Process the upload queue — one item at a time. `resend_registry`: the trackers of `-tk` a --solo-cliente
+        item can take its .torrent from (the same ones when it isn't given)."""
 
         log.info("[yellow]Starting queue processing[/yellow]")
         total = len(queue)
@@ -233,7 +247,8 @@ class Uploadrr:
 
                 if item_meta.get("solo_cliente") is not None:
                     # Ya está en el tracker: sin capturas, duplicados, torrent ni subida, solo el cliente.
-                    fallo = await self._solo_cliente(item_meta, tracker_registry)
+                    fallo = await self._solo_cliente(
+                        item_meta, tracker_registry if resend_registry is None else resend_registry, trackers)
                     successful += int(fallo is None)
                     skipped += int(fallo is not None)
                     if fallo is not None:
@@ -371,12 +386,16 @@ class Uploadrr:
         if successful < total:
             sys.exit(1)
 
-    async def _solo_cliente(self, meta: Dict[str, Any], tracker_registry: Dict[str, Any]) -> Optional[str]:
+    async def _solo_cliente(self, meta: Dict[str, Any], tracker_registry: Dict[str, Any],
+                            asked: Optional[List[str]] = None) -> Optional[str]:
         """--solo-cliente: baja del tracker de `-tk` (EMU, NOBS, MNV… cualquier UNIT3D) el .torrent firmado de un torrent
-        ya subido y lo añade al cliente. Devuelve None si se añadió, o el motivo por el que no."""
-        # Un solo tracker: el id del torrent es de ese tracker y de ningún otro.
+        ya subido y lo añade al cliente. Devuelve None si se añadió, o el motivo por el que no. `asked`: the names
+        `-tk` gave, loaded or not."""
+        # Un solo tracker: el id del torrent es de ese tracker y de ningún otro. Counted on what `-tk` names, not on what
+        # loaded: a second name without a file (in the checkout or in --tracker-files) is dropped from the registry, and
+        # the one left would pass for the id's owner.
         tracker = None
-        if len(tracker_registry) == 1:
+        if len(tracker_registry) == 1 and len({t for t in (tracker_registry if asked is None else asked) if t}) == 1:
             (nombre, datos), = tracker_registry.items()
             tracker = datos["class"](config=self.config)
         if not hasattr(tracker, "descargar_subido"):
@@ -473,6 +492,15 @@ async def main() -> None:
     start_time = time.perf_counter()
     eventos.configurar(eventos.ruta_de_argv(sys.argv[1:]))
     check_python_version()
+    # --tracker-files: the copy eMuwarr made, for this run, of the tracker files it read when it started. Set before
+    # anything builds a tracker's class, and no tracker is then read from this checkout's data/trackers.
+    tracker_files = eventos.ruta_de_argv(sys.argv[1:], "--tracker-files")
+    if tracker_files is not None:
+        if not tracker_files.strip():  # an empty path would be the working directory: a folder nobody asked for
+            console.print("[red]❌ --tracker-files: falta la carpeta.[/red]")
+            eventos.resultado(False, "args_invalidos")
+            sys.exit(1)
+        unit3d_tabla.read_from(tracker_files)
     # --config: el config que preparó la app para esta subida; el parser lo necesita antes de leer argv.
     ruta_config = Path(eventos.ruta_de_argv(sys.argv[1:], "--config") or config_path)
     if not ruta_config.exists():

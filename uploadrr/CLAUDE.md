@@ -18,7 +18,10 @@ says `ids_checked` false (ids never read from its upload form): nothing is uploa
 `--solo-cliente` and a `--base-desde` source still take a .torrent that is already there. `"tracker_files"` in
 `contrato_eventos.json` is the number of this reading of the files: raise it, and the app's
 `uploadrr_events.TRACKER_FILES_READER` with it, when Uploadrr reads something else from a file or acts on it another
-way (the app launches no checkout with another number, or with other files than the ones it read). `src/utils/tracker_definition.py`, which checks a file whole, is a
+way (the app launches no checkout with another number). With `--tracker-files DIR` (global, read in `main()` before
+anything else, like `--config`) every tracker's file comes from that folder and none from `data/trackers`
+(`unit3d_tabla.read_from`): the app passes, for each run, a copy of the files it read when it started, so both work
+from the same bytes whatever this checkout has. `src/utils/tracker_definition.py`, which checks a file whole, is a
 byte-identical copy of the app's `services/tracker_definition.py`: change both together. `tests/golden/trackers.json`
 freezes what each tracker sends (`python -m tests.test_trackers_dorado --regenerar` after an intended change, and read
 the diff). The inherited trackers were removed in December 2026. A new tracker is added from scratch (its tracker

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import secrets
 import sys
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,8 @@ from typing import Any
 from ...database import get_setting_canonical, row_to_dict, rows_to_dicts
 from ...i18n import t
 from ..upload_states import PREPARATORY_STATUSES
-from ..uploadrr_events import supports_config, supports_events, supports_several_base_sources, events_path
+from ..uploadrr_events import (events_path, reads_tracker_files, supports_config, supports_events,
+                               supports_several_base_sources)
 from ..uploadrr_contract import (
     RUNTIME_EMU,
     build_uploadrr_emu_command,
@@ -20,7 +22,7 @@ from ..uploadrr_contract import (
 )
 from .. import trackers
 from .comun import _get_db_conn
-from .config import ruta_config, ruta_descripcion
+from .config import ruta_config, ruta_descripcion, tracker_files_path
 
 logger = logging.getLogger(__name__)
 
@@ -334,13 +336,21 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
         episode = cmd_data.get("episode")
 
         # Los eventos solo si el checkout de Uploadrr los admite (trae su contrato); si no, se lanza como siempre.
+        # A previous resend may still be reading its files after the app restarts.
+        launch = job.get("id")
+        if launch and solo_cliente:
+            launch = f"{launch}-reenvio-{secrets.token_hex(16)}"
         eventos = None
-        if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and supports_events(uploadrr_path):
-            eventos = str(events_path(job["id"], resend=bool(solo_cliente)))
+        if runtime["runtime_type"] == RUNTIME_EMU and launch and supports_events(uploadrr_path):
+            eventos = str(events_path(launch))
         # Igual el config de esta subida: sin `--config` se prepara el config.yaml compartido (config.py).
         config = None
-        if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and supports_config(uploadrr_path):
-            config = str(ruta_config(job["id"], reenvio=bool(solo_cliente)))
+        if runtime["runtime_type"] == RUNTIME_EMU and launch and supports_config(uploadrr_path):
+            config = str(ruta_config(launch))
+        # And this upload's copy of the tracker files the app read: without `--tracker-files` it is not launched.
+        tracker_files = None
+        if runtime["runtime_type"] == RUNTIME_EMU and launch and reads_tracker_files(uploadrr_path):
+            tracker_files = str(tracker_files_path(launch))
         # La descripción propia: el reenvío a qBittorrent no sube nada, no la necesita.
         descripcion_texto = None if solo_cliente else (job.get("descripcion") or "").strip() or None
         descripcion = None
@@ -368,6 +378,7 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
                 base_desde=None if solo_cliente else base_desde_para(job, conn, uploadrr_path),
                 eventos=eventos,
                 config=config,
+                tracker_files=tracker_files,
                 tracker=tracker_del_trabajo(job).uploadrr,
                 # La guardó upload_queue._populate_ready con sus normas (tracker_rules); eMuwarez nunca la lleva.
                 variante=None if tracker_del_trabajo(job).id == trackers.EMU.id else cmd_data.get("variante"),
@@ -404,6 +415,7 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
             "runtime_type": runtime["runtime_type"],
             "eventos": eventos,
             "config": config,
+            "tracker_files": tracker_files,
             "descripcion": descripcion,
             "descripcion_texto": descripcion_texto if descripcion else None,
             "subir_igualmente": bool(job.get("subir_igualmente")),

@@ -31,6 +31,9 @@ localhost to point the upload at.
 ## 4. The other halves of the contract
 - `config.yaml` keys: set in `upload_execution/config.py` via `uploadrr_config.py`/`uploadrr_yaml.py`; update the golden
   files of `test_config_uploadrr_por_subida.py`. Never write the user's own `config.yaml`.
+- Tracker files: each launch brings Uploadrr the files the app read at start (`--tracker-files`,
+  `upload_execution/config.prepare_tracker_files`). When Uploadrr reads something else from a file or acts on it another
+  way, raise `"tracker_files"` in the contract and `uploadrr_events.TRACKER_FILES_READER` together.
 - Events: `uploadrr/contrato_eventos.json` and its copy `tests/fixtures/contrato_eventos.json`, with the golden
   `.jsonl`/`.txt` transcripts (the ones in `uploadrr/` rule).
 - Output lines (the fallback path): run the `uploadrr_progress.py` / `upload_result_parser.py` tests against the exact

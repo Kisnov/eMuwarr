@@ -68,8 +68,8 @@ def definitions_dir() -> Path:
     address each tracker's key is sent to comes from these files, so they are part of the app, and a mistake in them
     (or an installation that left them out) stops it and never hands the choice to a folder someone else may write
     (`/opt/Uploadrr/data` in the image is open to every user). The Uploadrr an upload is launched with
-    (`uploadrr.path`) has files of its own: they must be the same ones
-    (upload_execution.config.check_tracker_files)."""
+    (`uploadrr.path`) has files of its own, which it doesn't read then: each launch brings it the ones read here
+    (upload_execution.config.prepare_tracker_files)."""
     return Path(__file__).resolve().parents[2] / "uploadrr" / "data" / "trackers"
 
 
@@ -119,8 +119,8 @@ def file_as_read(tracker: Tracker) -> bytes | None:
 
 
 def files_as_read() -> dict[str, bytes]:
-    """Every tracker file as the app read it when it started, by its name. An upload is launched only with an
-    Uploadrr that has those same bytes in each of them (upload_execution.config.check_tracker_files)."""
+    """Every tracker file as the app read it when it started, by its name: what each launch hands to Uploadrr
+    (upload_execution.config.prepare_tracker_files) and what the id labels come from (integrations/emu.py)."""
     return dict(_FILES)
 
 

@@ -244,13 +244,12 @@ def test_series_categories_are_each_trackers_own():
     assert ec._is_series({**fila, "name": "Cowboy Bebop S01 1080p BluRay"})
 
 
-def test_series_categories_take_tokens_in_any_case(tmp_path, monkeypatch):
+def test_series_categories_take_tokens_in_any_case(monkeypatch):
     """Uploadrr upper-cases the tokens, so the app must not depend on their case either."""
     import json
     from emuwarez_uploadrr.integrations import emu
     tabla = {"categories": [{"id": 2, "label": "Shows", "tokens": ["TV"]}, {"id": 3, "label": "Mixta", "tokens": ["TV_ANIME", "movie"]}],
              "types": [], "resolutions": []}
-    (tmp_path / "X.json").write_text(json.dumps(tabla), encoding="utf-8")
-    monkeypatch.setattr(emu, "_ruta_ids", lambda t: tmp_path / f"{t}.json")
+    monkeypatch.setattr(emu, "files_as_read", lambda: {"X.json": json.dumps(tabla).encode("utf-8")})
     monkeypatch.delitem(emu._ETIQUETAS_OTROS, "X", raising=False)
     assert emu.categorias_de_serie(["X"]) == {"Shows"}

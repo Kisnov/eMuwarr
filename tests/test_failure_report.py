@@ -8,7 +8,7 @@ import logging
 import pytest
 
 from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services.failure_report import diagnostics, upload_log
+from emuwarez_uploadrr.services.failure_report import diagnostics, upload_log, uploadrr_contract
 from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.upload_execution import append_upload_log
 
@@ -353,3 +353,25 @@ def test_a_group_that_contains_another_is_hidden_whole(conn):
     conn.commit()
     texto = upload_log(conn, jid, hide=True)
     assert "-X" not in texto.split("ahora es de")[-1]
+
+
+def test_the_diagnostic_says_what_an_upload_needs_that_the_uploadrr_lacks(tmp_path):
+    """Three things an upload is not launched without; the last two are flags of the contract a checkout can lack."""
+    from tests.test_uploadrr_events import CONTRATO
+
+    contract = json.loads(CONTRATO.read_text(encoding="utf-8"))
+    (tmp_path / "contrato_eventos.json").write_text(json.dumps(contract), encoding="utf-8")
+    assert uploadrr_contract(str(tmp_path)) == "contrato de eventos, config por subida, ficheros de tracker por subida"
+    contract["tracker_files"] -= 1  # an Uploadrr one step behind: it reads its own data/trackers
+    (tmp_path / "contrato_eventos.json").write_text(json.dumps(contract), encoding="utf-8")
+    assert uploadrr_contract(str(tmp_path)) == ("contrato de eventos, config por subida; no como esta versión: "
+                                               "ficheros de tracker por subida (no se lanza ninguna subida)")
+    contract["tracker_files"] += 2  # or one step ahead
+    (tmp_path / "contrato_eventos.json").write_text(json.dumps(contract), encoding="utf-8")
+    assert uploadrr_contract(str(tmp_path)) == ("contrato de eventos, config por subida; no como esta versión: "
+                                               "ficheros de tracker por subida (no se lanza ninguna subida)")
+    del contract["config"], contract["tracker_files"]
+    (tmp_path / "contrato_eventos.json").write_text(json.dumps(contract), encoding="utf-8")
+    assert uploadrr_contract(str(tmp_path)) == ("contrato de eventos; no como esta versión: config por subida, ficheros "
+                                               "de tracker por subida (no se lanza ninguna subida)")
+    assert uploadrr_contract(str(tmp_path / "none")) == uploadrr_contract(None) == "sin contrato de eventos (versión antigua)"

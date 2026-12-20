@@ -23,6 +23,10 @@ Failure/slowness simulation (for exercising cancel/timeout/failed paths):
   --config F                  (como el Uploadrr real) lee ese config en vez de data/config.yaml; si no existe sale con 1
                               y `resultado` sin_config
   FAKE_UPLOADRR_CONFIG_COPIA=F  escribe en F un JSON con el contenido y los permisos del config de --config, para el test
+  --tracker-files D           (like the real Uploadrr) the folder with this run's tracker files; exits 1 with
+                              `resultado` sin_trackers if it isn't one
+  FAKE_UPLOADRR_TRACKER_FILES_COPY=F  writes in F a JSON with that folder's mode and each file's name, mode and
+                              content (hex), for the test
   FAKE_UPLOADRR_DESCRIPCION_COPIA=F  copia en F el fichero de -df (la descripción propia), para el test
   FAKE_UPLOADRR_GRANDCHILD=F  start a child that keeps stdout/stderr open for 60 s
                               (like mkbrr/ffmpeg) and write its pid to file F
@@ -113,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--resume", "-rs", dest="resume", action="store_true")
     parser.add_argument("--eventos", dest="eventos", default=None)
     parser.add_argument("--config", dest="config", default=None)
+    parser.add_argument("--tracker-files", dest="tracker_files", default=None)
     parser.add_argument("-df", "--descfile", dest="descfile", default=None)
     parser.add_argument("--fake-fail", dest="fake_fail", action="store_true")
     parser.add_argument("--fake-sleep", dest="fake_sleep", type=float, default=None)
@@ -136,6 +141,22 @@ def main(argv: list[str] | None = None) -> int:
             with open(args.config, encoding="utf-8") as f, open(copia, "w", encoding="utf-8") as destino:
                 json.dump({"contenido": f.read(), "modo": os.stat(args.config).st_mode & 0o777,
                            "modo_carpeta": os.stat(os.path.dirname(args.config)).st_mode & 0o777}, destino)
+
+    if args.tracker_files:
+        if not os.path.isdir(args.tracker_files):
+            print(f"No valid trackers: no folder {args.tracker_files}", file=sys.stderr, flush=True)
+            _escribir_evento(args.eventos, {"ev": "resultado", "ok": False, "codigo": "sin_trackers"})
+            return 1
+        copy = os.environ.get("FAKE_UPLOADRR_TRACKER_FILES_COPY")
+        if copy:
+            files = {}
+            for name in sorted(os.listdir(args.tracker_files)):
+                path = os.path.join(args.tracker_files, name)
+                with open(path, "rb") as f:
+                    files[name] = {"mode": os.stat(path).st_mode & 0o777, "content": f.read().hex()}
+            with open(copy, "w", encoding="utf-8") as target:
+                json.dump({"folder": args.tracker_files, "mode": os.stat(args.tracker_files).st_mode & 0o777,
+                           "files": files}, target)
 
     copia_descripcion = os.environ.get("FAKE_UPLOADRR_DESCRIPCION_COPIA")
     if copia_descripcion and args.descfile:

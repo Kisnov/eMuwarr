@@ -29,8 +29,9 @@ from ..structured_log import duration_ms, log_event
 from .comun import QBIT_AÑADIDO, _collect_secrets, _get_db_conn, _now, logger, mensaje_qbit_fallo, redact_secrets
 from .config import (
     borrar_config_de_la_subida,
-    check_tracker_files,
+    delete_tracker_files,
     preparar_config_de_la_subida,
+    prepare_tracker_files,
     sin_config_por_subida,
 )
 from .consultas import build_uploadrr_execution_command, get_upload_job, tracker_del_trabajo
@@ -205,7 +206,7 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
         if os.path.isdir(cwd):
             if not cmd.get("config"):
                 raise sin_config_por_subida(cwd)
-            check_tracker_files(cwd, destino)
+            prepare_tracker_files(cwd, cmd.get("tracker_files"))
             preparar_config_de_la_subida(job_id, cwd, cmd["config"])
         if eventos_ruta and not prepare_file(eventos_ruta):
             estado = seguidor = None  # sin fichero limpio, por texto
@@ -215,6 +216,7 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
     finally:
         _soltar_proceso(job_id, proc)
         borrar_config_de_la_subida(cmd.get("config"))
+        delete_tracker_files(cmd.get("tracker_files"))
         delete_file(eventos_ruta)
     if sin_tiempo:
         return FALLIDO, t("Reenvío a qBittorrent fallido: no terminó en {seconds} s. El torrent puede haberse quedado "

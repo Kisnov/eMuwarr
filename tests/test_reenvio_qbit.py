@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from emuwarez_uploadrr.database import _migrate_upload_jobs_reenvio_qbit, connect, db_path, init_db
-from emuwarez_uploadrr.services import events, seeding_qbit
+from emuwarez_uploadrr.services import events, seeding_qbit, trackers
 from emuwarez_uploadrr.services.upload_execution import (
     DELETE_CONFIRMATION_TOKEN,
     QBIT_AÑADIDO,
@@ -32,7 +32,6 @@ from emuwarez_uploadrr.services.upload_execution import reenvio_qbit
 from emuwarez_uploadrr.services.upload_execution.comun import QBIT_LOGIN_INCORRECTO
 from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
-from tests.conftest import with_tracker_files
 
 POPEN = "emuwarez_uploadrr.services.upload_execution.ejecucion.subprocess.Popen"
 CLAVE_EMU = "clave_emu_secreta_123"
@@ -51,9 +50,9 @@ def uploadrr(db_conn, tmp_path):
     carpeta = tmp_path / "Uploadrr"
     carpeta.mkdir()
     (carpeta / "upload.py").write_text("# stub")
-    # Anuncia --config (y --eventos): sin él la app no lo lanza.
+    (carpeta / "data").mkdir()
+    # Anuncia --config, --eventos y --tracker-files: sin él la app no lo lanza.
     shutil.copy(Path(__file__).parent / "fixtures" / "contrato_eventos.json", carpeta / "contrato_eventos.json")
-    with_tracker_files(carpeta)  # nor one with other tracker files than the app's
     for clave, valor in (("uploadrr_path", str(carpeta)), ("emu_api_key", CLAVE_EMU), ("tmdb_api_key", "tmdb_x")):
         db_conn.execute("INSERT OR REPLACE INTO settings (key, value, is_secret) VALUES (?, ?, 0)", (clave, valor))
     db_conn.commit()
@@ -138,11 +137,12 @@ def test_el_comando_del_trabajo_solo_añade_solo_cliente(db_conn, tmp_path, uplo
     normal = build_uploadrr_execution_command(job, conn=db_conn)
     reenvio = build_uploadrr_execution_command(job, conn=db_conn, solo_cliente="4242")
 
-    def sin_ficheros(args):  # --eventos y --config llevan los ficheros de cada ejecución
-        return [a for i, a in enumerate(args) if i == 0 or args[i - 1] not in ("--eventos", "--config")]
+    def sin_ficheros(args):  # --eventos, --config y --tracker-files llevan los ficheros de cada ejecución
+        de_la_ejecucion = ("--eventos", "--config", "--tracker-files")
+        return [a for i, a in enumerate(args) if i == 0 or args[i - 1] not in de_la_ejecucion]
 
-    assert sin_ficheros(reenvio["args"]) == sin_ficheros(normal["args"])[:-2] + [
-        "--resume", "--solo-cliente", "4242", "--eventos", "--config"]
+    assert sin_ficheros(reenvio["args"]) == sin_ficheros(normal["args"])[:-3] + [
+        "--resume", "--solo-cliente", "4242", "--eventos", "--config", "--tracker-files"]
     assert reenvio["executable"] == normal["executable"] and reenvio["cwd"] == normal["cwd"]
 
 
@@ -379,10 +379,12 @@ def test_reenvio_con_eventos_bien(db_conn, tmp_path, uploadrr, avisos, monkeypat
                   {"ev": "cliente", "ok": True, "cliente": "qbit", "ruta": "/d"},
                   {"ev": "resultado", "ok": True, "codigo": "cliente_ok"}]
     (uploadrr / "data" / "config.yaml").write_text("DEFAULT:\n  tmdb: ''\n", encoding="utf-8")
-    lanzar, leidos = _proc_con_eventos(eventos_ok), []
+    lanzar, leidos, tracker_files = _proc_con_eventos(eventos_ok), [], []
 
     def lanzar_y_leer_config(argv, **kw):
         leidos.append(Path(argv[argv.index("--config") + 1]).read_text(encoding="utf-8"))
+        folder = Path(argv[argv.index("--tracker-files") + 1])
+        tracker_files.append({f.name: f.read_bytes() for f in folder.iterdir()})
         return lanzar(argv, **kw)
 
     # El texto no dice nada de «Added to:»: con eventos lo que cuenta es `cliente_ok`.
@@ -390,10 +392,16 @@ def test_reenvio_con_eventos_bien(db_conn, tmp_path, uploadrr, avisos, monkeypat
         assert reenviar_a_qbittorrent(jid, wait=True)["ok"] is True
 
     argv = popen.call_args.args[0]
-    assert argv[-7:-4] == ["--resume", "--solo-cliente", "4242"] and argv[-4] == "--eventos" and argv[-2] == "--config"
-    assert Path(argv[-3]).name == f"{jid}-reenvio.jsonl" and not Path(argv[-3]).exists()
+    assert argv[-9:-6] == ["--resume", "--solo-cliente", "4242"]
+    assert (argv[-6], argv[-4], argv[-2]) == ("--eventos", "--config", "--tracker-files")
+    launch = Path(argv[-5]).stem
+    assert launch.startswith(f"{jid}-reenvio-")
+    assert Path(argv[-5]).name == f"{launch}.jsonl" and not Path(argv[-5]).exists()
     # Su propio config, con las claves de Ajustes, borrado al terminar; el config.yaml del usuario no se toca.
-    assert Path(argv[-1]).name == f"{jid}-reenvio.yaml" and not Path(argv[-1]).exists()
+    assert Path(argv[-3]).name == f"{launch}.yaml" and not Path(argv[-3]).exists()
+    # And its own copy of the tracker files the app read, deleted at the end too.
+    assert Path(argv[-1]).name == f"{launch}-trackers" and not Path(argv[-1]).exists()
+    assert tracker_files == [trackers.files_as_read()]
     assert f"api_key: '{CLAVE_EMU}'" in leidos[0]
     assert (uploadrr / "data" / "config.yaml").read_text(encoding="utf-8") == "DEFAULT:\n  tmdb: ''\n"
     assert not (uploadrr / "data" / "config.yaml.bak").exists()
@@ -668,14 +676,20 @@ def test_without_per_upload_config_the_resend_fails(db_conn, tmp_path, uploadrr)
     assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "fallido"
 
 
-def test_with_another_tracker_file_the_resend_fails(db_conn, tmp_path, uploadrr):
+def test_with_an_uploadrr_that_does_not_take_the_tracker_files_the_resend_fails(db_conn, tmp_path, uploadrr):
     jid = _job(db_conn, tmp_path)
-    (uploadrr / "data" / "trackers" / "EMU.json").unlink()  # an Uploadrr that is not this version's
+    contract = json.loads(CONTRATO.read_text(encoding="utf-8"))
+    contract["tracker_files"] = 1  # an Uploadrr that is not this version's: it reads its own data/trackers
+    (uploadrr / "contrato_eventos.json").write_text(json.dumps(contract), encoding="utf-8")
     with patch(POPEN) as popen:
         reenviar_a_qbittorrent(jid, wait=True)
     assert not popen.called
     assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "fallido"
-    assert any("no tiene el mismo fichero de eMuwarez" in m for m in _mensajes(jid))
+    assert [m for m in _mensajes(jid) if "Uploadrr de" in m] == [
+        f"Reenvío a qBittorrent fallido: El Uploadrr de {uploadrr} no es de esta versión de eMuwarr: no trata los "
+        "ficheros de tracker (data/trackers) como ella. No se lanza: actualízalo o deja la ruta de Uploadrr que trae "
+        "la imagen."]
+    assert not (tmp_path / "config_uploadrr").exists()
 
 
 def test_a_resend_that_leaves_the_torrent_stopped_says_what_to_do():

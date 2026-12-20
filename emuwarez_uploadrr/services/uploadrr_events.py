@@ -26,10 +26,12 @@ logger = logging.getLogger("emuwarez.upload")
 
 CONTRACT_NAME = "contrato_eventos.json"
 KNOWN_VERSIONS = (1,)
-# What Uploadrr does with a tracker file (`data/trackers/<X>.json`), as its contract's `tracker_files` says it. 1: every
-# tracker's class is built from its file alone, checked by the shared validator (src/utils/tracker_definition.py).
+# What Uploadrr does with a tracker file (`<X>.json`), as its contract's `tracker_files` says it. 1: every tracker's
+# class is built from its file alone, checked by the shared validator (src/utils/tracker_definition.py). 2: and with
+# `--tracker-files DIR` every file is read from that folder, none from its own `data/trackers`
+# (upload_execution/config.py writes there, for each upload, the files the app read when it started).
 # Raised on both sides, in the same change, whenever Uploadrr reads something else from a file or acts on it another way.
-TRACKER_FILES_READER = 1
+TRACKER_FILES_READER = 2
 
 
 def _contract(uploadrr_dir: str | os.PathLike | None) -> dict:
@@ -62,16 +64,17 @@ def supports_several_base_sources(uploadrr_dir: str | os.PathLike | None) -> boo
 
 def reads_tracker_files(uploadrr_dir: str | os.PathLike | None) -> bool:
     """Whether the checkout does with a tracker file what this app expects (`"tracker_files"` equal to
-    TRACKER_FILES_READER): the same bytes in `data/trackers` prove nothing about an Uploadrr that reads them another
-    way (an older one took only the id tables from them and kept each tracker's rules in a class of its own)."""
+    TRACKER_FILES_READER), `--tracker-files` included: the files the app hands it mean nothing to an Uploadrr that
+    reads them another way (an older one took only the id tables from them and kept each tracker's rules in a class of
+    its own, or read its own folder whatever it was told)."""
     reader = _contract(uploadrr_dir).get("tracker_files")
     return type(reader) is int and reader == TRACKER_FILES_READER
 
 
-def events_path(job_id: int, *, resend: bool = False) -> Path:
+def events_path(launch: int | str) -> Path:
     """El fichero de eventos de este trabajo, junto a la base (el proceso de Uploadrr lo escribe con el mismo usuario).
     Un trabajo nuevo por intento; el reenvío a qBittorrent repite el mismo, por eso lleva su propio nombre."""
-    return db_path().parent / "eventos_uploadrr" / f"{job_id}{'-reenvio' if resend else ''}.jsonl"
+    return db_path().parent / "eventos_uploadrr" / f"{launch}.jsonl"
 
 
 def prepare_file(path: str | os.PathLike) -> bool:

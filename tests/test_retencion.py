@@ -236,8 +236,8 @@ def test_al_arrancar_se_borran_los_eventos_de_subidas_que_murieron(conn):
     carpeta.mkdir()
     (carpeta / "12.jsonl").write_text("{}\n")
     (carpeta / "12-reenvio.jsonl").write_text("{}\n")
-
-    assert uploadrr_events.sweep_event_files() == 2
+    (carpeta / "12-reenvio-abc.jsonl").write_text("{}\n")
+    assert uploadrr_events.sweep_event_files() == 3
     assert list(carpeta.iterdir()) == []
 
 

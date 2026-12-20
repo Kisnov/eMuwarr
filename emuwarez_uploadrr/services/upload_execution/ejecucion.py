@@ -51,9 +51,10 @@ from .concurrencia import _upload_concurrency_gate
 from .config import (
     ConfigNoPreparada,
     borrar_config_de_la_subida,
-    check_tracker_files,
+    delete_tracker_files,
     preparar_config_de_la_subida,
     preparar_descripcion_de_la_subida,
+    prepare_tracker_files,
     sin_config_por_subida,
 )
 from .consultas import build_uploadrr_execution_command, get_upload_job, tracker_del_trabajo, validate_upload_job_start
@@ -147,6 +148,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
     proc: subprocess.Popen | None = None
     eventos_ruta = cmd.get("eventos")
     config_ruta = cmd.get("config")
+    tracker_files = cmd.get("tracker_files")
     descripcion_ruta = cmd.get("descripcion")
     try:
         # El tracker de la subida: sus mensajes lo nombran a él, no a eMuwarez.
@@ -195,7 +197,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 return
             if not config_ruta:
                 raise sin_config_por_subida(cwd)
-            check_tracker_files(cwd, destino)
+            prepare_tracker_files(cwd, tracker_files)
             preparar_config_de_la_subida(job_id, cwd, config_ruta)
         if descripcion_ruta:
             preparar_descripcion_de_la_subida(descripcion_ruta, cmd["descripcion_texto"])
@@ -552,6 +554,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
     finally:
         _soltar_proceso(job_id, proc)
         borrar_config_de_la_subida(config_ruta)
+        delete_tracker_files(tracker_files)
         delete_file(descripcion_ruta)
         delete_file(eventos_ruta)
         if not registro["cerrado"]:

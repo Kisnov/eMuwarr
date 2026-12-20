@@ -150,13 +150,19 @@ def test_the_apps_own_copy_is_the_only_one_read(tmp_path, monkeypatch):
     assert list(trackers.load_trackers()) == ["emu"]
 
 
-def test_the_id_labels_come_from_the_same_folder_as_the_rows():
+def test_the_id_labels_come_from_the_same_bytes_as_the_rows(tmp_path, monkeypatch):
+    """Not from the file on disk: one edited while the app runs changes neither the rows nor their labels."""
     from emuwarez_uploadrr.integrations import emu
-    assert emu._ruta_ids("NOBS") == trackers.definitions_dir() / "NOBS.json"
+    assert emu._tracker_file("NOBS") == trackers.file_as_read(trackers.NOBS)
+    table = json.loads(trackers.file_as_read(trackers.NOBS))
+    monkeypatch.setattr(trackers, "definitions_dir", lambda: tmp_path)  # nothing there
+    assert emu.tabla_de_peticiones("NOBS")["types"] == [e["label"] for e in table["types"]
+                                                        if e.get("label") and e.get("tokens")] != []
+    assert emu.tabla_de_peticiones("NONE") == {"movie": None, "tv": None, "types": [], "resolutions": []}
 
 
 def test_each_file_is_kept_as_it_was_read():
-    """What an Uploadrr about to be launched is compared with (upload_execution.config.check_tracker_files)."""
+    """What every launch hands to Uploadrr (upload_execution.config.prepare_tracker_files)."""
     assert set(trackers._FILES) == {p.name for p in FILES.glob("*.json")}
     assert trackers.file_as_read(trackers.EMU) == (FILES / "EMU.json").read_bytes()
     assert trackers.file_as_read(dataclasses.replace(trackers.EMU, uploadrr="NEW")) is None

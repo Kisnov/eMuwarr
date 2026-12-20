@@ -1,8 +1,10 @@
 """El config de Uploadrr de cada subida: un fichero propio (`--config`) hecho a partir del config.yaml del usuario,
-que no se toca."""
+que no se toca. And, beside it, each upload's copy of the tracker files the app read when it started
+(`--tracker-files`)."""
 from __future__ import annotations
 
 import os
+import shutil
 import stat
 from pathlib import Path
 
@@ -30,7 +32,7 @@ from ..uploadrr_config import (
     stage_tracker_config,
     staged_config_text,
 )
-from ..trackers import EMU, TRACKERS, files_as_read, nombre_de
+from ..trackers import EMU, TRACKERS, files_as_read
 from ..uploadrr_contract import get_runtime_settings
 from ..uploadrr_events import reads_tracker_files
 from .comun import _get_db_conn, logger
@@ -149,9 +151,9 @@ def _no_preparada(exc: Exception) -> ConfigNoPreparada:
 CARPETA_CONFIGS = "config_uploadrr"
 
 
-def ruta_config(job_id: int, *, reenvio: bool = False) -> Path:
+def ruta_config(launch: int | str) -> Path:
     """El config de Uploadrr de este trabajo, junto a la base; el reenvío a qBittorrent repite el trabajo con otro nombre."""
-    return db_path().parent / CARPETA_CONFIGS / f"{job_id}{'-reenvio' if reenvio else ''}.yaml"
+    return db_path().parent / CARPETA_CONFIGS / f"{launch}.yaml"
 
 
 def ruta_descripcion(job_id: int) -> Path:
@@ -183,35 +185,60 @@ def sin_config_por_subida(cwd: str) -> ConfigNoPreparada:
     )
 
 
-def check_tracker_files(cwd: str, tracker) -> None:
-    """The Uploadrr about to be launched must work from the tracker files the app read when it started: its ids and
-    what it sends come from them, and the app's rules, names and checks from the ones it read. Every file counts, not
-    only the one of the upload's tracker (its row, `tracker`): a `--base-desde` source is another tracker, and its file
-    says where that tracker's key goes. Another `uploadrr.path` with a different file (or without one) is not launched:
-    it would upload with other ids than the ones just checked. Nor is one whose files match what is on disk now but not
-    what the app read (a file edited while the app runs: the app is restarted first), or one that doesn't read them the
-    way this app expects (`reads_tracker_files`): equal bytes mean nothing to an Uploadrr that ignores half of them."""
-    if not reads_tracker_files(cwd):
+def tracker_files_path(launch: int | str) -> Path:
+    """This job's copy of the tracker files (`--tracker-files`), next to its config: deleted with it at the end and
+    at startup."""
+    return db_path().parent / CARPETA_CONFIGS / f"{launch}-trackers"
+
+
+def prepare_tracker_files(cwd: str, folder: str | os.PathLike | None) -> None:
+    """Write in `folder` every tracker file as the app read it when it started. Uploadrr takes them from there
+    (`--tracker-files`) and none from its own `data/trackers`: its ids and what it sends come from the same bytes as
+    the app's rules, names and checks, whatever the checkout has (another `uploadrr.path`, a file changed while the
+    app runs or between this and the launch). Every file, not only the one of the upload's tracker: a `--base-desde`
+    source is another tracker, and its file says where that tracker's key goes. Without `folder` the checkout doesn't
+    take one (`reads_tracker_files`: older, or it does something else with the files) and it is not launched: it would
+    upload with its own. Asked again here: the command was built before the wait for a turn, and the checkout can have
+    changed since. The folder is 0700 and each file is born 0600 in a folder just made (never one that was there).
+    """
+    if not folder or not reads_tracker_files(cwd):
         raise ConfigNoPreparada(
             t("El Uploadrr de {path} no es de esta versión de eMuwarr: no trata los ficheros de tracker (data/trackers) "
               "como ella. No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen.", path=cwd)
         )
-    read_at_start = files_as_read()
-    own = f"{tracker.uploadrr}.json"
-    # The upload's own first: when several differ, the message names the tracker the user is uploading to.
-    for file_name in [own] + sorted(set(read_at_start) - {own}):
-        try:
-            if (file_name in read_at_start
-                    and (Path(cwd) / "data" / "trackers" / file_name).read_bytes() == read_at_start[file_name]):
-                continue
-        except OSError:
-            pass
+    folder = Path(folder)
+    try:
+        folder.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(folder.parent, 0o700)  # mkdir leaves the mode of one that was there
+        delete_tracker_files(folder)  # the one of an attempt that wasn't deleted
+        folder.mkdir(mode=0o700)
+        for name, content in files_as_read().items():
+            with os.fdopen(os.open(folder / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as target:
+                target.write(content)
+    except OSError as exc:
+        delete_tracker_files(folder)
         raise ConfigNoPreparada(
-            t("El Uploadrr de {path} no tiene el mismo fichero de {tracker} que leyó esta versión de eMuwarr al "
-              "arrancar (data/trackers/{file}). No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen; "
-              "si has actualizado eMuwarr sin reiniciarlo, reinícialo.",
-              path=cwd, tracker=nombre_de(file_name[:-len(".json")]), file=file_name)
-        )
+            t("No se pudieron preparar los ficheros de tracker de la subida ({error}). No se lanza: Uploadrr no tendría "
+              "los que leyó eMuwarr.", error=texto_de_error(exc))
+        ) from exc
+
+
+def delete_tracker_files(folder: str | os.PathLike | None) -> None:
+    if folder:
+        _delete(Path(folder), "No se pudieron borrar los ficheros de tracker de una subida")
+
+
+def _delete(path: Path, warning: str) -> bool:
+    """Delete a file, a link or a whole folder of the per-upload configs. False (and a log line) if something stays."""
+    try:
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink(missing_ok=True)
+        return True
+    except OSError:
+        logger.warning(warning)
+        return False
 
 
 def preparar_config_de_la_subida(job_id: int, cwd: str, ruta: str | os.PathLike) -> None:
@@ -264,20 +291,14 @@ def borrar_config_de_la_subida(ruta: str | os.PathLike | None) -> None:
 
 
 def barrer_configs_de_subidas() -> int:
-    """Al arrancar no hay ninguna subida viva: los config que quedan son de una que murió con la aplicación."""
+    """Al arrancar no hay ninguna subida viva: los config que quedan (y las carpetas con los ficheros de tracker de
+    cada una) son de una que murió con la aplicación."""
     carpeta = db_path().parent / CARPETA_CONFIGS
-    borrados = 0
     try:
-        ficheros = [f for f in carpeta.iterdir() if f.is_file() or f.is_symlink()]
+        restos = list(carpeta.iterdir())
     except OSError:
         return 0
-    for fichero in ficheros:
-        try:
-            fichero.unlink()
-            borrados += 1
-        except OSError:
-            logger.warning("No se pudo borrar un config de Uploadrr de una subida interrumpida")
-    return borrados
+    return sum(_delete(resto, "No se pudo borrar un config de Uploadrr de una subida interrumpida") for resto in restos)
 
 
 def migrar_config_bak() -> bool:

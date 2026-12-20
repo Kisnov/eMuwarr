@@ -312,3 +312,23 @@ def test_the_group_of_an_uploadrr_named_tracker_reaches_uploadrr(parser_uploadrr
     assert ns.tag == "GRUPO" and not ns.no_tag
     ns = _parsear(parser_uploadrr, _cmd(tracker="DARK", grupo=""))
     assert ns.no_tag and ns.tag is None
+
+
+def test_the_tracker_files_folder_arrives_as_a_global_with_its_absolute_path(parser_uploadrr, args_uploadrr, tmp_path):
+    """A folder that exists, after the media path: Uploadrr must not take it for something else to upload."""
+    media = tmp_path / "Peli.2024.1080p.WEB-DL.mkv"
+    media.write_bytes(b"x")
+    folder = tmp_path / "config_uploadrr" / "7-trackers"
+    folder.mkdir(parents=True)  # the app makes it before the launch
+    (folder / "EMU.json").write_bytes(b"{}")
+    for changes in ({}, dict(solo_cliente="4242", eventos=str(tmp_path / "7.jsonl"), config=str(tmp_path / "7.yaml")),
+                    dict(category="tv", season=1, anonimo=True, reanudar=True, base_desde=["QBIT:" + "a" * 40, "EMU:7"])):
+        argv = _cmd(prepared_path=str(media), tracker_files=str(folder), **changes)
+        assert argv[-2:] == ["--tracker-files", str(folder)]
+        items, global_argv = args_uploadrr.group_args_by_path(argv)
+        assert items == [([], str(media.resolve()))] and "--tracker-files" in global_argv
+        ns = parser_uploadrr.parse_args(global_argv)
+        args_uploadrr.enforce_global_only(ns, is_global=True, parser=parser_uploadrr)
+        assert ns.tracker_files == str(folder)
+    assert _parsear(parser_uploadrr, _cmd()).tracker_files is None
+    assert "--tracker-files" not in _cmd(prepared_path=str(media))
