@@ -117,7 +117,8 @@ def test_e2e_script_checks_config_untouched_after_execution():
     assert "PLACEHOLDER_TMDB_KEY" in content
     assert "sin tocar" in content.lower()
     assert "contrato_eventos.json" in content  # sin la marca de --config la app no lo lanzaría
-    assert "uploadrr/data/trackers" in content  # nor with other tracker files than the app's
+    # No tracker files for the fake checkout: the app hands each run a copy of the ones it read (--tracker-files).
+    assert "uploadrr/data/trackers" not in content
 
 
 def test_e2e_script_checks_job_reaches_completed():
