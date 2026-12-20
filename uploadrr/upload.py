@@ -491,7 +491,11 @@ async def main() -> None:
     # --tracker-files: the copy eMuwarr made, for this run, of the tracker files it read when it started. Set before
     # anything builds a tracker's class, and no tracker is then read from this checkout's data/trackers.
     tracker_files = eventos.ruta_de_argv(sys.argv[1:], "--tracker-files")
-    if tracker_files is not None:  # an empty one is still a folder asked for (and one without files)
+    if tracker_files is not None:
+        if not tracker_files.strip():  # an empty path would be the working directory: a folder nobody asked for
+            console.print("[red]❌ --tracker-files: falta la carpeta.[/red]")
+            eventos.resultado(False, "args_invalidos")
+            sys.exit(1)
         unit3d_tabla.read_from(tracker_files)
     # --config: el config que preparó la app para esta subida; el parser lo necesita antes de leer argv.
     ruta_config = Path(eventos.ruta_de_argv(sys.argv[1:], "--config") or config_path)

@@ -429,8 +429,8 @@ def test_files_that_cannot_be_written_stop_the_upload_and_leave_nothing(fake_upl
     folder = ue.tracker_files_path(7)
     with pytest.raises(ue.ConfigNoPreparada) as refused:
         ue.prepare_tracker_files(str(fake_uploadrr_emu_dir), folder)
-    assert str(refused.value).startswith("No se pudieron preparar los ficheros de tracker de la subida (")
-    assert str(refused.value).endswith("). No se lanza: Uploadrr no tendría los que leyó eMuwarr.")
+    assert str(refused.value) == ("No se pudieron preparar los ficheros de tracker de la subida ([Errno 28] No space "
+                                  "left on device). No se lanza: Uploadrr no tendría los que leyó eMuwarr.")
     assert not folder.exists()
 
 

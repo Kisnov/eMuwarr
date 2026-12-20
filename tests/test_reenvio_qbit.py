@@ -683,7 +683,10 @@ def test_with_an_uploadrr_that_does_not_take_the_tracker_files_the_resend_fails(
         reenviar_a_qbittorrent(jid, wait=True)
     assert not popen.called
     assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "fallido"
-    assert any(f"El Uploadrr de {uploadrr} no es de esta versión de eMuwarr" in m for m in _mensajes(jid))
+    assert [m for m in _mensajes(jid) if "Uploadrr de" in m] == [
+        f"Reenvío a qBittorrent fallido: El Uploadrr de {uploadrr} no es de esta versión de eMuwarr: no trata los "
+        "ficheros de tracker (data/trackers) como ella. No se lanza: actualízalo o deja la ruta de Uploadrr que trae "
+        "la imagen."]
     assert not (tmp_path / "config_uploadrr").exists()
 
 

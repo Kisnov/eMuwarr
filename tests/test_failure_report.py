@@ -368,7 +368,8 @@ def test_the_diagnostic_says_what_an_upload_needs_that_the_uploadrr_lacks(tmp_pa
                                                "ficheros de tracker por subida (no se lanza ninguna subida)")
     contract["tracker_files"] += 2  # or one step ahead
     (tmp_path / "contrato_eventos.json").write_text(json.dumps(contract), encoding="utf-8")
-    assert uploadrr_contract(str(tmp_path)).startswith("contrato de eventos, config por subida; no como esta versión: ")
+    assert uploadrr_contract(str(tmp_path)) == ("contrato de eventos, config por subida; no como esta versión: "
+                                               "ficheros de tracker por subida (no se lanza ninguna subida)")
     del contract["config"], contract["tracker_files"]
     (tmp_path / "contrato_eventos.json").write_text(json.dumps(contract), encoding="utf-8")
     assert uploadrr_contract(str(tmp_path)) == ("contrato de eventos; no como esta versión: config por subida, ficheros "

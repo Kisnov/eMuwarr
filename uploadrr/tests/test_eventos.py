@@ -866,14 +866,24 @@ def test_a_tracker_files_flag_the_parser_reads_another_way_ends_the_run(flujo, r
                              [*ARGV_PELICULA, *(f.format(run=run_folder, other=other) for f in flags)])
 
     assert codigo == 1 and _resultado(flujo.eventos()) == ("args_invalidos", False)
-    assert ("--tracker-files: escribe la opción entera y una sola vez." in salida) == (len(flags) == 4)
+    refusal = "❌ --tracker-files: escribe la opción entera y una sola vez."
+    assert ([line.strip() for line in salida.splitlines()].count(refusal) == 1) == (len(flags) == 4)
     assert flujo.tracker.requests == [] and Qbit.anadidos == []
 
 
-def test_an_empty_tracker_files_folder_is_not_the_checkouts(flujo, run_folder):
+@pytest.mark.parametrize("flags", [["--tracker-files="], ["--tracker-files", ""], ["--tracker-files= "]],
+                         ids=["equals", "separate", "blank"])
+def test_a_tracker_files_flag_without_a_folder_ends_the_run(flujo, run_folder, tmp_path, monkeypatch, flags):
+    """An empty path is the working directory to `Path`: with a tracker's file there, the run would upload with a file
+    nobody handed it. Neither that folder nor the checkout's is read."""
+    (tmp_path / "EMU.json").write_bytes((unit3d_tabla.DIRECTORY / "EMU.json").read_bytes())
+    monkeypatch.chdir(tmp_path)
+    checkout = unit3d_tabla.DIRECTORY
     flujo.tracker_que_acepta()
 
-    codigo, salida = _correr(flujo, flujo.crear_video(PELICULA), [*ARGV_PELICULA, "--tracker-files="])
+    codigo, salida = _correr(flujo, flujo.crear_video(PELICULA), [*ARGV_PELICULA, *flags])
 
-    assert codigo == 1 and "No valid trackers: EMU" in salida
+    assert codigo == 1 and _resultado(flujo.eventos()) == ("args_invalidos", False)
+    assert [line.strip() for line in salida.splitlines()].count("❌ --tracker-files: falta la carpeta.") == 1
+    assert unit3d_tabla.DIRECTORY == checkout
     assert flujo.tracker.requests == [] and Qbit.anadidos == []
