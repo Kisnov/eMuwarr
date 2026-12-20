@@ -10,7 +10,8 @@ step; `tests/test_complete_trackers.py` fails when a piece is missing.
 ## 1. Gather facts first (never guess)
 - The tracker staff's OK to upload with an automated tool, if its rules ask for it.
 - Category, type and resolution ids from its `/torrents/create` form (the HTML or a screenshot). If they can't be read
-  yet, add the tracker with `ids_checked=False`: nothing is uploaded there until they are.
+  yet, add the tracker with `ids_checked=False`: nothing is uploaded there until they are (the app doesn't offer it and
+  Uploadrr doesn't upload to it).
 - Its rules page: language rules, banned groups, movies only, minimum resolution, Catalan/Latino acceptance, required
   release group, naming scheme, allowed image hosts, rate limit if stated.
 

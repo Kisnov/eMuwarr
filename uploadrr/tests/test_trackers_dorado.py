@@ -15,7 +15,7 @@ from typing import Any, Dict, List
 
 import pytest
 
-from src.utils.loads import load_trackers
+from src.trackers.unit3d_tabla import class_for
 
 GOLDEN = Path(__file__).resolve().parent / "golden" / "trackers.json"
 TRACKERS = sorted(p.stem for p in (Path(__file__).resolve().parents[1] / "data" / "trackers").glob("*.json"))
@@ -114,7 +114,7 @@ CONFIG = {"TRACKERS": {t: {"api_key": "x"} for t in TRACKERS}, "DEFAULT": {}}
 
 def snapshot(tracker: str) -> Dict[str, Any]:
     """Everything `tracker`'s class decides, as plain JSON."""
-    cls = load_trackers([tracker], CONFIG)[tracker]["class"]
+    cls = class_for(tracker)  # not load_trackers: to upload, it leaves out a tracker whose ids are unchecked
     obj = cls(config=CONFIG)
     run = asyncio.run
     return {

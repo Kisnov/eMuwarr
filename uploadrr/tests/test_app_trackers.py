@@ -21,8 +21,10 @@ def test_each_tracker_is_a_class_made_from_its_file(tracker):
     cls = class_for(tracker)
     assert issubclass(cls, Unit3dConTabla) and cls.tracker == cls.__name__ == tracker
     assert cls is class_for(tracker)  # made once: what a test patches is what load_trackers hands out
-    assert load_trackers([tracker.lower()], CONFIG)[tracker] == {"class": cls, "type": "unit3d"}
     definition = tracker_definition.load(unit3d_tabla.definition_path(tracker))
+    loaded = {tracker: {"class": cls, "type": "unit3d"}} if definition["site"]["ids_checked"] else {}
+    assert load_trackers([tracker.lower()], CONFIG) == loaded
+    assert load_trackers([tracker], CONFIG, for_upload=False) == {tracker: {"class": cls, "type": "unit3d"}}
     assert cls.domain == definition["site"]["url"] and cls.allowed_imghosts == list(definition["image_hosts"])
 
 
@@ -41,6 +43,21 @@ def carpeta(tmp_path, monkeypatch):
 def test_a_tracker_without_a_file_is_not_loaded(carpeta):
     """upload.py then ends with «No valid trackers» instead of uploading with invented ids."""
     assert load_trackers(["EMU"], {"TRACKERS": {"EMU": {"api_key": "x"}}, "DEFAULT": {}}) == {}
+
+
+def test_a_tracker_whose_ids_are_unchecked_is_not_loaded_to_upload_to_it(carpeta):
+    """`site.ids_checked` false means nothing is uploaded there yet. The app doesn't offer that tracker; Uploadrr run by
+    hand doesn't upload to it either. A .torrent that is already there can still be taken (`--solo-cliente`, a
+    `--base-desde` source): that sends none of the unchecked ids."""
+    raw = json.loads((Path(__file__).resolve().parents[1] / "data" / "trackers" / "EMU.json").read_text(encoding="utf-8"))
+    assert raw["site"].get("ids_checked", True) is True
+    (carpeta / "EMU.json").write_text(json.dumps(raw), encoding="utf-8")
+    assert list(load_trackers(["EMU"], CONFIG)) == ["EMU"]
+    raw["site"]["ids_checked"] = False
+    (carpeta / "EMU.json").write_text(json.dumps(raw), encoding="utf-8")
+    unit3d_tabla._CLASSES.clear()
+    assert load_trackers(["EMU"], CONFIG) == {}
+    assert load_trackers(["EMU"], CONFIG, for_upload=False) == {"EMU": {"class": class_for("EMU"), "type": "unit3d"}}
 
 
 @pytest.mark.parametrize("break_it", [

@@ -35,6 +35,8 @@ def _peli_subida(conn, tmp_path, *, host="i.ibb.co", pasos=("screenshots", "torr
     iid = _peli(conn, str(tmp_path / "orig.mkv"))
     emu = _trabajo(conn, iid, status="completed", prepared_path=str(ruta), result_torrent_id="42")
     _meta(uploadrr, ruta, {"main": [_img(f"Peli-{n}.png", host) for n in range(4)], "episodes": {}}, pasos)
+    # The app launches no Uploadrr without this version's contract and the tracker files it read.
+    shutil.copy(Path(__file__).parent / "fixtures" / "contrato_eventos.json", uploadrr / "contrato_eventos.json")
     return with_tracker_files(uploadrr), ruta, iid, emu
 
 

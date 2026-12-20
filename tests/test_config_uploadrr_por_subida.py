@@ -350,25 +350,84 @@ def test_an_uploadrr_with_another_tracker_file_fails_the_upload_without_launchin
     assert _bytes_de(fake_uploadrr_emu_dir) == before and not (tmp_path / "config_uploadrr").exists()
 
 
-def test_another_trackers_file_does_not_stop_an_upload_to_this_one(fake_uploadrr_emu_dir):
-    """Only the file of the upload's tracker counts: another's can be missing or different."""
+@pytest.mark.parametrize("change", ["other", "none"])
+def test_another_trackers_file_counts_too(fake_uploadrr_emu_dir, change):
+    """Every file counts, not only the one of the upload's tracker: a `--base-desde` source is another tracker, and
+    its file says where that tracker's key is sent. The message names the file that is not the app's."""
     from emuwarez_uploadrr.services import trackers
-    (fake_uploadrr_emu_dir / "data" / "trackers" / "NOBS.json").unlink()
-    ue.check_tracker_file(str(fake_uploadrr_emu_dir), trackers.EMU)
-    with pytest.raises(ue.ConfigNoPreparada, match="N.O.B.S"):
-        ue.check_tracker_file(str(fake_uploadrr_emu_dir), trackers.NOBS)
+    ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
+    its_file = fake_uploadrr_emu_dir / "data" / "trackers" / "NOBS.json"
+    if change == "other":
+        its_file.write_bytes(its_file.read_bytes().replace(trackers.NOBS.url.encode(), b"https://another.example", 1))
+    else:
+        its_file.unlink()
+    for tracker in (trackers.EMU, trackers.NOBS, trackers.MNV):
+        with pytest.raises(ue.ConfigNoPreparada, match=r"fichero de N\.O\.B\.S .*NOBS\.json"):
+            ue.check_tracker_files(str(fake_uploadrr_emu_dir), tracker)
+
+
+def test_the_uploads_own_tracker_is_the_one_named_when_several_files_differ(fake_uploadrr_emu_dir):
+    from emuwarez_uploadrr.services import trackers
+    for name in ("DARK.json", "MNV.json", "NOBS.json"):
+        (fake_uploadrr_emu_dir / "data" / "trackers" / name).write_bytes(b"{}")
+    with pytest.raises(ue.ConfigNoPreparada, match=r"MNV\.json"):
+        ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.MNV)
+    with pytest.raises(ue.ConfigNoPreparada, match=r"DARK\.json"):  # not its own: the first by name
+        ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
+
+
+def test_a_file_the_app_never_read_is_none_of_its_business(fake_uploadrr_emu_dir):
+    """The app names no tracker it has no row for, so Uploadrr never opens that file in one of its uploads."""
+    from emuwarez_uploadrr.services import trackers
+    (fake_uploadrr_emu_dir / "data" / "trackers" / "NEW.json").write_bytes(b"{}")
+    ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
+
+
+@pytest.mark.parametrize("reader", [None, 0, 2, "1", True, 1.0], ids=repr)
+def test_an_uploadrr_that_reads_tracker_files_another_way_is_not_launched(fake_uploadrr_emu_dir, reader):
+    """The same bytes prove nothing about an Uploadrr that does something else with them: one from before each
+    tracker's class came from its file (no `tracker_files` in its contract) kept the rules in its own code, and a
+    later one may read keys this app doesn't write. The contract says which reader it is."""
+    from emuwarez_uploadrr.services import trackers, uploadrr_events
+    assert uploadrr_events.reads_tracker_files(fake_uploadrr_emu_dir)
+    ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
+    contract = json.loads(CONTRATO.read_text(encoding="utf-8"))
+    assert contract.pop("tracker_files") == uploadrr_events.TRACKER_FILES_READER
+    if reader is not None:
+        contract["tracker_files"] = reader
+    (fake_uploadrr_emu_dir / "contrato_eventos.json").write_text(json.dumps(contract), encoding="utf-8")
+    assert not uploadrr_events.reads_tracker_files(fake_uploadrr_emu_dir)
+    with pytest.raises(ue.ConfigNoPreparada, match="no es de esta versión de eMuwarr"):
+        ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
+
+
+def test_an_uploadrr_of_another_version_fails_the_upload_without_launching_it(
+        db_conn, tmp_path, monkeypatch, fake_uploadrr_emu_dir, fake_uploadrr_python_path):
+    copy = _copia_de_lo_leido(tmp_path, monkeypatch)
+    older = tmp_path / "contrato_eventos.json"  # --config and events, but each tracker still a class of its own
+    older.write_text(CONTRATO.read_text(encoding="utf-8").replace('  "tracker_files": 1,\n', ""), encoding="utf-8")
+    assert "tracker_files" not in older.read_text(encoding="utf-8")
+    monkeypatch.setattr("tests.test_uploadrr_events.CONTRATO", older)
+    before = _bytes_de(fake_uploadrr_emu_dir)
+    jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
+    assert _esperar(lambda: get_upload_job(jid, conn=db_conn)["status"] == "failed"), "the upload did not fail"
+    job = get_upload_job(jid, conn=db_conn)
+
+    assert "no es de esta versión de eMuwarr" in job["error_message"] and str(fake_uploadrr_emu_dir) in job["error_message"]
+    assert not copy.exists()  # Uploadrr never ran
+    assert _bytes_de(fake_uploadrr_emu_dir) == before and not (tmp_path / "config_uploadrr").exists()
 
 
 def test_a_file_changed_on_disk_after_the_app_read_it_does_not_pass(fake_uploadrr_emu_dir, monkeypatch):
     """The app keeps the rules of the file it read when it started. An Uploadrr that matches what is on disk now, but
     not what the app read, is not launched: the two would work from different files."""
     from emuwarez_uploadrr.services import trackers
-    ue.check_tracker_file(str(fake_uploadrr_emu_dir), trackers.EMU)
+    ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
     on_disk = (trackers.definitions_dir() / "EMU.json").read_bytes()
     assert (fake_uploadrr_emu_dir / "data" / "trackers" / "EMU.json").read_bytes() == on_disk
     monkeypatch.setitem(trackers._FILES, "EMU.json", on_disk + b"\n")  # what the app read was another version
     with pytest.raises(ue.ConfigNoPreparada, match="eMuwarez"):
-        ue.check_tracker_file(str(fake_uploadrr_emu_dir), trackers.EMU)
+        ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
 
 
 # ---------------------------------------------------------------------------

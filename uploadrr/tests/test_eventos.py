@@ -594,6 +594,52 @@ def test_solo_cliente_con_otro_tracker_baja_el_torrent_de_ese(flujo, monkeypatch
     assert len(Qbit.anadidos) == 1
 
 
+def _unchecked_ids(monkeypatch):
+    """N.O.B.S as a tracker whose file says its ids were never read from its upload form (`site.ids_checked` false)."""
+    site = {**NOBS.definition["site"], "ids_checked": False}
+    monkeypatch.setattr(NOBS, "definition", {**NOBS.definition, "site": site})
+
+
+def test_nothing_is_uploaded_to_a_tracker_with_unchecked_ids(flujo, monkeypatch):
+    flujo.config["TRACKERS"]["NOBS"] = {"api_key": TOKEN, "anon": False}
+    monkeypatch.setattr(NOBS, "domain", flujo.tracker.url)
+    _unchecked_ids(monkeypatch)
+    ruta = flujo.crear_video(PELICULA)
+    flujo.tracker_que_acepta()
+
+    codigo, salida = _correr(flujo, ruta, ["-tk", "NOBS", *ARGV_PELICULA[2:]])
+
+    assert codigo == 1 and "No valid trackers: NOBS" in salida
+    assert _resultado(flujo.eventos()) == ("sin_trackers", False)
+    assert flujo.tracker.requests == [] and Qbit.anadidos == []
+
+
+def test_a_torrent_already_on_a_tracker_with_unchecked_ids_can_still_be_resent(flujo, monkeypatch):
+    """`--solo-cliente` uploads nothing and sends none of the tracker's ids: an upload made there before (outside the
+    app) is re-added to qBittorrent like any other."""
+    flujo.config["TRACKERS"]["NOBS"] = {"api_key": TOKEN, "anon": False}
+    monkeypatch.setattr(NOBS, "domain", flujo.tracker.url)
+    _unchecked_ids(monkeypatch)
+
+    codigo, salida = _solo_cliente(flujo, monkeypatch, argv=["-tk", "NOBS", *ARGV_PELICULA[2:]])
+
+    assert codigo == 0, salida
+    assert _resultado(_revisar(flujo)) == ("cliente_ok", True)
+    assert len(Qbit.anadidos) == 1
+
+
+def test_base_desde_takes_the_torrent_of_a_tracker_with_unchecked_ids(flujo, monkeypatch):
+    """A source only gives its .torrent: what is uploaded goes to eMuwarez, with eMuwarez's ids."""
+    ruta, _firmado = _ya_en_emu(flujo, monkeypatch, ["-tk", "NOBS", *ARGV_PELICULA[2:]])
+    _sin_hashear(monkeypatch)
+    _unchecked_ids(monkeypatch)
+
+    codigo, salida = _correr(flujo, ruta, [*ARGV_PELICULA, "--resume", "--base-desde", "NOBS:42"])
+
+    assert codigo == 0, salida
+    assert _resultado(_revisar(flujo)) == ("subido", True)
+
+
 def test_solo_cliente_con_dos_trackers_no_sabe_de_cual_es_el_id(flujo, monkeypatch):
     flujo.config["TRACKERS"]["NOBS"] = {"api_key": TOKEN, "anon": False}
     argv = ["-tk", "EMU,NOBS", *ARGV_PELICULA[2:]]

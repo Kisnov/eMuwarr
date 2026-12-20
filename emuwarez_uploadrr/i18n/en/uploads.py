@@ -211,6 +211,10 @@ uploads: dict[str, str] = {
     "lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen.":
         "The Uploadrr at {path} is older than this version of eMuwarr: it does not support a per-upload config "
         "(--config). Not launched: update it or keep the Uploadrr path the image comes with.",
+    "El Uploadrr de {path} no es de esta versión de eMuwarr: no trata los ficheros de tracker (data/trackers) como "
+    "ella. No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen.":
+        "The Uploadrr at {path} is not from this version of eMuwarr: it does not handle the tracker files "
+        "(data/trackers) the way this one does. Not launched: update it or keep the Uploadrr path the image comes with.",
     "El Uploadrr de {path} no tiene el mismo fichero de {tracker} que leyó esta versión de eMuwarr al arrancar "
     "(data/trackers/{file}). No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen; si has "
     "actualizado eMuwarr sin reiniciarlo, reinícialo.":

@@ -17,9 +17,13 @@ def load_json(filepath: Path) -> Dict:
         raise ValueError(f"Invalid JSON format in file: {filepath}")
 
 
-def load_trackers(tracker_names: List[str], config: Dict) -> Dict:
+def load_trackers(tracker_names: List[str], config: Dict, for_upload: bool = True) -> Dict:
     """The class of each tracker asked for, built from its tracker file (`data/trackers/<TRACKER>.json`,
-    src/trackers/unit3d_tabla.py). One without a file, or with a mistake in it, is not loaded."""
+    src/trackers/unit3d_tabla.py). One without a file, or with a mistake in it, is not loaded. Nor, to upload to it
+    (`for_upload`), is one whose file says its ids were never checked against the tracker's upload form
+    (`site.ids_checked` false): a file is enough to have a tracker here, so the file also says when nothing may be
+    uploaded there yet, as it does in the app. Taking a .torrent that is already there (`--solo-cliente`, a
+    `--base-desde` source) sends none of those ids, so it is loaded for that."""
     tracker_registry = {}
     for tracker in set(t.strip().upper() for t in tracker_names if t.strip()):
         if not unit3d_tabla.definition_path(tracker).is_file():
@@ -27,6 +31,11 @@ def load_trackers(tracker_names: List[str], config: Dict) -> Dict:
             continue
         try:
             tracker_class = unit3d_tabla.class_for(tracker)
+            if for_upload and not tracker_class.definition["site"]["ids_checked"]:
+                log.error(f"[bold]{tracker}: its ids are not checked against the tracker's upload form yet "
+                          f"(site.ids_checked in {unit3d_tabla.definition_path(tracker).name}); nothing is uploaded "
+                          "there[/bold]")
+                continue
             instance = tracker_class(config=config)
             tracker_registry[instance.tracker] = {"class": tracker_class, "type": getattr(instance, "type", "other")}
         except Exception as e:

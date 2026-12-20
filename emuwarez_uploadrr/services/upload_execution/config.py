@@ -30,8 +30,9 @@ from ..uploadrr_config import (
     stage_tracker_config,
     staged_config_text,
 )
-from ..trackers import EMU, TRACKERS, file_as_read
+from ..trackers import EMU, TRACKERS, files_as_read, nombre_de
 from ..uploadrr_contract import get_runtime_settings
+from ..uploadrr_events import reads_tracker_files
 from .comun import _get_db_conn, logger
 from .registro import append_upload_log
 from ..settings import ajuste_de_tracker
@@ -182,25 +183,35 @@ def sin_config_por_subida(cwd: str) -> ConfigNoPreparada:
     )
 
 
-def check_tracker_file(cwd: str, tracker) -> None:
-    """The Uploadrr about to be launched must have, for `tracker` (its row), the tracker file the app read when it
-    started: its ids and what it sends come from that file, and the app's rules, names and checks from the one it
-    read. Another `uploadrr.path` with a different file (or none) is not launched: it would upload with other ids than
-    the ones just checked. Nor is one whose file matches what is on disk now but not what the app read (a file edited
-    while the app runs): the app is restarted first."""
-    file_name = f"{tracker.uploadrr}.json"
-    read_at_start = file_as_read(tracker)
-    try:
-        if read_at_start is not None and (Path(cwd) / "data" / "trackers" / file_name).read_bytes() == read_at_start:
-            return
-    except OSError:
-        pass
-    raise ConfigNoPreparada(
-        t("El Uploadrr de {path} no tiene el mismo fichero de {tracker} que leyó esta versión de eMuwarr al arrancar "
-          "(data/trackers/{file}). No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen; si has "
-          "actualizado eMuwarr sin reiniciarlo, reinícialo.",
-          path=cwd, tracker=tracker.nombre, file=file_name)
-    )
+def check_tracker_files(cwd: str, tracker) -> None:
+    """The Uploadrr about to be launched must work from the tracker files the app read when it started: its ids and
+    what it sends come from them, and the app's rules, names and checks from the ones it read. Every file counts, not
+    only the one of the upload's tracker (its row, `tracker`): a `--base-desde` source is another tracker, and its file
+    says where that tracker's key goes. Another `uploadrr.path` with a different file (or without one) is not launched:
+    it would upload with other ids than the ones just checked. Nor is one whose files match what is on disk now but not
+    what the app read (a file edited while the app runs: the app is restarted first), or one that doesn't read them the
+    way this app expects (`reads_tracker_files`): equal bytes mean nothing to an Uploadrr that ignores half of them."""
+    if not reads_tracker_files(cwd):
+        raise ConfigNoPreparada(
+            t("El Uploadrr de {path} no es de esta versión de eMuwarr: no trata los ficheros de tracker (data/trackers) "
+              "como ella. No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen.", path=cwd)
+        )
+    read_at_start = files_as_read()
+    own = f"{tracker.uploadrr}.json"
+    # The upload's own first: when several differ, the message names the tracker the user is uploading to.
+    for file_name in [own] + sorted(set(read_at_start) - {own}):
+        try:
+            if (file_name in read_at_start
+                    and (Path(cwd) / "data" / "trackers" / file_name).read_bytes() == read_at_start[file_name]):
+                continue
+        except OSError:
+            pass
+        raise ConfigNoPreparada(
+            t("El Uploadrr de {path} no tiene el mismo fichero de {tracker} que leyó esta versión de eMuwarr al "
+              "arrancar (data/trackers/{file}). No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen; "
+              "si has actualizado eMuwarr sin reiniciarlo, reinícialo.",
+              path=cwd, tracker=nombre_de(file_name[:-len(".json")]), file=file_name)
+        )
 
 
 def preparar_config_de_la_subida(job_id: int, cwd: str, ruta: str | os.PathLike) -> None:
