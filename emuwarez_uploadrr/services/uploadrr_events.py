@@ -30,8 +30,9 @@ KNOWN_VERSIONS = (1,)
 # class is built from its file alone, checked by the shared validator (src/utils/tracker_definition.py). 2: and with
 # `--tracker-files DIR` every file is read from that folder, none from its own `data/trackers`
 # (upload_execution/config.py writes there, for each upload, the files the app read when it started).
+# 3: group exceptions by upload type and a per-tracker request budget.
 # Raised on both sides, in the same change, whenever Uploadrr reads something else from a file or acts on it another way.
-TRACKER_FILES_READER = 2
+TRACKER_FILES_READER = 3
 
 
 def _contract(uploadrr_dir: str | os.PathLike | None) -> dict:

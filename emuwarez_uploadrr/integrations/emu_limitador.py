@@ -37,9 +37,18 @@ from . import limitador_compartido
 from .base import IntegrationError
 from ..i18n import t
 from ..constants import CONFIG_DIR
+from ..services.trackers import TRACKERS
 
 logger = logging.getLogger("emuwarez.emu")
 
+
+def _apply_tracker_limits(trackers):
+    limitador_compartido.CAPACIDAD.update({
+        site.uploadrr: site.requests_per_minute for site in trackers if site.requests_per_minute is not None
+    })
+
+
+_apply_tracker_limits(TRACKERS.values())
 EMU_LIMITE_POR_MINUTO = limitador_compartido.capacity("EMU")  # eMuwarez deja 30; dos de margen
 EMU_VENTANA = limitador_compartido.VENTANA
 EMU_RESERVA_INTERACTIVA = limitador_compartido.RESERVA  # long walks stay at 15 a minute
@@ -63,7 +72,7 @@ class Limitador:
     def __init__(
         self,
         *,
-        capacidad: int = EMU_LIMITE_POR_MINUTO,
+        capacidad: int = limitador_compartido.DEFAULT_CAPACITY,
         ventana: float = EMU_VENTANA,
         reserva_interactiva: int = EMU_RESERVA_INTERACTIVA,
         espera_maxima_interactiva: float = EMU_ESPERA_MAXIMA_INTERACTIVA,
@@ -136,7 +145,8 @@ class Limitador:
             return espera
         if self._directorio is not None:  # the file failed: count in memory until it works again
             return limitador_compartido.reservar_local(
-                tracker, api_key, self._prioridad(interactiva), capacidad=self.capacidad,
+                tracker, api_key, self._prioridad(interactiva),
+                capacidad=min(self.capacidad, limitador_compartido.capacity(tracker)),
                 reserva=self.reserva_interactiva, ventana=self.ventana, reloj=self._reloj)
         with self._cerrojo:
             ahora = self._reloj()

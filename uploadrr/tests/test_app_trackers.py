@@ -9,7 +9,7 @@ import pytest
 from src.screenshots.rehoster import RehostManager
 from src.trackers import unit3d_tabla
 from src.trackers.unit3d_tabla import Unit3dConTabla, class_for
-from src.utils import tracker_definition
+from src.utils import limitador, tracker_definition
 from src.utils.loads import load_trackers
 
 TABLAS = sorted(p.stem for p in (Path(__file__).resolve().parents[1] / "data" / "trackers").glob("*.json"))
@@ -37,6 +37,7 @@ def test_no_tracker_has_a_module_of_its_own():
 def carpeta(tmp_path, monkeypatch):
     monkeypatch.setattr(unit3d_tabla, "DIRECTORY", tmp_path)
     monkeypatch.setattr(unit3d_tabla, "_CLASSES", {})
+    monkeypatch.setattr(limitador, "CAPACIDAD", {})
     return tmp_path
 
 
@@ -142,6 +143,7 @@ def test_the_runs_folder_takes_the_place_of_the_checkouts(carpeta, tmp_path):
     run = tmp_path / "run"
     run.mkdir()
     raw = json.loads((checkout / "EMU.json").read_text(encoding="utf-8"))
+    raw["rules"]["requests_per_minute"] = 3
     raw["site"]["name"] = "The run's"
     (run / "EMU.json").write_text(json.dumps(raw), encoding="utf-8")
 
@@ -149,4 +151,5 @@ def test_the_runs_folder_takes_the_place_of_the_checkouts(carpeta, tmp_path):
 
     assert unit3d_tabla.definition_path("EMU") == run.resolve() / "EMU.json"
     assert class_for("EMU").site_name == "The run's"
+    assert limitador.capacity("EMU") == 3
     assert load_trackers(["NOBS"], CONFIG) == {}

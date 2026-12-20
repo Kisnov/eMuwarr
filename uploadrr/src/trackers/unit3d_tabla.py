@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, Tuple
 
 from src.trackers.UNIT3D import COMENTARIO_TORRENT, Unit3d
-from src.utils import tracker_definition
+from src.utils import limitador, tracker_definition
 from rich.markup import escape
 
 from src.utils.console import console
@@ -33,6 +33,7 @@ def read_from(directory: Any) -> None:
     global DIRECTORY
     DIRECTORY = Path(directory).resolve()
     _CLASSES.clear()
+    limitador.CAPACIDAD.clear()
 
 
 def _is_spanish(track: Dict[str, Any]) -> bool:
@@ -94,6 +95,7 @@ class Unit3dConTabla(Unit3d):
             return
         definition = tracker_definition.load(definition_path(cls.tracker))
         cls.definition = definition
+        limitador.CAPACIDAD[cls.tracker] = definition["rules"]["requests_per_minute"] or limitador.DEFAULT_CAPACITY
         cls.site_name = definition["site"]["name"]
         cls.domain = definition["site"]["url"]
         cls.comentario_torrent = definition["upload"]["torrent_comment"] or COMENTARIO_TORRENT

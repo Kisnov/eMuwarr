@@ -6,6 +6,7 @@
   "rules": {
     "language": "english",
     "group_required_types": ["encode"],
+    "group_only_types": {"EVO": ["webdl"]},
     "banned_groups": [
       "0neshot", "3LT0N", "4K4U", "4yEo", "$andra", "[Oj]", "AFG", "AkihitoSubs", "Alcaide_Kira", "AniHLS",
       "Anime Time", "AnimeRG", "AniURL", "AOC", "AR", "AROMA", "ASW", "aXXo", "BakedFish", "BiTOR", "BRrip", "bonkai",
@@ -21,7 +22,7 @@
       "UTR", "VipapkSudios", "ViSION", "WAF", "Wardevil", "XM7X7", "x0r", "xRed", "XS", "YAWNTiC", "YAWNiX",
       "YakuboEncodes", "YIFY", "YTS", "YuiSubs", "ZKBL", "ZmN", "ZMNT"
     ],
-    "notes": "Banned groups from its wikis/1, read 2026-12-11. EVO (allowed for WEB-DL only) and iVy (allowed while no other encode is on the site) are left out: the exceptions are not modelled. An encode needs its release group: NOGRP only with the staff's permission. Its guide forbids Imgur, Postimg and PixHost."
+    "notes": "Banned groups from its wikis/1, read 2026-12-11. iVy is left out: it is allowed while no other encode is on the site. An encode needs its release group: NOGRP only with the staff's permission. Its guide forbids Imgur, Postimg and PixHost."
   },
   "naming": {"style": "uploadrr"},
   "image_hosts": ["imgbox", "fastpic", "imgbb", "lensdump", "ptscreens", "onlyimage", "imghost"],

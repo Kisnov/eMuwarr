@@ -242,6 +242,8 @@ checks: dict[str, str] = {
     "{tracker} pide el grupo de release en este tipo de copia ({type}), y esta subida va sin grupo.":
         "{tracker} requires a release group for this type of copy ({type}), and this upload has none.",
     "{tracker} no admite releases del grupo {group}.": "{tracker} does not accept releases from the {group} group.",
+    "{tracker} solo admite releases del grupo {group} de estos tipos: {types}.":
+        "{tracker} only accepts releases from the {group} group for these types: {types}.",
     "{tracker} solo admite {min}p o más, y esta copia es {resolution}.":
         "{tracker} only accepts {min}p or higher, and this copy is {resolution}.",
     # services/track_notices.py and its yellow checks in upload_checks.py

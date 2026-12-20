@@ -68,6 +68,25 @@ def test_onlyencodes_wants_a_group_on_encodes():
     assert group_reason(trackers.obtener("dark"), "encode", "") is None
 
 
+@pytest.mark.parametrize("tracker", ["dark", "oe", "ihd"])
+def test_evo_only_allowed_for_webdl(db_conn, tracker):
+    from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
+    movie = {"item_type": "movie", "audio_languages": "eng", "original_language": "English", "resolution": "1080p",
+             "path": "/data/Movie.2024.1080p.BluRay.x264.mkv", "release_group": "eVo"}
+    refused = rules_for_upload(db_conn, movie, tracker)
+    assert not refused.permitido and "webdl" in refused.motivo and "eVo" in refused.motivo
+    assert rules_for_upload(db_conn, movie, tracker, proposal={"source": "WEB-DL"}).permitido
+    assert rules_for_upload(db_conn, movie, tracker, tag="GRUPO").permitido
+
+
+@pytest.mark.parametrize("group", ["mt", " MTeam "])
+def test_ihd_only_accepts_these_groups_for_full_discs(group):
+    tracker = trackers.obtener("ihd")
+    assert group_reason(tracker, "disc", group) is None
+    assert "disc" in group_reason(tracker, "remux", group)
+    assert "disc" in group_reason(tracker, None, group)
+
+
 def _job(conn, item_id, tracker):
     cur = conn.execute(
         """INSERT INTO upload_jobs (library_item_id, status, stage, title, path, tracker, created_at, updated_at)
@@ -99,6 +118,13 @@ def test_an_emuwarez_job_has_no_group_flag(db_conn):
     preview = {"runtime_type": "uploadrr_emu", "release_format": "WEB-DL", "command_args": ["python", "upload.py"]}
     assert uq._marcar_lista(job_id, preview, db_conn, grupo="EMUWAREZ")
     assert "tag" not in _saved(db_conn, job_id) and _saved(db_conn, job_id)["command_args"] == ["python", "upload.py"]
+
+
+def test_dark_checks_evo_again_before_launch(db_conn):
+    job_id = _job(db_conn, _item(db_conn)["id"], "dark")
+    preview = {"runtime_type": "uploadrr_emu", "release_format": "BluRay", "command_args": ["python", "upload.py"]}
+    assert not uq._marcar_lista(job_id, preview, db_conn, grupo="EVO", tracker="dark")
+    assert _saved(db_conn, job_id) is None
 
 
 def test_an_onlyencodes_encode_without_group_fails_before_launch(db_conn):
@@ -151,6 +177,8 @@ def test_an_onlyencodes_encode_pack_without_group_is_refused(db_conn, monkeypatc
     assert not reglas.permitido and "grupo" in reglas.motivo
     assert rules_for_upload(db_conn, season, "oe", proposal={"source": "BluRay"}, tag="GRUPO").permitido
     assert rules_for_upload(db_conn, season, "oe", proposal={"source": "WEB-DL"}).permitido
+    assert not rules_for_upload(db_conn, season, "dark", proposal={"source": "BluRay"}, tag="EVO").permitido
+    assert rules_for_upload(db_conn, season, "dark", proposal={"source": "WEB-DL"}, tag="EVO").permitido
 
 
 def test_a_pack_checks_the_group_and_source_the_plan_uses(db_conn, monkeypatch):
