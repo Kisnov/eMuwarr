@@ -21,7 +21,7 @@ def tabla():
 
 def test_la_app_y_uploadrr_leen_el_mismo_fichero(tabla):
     uploadrr = Path(__file__).resolve().parents[1] / "uploadrr"  # src/trackers/unit3d_tabla.py reads its data/trackers
-    assert emu.RUTA_IDS_EMU.resolve() == (uploadrr / "data" / "trackers" / "EMU.json").resolve()
+    assert emu._tracker_file("EMU") == (uploadrr / "data" / "trackers" / "EMU.json").read_bytes()
     for seccion, etiquetas in (("categories", emu.EMU_CATEGORIAS), ("types", emu.EMU_TIPOS),
                                ("resolutions", emu.EMU_RESOLUCIONES)):
         assert etiquetas == {e["id"]: e["label"] for e in tabla[seccion] if "label" in e}
@@ -45,12 +45,11 @@ def test_las_etiquetas_no_cambian():
 
 @pytest.mark.parametrize("contenido", [None, "{roto", '{"version": 1, "categories": []}'],
                          ids=["sin-fichero", "json-roto", "sin-seccion"])
-def test_sin_tabla_avisa_una_vez(tmp_path, caplog, contenido):
-    ruta = tmp_path / "EMU.json"
-    if contenido is not None:
-        ruta.write_text(contenido, encoding="utf-8")
+def test_sin_tabla_avisa_una_vez(monkeypatch, caplog, contenido):
+    leidos = {} if contenido is None else {"EMU.json": contenido.encode("utf-8")}
+    monkeypatch.setattr(emu, "files_as_read", lambda: leidos)
     with caplog.at_level(logging.WARNING, logger="emuwarez.emu"):
-        assert emu._cargar_etiquetas(ruta) is None
+        assert emu._cargar_etiquetas("EMU") is None
     assert len([r for r in caplog.records if "tabla de ids" in r.message]) == 1
 
 

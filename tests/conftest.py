@@ -294,15 +294,6 @@ def auth_headers(admin_token):
     return {"Authorization": f"Bearer {admin_token}"}
 
 
-def with_tracker_files(uploadrr_dir: Path) -> Path:
-    """A fake Uploadrr folder with the tracker files the app read, in its data/trackers: like one without --config,
-    the app launches no Uploadrr whose tracker files are not those (check_tracker_files)."""
-    from emuwarez_uploadrr.services.trackers import definitions_dir
-
-    shutil.copytree(definitions_dir(), uploadrr_dir / "data" / "trackers", dirs_exist_ok=True)
-    return uploadrr_dir
-
-
 @pytest.fixture
 def fake_uploadrr_emu_dir(tmp_path):
     """A fake Uploadrr install directory for real-subprocess tests.
@@ -311,9 +302,9 @@ def fake_uploadrr_emu_dir(tmp_path):
     test-only CLI that accepts the real Uploadrr flags, never touches
     the network, and never uploads anything real (see that file's docstring).
     <dir>/data/config.yaml is a minimal placeholder config, the base of each upload's own
-    config (Phase 10F), <dir>/contrato_eventos.json the contract copy that announces
-    --config and --eventos (the app does not launch a checkout without it) and <dir>/data/trackers
-    the tracker files the app read (it does not launch one with other files either).
+    config (Phase 10F) and <dir>/contrato_eventos.json the contract copy that announces
+    --config, --eventos and --tracker-files (the app does not launch a checkout without it). It has
+    no data/trackers: each upload brings the tracker files the app read.
 
     Never points at a real Uploadrr installation.
     """
@@ -323,7 +314,6 @@ def fake_uploadrr_emu_dir(tmp_path):
     shutil.copy(FAKE_UPLOADRR_EMU_SCRIPT.parent / "contrato_eventos.json", uploadrr_dir / "contrato_eventos.json")
     data_dir = uploadrr_dir / "data"
     data_dir.mkdir()
-    with_tracker_files(uploadrr_dir)
     (data_dir / "config.yaml").write_text(
         "DEFAULT:\n"
         "  tmdb: PLACEHOLDER_TMDB_KEY\n"

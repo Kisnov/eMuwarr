@@ -15,6 +15,7 @@ import torf
 
 import upload
 from contrato_eventos import validar, validar_linea_final
+from src.trackers import unit3d_tabla
 from src.trackers.unit3d_tabla import class_for
 from flujo_emu import (
     EPISODIO,
@@ -676,6 +677,24 @@ def test_a_run_that_also_uploads_needs_a_tracker_it_may_upload_to(flujo, monkeyp
     assert flujo.tracker.requests == [] and Qbit.anadidos == []
 
 
+def test_in_a_run_that_also_uploads_the_resend_still_counts_every_tracker(flujo, monkeypatch):
+    """Two trackers, one with unchecked ids, one item that resends and one that uploads: the upload goes to the one
+    it may go to, and the resend is as ambiguous as with both (its id is not «the other one's»)."""
+    flujo.config["TRACKERS"]["NOBS"] = {"api_key": TOKEN, "anon": False}
+    monkeypatch.setattr(NOBS, "domain", flujo.tracker.url)
+    _unchecked_ids(monkeypatch)
+    resent, uploaded = flujo.crear_video(PELICULA), flujo.crear_video(EPISODIO)
+    flujo.tracker_que_acepta()
+
+    codigo, salida = flujo.correr(["-sc", "42", str(resent), str(uploaded), "-tk", "EMU,NOBS", *ARGV_EPISODIO[2:],
+                                   "--eventos", str(flujo.ruta_eventos)])
+
+    eventos = flujo.eventos()
+    assert [c["motivo"] for c in _codigos(eventos, "cliente") if not c["ok"]] == ["sin_emu"], salida
+    assert [fields["name"] for fields, _files in flujo.tracker.bodies] == [NOMBRE_EPISODIO]  # the upload, to eMuwarez
+    assert len(Qbit.anadidos) == 1  # the uploaded one; the resend added nothing
+
+
 def test_base_desde_takes_the_torrent_of_a_tracker_with_unchecked_ids(flujo, monkeypatch):
     """A source only gives its .torrent: what is uploaded goes to eMuwarez, with eMuwarez's ids."""
     ruta, _firmado = _ya_en_emu(flujo, monkeypatch, ["-tk", "NOBS", *ARGV_PELICULA[2:]])
@@ -779,3 +798,82 @@ def test_una_ruta_relativa_no_se_parte_al_cambiar_de_directorio(tmp_path, monkey
         eventos.configurar(None)
     assert len((tmp_path / "e.jsonl").read_text(encoding="utf-8").splitlines()) == 2
     assert not (tmp_path / "otra" / "e.jsonl").exists()
+
+
+# --tracker-files: the run reads the tracker files eMuwarr copied for it, not the checkout's
+
+
+@pytest.fixture
+def run_folder(flujo, tmp_path, monkeypatch):
+    """A folder for `--tracker-files`. The trackers made from it answer at the fake tracker, like the checkout's EMU,
+    and the checkout's folder and classes come back when the test ends."""
+    monkeypatch.setattr(unit3d_tabla, "DIRECTORY", unit3d_tabla.DIRECTORY)
+    monkeypatch.setattr(unit3d_tabla, "_CLASSES", dict(unit3d_tabla._CLASSES))
+    made = unit3d_tabla.class_for
+
+    def at_the_fake_tracker(tracker):
+        cls = made(tracker)
+        cls.domain = flujo.tracker.url
+        return cls
+
+    monkeypatch.setattr(unit3d_tabla, "class_for", at_the_fake_tracker)
+    folder = tmp_path / "tracker-files"
+    folder.mkdir()
+    return folder
+
+
+def test_a_run_with_tracker_files_uploads_with_those(flujo, run_folder):
+    raw = json.loads((unit3d_tabla.DIRECTORY / "EMU.json").read_text(encoding="utf-8"))
+    by_id = {entry["id"]: entry for entry in raw["resolutions"]}
+    assert "1080p" in by_id[3]["tokens"] and "1080p" not in by_id[4]["tokens"]  # the checkout's file sends 3
+    by_id[3]["tokens"].remove("1080p")
+    by_id[4]["tokens"].append("1080p")
+    (run_folder / "EMU.json").write_text(json.dumps(raw), encoding="utf-8")
+    flujo.tracker_que_acepta()
+
+    codigo, salida = _correr(flujo, flujo.crear_video(PELICULA), [*ARGV_PELICULA, "--tracker-files", str(run_folder)])
+
+    assert codigo == 0, salida
+    assert _resultado(_revisar(flujo)) == ("subido", True)
+    (fields, _files), = flujo.tracker.bodies
+    assert fields["name"] == NOMBRE_PELICULA and fields["resolution_id"] == "4"
+    assert unit3d_tabla.DIRECTORY == run_folder.resolve()
+
+
+def test_a_tracker_without_a_file_in_the_runs_folder_is_not_taken_from_the_checkout(flujo, run_folder):
+    """The checkout has EMU.json; the run's folder doesn't. Nothing falls back to the checkout's file: its ids and
+    the address the key goes to may not be the ones eMuwarr read."""
+    flujo.tracker_que_acepta()
+
+    codigo, salida = _correr(flujo, flujo.crear_video(PELICULA), [*ARGV_PELICULA, "--tracker-files=" + str(run_folder)])
+
+    assert codigo == 1 and "No valid trackers: EMU" in salida
+    assert _resultado(flujo.eventos()) == ("sin_trackers", False)
+    assert flujo.tracker.requests == [] and Qbit.anadidos == []
+
+
+@pytest.mark.parametrize("flags", [["--tracker-f", "{run}"], ["--tracker-files", "{other}", "--tracker-files", "{run}"]],
+                         ids=["cut-short", "twice"])
+def test_a_tracker_files_flag_the_parser_reads_another_way_ends_the_run(flujo, run_folder, tmp_path, flags):
+    """upload.py takes the folder from argv before it parses anything. A flag the parser reads otherwise (it takes the
+    last of two; a cut one it refuses) would leave the run reading a folder that is not the one asked for."""
+    (run_folder / "EMU.json").write_bytes((unit3d_tabla.DIRECTORY / "EMU.json").read_bytes())
+    other = tmp_path / "other"
+    other.mkdir()
+    flujo.tracker_que_acepta()
+
+    codigo, salida = _correr(flujo, flujo.crear_video(PELICULA),
+                             [*ARGV_PELICULA, *(f.format(run=run_folder, other=other) for f in flags)])
+
+    assert codigo == 1 and _resultado(flujo.eventos()) == ("args_invalidos", False)
+    assert ("--tracker-files: escribe la opción entera y una sola vez." in salida) == (len(flags) == 4)
+    assert flujo.tracker.requests == [] and Qbit.anadidos == []
+
+
+def test_an_empty_tracker_files_folder_is_not_the_checkouts(flujo, run_folder):
+    flujo.tracker_que_acepta()
+
+    codigo, salida = _correr(flujo, flujo.crear_video(PELICULA), [*ARGV_PELICULA, "--tracker-files="])
+
+    assert codigo == 1 and "No valid trackers: EMU" in salida
+    assert flujo.tracker.requests == [] and Qbit.anadidos == []

@@ -215,12 +215,10 @@ uploads: dict[str, str] = {
     "ella. No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen.":
         "The Uploadrr at {path} is not from this version of eMuwarr: it does not handle the tracker files "
         "(data/trackers) the way this one does. Not launched: update it or keep the Uploadrr path the image comes with.",
-    "El Uploadrr de {path} no tiene el mismo fichero de {tracker} que leyó esta versión de eMuwarr al arrancar "
-    "(data/trackers/{file}). No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen; si has "
-    "actualizado eMuwarr sin reiniciarlo, reinícialo.":
-        "The Uploadrr at {path} does not have the same {tracker} file this version of eMuwarr read when it started "
-        "(data/trackers/{file}). Not launched: update it or keep the Uploadrr path the image comes with; if you "
-        "updated eMuwarr without restarting it, restart it.",
+    "No se pudieron preparar los ficheros de tracker de la subida ({error}). No se lanza: Uploadrr no tendría los que "
+    "leyó eMuwarr.":
+        "Could not prepare the upload's tracker files ({error}). Not launched: Uploadrr would not have the ones "
+        "eMuwarr read.",
     "Config de Uploadrr preparado para esta subida (DEFAULT.tmdb / TRACKERS.{tracker}.api_key / SCREENS.img_hosts / "
     "TORRENT_CLIENTS.qbit).":
         "Uploadrr config prepared for this upload (DEFAULT.tmdb / TRACKERS.{tracker}.api_key / SCREENS.img_hosts / "

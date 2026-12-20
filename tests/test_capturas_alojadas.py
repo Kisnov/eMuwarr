@@ -15,7 +15,6 @@ import pytest
 from emuwarez_uploadrr.services import trackers
 from emuwarez_uploadrr.services.upload_execution import capturas_alojadas as ca
 from emuwarez_uploadrr.services.upload_execution import ejecucion, get_upload_job
-from tests.conftest import with_tracker_files
 from tests.test_subida_por_tracker import _biblioteca_en_tmp, _logs, _peli, _trabajo, db_conn  # noqa: F401
 
 _FIXTURES_COMPARTIDAS = (db_conn,)
@@ -35,9 +34,9 @@ def _peli_subida(conn, tmp_path, *, host="i.ibb.co", pasos=("screenshots", "torr
     iid = _peli(conn, str(tmp_path / "orig.mkv"))
     emu = _trabajo(conn, iid, status="completed", prepared_path=str(ruta), result_torrent_id="42")
     _meta(uploadrr, ruta, {"main": [_img(f"Peli-{n}.png", host) for n in range(4)], "episodes": {}}, pasos)
-    # The app launches no Uploadrr without this version's contract and the tracker files it read.
+    # The app launches no Uploadrr without this version's contract.
     shutil.copy(Path(__file__).parent / "fixtures" / "contrato_eventos.json", uploadrr / "contrato_eventos.json")
-    return with_tracker_files(uploadrr), ruta, iid, emu
+    return uploadrr, ruta, iid, emu
 
 
 def _meta(uploadrr, ruta, image_list, pasos=("screenshots", "torrent")):
@@ -273,7 +272,7 @@ def test_la_subida_siembra_antes_de_lanzar_y_guarda_las_suyas_al_acabar(db_conn,
         ejecucion._run_uploadrr_subprocess(nobs, {
             "executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"], "cwd": str(uploadrr),
             "command_preview": "python3 upload.py x", "runtime_type": "uploadrr_emu", "source_path": str(ruta),
-            "config": str(tmp_path / "c.yaml")}, [])
+            "config": str(tmp_path / "c.yaml"), "tracker_files": str(tmp_path / "trackers")}, [])
 
     assert vistas == [4]
     assert any("se pasan a Uploadrr las 4" in m for m in _logs(db_conn, nobs))
@@ -299,7 +298,7 @@ def test_si_reutilizarlas_falla_la_subida_se_lanza_igual(db_conn, tmp_path, monk
         ejecucion._run_uploadrr_subprocess(nobs, {
             "executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"], "cwd": str(uploadrr),
             "command_preview": "python3 upload.py x", "runtime_type": "uploadrr_emu", "source_path": str(ruta),
-            "config": str(tmp_path / "c.yaml")}, [])
+            "config": str(tmp_path / "c.yaml"), "tracker_files": str(tmp_path / "trackers")}, [])
 
     assert popen.called and get_upload_job(nobs, conn=db_conn)["status"] == "completed"
 
@@ -317,7 +316,7 @@ def test_si_no_se_pueden_quitar_las_caidas_no_se_lanza(db_conn, tmp_path, monkey
         ejecucion._run_uploadrr_subprocess(nobs, {
             "executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"], "cwd": str(uploadrr),
             "command_preview": "python3 upload.py x", "runtime_type": "uploadrr_emu", "source_path": str(ruta),
-            "config": str(tmp_path / "c.yaml")}, [])
+            "config": str(tmp_path / "c.yaml"), "tracker_files": str(tmp_path / "trackers")}, [])
 
     trabajo = get_upload_job(nobs, conn=db_conn)
     assert not popen.called and trabajo["status"] == "failed"
@@ -333,7 +332,7 @@ def test_tras_un_timeout_tambien_se_guardan(db_conn, tmp_path, monkeypatch):
         ejecucion._run_uploadrr_subprocess(jid, {
             "executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"], "cwd": str(uploadrr),
             "command_preview": "python3 upload.py x", "runtime_type": "uploadrr_emu", "source_path": str(ruta),
-            "config": str(tmp_path / "c.yaml"), "timeout": 1}, [])
+            "config": str(tmp_path / "c.yaml"), "tracker_files": str(tmp_path / "trackers"), "timeout": 1}, [])
 
     assert get_upload_job(jid, conn=db_conn)["stage"] == "timeout"
     assert db_conn.execute("SELECT COUNT(*) FROM upload_artifacts WHERE upload_job_id = ? AND artifact_type = 'captura'",
@@ -371,7 +370,7 @@ def test_una_subida_cancelada_no_se_anuncia_como_fallida(db_conn, tmp_path, monk
         ejecucion._run_uploadrr_subprocess(nobs, {
             "executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"], "cwd": str(uploadrr),
             "command_preview": "python3 upload.py x", "runtime_type": "uploadrr_emu", "source_path": str(ruta),
-            "config": str(tmp_path / "c.yaml")}, [])
+            "config": str(tmp_path / "c.yaml"), "tracker_files": str(tmp_path / "trackers")}, [])
 
     assert not popen.called and avisos == []
     assert get_upload_job(nobs, conn=db_conn)["status"] == "cancelled"

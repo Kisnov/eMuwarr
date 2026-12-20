@@ -14,7 +14,7 @@ from .runtime_diagnostics import get_runtime_diagnostics
 from .upload_execution.comun import _collect_secrets, redact_secrets
 from .upload_execution.consultas import get_upload_job
 from .uploadrr_contract import get_runtime_settings
-from .uploadrr_events import supports_config, supports_events
+from .uploadrr_events import reads_tracker_files, supports_config, supports_events
 from .version_info import version_local
 
 TAIL_LINES = 40
@@ -160,6 +160,18 @@ def upload_log(conn: sqlite3.Connection, job_id: int, *, hide: bool = False) -> 
     return "\n".join(lines) + "\n"
 
 
+def uploadrr_contract(uploadrr: Optional[str]) -> str:
+    """What the Uploadrr checkout at `uploadrr` says it can do, and what an upload needs that it lacks."""
+    if not supports_events(uploadrr):
+        return "sin contrato de eventos (versión antigua)"
+    needed = (("config por subida", supports_config(uploadrr)),
+              ("ficheros de tracker por subida", reads_tracker_files(uploadrr)))
+    line = ", ".join(["contrato de eventos"] + [name for name, has in needed if has])
+    # «Not like this version's»: a checkout that reads the tracker files another way can be older or newer.
+    missing = [name for name, has in needed if not has]
+    return line + (f"; no como esta versión: {', '.join(missing)} (no se lanza ninguna subida)" if missing else "")
+
+
 def diagnostics(conn: sqlite3.Connection, *, job_id: Optional[int] = None, hide: bool = True) -> Optional[str]:
     """Versión, contrato de Uploadrr, comprobaciones, trackers y, con `job_id`, el final de su registro.
     None si se pide una subida que no existe."""
@@ -174,8 +186,7 @@ def diagnostics(conn: sqlite3.Connection, *, job_id: Optional[int] = None, hide:
     uploadrr = get_runtime_settings(conn)["uploadrr_path"]
     lines = [
         _version(),
-        "Uploadrr: " + (("contrato de eventos" + (" y config por subida" if supports_config(uploadrr) else ""))
-                            if supports_events(uploadrr) else "sin contrato de eventos (versión antigua)"),
+        "Uploadrr: " + uploadrr_contract(uploadrr),
         "Trackers: " + ", ".join(f"{t.nombre} ({'con clave' if trackers.tiene_clave(conn, t) else 'sin clave'})"
                                  for t in trackers.TRACKERS.values()),
         "",

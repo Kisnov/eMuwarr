@@ -130,3 +130,23 @@ def test_a_site_name_with_brackets_does_not_break_the_refusal(carpeta, capsys):
     assert asyncio.run(rf.banned_content({"xxx": True})) == (True, True)
     assert asyncio.run(rf.banned_content({"adult": True})) == (True, False)
     assert "Reel[/red]FliX [HD] strictly prohibits" in capsys.readouterr().out
+
+
+def test_the_runs_folder_takes_the_place_of_the_checkouts(carpeta, tmp_path):
+    """`--tracker-files`: eMuwarr hands each run a copy of the files it read when it started. Every class is then made
+    from that folder, the ones made before are forgotten, and a tracker with a file only in the checkout is not one."""
+    checkout = Path(__file__).resolve().parents[1] / "data" / "trackers"
+    for name in ("EMU.json", "NOBS.json"):
+        (carpeta / name).write_bytes((checkout / name).read_bytes())
+    assert class_for("EMU").site_name == "eMuwarez" and list(load_trackers(["NOBS"], CONFIG)) == ["NOBS"]
+    run = tmp_path / "run"
+    run.mkdir()
+    raw = json.loads((checkout / "EMU.json").read_text(encoding="utf-8"))
+    raw["site"]["name"] = "The run's"
+    (run / "EMU.json").write_text(json.dumps(raw), encoding="utf-8")
+
+    unit3d_tabla.read_from(run)
+
+    assert unit3d_tabla.definition_path("EMU") == run.resolve() / "EMU.json"
+    assert class_for("EMU").site_name == "The run's"
+    assert load_trackers(["NOBS"], CONFIG) == {}

@@ -11,7 +11,6 @@ import logging
 import re
 import threading
 import urllib.parse
-from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
 from . import cliente_unit3d, emu_limitador
@@ -21,16 +20,14 @@ from .limitador_compartido import segundos_retry_after
 from .. import __version__, i18n
 from ..constants import EMU_BASE_URL
 from ..models import RequestItem
-from ..services.trackers import definitions_dir
+from ..services.trackers import files_as_read
 
 logger = logging.getLogger("emuwarez.emu")
 
-# Each tracker's id table is in its tracker file, the one its row comes from (services/trackers.py).
-def _ruta_ids(tracker: str) -> Path:
-    return definitions_dir() / f"{tracker}.json"
-
-
-RUTA_IDS_EMU = _ruta_ids("EMU")
+def _tracker_file(tracker: str) -> bytes:
+    """A tracker's file (by its Uploadrr name) as the app read it when it started (services/trackers.py): its id table
+    comes from the same bytes as its row, whatever the file on disk says now. KeyError without one."""
+    return files_as_read()[f"{tracker}.json"]
 
 
 def _token(t: str) -> str:
@@ -38,11 +35,11 @@ def _token(t: str) -> str:
     return t.upper().replace("-", "")
 
 
-def _cargar_etiquetas(ruta: Path, nombre: str = "eMuwarez") -> Optional[dict[str, Any]]:
+def _cargar_etiquetas(tracker: str, nombre: str = "eMuwarez") -> Optional[dict[str, Any]]:
     """id -> etiqueta por sección (las entradas sin `label` no se enseñan); en `subibles`, las categorías con token, y
     en `tokens_de_tipo`, los `-t` que tiene. None y un aviso si no se puede leer."""
     try:
-        tabla = json.loads(ruta.read_text(encoding="utf-8"))
+        tabla = json.loads(_tracker_file(tracker))
         etiquetas = {s: {e["id"]: e["label"] for e in tabla[s] if "label" in e}
                      for s in ("categories", "types", "resolutions")}
         return {**etiquetas, "subibles": {e["id"]: e.get("label") for e in tabla["categories"] if e.get("tokens")},
@@ -53,13 +50,13 @@ def _cargar_etiquetas(ruta: Path, nombre: str = "eMuwarez") -> Optional[dict[str
                 # Movie categories, the same way: every token a movie one.
                 "peliculas": {e["label"] for e in tabla["categories"] if "label" in e and e.get("tokens")
                               and all(t.lower().startswith("movie") for t in e["tokens"])}}
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError) as exc:
         logger.warning("No se puede leer la tabla de ids de %s (%s): las peticiones llevarán el id, no el nombre",
                        nombre, exc)
         return None
 
 
-_ETIQUETAS = _cargar_etiquetas(RUTA_IDS_EMU)
+_ETIQUETAS = _cargar_etiquetas("EMU")
 # El filtro de categorías de la API sale de EMU_CATEGORIAS.
 EMU_CATEGORIAS = (_ETIQUETAS or {}).get("categories", {})
 EMU_TIPOS = (_ETIQUETAS or {}).get("types", {})
@@ -72,7 +69,7 @@ def _etiquetas_de(tracker: str) -> Optional[dict[str, Any]]:
     if tracker == "EMU":
         return _ETIQUETAS
     if tracker not in _ETIQUETAS_OTROS:
-        _ETIQUETAS_OTROS[tracker] = _cargar_etiquetas(_ruta_ids(tracker), tracker)
+        _ETIQUETAS_OTROS[tracker] = _cargar_etiquetas(tracker, tracker)
     return _ETIQUETAS_OTROS[tracker]
 
 
@@ -80,7 +77,7 @@ def tabla_de_peticiones(tracker: str) -> dict[str, Any]:
     """For a request on `tracker` (Uploadrr name): the category id of a movie and of a series (the first category whose
     tokens are `movie` / all `tv`), and the type and resolution labels its form offers. Empty without its table."""
     try:
-        tabla = json.loads((RUTA_IDS_EMU if tracker == "EMU" else _ruta_ids(tracker)).read_text(encoding="utf-8"))
+        tabla = json.loads(_tracker_file(tracker))
         categorias = tabla["categories"]
         pelicula = next((e["id"] for e in categorias if "movie" in [t.lower() for t in e.get("tokens", ())]), None)
         serie = next((e["id"] for e in categorias
@@ -88,7 +85,7 @@ def tabla_de_peticiones(tracker: str) -> dict[str, Any]:
         return {"movie": pelicula, "tv": serie,
                 "types": [e["label"] for e in tabla["types"] if e.get("label") and e.get("tokens")],
                 "resolutions": [e["label"] for e in tabla["resolutions"] if e.get("label") and e.get("tokens")]}
-    except (OSError, ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError):
         return {"movie": None, "tv": None, "types": [], "resolutions": []}
 
 

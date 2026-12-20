@@ -263,6 +263,7 @@ def build_uploadrr_emu_command(
     base_desde: Optional[str | Sequence[str]] = None,
     eventos: Optional[str] = None,
     config: Optional[str] = None,
+    tracker_files: Optional[str] = None,
     tracker: str = "EMU",
     variante: Optional[str] = None,
     descripcion: Optional[str] = None,
@@ -301,6 +302,9 @@ def build_uploadrr_emu_command(
 
     `config` añade `--config <ruta absoluta>`: Uploadrr lee ese config.yaml (el de esta subida) en vez del suyo.
     También es global.
+
+    `tracker_files` adds `--tracker-files <absolute folder>`, global too: Uploadrr reads every tracker's file from
+    that folder (this upload's copy of the ones the app read when it started) and none from its own `data/trackers`.
 
     Una `resolution` de menos de 720p añade `-avbc` (ver pide_aviso_baja_calidad), solo para eMuwarez: el aviso es
     una norma suya.
@@ -373,6 +377,8 @@ def build_uploadrr_emu_command(
         cmd += ["--eventos", os.path.abspath(eventos)]
     if config:
         cmd += ["--config", os.path.abspath(config)]
+    if tracker_files:
+        cmd += ["--tracker-files", os.path.abspath(tracker_files)]
     return cmd
 
 

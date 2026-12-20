@@ -26,6 +26,15 @@ def definition_path(tracker: str) -> Path:
     return DIRECTORY / f"{tracker}.json"
 
 
+def read_from(directory: Any) -> None:
+    """Take every tracker's file from `directory` and nowhere else (`--tracker-files`: the copy eMuwarr makes, for each
+    run, of the files it read when it started), instead of this checkout's `data/trackers`. A tracker without a file
+    there is not loaded: nothing is looked up in the checkout's folder."""
+    global DIRECTORY
+    DIRECTORY = Path(directory).resolve()
+    _CLASSES.clear()
+
+
 def _is_spanish(track: Dict[str, Any]) -> bool:
     lang = str(track.get("Language", "")).lower()
     title = str(track.get("Title", "")).lower()

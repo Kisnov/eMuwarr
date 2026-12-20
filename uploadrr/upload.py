@@ -21,6 +21,7 @@ from src.utils.checks import pre_upload_checks
 from src.utils.config import check_python_version, load_yaml_config
 from src.utils import eventos
 from src.utils.console import console, log, redactor, set_log_level
+from src.trackers import unit3d_tabla
 from src.utils.loads import load_trackers
 from src.utils.meta import edit_meta, limpiar_tmp_item, load_existing_meta, marcar_paso_hecho, queda_estado_viejo, save_meta
 from src.utils.queue import apply_delay, expand_auto_queue, normalize_trackers
@@ -97,6 +98,13 @@ class Uploadrr:
         global_meta = normalize_args(global_ns)
         global_meta.pop("eventos", None)  # la ruta ya está en el emisor y no va a meta.json
         global_meta.pop("config", None)  # ya se leyó en main(); un --resume no tiene por qué traer la misma
+        # This run's, so not for meta.json. main() already took it from argv, before anything read a tracker file: if
+        # the parser sees another folder (the flag cut short, or given twice), the run would not be reading the one asked.
+        tracker_files = global_meta.pop("tracker_files", None)
+        if tracker_files is not None and Path(tracker_files).resolve() != unit3d_tabla.DIRECTORY:
+            console.print("[red]❌ --tracker-files: escribe la opción entera y una sola vez.[/red]")
+            eventos.resultado(False, "args_invalidos")
+            sys.exit(1)
         global_meta = apply_special_logic({**base_meta, **global_meta})
 
         # =====================================================================
@@ -480,6 +488,11 @@ async def main() -> None:
     start_time = time.perf_counter()
     eventos.configurar(eventos.ruta_de_argv(sys.argv[1:]))
     check_python_version()
+    # --tracker-files: the copy eMuwarr made, for this run, of the tracker files it read when it started. Set before
+    # anything builds a tracker's class, and no tracker is then read from this checkout's data/trackers.
+    tracker_files = eventos.ruta_de_argv(sys.argv[1:], "--tracker-files")
+    if tracker_files is not None:  # an empty one is still a folder asked for (and one without files)
+        unit3d_tabla.read_from(tracker_files)
     # --config: el config que preparó la app para esta subida; el parser lo necesita antes de leer argv.
     ruta_config = Path(eventos.ruta_de_argv(sys.argv[1:], "--config") or config_path)
     if not ruta_config.exists():

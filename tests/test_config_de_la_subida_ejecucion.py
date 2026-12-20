@@ -164,8 +164,6 @@ def test_no_config_yaml_launches_without_a_job_config(db_conn, tmp_path, fake_up
     fixtures = Path(__file__).parent / "fixtures"
     shutil.copy(fixtures / "fake_uploadrr_emu.py", uploadrr_dir / "upload.py")
     shutil.copy(fixtures / "contrato_eventos.json", uploadrr_dir / "contrato_eventos.json")
-    from tests.conftest import with_tracker_files
-    with_tracker_files(uploadrr_dir)
 
     prepared = tmp_path / "prepared.mkv"
     prepared.write_bytes(b"\x00")

@@ -214,6 +214,12 @@ def test_al_arrancar_se_barren_los_que_quedaron(tmp_path):
     carpeta.mkdir()
     for nombre in ("3.yaml", "3-reenvio.yaml"):
         (carpeta / nombre).write_text("TRACKERS:\n  EMU:\n    api_key: de-una-subida-muerta\n", encoding="utf-8")
+    for nombre in ("3-trackers", "3-reenvio-trackers"):  # the tracker files of each one, a folder
+        (carpeta / nombre).mkdir()
+        (carpeta / nombre / "EMU.json").write_bytes(b"{}")
+    assert ue.barrer_configs_de_subidas() == 4
+    (carpeta / "4.yaml").write_text("TRACKERS: {}\n", encoding="utf-8")
+    (carpeta / "4-trackers").mkdir()
     eventos = tmp_path / "eventos_uploadrr"
     eventos.mkdir()
     (eventos / "3.jsonl").write_text("", encoding="utf-8")
@@ -264,10 +270,13 @@ def test_el_comando_lleva_config_solo_si_uploadrr_lo_admite(db_conn, tmp_path, f
 
     (fake_uploadrr_emu_dir / "contrato_eventos.json").write_bytes(CONTRATO.read_bytes())
     nuevo = build_uploadrr_execution_command(job, conn=db_conn)
-    assert nuevo["args"] == viejo["args"] + ["--config", str(ue.ruta_config(jid))]
+    tracker_files = ["--tracker-files", str(ue.tracker_files_path(jid))]  # las dos son globales: van al final
+    assert viejo["args"][-2:] == tracker_files
+    assert nuevo["args"] == viejo["args"][:-2] + ["--config", str(ue.ruta_config(jid))] + tracker_files
     assert nuevo["config"] == str(ue.ruta_config(jid))
     reenvio = build_uploadrr_execution_command(job, conn=db_conn, solo_cliente="4242")
-    assert reenvio["args"][-2:] == ["--config", str(ue.ruta_config(jid, reenvio=True))]
+    assert reenvio["args"][-4:] == ["--config", str(ue.ruta_config(jid, reenvio=True)),
+                                    "--tracker-files", str(ue.tracker_files_path(jid, resend=True))]
 
 
 def _copia_de_lo_leido(tmp_path, monkeypatch) -> Path:
@@ -307,7 +316,7 @@ def test_se_borra_tambien_si_uploadrr_falla_o_lo_matan(db_conn, tmp_path, monkey
     job = _terminal(db_conn, jid)
 
     assert job["status"] == "failed" and copia.exists()  # lo tuvo mientras corría
-    assert not ue.ruta_config(jid).exists()
+    assert not ue.ruta_config(jid).exists() and not ue.tracker_files_path(jid).exists()
 
 
 def test_con_un_uploadrr_que_no_lo_admite_la_subida_falla_sin_lanzarlo(db_conn, tmp_path, monkeypatch,
@@ -328,94 +337,146 @@ def test_con_un_uploadrr_que_no_lo_admite_la_subida_falla_sin_lanzarlo(db_conn, 
     assert "config.yaml.bak" not in usuario and not (tmp_path / "config_uploadrr").exists()
 
 
-@pytest.mark.parametrize("change", ["other", "none"])
-def test_an_uploadrr_with_another_tracker_file_fails_the_upload_without_launching_it(
-        db_conn, tmp_path, monkeypatch, fake_uploadrr_emu_dir, fake_uploadrr_python_path, change):
-    """Another `uploadrr.path` whose `data/trackers/EMU.json` is not the one the app read would upload with other ids
-    than the ones the app has just checked: it is not launched."""
-    copy = _copia_de_lo_leido(tmp_path, monkeypatch)
-    its_file = fake_uploadrr_emu_dir / "data" / "trackers" / "EMU.json"
-    if change == "other":
-        its_file.write_bytes(its_file.read_bytes().replace(b'"id": 1,', b'"id": 11,', 1))
-    else:
-        its_file.unlink()
-    before = _bytes_de(fake_uploadrr_emu_dir)
+# ---------------------------------------------------------------------------
+# --tracker-files: each upload takes to Uploadrr the tracker files the app read when it started
+# ---------------------------------------------------------------------------
+
+def _what_uploadrr_got(tmp_path, monkeypatch) -> Path:
+    copy = tmp_path / "tracker_files_uploadrr_got.json"
+    monkeypatch.setenv("FAKE_UPLOADRR_TRACKER_FILES_COPY", str(copy))
+    return copy
+
+
+def test_the_upload_takes_the_tracker_files_the_app_read_and_deletes_them(
+        db_conn, tmp_path, monkeypatch, fake_uploadrr_emu_dir, fake_uploadrr_python_path):
+    """Whatever the checkout has in its own data/trackers (here another EMU.json, and no other file): Uploadrr is told
+    to read this upload's folder, with every file as the app read it."""
+    from emuwarez_uploadrr.services import trackers
+    copy = _what_uploadrr_got(tmp_path, monkeypatch)
+    its_own = fake_uploadrr_emu_dir / "data" / "trackers"
+    its_own.mkdir()
+    (its_own / "EMU.json").write_bytes(trackers.file_as_read(trackers.EMU).replace(b'"id": 1,', b'"id": 11,', 1))
     jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
-    assert _esperar(lambda: get_upload_job(jid, conn=db_conn)["status"] == "failed"), "the upload did not fail"
-    job = get_upload_job(jid, conn=db_conn)
+    job = _terminal(db_conn, jid)
 
-    assert "no tiene el mismo fichero de eMuwarez" in job["error_message"] and "EMU.json" in job["error_message"]
-    assert str(fake_uploadrr_emu_dir) in job["error_message"]
-    assert not copy.exists()  # Uploadrr never ran
-    assert _bytes_de(fake_uploadrr_emu_dir) == before and not (tmp_path / "config_uploadrr").exists()
+    assert job["status"] == "completed"
+    folder = ue.tracker_files_path(jid)
+    assert folder == tmp_path / "config_uploadrr" / f"{jid}-trackers"
+    assert f"--tracker-files {folder}" in json.loads(job["safe_command_json"])["args_preview"]
+    got = json.loads(copy.read_text(encoding="utf-8"))
+    assert got["folder"] == str(folder)
+    assert {name: bytes.fromhex(f["content"]) for name, f in got["files"].items()} == trackers.files_as_read()
+    assert "NOBS.json" in got["files"]  # every tracker's, not only the upload's: a --base-desde source is another one
+    if os.name != "nt":
+        assert got["mode"] == 0o700 and {f["mode"] for f in got["files"].values()} == {0o600}
+    assert not folder.exists() and list((tmp_path / "config_uploadrr").iterdir()) == []
 
 
-@pytest.mark.parametrize("change", ["other", "none"])
-def test_another_trackers_file_counts_too(fake_uploadrr_emu_dir, change):
-    """Every file counts, not only the one of the upload's tracker: a `--base-desde` source is another tracker, and
-    its file says where that tracker's key is sent. The message names the file that is not the app's."""
+def test_the_files_are_the_ones_the_app_read_not_the_ones_on_disk_now(fake_uploadrr_emu_dir, monkeypatch):
+    """The app keeps the rules of the file it read when it started; a file edited since is not what it checked with."""
     from emuwarez_uploadrr.services import trackers
-    ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
-    its_file = fake_uploadrr_emu_dir / "data" / "trackers" / "NOBS.json"
-    if change == "other":
-        its_file.write_bytes(its_file.read_bytes().replace(trackers.NOBS.url.encode(), b"https://another.example", 1))
+    on_disk = (trackers.definitions_dir() / "EMU.json").read_bytes()
+    monkeypatch.setitem(trackers._FILES, "EMU.json", on_disk + b"\n")
+    folder = ue.tracker_files_path(7, resend=True)
+    assert folder.name == "7-reenvio-trackers"
+
+    ue.prepare_tracker_files(str(fake_uploadrr_emu_dir), folder)
+
+    assert (folder / "EMU.json").read_bytes() == on_disk + b"\n"
+    assert {f.name: f.read_bytes() for f in folder.iterdir()} == trackers.files_as_read()
+    ue.delete_tracker_files(folder)
+    assert not folder.exists()
+    ue.delete_tracker_files(folder)  # nothing to delete is not an error
+    ue.delete_tracker_files(None)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX links and modes")
+@pytest.mark.parametrize("leftover", ["folder", "link", "file"])
+def test_what_an_earlier_attempt_left_is_replaced_and_a_link_is_not_followed(tmp_path, fake_uploadrr_emu_dir, leftover):
+    from emuwarez_uploadrr.services import trackers
+    folder = ue.tracker_files_path(7)
+    folder.parent.mkdir(mode=0o755)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "EMU.json").write_bytes(b"{}")
+    if leftover == "folder":
+        folder.mkdir(mode=0o777)
+        (folder / "EMU.json").write_bytes(b"{}")
+        (folder / "OLD.json").write_bytes(b"{}")
+    elif leftover == "link":
+        folder.symlink_to(elsewhere, target_is_directory=True)
     else:
-        its_file.unlink()
-    for tracker in (trackers.EMU, trackers.NOBS, trackers.MNV):
-        with pytest.raises(ue.ConfigNoPreparada) as refused:
-            ue.check_tracker_files(str(fake_uploadrr_emu_dir), tracker)
-        assert str(refused.value) == (
-            f"El Uploadrr de {fake_uploadrr_emu_dir} no tiene el mismo fichero de N.O.B.S que leyó esta versión de "
-            "eMuwarr al arrancar (data/trackers/NOBS.json). No se lanza: actualízalo o deja la ruta de Uploadrr que "
-            "trae la imagen; si has actualizado eMuwarr sin reiniciarlo, reinícialo.")
+        folder.write_bytes(b"")
+
+    ue.prepare_tracker_files(str(fake_uploadrr_emu_dir), folder)
+
+    assert folder.is_dir() and not folder.is_symlink()
+    assert {f.name: f.read_bytes() for f in folder.iterdir()} == trackers.files_as_read()
+    assert (folder.stat().st_mode & 0o777, folder.parent.stat().st_mode & 0o777) == (0o700, 0o700)
+    assert {f.stat().st_mode & 0o777 for f in folder.iterdir()} == {0o600}
+    assert (elsewhere / "EMU.json").read_bytes() == b"{}" and [f.name for f in elsewhere.iterdir()] == ["EMU.json"]
 
 
-def test_the_uploads_own_tracker_is_the_one_named_when_several_files_differ(fake_uploadrr_emu_dir):
-    from emuwarez_uploadrr.services import trackers
-    for name in ("DARK.json", "MNV.json", "NOBS.json"):
-        (fake_uploadrr_emu_dir / "data" / "trackers" / name).write_bytes(b"{}")
-    with pytest.raises(ue.ConfigNoPreparada, match=r"MNV\.json"):
-        ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.MNV)
-    with pytest.raises(ue.ConfigNoPreparada, match=r"DARK\.json"):  # not its own: the first by name
-        ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
+def test_files_that_cannot_be_written_stop_the_upload_and_leave_nothing(fake_uploadrr_emu_dir, monkeypatch):
+    real_open = os.open
 
+    def full_disk(path, flags, mode=0o777, **kw):
+        if str(path).endswith("NOBS.json"):
+            raise OSError(28, "No space left on device")
+        return real_open(path, flags, mode, **kw)
 
-def test_a_file_the_app_never_read_is_none_of_its_business(fake_uploadrr_emu_dir):
-    """The app names no tracker it has no row for, so Uploadrr never opens that file in one of its uploads."""
-    from emuwarez_uploadrr.services import trackers
-    (fake_uploadrr_emu_dir / "data" / "trackers" / "NEW.json").write_bytes(b"{}")
-    ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
+    monkeypatch.setattr(os, "open", full_disk)
+    folder = ue.tracker_files_path(7)
+    with pytest.raises(ue.ConfigNoPreparada) as refused:
+        ue.prepare_tracker_files(str(fake_uploadrr_emu_dir), folder)
+    assert str(refused.value).startswith("No se pudieron preparar los ficheros de tracker de la subida (")
+    assert str(refused.value).endswith("). No se lanza: Uploadrr no tendría los que leyó eMuwarr.")
+    assert not folder.exists()
 
 
 _ANOTHER_VERSION = ("El Uploadrr de {path} no es de esta versión de eMuwarr: no trata los ficheros de tracker "
                     "(data/trackers) como ella. No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen.")
 
 
-@pytest.mark.parametrize("reader", [None, 0, 2, "1", True, 1.0], ids=repr)
-def test_an_uploadrr_that_reads_tracker_files_another_way_is_not_launched(fake_uploadrr_emu_dir, reader):
-    """The same bytes prove nothing about an Uploadrr that does something else with them: one from before each
-    tracker's class came from its file (no `tracker_files` in its contract) kept the rules in its own code, and a
-    later one may read keys this app doesn't write. The contract says which reader it is."""
-    from emuwarez_uploadrr.services import trackers, uploadrr_events
+@pytest.mark.parametrize("reader", [None, 0, 1, 3, "2", True, 2.0], ids=repr)
+def test_an_uploadrr_that_reads_tracker_files_another_way_gets_no_folder_and_is_not_launched(
+        db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, reader):
+    """The files mean nothing to an Uploadrr that does something else with them: one from before each tracker's class
+    came from its file (no `tracker_files` in its contract) kept the rules in its own code, the next one (1) read its
+    own data/trackers whatever it was told, and a later one may read keys this app doesn't write. The contract says
+    which reader it is; only this app's gets the flag, and without the flag nothing is launched."""
+    from emuwarez_uploadrr.services import uploadrr_events
+    _poner_ajustes(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
+    job = get_upload_job(_crear_job(db_conn, tmp_path), conn=db_conn)
     assert uploadrr_events.reads_tracker_files(fake_uploadrr_emu_dir)
-    ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
+    cmd = build_uploadrr_execution_command(job, conn=db_conn)
+    assert cmd["tracker_files"] == str(ue.tracker_files_path(job["id"]))
+    assert cmd["args"][-2:] == ["--tracker-files", cmd["tracker_files"]]
+
     contract = json.loads(CONTRATO.read_text(encoding="utf-8"))
-    assert contract.pop("tracker_files") == uploadrr_events.TRACKER_FILES_READER
+    assert contract.pop("tracker_files") == uploadrr_events.TRACKER_FILES_READER == 2
     if reader is not None:
         contract["tracker_files"] = reader
     (fake_uploadrr_emu_dir / "contrato_eventos.json").write_text(json.dumps(contract), encoding="utf-8")
+
     assert not uploadrr_events.reads_tracker_files(fake_uploadrr_emu_dir)
-    with pytest.raises(ue.ConfigNoPreparada) as refused:
-        ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
-    assert str(refused.value) == _ANOTHER_VERSION.format(path=fake_uploadrr_emu_dir)
+    cmd = build_uploadrr_execution_command(job, conn=db_conn)
+    assert cmd["tracker_files"] is None and "--tracker-files" not in cmd["args"] and "--config" in cmd["args"]
+    # Nor with the folder of a command built before the checkout changed (a job that waited for its turn).
+    for folder in (cmd["tracker_files"], ue.tracker_files_path(job["id"])):
+        with pytest.raises(ue.ConfigNoPreparada) as refused:
+            ue.prepare_tracker_files(str(fake_uploadrr_emu_dir), folder)
+        assert str(refused.value) == _ANOTHER_VERSION.format(path=fake_uploadrr_emu_dir)
+    assert not (tmp_path / "config_uploadrr").exists()
 
 
 def test_an_uploadrr_of_another_version_fails_the_upload_without_launching_it(
         db_conn, tmp_path, monkeypatch, fake_uploadrr_emu_dir, fake_uploadrr_python_path):
-    copy = _copia_de_lo_leido(tmp_path, monkeypatch)
-    older = tmp_path / "contrato_eventos.json"  # --config and events, but each tracker still a class of its own
-    older.write_text(CONTRATO.read_text(encoding="utf-8").replace('  "tracker_files": 1,\n', ""), encoding="utf-8")
-    assert "tracker_files" not in older.read_text(encoding="utf-8")
+    copy, got = _copia_de_lo_leido(tmp_path, monkeypatch), _what_uploadrr_got(tmp_path, monkeypatch)
+    older = tmp_path / "contrato_eventos.json"  # --config and events, but it reads its own data/trackers
+    older.write_text(CONTRATO.read_text(encoding="utf-8").replace('  "tracker_files": 2,\n', '  "tracker_files": 1,\n'),
+                     encoding="utf-8")
+    assert json.loads(older.read_text(encoding="utf-8"))["tracker_files"] == 1
     monkeypatch.setattr("tests.test_uploadrr_events.CONTRATO", older)
     before = _bytes_de(fake_uploadrr_emu_dir)
     jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
@@ -423,20 +484,8 @@ def test_an_uploadrr_of_another_version_fails_the_upload_without_launching_it(
     job = get_upload_job(jid, conn=db_conn)
 
     assert job["error_message"] == _ANOTHER_VERSION.format(path=fake_uploadrr_emu_dir)
-    assert not copy.exists()  # Uploadrr never ran
+    assert not copy.exists() and not got.exists()  # Uploadrr never ran
     assert _bytes_de(fake_uploadrr_emu_dir) == before and not (tmp_path / "config_uploadrr").exists()
-
-
-def test_a_file_changed_on_disk_after_the_app_read_it_does_not_pass(fake_uploadrr_emu_dir, monkeypatch):
-    """The app keeps the rules of the file it read when it started. An Uploadrr that matches what is on disk now, but
-    not what the app read, is not launched: the two would work from different files."""
-    from emuwarez_uploadrr.services import trackers
-    ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
-    on_disk = (trackers.definitions_dir() / "EMU.json").read_bytes()
-    assert (fake_uploadrr_emu_dir / "data" / "trackers" / "EMU.json").read_bytes() == on_disk
-    monkeypatch.setitem(trackers._FILES, "EMU.json", on_disk + b"\n")  # what the app read was another version
-    with pytest.raises(ue.ConfigNoPreparada, match="eMuwarez"):
-        ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
 
 
 # ---------------------------------------------------------------------------

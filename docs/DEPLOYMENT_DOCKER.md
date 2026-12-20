@@ -215,8 +215,9 @@ primera vez que arranca esta versión, si hay un `.bak` distinto de `config.yaml
 
 Un Uploadrr anterior a esta versión (otra ruta en `uploadrr.path`) no admite el config por subida: la subida
 falla con un aviso para que lo actualices, en vez de escribir en su `config.yaml`. Lo mismo si no es de la misma
-versión que eMuwarr o si sus ficheros de tracker (`data/trackers`) no son los que eMuwarr leyó al arrancar: actualiza
-los dos a la vez, o deja la ruta que trae la imagen.
+versión que eMuwarr: actualiza los dos a la vez, o deja la ruta que trae la imagen. Los ficheros de tracker
+(`data/trackers`) de ese Uploadrr no cuentan en una subida de eMuwarr: cada subida le pasa los que eMuwarr leyó al
+arrancar.
 
 ## 7. Actualizar
 

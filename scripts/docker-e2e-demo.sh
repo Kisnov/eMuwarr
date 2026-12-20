@@ -66,10 +66,8 @@ echo "FAKE MKV DEMO — eMuwarr E2E test fixture" \
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mkdir -p "$E2E_TMPDIR/uploadrr-mount/data" "$E2E_TMPDIR/uploadrr-mount/tmp"
 cp "$REPO_ROOT/tests/fixtures/fake_uploadrr_emu.py" "$E2E_TMPDIR/uploadrr-mount/upload.py"
-# Con la marca de --config: la app no lanza un Uploadrr que no la tenga.
+# Con el contrato de esta versión (--config, --tracker-files): la app no lanza un Uploadrr que no lo tenga.
 cp "$REPO_ROOT/tests/fixtures/contrato_eventos.json" "$E2E_TMPDIR/uploadrr-mount/contrato_eventos.json"
-# And with this commit's tracker files: the app doesn't launch an Uploadrr that has others either.
-cp -r "$REPO_ROOT/uploadrr/data/trackers" "$E2E_TMPDIR/uploadrr-data/trackers"
 cat > "$E2E_TMPDIR/uploadrr-data/config.yaml" <<'YAML'
 DEFAULT:
   tmdb: PLACEHOLDER_TMDB_KEY

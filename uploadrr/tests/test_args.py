@@ -102,6 +102,23 @@ def test_config_es_global_y_se_lee_antes_que_el_resto(tmp_path):
         enforce_global_only(parser.parse_args(["--config", "x.yaml"]), is_global=False, parser=parser)
 
 
+def test_tracker_files_is_global_like_config(tmp_path):
+    """One folder of tracker files for the whole run: upload.py reads the flag before it parses anything."""
+    from src.utils.eventos import ruta_de_argv
+
+    video = tmp_path / "Peli.mkv"
+    video.write_bytes(b"")
+    argv = [str(video), "-tk", "EMU", "-ua", "--tracker-files", str(tmp_path), "--config", "c.yaml"]
+    items, global_argv = group_args_by_path(argv)
+    parser = build_parser({})
+    ns = parser.parse_args(global_argv)
+    enforce_global_only(ns, is_global=True, parser=parser)
+    assert items == [([], str(video.resolve()))] and ns.tracker_files == str(tmp_path) and ns.trackers == ["EMU"]
+    assert ruta_de_argv(argv, "--tracker-files") == str(tmp_path) and _meta([])["tracker_files"] is None
+    with pytest.raises(ValueError, match="--tracker-files is global-only"):
+        enforce_global_only(parser.parse_args(["--tracker-files", "x"]), is_global=False, parser=parser)
+
+
 def test_las_banderas_antes_de_una_ruta_son_de_esa_ruta(tmp_path):
     a, b = tmp_path / "a.mkv", tmp_path / "b.mkv"
     a.write_bytes(b"")

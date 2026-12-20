@@ -260,8 +260,10 @@ def test_un_job_cancelado_antes_de_arrancar_no_lanza_uploadrr(db_conn, tmp_path)
 
 
 def _cmd_emu(uploadrr_dir, tmp_path):
-    """Un Uploadrr con su config por subida (--config), como lo monta consultas.py."""
-    return _cmd(uploadrr_dir, runtime_type="uploadrr_emu", config=str(tmp_path / "config_uploadrr" / "1.yaml"))
+    """Un Uploadrr con su config por subida (--config) y sus ficheros de tracker (--tracker-files), como lo monta
+    consultas.py."""
+    return _cmd(uploadrr_dir, runtime_type="uploadrr_emu", config=str(tmp_path / "config_uploadrr" / "1.yaml"),
+                tracker_files=str(tmp_path / "config_uploadrr" / "1-trackers"))
 
 
 def test_cancelar_mientras_se_prepara_el_config_no_lanza_uploadrr(db_conn, tmp_path, fake_uploadrr_emu_dir):
@@ -283,6 +285,7 @@ def test_cancelar_mientras_se_prepara_el_config_no_lanza_uploadrr(db_conn, tmp_p
     popen.assert_not_called()
     assert _estado(db_conn, jid)["status"] == "cancelled"
     assert not Path(cmd["config"]).exists() and config.read_bytes() == antes
+    assert list((tmp_path / "config_uploadrr").iterdir()) == []  # ni los ficheros de tracker de la subida
 
 
 def test_cancelar_justo_despues_del_popen_detiene_el_proceso(db_conn, tmp_path):
