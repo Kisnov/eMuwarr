@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -71,6 +72,15 @@ _EMU_ID, _EMU_FILE = "emu", "EMU.json"
 _PASSED_OVER: list[str] = []
 
 
+def _is_file(path: Path) -> bool:
+    """`Path.is_file`, except that an answer the system refuses (no permission to look) is an error on every Python:
+    since 3.14 `is_file` says False for it, and the folder would be left out without a word."""
+    try:
+        return stat.S_ISREG(path.stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+
+
 def _first_readable(roots: tuple[Path, ...], said: list[str] | None = None) -> Path:
     """Of the Uploadrr folders in `roots`, the `data/trackers` of the first this version reads whole, eMuwarez's file
     and every other. They are looked at in order and only as far as needed: a later folder that can't even be opened
@@ -87,7 +97,7 @@ def _first_readable(roots: tuple[Path, ...], said: list[str] | None = None) -> P
     fallback = None
     for candidate in candidates:
         try:
-            if not (candidate / _EMU_FILE).is_file():
+            if not _is_file(candidate / _EMU_FILE):
                 continue
             fallback = fallback or candidate
             definitions = tracker_definition.load_all(candidate)

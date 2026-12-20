@@ -121,6 +121,22 @@ def test_an_uploadrr_with_files_this_version_cannot_read_is_passed_over(tmp_path
         assert trackers._first_readable((good, old)) == good / "data" / "trackers"
     assert not caplog.records  # a good folder first: the others aren't looked at, so there is nothing to say
     assert trackers._first_readable((good, good)) == good / "data" / "trackers"
+    # A folder whose EMU.json is of a site with another id has no eMuwarez: said too.
+    emu = _raw("EMU")
+    other = _uploadrr_with(tmp_path / "other", {**emu, "site": {**emu["site"], "id": "otro"}})
+    caplog.clear()
+    with caplog.at_level("WARNING", logger="emuwarez.trackers"):
+        assert trackers._first_readable((other, good)) == good / "data" / "trackers"
+    assert [r.getMessage() for r in caplog.records] == [
+        f"Los ficheros de tracker de {other / 'data' / 'trackers'} no se usan: falta el de eMuwarez"]
+
+
+def test_the_folders_passed_over_at_import_are_the_ones_said_again(monkeypatch):
+    """definitions_dir keeps what it passes over in the list log_passed_over reads."""
+    seen = []
+    monkeypatch.setattr(trackers, "_first_readable", lambda roots, said=None: seen.append(said) or FILES)
+    assert trackers.definitions_dir.__wrapped__() == FILES
+    assert len(seen) == 1 and seen[0] is trackers._PASSED_OVER
 
 
 def test_what_was_passed_over_at_import_is_said_again_in_the_apps_log(client, monkeypatch, caplog):
@@ -145,21 +161,27 @@ def test_a_folder_with_one_file_it_cannot_read_is_passed_over_whole(tmp_path):
         trackers.load_trackers(trackers._first_readable((half,)))
 
 
-def test_a_folder_that_cannot_be_opened_is_passed_over_and_never_looked_at_after_a_good_one(tmp_path, monkeypatch):
+def test_a_folder_that_cannot_be_opened_is_passed_over_and_never_looked_at_after_a_good_one(tmp_path, monkeypatch,
+                                                                                            caplog):
+    """The system's refusal is what `Path.stat` raises: `Path.is_file` hides it since Python 3.14 (the image's), and
+    the folder would be left out with nothing in the log."""
     good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
     locked = _uploadrr_with(tmp_path / "locked", _raw("EMU"))
     looked = []
-    is_file = Path.is_file
+    stat = Path.stat
 
-    def no_permission(self):
+    def no_permission(self, **kwargs):
         if locked in self.parents:
             looked.append(self)
             raise PermissionError(13, "Permission denied", str(self))
-        return is_file(self)
+        return stat(self, **kwargs)
 
-    monkeypatch.setattr(Path, "is_file", no_permission)
+    monkeypatch.setattr(Path, "stat", no_permission)
     assert trackers._first_readable((good, locked)) == good / "data" / "trackers" and not looked
-    assert trackers._first_readable((locked, good)) == good / "data" / "trackers" and looked
+    with caplog.at_level("WARNING", logger="emuwarez.trackers"):
+        assert trackers._first_readable((locked, good)) == good / "data" / "trackers" and looked
+    said = [r.getMessage() for r in caplog.records]
+    assert len(said) == 1 and str(locked) in said[0] and "Permission denied" in said[0]
 
 
 def test_with_no_readable_folder_the_error_says_what_is_wrong(tmp_path):
