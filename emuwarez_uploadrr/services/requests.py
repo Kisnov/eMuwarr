@@ -535,7 +535,7 @@ def rellenar_posters(conn: sqlite3.Connection, peticiones: Optional[Sequence[int
     pósters ha traído."""
     if not tmdb_configured(conn):
         return 0
-    sql = ("SELECT ri.id, ri.category, ri.req_scope, ri.tmdb_id, ri.imdb_id FROM request_items ri "
+    sql = ("SELECT ri.id, ri.tracker, ri.category, ri.req_scope, ri.tmdb_id, ri.imdb_id FROM request_items ri "
            "WHERE ri.tmdb_poster_url IS NULL AND NOT EXISTS (SELECT 1 FROM request_matches rm "
            "JOIN library_items li ON li.id = rm.library_item_id "
            "WHERE rm.request_item_id = ri.id AND li.poster_url IS NOT NULL)")
@@ -544,7 +544,7 @@ def rellenar_posters(conn: sqlite3.Connection, peticiones: Optional[Sequence[int
     pendientes = conn.execute(sql, tuple(peticiones or ())).fetchall()
     traidos = fallos = 0
     for p in pendientes:
-        tipo = tipo_de_peticion(p["category"]) or ("series" if p["req_scope"] in ("season", "episode") else None)
+        tipo = tipo_de_peticion(p["category"], p["tracker"], p["req_scope"])
         try:
             if tipo and p["tmdb_id"]:
                 poster, fondo = tmdb.get_images("movie" if tipo == "movie" else "tv", p["tmdb_id"], conn=conn)

@@ -548,6 +548,28 @@ def test_mixed_season_values_against_a_request(pide_res, pide_src, tengo_res, te
     assert classify_request_match(req, item)["status"] == esperado, por_que
 
 
+def test_same_category_can_mean_series_or_both_on_different_trackers(client, auth_headers, isolated_db):
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.models import RequestItem
+    from emuwarez_uploadrr.services.requests import upsert_request
+    from emuwarez_uploadrr.services.trackers import IHD, LT
+
+    conn = connect()
+    init_db(conn)
+    for site in (IHD, LT):
+        upsert_request(conn, RequestItem(id=None, emu_id="42", title="Example", category="Anime"), tracker=site)
+    conn.commit()
+    conn.close()
+
+    items = client.get("/api/requests", headers=auth_headers).json()["items"]
+    assert {item["tracker"]: item["content_kind"] for item in items} == {"ihd": "series", "lt": None}
+    lt = next(item for item in items if item["tracker"] == "lt")
+    with connect() as conn:
+        conn.execute("UPDATE request_items SET req_scope = 'season' WHERE id = ?", (lt["id"],))
+        conn.commit()
+    assert client.get(f"/api/requests/{lt['id']}", headers=auth_headers).json()["content_kind"] == "series"
+
+
 def test_requests_dicen_de_que_tracker_son(client, auth_headers, isolated_db):
     from emuwarez_uploadrr.database import connect, init_db
     from emuwarez_uploadrr.services.requests import upsert_request

@@ -68,13 +68,7 @@ import { getAutoRequestCandidates } from '../api/autoRequests'
 // leaving the button disabled.
 const EMU_REQUESTS_FALLBACK_URL = `${EMU_URL}/requests`
 
-// A request's category maps to a friendly "Tipo" with an icon.
-// eMuwarez categories arrive in whatever wording the tracker uses ("TV",
-// "Movie", "Películas"…), so they're normalised once here and everything else
-// keys off the result. Reading the raw string in several places is what let
-// "TV" slip through every check: the Tipo column printed "TV" instead of
-// "Serie", and isTv/isSeriesLike below — which decide whether a request shows
-// its TVDB and MAL ids — came out false for every TV request.
+// Normalize raw categories too: older responses called series 'TV', hiding their TVDB and MAL links.
 type ContentKind = 'movie' | 'series' | 'doc' | null
 
 export function contentKind(category: string | null): ContentKind {
@@ -459,12 +453,12 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
   // What a link out of this request should open: the season's own row for a
   // season request, the matched row otherwise.
   const libraryTargetId = m?.library_target_id ?? libId
-  const tipo = tipoOf(item.category)
+  const tipo = tipoOf(item.content_kind ?? item.category)
   // External IDs: prefer the request's own, fall back to the matched library
   // item. TVDB only ever comes from the library item (Radarr/Sonarr); MAL
   // comes from eMuwarez on the request side, or from the library item's own
   // Fribb/anime-lists resolution (see services/anime_lists.py) otherwise.
-  const kind = contentKind(item.category)
+  const kind = item.content_kind ?? contentKind(item.category)
   const isTv = kind === 'series'
   const isSeriesLike = kind === 'series' || kind === 'doc'
   const tmdbId = item.tmdb_id || m?.local_tmdb_id || null
@@ -1655,7 +1649,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
             // El hueco de la casilla, para que los títulos sigan alineados: esta no se puede subir en lote.
             <span className="pet-casilla-hueco" aria-hidden="true" />
           ))}
-          <RequestPoster url={item.poster_url} category={item.category} />
+          <RequestPoster url={item.poster_url} category={item.content_kind ?? item.category} />
           {/* The name on top; below it the type, then the season or episode asked for and the tracker, if any. */}
           <div className="pet-min-0 pet-titulo-texto">
             <HoverTitle
@@ -1667,7 +1661,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
               <DetailTitleText title={partes.name} />
             </HoverTitle>
             <div className="pet-line2">
-              <span className="pet-tipo">{tipoOf(item.category).label}</span>
+              <span className="pet-tipo">{tipoOf(item.content_kind ?? item.category).label}</span>
               {hasExtra && (
                 <span className="pet-titulo-extra">
                   {partes.scope && <span className="pet-alcance">{partes.scope}</span>}

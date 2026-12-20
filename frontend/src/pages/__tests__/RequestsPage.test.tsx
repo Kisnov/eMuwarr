@@ -150,6 +150,14 @@ describe('Peticiones', () => {
 })
 
 describe('Peticiones: the title cell', () => {
+  it('shows the type supplied by the tracker for Anime', async () => {
+    vi.mocked(getRequests).mockResolvedValue({ items: [
+      peticion(80, { category: 'Anime', content_kind: 'series', tracker: 'ihd' }),
+    ], total: 1 } as never)
+    await pagina()
+    expect(document.querySelector('tr.clickable .pet-tipo')?.textContent).toBe('Serie')
+  })
+
   it('the name goes on top; the season or episode asked for and the tracker go on a second line', async () => {
     vi.mocked(getRequests).mockResolvedValue({ items: [
       peticion(81, { title: 'Lost', category: 'TV', library_year: 2004, req_scope: 'season', req_season: 2, points: 30 }),
@@ -438,6 +446,11 @@ describe('Peticiones: la ficha y el subtítulo', () => {
     await pulsar([...document.querySelectorAll('tr.clickable .lib-title-link')].find(t => t.textContent === 'Petición 2'))
     await esperar(() => document.querySelector('.pet-veredicto'))
   }
+  it('opens the TV page for Anime when the tracker or scope identifies a series', async () => {
+    await abrirFicha(vi.fn(), { tracker: 'lt', category: 'Anime', req_scope: 'season', content_kind: 'series', tmdb_id: '42' })
+    expect(document.querySelector('a[href="https://www.themoviedb.org/tv/42"]')).not.toBeNull()
+  })
+
   // Abrir la ficha pone /requests/:id en la URL, y la siguiente prueba la abriría al montar.
   afterEach(() => { sessionStorage.clear(); history.replaceState(null, '', '/') })
 

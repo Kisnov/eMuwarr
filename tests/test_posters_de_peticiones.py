@@ -7,11 +7,12 @@ import sqlite3
 
 import pytest
 
-from emuwarez_uploadrr.integrations import tmdb
+from emuwarez_uploadrr.integrations import emu, tmdb
 from emuwarez_uploadrr.integrations.base import IntegrationError
 from emuwarez_uploadrr.models import RequestItem
 from emuwarez_uploadrr.services import requests as reqs
 from emuwarez_uploadrr.services.settings import set_setting
+from emuwarez_uploadrr.services.trackers import IHD, LT
 
 IMG = "https://image.tmdb.org/t/p/original"
 
@@ -64,6 +65,18 @@ def test_una_peticion_sin_cruce_trae_el_poster_de_tmdb(db_conn, tmdb_falso):
     assert _poster(db_conn, serie) == IMG + "/got.jpg"
     lista = {i["id"]: i["poster_url"] for i in reqs.list_request_items(db_conn)["items"]}
     assert lista == {rid: IMG + "/matrix.jpg", serie: IMG + "/got.jpg"}
+
+
+def test_anime_requests_use_their_trackers_categories(db_conn, tmdb_falso):
+    """InfinityHD's Anime is series only. Lat-Team's can be a movie with the same TMDb id."""
+    for tracker, category_id in ((IHD, 3), (LT, 5)):
+        item = emu.normalize_request({"id": 1, "name": "Anime", "category_id": category_id, "tmdb": 42},
+                                     tracker.uploadrr)
+        assert item.category == "Anime"
+        reqs.upsert_request(db_conn, item, tracker=tracker)
+    tmdb_falso["respuestas"] = {"/tv/42": {"poster_path": "/show.jpg"}}
+    assert reqs.rellenar_posters(db_conn) == 1
+    assert tmdb_falso["pedidas"] == ["/tv/42"]
 
 
 def test_con_cruce_manda_el_poster_de_la_biblioteca_y_no_se_pide_a_tmdb(db_conn, tmdb_falso):

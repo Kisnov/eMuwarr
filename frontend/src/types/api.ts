@@ -373,6 +373,7 @@ export interface RequestItemResponse {
   emu_id: string
   title: string
   category: string | null
+  content_kind?: 'movie' | 'series' | null
   requested_source: string | null
   requested_resolution: string | null
   emu_status: string | null

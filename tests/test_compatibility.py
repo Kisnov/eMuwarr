@@ -312,6 +312,13 @@ def test_tipo_de_peticion(category, expected):
     assert tipo_de_peticion(category) == expected
 
 
+def test_anime_request_only_matches_series_when_the_category_excludes_movies():
+    library = [_make_item(item_type="movie", tmdb_id="42"), _make_item(item_type="series", tmdb_id="42")]
+    req = _make_req(category="Anime", tracker="ihd", tmdb_id="42")
+    assert [r["item"]["item_type"] for r in match_request_to_library(req, library)] == ["series"]
+    assert len(match_request_to_library({**req, "tracker": "lt"}, library)) == 2
+
+
 def test_una_pelicula_no_atiende_una_peticion_de_serie():
     """TMDb numera aparte películas y series: el mismo id puede ser una película y una serie distintas."""
     library = [_make_item(id=1, item_type="movie", tmdb_id="1399"),
