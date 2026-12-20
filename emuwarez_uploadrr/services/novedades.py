@@ -21,12 +21,17 @@ MAX_VERSIONES = 4
 
 # Newest first. Each entry: (version, [(title, one-line detail), ...]).
 CATALOGO: list[tuple[str, list[tuple[str, str]]]] = [
-    # Not published yet: hidden until `__version__` reaches it. Rename it if the next release is not a minor one.
     ("2.10.0", [
         (N_("Carpeta de entrada"),
          N_("Prepara lo nuevo y avisa cuando está listo para subir.")),
         (N_("Novedades al actualizar"),
          N_("Esta ventana: la primera vez que abres la web tras actualizar, te cuenta qué ha cambiado.")),
+        (N_("Subir a otros trackers lo subido fuera"),
+         N_("En «Subidas hechas fuera» marcas las que quieras y se suben a otros trackers con el mismo fichero, en un lote.")),
+        (N_("Aviso de capturas que ya no cargan"),
+         N_("Una tarea semanal te avisa de las capturas de subidas antiguas que han dejado de funcionar.")),
+        (N_("Menos fallos"),
+         N_("Las tareas sin nada que hacer ya no se ejecutan, el Panel no falla con el perfil de algunos trackers e Ideas muestra el grupo de release de las temporadas.")),
     ]),
     ("2.9.0", [
         (N_("Asistente de IA opcional"),

@@ -14,4 +14,13 @@ novedades: dict[str, str] = {
     "Novedades al actualizar": "What's new after updating",
     "Esta ventana: la primera vez que abres la web tras actualizar, te cuenta qué ha cambiado.":
         "This window: the first time you open the web UI after updating, it tells you what changed.",
+    "Subir a otros trackers lo subido fuera": "Upload to other trackers what was uploaded elsewhere",
+    "En «Subidas hechas fuera» marcas las que quieras y se suben a otros trackers con el mismo fichero, en un lote.":
+        "In «Subidas hechas fuera» tick the ones you want and they are uploaded to other trackers with the same file, in one batch.",
+    "Aviso de capturas que ya no cargan": "Notice of screenshots that no longer load",
+    "Una tarea semanal te avisa de las capturas de subidas antiguas que han dejado de funcionar.":
+        "A weekly task warns you about screenshots of old uploads that stopped working.",
+    "Menos fallos": "Fewer bugs",
+    "Las tareas sin nada que hacer ya no se ejecutan, el Panel no falla con el perfil de algunos trackers e Ideas muestra el grupo de release de las temporadas.":
+        "Tasks with nothing to do no longer run, the Panel no longer fails on some trackers' profile and Ideas shows the release group of seasons.",
 }
