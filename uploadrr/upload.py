@@ -144,9 +144,13 @@ class Uploadrr:
         # 8. VALIDATE TRACKERS
         # =====================================================================
         trackers = normalize_trackers(global_meta)
-        # --solo-cliente uploads nothing: it only takes the .torrent that is already there.
-        tracker_registry = load_trackers(trackers, self.config, for_upload=global_meta.get("solo_cliente") is None)
-        if not any(t in tracker_registry for t in trackers):
+        # An item with --solo-cliente (the flag can be its own) uploads nothing: it only takes the .torrent that is
+        # already there, also from a tracker nothing may be uploaded to yet. So two lists, each loaded only if an item
+        # needs it, and the run needs a tracker in the one its uploads use (in the other when every item is a resend).
+        resends = [item.get("solo_cliente") is not None for item in queue]
+        tracker_registry = load_trackers(trackers, self.config) if not all(resends) else {}
+        resend_registry = load_trackers(trackers, self.config, for_upload=False) if any(resends) else {}
+        if not any(t in (resend_registry if all(resends) else tracker_registry) for t in trackers):
             console.print(f"[bold red]❌ No valid trackers: {', '.join(trackers)}[/bold red]")
             eventos.resultado(False, "sin_trackers")
             sys.exit(1)
@@ -155,7 +159,7 @@ class Uploadrr:
         # 9. RUN QUEUE
         # =====================================================================
         try:
-            await self._process_queue(queue, global_meta, trackers, tracker_registry, base_dir)
+            await self._process_queue(queue, global_meta, trackers, tracker_registry, base_dir, resend_registry)
         except KeyboardInterrupt:
             console.print("\n[yellow]⚠️ Upload interrupted by user.[/yellow]")
             eventos.resultado(False, "interrumpido")
@@ -168,8 +172,10 @@ class Uploadrr:
         trackers: List[str],
         tracker_registry: Dict[str, Any],
         base_dir: Path,
+        resend_registry: Optional[Dict[str, Any]] = None,
     ) -> None:
-        """Process the upload queue — one item at a time."""
+        """Process the upload queue — one item at a time. `resend_registry`: the trackers of `-tk` a --solo-cliente
+        item can take its .torrent from (the same ones when it isn't given)."""
 
         log.info("[yellow]Starting queue processing[/yellow]")
         total = len(queue)
@@ -233,7 +239,8 @@ class Uploadrr:
 
                 if item_meta.get("solo_cliente") is not None:
                     # Ya está en el tracker: sin capturas, duplicados, torrent ni subida, solo el cliente.
-                    fallo = await self._solo_cliente(item_meta, tracker_registry)
+                    fallo = await self._solo_cliente(
+                        item_meta, tracker_registry if resend_registry is None else resend_registry)
                     successful += int(fallo is None)
                     skipped += int(fallo is not None)
                     if fallo is not None:

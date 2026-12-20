@@ -32,9 +32,9 @@ def load_trackers(tracker_names: List[str], config: Dict, for_upload: bool = Tru
         try:
             tracker_class = unit3d_tabla.class_for(tracker)
             if for_upload and not tracker_class.definition["site"]["ids_checked"]:
-                log.error(f"[bold]{tracker}: its ids are not checked against the tracker's upload form yet "
-                          f"(site.ids_checked in {unit3d_tabla.definition_path(tracker).name}); nothing is uploaded "
-                          "there[/bold]")
+                log.error(f"[bold]{tracker}: sus ids aún no están comprobados con el formulario de subida del tracker "
+                          f"(site.ids_checked en {unit3d_tabla.definition_path(tracker).name}); no se sube nada "
+                          "allí[/bold]")
                 continue
             instance = tracker_class(config=config)
             tracker_registry[instance.tracker] = {"class": tracker_class, "type": getattr(instance, "type", "other")}

@@ -362,8 +362,12 @@ def test_another_trackers_file_counts_too(fake_uploadrr_emu_dir, change):
     else:
         its_file.unlink()
     for tracker in (trackers.EMU, trackers.NOBS, trackers.MNV):
-        with pytest.raises(ue.ConfigNoPreparada, match=r"fichero de N\.O\.B\.S .*NOBS\.json"):
+        with pytest.raises(ue.ConfigNoPreparada) as refused:
             ue.check_tracker_files(str(fake_uploadrr_emu_dir), tracker)
+        assert str(refused.value) == (
+            f"El Uploadrr de {fake_uploadrr_emu_dir} no tiene el mismo fichero de N.O.B.S que leyó esta versión de "
+            "eMuwarr al arrancar (data/trackers/NOBS.json). No se lanza: actualízalo o deja la ruta de Uploadrr que "
+            "trae la imagen; si has actualizado eMuwarr sin reiniciarlo, reinícialo.")
 
 
 def test_the_uploads_own_tracker_is_the_one_named_when_several_files_differ(fake_uploadrr_emu_dir):
@@ -383,6 +387,10 @@ def test_a_file_the_app_never_read_is_none_of_its_business(fake_uploadrr_emu_dir
     ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
 
 
+_ANOTHER_VERSION = ("El Uploadrr de {path} no es de esta versión de eMuwarr: no trata los ficheros de tracker "
+                    "(data/trackers) como ella. No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen.")
+
+
 @pytest.mark.parametrize("reader", [None, 0, 2, "1", True, 1.0], ids=repr)
 def test_an_uploadrr_that_reads_tracker_files_another_way_is_not_launched(fake_uploadrr_emu_dir, reader):
     """The same bytes prove nothing about an Uploadrr that does something else with them: one from before each
@@ -397,8 +405,9 @@ def test_an_uploadrr_that_reads_tracker_files_another_way_is_not_launched(fake_u
         contract["tracker_files"] = reader
     (fake_uploadrr_emu_dir / "contrato_eventos.json").write_text(json.dumps(contract), encoding="utf-8")
     assert not uploadrr_events.reads_tracker_files(fake_uploadrr_emu_dir)
-    with pytest.raises(ue.ConfigNoPreparada, match="no es de esta versión de eMuwarr"):
+    with pytest.raises(ue.ConfigNoPreparada) as refused:
         ue.check_tracker_files(str(fake_uploadrr_emu_dir), trackers.EMU)
+    assert str(refused.value) == _ANOTHER_VERSION.format(path=fake_uploadrr_emu_dir)
 
 
 def test_an_uploadrr_of_another_version_fails_the_upload_without_launching_it(
@@ -413,7 +422,7 @@ def test_an_uploadrr_of_another_version_fails_the_upload_without_launching_it(
     assert _esperar(lambda: get_upload_job(jid, conn=db_conn)["status"] == "failed"), "the upload did not fail"
     job = get_upload_job(jid, conn=db_conn)
 
-    assert "no es de esta versión de eMuwarr" in job["error_message"] and str(fake_uploadrr_emu_dir) in job["error_message"]
+    assert job["error_message"] == _ANOTHER_VERSION.format(path=fake_uploadrr_emu_dir)
     assert not copy.exists()  # Uploadrr never ran
     assert _bytes_de(fake_uploadrr_emu_dir) == before and not (tmp_path / "config_uploadrr").exists()
 

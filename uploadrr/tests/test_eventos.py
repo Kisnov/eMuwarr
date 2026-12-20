@@ -549,7 +549,7 @@ def test_base_desde_sin_ninguna_fuente_falla_con_los_motivos_de_todas(flujo, mon
 # --solo-cliente de punta a punta
 
 
-def _solo_cliente(flujo, monkeypatch, enlace_ok=True, sin_enlace=(404, b""), argv=ARGV_PELICULA):
+def _solo_cliente(flujo, monkeypatch, enlace_ok=True, sin_enlace=(404, b""), argv=ARGV_PELICULA, per_item=False):
     ruta = flujo.crear_video(PELICULA)
     flujo.tracker_que_acepta()
     torrent = torf.Torrent(path=ruta, private=True)
@@ -562,6 +562,8 @@ def _solo_cliente(flujo, monkeypatch, enlace_ok=True, sin_enlace=(404, b""), arg
     flujo.tracker.routes[("GET", "/torrent/download/42.rsskey")] = lambda q: (200, firmado)
 
     monkeypatch.setattr("src.clients.ESPERA_INICIO_COMPROBACION", 0)  # el qBittorrent falso nunca «comprueba»
+    if per_item:  # the flag before its path: that item's own, not the whole run's
+        return flujo.correr(["-sc", "42", str(ruta), *argv, "--eventos", str(flujo.ruta_eventos)])
     return _correr(flujo, ruta, [*argv, "-sc", "42"])
 
 
@@ -626,6 +628,52 @@ def test_a_torrent_already_on_a_tracker_with_unchecked_ids_can_still_be_resent(f
     assert codigo == 0, salida
     assert _resultado(_revisar(flujo)) == ("cliente_ok", True)
     assert len(Qbit.anadidos) == 1
+
+
+def test_the_resend_flag_of_one_item_counts_like_the_runs(flujo, monkeypatch):
+    """`-sc` before a path is that item's: the run still uploads nothing, so the tracker is loaded to resend."""
+    flujo.config["TRACKERS"]["NOBS"] = {"api_key": TOKEN, "anon": False}
+    monkeypatch.setattr(NOBS, "domain", flujo.tracker.url)
+    _unchecked_ids(monkeypatch)
+
+    codigo, salida = _solo_cliente(flujo, monkeypatch, argv=["-tk", "NOBS", *ARGV_PELICULA[2:]], per_item=True)
+
+    assert codigo == 0, salida
+    eventos = _revisar(flujo)
+    assert eventos[0]["modo"] == "solo_cliente" and _resultado(eventos) == ("cliente_ok", True)
+    assert len(Qbit.anadidos) == 1
+
+
+def test_a_resend_does_not_take_the_other_tracker_when_one_of_two_has_unchecked_ids(flujo, monkeypatch):
+    """With two trackers in -tk the id is nobody's. Leaving out the one nothing is uploaded to must not make the
+    other one «the» tracker of the id."""
+    flujo.config["TRACKERS"]["NOBS"] = {"api_key": TOKEN, "anon": False}
+    monkeypatch.setattr(NOBS, "domain", flujo.tracker.url)
+    _unchecked_ids(monkeypatch)
+
+    for per_item in (False, True):
+        Qbit.anadidos.clear()
+        codigo, _ = _solo_cliente(flujo, monkeypatch, argv=["-tk", "EMU,NOBS", *ARGV_PELICULA[2:]], per_item=per_item)
+        assert codigo == 1
+        assert _codigos(flujo.eventos(), "cliente")[0]["motivo"] == "sin_emu"
+        assert Qbit.anadidos == []
+
+
+def test_a_run_that_also_uploads_needs_a_tracker_it_may_upload_to(flujo, monkeypatch):
+    """One item resends and another uploads, both to a tracker with unchecked ids: the upload has nowhere to go, so
+    the run ends before either."""
+    flujo.config["TRACKERS"]["NOBS"] = {"api_key": TOKEN, "anon": False}
+    monkeypatch.setattr(NOBS, "domain", flujo.tracker.url)
+    _unchecked_ids(monkeypatch)
+    resent, uploaded = flujo.crear_video(PELICULA), flujo.crear_video(EPISODIO)
+    flujo.tracker_que_acepta()
+
+    codigo, salida = flujo.correr(["-sc", "42", str(resent), str(uploaded), "-tk", "NOBS", *ARGV_PELICULA[2:],
+                                   "--eventos", str(flujo.ruta_eventos)])
+
+    assert codigo == 1 and "No valid trackers: NOBS" in salida
+    assert _resultado(flujo.eventos()) == ("sin_trackers", False)
+    assert flujo.tracker.requests == [] and Qbit.anadidos == []
 
 
 def test_base_desde_takes_the_torrent_of_a_tracker_with_unchecked_ids(flujo, monkeypatch):
