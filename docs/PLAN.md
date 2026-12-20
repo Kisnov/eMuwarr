@@ -39,6 +39,9 @@ se añade un UNIT3D: `CLAUDE.md` y `tests/test_complete_trackers.py`). Queda:
   trackers y Uploadrr, la clase de cada uno (una sola clase genérica, sin código por tracker). Falta:
   - Lo que aún es código por tracker en la app, a su fichero: las excepciones de grupo por tipo (EVO solo en WEB-DL),
     el límite de llamadas y las categorías de serie; y la guía «cómo escribir el fichero de un tracker».
+  - Que Uploadrr lea los ficheros de tracker que la app leyó al arrancar (una copia por subida, como el config) y
+    diga en `contrato_eventos.json` qué versión lee, en vez de comparar su fichero con el de la app antes de lanzar;
+    y que las etiquetas de ids de las peticiones (`integrations/emu.py`) salgan de esa misma lectura, no del disco.
   - Después, el validador por tracker: sus normas de nombre y de descripción en el mismo fichero y un informe «pasaría
     en X, en Y no» en el Resumen.
 
