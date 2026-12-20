@@ -99,148 +99,34 @@ def test_no_tracker_id_can_be_one_of_the_apps_settings_namespaces():
 
 # --- where the files are read from ---
 
-def _uploadrr_with(root: Path, raw: dict | None) -> Path:
-    (root / "data" / "trackers").mkdir(parents=True)
-    if raw is not None:
-        _write(root / "data" / "trackers", raw)
-    return root
-
-
-def test_an_uploadrr_with_files_this_version_cannot_read_is_passed_over(tmp_path, caplog):
-    """UPLOADRR_PATH pointing at an older Uploadrr (version 1 files) must not stop the app: the next folder is used,
-    and the log says which folder was left out and why (nothing else would)."""
-    old = _uploadrr_with(tmp_path / "old", {**_raw("EMU"), "version": 1})
-    empty = _uploadrr_with(tmp_path / "empty", None)
-    good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
-    kept: list[str] = []
-    with caplog.at_level("WARNING", logger="emuwarez.trackers"):
-        assert trackers._first_readable((old, empty, good), kept) == good / "data" / "trackers"
-    said = [r.getMessage() for r in caplog.records]
-    assert len(said) == 1 and str(old) in said[0] and "version 1" in said[0] and kept == said
-    caplog.clear()
-    with caplog.at_level("WARNING", logger="emuwarez.trackers"):
-        assert trackers._first_readable((good, old)) == good / "data" / "trackers"
-    assert not caplog.records  # a good folder first: the others aren't looked at, so there is nothing to say
-    assert trackers._first_readable((good, good)) == good / "data" / "trackers"
-    # A folder whose EMU.json is of a site with another id has no eMuwarez: said too.
-    emu = _raw("EMU")
-    other = _uploadrr_with(tmp_path / "other", {**emu, "site": {**emu["site"], "id": "otro"}})
-    caplog.clear()
-    with caplog.at_level("WARNING", logger="emuwarez.trackers"):
-        assert trackers._first_readable((other, good)) == good / "data" / "trackers"
-    assert [r.getMessage() for r in caplog.records] == [
-        f"Los ficheros de tracker de {other / 'data' / 'trackers'} no se usan: falta el de eMuwarez"]
-
-
-def _installed_alone(tmp_path, monkeypatch, *uploadrrs: Path) -> list[str]:
-    """The app as a package with no `uploadrr/` next to it, and Uploadrr in `uploadrrs`. What it says at import."""
+def _installed_at(tmp_path, monkeypatch) -> Path:
+    """The app as a package under `tmp_path`: the folder of tracker files it then reads (not made here)."""
     package = tmp_path / "site-packages" / "emuwarez_uploadrr" / "services"
     package.mkdir(parents=True)
-    said: list[str] = []
     monkeypatch.setattr(trackers, "__file__", str(package / "trackers.py"))
-    monkeypatch.setattr(trackers, "_UPLOADRR_ROOTS", uploadrrs)
-    monkeypatch.setattr(trackers, "_SAID_AT_IMPORT", said)
-    return said
+    return tmp_path / "site-packages" / "uploadrr" / "data" / "trackers"
 
 
-def test_the_apps_own_copy_is_the_only_one_read_when_it_is_there(tmp_path, monkeypatch):
-    """The address a tracker's key goes to comes from these files: with its own copy there, good or bad, the app
-    never reads them from a folder someone else may write."""
-    good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
-    said = _installed_alone(tmp_path, monkeypatch, good)
-    own = _uploadrr_with(tmp_path / "site-packages" / "uploadrr", None) / "data" / "trackers"
-    assert trackers.definitions_dir.__wrapped__() == own and not said
-    with pytest.raises(td.DefinitionError, match="No eMuwarez tracker file"):  # and the app stops, with the reason
-        trackers.load_trackers(own)
+def test_the_apps_own_copy_is_the_only_one_read(tmp_path, monkeypatch):
+    """The address a tracker's key goes to comes from these files: good, bad or missing, the app never reads them
+    from a folder someone else may write (an Uploadrr named by `UPLOADRR_PATH`, the image's /opt/Uploadrr)."""
+    uploadrr = tmp_path / "uploadrr"
+    (uploadrr / "data" / "trackers").mkdir(parents=True)
+    _write(uploadrr / "data" / "trackers", _raw("EMU"))
+    monkeypatch.setenv("UPLOADRR_PATH", str(uploadrr))
+    monkeypatch.setattr(constants, "DEFAULT_UPLOADRR_PATH", str(uploadrr))
+    own = _installed_at(tmp_path, monkeypatch)
+    assert trackers.definitions_dir() == own
+    with pytest.raises(td.DefinitionError) as error:  # installed without them: the app stops, with the reason
+        trackers.load_trackers()
+    assert str(error.value) == (f"No eMuwarez tracker file (EMU.json) in {own}: the app only reads the files that "
+                                "come with it (its repository's uploadrr/data/trackers, or the image's copy)")
+    own.mkdir(parents=True)
     _write(own, {**_raw("EMU"), "version": 1})
-    assert trackers.definitions_dir.__wrapped__() == own and not said
     with pytest.raises(td.DefinitionError, match="version 1"):
-        trackers.load_trackers(own)
-
-
-def test_an_own_copy_the_app_may_not_look_into_stops_it(tmp_path, monkeypatch):
-    """Not a reason to read another folder's files: `Path.is_dir` says False for it since Python 3.14, and the app
-    would go on with Uploadrr's."""
-    good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
-    _installed_alone(tmp_path, monkeypatch, good)
-    own = _uploadrr_with(tmp_path / "site-packages" / "uploadrr", _raw("EMU")) / "data" / "trackers"
-    stat = Path.stat
-
-    def no_permission(self, **kwargs):
-        if self == own:
-            raise PermissionError(13, "Permission denied", str(self))
-        return stat(self, **kwargs)
-
-    monkeypatch.setattr(Path, "stat", no_permission)
-    with pytest.raises(PermissionError):
-        trackers.definitions_dir.__wrapped__()
-
-
-def test_the_package_installed_alone_reads_uploadrrs_files_and_says_which(tmp_path, monkeypatch, caplog):
-    """Without a copy of its own, the first Uploadrr it reads whole. What it left out and where it reads from are
-    kept for the app's log (log_import_warnings)."""
-    old = _uploadrr_with(tmp_path / "old", {**_raw("EMU"), "version": 1})
-    good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
-    said = _installed_alone(tmp_path, monkeypatch, old, good)
-    with caplog.at_level("WARNING", logger="emuwarez.trackers"):
-        assert trackers.definitions_dir.__wrapped__() == good / "data" / "trackers"
-    assert said == [r.getMessage() for r in caplog.records] and len(said) == 2
-    assert str(old) in said[0] and "version 1" in said[0]
-    assert said[1] == f"Los ficheros de tracker se leen de {good / 'data' / 'trackers'}: esta instalación no trae su copia"
-
-
-def test_what_was_passed_over_at_import_is_said_again_in_the_apps_log(client, monkeypatch, caplog):
-    """At import the app's log doesn't exist yet: the warning only reached stderr, not app.log or /api/logs."""
-    from emuwarez_uploadrr.web.app import create_app
-    monkeypatch.setattr(trackers, "_SAID_AT_IMPORT", ["Los ficheros de tracker de /otra no se usan: version 1"])
-    with caplog.at_level("WARNING", logger="emuwarez.trackers"):
-        create_app()
-        create_app()
-    assert [r.getMessage() for r in caplog.records] == ["Los ficheros de tracker de /otra no se usan: version 1"]
-    assert trackers._SAID_AT_IMPORT == []  # once
-
-
-def test_a_folder_with_one_file_it_cannot_read_is_passed_over_whole(tmp_path):
-    """A half-updated Uploadrr (eMuwarez's file new, another one old) would stop the app: the next folder is used."""
-    half = _uploadrr_with(tmp_path / "half", _raw("EMU"))
-    _write(half / "data" / "trackers", {**_raw("NOBS"), "version": 1})
-    good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
-    assert trackers._first_readable((half, good)) == good / "data" / "trackers"
-    # With nothing better it is still the one named, so the error says which file and why.
-    with pytest.raises(td.DefinitionError, match=r"NOBS\.json.*version 1"):
-        trackers.load_trackers(trackers._first_readable((half,)))
-
-
-def test_a_folder_that_cannot_be_opened_is_passed_over_and_never_looked_at_after_a_good_one(tmp_path, monkeypatch,
-                                                                                            caplog):
-    """The system's refusal is what `Path.stat` raises: `Path.is_file` hides it since Python 3.14 (the image's), and
-    the folder would be left out with nothing in the log."""
-    good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
-    locked = _uploadrr_with(tmp_path / "locked", _raw("EMU"))
-    looked = []
-    stat = Path.stat
-
-    def no_permission(self, **kwargs):
-        if locked in self.parents:
-            looked.append(self)
-            raise PermissionError(13, "Permission denied", str(self))
-        return stat(self, **kwargs)
-
-    monkeypatch.setattr(Path, "stat", no_permission)
-    assert trackers._first_readable((good, locked)) == good / "data" / "trackers" and not looked
-    with caplog.at_level("WARNING", logger="emuwarez.trackers"):
-        assert trackers._first_readable((locked, good)) == good / "data" / "trackers" and looked
-    said = [r.getMessage() for r in caplog.records]
-    assert len(said) == 1 and str(locked) in said[0] and "Permission denied" in said[0]
-
-
-def test_with_no_readable_folder_the_error_says_what_is_wrong(tmp_path):
-    old = _uploadrr_with(tmp_path / "old", {**_raw("EMU"), "version": 1})
-    empty = _uploadrr_with(tmp_path / "empty", None)
-    assert trackers._first_readable((empty, old)) == old / "data" / "trackers"
-    with pytest.raises(td.DefinitionError, match="version 1"):
-        trackers.load_trackers(trackers._first_readable((empty, old)))
-    assert trackers._first_readable((empty, tmp_path / "missing")) == empty / "data" / "trackers"
+        trackers.load_trackers()
+    _write(own, _raw("EMU"))
+    assert list(trackers.load_trackers()) == ["emu"]
 
 
 def test_the_id_labels_come_from_the_same_folder_as_the_rows():
@@ -264,6 +150,20 @@ def test_a_folder_that_cannot_be_listed_is_an_error_not_a_folder_with_no_files(t
     monkeypatch.setattr(Path, "iterdir", no_permission)
     with pytest.raises(td.DefinitionError, match="Permission denied"):
         td.load_all(tmp_path)
+
+
+def test_a_file_that_cannot_be_read_is_an_error_that_names_it(tmp_path, monkeypatch):
+    file = _write(tmp_path, _raw("EMU"))
+    read_bytes = Path.read_bytes
+
+    def no_permission(self):
+        if self == file:
+            raise PermissionError(13, "Permission denied", str(self))
+        return read_bytes(self)
+
+    monkeypatch.setattr(Path, "read_bytes", no_permission)
+    with pytest.raises(td.DefinitionError, match="EMU.json.*Permission denied"):
+        trackers.load_trackers(tmp_path)
 
 
 # --- defaults ---
@@ -359,8 +259,8 @@ def test_a_refused_address_is_not_repeated_in_the_message(tmp_path):
     file = _write(tmp_path, _changed("site.url", "https://someone:s3cret@onlyencodes.cc"), "OE")
     with pytest.raises(td.DefinitionError) as error:
         td.load(file)
-    assert "site.url must be an https origin" in str(error.value)
-    assert "s3cret" not in str(error.value) and "someone" not in str(error.value)
+    assert str(error.value) == (f"Tracker file {file}: the file.site.url must be an https origin with no path or "
+                                "trailing slash")
 
 
 def test_one_entry_can_write_a_token_two_ways_but_not_twice_the_same():

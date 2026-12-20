@@ -18,7 +18,6 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 from starlette.staticfiles import NotModifiedResponse
 
-from ..services import trackers
 from .api.router import api_router
 from .errors import db_busy_handler, generic_error_handler, validation_error_handler
 from .runtime import get_app_version
@@ -332,7 +331,6 @@ def create_app() -> FastAPI:
     from .logging_setup import setup_app_logging
 
     setup_app_logging()
-    trackers.log_import_warnings()  # said at import, before this log existed
     _req_log = logging.getLogger("emuwarez.request")
 
     app = FastAPI(

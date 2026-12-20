@@ -207,8 +207,8 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `naming` (`emu`: eMuwarez's name as `-mt`; `uploadrr`: no `-mt`, so Uploadrr's class names it), `image_hosts` and its ids
   (read from its `/torrents/create` form, never guessed; a row in `docs/trackers-ids.md`). `services/trackers.py` builds
   `TRACKERS` from those files at import (a bad file stops the app with the reason), so the app needs no row. It reads
-  the `uploadrr/data/trackers` next to its package (the image carries that copy too) and no other folder while that
-  copy is there: the address a tracker's key is sent to comes from these files. An upload is only launched with an
+  the `uploadrr/data/trackers` next to its package (the image carries that copy too) and no other folder, and
+  doesn't start without it: the address a tracker's key is sent to comes from these files. An upload is only launched with an
   Uploadrr whose file for that tracker is the one the app read when it started (`check_tracker_file`, like
   `sin_config_por_subida`; `trackers.file_as_read`). It still
   needs a `Unit3dConTabla` class with no console questions, and its logo in `frontend/src/assets/trackers/<id>.png`.

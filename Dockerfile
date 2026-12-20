@@ -121,7 +121,7 @@ RUN rm -rf /opt/Uploadrr/data/cookies /opt/Uploadrr/tmp \
 # El código de la app, después de lo que casi no cambia.
 COPY emuwarez_uploader.py ./
 COPY emuwarez_uploadrr/ ./emuwarez_uploadrr/
-# The app's own copy of the tracker files (services/trackers.py reads ./uploadrr/data/trackers first): its tracker
+# The app's own copy of the tracker files (services/trackers.py reads ./uploadrr/data/trackers, no other): its tracker
 # list never depends on what is mounted over /opt/Uploadrr. An upload still needs Uploadrr's to be the same file.
 COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/
 

@@ -332,7 +332,8 @@ docker load -i emuwarr-dev.tar.gz && docker compose up -d --pull never
 Necesita Python 3.12+, Node 26, `mediainfo`, `ffmpeg`, `mkvtoolnix` y las dependencias de Uploadrr
 (`pip install -r uploadrr/requirements.txt`). Su ruta va en el ajuste `uploadrr.path`, por defecto `/opt/Uploadrr`:
 apúntalo a la carpeta `uploadrr/`. Copia también `uploadrr/data/backup/example_config.yaml` a
-`uploadrr/data/config.yaml`: sin él, la primera subida falla.
+`uploadrr/data/config.yaml`: sin él, la primera subida falla. Instala eMuwarr desde el repositorio, como abajo
+(`-e`): la app lee su lista de trackers de la carpeta `uploadrr/data/trackers` que tiene al lado y no arranca sin ella.
 
 ```bash
 pip install -e ".[web]"
