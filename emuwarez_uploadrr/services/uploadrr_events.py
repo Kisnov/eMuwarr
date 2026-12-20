@@ -40,7 +40,7 @@ def _contract(uploadrr_dir: str | os.PathLike | None) -> dict:
         with open(Path(uploadrr_dir) / CONTRACT_NAME, encoding="utf-8") as f:
             contract = json.load(f)
         return contract if contract.get("version") in KNOWN_VERSIONS else {}
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, RecursionError):
         return {}
 
 
@@ -411,6 +411,6 @@ class EventFollower:
 
 
 __all__ = [
-    "supports_events", "events_path", "prepare_file", "delete_file", "EventState", "EventFollower",
+    "supports_events", "reads_tracker_files", "TRACKER_FILES_READER", "events_path", "prepare_file", "delete_file", "EventState", "EventFollower",
     "classify_with_events", "state_record", "failure_message", "for_tracker", "CLIENT_REASONS", "RESULT_MESSAGES",
 ]

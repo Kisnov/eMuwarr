@@ -114,7 +114,7 @@ CONFIG = {"TRACKERS": {t: {"api_key": "x"} for t in TRACKERS}, "DEFAULT": {}}
 
 def snapshot(tracker: str) -> Dict[str, Any]:
     """Everything `tracker`'s class decides, as plain JSON."""
-    cls = class_for(tracker)  # not load_trackers: it leaves out a tracker whose ids are unchecked, and its class is frozen too
+    cls = class_for(tracker)  # not load_trackers: to upload, it leaves out a tracker whose ids are unchecked
     obj = cls(config=CONFIG)
     run = asyncio.run
     return {

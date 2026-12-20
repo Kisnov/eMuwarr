@@ -101,7 +101,7 @@ def load_trackers(directory: Path | None = None, raw: dict[str, bytes] | None = 
     return trackers
 
 
-# Each tracker file as it was read to build TRACKERS, by its name: what file_as_read gives.
+# Each tracker file as it was read to build TRACKERS, by its name: what file_as_read and files_as_read give.
 _FILES: dict[str, bytes] = {}
 TRACKERS: dict[str, Tracker] = load_trackers(raw=_FILES)
 EMU = TRACKERS[_EMU_ID]
@@ -170,6 +170,6 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
 
 
 __all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR",
-           "definitions_dir", "from_definition", "load_trackers", "file_as_read", "EMU",
+           "definitions_dir", "from_definition", "load_trackers", "file_as_read", "files_as_read", "EMU",
            "TRACKERS", "POR_DEFECTO", "obtener",
            "tiene_clave", "with_key", "para_subir", "motivo_para_no_subir"]

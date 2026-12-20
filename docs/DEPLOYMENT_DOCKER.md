@@ -214,7 +214,9 @@ primera vez que arranca esta versión, si hay un `.bak` distinto de `config.yaml
 (así no se pierde lo que editaste en él) y después se aparta como `config.yaml.migrado`, que puedes borrar.
 
 Un Uploadrr anterior a esta versión (otra ruta en `uploadrr.path`) no admite el config por subida: la subida
-falla con un aviso para que lo actualices, en vez de escribir en su `config.yaml`.
+falla con un aviso para que lo actualices, en vez de escribir en su `config.yaml`. Lo mismo si no es de la misma
+versión que eMuwarr o si sus ficheros de tracker (`data/trackers`) no son los que eMuwarr leyó al arrancar: actualiza
+los dos a la vez, o deja la ruta que trae la imagen.
 
 ## 7. Actualizar
 

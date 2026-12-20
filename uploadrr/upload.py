@@ -144,7 +144,8 @@ class Uploadrr:
         # 8. VALIDATE TRACKERS
         # =====================================================================
         trackers = normalize_trackers(global_meta)
-        tracker_registry = load_trackers(trackers, self.config)
+        # --solo-cliente uploads nothing: it only takes the .torrent that is already there.
+        tracker_registry = load_trackers(trackers, self.config, for_upload=global_meta.get("solo_cliente") is None)
         if not any(t in tracker_registry for t in trackers):
             console.print(f"[bold red]❌ No valid trackers: {', '.join(trackers)}[/bold red]")
             eventos.resultado(False, "sin_trackers")
@@ -432,7 +433,7 @@ class Uploadrr:
                 return "base_sin_torrent", f"No se pudo sacar {de}: {motivo}"
         else:
             de = f"el torrent {torrent_id} de {tracker_id}"
-            registro = load_trackers([tracker_id], self.config)
+            registro = load_trackers([tracker_id], self.config, for_upload=False)
             datos = registro.get(tracker_id)
             origen = datos["class"](config=self.config) if datos else None
             if not hasattr(origen, "descargar_subido"):

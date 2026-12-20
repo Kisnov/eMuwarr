@@ -222,8 +222,8 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   next to its package (the image carries that copy too) and no other folder, and doesn't start without it: the address a
   tracker's key is sent to comes from these files. An upload is only launched with an Uploadrr whose tracker files are,
   all of them, the ones the app read when it started (`check_tracker_files`, like `sin_config_por_subida`;
-  `trackers.files_as_read`: a `--base-desde` source is another tracker), and Uploadrr itself loads no tracker whose file
-  says `ids_checked` false (`loads.load_trackers`). It still needs its logo in
+  `trackers.files_as_read`: a `--base-desde` source is another tracker), and Uploadrr itself uploads to no tracker whose file
+  says `ids_checked` false (`loads.load_trackers`; a .torrent already there can still be taken). It still needs its logo in
   `frontend/src/assets/trackers/<id>.png` (`tests/test_complete_trackers.py`). Everything else follows: its key in Settings (`ajustes_registro` generates it; GET `/settings` lists
   `other_trackers`, PUT takes `tracker_api_keys`), its id labels (`emu._etiquetas_de`), its series categories (labels whose
   tokens are all `tv*`) and its rate limit (`limitador_compartido.DEFAULT_CAPACITY` unless `CAPACIDAD` lists it). The
