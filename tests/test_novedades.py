@@ -47,7 +47,9 @@ def test_catalog_ahead_of_the_running_version_is_ignored(conn, monkeypatch):
 
 def test_texts_follow_the_ui_language(conn):
     i18n.set_language("en")
-    assert novedades.estado(conn)["versiones"][0]["entradas"][0]["titulo"] == "Optional AI assistant"
+    # By version, not by position: every release puts its own entries first.
+    by_version = {v["version"]: v for v in novedades.historial()}
+    assert by_version["2.9.0"]["entradas"][0]["titulo"] == "Optional AI assistant"
 
 
 
