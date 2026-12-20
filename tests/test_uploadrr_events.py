@@ -296,8 +296,8 @@ def test_job_command_has_events_only_with_contract(db_conn, tmp_path, fake_uploa
     assert con["eventos"] == str(events_path(jid))
     # El reenvío a qBittorrent usa su propio fichero: puede repetirse sobre el mismo trabajo.
     reenvio = build_uploadrr_execution_command(job, conn=db_conn, solo_cliente="4242")
-    assert reenvio["args"][-6:-4] == ["--eventos", str(events_path(jid, resend=True))]
-    assert events_path(jid) != events_path(jid, resend=True)
+    assert reenvio["args"][-6:-4] == ["--eventos", reenvio["eventos"]]
+    assert str(events_path(jid)) != reenvio["eventos"]
 
 
 # ---------------------------------------------------------------------------

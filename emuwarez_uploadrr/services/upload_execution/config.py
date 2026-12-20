@@ -151,9 +151,9 @@ def _no_preparada(exc: Exception) -> ConfigNoPreparada:
 CARPETA_CONFIGS = "config_uploadrr"
 
 
-def ruta_config(job_id: int, *, reenvio: bool = False) -> Path:
+def ruta_config(launch: int | str) -> Path:
     """El config de Uploadrr de este trabajo, junto a la base; el reenvío a qBittorrent repite el trabajo con otro nombre."""
-    return db_path().parent / CARPETA_CONFIGS / f"{job_id}{'-reenvio' if reenvio else ''}.yaml"
+    return db_path().parent / CARPETA_CONFIGS / f"{launch}.yaml"
 
 
 def ruta_descripcion(job_id: int) -> Path:
@@ -185,10 +185,10 @@ def sin_config_por_subida(cwd: str) -> ConfigNoPreparada:
     )
 
 
-def tracker_files_path(job_id: int, *, resend: bool = False) -> Path:
+def tracker_files_path(launch: int | str) -> Path:
     """This job's copy of the tracker files (`--tracker-files`), next to its config: deleted with it at the end and
     at startup."""
-    return db_path().parent / CARPETA_CONFIGS / f"{job_id}{'-reenvio' if resend else ''}-trackers"
+    return db_path().parent / CARPETA_CONFIGS / f"{launch}-trackers"
 
 
 def prepare_tracker_files(cwd: str, folder: str | os.PathLike | None) -> None:

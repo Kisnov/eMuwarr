@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import secrets
 import sys
 from pathlib import Path
 from typing import Any
@@ -335,17 +336,21 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
         episode = cmd_data.get("episode")
 
         # Los eventos solo si el checkout de Uploadrr los admite (trae su contrato); si no, se lanza como siempre.
+        # A previous resend may still be reading its files after the app restarts.
+        launch = job.get("id")
+        if launch and solo_cliente:
+            launch = f"{launch}-reenvio-{secrets.token_hex(16)}"
         eventos = None
-        if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and supports_events(uploadrr_path):
-            eventos = str(events_path(job["id"], resend=bool(solo_cliente)))
+        if runtime["runtime_type"] == RUNTIME_EMU and launch and supports_events(uploadrr_path):
+            eventos = str(events_path(launch))
         # Igual el config de esta subida: sin `--config` se prepara el config.yaml compartido (config.py).
         config = None
-        if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and supports_config(uploadrr_path):
-            config = str(ruta_config(job["id"], reenvio=bool(solo_cliente)))
+        if runtime["runtime_type"] == RUNTIME_EMU and launch and supports_config(uploadrr_path):
+            config = str(ruta_config(launch))
         # And this upload's copy of the tracker files the app read: without `--tracker-files` it is not launched.
         tracker_files = None
-        if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and reads_tracker_files(uploadrr_path):
-            tracker_files = str(tracker_files_path(job["id"], resend=bool(solo_cliente)))
+        if runtime["runtime_type"] == RUNTIME_EMU and launch and reads_tracker_files(uploadrr_path):
+            tracker_files = str(tracker_files_path(launch))
         # La descripción propia: el reenvío a qBittorrent no sube nada, no la necesita.
         descripcion_texto = None if solo_cliente else (job.get("descripcion") or "").strip() or None
         descripcion = None

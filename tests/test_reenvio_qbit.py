@@ -394,11 +394,13 @@ def test_reenvio_con_eventos_bien(db_conn, tmp_path, uploadrr, avisos, monkeypat
     argv = popen.call_args.args[0]
     assert argv[-9:-6] == ["--resume", "--solo-cliente", "4242"]
     assert (argv[-6], argv[-4], argv[-2]) == ("--eventos", "--config", "--tracker-files")
-    assert Path(argv[-5]).name == f"{jid}-reenvio.jsonl" and not Path(argv[-5]).exists()
+    launch = Path(argv[-5]).stem
+    assert launch.startswith(f"{jid}-reenvio-")
+    assert Path(argv[-5]).name == f"{launch}.jsonl" and not Path(argv[-5]).exists()
     # Su propio config, con las claves de Ajustes, borrado al terminar; el config.yaml del usuario no se toca.
-    assert Path(argv[-3]).name == f"{jid}-reenvio.yaml" and not Path(argv[-3]).exists()
+    assert Path(argv[-3]).name == f"{launch}.yaml" and not Path(argv[-3]).exists()
     # And its own copy of the tracker files the app read, deleted at the end too.
-    assert Path(argv[-1]).name == f"{jid}-reenvio-trackers" and not Path(argv[-1]).exists()
+    assert Path(argv[-1]).name == f"{launch}-trackers" and not Path(argv[-1]).exists()
     assert tracker_files == [trackers.files_as_read()]
     assert f"api_key: '{CLAVE_EMU}'" in leidos[0]
     assert (uploadrr / "data" / "config.yaml").read_text(encoding="utf-8") == "DEFAULT:\n  tmdb: ''\n"

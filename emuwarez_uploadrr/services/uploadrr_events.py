@@ -71,10 +71,10 @@ def reads_tracker_files(uploadrr_dir: str | os.PathLike | None) -> bool:
     return type(reader) is int and reader == TRACKER_FILES_READER
 
 
-def events_path(job_id: int, *, resend: bool = False) -> Path:
+def events_path(launch: int | str) -> Path:
     """El fichero de eventos de este trabajo, junto a la base (el proceso de Uploadrr lo escribe con el mismo usuario).
     Un trabajo nuevo por intento; el reenvío a qBittorrent repite el mismo, por eso lleva su propio nombre."""
-    return db_path().parent / "eventos_uploadrr" / f"{job_id}{'-reenvio' if resend else ''}.jsonl"
+    return db_path().parent / "eventos_uploadrr" / f"{launch}.jsonl"
 
 
 def prepare_file(path: str | os.PathLike) -> bool:

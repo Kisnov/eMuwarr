@@ -165,10 +165,10 @@ def test_las_claves_de_nobs_y_milnueve_van_en_su_bloque(tmp_path, sin_registro):
 
 def test_cada_subida_tiene_el_suyo(tmp_path, sin_registro):
     uploadrr = _uploadrr(tmp_path, "completo")
-    rutas = [ue.ruta_config(1), ue.ruta_config(2), ue.ruta_config(1, reenvio=True)]
+    rutas = [ue.ruta_config(1), ue.ruta_config(2), ue.ruta_config("1-reenvio-abc")]
     for jid, ruta in zip((1, 2, 1), rutas):
         ue.preparar_config_de_la_subida(jid, str(uploadrr), ruta)
-    assert len(set(rutas)) == 3 and rutas[2].name == "1-reenvio.yaml"
+    assert len(set(rutas)) == 3 and rutas[2].name == "1-reenvio-abc.yaml"
 
     ue.borrar_config_de_la_subida(rutas[0])
 
@@ -212,12 +212,12 @@ def test_al_arrancar_se_barren_los_que_quedaron(tmp_path):
     assert ue.barrer_configs_de_subidas() == 0  # sin carpeta
     carpeta = tmp_path / "config_uploadrr"
     carpeta.mkdir()
-    for nombre in ("3.yaml", "3-reenvio.yaml"):
+    for nombre in ("3.yaml", "3-reenvio.yaml", "3-reenvio-abc.yaml"):
         (carpeta / nombre).write_text("TRACKERS:\n  EMU:\n    api_key: de-una-subida-muerta\n", encoding="utf-8")
-    for nombre in ("3-trackers", "3-reenvio-trackers"):  # the tracker files of each one, a folder
+    for nombre in ("3-trackers", "3-reenvio-trackers", "3-reenvio-abc-trackers"):  # the tracker files of each one, a folder
         (carpeta / nombre).mkdir()
         (carpeta / nombre / "EMU.json").write_bytes(b"{}")
-    assert ue.barrer_configs_de_subidas() == 4
+    assert ue.barrer_configs_de_subidas() == 6
     (carpeta / "4.yaml").write_text("TRACKERS: {}\n", encoding="utf-8")
     (carpeta / "4-trackers").mkdir()
     eventos = tmp_path / "eventos_uploadrr"
@@ -275,8 +275,10 @@ def test_el_comando_lleva_config_solo_si_uploadrr_lo_admite(db_conn, tmp_path, f
     assert nuevo["args"] == viejo["args"][:-2] + ["--config", str(ue.ruta_config(jid))] + tracker_files
     assert nuevo["config"] == str(ue.ruta_config(jid))
     reenvio = build_uploadrr_execution_command(job, conn=db_conn, solo_cliente="4242")
-    assert reenvio["args"][-4:] == ["--config", str(ue.ruta_config(jid, reenvio=True)),
-                                    "--tracker-files", str(ue.tracker_files_path(jid, resend=True))]
+    retry = build_uploadrr_execution_command(job, conn=db_conn, solo_cliente="4242")
+    for key in ("config", "eventos", "tracker_files"):
+        assert reenvio[key] != retry[key]
+    assert reenvio["args"][-4:] == ["--config", reenvio["config"], "--tracker-files", reenvio["tracker_files"]]
 
 
 def _copia_de_lo_leido(tmp_path, monkeypatch) -> Path:
@@ -377,8 +379,8 @@ def test_the_files_are_the_ones_the_app_read_not_the_ones_on_disk_now(fake_uploa
     from emuwarez_uploadrr.services import trackers
     on_disk = (trackers.definitions_dir() / "EMU.json").read_bytes()
     monkeypatch.setitem(trackers._FILES, "EMU.json", on_disk + b"\n")
-    folder = ue.tracker_files_path(7, resend=True)
-    assert folder.name == "7-reenvio-trackers"
+    folder = ue.tracker_files_path("7-reenvio-abc")
+    assert folder.name == "7-reenvio-abc-trackers"
 
     ue.prepare_tracker_files(str(fake_uploadrr_emu_dir), folder)
 
