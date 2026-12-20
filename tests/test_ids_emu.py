@@ -5,6 +5,7 @@ Uploadrr envía con ella los ids de la subida; la app pone con ella el nombre a 
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 import pytest
 
@@ -19,7 +20,8 @@ def tabla():
 
 
 def test_la_app_y_uploadrr_leen_el_mismo_fichero(tabla):
-    assert emu.RUTA_IDS_EMU.resolve() == (trackers.definitions_dir() / "EMU.json").resolve()
+    uploadrr = Path(__file__).resolve().parents[1] / "uploadrr"  # src/trackers/unit3d_tabla.py reads its data/trackers
+    assert emu.RUTA_IDS_EMU.resolve() == (uploadrr / "data" / "trackers" / "EMU.json").resolve()
     for seccion, etiquetas in (("categories", emu.EMU_CATEGORIAS), ("types", emu.EMU_TIPOS),
                                ("resolutions", emu.EMU_RESOLUCIONES)):
         assert etiquetas == {e["id"]: e["label"] for e in tabla[seccion] if "label" in e}

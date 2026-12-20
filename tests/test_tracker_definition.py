@@ -320,6 +320,10 @@ def _changed(path: str, value) -> dict:
     ("defaults", {"categories": -1, "types": 0, "resolutions": 10}, "defaults.categories"),
     ("search", {"resolution_groups": [["3", "4"]], "category_groups": {}}, "search.resolution_groups"),
     ("search", {"resolution_groups": [[3, 4]]}, "search"),
+    ("search", {"resolution_groups": [[9999]], "category_groups": {}},
+     "search.resolution_groups uses an id its resolutions don't have: 9999"),
+    ("search", {"resolution_groups": [], "category_groups": {"movie": [9999]}},
+     "search.category_groups uses an id its categories don't have: 9999"),
     ("search", {"resolution_groups": [[3, -4]], "category_groups": {}}, "search.resolution_groups"),
     ("search", {"resolution_groups": [[3, 4]], "category_groups": {}, "type_groups": []}, "and nothing else"),
 ])

@@ -316,6 +316,15 @@ def validate(raw: Any) -> Dict[str, Any]:
         strangers = sorted(str(i) for i in set(codecs.values()) - type_ids - {0})
         if strangers:
             raise DefinitionError(f"type_by_codec.{type_token} uses an id its types don't have: {', '.join(strangers)}")
+    # A duplicate search with an id the tracker doesn't have would look in the wrong place, or nowhere.
+    search = definition["search"]
+    for key, section, groups in (("resolution_groups", "resolutions", search["resolution_groups"]),
+                                 ("category_groups", "categories", list(search["category_groups"].values()))):
+        known = {entry["id"] for entry in definition[section]}
+        strangers = sorted({i for group in groups for i in group} - known)
+        if strangers:
+            raise DefinitionError(f"search.{key} uses an id its {section} don't have: "
+                                  f"{', '.join(str(i) for i in strangers)}")
     naming = definition["naming"]
     if naming["style"] != "uploadrr" and (naming["format"] != NAMING_FORMATS[0] or naming["replace"]):
         raise DefinitionError("naming.format and naming.replace are for the name Uploadrr makes: with the style "

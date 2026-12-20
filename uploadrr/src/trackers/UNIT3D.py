@@ -64,8 +64,8 @@ def _ya_existe(response: httpx.Response) -> bool:
 
 class Unit3d:
     """
-    Base class for Unit3D trackers.
-    Subclasses must define:
+    Base class for Unit3D trackers. No tracker has a subclass of its own any more: `Unit3dConTabla`
+    (unit3d_tabla.py) sets these from the tracker's file:
     - tracker: str
     - domain: str
     - allowed_imghosts: list[str]
