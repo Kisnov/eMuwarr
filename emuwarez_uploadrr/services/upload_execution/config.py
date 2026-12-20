@@ -30,7 +30,7 @@ from ..uploadrr_config import (
     stage_tracker_config,
     staged_config_text,
 )
-from ..trackers import EMU, TRACKERS, definitions_dir
+from ..trackers import EMU, TRACKERS, file_as_read
 from ..uploadrr_contract import get_runtime_settings
 from .comun import _get_db_conn, logger
 from .registro import append_upload_log
@@ -182,20 +182,24 @@ def sin_config_por_subida(cwd: str) -> ConfigNoPreparada:
     )
 
 
-def comprobar_fichero_del_tracker(cwd: str, tracker) -> None:
-    """The Uploadrr about to be launched must have, for `tracker` (its row), the tracker file the app read: its ids
-    and what it sends come from that file, and the app's rules, names and checks from this one. Another `uploadrr.path`
-    with a different file (or none) is not launched: it would upload with other ids than the ones just checked."""
-    fichero = f"{tracker.uploadrr}.json"
+def check_tracker_file(cwd: str, tracker) -> None:
+    """The Uploadrr about to be launched must have, for `tracker` (its row), the tracker file the app read when it
+    started: its ids and what it sends come from that file, and the app's rules, names and checks from the one it
+    read. Another `uploadrr.path` with a different file (or none) is not launched: it would upload with other ids than
+    the ones just checked. Nor is one whose file matches what is on disk now but not what the app read (a file edited
+    while the app runs): the app is restarted first."""
+    file_name = f"{tracker.uploadrr}.json"
+    read_at_start = file_as_read(tracker)
     try:
-        if (Path(cwd) / "data" / "trackers" / fichero).read_bytes() == (definitions_dir() / fichero).read_bytes():
+        if read_at_start is not None and (Path(cwd) / "data" / "trackers" / file_name).read_bytes() == read_at_start:
             return
     except OSError:
         pass
     raise ConfigNoPreparada(
-        t("El Uploadrr de {path} no tiene el mismo fichero de {tracker} que esta versión de eMuwarr "
-          "(data/trackers/{file}). No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen.",
-          path=cwd, tracker=tracker.nombre, file=fichero)
+        t("El Uploadrr de {path} no tiene el mismo fichero de {tracker} que leyó esta versión de eMuwarr al arrancar "
+          "(data/trackers/{file}). No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen; si has "
+          "actualizado eMuwarr sin reiniciarlo, reinícialo.",
+          path=cwd, tracker=tracker.nombre, file=file_name)
     )
 
 

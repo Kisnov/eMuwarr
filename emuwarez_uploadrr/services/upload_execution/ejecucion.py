@@ -51,7 +51,7 @@ from .concurrencia import _upload_concurrency_gate
 from .config import (
     ConfigNoPreparada,
     borrar_config_de_la_subida,
-    comprobar_fichero_del_tracker,
+    check_tracker_file,
     preparar_config_de_la_subida,
     preparar_descripcion_de_la_subida,
     sin_config_por_subida,
@@ -195,7 +195,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 return
             if not config_ruta:
                 raise sin_config_por_subida(cwd)
-            comprobar_fichero_del_tracker(cwd, destino)
+            check_tracker_file(cwd, destino)
             preparar_config_de_la_subida(job_id, cwd, config_ruta)
         if descripcion_ruta:
             preparar_descripcion_de_la_subida(descripcion_ruta, cmd["descripcion_texto"])

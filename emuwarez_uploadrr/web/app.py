@@ -332,7 +332,7 @@ def create_app() -> FastAPI:
     from .logging_setup import setup_app_logging
 
     setup_app_logging()
-    trackers.log_passed_over()  # said at import, before this log existed
+    trackers.log_import_warnings()  # said at import, before this log existed
     _req_log = logging.getLogger("emuwarez.request")
 
     app = FastAPI(

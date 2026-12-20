@@ -67,18 +67,38 @@ NAMING_EMU, NAMING_UPLOADRR = tracker_definition.NAMING_STYLES
 _EMU_ID, _EMU_FILE = "emu", "EMU.json"
 
 
-# What _first_readable said of the folders it left out when this module was imported. The app's log doesn't exist
-# yet at that point (the lines only reach stderr), so log_passed_over says them again once it does.
-_PASSED_OVER: list[str] = []
+# What was said of the folders of tracker files when this module was imported (one left out, or the files read from
+# another place than the app's own copy). The app's log doesn't exist yet at that point (the lines only reach
+# stderr), so log_import_warnings says them again once it does.
+_SAID_AT_IMPORT: list[str] = []
+# Where Uploadrr is, for the package installed without its own copy of the files: the configured one, then the image's.
+_UPLOADRR_ROOTS = (Path(DEFAULT_UPLOADRR_PATH), Path("/opt/Uploadrr"))
+
+
+def _say(line: str, said: list[str] | None) -> None:
+    logger.warning(line)
+    if said is not None:
+        said.append(line)
+
+
+def _mode(path: Path) -> int | None:
+    """The file type of `path`, None when there is nothing there. An answer the system refuses (no permission to
+    look) is an error on every Python: since 3.14 `Path.is_file` and `is_dir` say False for it, and the folder would
+    be left out without a word."""
+    try:
+        return path.stat().st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        return None
 
 
 def _is_file(path: Path) -> bool:
-    """`Path.is_file`, except that an answer the system refuses (no permission to look) is an error on every Python:
-    since 3.14 `is_file` says False for it, and the folder would be left out without a word."""
-    try:
-        return stat.S_ISREG(path.stat().st_mode)
-    except (FileNotFoundError, NotADirectoryError):
-        return False
+    mode = _mode(path)
+    return mode is not None and stat.S_ISREG(mode)
+
+
+def _is_dir(path: Path) -> bool:
+    mode = _mode(path)
+    return mode is not None and stat.S_ISDIR(mode)
 
 
 def _first_readable(roots: tuple[Path, ...], said: list[str] | None = None) -> Path:
@@ -88,10 +108,7 @@ def _first_readable(roots: tuple[Path, ...], said: list[str] | None = None) -> P
     then says what is wrong with it). A folder passed over is logged with the reason (and kept in `said`): the app
     then runs with another copy of the files, and nothing else would say so."""
     def pass_over(candidate: Path, reason: object) -> None:
-        line = f"Los ficheros de tracker de {candidate} no se usan: {reason}"
-        logger.warning(line)
-        if said is not None:
-            said.append(line)
+        _say(f"Los ficheros de tracker de {candidate} no se usan: {reason}", said)
 
     candidates = list(dict.fromkeys(root / "data" / "trackers" for root in roots))
     fallback = None
@@ -113,20 +130,26 @@ def _first_readable(roots: tuple[Path, ...], said: list[str] | None = None) -> P
 @functools.lru_cache(maxsize=1)
 def definitions_dir() -> Path:
     """Where the tracker files are: the `uploadrr/data/trackers` next to this package (the checkout's, or the copy
-    the Dockerfile puts there), of this app's own commit; without it (the package installed alone), Uploadrr's own.
-    `UPLOADRR_PATH` can point at another Uploadrr, older or newer, whose files this version doesn't read: it is only
-    used when its files are readable, so it never stops the app. The Uploadrr an upload is launched with
-    (`uploadrr.path`) can be yet another: it must have the same file for that tracker
-    (upload_execution.config.comprobar_fichero_del_tracker)."""
-    return _first_readable((Path(__file__).resolve().parents[2] / "uploadrr", Path(DEFAULT_UPLOADRR_PATH),
-                            Path("/opt/Uploadrr")), _PASSED_OVER)
+    the Dockerfile puts there), of this app's own commit. When that folder is there it is the only one read, whatever
+    it holds: the address each tracker's key is sent to comes from these files, so a mistake in the app's copy stops
+    the app and never hands the choice to a folder someone else may write (`/opt/Uploadrr/data` in the image is open
+    to every user). Only the package installed alone, with no copy of its own, reads Uploadrr's: the first of
+    `_UPLOADRR_ROOTS` it reads whole (`UPLOADRR_PATH` can point at an older or newer Uploadrr whose files this
+    version doesn't read), and the log says which. The Uploadrr an upload is launched with (`uploadrr.path`) can be
+    yet another: it must have the same file for that tracker (upload_execution.config.check_tracker_file)."""
+    own = Path(__file__).resolve().parents[2] / "uploadrr" / "data" / "trackers"
+    if _is_dir(own):
+        return own
+    chosen = _first_readable(_UPLOADRR_ROOTS, _SAID_AT_IMPORT)
+    _say(f"Los ficheros de tracker se leen de {chosen}: esta instalación no trae su copia", _SAID_AT_IMPORT)
+    return chosen
 
 
-def log_passed_over() -> None:
-    """The folders of tracker files left out at import, said once in the app's log (web/app.py calls it when the log
-    is set up): until then the warning only reached stderr, where `/api/logs` and app.log don't look."""
-    while _PASSED_OVER:
-        logger.warning(_PASSED_OVER.pop(0))
+def log_import_warnings() -> None:
+    """What was said of the folders of tracker files at import, said once in the app's log (web/app.py calls it when
+    the log is set up): until then the warning only reached stderr, where `/api/logs` and app.log don't look."""
+    while _SAID_AT_IMPORT:
+        logger.warning(_SAID_AT_IMPORT.pop(0))
 
 
 def from_definition(definition: dict) -> Tracker:
@@ -144,23 +167,33 @@ def from_definition(definition: dict) -> Tracker:
         has_requests_api=site["requests_api"])
 
 
-def load_trackers(directory: Path | None = None) -> dict[str, Tracker]:
+def load_trackers(directory: Path | None = None, raw: dict[str, bytes] | None = None) -> dict[str, Tracker]:
     """Every tracker with a file, by id and in the order they are listed everywhere. Without eMuwarez's nothing
-    works (the library's own columns and every default are its): an error that says so, never a half-read list."""
+    works (the library's own columns and every default are its): an error that says so, never a half-read list.
+    With `raw`, each file's bytes as they were read are left in it under the file's name."""
     directory = directory or definitions_dir()
-    trackers = {row.id: row for row in map(from_definition, tracker_definition.load_all(directory))}
+    trackers = {row.id: row for row in map(from_definition, tracker_definition.load_all(directory, raw))}
     if _EMU_ID not in trackers:
         raise tracker_definition.DefinitionError(f"No eMuwarez tracker file ({_EMU_FILE}) in {directory}")
     return trackers
 
 
-TRACKERS: dict[str, Tracker] = load_trackers()
+# Each tracker file as it was read to build TRACKERS, by its name: what file_as_read gives.
+_FILES: dict[str, bytes] = {}
+TRACKERS: dict[str, Tracker] = load_trackers(raw=_FILES)
 EMU = TRACKERS[_EMU_ID]
 # `trackers.NOBS`, `trackers.MNV`…: each one also by its Uploadrr name, as when they were written here.
 globals().update({t.uploadrr: t for t in TRACKERS.values() if t.uploadrr not in globals()})
 
 # El de las filas de antes de que hubiera varios, y el de toda llamada que aún no dice cuál.
 POR_DEFECTO = EMU.id
+
+
+def file_as_read(tracker: Tracker) -> bytes | None:
+    """The bytes of `tracker`'s file as the app read them when it started, which its rules, names and ids come from
+    (None for a row that came from no file). An upload is launched only with an Uploadrr that has those same bytes
+    (upload_execution.config.check_tracker_file): the file on disk can have changed since, and the app hasn't."""
+    return _FILES.get(f"{tracker.uploadrr}.json")
 
 
 def obtener(tracker_id: str) -> Tracker:
@@ -209,5 +242,6 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
 
 
 __all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR",
-           "definitions_dir", "from_definition", "load_trackers", "EMU", "TRACKERS", "POR_DEFECTO", "obtener",
+           "definitions_dir", "from_definition", "load_trackers", "file_as_read", "log_import_warnings", "EMU",
+           "TRACKERS", "POR_DEFECTO", "obtener",
            "tiene_clave", "with_key", "para_subir", "motivo_para_no_subir"]

@@ -8,6 +8,7 @@ file whole, and services/trackers.py builds the app's tracker list from them.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import importlib.util
 import json
 from pathlib import Path
@@ -131,23 +132,72 @@ def test_an_uploadrr_with_files_this_version_cannot_read_is_passed_over(tmp_path
         f"Los ficheros de tracker de {other / 'data' / 'trackers'} no se usan: falta el de eMuwarez"]
 
 
-def test_the_folders_passed_over_at_import_are_the_ones_said_again(monkeypatch):
-    """definitions_dir keeps what it passes over in the list log_passed_over reads."""
-    seen = []
-    monkeypatch.setattr(trackers, "_first_readable", lambda roots, said=None: seen.append(said) or FILES)
-    assert trackers.definitions_dir.__wrapped__() == FILES
-    assert len(seen) == 1 and seen[0] is trackers._PASSED_OVER
+def _installed_alone(tmp_path, monkeypatch, *uploadrrs: Path) -> list[str]:
+    """The app as a package with no `uploadrr/` next to it, and Uploadrr in `uploadrrs`. What it says at import."""
+    package = tmp_path / "site-packages" / "emuwarez_uploadrr" / "services"
+    package.mkdir(parents=True)
+    said: list[str] = []
+    monkeypatch.setattr(trackers, "__file__", str(package / "trackers.py"))
+    monkeypatch.setattr(trackers, "_UPLOADRR_ROOTS", uploadrrs)
+    monkeypatch.setattr(trackers, "_SAID_AT_IMPORT", said)
+    return said
+
+
+def test_the_apps_own_copy_is_the_only_one_read_when_it_is_there(tmp_path, monkeypatch):
+    """The address a tracker's key goes to comes from these files: with its own copy there, good or bad, the app
+    never reads them from a folder someone else may write."""
+    good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
+    said = _installed_alone(tmp_path, monkeypatch, good)
+    own = _uploadrr_with(tmp_path / "site-packages" / "uploadrr", None) / "data" / "trackers"
+    assert trackers.definitions_dir.__wrapped__() == own and not said
+    with pytest.raises(td.DefinitionError, match="No eMuwarez tracker file"):  # and the app stops, with the reason
+        trackers.load_trackers(own)
+    _write(own, {**_raw("EMU"), "version": 1})
+    assert trackers.definitions_dir.__wrapped__() == own and not said
+    with pytest.raises(td.DefinitionError, match="version 1"):
+        trackers.load_trackers(own)
+
+
+def test_an_own_copy_the_app_may_not_look_into_stops_it(tmp_path, monkeypatch):
+    """Not a reason to read another folder's files: `Path.is_dir` says False for it since Python 3.14, and the app
+    would go on with Uploadrr's."""
+    good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
+    _installed_alone(tmp_path, monkeypatch, good)
+    own = _uploadrr_with(tmp_path / "site-packages" / "uploadrr", _raw("EMU")) / "data" / "trackers"
+    stat = Path.stat
+
+    def no_permission(self, **kwargs):
+        if self == own:
+            raise PermissionError(13, "Permission denied", str(self))
+        return stat(self, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", no_permission)
+    with pytest.raises(PermissionError):
+        trackers.definitions_dir.__wrapped__()
+
+
+def test_the_package_installed_alone_reads_uploadrrs_files_and_says_which(tmp_path, monkeypatch, caplog):
+    """Without a copy of its own, the first Uploadrr it reads whole. What it left out and where it reads from are
+    kept for the app's log (log_import_warnings)."""
+    old = _uploadrr_with(tmp_path / "old", {**_raw("EMU"), "version": 1})
+    good = _uploadrr_with(tmp_path / "good", _raw("EMU"))
+    said = _installed_alone(tmp_path, monkeypatch, old, good)
+    with caplog.at_level("WARNING", logger="emuwarez.trackers"):
+        assert trackers.definitions_dir.__wrapped__() == good / "data" / "trackers"
+    assert said == [r.getMessage() for r in caplog.records] and len(said) == 2
+    assert str(old) in said[0] and "version 1" in said[0]
+    assert said[1] == f"Los ficheros de tracker se leen de {good / 'data' / 'trackers'}: esta instalación no trae su copia"
 
 
 def test_what_was_passed_over_at_import_is_said_again_in_the_apps_log(client, monkeypatch, caplog):
     """At import the app's log doesn't exist yet: the warning only reached stderr, not app.log or /api/logs."""
     from emuwarez_uploadrr.web.app import create_app
-    monkeypatch.setattr(trackers, "_PASSED_OVER", ["Los ficheros de tracker de /otra no se usan: version 1"])
+    monkeypatch.setattr(trackers, "_SAID_AT_IMPORT", ["Los ficheros de tracker de /otra no se usan: version 1"])
     with caplog.at_level("WARNING", logger="emuwarez.trackers"):
         create_app()
         create_app()
     assert [r.getMessage() for r in caplog.records] == ["Los ficheros de tracker de /otra no se usan: version 1"]
-    assert trackers._PASSED_OVER == []  # once
+    assert trackers._SAID_AT_IMPORT == []  # once
 
 
 def test_a_folder_with_one_file_it_cannot_read_is_passed_over_whole(tmp_path):
@@ -196,6 +246,24 @@ def test_with_no_readable_folder_the_error_says_what_is_wrong(tmp_path):
 def test_the_id_labels_come_from_the_same_folder_as_the_rows():
     from emuwarez_uploadrr.integrations import emu
     assert emu._ruta_ids("NOBS") == trackers.definitions_dir() / "NOBS.json"
+
+
+def test_each_file_is_kept_as_it_was_read():
+    """What an Uploadrr about to be launched is compared with (upload_execution.config.check_tracker_file)."""
+    assert set(trackers._FILES) == {p.name for p in FILES.glob("*.json")}
+    assert trackers.file_as_read(trackers.EMU) == (FILES / "EMU.json").read_bytes()
+    assert trackers.file_as_read(dataclasses.replace(trackers.EMU, uploadrr="NEW")) is None
+
+
+def test_a_folder_that_cannot_be_listed_is_an_error_not_a_folder_with_no_files(tmp_path, monkeypatch):
+    assert td.load_all(tmp_path / "missing") == []  # no folder, no files
+
+    def no_permission(self):
+        raise PermissionError(13, "Permission denied", str(self))
+
+    monkeypatch.setattr(Path, "iterdir", no_permission)
+    with pytest.raises(td.DefinitionError, match="Permission denied"):
+        td.load_all(tmp_path)
 
 
 # --- defaults ---
@@ -269,6 +337,7 @@ def _changed(path: str, value) -> dict:
     ("types", [{"id": "4", "tokens": ["webdl"]}], "types[0]"),
     ("types", [{"id": 4}], "types[0].tokens"),
     ("types", [{"id": 4, "tokens": ["encode"]}, {"id": 5, "tokens": ["encode"]}], "token on two entries"),
+    ("types", [{"id": 4, "tokens": ["encode", "encode"]}], "types[0].tokens has a token twice: encode"),
     # Uploadrr looks a token up without case or hyphens: these two are one, and the later id would win.
     ("types", [{"id": 4, "tokens": ["encode", "web-dl"]}, {"id": 5, "tokens": ["WEBDL"]}], "two entries: WEBDL"),
     ("categories", [{"id": 1, "label": "Movie", "tokens": ["movie"]}, {"id": 1, "label": "TV", "tokens": ["tv"]}],
@@ -283,6 +352,27 @@ def test_a_mistake_is_refused_and_named(tmp_path, path, value, says):
     with pytest.raises(td.DefinitionError) as error:
         td.load(file)
     assert "OE.json" in str(error.value) and says in str(error.value)
+
+
+def test_a_refused_address_is_not_repeated_in_the_message(tmp_path):
+    """It can carry a user and a password, and the message goes to the log."""
+    file = _write(tmp_path, _changed("site.url", "https://someone:s3cret@onlyencodes.cc"), "OE")
+    with pytest.raises(td.DefinitionError) as error:
+        td.load(file)
+    assert "site.url must be an https origin" in str(error.value)
+    assert "s3cret" not in str(error.value) and "someone" not in str(error.value)
+
+
+def test_one_entry_can_write_a_token_two_ways_but_not_twice_the_same():
+    """`encode` and `ENCODE` on one entry are two spellings Uploadrr takes; the same spelling twice, it refuses."""
+    raw = _minimal()
+    token = raw["types"][0]["tokens"][0]
+    other = token.upper() if token != token.upper() else token.lower()
+    raw["types"][0]["tokens"] = [token, other]
+    td.validate(raw)
+    raw["types"][0]["tokens"] = [token, token]
+    with pytest.raises(td.DefinitionError, match="token twice"):
+        td.validate(raw)
 
 
 @pytest.mark.parametrize("missing", ["site", "tracker", "categories", "types", "resolutions", "defaults", "search"])

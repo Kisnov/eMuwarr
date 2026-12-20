@@ -285,9 +285,9 @@ def auth_headers(admin_token):
     return {"Authorization": f"Bearer {admin_token}"}
 
 
-def con_ficheros_de_tracker(uploadrr_dir: Path) -> Path:
+def with_tracker_files(uploadrr_dir: Path) -> Path:
     """A fake Uploadrr folder with the tracker files the app read, in its data/trackers: like one without --config,
-    the app launches no Uploadrr whose file for the upload's tracker is another (comprobar_fichero_del_tracker)."""
+    the app launches no Uploadrr whose file for the upload's tracker is another (check_tracker_file)."""
     from emuwarez_uploadrr.services.trackers import definitions_dir
 
     shutil.copytree(definitions_dir(), uploadrr_dir / "data" / "trackers", dirs_exist_ok=True)
@@ -314,7 +314,7 @@ def fake_uploadrr_emu_dir(tmp_path):
     shutil.copy(FAKE_UPLOADRR_EMU_SCRIPT.parent / "contrato_eventos.json", uploadrr_dir / "contrato_eventos.json")
     data_dir = uploadrr_dir / "data"
     data_dir.mkdir()
-    con_ficheros_de_tracker(uploadrr_dir)
+    with_tracker_files(uploadrr_dir)
     (data_dir / "config.yaml").write_text(
         "DEFAULT:\n"
         "  tmdb: PLACEHOLDER_TMDB_KEY\n"

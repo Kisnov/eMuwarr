@@ -328,35 +328,47 @@ def test_con_un_uploadrr_que_no_lo_admite_la_subida_falla_sin_lanzarlo(db_conn, 
     assert "config.yaml.bak" not in usuario and not (tmp_path / "config_uploadrr").exists()
 
 
-@pytest.mark.parametrize("cambio", ["otro", "ninguno"])
-def test_con_un_uploadrr_con_otro_fichero_del_tracker_la_subida_falla_sin_lanzarlo(
-        db_conn, tmp_path, monkeypatch, fake_uploadrr_emu_dir, fake_uploadrr_python_path, cambio):
-    """Otro `uploadrr.path` cuyo `data/trackers/EMU.json` no es el que leyó la app subiría con otros ids que los que
-    la app acaba de comprobar: no se lanza."""
-    copia = _copia_de_lo_leido(tmp_path, monkeypatch)
-    suyo = fake_uploadrr_emu_dir / "data" / "trackers" / "EMU.json"
-    if cambio == "otro":
-        suyo.write_bytes(suyo.read_bytes().replace(b'"id": 1,', b'"id": 11,', 1))
+@pytest.mark.parametrize("change", ["other", "none"])
+def test_an_uploadrr_with_another_tracker_file_fails_the_upload_without_launching_it(
+        db_conn, tmp_path, monkeypatch, fake_uploadrr_emu_dir, fake_uploadrr_python_path, change):
+    """Another `uploadrr.path` whose `data/trackers/EMU.json` is not the one the app read would upload with other ids
+    than the ones the app has just checked: it is not launched."""
+    copy = _copia_de_lo_leido(tmp_path, monkeypatch)
+    its_file = fake_uploadrr_emu_dir / "data" / "trackers" / "EMU.json"
+    if change == "other":
+        its_file.write_bytes(its_file.read_bytes().replace(b'"id": 1,', b'"id": 11,', 1))
     else:
-        suyo.unlink()
-    usuario = _bytes_de(fake_uploadrr_emu_dir)
+        its_file.unlink()
+    before = _bytes_de(fake_uploadrr_emu_dir)
     jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
-    assert _esperar(lambda: get_upload_job(jid, conn=db_conn)["status"] == "failed"), "la subida no falló"
+    assert _esperar(lambda: get_upload_job(jid, conn=db_conn)["status"] == "failed"), "the upload did not fail"
     job = get_upload_job(jid, conn=db_conn)
 
     assert "no tiene el mismo fichero de eMuwarez" in job["error_message"] and "EMU.json" in job["error_message"]
     assert str(fake_uploadrr_emu_dir) in job["error_message"]
-    assert not copia.exists()  # Uploadrr no llegó a ejecutarse
-    assert _bytes_de(fake_uploadrr_emu_dir) == usuario and not (tmp_path / "config_uploadrr").exists()
+    assert not copy.exists()  # Uploadrr never ran
+    assert _bytes_de(fake_uploadrr_emu_dir) == before and not (tmp_path / "config_uploadrr").exists()
 
 
-def test_el_fichero_de_otro_tracker_no_frena_la_subida_a_este(fake_uploadrr_emu_dir):
-    """Solo cuenta el fichero del tracker de la subida: el de otro puede faltar o ser distinto."""
+def test_another_trackers_file_does_not_stop_an_upload_to_this_one(fake_uploadrr_emu_dir):
+    """Only the file of the upload's tracker counts: another's can be missing or different."""
     from emuwarez_uploadrr.services import trackers
     (fake_uploadrr_emu_dir / "data" / "trackers" / "NOBS.json").unlink()
-    ue.comprobar_fichero_del_tracker(str(fake_uploadrr_emu_dir), trackers.EMU)
+    ue.check_tracker_file(str(fake_uploadrr_emu_dir), trackers.EMU)
     with pytest.raises(ue.ConfigNoPreparada, match="N.O.B.S"):
-        ue.comprobar_fichero_del_tracker(str(fake_uploadrr_emu_dir), trackers.NOBS)
+        ue.check_tracker_file(str(fake_uploadrr_emu_dir), trackers.NOBS)
+
+
+def test_a_file_changed_on_disk_after_the_app_read_it_does_not_pass(fake_uploadrr_emu_dir, monkeypatch):
+    """The app keeps the rules of the file it read when it started. An Uploadrr that matches what is on disk now, but
+    not what the app read, is not launched: the two would work from different files."""
+    from emuwarez_uploadrr.services import trackers
+    ue.check_tracker_file(str(fake_uploadrr_emu_dir), trackers.EMU)
+    on_disk = (trackers.definitions_dir() / "EMU.json").read_bytes()
+    assert (fake_uploadrr_emu_dir / "data" / "trackers" / "EMU.json").read_bytes() == on_disk
+    monkeypatch.setitem(trackers._FILES, "EMU.json", on_disk + b"\n")  # what the app read was another version
+    with pytest.raises(ue.ConfigNoPreparada, match="eMuwarez"):
+        ue.check_tracker_file(str(fake_uploadrr_emu_dir), trackers.EMU)
 
 
 # ---------------------------------------------------------------------------

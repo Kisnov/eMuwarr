@@ -25,7 +25,7 @@ from ..services.trackers import definitions_dir
 
 logger = logging.getLogger("emuwarez.emu")
 
-# La tabla de ids de cada tracker está en su fichero de tracker, el mismo del que sale su fila (services/trackers.py).
+# Each tracker's id table is in its tracker file, the one its row comes from (services/trackers.py).
 def _ruta_ids(tracker: str) -> Path:
     return definitions_dir() / f"{tracker}.json"
 

@@ -32,7 +32,7 @@ from emuwarez_uploadrr.services.upload_execution import reenvio_qbit
 from emuwarez_uploadrr.services.upload_execution.comun import QBIT_LOGIN_INCORRECTO
 from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
-from tests.conftest import con_ficheros_de_tracker
+from tests.conftest import with_tracker_files
 
 POPEN = "emuwarez_uploadrr.services.upload_execution.ejecucion.subprocess.Popen"
 CLAVE_EMU = "clave_emu_secreta_123"
@@ -53,7 +53,7 @@ def uploadrr(db_conn, tmp_path):
     (carpeta / "upload.py").write_text("# stub")
     # Anuncia --config (y --eventos): sin él la app no lo lanza.
     shutil.copy(Path(__file__).parent / "fixtures" / "contrato_eventos.json", carpeta / "contrato_eventos.json")
-    con_ficheros_de_tracker(carpeta)  # ni con otros ficheros de tracker que los de la app
+    with_tracker_files(carpeta)  # nor one with other tracker files than the app's
     for clave, valor in (("uploadrr_path", str(carpeta)), ("emu_api_key", CLAVE_EMU), ("tmdb_api_key", "tmdb_x")):
         db_conn.execute("INSERT OR REPLACE INTO settings (key, value, is_secret) VALUES (?, ?, 0)", (clave, valor))
     db_conn.commit()

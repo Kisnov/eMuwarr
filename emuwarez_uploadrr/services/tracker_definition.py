@@ -27,7 +27,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 VERSION = 2
 PLATFORMS = ("unit3d",)
@@ -95,10 +95,12 @@ def _site_id(value: Any, where: str) -> str:
     return value
 
 
-def _matching(pattern: "re.Pattern[str]", what: str) -> Callable[[Any, str], str]:
+def _matching(pattern: "re.Pattern[str]", what: str, show: bool = True) -> Callable[[Any, str], str]:
+    """`show` False keeps the refused value out of the message: an address can carry a user and a password, and the
+    message is logged."""
     def check(value: Any, where: str) -> str:
         if not isinstance(value, str) or not pattern.fullmatch(value):
-            raise DefinitionError(f"{where} must be {what}, not {value!r}")
+            raise DefinitionError(f"{where} must be {what}" + (f", not {value!r}" if show else ""))
         return value
     return check
 
@@ -132,7 +134,7 @@ def _object(value: Any, where: str, fields: Dict[str, Tuple[Callable[[Any, str],
 _SITE = {
     "id": (_site_id, _REQUIRED),
     "name": (_text, _REQUIRED),
-    "url": (_matching(_ORIGIN, "an https origin with no path or trailing slash"), _REQUIRED),
+    "url": (_matching(_ORIGIN, "an https origin with no path or trailing slash", show=False), _REQUIRED),
     "platform": (_one_of(PLATFORMS), _REQUIRED),
     "order": (_count, LAST),
     "ids_checked": (_flag, True),
@@ -161,11 +163,13 @@ def token_key(token: str) -> str:
 
 def _ids(value: Any, where: str) -> List[Dict[str, Any]]:
     """One id section: every entry an id of its own (the app labels a request by it) and its tokens, and no token
-    on two entries, however it is written (Uploadrr sends the id of the token it gets)."""
+    on two entries, however it is written (Uploadrr sends the id of the token it gets), nor written twice the same
+    way on one (Uploadrr refuses the table)."""
     if not isinstance(value, list):
         raise DefinitionError(f"{where} must be a list")
     ids: List[int] = []
     owner: Dict[str, int] = {}
+    written: Set[str] = set()
     for i, entry in enumerate(value):
         here = f"{where}[{i}]"
         if not isinstance(entry, dict) or not _is_int(entry.get("id")):
@@ -180,6 +184,9 @@ def _ids(value: Any, where: str) -> List[Dict[str, Any]]:
         for token in entry["tokens"]:
             if owner.setdefault(token_key(_text(token, f"{here}.tokens")), i) != i:
                 raise DefinitionError(f"{where} has a token on two entries: {token}")
+            if token in written:
+                raise DefinitionError(f"{here}.tokens has a token twice: {token}")
+            written.add(token)
     return value
 
 
@@ -237,22 +244,32 @@ def validate(raw: Any) -> Dict[str, Any]:
     return definition
 
 
-def load(path: Path) -> Dict[str, Any]:
-    """The definition in `path`, validated. Its `tracker` must be the file's name: Uploadrr finds it by that."""
+def load(path: Path, raw: Optional[Dict[str, bytes]] = None) -> Dict[str, Any]:
+    """The definition in `path`, validated. Its `tracker` must be the file's name: Uploadrr finds it by that. With
+    `raw`, the file's bytes, the ones that were validated, are left in it under the file's name."""
+    path = Path(path)
     try:
-        definition = validate(json.loads(Path(path).read_text(encoding="utf-8")))
-    except (OSError, ValueError) as exc:  # DefinitionError and a broken JSON are ValueErrors
+        data = path.read_bytes()
+        definition = validate(json.loads(data.decode("utf-8")))
+    except (OSError, ValueError) as exc:  # DefinitionError, a broken JSON and bytes that aren't UTF-8 are ValueErrors
         raise DefinitionError(f"Tracker file {path}: {exc}") from exc
-    if definition["tracker"] != Path(path).stem:
+    if definition["tracker"] != path.stem:
         raise DefinitionError(f"Tracker file {path}: its tracker is {definition['tracker']!r}, not the file's name")
+    if raw is not None:
+        raw[path.name] = data
     return definition
 
 
-def load_all(directory: Path) -> List[Dict[str, Any]]:
+def load_all(directory: Path, raw: Optional[Dict[str, bytes]] = None) -> List[Dict[str, Any]]:
     """Every tracker of `directory`, in the order they are listed everywhere (`site.order`, then the id). Two files
-    can't share an id: it is what tells their rows and their settings apart."""
-    definitions = sorted((load(path) for path in sorted(Path(directory).glob("*.json"))),
-                         key=lambda d: (d["site"]["order"], d["site"]["id"]))
+    can't share an id: it is what tells their rows and their settings apart. `raw` as in `load`."""
+    try:  # iterdir, not glob: a folder that can't be listed is an error, not a folder with no files
+        paths = sorted(path for path in Path(directory).iterdir() if path.name.endswith(".json"))
+    except FileNotFoundError:
+        paths = []  # no folder, no files
+    except OSError as exc:
+        raise DefinitionError(f"Tracker files in {directory}: {exc}") from exc
+    definitions = sorted((load(path, raw) for path in paths), key=lambda d: (d["site"]["order"], d["site"]["id"]))
     ids = [d["site"]["id"] for d in definitions]
     repeated = sorted({i for i in ids if ids.count(i) > 1})
     if repeated:

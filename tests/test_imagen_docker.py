@@ -93,13 +93,13 @@ def test_la_tabla_de_ids_llega_a_la_imagen():
     assert "/opt/Uploadrr/data/trackers" not in DOCKERFILE
 
 
-def test_la_app_lleva_su_copia_de_los_ficheros_de_tracker():
-    """La lista de trackers sale de `./uploadrr/data/trackers`, junto al código de la app: un compose antiguo que monta
-    su propio /opt/Uploadrr/data (sin esa carpeta) no deja la app sin arrancar; solo sus subidas no se lanzan."""
+def test_the_app_carries_its_own_copy_of_the_tracker_files():
+    """The tracker list comes from `./uploadrr/data/trackers`, next to the app's code: an old compose that mounts its
+    own /opt/Uploadrr/data (without that folder) doesn't keep the app from starting; only its uploads aren't launched."""
     from emuwarez_uploadrr.services import trackers
 
     assert "COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/" in DOCKERFILE
-    # La misma ruta que mira primero la app: la carpeta `uploadrr/` que hay junto a su paquete.
+    # The path the app reads: the `uploadrr/` folder next to its package.
     assert trackers.definitions_dir() == Path(trackers.__file__).resolve().parents[2] / "uploadrr" / "data" / "trackers"
 
 
