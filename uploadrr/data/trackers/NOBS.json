@@ -1,7 +1,14 @@
 {
-  "version": 1,
+  "version": 2,
   "tracker": "NOBS",
   "description": "Ids de UNIT3D de N.O.B.S (nobs.rawsmoke.net), de su formulario de subida el 22/11/2026 (docs/trackers-ids.md). Uploadrr envía el id del token que recibe; una entrada sin tokens solo se etiqueta, nunca se envía. Las de anime tienen token <categoría>_anime (--variante anime, la elige la app). Solo están los tipos de vídeo: los de libros, audiolibros y juegos (7-49) no los sube eMuwarr.",
+  "site": {"id": "nobs", "name": "N.O.B.S", "url": "https://nobs.rawsmoke.net", "platform": "unit3d", "order": 10},
+  "rules": {
+    "language": "spanish",
+    "prefers_1080_series": true,
+    "notes": "Series: 720p is taken, «1080p si existe»; films have no minimum."
+  },
+  "naming": {"style": "emu"},
   "categories": [
     {"id": 1, "label": "Movies", "tokens": ["movie"]},
     {"id": 2, "label": "TV", "tokens": ["tv"]},

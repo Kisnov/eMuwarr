@@ -16,6 +16,7 @@ import pytest
 from emuwarez_uploadrr.services import trackers
 from emuwarez_uploadrr.services.upload_execution import capturas_alojadas as ca
 from emuwarez_uploadrr.services.upload_execution import ejecucion, get_upload_job
+from tests.conftest import with_tracker_files
 from tests.test_subida_por_tracker import _biblioteca_en_tmp, _logs, _peli, _trabajo, db_conn  # noqa: F401
 
 _FIXTURES_COMPARTIDAS = (db_conn,)
@@ -35,7 +36,7 @@ def _peli_subida(conn, tmp_path, *, host="i.ibb.co", pasos=("screenshots", "torr
     iid = _peli(conn, str(tmp_path / "orig.mkv"))
     emu = _trabajo(conn, iid, status="completed", prepared_path=str(ruta), result_torrent_id="42")
     _meta(uploadrr, ruta, {"main": [_img(f"Peli-{n}.png", host) for n in range(4)], "episodes": {}}, pasos)
-    return uploadrr, ruta, iid, emu
+    return with_tracker_files(uploadrr), ruta, iid, emu
 
 
 def _meta(uploadrr, ruta, image_list, pasos=("screenshots", "torrent")):

@@ -1,0 +1,281 @@
+"""A tracker's definition file, `uploadrr/data/trackers/<TRACKER>.json`: everything that makes one tracker different
+from the next, as data. The app builds its `Tracker` rows from it (services/trackers.py) and Uploadrr reads the id
+tables of the same file (src/utils/ids_tracker.py).
+
+What a file holds (version 2):
+
+- `tracker`: its name in Uploadrr (`-tk`, `TRACKERS.<name>`), the same as the file's name.
+- `site`: who it is. `id` (stored in every `tracker` column and the prefix of its settings, so short and for ever),
+  `name`, `url` (its fixed origin, the only place its key is sent to), `platform` and, optionally, `order` (where it
+  goes in every list), `ids_checked` (false: nothing is uploaded there yet) and `requests_api`.
+- `rules`: what it accepts. `language` picks the family of language rules (services/tracker_rules.py) and the rest
+  adjusts it or refuses a copy outright (banned groups, films only, a minimum resolution, types that need a group).
+  `prefers_1080` (or `prefers_1080_series`, for series only): it takes a copy below 1080 only while it has no 1080p,
+  so the duplicate check still compares the two.
+- `naming`: whose name the upload carries on the tracker, eMuwarez's or the one Uploadrr makes.
+- `image_hosts`: the screenshot hosts it accepts; empty, any.
+- `categories`, `types`, `resolutions`, `defaults`, `search`: its UNIT3D ids, read from its upload form.
+
+Anything a file leaves out is the family's default, so a plain Spanish-speaking UNIT3D is `tracker`, `site` and its
+ids. A key this module doesn't know is an error, not something to skip: a typo in `baned_groups` must not upload a
+banned release.
+
+Stdlib only and nothing from the app: Uploadrr will read its trackers with a copy of this module.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+
+VERSION = 2
+PLATFORMS = ("unit3d",)
+LANGUAGE_RULES = ("emu", "spanish", "english", "latin")
+NAMING_STYLES = ("emu", "uploadrr")
+ID_SECTIONS = ("categories", "types", "resolutions")
+LAST = 1000  # `site.order` of a file that doesn't say
+# The app's own settings namespaces (`tmdb.api_key`, `qbit.host`…). A tracker's id prefixes its settings, so one of
+# these as an id would read and overwrite another service's key (tests/test_tracker_definition.py keeps it complete).
+RESERVED_IDS = frozenset({"biblioteca", "dashboard", "notify", "qbit", "remux", "requests", "series", "subida",
+                          "tmdb", "ui", "upload", "uploadrr", "uploads"})
+
+_SITE_ID = re.compile(r"[a-z][a-z0-9]{1,15}")
+_UPLOADRR_NAME = re.compile(r"[A-Z][A-Z0-9]{1,15}")
+# An origin and nothing else: no path, port, credentials or query to send the key along with.
+_ORIGIN = re.compile(r"https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
+_REQUIRED = object()
+
+
+class DefinitionError(ValueError):
+    """The file can't be used; the message says which file, which key and why."""
+
+
+def _text(value: Any, where: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise DefinitionError(f"{where} must be a non-empty text")
+    return value
+
+
+def _flag(value: Any, where: str) -> bool:
+    if not isinstance(value, bool):
+        raise DefinitionError(f"{where} must be true or false")
+    return value
+
+
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _count(value: Any, where: str) -> int:
+    if not _is_int(value) or value < 0:
+        raise DefinitionError(f"{where} must be a whole number, 0 or more")
+    return value
+
+
+def _texts(value: Any, where: str) -> Tuple[str, ...]:
+    """A list of texts with none repeated, whatever the case: `YIFY` and `yify` are one release group."""
+    if not isinstance(value, list):
+        raise DefinitionError(f"{where} must be a list")
+    seen = set()
+    for i, entry in enumerate(value):
+        key = _text(entry, f"{where}[{i}]").casefold()
+        if key in seen:
+            raise DefinitionError(f"{where} repeats {entry!r}")
+        seen.add(key)
+    return tuple(value)
+
+
+def _site_id(value: Any, where: str) -> str:
+    if not isinstance(value, str) or not _SITE_ID.fullmatch(value):
+        raise DefinitionError(f"{where} must be 2 to 16 lowercase letters or digits, starting with a letter, "
+                              f"not {value!r}")
+    if value in RESERVED_IDS:
+        raise DefinitionError(f"{where} can't be {value!r}: the app's own settings start with it")
+    return value
+
+
+def _matching(pattern: "re.Pattern[str]", what: str, show: bool = True) -> Callable[[Any, str], str]:
+    """`show` False keeps the refused value out of the message: an address can carry a user and a password, and the
+    message is logged."""
+    def check(value: Any, where: str) -> str:
+        if not isinstance(value, str) or not pattern.fullmatch(value):
+            raise DefinitionError(f"{where} must be {what}" + (f", not {value!r}" if show else ""))
+        return value
+    return check
+
+
+def _one_of(options: Tuple[str, ...]) -> Callable[[Any, str], str]:
+    def check(value: Any, where: str) -> str:
+        if value not in options:
+            raise DefinitionError(f"{where} must be one of {', '.join(options)}, not {value!r}")
+        return value
+    return check
+
+
+def _object(value: Any, where: str, fields: Dict[str, Tuple[Callable[[Any, str], Any], Any]]) -> Dict[str, Any]:
+    """`value` with every key of `fields` checked and the missing ones at their default."""
+    if not isinstance(value, dict):
+        raise DefinitionError(f"{where} must be an object")
+    unknown = sorted(set(value) - set(fields))
+    if unknown:
+        raise DefinitionError(f"{where} has a key this version doesn't know: {', '.join(unknown)}")
+    out = {}
+    for key, (check, default) in fields.items():
+        if key in value:
+            out[key] = check(value[key], f"{where}.{key}")
+        elif default is _REQUIRED:
+            raise DefinitionError(f"{where}.{key} is missing")
+        else:
+            out[key] = default
+    return out
+
+
+_SITE = {
+    "id": (_site_id, _REQUIRED),
+    "name": (_text, _REQUIRED),
+    "url": (_matching(_ORIGIN, "an https origin with no path or trailing slash", show=False), _REQUIRED),
+    "platform": (_one_of(PLATFORMS), _REQUIRED),
+    "order": (_count, LAST),
+    "ids_checked": (_flag, True),
+    "requests_api": (_flag, True),
+}
+_RULES = {
+    "language": (_one_of(LANGUAGE_RULES), "spanish"),
+    "accepts_catalan": (_flag, False),
+    "latino_category": (_flag, False),
+    "accepts_vose": (_flag, True),
+    "prefers_1080": (_flag, False),
+    "prefers_1080_series": (_flag, False),
+    "movies_only": (_flag, False),
+    "min_resolution": (_count, 0),
+    "banned_groups": (_texts, ()),
+    "group_required_types": (_texts, ()),
+    "notes": (_text, ""),
+}
+_NAMING = {"style": (_one_of(NAMING_STYLES), "emu")}
+
+
+def token_key(token: str) -> str:
+    """A token as it is looked up: Uploadrr ignores case and hyphens, so `web-dl`, `WEBDL` and `webdl` are one."""
+    return token.casefold().replace("-", "")
+
+
+def _ids(value: Any, where: str) -> List[Dict[str, Any]]:
+    """One id section: every entry an id of its own (the app labels a request by it) and its tokens, and no token
+    on two entries, however it is written (Uploadrr sends the id of the token it gets), nor written twice the same
+    way on one (Uploadrr refuses the table)."""
+    if not isinstance(value, list):
+        raise DefinitionError(f"{where} must be a list")
+    ids: List[int] = []
+    owner: Dict[str, int] = {}
+    written: Set[str] = set()
+    for i, entry in enumerate(value):
+        here = f"{where}[{i}]"
+        if not isinstance(entry, dict) or not _is_int(entry.get("id")):
+            raise DefinitionError(f"{here} needs a whole-number id")
+        if entry["id"] in ids:
+            raise DefinitionError(f"{here} repeats the id {entry['id']}")
+        ids.append(entry["id"])
+        if "label" in entry:
+            _text(entry["label"], f"{here}.label")
+        if not isinstance(entry.get("tokens"), list):
+            raise DefinitionError(f"{here}.tokens must be a list")
+        for token in entry["tokens"]:
+            if owner.setdefault(token_key(_text(token, f"{here}.tokens")), i) != i:
+                raise DefinitionError(f"{where} has a token on two entries: {token}")
+            if token in written:
+                raise DefinitionError(f"{here}.tokens has a token twice: {token}")
+            written.add(token)
+    return value
+
+
+def _id_groups(groups: Any, where: str) -> None:
+    if not isinstance(groups, list) or not all(isinstance(g, list) and all(_is_int(i) for i in g) for g in groups):
+        raise DefinitionError(f"{where} must be lists of ids")
+
+
+def _defaults(value: Any, where: str) -> Dict[str, int]:
+    if not isinstance(value, dict) or not all(_is_int(value.get(section)) for section in ID_SECTIONS):
+        raise DefinitionError(f"{where} needs an id for each of {', '.join(ID_SECTIONS)}")
+    return value
+
+
+def _search(value: Any, where: str) -> Dict[str, Any]:
+    if not isinstance(value, dict) or not isinstance(value.get("category_groups"), dict):
+        raise DefinitionError(f"{where} needs resolution_groups and category_groups")
+    _id_groups(value.get("resolution_groups"), f"{where}.resolution_groups")
+    _id_groups(list(value["category_groups"].values()), f"{where}.category_groups")
+    return value
+
+
+_FILE = {
+    "version": (lambda value, where: value, _REQUIRED),
+    "tracker": (_matching(_UPLOADRR_NAME, "2 to 16 capital letters or digits, starting with a letter"), _REQUIRED),
+    "description": (_text, ""),
+    "site": (lambda value, where: _object(value, where, _SITE), _REQUIRED),
+    "rules": (lambda value, where: _object(value, where, _RULES), _object({}, "rules", _RULES)),
+    "naming": (lambda value, where: _object(value, where, _NAMING), _object({}, "naming", _NAMING)),
+    "image_hosts": (_texts, ()),
+    "categories": (_ids, _REQUIRED),
+    "types": (_ids, _REQUIRED),
+    "resolutions": (_ids, _REQUIRED),
+    "defaults": (_defaults, _REQUIRED),
+    "search": (_search, _REQUIRED),
+}
+
+
+def validate(raw: Any) -> Dict[str, Any]:
+    """`raw` (a file's parsed JSON) checked whole, with its defaults filled in. DefinitionError says what is wrong."""
+    if isinstance(raw, dict) and raw.get("version") != VERSION:
+        raise DefinitionError(f"version {raw.get('version')!r}: this eMuwarr reads version {VERSION}")
+    definition = _object(raw, "the file", _FILE)
+    for section in ID_SECTIONS:
+        # What goes out for a token the table doesn't have: one of its ids, or 0 (none: nothing is uploaded with it).
+        default = definition["defaults"][section]
+        if default and default not in {entry["id"] for entry in definition[section]}:
+            raise DefinitionError(f"defaults.{section} is {default}, an id its {section} don't have (0: none)")
+    # The app compares these with the type it sends as `-t`, as written: lowercase and with no hyphens.
+    type_tokens = {token for entry in definition["types"] for token in entry["tokens"]}
+    unknown = [t for t in definition["rules"]["group_required_types"] if t not in type_tokens or t != token_key(t)]
+    if unknown:
+        raise DefinitionError("rules.group_required_types names a type its table doesn't have, or not the way the app "
+                              f"writes it (lowercase, no hyphens): {', '.join(unknown)}")
+    return definition
+
+
+def load(path: Path, raw: Optional[Dict[str, bytes]] = None) -> Dict[str, Any]:
+    """The definition in `path`, validated. Its `tracker` must be the file's name: Uploadrr finds it by that. With
+    `raw`, the file's bytes, the ones that were validated, are left in it under the file's name."""
+    path = Path(path)
+    try:
+        data = path.read_bytes()
+        definition = validate(json.loads(data.decode("utf-8")))
+    except (OSError, ValueError) as exc:  # DefinitionError, a broken JSON and bytes that aren't UTF-8 are ValueErrors
+        raise DefinitionError(f"Tracker file {path}: {exc}") from exc
+    if definition["tracker"] != path.stem:
+        raise DefinitionError(f"Tracker file {path}: its tracker is {definition['tracker']!r}, not the file's name")
+    if raw is not None:
+        raw[path.name] = data
+    return definition
+
+
+def load_all(directory: Path, raw: Optional[Dict[str, bytes]] = None) -> List[Dict[str, Any]]:
+    """Every tracker of `directory`, in the order they are listed everywhere (`site.order`, then the id). Two files
+    can't share an id: it is what tells their rows and their settings apart. `raw` as in `load`."""
+    try:  # iterdir, not glob: a folder that can't be listed is an error, not a folder with no files
+        paths = sorted(path for path in Path(directory).iterdir() if path.name.endswith(".json"))
+    except FileNotFoundError:
+        paths = []  # no folder, no files
+    except OSError as exc:
+        raise DefinitionError(f"Tracker files in {directory}: {exc}") from exc
+    definitions = sorted((load(path, raw) for path in paths), key=lambda d: (d["site"]["order"], d["site"]["id"]))
+    ids = [d["site"]["id"] for d in definitions]
+    repeated = sorted({i for i in ids if ids.count(i) > 1})
+    if repeated:
+        raise DefinitionError(f"Tracker files in {directory}: two of them have the id {', '.join(repeated)}")
+    return definitions
+
+
+__all__ = ["VERSION", "PLATFORMS", "LANGUAGE_RULES", "NAMING_STYLES", "ID_SECTIONS", "RESERVED_IDS", "DefinitionError",
+           "token_key", "validate", "load", "load_all"]

@@ -19,10 +19,10 @@ Project facts:
 - Trust documented API shapes (Radarr, Sonarr, UNIT3D, qBittorrent); handle null/absent only where the API allows it.
   Library sync writes what the current payload says, never keeps a stale column (Sonarr v3 never sends
   `originalLanguage`).
-- Tracker base URLs are fixed in code (`tracker.url`) so an API key never goes to another host: don't suggest making
-  them configurable. Never log or return a URL that may hold a key (TMDb, UNIT3D `api_token`, qui's `/proxy/<key>`
+- Tracker base URLs are fixed in each tracker's file (`site.url`, read only from the app's own
+  `uploadrr/data/trackers`) so an API key never goes to another host: don't suggest making them configurable. Never log or return a URL that may hold a key (TMDb, UNIT3D `api_token`, qui's `/proxy/<key>`
   path, which can appear without the host).
-- Only the trackers in `services/trackers.py` are maintained in uploadrr/; other tracker classes there are inherited.
+- Only the trackers with a file in `uploadrr/data/trackers/` are maintained in uploadrr/; other tracker classes there are inherited.
 - Language: UI text goes through `t()`/`tj()` with Spanish and English; backend `t()`/`N_()` imported without aliases.
   Text is translated when written (process-wide language), so stored text keeps its language. Error messages are
   translated where raised. Server log templates and the app CLI stay Spanish (mixed-language log lines are fine);
@@ -65,10 +65,10 @@ Project facts:
 - Trust documented API shapes (Radarr, Sonarr, UNIT3D, qBittorrent); handle null/absent only where the API allows it.
   Library sync writes what the current payload says, never keeps a stale column (Sonarr v3 never sends
   `originalLanguage`).
-- Tracker base URLs are fixed in code (`tracker.url`) so an API key never goes to another host: don't suggest making
-  them configurable. Never log or return a URL that may hold a key (TMDb, UNIT3D `api_token`, qui's `/proxy/<key>`
+- Tracker base URLs are fixed in each tracker's file (`site.url`, read only from the app's own
+  `uploadrr/data/trackers`) so an API key never goes to another host: don't suggest making them configurable. Never log or return a URL that may hold a key (TMDb, UNIT3D `api_token`, qui's `/proxy/<key>`
   path, which can appear without the host).
-- Only the trackers in `services/trackers.py` are maintained in uploadrr/; other tracker classes there are inherited.
+- Only the trackers with a file in `uploadrr/data/trackers/` are maintained in uploadrr/; other tracker classes there are inherited.
 - Language: UI text goes through `t()`/`tj()` with Spanish and English; backend `t()`/`N_()` imported without aliases.
   Text is translated when written (process-wide language), so stored text keeps its language. Error messages are
   translated where raised. Server log templates and the app CLI stay Spanish (mixed-language log lines are fine);

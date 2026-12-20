@@ -1,6 +1,10 @@
 """Los ids de UNIT3D de un tracker, de `data/trackers/<TRACKER>.json` (la app lee el mismo fichero).
 
 Solo stdlib: la app lo carga por ruta en sus tests. Si falta o está mal, TablaIdsError: nunca un "0" silencioso.
+
+Since version 2 the file also says who the tracker is and what it accepts (`site`, `rules`, `naming`,
+`image_hosts`): the app builds its tracker list from that (emuwarez_uploadrr/services/tracker_definition.py checks
+it whole). Here only the id sections are read; they are the same in both versions.
 """
 
 import json
@@ -9,6 +13,7 @@ from typing import Any, Callable, Dict, List
 
 CARPETA = Path(__file__).resolve().parents[2] / "data" / "trackers"
 SECCIONES = ("categories", "types", "resolutions")
+VERSIONES = (1, 2)
 
 
 class TablaIdsError(RuntimeError):
@@ -24,7 +29,7 @@ def _es_id(valor: Any) -> bool:
 
 
 def _validar(tabla: Any) -> None:
-    if tabla.get("version") != 1:
+    if tabla.get("version") not in VERSIONES:
         raise ValueError(f"versión {tabla.get('version')!r} desconocida")
     for seccion in SECCIONES:
         tokens: List[str] = []

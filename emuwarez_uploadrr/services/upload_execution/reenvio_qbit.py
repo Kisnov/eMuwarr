@@ -27,7 +27,12 @@ from ..uploadrr_events import (
 from ..uploadrr_progress import parse_uploadrr_progress
 from ..structured_log import duration_ms, log_event
 from .comun import QBIT_AÑADIDO, _collect_secrets, _get_db_conn, _now, logger, mensaje_qbit_fallo, redact_secrets
-from .config import borrar_config_de_la_subida, preparar_config_de_la_subida, sin_config_por_subida
+from .config import (
+    borrar_config_de_la_subida,
+    check_tracker_file,
+    preparar_config_de_la_subida,
+    sin_config_por_subida,
+)
 from .consultas import build_uploadrr_execution_command, get_upload_job, tracker_del_trabajo
 from .ejecucion import _lanzar_uploadrr, _leer_y_esperar, _soltar_proceso
 from .progreso import mark_phase_done
@@ -200,6 +205,7 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
         if os.path.isdir(cwd):
             if not cmd.get("config"):
                 raise sin_config_por_subida(cwd)
+            check_tracker_file(cwd, destino)
             preparar_config_de_la_subida(job_id, cwd, cmd["config"])
         if eventos_ruta and not prepare_file(eventos_ruta):
             estado = seguidor = None  # sin fichero limpio, por texto

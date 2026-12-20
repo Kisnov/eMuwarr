@@ -11,8 +11,9 @@ with stdin closed and `HOME=/` when the container has no user. A tracker the app
 `-mt`: the name is its class's `edit_name` (`Unit3d.upload`: `manual_name` > `edit_name` > `meta["name"]`).
 
 Only the trackers the app uploads to live here: EMU and the `Unit3dConTabla` classes of the trackers in the app's
-`services/trackers.py`. The inherited ones were removed in December 2026. A new tracker is added from scratch (since
-#172: a row in the table, its JSON, a class and a logo), not revived from git history.
+`services/trackers.py`, which reads one file per tracker, `data/trackers/<X>.json` (who it is, what it accepts and
+its ids). The inherited ones were removed in December 2026. A new tracker is added from scratch (its tracker file, a
+class and a logo), not revived from git history.
 
 ## Workflow
 

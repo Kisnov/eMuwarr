@@ -28,7 +28,7 @@ def test_sin_fichero_falla_con_la_ruta(carpeta):
     [
         lambda t: "{no es json",
         lambda t: "[]",
-        lambda t: json.dumps({**t, "version": 2}),
+        lambda t: json.dumps({**t, "version": 3}),
         lambda t: json.dumps({k: v for k, v in t.items() if k != "types"}),
         lambda t: json.dumps({**t, "types": [{"id": "4", "tokens": ["webdl"]}]}),
         lambda t: json.dumps({**t, "types": [{"id": 4}]}),

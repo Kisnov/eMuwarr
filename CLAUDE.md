@@ -5,7 +5,7 @@ Self-hosted web app: FastAPI + SQLite backend (`emuwarez_uploadrr/`) and React +
 https://emu-warez.com) requests, renames to eMuwarez nomenclature, links files into an uploads folder and runs
 the upload with Uploadrr (`uploadrr/`, copied into the image at `/opt/Uploadrr` and run as a subprocess). It
 came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that repo is no longer where it changes.
-`uploadrr/CLAUDE.md` has its own rules (only the trackers in `services/trackers.py` are maintained).
+`uploadrr/CLAUDE.md` has its own rules (only the trackers with a file in `uploadrr/data/trackers/` are maintained).
 
 ## Workflow
 
@@ -141,7 +141,8 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `config_uploadrr/<job>.yaml` next to the DB (`<job>-reenvio.yaml` for «Reenviar a qBittorrent»; dir 0700, file 0600 via `O_EXCL`,
   deleted after the process, swept at startup, never in a backup), passed as `--config <absolute path>` (global, like `--eventos`),
   and the user's files are never written (`test_config_uploadrr_por_subida.py` has the golden files). The checkout must have
-  `"config": true` in its `contrato_eventos.json`; an older `uploadrr.path` fails the job with a clear error (`sin_config_por_subida`).
+  `"config": true` in its `contrato_eventos.json`; an older `uploadrr.path` fails the job with a clear error (`sin_config_por_subida`),
+  and so does one whose `data/trackers/<X>.json` for the job's tracker is not the one the app read at start (`check_tracker_file`).
   At startup `migrar_config_bak` turns the `config.yaml.bak` older versions left into `config.yaml` once (it was the real
   config) and moves it aside as `config.yaml.migrado`;
   progress and result parsing in `uploadrr_progress.py` / `upload_result_parser.py` match its output lines
@@ -161,7 +162,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   the app stores them (`upload_jobs.pasos_uploadrr_json`, with `Torrent URL:` as `tracker`); a retry that reuses the
   previous job's prepared files, when that job itself launched Uploadrr, sets `reanuda_uploadrr` and launches with `--resume` (`upload_steps.py`). Without
   `--resume`, Uploadrr wipes its `tmp/<name>` first, so a re-prepared file never meets a stale `BASE.torrent`.
-  One job per tracker: `-tk` comes from `upload_jobs.tracker` (`services/trackers.py`, `uploadrr` field; `-avbc` only for EMU).
+  One job per tracker: `-tk` comes from `upload_jobs.tracker` (its file's `tracker`, the `uploadrr` field of `services/trackers.py`; `-avbc` only for EMU).
   A tracker with Uploadrr's naming gets the name's group as `-g <tag>` or `-g0` (`tracker_rules.uploadrr_group`: the stock
   `EMUWAREZ` tag on a file that doesn't carry it goes without one), stored as `tag` when the job gets ready.
   `-a`/`-pr` come from the group's marks in that tracker (`tracker_options.py`: eMuwarez's are `upload.tags_*`, another
@@ -205,12 +206,20 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   `X-RateLimit-Limit`/`-Remaining` goes to `limitador_compartido.sincronizar` (`apuntar_cuota` in `cliente_unit3d`), which
   adds marks until the file counts what the tracker counts and lowers the capacity to the tracker's limit minus `MARGEN`.
   Long walks stay at 15 a minute (`RESERVA`), and a 429 pause is always waited out, even past `ESPERA_MAXIMA_SUBIDA`.
-- Adding a UNIT3D tracker: a `Tracker` row in `services/trackers.py` (`language_rules` emu/spanish/english/latin plus
-  `accepts_catalan`/`latino_category`, read by `services/tracker_rules.py`; `banned_groups`, `movies_only` and
-  `min_resolution`, checked first by `rules_for_upload`; `naming`: eMuwarez's name as `-mt`, or
-  `uploadrr`, no `-mt`, so Uploadrr's class names it), its `uploadrr/data/trackers/<X>.json` (ids read from its
-  `/torrents/create` form, never guessed; a row in `docs/trackers-ids.md`), a `Unit3dConTabla` class with no console
-  questions, and its logo in `frontend/src/assets/trackers/<id>.png`. `tests/test_complete_trackers.py` fails when one is
+- Adding a UNIT3D tracker: its file `uploadrr/data/trackers/<X>.json` (version 2, checked whole by
+  `services/tracker_definition.py`, which refuses a key it doesn't know): `site` (id, name, url, `order`, `ids_checked`),
+  `rules` (`language` emu/spanish/english/latin plus `accepts_catalan`/`latino_category`, read by
+  `services/tracker_rules.py`; `banned_groups`, `movies_only` and `min_resolution`, checked first by `rules_for_upload`;
+  `prefers_1080`/`prefers_1080_series`, read by the duplicate rule),
+  `naming` (`emu`: eMuwarez's name as `-mt`; `uploadrr`: no `-mt`, so Uploadrr's class names it), `image_hosts` and its ids
+  (read from its `/torrents/create` form, never guessed; a row in `docs/trackers-ids.md`). `services/trackers.py` builds
+  `TRACKERS` from those files at import (a bad file stops the app with the reason), so the app needs no row. It reads
+  the `uploadrr/data/trackers` next to its package (the image carries that copy too) and no other folder, and
+  doesn't start without it: the address a tracker's key is sent to comes from these files. An upload is only launched with an
+  Uploadrr whose file for that tracker is the one the app read when it started (`check_tracker_file`, like
+  `sin_config_por_subida`; `trackers.file_as_read`). It still
+  needs a `Unit3dConTabla` class with no console questions, and its logo in `frontend/src/assets/trackers/<id>.png`.
+  `tests/test_complete_trackers.py` fails when one is
   missing. Everything else follows: its key in Settings (`ajustes_registro` generates it; GET `/settings` lists
   `other_trackers`, PUT takes `tracker_api_keys`), its id labels (`emu._etiquetas_de`), its series categories (labels whose
   tokens are all `tv*`) and its rate limit (`limitador_compartido.DEFAULT_CAPACITY` unless `CAPACIDAD` lists it). The
@@ -312,6 +321,7 @@ Before calling a change done:
   `cliente_unit3d.py`), but not the other.
 - A new `setInterval` instead of a push event; raw `vh`/`dvh` in CSS (use `calc(var(--vh100) * …)`).
 - `services/` importing from `web/`, SQL in `web/`, a setting read outside `services/settings.py`.
+- A tracker's rule or id written in code instead of its tracker file (`uploadrr/data/trackers/<X>.json`).
 - A real upload group or release name from the maintainer in tests, fixtures, docs or PRs: use `GRUPO`.
 - Resolving a CodeRabbit thread yourself, or pushing a nit fix on its own (it costs a review).
 

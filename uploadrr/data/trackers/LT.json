@@ -1,7 +1,16 @@
 {
-  "version": 1,
+  "version": 2,
   "tracker": "LT",
   "description": "Ids de UNIT3D de Lat-Team (lat-team.com), de los filtros de búsqueda de /torrents el 03/12/2026: la cuenta de Gabriel no puede subir ahora (su formulario /torrents/create da 403), así que hay que volver a comprobarlos contra /torrents/create cuando el staff reactive las subidas (docs/trackers-ids.md). Uploadrr envía el id del token que recibe; una entrada sin tokens solo se etiqueta, nunca se envía. Las de anime tienen token <categoría>_anime (--variante anime, la elige la app);. Lat-Team no tiene 576i ni tipo SD.",
+  "site": {"id": "lt", "name": "Lat-Team", "url": "https://lat-team.com", "platform": "unit3d", "order": 40, "ids_checked": false},
+  "rules": {
+    "language": "latin",
+    "banned_groups": [
+      "EVO", "BTM", "ZAX"
+    ],
+    "notes": "The original-language audio plus the Latino dub. Its ids come from its search filters, not from its upload form (it answered 403), so ids_checked stays false."
+  },
+  "naming": {"style": "uploadrr"},
   "categories": [
     {"id": 1, "label": "Peliculas", "tokens": ["movie"]},
     {"id": 2, "label": "TV Series", "tokens": ["tv"]},

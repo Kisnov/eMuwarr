@@ -19,16 +19,15 @@ from .base import IntegrationError, normalize_base_url, request_json
 from .emu_limitador import EMU_ESPERA_429
 from .limitador_compartido import segundos_retry_after
 from .. import __version__, i18n
-from ..constants import DEFAULT_UPLOADRR_PATH, EMU_BASE_URL
+from ..constants import EMU_BASE_URL
 from ..models import RequestItem
+from ..services.trackers import definitions_dir
 
 logger = logging.getLogger("emuwarez.emu")
 
-# La tabla de ids de cada tracker es la de Uploadrr: la de la imagen o, en el repo, la de uploadrr/.
+# Each tracker's id table is in its tracker file, the one its row comes from (services/trackers.py).
 def _ruta_ids(tracker: str) -> Path:
-    candidatas = [Path(c) / "data" / "trackers" / f"{tracker}.json"
-                  for c in (DEFAULT_UPLOADRR_PATH, Path(__file__).resolve().parents[2] / "uploadrr")]
-    return next((r for r in candidatas if r.is_file()), candidatas[0])
+    return definitions_dir() / f"{tracker}.json"
 
 
 RUTA_IDS_EMU = _ruta_ids("EMU")

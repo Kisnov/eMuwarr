@@ -93,6 +93,25 @@ def test_la_tabla_de_ids_llega_a_la_imagen():
     assert "/opt/Uploadrr/data/trackers" not in DOCKERFILE
 
 
+def test_the_app_carries_its_own_copy_of_the_tracker_files():
+    """The tracker list comes from `./uploadrr/data/trackers`, next to the app's code: an old compose that mounts its
+    own /opt/Uploadrr/data (without that folder) doesn't keep the app from starting; only its uploads aren't launched."""
+    from emuwarez_uploadrr.services import trackers
+
+    assert "COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/" in DOCKERFILE
+    # Without that folder next to the package the app doesn't start: both are copied under /app, where the package is
+    # installed in place (`-e`), and .dockerignore leaves the tracker files in.
+    steps = ["WORKDIR /app", "COPY emuwarez_uploadrr/ ./emuwarez_uploadrr/",
+             "COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/", "RUN pip install --no-cache-dir --no-deps -e ."]
+    at = [DOCKERFILE.index(f"\n{step}\n") for step in steps]
+    assert at == sorted(at) and DOCKERFILE.count("\nWORKDIR ", at[0] + 1) == 0
+    ignored = [line.strip() for line in (RAIZ / ".dockerignore").read_text(encoding="utf-8").splitlines()]
+    assert not [line for line in ignored if line.rstrip("/*") in ("uploadrr", "uploadrr/data", "uploadrr/data/trackers",
+                                                                   "**/data", "*.json", "**/*.json")]
+    # The path the app reads: the `uploadrr/` folder next to its package.
+    assert trackers.definitions_dir() == Path(trackers.__file__).resolve().parents[2] / "uploadrr" / "data" / "trackers"
+
+
 def test_node_26_en_la_imagen_y_en_los_workflows():
     assert "FROM --platform=$BUILDPLATFORM node:26-alpine AS frontend-builder" in DOCKERFILE
     for nombre in ("ci.yml", "bundle.yml"):

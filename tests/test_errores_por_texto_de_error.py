@@ -24,6 +24,8 @@ PERMITIDOS: dict[tuple[str, str], str] = {
     ("web/api/maintenance.py", "upload_backup"): "el ValueError lo lanza CopiaSubida con un texto nuestro",
     ("web/api/ai.py", "update_ai"): "ai_assistant.save lanza ValueError solo con textos fijos nuestros, sin la URL ni la clave",
     ("services/backup_service.py", "_motivo_de_rechazo"): "FilterError de tarfile sobre un miembro de la copia local",
+    ("services/tracker_definition.py", "load"): "a local tracker file that can't be read or parsed: no URL, no key",
+    ("services/tracker_definition.py", "load_all"): "a local folder of tracker files that can't be listed: no URL, no key",
 }
 
 _REGISTRO = {"logger", "log", "logging", "_log", "_logger"}

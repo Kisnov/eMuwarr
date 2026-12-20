@@ -1,22 +1,27 @@
-"""Los trackers a los que sube eMuwarr (fase A del plan multitracker, `docs/PLAN.md`).
+"""Los trackers a los que sube eMuwarr.
 
 Cada fila que es de un tracker (una subida, una petición, el catálogo, «Tus subidas», el historial del perfil) lleva
-su id en la columna `tracker`. Hoy solo hay uno, eMuwarez (`emu`), y es el valor por defecto de esa columna: quien solo
-usa eMuwarez no ve ningún cambio. Un tracker nuevo se añade aquí y con su adaptador.
+su id en la columna `tracker`. eMuwarez (`emu`) es el valor por defecto de esa columna: quien solo usa eMuwarez no ve
+ningún cambio.
+
+Each tracker is one file, `uploadrr/data/trackers/<X>.json` (services/tracker_definition.py says what it holds), read
+once when this module is imported: a new tracker is a new file, not a row here. A file that can't be read stops the
+app with the reason; it never starts with a tracker missing or half-read.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
-from ..constants import EMU_BASE_URL
 from ..i18n import t
+from . import tracker_definition
 
 
 @dataclass(frozen=True)
 class Tracker:
     id: str               # lo que se guarda en la columna `tracker`; corto y para siempre
     nombre: str           # lo que ve el usuario
-    url: str              # origen fijo: si el tracker cambia de dominio, se cambia aquí
+    url: str              # origen fijo: si el tracker cambia de dominio, se cambia en su fichero
     plataforma: str       # "unit3d": habla con integrations/cliente_unit3d.py
     prefijo_ajustes: str  # espacio de nombres de sus ajustes: `emu` → emu.api_key, emu.username…
     uploadrr: str         # su nombre en Uploadrr: `-tk`, TRACKERS.<uploadrr> y src/trackers/<uploadrr>.py
@@ -52,86 +57,66 @@ class Tracker:
         return f"{self.prefijo_ajustes}.{nombre}"
 
 
-EMU_RULES, SPANISH_RULES, ENGLISH_RULES, LATIN_RULES = "emu", "spanish", "english", "latin"
-NAMING_EMU, NAMING_UPLOADRR = "emu", "uploadrr"
+EMU_RULES, SPANISH_RULES, ENGLISH_RULES, LATIN_RULES = tracker_definition.LANGUAGE_RULES
+NAMING_EMU, NAMING_UPLOADRR = tracker_definition.NAMING_STYLES
+_EMU_ID, _EMU_FILE = "emu", "EMU.json"
 
-EMU = Tracker(id="emu", nombre="eMuwarez", url=EMU_BASE_URL, plataforma="unit3d", prefijo_ajustes="emu",
-              uploadrr="EMU", language_rules=EMU_RULES)
-# Fase B: dos UNIT3D más, con la clave en sus propios ajustes. Se sube a ellos solo si se elige a mano (y con su clave).
-NOBS = Tracker(id="nobs", nombre="N.O.B.S", url="https://nobs.rawsmoke.net", plataforma="unit3d",
-               prefijo_ajustes="nobs", uploadrr="NOBS", prefers_1080_series=True)
-MNV = Tracker(id="mnv", nombre="Milnueve", url="https://tracker.milnueve.cc", plataforma="unit3d",
-              prefijo_ajustes="mnv", uploadrr="MNV", accepts_catalan=True, latino_category=True,
-              prefers_1080=True)
 
-TTR = Tracker(id="ttr", nombre="Torrenteros", url="https://torrenteros.org", plataforma="unit3d",
-              prefijo_ajustes="ttr", uploadrr="TTR", accepts_vose=False)
+def definitions_dir() -> Path:
+    """Where the tracker files are: the `uploadrr/data/trackers` next to this package (the checkout's, or the copy
+    the Dockerfile puts there), of this app's own commit. It is the only folder read, whatever it holds or lacks: the
+    address each tracker's key is sent to comes from these files, so they are part of the app, and a mistake in them
+    (or an installation that left them out) stops it and never hands the choice to a folder someone else may write
+    (`/opt/Uploadrr/data` in the image is open to every user). The Uploadrr an upload is launched with
+    (`uploadrr.path`) has files of its own: it must have the same one for that tracker
+    (upload_execution.config.check_tracker_file)."""
+    return Path(__file__).resolve().parents[2] / "uploadrr" / "data" / "trackers"
 
-# English-speaking trackers: an English original with its English audio (ENGLISH_RULES), named by Uploadrr.
-# DarkPeers' banned groups (its pages/9). EVO (allowed for WEB-DL only) and HDT (automated remuxes) are left out: the
-# exceptions are not modelled.
-_DARK_BANNED = (
-    "ARCADE", "aXXo", "BANDOLEROS", "BlackTV", "BONE", "BRrip", "CM8", "CrEwSaDe", "CTFOH", "dAV1nci", "DNL",
-    "eranger2", "FaNGDiNG0", "FGT", "FiSTER", "flower", "GalaxyTV", "Goki", "H4XO", "HD2DVD", "HDTime",
-    "HorribleSubs", "iHYTECH", "ION10", "iPlanet", "KiNGDOM", "LAMA", "MeGusta", "mHD", "mSD", "NaNi", "NhaNc3",
-    "nHD", "nikt0", "nSD", "OFT", "PiTBULL", "PRODJi", "PSA", "RARBG", "Rifftrax", "ROCKETRACCOON", "RTBYTES",
-    "SANTi", "SARTRE", "SasukeducK", "SEEDSTER", "ShAaNiG", "SHOWTiME", "Sicario", "STUTTERSHIT", "Subsplease",
-    "SyncUp", "TAoE", "TGALAXY", "TGx", "TORRENTGALAXY", "ToVaR", "Trix", "TSP", "TSPxL", "TWA", "TWASERiES",
-    "ViSION", "VXT", "WAF", "WKS", "X0r", "XDMovies", "YIFY", "YTS",
-)
-DARK = Tracker(id="dark", nombre="DarkPeers", url="https://darkpeers.org", plataforma="unit3d", prefijo_ajustes="dark",
-               uploadrr="DARK", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, banned_groups=_DARK_BANNED)
-# OnlyEncodes+'s banned groups (its wikis/1, read 2026-12-11). EVO (allowed for WEB-DL only) and iVy (allowed while
-# no other encode is on the site) are left out: the exceptions are not modelled. No WEBRip or HDTV type, and its guide forbids Imgur, Postimg and PixHost.
-_OE_BANNED = (
-    "0neshot", "3LT0N", "4K4U", "4yEo", "$andra", "[Oj]", "AFG", "AkihitoSubs", "Alcaide_Kira", "AniHLS",
-    "Anime Time", "AnimeRG", "AniURL", "AOC", "AR", "AROMA", "ASW", "aXXo", "BakedFish", "BiTOR", "BRrip", "bonkai",
-    "Cleo", "CM8", "C4K", "CrEwSaDe", "core", "d3g", "DDR", "DE3PM", "DeadFish", "DeeJayAhmed", "DNL", "ELiTE",
-    "EMBER", "eSc", "EZTV", "FaNGDiNG0", "FGT", "fenix", "FUM", "FRDS", "FROZEN", "GalaxyTV", "GalaxyRG",
-    "GalaxyRG265", "GERMini", "Grym", "GrymLegacy", "HAiKU", "HD2DVD", "HDTime", "Hi10", "HiDt", "HiQVE", "ION10", "iPlanet",
-    "INFINITY", "JacobSwaggedUp", "JIVE", "Judas", "KiNGDOM", "KONTRAST", "LAMA", "Leffe", "LiGaS", "LOAD", "Lootera",
-    "LycanHD", "MeGusta",
-    "MezRips", "mHD", "Mr.Deadpool", "mSD", "NemDiggers", "neoHEVC", "NeXus", "NhaNc3", "nHD", "nikt0", "nSD",
-    "NOIVTC", "pahe.in", "PlaySD", "playXD", "PRODJi", "ProRes", "project-gxs", "PSA", "QaS", "Ranger", "RAPiDCOWS",
-    "RARBG", "Raze", "RCDiVX", "RDN", "Reaktor", "REsuRRecTioN", "RMTeam", "ROBOTS", "rubix", "SANTi", "SHUTTERSHIT",
-    "SM737", "SpaceFish", "SPASM", "SSA", "TBS", "Telly", "Tenrai-Sensei", "TERMiNAL", "TGx", "TM", "topaz", "ToVaR",
-    "TSP", "TSPxL", "UnKn0wn", "URANiME", "UTOPIA", "UTR", "VipapkSudios", "ViSION", "WAF", "Wardevil", "XM7X7", "x0r", "xRed", "XS",
-    "YAWNTiC", "YAWNiX", "YakuboEncodes", "YIFY", "YTS", "YuiSubs", "ZKBL", "ZmN", "ZMNT",
-)
-OE = Tracker(id="oe", nombre="OnlyEncodes+", url="https://onlyencodes.cc", plataforma="unit3d", prefijo_ajustes="oe",
-             uploadrr="OE", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR,
-             hosts_imagen=("imgbox", "fastpic", "imgbb", "lensdump", "ptscreens", "onlyimage", "imghost"),
-             banned_groups=_OE_BANNED, group_required_types=("encode",), has_requests_api=False)  # NOGRP only with the staff's permission
-RF = Tracker(id="rf", nombre="ReelFliX", url="https://reelflix.cc", plataforma="unit3d", prefijo_ajustes="rf",
-             uploadrr="RF", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, movies_only=True)
-# InfinityHD's banned groups (its wikis/5, read 2026-12-11). EVO (allowed for WEB-DL only) and MT/MTeam (allowed for
-# Full Disc only) are left out: the exceptions are not modelled.
-_IHD_BANNED = (
-    "24xHD", "41RGB", "4K4U", "afm72", "AOC", "AROMA", "aXXo", "AZAZE", "BARC0DE", "BAUCKLEY", "BdC", "beAst",
-    "BEN THE MEN", "Ben The-Men", "BHDStudio", "BONE", "BRiNK", "BTM", "C1NEM4", "C4K", "CDDHD", "Celdra", "CHAOS",
-    "CHD", "CHX", "CiNE", "COLLECTiVE", "CREATiVE24", "CrEwSaDe", "CTFOH", "d3g", "DDR", "DepraveD", "DNL", "DRX",
-    "EPiC", "EuReKA", "FaNGDiNG0", "Feranki1980", "FGT", "flower", "FMD", "FRDS", "FreetheFish", "FZHD", "GalaxyRG",
-    "GalaxyTV", "Garshasp", "GHD", "GHOSTS", "GPTHD", "HDHUB4U", "HDS", "HDT", "HDTime", "HDWinG", "HiQVE", "iNTENSO",
-    "iPlanet", "ION10", "iVy", "jennaortegaUHD", "JFF", "Joy", "KC", "KiNGDOM", "KIRA", "L0SERNIGHT", "LAMA", "Leffe",
-    "Liber8", "LiGaS", "LUCY", "MarkII", "MeGusta", "Mesc", "mHD", "mSD", "MySiLU", "NaNi", "NhaNc3", "nHD", "nikt0",
-    "nSD", "OFT", "Pahe", "PATOMiEL", "PRODJi", "PSA", "PTNK", "QxR", "r00t", "RARBG", "RDN", "RU4HD", "SANTi",
-    "SARTRE", "SasukeducK", "SHD", "ShieldBearer", "Silence", "STUTTERSHIT", "SUNSCREEN", "TBS", "TEKNO3D", "TG",
-    "TGx", "Tigole", "TIKO", "TORRENTGALAXY", "VIDEOHOLE", "VISIONPLUSHDR", "VISIONPLUSHDR-X", "VISIONPLUSHDR1000",
-    "VXT", "WAF", "WiKi", "WKS", "worldmkv", "x0r", "XLF", "YIFY", "YTS", "YTS.MX", "Zero00", "Zeus",
-)
-IHD = Tracker(id="ihd", nombre="InfinityHD", url="https://infinityhd.net", plataforma="unit3d", prefijo_ajustes="ihd",
-              uploadrr="IHD", language_rules=ENGLISH_RULES, naming=NAMING_UPLOADRR, min_resolution=1080,
-              banned_groups=_IHD_BANNED)
 
-# Lat-Team: Latino-speaking, the original audio plus the Latino dub (LATIN_RULES).
-LT = Tracker(id="lt", nombre="Lat-Team", url="https://lat-team.com", plataforma="unit3d", prefijo_ajustes="lt",
-             uploadrr="LT", language_rules=LATIN_RULES, naming=NAMING_UPLOADRR, banned_groups=("EVO", "BTM", "ZAX"),
-             ids_checked=False)  # read from its search filters: its upload form answered 403
+def from_definition(definition: dict) -> Tracker:
+    """The row of a tracker file (services/tracker_definition.py), already validated."""
+    site, rules = definition["site"], definition["rules"]
+    return Tracker(
+        id=site["id"], nombre=site["name"], url=site["url"], plataforma=site["platform"],
+        prefijo_ajustes=site["id"], uploadrr=definition["tracker"], hosts_imagen=definition["image_hosts"],
+        banned_groups=rules["banned_groups"], movies_only=rules["movies_only"],
+        min_resolution=rules["min_resolution"], language_rules=rules["language"],
+        accepts_catalan=rules["accepts_catalan"], latino_category=rules["latino_category"],
+        accepts_vose=rules["accepts_vose"], prefers_1080=rules["prefers_1080"],
+        prefers_1080_series=rules["prefers_1080_series"], naming=definition["naming"]["style"],
+        group_required_types=rules["group_required_types"], ids_checked=site["ids_checked"],
+        has_requests_api=site["requests_api"])
 
-TRACKERS: dict[str, Tracker] = {t.id: t for t in (EMU, NOBS, MNV, TTR, LT, DARK, OE, RF, IHD)}
+
+def load_trackers(directory: Path | None = None, raw: dict[str, bytes] | None = None) -> dict[str, Tracker]:
+    """Every tracker with a file, by id and in the order they are listed everywhere. Without eMuwarez's nothing
+    works (the library's own columns and every default are its): an error that says so, never a half-read list.
+    With `raw`, each file's bytes as they were read are left in it under the file's name."""
+    directory = directory or definitions_dir()
+    trackers = {row.id: row for row in map(from_definition, tracker_definition.load_all(directory, raw))}
+    if _EMU_ID not in trackers:
+        raise tracker_definition.DefinitionError(
+            f"No eMuwarez tracker file ({_EMU_FILE}) in {directory}: the app only reads the files that come with it "
+            "(its repository's uploadrr/data/trackers, or the image's copy)")
+    return trackers
+
+
+# Each tracker file as it was read to build TRACKERS, by its name: what file_as_read gives.
+_FILES: dict[str, bytes] = {}
+TRACKERS: dict[str, Tracker] = load_trackers(raw=_FILES)
+EMU = TRACKERS[_EMU_ID]
+# `trackers.NOBS`, `trackers.MNV`…: each one also by its Uploadrr name, as when they were written here.
+globals().update({t.uploadrr: t for t in TRACKERS.values() if t.uploadrr not in globals()})
 
 # El de las filas de antes de que hubiera varios, y el de toda llamada que aún no dice cuál.
 POR_DEFECTO = EMU.id
+
+
+def file_as_read(tracker: Tracker) -> bytes | None:
+    """The bytes of `tracker`'s file as the app read them when it started, which its rules, names and ids come from
+    (None for a row that came from no file). An upload is launched only with an Uploadrr that has those same bytes
+    (upload_execution.config.check_tracker_file): the file on disk can have changed since, and the app hasn't."""
+    return _FILES.get(f"{tracker.uploadrr}.json")
 
 
 def obtener(tracker_id: str) -> Tracker:
@@ -179,5 +164,7 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     return None
 
 
-__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR", "EMU", "NOBS", "MNV", "TTR", "LT", "DARK", "OE", "RF", "IHD", "TRACKERS", "POR_DEFECTO", "obtener", "tiene_clave", "with_key", "para_subir",
-           "motivo_para_no_subir"]
+__all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR",
+           "definitions_dir", "from_definition", "load_trackers", "file_as_read", "EMU",
+           "TRACKERS", "POR_DEFECTO", "obtener",
+           "tiene_clave", "with_key", "para_subir", "motivo_para_no_subir"]
