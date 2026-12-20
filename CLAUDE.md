@@ -228,7 +228,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   says `ids_checked` false (`loads.load_trackers`; a .torrent already there can still be taken). It still needs its logo in
   `frontend/src/assets/trackers/<id>.png` (`tests/test_complete_trackers.py`). Everything else follows: its key in Settings (`ajustes_registro` generates it; GET `/settings` lists
   `other_trackers`, PUT takes `tracker_api_keys`), its id labels (`emu._etiquetas_de`), its series categories (labels whose
-  tokens are all `tv*`) and its rate limit (`limitador_compartido.DEFAULT_CAPACITY` unless `CAPACIDAD` lists it). The
+  tokens are all `tv*`) and its rate limit (`rules.requests_per_minute`, otherwise `limitador_compartido.DEFAULT_CAPACITY`). The
   English rule needs `library_items.original_language` (from Radarr/Sonarr; NULL, so blocked, until the next sync).
 - The catalog sync (`services/emu_catalog.py`, button, daily «only new» task that also rereads `INCREMENTAL_EXTRA_PAGES` pages for late-approved uploads, monthly full task; a new task in `WAIT_FIRST_INTERVAL` waits its interval for its first run) reads eMuwarez and then, one after
   another, every other tracker with a key into `emu_catalog` under its `tracker`, each with its own key and API budget.
