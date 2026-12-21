@@ -33,9 +33,11 @@ def clean_optional_secret(value: Optional[str]) -> Optional[str]:
 
 
 def find_top_block(lines: list[str], key: str) -> tuple[int, int]:
+    literal = re.escape(key)
+    header = re.compile(rf"""^(?:{literal}|'{literal}'|"{literal}")\s*:\s*(?:#.*)?$""")
     start = -1
     for i, line in enumerate(lines):
-        if re.match(rf"^{re.escape(key)}\s*:\s*(?:#.*)?$", line):
+        if header.match(line):
             start = i
             break
     if start < 0:

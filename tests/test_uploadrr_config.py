@@ -770,6 +770,33 @@ def test_explicit_global_disable_wins_over_tracker_text(disabled, key):
         assert not get_child_inline_mapping(staged, "SIGNATURES", "_job_signature")
 
 
+@pytest.mark.parametrize("signature_config", [
+    '"SIGNATURES":\n  use_global_sigs: null\n  "_job_signature": {tracker: EMU, value: stale}\n'
+    '  mode_EMU: text\n  mode_NOBS: banner',
+    'SIGNATURES:\n  use_global_sigs: !!null null\n  mode_EMU: text\n  mode_NOBS: banner',
+    'SIGNATURES: {use_global_sigs: null, mode_EMU: text, mode_NOBS: banner}',
+    'empty: &empty null\nSIGNATURES:\n  use_global_sigs: *empty\n  mode_EMU: text\n  mode_NOBS: banner',
+], ids=["quoted-mapping", "typed-null", "flow-mapping", "aliased-null"])
+@pytest.mark.parametrize("tracker", ["EMU", "NOBS"])
+def test_staging_respects_the_parsed_signature_opt_out(signature_config, tracker):
+    import yaml
+
+    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+
+    staged = stage_job_signature(signature_config.splitlines(), tracker, personal=True)
+    signatures = yaml.safe_load("\n".join(staged))["SIGNATURES"]
+    assert signatures["use_global_sigs"] is None
+    assert "_job_signature" not in signatures
+
+
+def test_staging_refuses_an_unremovable_job_override_for_an_opted_out_config():
+    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+
+    lines = ["SIGNATURES: {use_global_sigs: null, _job_signature: {tracker: NOBS, value: stale}}"]
+    with pytest.raises(ValueError):
+        stage_job_signature(lines, "NOBS")
+
+
 @pytest.mark.parametrize("mode, signed, no_text, expected", [
     ("banner", False, False, "[center][img=400]https://example.test/four.webp[/img][/center]"),
     ("banner", True, False, "Uploaded with eMuwarr"),

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+from contextlib import closing
 
 import pytest
 from fastapi.testclient import TestClient
@@ -252,7 +253,11 @@ def test_un_arranque_en_bucle_no_borra_la_copia_limpia():
     carpeta = db_path().parent / "backups"
     carpeta.mkdir()
     limpia = carpeta / f"pre-migracion-20260101_000000-v{SCHEMA_VERSION - 1}.db"
-    limpia.write_bytes(b"limpia")
+    with closing(sqlite3.connect(limpia)) as copia:
+        copia.executescript(
+            "CREATE TABLE app_state(key, value); "
+            f"INSERT INTO app_state VALUES ('schema_version', '{SCHEMA_VERSION - 1}');"
+        )
     for dia in range(2, 5):
         (carpeta / f"pre-migracion-2026010{dia}_000000-v{SCHEMA_VERSION - 1}.db").write_bytes(b"a medias")
     with db() as conn:
@@ -267,15 +272,14 @@ def test_un_arranque_en_bucle_no_borra_la_copia_limpia():
     assert len(nombres) == 4
 
 
-def test_si_la_copia_falla_la_migracion_sigue(caplog):
+def test_backup_permission_failure_prevents_cli_startup(capsys):
+    from emuwarez_uploadrr.cli import modern_main
+
     with db() as conn:
         set_state(conn, "schema_version", str(SCHEMA_VERSION - 1))
     ruta = db_path()
     (ruta.parent / "backups").write_text("un fichero donde debería ir la carpeta")
 
-    with caplog.at_level(logging.WARNING, logger="emuwarez_uploadrr.database"):
-        with db():
-            pass
-
-    assert _version(ruta) == str(SCHEMA_VERSION)
-    assert any("copiar la base" in r.getMessage() for r in caplog.records)
+    assert modern_main(["--db", str(ruta), "web", "serve"]) == 1
+    assert "no se ha migrado" in capsys.readouterr().out
+    assert _version(ruta) == str(SCHEMA_VERSION - 1)

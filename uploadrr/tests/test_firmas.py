@@ -117,14 +117,27 @@ def test_emu_keeps_anonymous_signature_with_explicit_job_mode(fichero, pr, expec
 
 
 @pytest.mark.parametrize("personalrelease, key", [(False, "anon_signature"), (True, "anon_pr_signature")])
-def test_job_signature_keeps_only_the_destination_anonymous_signature(fichero, personalrelease, key):
+@pytest.mark.parametrize("selection, expected", [
+    ("default", "\n[ANONYMOUS-LOCAL]"),
+    ("false", "\n[ANONYMOUS-LOCAL]"),
+    ("no", "\n[ANONYMOUS-LOCAL]"),
+    ("off", "\n[ANONYMOUS-LOCAL]"),
+    ("true", ""),
+    ("yes", ""),
+    ("on", ""),
+])
+def test_job_signature_keeps_only_the_selected_destination_anonymous_signature(
+        fichero, personalrelease, key, selection, expected):
     config = {
-        "SIGNATURES": {**GLOBAL, "_job_signature": {"tracker": "NOBS", "value": "credit"}},
+        "SIGNATURES": {
+            **GLOBAL, "use_global_sigs": None,
+            "_job_signature": {"tracker": "NOBS", "value": "credit", "selection": selection},
+        },
         "TRACKERS": {"NOBS": {key: "[ANONYMOUS-LOCAL]"}},
     }
     meta = {"anon": 1, "personalrelease": personalrelease}
     asyncio.run(DescGenerator(config, Path("."))._write_signature(fichero, meta, "NOBS"))
-    assert fichero.texto == "\n[ANONYMOUS-LOCAL]"
+    assert fichero.texto == expected
 
 
 @pytest.mark.parametrize("credit", ["Uploaded with eMuwarr", "[img]new-banner[/img]"])

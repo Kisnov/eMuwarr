@@ -515,6 +515,8 @@ class DescGenerator:
             if not isinstance(job, dict) or job.get("tracker") != tracker:
                 return
             if is_anon and tracker != "EMU":
+                if job.get("selection") in ("true", "yes", "on"):
+                    return  # Global-only selection must not enable a destination footer.
                 # Keep an explicit destination-specific anonymous signature, never global attribution.
                 key = "anon_pr_signature" if meta.get("personalrelease") else "anon_signature"
                 if signature := tracker_config.get(key):

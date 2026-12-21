@@ -209,11 +209,11 @@ def _stop_processes() -> None:
 def _prepare_db() -> None:
     """Comprueba y migra la base una sola vez, antes de atender nada. Si es de
     una versión más nueva o la migración falla, la aplicación no arranca."""
-    from emuwarez_uploadrr.database import BaseMasNuevaError, preparar_base
+    from emuwarez_uploadrr.database import BaseMasNuevaError, MigrationBackupError, preparar_base
     log = logging.getLogger("emuwarez.web")
     try:
         preparar_base()
-    except BaseMasNuevaError as exc:
+    except (BaseMasNuevaError, MigrationBackupError) as exc:
         log.critical("%s", exc)
         raise
     except Exception:

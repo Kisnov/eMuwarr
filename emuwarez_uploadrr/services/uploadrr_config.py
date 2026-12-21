@@ -23,6 +23,7 @@ from .uploadrr_yaml import (
     set_tracker_config,
     yaml_scalar,
 )
+from ..i18n import t
 from ..integrations.qbittorrent import split_base_url
 from .image_hosts import IMAGE_HOSTS
 
@@ -184,30 +185,48 @@ APPROVED_BANNER_URL: str | None = FIRMA_ACTUAL
 PROHIBITED_SIGNATURE_MODES: dict[str, frozenset[str]] = {}
 
 
+def _signature_settings(lines: list[str]) -> dict:
+    # Use Uploadrr's YAML semantics without reserializing the per-job file.
+    from yaml import YAMLError, safe_load
+
+    try:
+        config = safe_load(staged_config_text(lines))
+    except YAMLError:
+        # Parser errors can include the original config line, including credentials.
+        raise ValueError(t("El config.yaml de Uploadrr no es válido")) from None
+    signatures = config.get("SIGNATURES") if isinstance(config, dict) else None
+    return signatures if isinstance(signatures, dict) else {}
+
+
 def stage_job_signature(lines: list[str], tracker: str, *, personal: bool = False) -> list[str]:
     """Resolve one destination from persistent YAML, leaving custom signature fields intact."""
     staged, _ = stage_firma_actual(lines)
     # A copied job config must never carry its previous decision into another job.
     start, end = find_top_block(staged, "SIGNATURES")
     indent = _signature_indent(staged, start, end)
-    # Normalize this key only in the per-job copy so a quoted null cannot be missed or duplicated.
-    quoted_mode = re.compile(rf"""^ {{{indent}}}(['"])use_global_sigs\1(?=[ \t]*:)""")
+    # Normalize keys only in the per-job copy, so line edits find the original settings.
+    quoted_key = re.compile(rf"""^ {{{indent}}}(['"])(use_global_sigs|_job_signature)\1(?=[ \t]*:)""")
     for index in range(start + 1, end):
-        staged[index] = quoted_mode.sub(" " * indent + "use_global_sigs", staged[index])
+        staged[index] = quoted_key.sub(" " * indent + r"\2", staged[index])
     start, end = find_child_block(staged, "SIGNATURES", "_job_signature", indent)
     if start >= 0:
         del staged[start:end]
+    signatures = _signature_settings(staged)
+    if signatures.get("use_global_sigs", "default") is None:
+        if signatures.get("_job_signature") is not None:
+            # A stale decision in a layout the line editor cannot remove must not override this opt-out.
+            raise ValueError(t("El config.yaml de Uploadrr no es válido"))
+        return staged
     mode = get_block_key(staged, "SIGNATURES", f"mode_{tracker}", indent)
     global_mode = get_block_key(staged, "SIGNATURES", "use_global_sigs", indent)
     blocked = PROHIBITED_SIGNATURE_MODES.get(tracker, ())
     if tracker == "EMU" and mode is None and not personal and not blocked:
         return staged
 
-    disabled = global_mode is not None and global_mode.lower() in ("", "null", "~")
     # Older Uploadrr versions must not fall back to the global signature.
-    if tracker != "EMU" or disabled:
+    if tracker != "EMU":
         set_block_key(staged, "SIGNATURES", "use_global_sigs", "null", indent)
-    if disabled or not tracker:
+    if not tracker:
         return staged
 
     if tracker == "EMU" and mode is None:

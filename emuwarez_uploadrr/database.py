@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import datetime
 import functools
+import itertools
 import json
 import logging
 import os
@@ -55,6 +56,10 @@ def db_path() -> Path:
 
 class BaseMasNuevaError(RuntimeError):
     """La base la dejó una versión más nueva de la aplicación; este código no puede abrirla."""
+
+
+class MigrationBackupError(sqlite3.OperationalError):
+    """The database could not be backed up safely, so migration did not start."""
 
 
 class _Conexion(sqlite3.Connection):
@@ -1706,8 +1711,7 @@ def _copia_valida(ruta: Path, version: int) -> bool:
 
 def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
     """Deja en backups/ una copia de la base antes de tocar el esquema, que es lo único con lo que se vuelve atrás
-    tras una migración. Sin sitio para ella no la empieza: llenaba el disco hasta fallar. Devuelve si la base queda
-    copiada; si no, se migra igual e init_db lo deja dicho para la campana."""
+    tras una migración. Devuelve si la base queda copiada y comprobada, o si no hay fichero que guardar."""
     try:
         fichero = conn.execute("PRAGMA database_list").fetchone()[2]
         if not fichero:
@@ -1717,7 +1721,11 @@ def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
         ahora = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         destino = carpeta / f"pre-migracion-{ahora}-v{version}.db"
         if destino.is_file() and _copia_valida(destino, version):
-            return True
+            # A matching version does not prove that the snapshot contains this attempt's data.
+            for intento in itertools.count(1):
+                destino = carpeta / f"pre-migracion-{ahora}_{intento:04d}-v{version}.db"
+                if not destino.exists():
+                    break
         ocupa = sum(f.stat().st_size for f in (Path(fichero), Path(fichero + "-wal")) if f.exists())
         if shutil.disk_usage(carpeta).free < ocupa:
             logger.warning("No hay sitio para copiar la base antes de migrar (hacen falta %d MB)", ocupa // 2**20)
@@ -1738,6 +1746,14 @@ def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
                 os.fsync(f.fileno())
             os.replace(parcial, destino)
             publicada = True
+            if os.name == "posix":
+                # Sync the file entry and the backups directory itself before migrating.
+                for directorio in (carpeta, carpeta.parent):
+                    fd_directorio = os.open(directorio, os.O_RDONLY | os.O_DIRECTORY)
+                    try:
+                        os.fsync(fd_directorio)
+                    finally:
+                        os.close(fd_directorio)
         finally:
             if not publicada:
                 try:
@@ -1753,7 +1769,9 @@ def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
         # migración fallida pueden copiar una base a medias y no deben llevársela.
         intocable = next((c for c in copias if c.name.endswith(f"-v{version}.db")
                           and _copia_valida(c, version)), None)
-        for vieja in copias[:-_COPIAS_ANTES_DE_MIGRAR]:
+        # Keep the new snapshot even if a clock adjustment put it before older attempts.
+        anteriores = [c for c in copias if c != destino]
+        for vieja in anteriores[:-(_COPIAS_ANTES_DE_MIGRAR - 1)]:
             if vieja != intocable:
                 vieja.unlink(missing_ok=True)
     except OSError:  # la copia nueva ya está hecha
@@ -1799,7 +1817,12 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
                 f"aplicación (esquema {SCHEMA_VERSION}). Usa una imagen igual o más nueva; para "
                 f"volver atrás, restaura la copia backups/pre-migracion-*-v{SCHEMA_VERSION}.db."
             )
-        sin_copia = version is not None and not _copia_antes_de_migrar(conn, version)
+        if version is not None and not _copia_antes_de_migrar(conn, version):
+            raise MigrationBackupError(
+                f"La base de datos no se ha migrado (esquema {version} → {SCHEMA_VERSION}): "
+                "no se pudo guardar una copia válida en backups/. Revisa el espacio libre y los permisos "
+                "de la carpeta de configuración y vuelve a arrancar."
+            )
         # Las migraciones que cambian ajustes solo corren al cruzar su esquema: repetidas en cada salto deshacían
         # lo que el usuario había cambiado después.
         desde = version or 0
@@ -2048,8 +2071,6 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
         _migrate_upload_jobs_adoptada(conn)
         _migrate_upload_jobs_personal_signature(conn)
         set_state(conn, "schema_version", str(SCHEMA_VERSION))
-        if sin_copia:
-            set_state(conn, "migracion_sin_copia", str(version))  # backup_service.avisar_migracion_sin_copia
         conn.commit()
         if recortadas:
             # Fuera de la cascada y con la versión ya guardada: si no hay sitio o se corta, la migración no se repite.
@@ -2173,7 +2194,7 @@ def set_json_state(conn: sqlite3.Connection, key: str, value: Any) -> None:
 
 __all__ = [
     "DB_FILE", "SCHEMA_VERSION", "db_path", "connect", "db", "init_db", "preparar_base", "olvidar_esquema",
-    "BaseMasNuevaError", "borrar_peticiones", "borrar_biblioteca", "activar_evento_en_la_campana",
+    "BaseMasNuevaError", "MigrationBackupError", "borrar_peticiones", "borrar_biblioteca", "activar_evento_en_la_campana",
     "row_to_dict", "rows_to_dicts", "get_state", "set_state", "delete_state",
     "get_json_state", "set_json_state",
     "CANONICAL_SETTING_ALIASES", "get_setting_canonical",

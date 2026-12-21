@@ -170,10 +170,16 @@ def test_copia_con_el_mismo_nombre_debe_ser_valida_y_de_su_version(copia_previa,
         assert nueva.execute("PRAGMA quick_check").fetchall() == [("ok",)]
         assert nueva.execute("SELECT value FROM app_state WHERE key = 'schema_version'").fetchone() == ("44",)
 
-    def no_repetir(_ruta):
-        pytest.fail("A valid snapshot must be reused")
+    from emuwarez_uploadrr.database import set_state
 
-    assert _copia_antes_de_migrar(_ConexionEspia(c, no_repetir), 44)
+    set_state(c, "marker", "new data in the same second")
+    assert _copia_antes_de_migrar(c, 44)
+    siguiente = copia.with_name(copia.name.replace("-v44", "_0001-v44"))
+    assert sorted(copia.parent.iterdir()) == [copia, siguiente]
+    with closing(sqlite3.connect(copia)) as guardada, closing(sqlite3.connect(siguiente)) as reciente:
+        assert guardada.execute("SELECT value FROM app_state WHERE key = 'marker'").fetchone() is None
+        assert reciente.execute("SELECT value FROM app_state WHERE key = 'marker'").fetchone() == (
+            "new data in the same second",)
 
 
 def test_rotation_preserves_the_earliest_valid_schema_71_snapshot(copia_previa, monkeypatch):
