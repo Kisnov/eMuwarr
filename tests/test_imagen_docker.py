@@ -102,13 +102,25 @@ def test_the_app_carries_its_own_copy_of_the_tracker_files():
     # No start without the tracker files next to the package: both under /app (`-e`), kept in by .dockerignore.
     steps = ["WORKDIR /app", "COPY emuwarez_uploadrr/ ./emuwarez_uploadrr/",
              "COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/", "RUN pip install --no-cache-dir --no-deps -e ."]
-    at = [DOCKERFILE.index(f"\n{step}\n") for step in steps]
-    assert at == sorted(at) and DOCKERFILE.count("\nWORKDIR ", at[0] + 1) == 0
+    lines = [line.removesuffix("\\").rstrip() for line in DOCKERFILE.splitlines()]
+    at = [lines.index(step) for step in steps]
+    assert at == sorted(at) and not any(line.startswith("WORKDIR ") for line in lines[at[0] + 1:])
     ignored = [line.strip() for line in (RAIZ / ".dockerignore").read_text(encoding="utf-8").splitlines()]
     assert not [line for line in ignored if line.rstrip("/*") in ("uploadrr", "uploadrr/data", "uploadrr/data/trackers",
                                                                    "**/data", "*.json", "**/*.json")]
     # The path the app reads: the `uploadrr/` folder next to its package.
     assert trackers.definitions_dir() == Path(trackers.__file__).resolve().parents[2] / "uploadrr" / "data" / "trackers"
+
+
+def test_runtime_pip_is_removed_after_all_dependency_installs():
+    installs = (
+        "pip install --no-cache-dir -c constraints.txt -r /tmp/web.txt",
+        "pip install --no-cache-dir -r /tmp/uploadrr-requirements.txt",
+        "pip install --no-cache-dir --no-deps -e .",
+    )
+    uninstall = DOCKERFILE.index("python -m pip uninstall -y pip")
+    assert all(DOCKERFILE.index(command) < uninstall for command in installs)
+    assert ')/ensurepip"' in DOCKERFILE[uninstall:]
 
 
 def test_node_26_en_la_imagen_y_en_los_workflows():
