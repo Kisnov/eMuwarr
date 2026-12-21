@@ -62,7 +62,7 @@ export const TOUR_STEPS: TourStep[] = [
     selector: '[data-tour="uploads-content"]',
     title: t('Subidas'),
     placement: 'top-center',
-    description: t('Consulta el estado de tus subidas. Si tienes varios trackers configurados, «Subir también a otros trackers» reutiliza una subida de eMuwarr. «Subidas hechas fuera» sirve para compartir en otros trackers lo que ya siembras en qBittorrent.'),
+    description: t('Consulta el estado de tus subidas. Si tienes varios trackers configurados, «Subir también a otros trackers» reutiliza el archivo de una subida completada con eMuwarr. «Subidas hechas fuera» sirve para compartir en otros trackers lo que ya siembras en qBittorrent.'),
   },
   {
     id: 'stats',
