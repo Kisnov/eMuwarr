@@ -70,7 +70,7 @@ EVENT_TYPES: dict[str, str] = {
 # defecto, que es donde se mira el estado de la aplicación.
 # Que el asistente haya terminado de comprobar solo le sirve a quien tiene la aplicación abierta.
 # Dead screenshots of old uploads (weekly task) are looked at and fixed from the app, with no hurry.
-# An approved upload needs nothing done; one that is missing does, so that one goes to the chats.
+# An approved upload needs nothing done; one that is missing does, so a chat with the default events gets that one.
 # The intake folder names files and folders the user may not want in a chat: opt-in there.
 SOLO_UI_POR_DEFECTO: frozenset[str] = frozenset({"version_available", "upload_prepared", "capturas_caidas",
                                                  "intake_ready", "upload_approved"})

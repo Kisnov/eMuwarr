@@ -11,7 +11,7 @@ for the next one. Anonymous uploads are never listed under your user, so they ar
 anonymous on the tracker («fuera») is not asked about again, so its later removal goes unseen.
 
 State, per tracker (`<tracker>.seguimiento`): {"usuario": whose uploads, "corta": the last reading had fewer rows than
-the tracker's total, "marcas": {torrent id: mark}}.
+the tracker's total, "marcas": {torrent id: mark}, "fallidas": [torrent ids whose page failed, the longest ago first]}.
 """
 from __future__ import annotations
 
@@ -68,13 +68,19 @@ def _state(conn: sqlite3.Connection, tracker: Tracker, user: str) -> Optional[di
     return {int(k): v for k, v in (state.get("marcas") or {}).items()}
 
 
-def _save(conn: sqlite3.Connection, tracker: Tracker, user: str, marks: dict[int, str], short: bool) -> None:
+def _save(conn: sqlite3.Connection, tracker: Tracker, user: str, marks: dict[int, str], short: bool,
+          failed: list[int]) -> None:
     set_json_state(conn, f"{tracker.id}.{STATE_KEY}",
-                   {"usuario": user, "corta": short, "marcas": {str(k): v for k, v in sorted(marks.items())}})
+                   {"usuario": user, "corta": short, "marcas": {str(k): v for k, v in sorted(marks.items())},
+                    "fallidas": failed})
 
 
 def _was_short(conn: sqlite3.Connection, tracker: Tracker) -> bool:
     return bool((get_json_state(conn, f"{tracker.id}.{STATE_KEY}") or {}).get("corta"))
+
+
+def _failed(conn: sqlite3.Connection, tracker: Tracker) -> list[int]:
+    return [int(i) for i in (get_json_state(conn, f"{tracker.id}.{STATE_KEY}") or {}).get("fallidas") or []]
 
 
 def marks(conn: sqlite3.Connection) -> dict[str, dict[int, str]]:
@@ -153,8 +159,13 @@ def compare(conn: sqlite3.Connection, tracker: Tracker, user: str, *, before: Op
                 marked[torrent_id] = OLD
             changes.to_confirm.append((torrent_id, marked.get(torrent_id, NEVER_LISTED)))
     # The ones that were listed go first, and the old ones last: nobody is waiting for those.
-    changes.to_confirm.sort(key=lambda c: (GONE, NEVER_LISTED, OLD).index(c[1]))
-    _save(conn, tracker, user, marked, short)
+    # Within each group, those whose page failed go behind the rest, the longest ago first: five pages that always fail
+    # would otherwise take every confirmation.
+    waiting = {torrent_id for torrent_id, _why in changes.to_confirm}
+    failed = [i for i in _failed(conn, tracker) if i in waiting] if known is not None else []
+    turn = {torrent_id: n for n, torrent_id in enumerate(failed)}
+    changes.to_confirm.sort(key=lambda c: (c[1] == OLD, turn.get(c[0], -1), (GONE, NEVER_LISTED, OLD).index(c[1])))
+    _save(conn, tracker, user, marked, short, failed)
     if approved:
         title = (t("Subida aprobada en {tracker}", tracker=tracker.nombre) if len(approved) == 1
                  else t("{n} subidas aprobadas en {tracker}", n=len(approved), tracker=tracker.nombre))
@@ -177,29 +188,34 @@ def finish(conn: sqlite3.Connection, tracker: Tracker, user: str, key: str, chan
 
 def _confirm(conn: sqlite3.Connection, tracker: Tracker, user: str, key: str, changes: Changes) -> None:
     found: dict[int, str] = {}
+    failed: list[int] = []
     gone, never = [], []
     for torrent_id, why in changes.to_confirm[:MAX_CONFIRMATIONS]:
         try:
-            emu_get_torrent(key, torrent_id, tracker.url, tracker=tracker.uploadrr, nombre=tracker.nombre)
+            emu_get_torrent(key, torrent_id, tracker.url, tracker=tracker.uploadrr, nombre=tracker.nombre,
+                            interactiva=False)
             found[torrent_id] = SHOWN if why == NEVER_LISTED else OUT_OF_LIST
         except IntegrationError as exc:
             if exc.status != 404:
                 logger.warning("No se pudo confirmar el torrent %s en %s: %s", torrent_id, tracker.nombre,
                                texto_de_error(exc))
-                if exc.status in (401, 403, 429):
-                    break       # the key or the budget: the rest would fail the same, and wait for the next reading
+                failed.append(torrent_id)
+                if exc.status in (None, 401, 403, 429):
+                    break       # no usable answer, the key or the budget: likely the same for the rest, next time
                 continue        # its page alone: it must not hold back the others
             found[torrent_id] = GONE if why == GONE else NEVER_LISTED
             if why != OLD:
                 (gone if why == GONE else never).append(changes.jobs[torrent_id])
-    if not found:
+    if not found and not failed:
         return
     notices = []
     # The notices go in the same transaction as the marks: a restart in between can't keep one without the other.
     marked = _state(conn, tracker, user)
     if marked is None:
         return
-    _save(conn, tracker, user, {**marked, **found}, _was_short(conn, tracker))
+    asked = {*found, *failed}
+    _save(conn, tracker, user, {**marked, **found}, _was_short(conn, tracker),
+          [i for i in _failed(conn, tracker) if i not in asked] + failed)
     if gone:
         notices.append(_store(
             conn, EVENT_MISSING,

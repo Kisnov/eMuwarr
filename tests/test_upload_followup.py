@@ -148,6 +148,49 @@ def test_a_rejected_key_leaves_the_rest_for_the_next_reading(conn, tracker, chat
     assert _notes(conn) == [("upload_missing", "2 subidas ya no aparecen en eMuwarez", None)]
 
 
+def test_one_that_failed_still_goes_before_the_old_ones(conn, tracker, chats):
+    old = list(range(100, 112))
+    for torrent_id in old:
+        _upload(conn, torrent_id, finished=START - timedelta(days=30))
+    _upload(conn, 7)
+    _read(conn, tracker, [7], 0)
+    _read(conn, tracker, [], 6)
+    tracker["status"] = 500
+    _read(conn, tracker, [], 12)
+    tracker["status"] = 404
+    tracker["asked"].clear()
+    _read(conn, tracker, [], 18)
+    assert tracker["asked"][0] == 7
+
+
+@pytest.mark.parametrize("status", [None, 403])
+def test_no_answer_at_all_stops_and_that_one_goes_last_next_time(conn, tracker, chats, status):
+    for torrent_id in (7, 8):
+        _upload(conn, torrent_id)
+    _read(conn, tracker, [7, 8], 0)
+    _read(conn, tracker, [], 6)
+    tracker["status"] = status
+    _read(conn, tracker, [], 12)
+    assert tracker["asked"] == [7]
+    tracker["asked"].clear()
+    _read(conn, tracker, [], 18)
+    assert tracker["asked"] == [8]
+
+
+def test_confirmations_wait_their_turn_in_the_budget(conn, tracker, chats, monkeypatch):
+    _upload(conn, 7)
+    _read(conn, tracker, [7], 0)
+    _read(conn, tracker, [], 6)
+    asked = []
+
+    def page(api_key, torrent_id, base_url=None, **kwargs):
+        asked.append(kwargs["interactiva"])
+        return {}
+    monkeypatch.setattr(upload_followup, "emu_get_torrent", page)
+    _read(conn, tracker, [], 12)
+    assert asked == [False]
+
+
 def test_confirmations_are_capped_per_reading(conn, tracker, chats):
     ids = list(range(1, upload_followup.MAX_CONFIRMATIONS + 3))
     for torrent_id in ids:
@@ -158,6 +201,22 @@ def test_confirmations_are_capped_per_reading(conn, tracker, chats):
     assert len(tracker["asked"]) == upload_followup.MAX_CONFIRMATIONS
     _read(conn, tracker, [], 18)
     assert sorted(tracker["asked"]) == ids
+
+
+def test_pages_that_always_fail_do_not_take_every_confirmation(conn, tracker, chats):
+    """With more failing pages than the cap, each reading asks for the ones that have waited the longest."""
+    ids = list(range(500, 512))
+    for i in ids:
+        _upload(conn, i)
+    _read(conn, tracker, ids, 0)
+    _read(conn, tracker, [1], 6)
+    tracker["status"] = 500
+    turns = []
+    for n in range(3):
+        tracker["asked"].clear()
+        _read(conn, tracker, [1], 12 + 6 * n)
+        turns.append(list(tracker["asked"]))
+    assert turns == [ids[:5], ids[5:10], [510, 511, 500, 501, 502]]
 
 
 def test_never_listed_after_some_days_warns_once_and_approval_still_counts(conn, tracker, chats):
