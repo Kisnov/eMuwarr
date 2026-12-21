@@ -333,6 +333,10 @@ que arreglarlo: mueve la carpeta de subidas al sistema de ficheros de la media o
 
 ### qBittorrent no siembra
 
+Con qBittorrent 5.0 o posterior, eMuwarr lo mira antes: «Probar conexión» de qBittorrent y las comprobaciones de cada
+subida avisan si no encuentra la carpeta de subidas en la misma ruta, y una carpeta de entrada no sube sola mientras
+tanto. Con versiones anteriores no se puede preguntar.
+
 Si el torrent sale en qBittorrent con ficheros que faltan, qBittorrent no ve la carpeta de subidas en la misma ruta
 que este contenedor. Monta en los dos la misma raíz con la misma ruta (sección 2). El registro de la subida lo dice
 justo después de subir («qBittorrent no encuentra los ficheros en …», con la ruta donde los busca qBittorrent). Cuando

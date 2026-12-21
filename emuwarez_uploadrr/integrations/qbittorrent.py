@@ -13,7 +13,7 @@ import json
 import logging
 import re
 import urllib.parse
-from typing import Any
+from typing import Any, Sequence
 
 from . import http_cliente
 from .base import tapar_claves, texto_de_error
@@ -129,9 +129,10 @@ def _iniciar_sesion(base: str, sesion: Any, username: str, password: str, timeou
 
 
 def qbit_test_connection(url: str, port: str | int | None, username: str, password: str,
-                         *, timeout: int = 10) -> dict[str, Any]:
+                         *, timeout: int = 10, folders: Sequence[str] = ()) -> dict[str, Any]:
     """Log into the qBittorrent WebUI to validate host + credentials.
-    Returns {ok, version?, error?}. Never raises."""
+    Returns {ok, version?, error?}, and with `folders` also {folders: {path: True | False | None}}, whether qBittorrent
+    finds each one at that same path (`_sees_folder`). Never raises."""
     base = build_base_url(url, port)
     if not base:
         return {"ok": False, "error": t("URL de qBittorrent vacía")}
@@ -141,7 +142,10 @@ def qbit_test_connection(url: str, port: str | int | None, username: str, passwo
         login = _iniciar_sesion(base, sesion, username, password, timeout)
         if not login["ok"]:
             return login
-        return {"ok": True, "version": _get_version(base, sesion, timeout=timeout)}
+        result = {"ok": True, "version": _get_version(base, sesion, timeout=timeout)}
+        if folders:
+            result["folders"] = {f: _sees_folder(base, sesion, f, timeout=timeout) for f in folders}
+        return result
 
 
 class ErrorQbit(Exception):
@@ -198,3 +202,36 @@ def _get_version(base: str, sesion: Any, *, timeout: int) -> str | None:
         return http_cliente.texto(resp.content).strip() or None
     except Exception:  # noqa: BLE001
         return None
+
+
+# A folder's listing is only checked to be a list; the probe folders are empty and these are the roots of a disk.
+_MAX_BYTES_LISTING = 4 * 1024 * 1024
+# A folder that always exists where qBittorrent runs: on Linux or macOS, and on Windows.
+_ALWAYS_THERE = ("/", "C:/")
+
+
+def _list_folder(base: str, sesion: Any, path: str, *, timeout: int) -> int | None:
+    """The HTTP status of `GET /api/v2/app/getDirectoryContent` (qBittorrent 5.0 and later): 200 only when it really
+    answered with a list. None when there is no usable answer (no connection, or a page of something else)."""
+    query = urllib.parse.urlencode({"dirPath": path, "mode": "dirs"})
+    try:
+        resp = http_cliente.pedir("GET", f"{base}/api/v2/app/getDirectoryContent?{query}", cabeceras={"Referer": base},
+                                  timeout=timeout, en_sesion=sesion, limite=_MAX_BYTES_LISTING)
+        return 200 if isinstance(json.loads(http_cliente.texto(resp.content)), list) else None
+    except http_cliente.ErrorHTTP as exc:
+        return exc.status
+    except Exception:  # noqa: BLE001 — no connection, or a body that is not JSON
+        return None
+
+
+def _sees_folder(base: str, sesion: Any, path: str, *, timeout: int) -> bool | None:
+    """Whether qBittorrent finds the folder `path`. None when it can't tell: a version before 5.0, which has no such
+    call, or a proxy that doesn't let it through."""
+    status = _list_folder(base, sesion, path, timeout=timeout)
+    if status == 200:
+        return True
+    # 404 is «no such folder», but also «no such call» in 4.x (its text is translated, so it doesn't help). 400 is a
+    # path that isn't absolute there (a Linux one on Windows). A folder that is always there tells them apart.
+    if status in (400, 404) and any(_list_folder(base, sesion, p, timeout=timeout) == 200 for p in _ALWAYS_THERE):
+        return False
+    return None
