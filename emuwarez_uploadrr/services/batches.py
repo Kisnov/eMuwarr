@@ -611,17 +611,19 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
     if not checks.get("ready"):
         return _blocked(item_id, tracker_ids, _first_failure(checks))
     item = get_library_item(conn, item_id)
-    # The tag that will go out: a pack's from the wizard, a file's from its `campos` (saved below, only if not skipped).
-    tag = entry.get("tag") if kind == "season" else (entry.get("campos") or {}).get("tag")
+    # A pack's edits come from the wizard, a file's from its `campos` (saved below only if not skipped).
+    fields = entry.get("campos") or {}
+    edits = entry if kind == "season" else fields
+    tag = edits.get("tag")
+    source = edits.get("source")
     rules = {t: rules_for_upload(conn, item, t, languages=entry.get("idiomas"), tag=tag,
-                                 source_override=entry.get("source")) for t in tracker_ids}
+                                 source_override=source) for t in tracker_ids}
     accepting = [t for t in tracker_ids if rules[t].permitido] or tracker_ids[:1]
     if kind != "season":
         # El castellano de una película o un capítulo no se vuelve a mirar al correr el trabajo (solo los packs):
         # no basta con lo que dice el navegador. Es barato: abrir el fichero y leer columnas. Con las normas del
         # primero que lo admite, como las comprobaciones del navegador, y con el Source que se va a guardar (`campos`
         # se escribe más abajo): el de la propuesta vigente puede ser otro.
-        source = (entry.get("campos") or {}).get("source")
         content = run_upload_checks(conn, item_id, scope="content", tracker=accepting[0],
                                     ajustes={**({"source": source} if source else {}),
                                              **({"tag": tag} if tag is not None else {})} or None)
@@ -634,7 +636,6 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
     from .upload_queue import _aviso_incierta, _find_latest_job_for_item, _peticion_de_su_tracker
     chosen = entry.get("request_item_id")
     open_requests = {t: _peticion_de_su_tracker(conn, chosen, t) or _request_for(conn, item_id, t) for t in tracker_ids}
-    fields = entry.get("campos")
     # «¿Ya está parado el lote?» y crear el trabajo, sin que el freno se cuele entre medias (ver _FRENO). Antes de
     # escribir nada: un elemento que se salta no cambia su propuesta de nomenclatura.
     with _BRAKE:
