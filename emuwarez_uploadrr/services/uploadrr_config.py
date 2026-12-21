@@ -108,7 +108,7 @@ def stage_keep_quiet_off(lines: list[str]) -> tuple[list[str], str]:
 # que su URL tiene que seguir viva aunque el fichero se mueva. Antes estaban en imgbb, que va detrás de Cloudflare, y en
 # España los bloqueos de LaLiga lo tiran en días de partido.
 _FIRMAS = "https://raw.githubusercontent.com/Kisnov/eMuwarr/59ea09279dad6e04523e1cd7c8de6fa03e681c22/docs/firma/"
-FIRMA_ACTUAL = "https://raw.githubusercontent.com/Kisnov/eMuwarr/791a9f954b13f5b5008efbe975f7d23c3ecfcf8d/docs/firma/emuwarr-firma-4-destins.webp"
+FIRMA_ACTUAL = "https://raw.githubusercontent.com/Kisnov/eMuwarr/bd959fb9ef682778dfb0da3a3b595095077f0138/docs/firma/emuwarr-firma-4-destins.webp"
 FIRMA_ANONIMA = _FIRMAS + "anonima.png"
 # Cada imagen de serie anterior y la que la sustituye.
 ENLACE_FIRMA = "https://github.com/Kisnov/eMuwarr"
