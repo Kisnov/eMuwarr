@@ -480,6 +480,30 @@ def test_cada_firma_de_serie_anterior_pasa_a_la_actual_y_una_propia_no_se_toca(a
     assert stage_firma_actual(staged)[0] == staged
 
 
+@pytest.mark.parametrize("lines", [
+    [],
+    ["# Config without descriptions", "DEFAULT:", "  add_logo: false", "TRACKERS:", "  EMU: {}"],
+])
+def test_signature_job_creates_a_properly_nested_block_if_missing(lines):
+    import yaml
+
+    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+
+    original = yaml.safe_load("\n".join(lines)) or {}
+    for tracker, personal, expected in [
+        ("EMU", False, None),
+        ("EMU", True, {"_job_signature": {
+            "tracker": "EMU", "value": "Uploaded with eMuwarr", "fallback": "Uploaded with eMuwarr",
+            "stock": FIRMA_ACTUAL, "selection": "default",
+        }}),
+        ("NOBS", False, {"use_global_sigs": None}),
+    ]:
+        staged = stage_job_signature(lines, tracker, personal=personal)
+        parsed = yaml.safe_load("\n".join(staged)) or {}
+        assert parsed.pop("SIGNATURES", None) == expected
+        assert parsed == original
+
+
 def test_signature_job_keeps_four_space_indentation_and_ignores_nested_values():
     import yaml
 

@@ -153,6 +153,8 @@ _STOCK_SIGNATURES = _stock_signatures()
 
 
 def _signature_indent(lines: list[str], start: int, end: int) -> int:
+    if start < 0:
+        return 2
     for line in lines[start + 1:end]:
         if line.strip() and not line.lstrip().startswith("#"):
             return len(line) - len(line.lstrip(" "))
