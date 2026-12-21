@@ -1640,7 +1640,7 @@ def _discard_intake_copy(path: str, owned: os.stat_result, approved: list[int]) 
     except FileNotFoundError:
         pass
     except OSError:
-        logger.warning("Could not remove rejected intake preparation copy", exc_info=True)
+        logger.warning("No se pudo borrar la copia descartada de la carpeta de entrada", exc_info=True)
 
 
 def _private_identity(path: str, approved: list[int]) -> list[int]:
