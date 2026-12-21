@@ -34,6 +34,7 @@ export interface SettingsData {
   requests_exclude_groups: boolean
   requests_excluded_groups: string
   emu_per_episode_screens: boolean
+  template_personal_signature?: boolean
   descripcion_plantilla: string | null
   remux_track_mode: ModoPistas
   remux_no_reflink_copies: boolean
@@ -100,6 +101,7 @@ export interface SettingsUpdatePayload {
   requests_exclude_groups?: boolean
   requests_excluded_groups?: string
   emu_per_episode_screens?: boolean
+  template_personal_signature?: boolean
   descripcion_plantilla?: string
   remux_track_mode?: ModoPistas
   remux_no_reflink_copies?: boolean

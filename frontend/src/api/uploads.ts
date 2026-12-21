@@ -31,6 +31,7 @@ export interface UploadQueueResult {
 export interface OpcionesTracker {
   anonimo: boolean | null
   personalRelease: boolean | null
+  personalSignature?: boolean
 }
 
 export async function queueUpload(
@@ -71,6 +72,7 @@ export async function queueUpload(
     ...(confirmarIncierta ? { confirmar_incierta: true } : {}),
     ...(tracker ? { tracker } : {}),
     ...(descripcion?.trim() ? { descripcion } : {}),
+    ...(descripcion?.trim() && opciones?.personalSignature ? { personal_signature: true } : {}),
     ...(trailer ? { trailer } : {}),
     request_item_id: requestItemId ?? null,
     ...(loteId ? { lote_id: loteId } : {}),
@@ -259,6 +261,7 @@ export async function queueTanda(
     anonimo: opciones?.anonimo ?? null,
     personal_release: opciones?.personalRelease ?? null,
     ...(descripcion?.trim() ? { descripcion } : {}),
+    ...(descripcion?.trim() && opciones?.personalSignature ? { personal_signature: true } : {}),
   })
 }
 

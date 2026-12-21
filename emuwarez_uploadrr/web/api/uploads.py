@@ -402,7 +402,7 @@ def queue_upload(
             source_override=body.source, provider_override=body.provider, tag_override=body.tag,
             title_override=body.title, idiomas_audio=body.idiomas, lote_id=body.lote_id,
             anonimo=body.anonimo, personal_release=body.personal_release, tracker=tracker,
-            descripcion=body.descripcion, trailer=body.trailer, confirmar_incierta=body.confirmar_incierta,
+            descripcion=body.descripcion, personal_signature=body.personal_signature, trailer=body.trailer, confirmar_incierta=body.confirmar_incierta,
         )
 
     job = result.get("job")
@@ -508,7 +508,8 @@ def enqueue_quick_batch(body: QuickBatchBody, current_user: dict = Depends(requi
         try:
             return UploadBatchResponse(**batches.enqueue_batch(
                 conn, [e.model_dump() for e in body.elementos], body.trackers, maximum=batches.MAX_RUN_ITEMS,
-                anonymous=body.anonimo, personal_release=body.personal_release, description=body.descripcion))
+                anonymous=body.anonimo, personal_release=body.personal_release, description=body.descripcion,
+                personal_signature=body.personal_signature))
         except batches.BatchRejected as e:
             raise HTTPException(status_code=409, detail=e.reasons) from e
 

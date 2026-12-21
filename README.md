@@ -316,6 +316,24 @@ docker compose -f docker-compose.example.yml up -d
 > Uploadrr va empaquetado dentro de la imagen: no hay que montar ni configurar nada aparte para él. Su
 > `config.yaml` y sus temporales persisten bajo el volumen `/config`.
 
+**Firma por destino.** En el bloque `SIGNATURES` de `/config/Uploadrr/data/config.yaml`, añade una línea
+por destino con dos espacios de sangría, por ejemplo `  mode_NOBS: none`. Usa el código exacto de Uploadrr.
+Solo activa una firma si las normas de ese tracker la permiten. Una prohibición tiene prioridad.
+
+- `none` desactiva la firma. Es el valor predeterminado fuera de eMuwarez.
+- `text` añade «Uploaded with eMuwarr» sin enlaces ni imágenes.
+- `banner` selecciona el nuevo WebP animado. Si falta la imagen aprobada, no se inserta un banner. Comprueba también que se permite el crédito de texto cuando ya hayas firmado.
+
+Sin `mode_EMU`, eMuwarez conserva sus firmas habituales. Los modos no se comparten entre destinos.
+En subidas anónimas no se añade texto ni banner. La firma anónima habitual de eMuwarez sigue disponible.
+El ajuste global `use_global_sigs: null` desactiva todas las firmas automáticas.
+
+Si ya has firmado el BBCode, marca **Incluye mi firma personal** bajo la plantilla de Configuración o bajo
+la descripción del Resumen. Puedes cambiarlo por destino. Las portadas, capturas y comparaciones no cuentan
+como firma. Se conserva tu texto y se sustituye solo el banner de eMuwarr por el crédito corto cuando está
+permitido. Lo mismo ocurre si Uploadrr ya ha seleccionado una firma personalizada. Con `none` no se añade
+crédito. En una subida anónima, revisa el BBCode que escribiste, ya que se envía tal cual.
+
 Sin minutos de CI, o para probar un commit, construye la imagen en tu equipo, guárdala y cárgala en el servidor, sin
 pasar por el registro:
 

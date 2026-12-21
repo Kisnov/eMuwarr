@@ -1418,3 +1418,25 @@ def test_el_nombre_largo_pierde_aka_resolucion_y_tipo_hasta_caber():
     assert len(nombre) <= 255 and "AKA Otro" not in nombre
     muy_largo = {**meta, "name": "X" * 300, "title": "X"}
     assert len(EMU(config={"TRACKERS": {"EMU": {"api_key": TOKEN}}, "DEFAULT": {}}).edit_name(muy_largo)) == 255
+
+
+@pytest.mark.parametrize("anon, expected", [(0, "Movie\nUploaded with eMuwarr"), (1, "Movie")])
+def test_destination_signature_in_upload_form(tracker, upload_meta, signed_torrent, monkeypatch, anon, expected):
+    from src.utils.descgen import DescGenerator
+
+    monkeypatch.setattr(unit3d, "DescGenerator", DescGenerator)
+    config = {
+        "TRACKERS": {"NOBS": {"api_key": TOKEN}},
+        "DEFAULT": {},
+        "SIGNATURES": {"use_global_sigs": None, "_job_signature": {"tracker": "NOBS", "value": "Uploaded with eMuwarr"}},
+    }
+    instance = NOBS(config=config)
+    instance.domain = tracker.url
+    folder = Path(upload_meta["base_dir"]) / "tmp" / upload_meta["uuid"]
+    (folder / "DESCRIPTION.txt").write_text("# USE: signature-only\nMovie", encoding="utf-8")
+    tracker.routes[("POST", UPLOAD)] = lambda q: (200, {"success": True, "data": download_url(tracker)})
+    serve_download(tracker, signed_torrent)
+    assert run(instance.upload({**upload_meta, "anon": anon, "youtube": "test"})) is True
+    fields, _ = tracker.bodies[0]
+    assert fields["description"] == expected
+    assert fields["anonymous"] == str(anon)

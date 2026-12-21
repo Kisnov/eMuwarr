@@ -226,3 +226,21 @@ def test_una_restauracion_espera_a_que_acabe_la_que_esta_en_marcha():
     assert resultado and resultado[0]["ok"] is True
     with db() as conn:
         assert get_state(conn, "marca") == "copia"
+
+
+def test_personal_signature_upgrade_preserves_existing_bbcode():
+    with db() as conn:
+        init_db(conn)
+        conn.execute("ALTER TABLE upload_jobs DROP COLUMN personal_signature")
+        set_state(conn, "schema_version", "71")
+        conn.execute("""INSERT INTO upload_jobs (title, path, status, stage, descripcion, created_at, updated_at)
+                        VALUES ('movie', '', 'failed', 'failed', '[img]cover[/img]', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""")
+        conn.commit()
+        init_db(conn)
+        assert tuple(conn.execute("SELECT descripcion, personal_signature FROM upload_jobs").fetchone()) == ("[img]cover[/img]", 0)
+        conn.execute("UPDATE upload_jobs SET personal_signature = 1")
+        set_state(conn, "schema_version", "71")
+        conn.commit()
+        init_db(conn)
+        assert conn.execute("SELECT personal_signature FROM upload_jobs").fetchone()[0] == 1
+        assert get_state(conn, "schema_version") == str(SCHEMA_VERSION)

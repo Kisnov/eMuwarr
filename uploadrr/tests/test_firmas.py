@@ -74,3 +74,71 @@ def test_false_sin_firma_del_tracker_no_cae_a_la_global(fichero):
 def test_la_firma_anonima_pr_del_tracker_se_respeta(fichero):
     meta = {"anon": 1, "personalrelease": True}
     assert _firma(fichero, tracker_cfg={"anon_pr_signature": "[EMU-ANON-PR]"}, meta=meta) == "\n[EMU-ANON-PR]"
+
+
+@pytest.mark.parametrize("value", ["Uploaded with eMuwarr", "[center][img=400]https://example.test/four.webp[/img][/center]"])
+def test_job_signature_in_final_description(tmp_path, value):
+    folder = tmp_path / "tmp" / "movie"
+    folder.mkdir(parents=True)
+    (folder / "DESCRIPTION.txt").write_text("# USE: signature-only\nMovie", encoding="utf-8")
+    config = {
+        "SIGNATURES": {"use_global_sigs": None, "_job_signature": {"tracker": "NOBS", "value": value}},
+        "TRACKERS": {"NOBS": {}, "MNV": {}},
+        "DEFAULT": {},
+    }
+    generator = DescGenerator(config, tmp_path)
+
+    def render(tracker, **kwargs):
+        meta = {"base_dir": str(tmp_path), "uuid": "movie", **kwargs}
+        asyncio.run(generator.edit_desc(meta, tracker))
+        return (folder / f"[{tracker}]DESCRIPTION.txt").read_text(encoding="utf-8")
+
+    assert render("NOBS") == "Movie\n" + value
+    assert render("NOBS", personalrelease=True) == "Movie\n" + value
+    assert render("MNV") == "Movie"
+    (folder / "DESCRIPTION.txt").write_text("# USE: as-is\n[img]cover[/img]", encoding="utf-8")
+    assert render("NOBS") == "[img]cover[/img]"
+    (folder / "DESCRIPTION.txt").write_text("# USE: signature-only\nMovie", encoding="utf-8")
+    assert render("NOBS", anon=1) == "Movie"
+    config["TRACKERS"]["NOBS"]["anon"] = True
+    assert render("NOBS") == "Movie"
+    config["TRACKERS"]["NOBS"]["anon"] = False
+    config["DEFAULT"]["always_anon"] = True
+    assert render("NOBS") == "Movie"
+
+
+@pytest.mark.parametrize("pr, expected", [(False, "[GLOBAL-ANON]"), (True, "[GLOBAL-ANON-PR]")])
+def test_emu_keeps_anonymous_signature_with_explicit_job_mode(fichero, pr, expected):
+    config = {"SIGNATURES": {**GLOBAL, "_job_signature": {"tracker": "EMU", "value": "Uploaded with eMuwarr"}},
+              "TRACKERS": {"EMU": {}}}
+    meta = {"anon": 1, "personalrelease": pr}
+    asyncio.run(DescGenerator(config, Path("."))._write_signature(fichero, meta, "EMU"))
+    assert fichero.texto == "\n" + expected
+
+
+@pytest.mark.parametrize("personal, credit", [
+    ("[img]my-logo[/img]", "Uploaded with eMuwarr"),
+    ("[img]my-logo[/img]", ""),
+    ("My signature", "Uploaded with eMuwarr"),
+])
+@pytest.mark.parametrize("local", [True, False])
+def test_custom_signature_suppresses_only_the_banner(fichero, personal, credit, local):
+    config = {
+        "SIGNATURES": {"use_global_sigs": None, "signature": "other" if local else personal,
+                       "_job_signature": {"tracker": "NOBS", "value": "[img]banner[/img]", "fallback": credit}},
+        "TRACKERS": {"NOBS": {"signature": personal} if local else {}},
+    }
+    asyncio.run(DescGenerator(config, Path("."))._write_signature(fichero, {}, "NOBS"))
+    assert fichero.texto == "\n" + personal + ("\n" + credit if credit else "")
+
+
+@pytest.mark.parametrize("pr", [True, False])
+def test_example_footer_is_not_personal_and_can_be_disabled(fichero, pr):
+    import yaml
+
+    config = yaml.safe_load(Path("data/backup/example_config.yaml").read_text(encoding="utf-8"))
+    sigs = config["SIGNATURES"]
+    stock = sigs["signature"].split("[img=400]")[1].split("[/img]")[0]
+    sigs["_job_signature"] = {"tracker": "EMU", "stock": stock, "value": "", "fallback": ""}
+    asyncio.run(DescGenerator(config, Path("."))._write_signature(fichero, {"personalrelease": pr}, "EMU"))
+    assert fichero.texto == ""

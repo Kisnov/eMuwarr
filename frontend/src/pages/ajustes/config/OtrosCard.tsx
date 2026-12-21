@@ -68,9 +68,11 @@ export function UploadCard({ form, active = true }: { form: ConfigForm; active?:
         <Campo etiqueta={t('Plantilla de descripción')} ayuda={t('El texto (BBCode) con el que empieza la descripción de cada subida.')} info={<InfoIcon text={t('El texto (BBCode) con el que empieza la descripción propia del Resumen de cada subida, por ejemplo tu firma. En cada subida se puede cambiar o borrar. Va al final de la descripción generada, tras el tráiler y antes de las capturas, y a todos los trackers de la subida.')} />}>
           {c => (
             <textarea {...c} className="form-input asist-descripcion" rows={4} maxLength={30000} spellCheck={false}
-                      value={plantillaDescripcion} onChange={e => setPlantillaDescripcion(e.target.value)} />
+                      value={plantillaDescripcion} onChange={e => { setPlantillaDescripcion(e.target.value); if (!e.target.value.trim()) form.setTemplateSignature(false) }} />
           )}
         </Campo>
+        <Interruptor etiqueta={t('Incluye mi firma personal')} ayuda={t('Si el tracker lo permite, el crédito de eMuwarr será solo texto. No marques esta opción por una portada o captura.')}
+          marcado={form.templateSignature} onCambio={form.setTemplateSignature} />
         <Interruptor etiqueta={t('No hacer nunca copias reflink')} ayuda={t('Con un archivo compartido (hardlink), omite esas ediciones en vez de copiarlo.')} info={<InfoIcon text={t('Si el archivo lo comparte un torrent o la biblioteca (un hardlink), renombrar las pistas y poner el título interno se hacen en una copia por reflink dentro de la carpeta de subidas, para no tocar el original. Activado, nunca se hace esa copia: esas ediciones se omiten con un aviso en el registro de la subida y se sube el archivo tal cual, con un enlace duro. Un archivo que no comparte nadie se sigue editando en su sitio.')} />} marcado={sinCopiasReflink} onCambio={setSinCopiasReflink} />
         <Campo etiqueta={t('Capturas de los packs')} ayuda={t('De qué capítulos de un pack se hacen capturas.')} info={<InfoIcon text={t('En un pack de temporada o de serie completa, de qué capítulos genera y sube capturas Uploadrr. Por defecto, solo del primero (el de número más bajo, sin contar los especiales si el pack trae otra temporada). Con todos los capítulos, cada uno lleva además las suyas en un desplegable de la descripción, y con muchos capítulos la subida tarda bastante más.')} />}>
           {c => (

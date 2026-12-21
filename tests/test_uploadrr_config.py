@@ -473,13 +473,31 @@ def test_la_subida_fuerza_keep_quiet_off(tmp_path, monkeypatch):
 @pytest.mark.parametrize("anterior", list(FIRMAS_ANTERIORES))
 def test_cada_firma_de_serie_anterior_pasa_a_la_actual_y_una_propia_no_se_toca(anterior):
     actual = FIRMAS_ANTERIORES[anterior]
-    propia = '  anon_pr_signature: "[img]https://ejemplo.test/mia.png[/img]"'
-    staged, _ = stage_firma_actual([
-        "SIGNATURES:", f'  signature: "[img=400]{anterior}[/img]"',
-        f'  pr_signature: "[b]Personal Release[/b][img=400]{anterior}[/img]"', propia])
+    template = r'  signature: "\n[center][img=400]{}[/img][/center]"'
+    staged, _ = stage_firma_actual(["SIGNATURES:", template.format(anterior)])
     assert actual in staged[1] and anterior not in staged[1]
-    assert actual in staged[2] and anterior not in staged[2]
-    assert staged[3] == propia
+    assert "[url=https://github.com/Kisnov/eMuwarr]" in staged[1]
+    assert stage_firma_actual(staged)[0] == staged
+
+
+def test_legacy_anonymous_signature_keeps_its_existing_migration():
+    old = r'  anon_signature: "\n[center][url=https://codeberg.org/CvT/Uploadrr][img=40]https://i.ibb.co/n0jF73x/hacker.png[/img][/url][/center]"'
+    staged, _ = stage_firma_actual(["SIGNATURES:", old])
+    assert staged[1] == rf'  anon_signature: "\n[center][url=https://github.com/Kisnov/eMuwarr][img=40]{FIRMA_ANONIMA}[/img][/url][/center]"'
+
+
+def test_custom_signatures_can_reuse_a_stock_image_or_link(tmp_path, monkeypatch):
+    old = "https://raw.githubusercontent.com/Kisnov/eMuwarr/59ea09279dad6e04523e1cd7c8de6fa03e681c22/docs/firma/emuwarr-firma-animada.webp"
+    custom = [
+        f'  signature: "[center]Custom [img=400]{old}[/img][/center]"',
+        f'  pr_signature: "[url=https://example.org][img=400]{old}[/img][/url]"',
+        '  anon_signature: "[url=https://codeberg.org/CvT/Uploadrr]Custom[/url]"',
+        f'  # signature: "[img=400]{old}[/img]"',
+    ]
+    path = _preparar(tmp_path, monkeypatch, "SIGNATURES:\n" + "\n".join(custom) + "\n")
+    assert all(line in read_config_lines(path) for line in custom)
+    tracker = ["TRACKERS:", "  EMU:", f'    signature: "[img=400]{old}[/img]"']
+    assert stage_firma_actual(tracker)[0] == tracker
 
 
 def test_las_firmas_de_serie_ya_no_estan_en_imgbb():
@@ -620,6 +638,112 @@ def test_un_comentario_tras_un_mapa_en_linea_sigue_fuera_de_el():
 def test_la_firma_enlaza_a_github_y_no_se_envuelve_dos_veces():
     from emuwarez_uploadrr.services.uploadrr_config import ENLACE_FIRMA, stage_firma_actual
     linea = f'  signature: "[center][img=400]{FIRMA_ACTUAL}[/img][/center]"'
-    staged, _ = stage_firma_actual([linea])
-    assert staged[0] == f'  signature: "[center][url={ENLACE_FIRMA}][img=400]{FIRMA_ACTUAL}[/img][/url][/center]"'
+    staged, _ = stage_firma_actual(["SIGNATURES:", linea])
+    assert staged[1] == f'  signature: "[center][url={ENLACE_FIRMA}][img=400]{FIRMA_ACTUAL}[/img][/url][/center]"'
     assert stage_firma_actual(staged)[0] == staged
+
+
+def test_previous_global_defaults_in_job_config(tmp_path, monkeypatch):
+    example = (REPO_ROOT / "uploadrr/data/backup/example_config.yaml").read_text(encoding="utf-8")
+    old_base = "https://raw.githubusercontent.com/Kisnov/eMuwarr/59ea09279dad6e04523e1cd7c8de6fa03e681c22/docs/firma/"
+    assert FIRMA_ANONIMA == old_base + "anonima.png"
+    previous = example.replace(FIRMA_ACTUAL, old_base + "emuwarr-firma-animada.webp")
+    path = _preparar(tmp_path, monkeypatch, previous)
+    for key in ("signature", "pr_signature", "anon_signature", "anon_pr_signature"):
+        expected = get_block_key(example.splitlines(), "SIGNATURES", key)
+        assert (FIRMA_ANONIMA if key.startswith("anon") else FIRMA_ACTUAL) in expected
+        assert get_block_key(read_config_lines(path), "SIGNATURES", key) == expected
+
+
+def test_signature_modes_are_persistent_and_isolated_per_job(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services import uploadrr_config as config
+    from emuwarez_uploadrr.services.upload_execution import config as ue
+    from tests.test_subida_por_tracker import _peli, _trabajo
+
+    monkeypatch.setattr(config, "APPROVED_BANNER_URL", "https://example.test/four.webp")
+    monkeypatch.setattr(ue, "append_upload_log", lambda *a, **k: None)
+    source = tmp_path / "data/config.yaml"
+    source.parent.mkdir()
+    original = (
+        'SIGNATURES:\n  use_global_sigs: default\n  signature: "custom"\n'
+        '  mode_NOBS: text\n  mode_MNV: banner\n  mode_LT: none\n'
+        'TRACKERS:\n  NOBS:\n    signature: "local"\n'
+    )
+    source.write_text(original, encoding="utf-8")
+    conn = connect()
+    init_db(conn)
+    item = _peli(conn, str(tmp_path / "movie.mkv"))
+    jobs = [(code, _trabajo(conn, item, tracker=code)) for code in ("nobs", "mnv", "lt", "emu", "dark")]
+    conn.close()
+    expected = {
+        "nobs": {"tracker": "NOBS", "value": "Uploaded with eMuwarr"},
+        "mnv": {"tracker": "MNV", "value": "[center][img=400]https://example.test/four.webp[/img][/center]"},
+    }
+    for code, job in jobs + jobs[:1]:
+        path = tmp_path / f"{job}.yaml"
+        ue.preparar_config_de_la_subida(job, str(tmp_path), path)
+        lines = read_config_lines(path)
+        decision = get_child_inline_mapping(lines, "SIGNATURES", "_job_signature")
+        if code in expected:
+            assert decision == {**expected[code], "stock": FIRMA_ACTUAL, "selection": "default",
+                                "fallback": "Uploaded with eMuwarr"}
+        else:
+            assert not decision
+        assert get_block_key(lines, "SIGNATURES", "use_global_sigs") == ("default" if code == "emu" else "null")
+        assert '  signature: "custom"' in lines and '    signature: "local"' in lines
+        assert source.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.parametrize("mode", ["none", "typo", "text", "banner"])
+def test_signature_prohibitions_and_unavailable_assets_fail_closed(monkeypatch, mode):
+    from emuwarez_uploadrr.services import uploadrr_config as config
+
+    lines = ["SIGNATURES:", f"  mode_NOBS: {mode}", "  _job_signature: {tracker: NOBS, value: stale}"]
+    monkeypatch.setattr(config, "APPROVED_BANNER_URL", None)
+    monkeypatch.setitem(config.PROHIBITED_SIGNATURE_MODES, "NOBS", frozenset({"text"}))
+    staged = config.stage_job_signature(lines, "NOBS")
+    decision = get_child_inline_mapping(staged, "SIGNATURES", "_job_signature")
+    assert not decision.get("value") and not decision.get("fallback")
+    assert get_block_key(staged, "SIGNATURES", "use_global_sigs") == "null"
+    monkeypatch.setattr(config, "APPROVED_BANNER_URL", "https://example.test/four.webp")
+    monkeypatch.setitem(config.PROHIBITED_SIGNATURE_MODES, "NOBS", frozenset({"text", "banner"}))
+    blocked = config.stage_job_signature(lines, "NOBS")
+    assert not get_child_inline_mapping(blocked, "SIGNATURES", "_job_signature")
+
+
+@pytest.mark.parametrize("disabled", ["null", "~", "", "NULL"])
+def test_explicit_global_disable_wins_over_tracker_text(disabled):
+    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+
+    lines = ["SIGNATURES:", f"  use_global_sigs: {disabled}", "  mode_NOBS: text", "  mode_EMU: text"]
+    for tracker in ("NOBS", "EMU"):
+        staged = stage_job_signature(lines, tracker)
+        assert get_block_key(staged, "SIGNATURES", "use_global_sigs") == "null"
+        assert not get_child_inline_mapping(staged, "SIGNATURES", "_job_signature")
+
+
+@pytest.mark.parametrize("mode, signed, no_text, expected", [
+    ("banner", False, False, "[center][img=400]https://example.test/four.webp[/img][/center]"),
+    ("banner", True, False, "Uploaded with eMuwarr"),
+    ("banner", True, True, ""),
+    ("text", True, False, "Uploaded with eMuwarr"),
+    ("none", True, False, ""),
+])
+def test_personal_description_per_destination(tmp_path, monkeypatch, mode, signed, no_text, expected):
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services import uploadrr_config as config
+    from tests.test_subida_por_tracker import _peli, _trabajo
+
+    monkeypatch.setattr(config, "APPROVED_BANNER_URL", "https://example.test/four.webp")
+    if no_text:
+        monkeypatch.setitem(config.PROHIBITED_SIGNATURE_MODES, "NOBS", frozenset({"text"}))
+    content = "[img]cover[/img][comparison=A,B]a b[/comparison]"
+    conn = connect()
+    init_db(conn)
+    job = _trabajo(conn, _peli(conn, str(tmp_path / "a.mkv")), tracker="nobs",
+                   descripcion=content, personal_signature=int(signed))
+    conn.close()
+    path = _preparar(tmp_path, monkeypatch, f"SIGNATURES:\n  mode_NOBS: {mode}\n", job_id=job)
+    decision = get_child_inline_mapping(read_config_lines(path), "SIGNATURES", "_job_signature")
+    assert decision.get("value", "") == expected
