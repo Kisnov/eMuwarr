@@ -79,6 +79,27 @@ def test_anime_requests_use_their_trackers_categories(db_conn, tmdb_falso):
     assert tmdb_falso["pedidas"] == ["/tv/42"]
 
 
+@pytest.mark.parametrize("cached", ["", IMG + "/old.jpg"])
+def test_changed_lookup_refreshes_cached_artwork_and_misses(db_conn, tmdb_falso, monkeypatch, cached):
+    item = emu.normalize_request({"id": 1, "name": "Anime", "category_id": 3, "tmdb": 42}, IHD.uploadrr)
+    rid = reqs.upsert_request(db_conn, item, tracker=IHD)
+    db_conn.execute("UPDATE request_items SET tmdb_poster_url = ?, tmdb_backdrop_url = ? WHERE id = ?",
+                    (cached, cached, rid))
+    db_conn.commit()
+    tmdb_falso["respuestas"] = {"/tv/42": {"poster_path": "/show.jpg"}, "/movie/42": {"poster_path": "/film.jpg"}}
+    reqs.rellenar_posters(db_conn)
+    assert _poster(db_conn, rid) == IMG + "/show.jpg"
+    assert reqs.get_request_detail(db_conn, rid)["backdrop_url"] is None
+
+    with monkeypatch.context() as patch:
+        patch.setattr(reqs, "tipo_de_peticion", lambda *args: "movie")
+        reqs.rellenar_posters(db_conn)
+        assert _poster(db_conn, rid) == IMG + "/film.jpg"
+    reqs.rellenar_posters(db_conn)
+    reqs.rellenar_posters(db_conn)
+    assert tmdb_falso["pedidas"] == ["/tv/42", "/movie/42", "/tv/42"]
+
+
 def test_con_cruce_manda_el_poster_de_la_biblioteca_y_no_se_pide_a_tmdb(db_conn, tmdb_falso):
     rid = _peticion(db_conn, "1", tmdb_id="603")
     peli = db_conn.execute("INSERT INTO library_items (item_type, title, local_status, tmdb_id, poster_url) "
