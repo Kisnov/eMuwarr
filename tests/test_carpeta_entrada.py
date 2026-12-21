@@ -24,6 +24,7 @@ CON_ID = "Oppenheimer (2023) {tmdb-872585}/Oppenheimer.2023.1080p.AMZN.WEB-DL.DD
 SIN_ID = "Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
 VERDE = {"ready": True, "checks": [{"id": "x", "status": "ok"}], "avisos": []}
 _REAL_CHECKS = upload_checks.run_upload_checks   # before any fixture fakes it
+_REAL_BATCH = batches.enqueue_batch
 
 
 @pytest.fixture(autouse=True)
@@ -1522,6 +1523,7 @@ def test_una_carpeta_montada_de_nuevo_no_cambia_lo_que_ya_estaba():
     assert intake_folder._same_file(None, [2, 20, 5]) and intake_folder._same_file([1, 10, 5], None)
 
 
+@pytest.mark.usefixtures("earlier_intake_clock")
 def test_lo_encolado_que_cancelo_un_traslado_no_se_anuncia(conn, raiz, instancia, falsos, monkeypatch):
     """Queued, then the folder moved and its job was cancelled before the notice: «Subida encolada» would be false,
     and a job the user queued afterwards for the same tracker doesn't make it true."""
@@ -2262,6 +2264,9 @@ def test_un_inodo_nuevo_con_el_mismo_tamano_y_hora_es_el_mismo_fichero():
     assert c.otro_fichero({"ino": 1, "firma": "10:5"}, {"ino": 2, "firma": "12:6"})
     assert c.otro_fichero({"ino": 1, "firma": "10:5"}, None)
     assert not c.otro_fichero(None, {"ino": 2, "firma": "12:6"})
+    # Records from before nanoseconds were kept have whole seconds.
+    assert not c.otro_fichero({"ino": 1, "firma": "10:5"}, {"ino": 2, "firma": "10:5000000007"})
+    assert c.otro_fichero({"ino": 1, "firma": "10:5"}, {"ino": 2, "firma": "10:6000000007"})
 
 
 def test_si_la_raiz_cambia_de_recurso_antes_de_encolar_no_se_sube_sola(conn, raiz, instancia, falsos, monkeypatch):
@@ -2417,3 +2422,257 @@ def test_una_temporada_que_llega_cuando_ya_no_queda_la_confirmada_cuenta_su_id(c
     for _ in range(3):
         _vigilar(conn)
     assert len(falsos["encolados"]) == antes
+
+
+@pytest.mark.parametrize("case", ["approved", "mtime", "inode", "outside", "root", "rules", "missing",
+                                  "legacy", "plan", "before_start", "mount", "resync", "at_launch",
+                                  "solo_renombrar", "solo_reordenar", "reordenar_y_renombrar",
+                                  "no_clone", "disabled_clone", "title_error", "copy_changed", "mode_changed", "before_edit", "unreadable", "copy_rejected", "cancelled"])
+def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia, falsos, monkeypatch, caplog):
+    """The UI's save, scheduled observations, batch, persisted queue and worker. Only local test media."""
+    from emuwarez_uploadrr import database
+    from emuwarez_uploadrr.services import (mkv_remux, nomenclature, trackers, upload_execution, upload_folder,
+                                            upload_queue as queue, uploadrr_contract)
+
+    from pathlib import Path
+    from emuwarez_uploadrr.services import mkv_title
+
+    edits = []
+    edit_cases = {"solo_renombrar", "solo_reordenar", "reordenar_y_renombrar"}
+    failures = {"no_clone", "disabled_clone", "title_error", "copy_changed", "mode_changed",
+                "unreadable", "copy_rejected"}
+    mode = case if case in edit_cases else "solo_renombrar" if case in failures else "ninguno"
+    set_setting_canonical(conn, "remux.track_mode", mode)
+    set_setting_canonical(conn, "remux.no_reflink_copies", "true" if case == "disabled_clone" else "false")
+    conn.commit()
+    pending, starts, links, notices = [], [], [], []
+    monkeypatch.setattr(queue, "_lanzar_trabajo", pending.append)
+    monkeypatch.setattr(upload_execution, "_notify_upload_failed", lambda job_id, message: notices.append(message))
+    monkeypatch.setattr(upload_execution.ejecucion, "_notify_upload_failed", lambda job_id, message: notices.append(message))
+    monkeypatch.setattr(batches, "enqueue_batch", _REAL_BATCH)
+    monkeypatch.setattr(trackers, "motivo_para_no_subir", lambda *a: None)
+    monkeypatch.setattr(queue, "_season_upload_preconditions", lambda *a: [])
+    monkeypatch.setattr(source_assistant, "update_nomenclature_fields_preview", lambda *a, **kw: {})
+    monkeypatch.setattr(nomenclature, "save_manual_nomenclature_fields", lambda *a, **kw: None)
+    monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(raiz.parent)])
+    monkeypatch.setattr(mkv_remux, "check_mkvmerge_available", lambda: {"available": False})
+    monkeypatch.setattr(queue, "_check_generic_upload_preconditions", lambda *a, **kw: True)
+    monkeypatch.setattr(queue, "_sin_tipo_en_su_tracker", lambda *a: False)
+    url = f"/api/instances/{instancia.id}/entrada"
+    rules = {"enabled": True, "trackers": ["emu"], "auto_upload": True}
+    assert client.put(url, headers=auth_headers, json=rules).json()["auto_upload"]
+    _vigilar(conn)
+    file = _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    (job_id,) = pending
+    job = upload_execution.get_upload_job(job_id)
+    approval = json.loads(job["intake_approval"])
+    assert approval["file"] == [file.stat().st_dev, file.stat().st_ino, file.stat().st_size, file.stat().st_mtime_ns]
+    outside = _dejar(raiz.parent, "other.mkv")
+    if case in ("mtime", "inode"):
+        approval["file"][3 if case == "mtime" else 1] += 1
+        conn.execute("UPDATE upload_jobs SET intake_approval = ?", (json.dumps(approval),))
+    elif case == "before_edit":
+        set_setting_canonical(conn, "remux.track_mode", "solo_renombrar")
+    elif case == "outside":
+        conn.execute("UPDATE library_items SET prepared_path = ?", (str(outside),))
+    elif case == "mount":
+        monkeypatch.setattr(intake_folder, "_mount_points", lambda: [str(file.parent)])
+    elif case == "resync":
+        conn.execute("UPDATE library_items SET path = ?", (str(outside),))
+    elif case == "root":
+        monkeypatch.setattr(intake_folder, "_root", lambda *a: str(raiz.parent))
+    elif case == "rules":
+        assert client.put(url, headers=auth_headers, json={**rules, "auto_upload": False}).status_code == 200
+    elif case == "missing":
+        conn.execute("UPDATE upload_jobs SET intake_approval = '{}'")
+    elif case == "legacy":
+        conn.execute("UPDATE upload_jobs SET intake_approval = 'manual'")
+        for _ in range(2):
+            database._migrate_intake_approval(conn, 72)
+    conn.commit()
+    monkeypatch.setattr(nomenclature, "build_nomenclature_apply_plan", lambda *a, **kw: {
+        "status": "ready", "source_path": str(outside if case == "plan" else file), "nombre": "Test.mkv"})
+    real_link = upload_folder.plain_link
+
+    import fcntl
+    real_ioctl = fcntl.ioctl
+
+    def clone(target, command, source=0, *args):
+        if command != upload_folder._FICLONE:
+            return real_ioctl(target, command, source, *args)
+        assert case != "disabled_clone" and intake_folder._fingerprint(os.fstat(source)) == approval["file"]
+        if case == "no_clone":
+            raise OSError("simulated unsupported reflink")
+        os.write(target, os.read(source, 1024))
+        return 0
+
+    def edit(path, step):
+        assert not os.path.samefile(path, file)
+        edits.append(step)
+        with open(path, "ab") as output:
+            output.write(step.encode())
+        return {"status": "applied", "ordered_tracks": []}
+
+    def remux(*a, ruta, reordenar, **kw):
+        assert reordenar and mkv_remux.modo_pistas(conn) == mode
+        return edit(ruta, "tracks")
+
+    def title(*a, ruta, **kw):
+        return {"status": "blocked"} if case == "title_error" else edit(ruta, "title")
+
+    monkeypatch.setattr(fcntl, "ioctl", clone)
+    monkeypatch.setattr(mkv_remux, "build_remux_plan", lambda *a, **kw: (
+        {"status": "blocked", "errors": ["synthetic read failure"]} if case == "unreadable" else {"status": "ready"}))
+    if case == "copy_rejected":
+        real_private_identity = queue._private_identity
+
+        def check_copy(path, approved):
+            if edits == ["tracks", "title"]:
+                raise queue.IntakeEditFailed
+            return real_private_identity(path, approved)
+
+        monkeypatch.setattr(queue, "_private_identity", check_copy)
+    monkeypatch.setattr(mkv_remux, "apply_remux", remux)
+    monkeypatch.setattr(mkv_title, "preview_internal_title_update", lambda *a, **kw: {"internal_mkv_title": "Test"})
+    monkeypatch.setattr(mkv_title, "titulo_actual", lambda path: "Old")
+    monkeypatch.setattr(mkv_title, "apply_internal_title_update", title)
+
+    def link(source, target):
+        links.append(target)
+        return real_link(source, target)
+
+    def ready(*a, **kw):
+        if case == "copy_changed":
+            saved = json.loads(upload_execution.get_upload_job(job_id)["remux_snapshot_json"])
+            saved["intake_copy"][3] += 1
+            conn.execute("UPDATE upload_jobs SET remux_snapshot_json=?", (json.dumps(saved),))
+            conn.commit()
+        if case == "mode_changed":
+            set_setting_canonical(conn, "remux.track_mode", "ninguno")
+            conn.commit()
+        if case == "cancelled":
+            conn.execute("UPDATE upload_jobs SET status='cancelled', error_message=NULL")
+            conn.commit()
+        if case in ("before_start", "cancelled"):
+            intake_folder.save_rules(conn, instancia.id, {**rules, "auto_upload": False})
+        return True
+
+    def start(job_id, **kw):
+        starts.append(job_id)
+        upload_execution._upload_concurrency_gate.release()
+        return {}
+
+    monkeypatch.setattr(upload_folder, "plain_link", link)
+    monkeypatch.setattr(queue, "_populate_ready", ready)
+    monkeypatch.setattr(upload_execution, "start_upload_job", start)
+    queue._run_queued_job(job_id)
+    result = upload_execution.get_upload_job(job_id)
+    assert file.read_bytes() == b"x" * 10
+    assert intake_folder._fingerprint(file.stat()) == json.loads(job["intake_approval"])["file"]
+    if case in edit_cases:
+        from emuwarez_uploadrr.services.upload_execution import ejecucion
+        assert starts == [job_id] and not links and not notices, result["error_message"]
+        assert edits == ["tracks", "title"]
+        assert Path(result["prepared_path"]).read_bytes() == file.read_bytes() + b"trackstitle"
+        assert ejecucion._intake_ready(result, {"source_path": result["prepared_path"]})
+        return
+    if case in failures:
+        assert result["status"] == "failed" and not starts and not links
+        assert notices == [result["error_message"]]
+        if case in {"copy_changed", "mode_changed"}:
+            assert result["error_message"] == intake_folder.approval_error()
+        elif case == "unreadable":
+            assert result["error_message"] == "no se leyeron las pistas"
+            assert not edits
+        else:
+            assert result["error_message"] == intake_folder.edit_error()
+        if case in {"title_error", "copy_rejected"}:
+            assert not os.path.lexists(result["prepared_path"])
+        return
+    assert not edits
+    if case == "cancelled":
+        from emuwarez_uploadrr.services.upload_execution import ejecucion
+        assert not ejecucion._intake_ready(result, {"source_path": result["prepared_path"]})
+        assert upload_execution.get_upload_job(job_id)["status"] == "cancelled" and not starts and not notices
+        return
+    if case == "at_launch":
+        from emuwarez_uploadrr.services.upload_execution import ejecucion
+        assert starts == [job_id]
+        advance = ejecucion._avanzar_job
+
+        def change_during_start(*args, **kwargs):
+            intake_folder.save_rules(conn, instancia.id, {**rules, "tag": "OTHER"})
+            return advance(*args, **kwargs)
+
+        monkeypatch.setattr(ejecucion, "_avanzar_job", change_during_start)
+        monkeypatch.setattr(ejecucion, "_lanzar_uploadrr", lambda *a: pytest.fail("unexpected launch"))
+        ejecucion._run_uploadrr_subprocess_body(job_id, {"executable": "fake", "args": [],
+                                                        "source_path": result["prepared_path"]}, [])
+        assert intake_folder.get_rules(conn, instancia.id)["tag"] == "OTHER"
+        assert upload_execution.get_upload_job(job_id)["error_message"] == intake_folder.approval_error()
+        assert notices == [intake_folder.approval_error()]
+        assert any("[upload] [fail]" in r.getMessage() for r in caplog.records)
+        return
+    assert starts == ([job_id] if case == "approved" else []), result["error_message"]
+    assert len(links) == int(case in ("approved", "before_start"))
+    if case == "approved":
+        from emuwarez_uploadrr.services.upload_execution import ejecucion
+        assert not notices
+        assert os.path.samefile(file, links[0])
+        assert ejecucion._intake_ready(result, {"source_path": links[0]})
+    else:
+        assert result["status"] == "failed" and result["error_message"] == intake_folder.approval_error()
+        assert notices == [intake_folder.approval_error()]
+        retry = queue.queue_retry_for_job(job_id, conn=conn, desde_el_principio=True)
+        assert retry["job"]["intake_approval"] == result["intake_approval"]
+
+
+def test_un_escaneo_tras_actualizar_no_relee_lo_que_no_cambio():
+    from emuwarez_uploadrr.services.library import carpeta as c
+    row = {"path": "/x.mkv", "size_bytes": 10, "raw_json": json.dumps({"mtime": 5})}
+    assert c._sin_cambios(row, "/x.mkv", 5_000_000_007, 10)
+    assert not c._sin_cambios(row, "/x.mkv", 6_000_000_007, 10)
+    row["raw_json"] = json.dumps({"mtime": 5, "mtime_ns": 5_000_000_007})
+    assert not c._sin_cambios(row, "/x.mkv", 5_000_000_008, 10)
+
+
+def test_intake_upgrades_second_precision_without_replaying_notices(conn, raiz, instancia, falsos):
+    from emuwarez_uploadrr.services import library
+    _activar(conn, instancia)
+    file = _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    row = conn.execute("SELECT id, raw_json FROM library_items WHERE item_type='movie'").fetchone()
+    raw = json.loads(row["raw_json"])
+    assert raw.pop("mtime_ns") == file.stat().st_mtime_ns
+    raw.pop("file_id")
+    raw["entrada"]["firma"] = f"{file.stat().st_size}:{raw['mtime']}"
+    conn.execute("UPDATE library_items SET raw_json=? WHERE id=?", (json.dumps(raw), row["id"]))
+    conn.commit()
+    library.sync_instance(conn, instancia)
+    _vigilar(conn)
+    assert len(_avisos(conn)) == 1
+    assert _marca(conn, "Oppenheimer")["firma"] == f"{file.stat().st_size}:{file.stat().st_mtime_ns}"
+
+
+@pytest.mark.usefixtures("earlier_intake_clock")
+def test_intake_missing_device_takes_fresh_baseline(conn, raiz, instancia, falsos):
+    from emuwarez_uploadrr.services.settings import set_setting
+    _activar(conn, instancia, auto_upload=True)
+    original_rules = intake_folder.get_rules(conn, instancia.id)
+    set_setting(conn, intake_folder._key(instancia.id), json.dumps({**original_rules, "dispositivo": None}))
+    conn.commit()
+    _dejar(raiz, "already-there.mkv")
+    _vigilar(conn)
+    recovering = intake_folder.get_rules(conn, instancia.id)
+    assert recovering["base_pendiente"] and recovering["generacion"] > original_rules["generacion"]
+    _vigilar(conn)
+    recovered = intake_folder.get_rules(conn, instancia.id)
+    assert not recovered["base_pendiente"] and recovered["dispositivo"] == intake_folder._device(str(raiz))
+    assert not falsos["encolados"]
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert len(falsos["encolados"]) == 1

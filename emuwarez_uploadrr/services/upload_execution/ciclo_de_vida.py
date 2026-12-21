@@ -45,6 +45,12 @@ def retry_upload_job(
                 "job_id": job_id,
             }
 
+        # This legacy shortcut creates a ready job without passing through the queue's source checks.
+        if original.get("intake_approval", "manual") != "manual":
+            from ..intake_folder import approval_error
+            return {"ok": False, "action": "blocked", "error": "blocked", "message": approval_error(),
+                    "job_id": job_id}
+
         status = original.get("status", "")
         if status not in ("failed", "cancelled"):
             return {

@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 DB_FILE = CONFIG_DIR / "emuwarez_uploadrr.db"
 
-SCHEMA_VERSION = 72
+SCHEMA_VERSION = 73
 
 # Fase A del plan multitracker: el tracker de las filas de antes de que hubiera varios. Es `services.trackers.POR_DEFECTO`
 # (aquí en literal para que la base no importe servicios; test_tracker_en_la_base.py comprueba que coinciden).
@@ -1178,6 +1178,18 @@ def _migrate_upload_jobs_personal_signature(conn: sqlite3.Connection) -> None:
     _anadir_columna(conn, "upload_jobs", "personal_signature", "INTEGER NOT NULL DEFAULT 0")
 
 
+def _migrate_intake_approval(conn: sqlite3.Connection, desde: int) -> None:
+    """Schema 73. Old single-file folder batches cannot reliably be distinguished from unattended jobs after a sync.
+    Require fresh manual submission instead of inventing an approval from the current file."""
+    _anadir_columna(conn, "upload_jobs", "intake_approval", "TEXT NOT NULL DEFAULT 'manual'")
+    if desde < 73:
+        conn.execute("""UPDATE upload_jobs SET intake_approval = 'legacy'
+                        WHERE lote_id IS NOT NULL AND copia_de_job_id IS NULL AND intake_approval = 'manual'
+                        AND library_item_id IN (
+                            SELECT l.id FROM library_items l JOIN instances i ON i.id = l.instance_id
+                            WHERE i.type = 'carpeta' AND l.item_type IN ('movie', 'episode'))""")
+
+
 def _migrate_upload_jobs_adoptada(conn: sqlite3.Connection) -> None:
     """Schema 71: `adoptada_qbit_hash`, set only on the completed row that stands for an upload made outside eMuwarr
     (services/external_uploads._adopt_row): the info-hash of the qBittorrent torrent that seeds it. It tells that row
@@ -2107,6 +2119,7 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
             _migrate_ui_receives_intake_notice(conn)
         _migrate_upload_jobs_adoptada(conn)
         _migrate_upload_jobs_personal_signature(conn)
+        _migrate_intake_approval(conn, desde)
         set_state(conn, "schema_version", str(SCHEMA_VERSION))
         conn.commit()
         if recortadas:
