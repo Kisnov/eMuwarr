@@ -10,6 +10,7 @@
     ],
     "notes": "The original-language audio plus the Latino dub. Its ids come from its search filters, not from its upload form (it answered 403), so ids_checked stays false."
   },
+  "validation": {"name_fields": ["year"], "min_screens": 3},
   "naming": {"style": "uploadrr", "format": "latino"},
   "upload": {"torrent_comment": "Torrent descargado de Lat-Team."},
   "categories": [

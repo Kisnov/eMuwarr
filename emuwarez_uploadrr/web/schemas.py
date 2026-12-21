@@ -6,6 +6,7 @@ from typing import Any, Dict, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ..i18n import N_, t
+from ..services.trackers import TrackerValidation
 from ..services.batches import MAX_BATCH_ITEMS, MAX_RUN_ITEMS, BATCH_ID_PATTERN
 
 
@@ -1533,6 +1534,10 @@ class UploadTarget(BaseModel):
     nombre: str
     # Uploadrr names its torrent by that tracker's own rules (Tracker.naming "uploadrr"), not with eMuwarez's name.
     nombre_propio: bool = False
+
+
+class SummaryTarget(UploadTarget):
+    validation: TrackerValidation
 
 
 class TrackerRulesResponse(BaseModel):

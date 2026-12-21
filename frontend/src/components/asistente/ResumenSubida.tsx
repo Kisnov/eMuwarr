@@ -3,7 +3,8 @@
 // y una tanda de temporadas o capítulos.
 import { useEffect, useId, useRef, useState, type DragEvent } from 'react'
 import { t } from "../../i18n"
-import { withOwnName, soloA } from '../../utils/elegibilidad'
+import { destinosQueAdmiten, withOwnName, soloA } from '../../utils/elegibilidad'
+import { validateSummary } from '../../utils/trackerValidation'
 import { timeAgo } from '../../utils/format'
 import { peticionCubre } from '../../utils/seleccionSubida'
 import {
@@ -135,6 +136,20 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   }
   // Sin un tipo que eMuwarez conozca no se sube (la comprobación «tipo»): aquí se elige, con el Source.
   const tipoDesconocido = !esTanda && checks?.checks.some(c => c.id === 'tipo' && c.status === 'fail')
+  const elegida = batchViewId ?? batchQueue[0]
+  const targets = esTanda ? destinosQueAdmiten(destinos, reglasDe(elegida)) : destinos
+  const reports = targets.filter(d => d.validation).map(d => {
+    const report = validateSummary(d, esTanda ? nombreDeLaTanda(elegida) : nombre, a.descripcionDe(d.id),
+      esTanda ? (batchIsEpisodes ? 'episode' : 'season') : tipo, esTanda ? '' : trailer,
+      fields.title || seasonPlan?.series_title || item.title)
+    const notes = [...report.name]
+    if (!notes.length && d.validation?.name_fields?.length) notes.push(t('Nombre sin avisos.'))
+    if (report.trailerOk) {
+      notes.push(t('Tráiler indicado.'))
+    }
+    notes.push(...report.description)
+    return { tracker: d, notes }
+  })
   const idTitulo = useId()
   const idDatos = useId()
   const datos = (
@@ -250,6 +265,20 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
           </dd>
         </>
       )}
+      {reports.some(report => report.notes.length) && (
+        <>
+          <dt>{t('Nombre y descripción')}</dt>
+          <dd>
+            {esTanda && <strong>{batchItemLabel(elegida)}</strong>}
+            {reports.map(report => (
+              <span className="asist-dato-nota" key={report.tracker.id}>
+                <strong>{report.tracker.nombre}</strong>{' · '}
+                {report.notes.join(' ') || t('Sin reglas para comprobar.')}
+              </span>
+            ))}
+          </dd>
+        </>
+      )}
       <dt>{t('Petición')}</dt>
       <dd className={peticion?.aviso ? 'asist-aviso-dato' : undefined}>{peticion?.texto ?? '…'}</dd>
       <dt>{t('Pistas')}</dt>
@@ -292,7 +321,6 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
     </div>
   )
   if (esTanda) {
-    const elegida = batchViewId ?? batchQueue[0]
     // Written in reading order, the same at every width: what is already there (the duplicate check), the checks (the
     // batch-wide ones first, where a failure usually is), the list and last the upload's data. From 900 px of sheet the
     // grid sets the checks beside the list, row by row, without changing that order.

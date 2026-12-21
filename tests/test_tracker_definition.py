@@ -204,6 +204,24 @@ def test_a_file_with_only_its_site_and_ids_is_a_plain_spanish_speaking_tracker(t
                                              prefijo_ajustes="new", uploadrr="NEW")
 
 
+@pytest.mark.parametrize("validation", [
+    None, {"unknown": True}, {"name_fields": "year"}, {"name_fields": ["year", "year"]},
+    {"name_fields": ["title"]}, {"min_screens": -1}, {"max_screens": True},
+    {"min_screens": 4, "max_screens": 3}, {"movie_trailer": 1}, {"english_description": "yes"}, {"synopsis": None},
+])
+def test_bad_summary_rules_are_refused(validation):
+    with pytest.raises(td.DefinitionError, match="validation"):
+        td.validate({**_minimal(), "validation": validation})
+
+
+def test_summary_rules_come_from_the_tracker_file():
+    t = trackers.TRACKERS
+    assert t["oe"].validation.min_screens == t["lt"].validation.min_screens == 3
+    assert t["rf"].validation.english_description
+    assert t["nobs"].validation == trackers.TrackerValidation(
+        name_fields=("year", "resolution", "season"), min_screens=4, movie_trailer=True)
+
+
 def test_any_other_codec_can_be_none():
     """A tracker with a type per codec and no «other» type: `*` is 0 and nothing is uploaded with another codec."""
     raw = {**_raw(), "type_by_codec": {"encode": {"avc": 15, "hevc": 10, "*": 0}}}
@@ -214,7 +232,7 @@ def test_a_file_that_says_nothing_about_the_upload_gets_the_plain_one():
     definition = td.validate(_minimal())
     assert definition["upload"] == {"torrent_comment": ""}
     other = td.validate(_minimal())
-    for key in ("rules", "naming", "upload", "type_by_codec"):  # each file its own, never one object for all
+    for key in ("rules", "naming", "validation", "upload", "type_by_codec"):  # each file its own, never one object for all
         assert definition[key] == other[key] and definition[key] is not other[key]
     assert definition["naming"]["replace"] is not other["naming"]["replace"]
     assert definition["naming"] == {"style": "emu", "format": "standard", "replace": {}}

@@ -195,12 +195,20 @@ def test_la_api_rechaza_con_422_una_subida_sin_la_clave_de_su_tracker(client, au
 
 
 def test_la_api_dice_a_que_trackers_se_puede_subir(client, auth_headers, db_conn):
-    assert client.get("/api/upload/trackers", headers=auth_headers).json() == [{"id": "emu", "nombre": "eMuwarez", "nombre_propio": False}]
+    defaults = {"name_fields": [], "min_screens": 0, "max_screens": 0, "movie_trailer": False,
+                "english_description": False, "synopsis": False}
+    assert client.get("/api/upload/trackers", headers=auth_headers).json() == [
+        {"id": "emu", "nombre": "eMuwarez", "nombre_propio": False, "validation": defaults}]
     _clave(db_conn, "mnv")
     assert [t["id"] for t in client.get("/api/upload/trackers", headers=auth_headers).json()] == ["emu", "mnv"]
     # A tracker whose name Uploadrr writes with its own rules says so.
     _clave(db_conn, "dark")
-    propios = {t["id"]: t["nombre_propio"] for t in client.get("/api/upload/trackers", headers=auth_headers).json()}
+    targets = client.get("/api/upload/trackers", headers=auth_headers).json()
+    validation = {t["id"]: t["validation"] for t in targets}
+    assert validation["dark"] == {**defaults, "min_screens": 3, "max_screens": 6}
+    assert validation["mnv"] == {**defaults, "name_fields": ["year", "resolution", "season"],
+                                 "min_screens": 1, "synopsis": True}
+    propios = {t["id"]: t["nombre_propio"] for t in targets}
     assert propios["dark"] is True and propios["emu"] is False and propios["mnv"] is False
 
 

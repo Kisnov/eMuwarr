@@ -82,6 +82,24 @@ def _codec(meta: Dict[str, Any]) -> str:
     return str(meta.get("video_codec") or "").lower().replace(".", "").replace("-", "")
 
 
+def _has_release_year(name: str, meta: Dict[str, Any], year: str) -> bool:
+    def normalized(text: str) -> str:
+        return re.sub(r"[\s._-]+", " ", text).strip()
+
+    name = normalized(name)
+    titles = [normalized(meta.get(key) or "") for key in ("title", "original_title")]
+    for title in sorted(filter(None, titles), key=len, reverse=True):
+        prefix = re.match(rf"{re.escape(title)}(?!\w)", name, re.IGNORECASE)
+        if prefix:
+            rest = name[prefix.end():]
+            for other in titles:
+                if other and other != title:
+                    rest = re.sub(rf"^\s+AKA\s+{re.escape(other)}(?!\w)", "", rest, flags=re.IGNORECASE)
+            return bool(re.search(rf"\b{year}\b", rest, re.ASCII))
+    # Without a known title, a leading number may be the title itself.
+    return bool(re.match(rf".+\b{year}\b", name, re.ASCII))
+
+
 class Unit3dConTabla(Unit3d):
     """A tracker read from its file. The file is read when the class is made: without it, or with a mistake in it,
     there is no class and `load_trackers` doesn't load the tracker (never an upload with an invented "0"). An id
@@ -187,6 +205,34 @@ class Unit3dConTabla(Unit3d):
         if self._replace:
             name = self._replace.sub(lambda found: naming["replace"][found.group()], name)
         return name[:255]
+
+    def warn_about_name(self, meta: Dict[str, Any], name: str) -> None:
+        fields = self.definition["validation"]["name_fields"]
+        if not fields:
+            return
+
+        # Match the advisory checks in the app's trackerValidation.ts.
+        year = r"(?:18|19|20)\d{2}"
+        season = r"S\d{2,}"
+        episode = r"E\d{2,}"
+        flags = re.IGNORECASE | re.ASCII
+        missing = []
+        if "year" in fields and not _has_release_year(name, meta, year):
+            missing.append("año")
+        if "resolution" in fields and not re.search(
+            rf"\b\d{{3,4}}[pi]\b|\b(?:{year}\)?|{season}(?:{episode})?)\s+Other\b", name, flags
+        ):
+            missing.append("resolución")
+        if "season" in fields and meta.get("category") == "TV":
+            if meta.get("tv_pack"):
+                if not re.search(rf"\b{season}\b", name, flags):
+                    missing.append("temporada (S01)")
+            elif not re.search(rf"\b{season}{episode}\b", name, flags):
+                missing.append("capítulo (S01E01)")
+        if missing:
+            console.print(
+                f"[yellow]{escape(self.site_name)}: no se reconocen estos campos en el nombre final: {', '.join(missing)}."
+            )
 
     @staticmethod
     def _standard_name(meta: Dict[str, Any]) -> str:

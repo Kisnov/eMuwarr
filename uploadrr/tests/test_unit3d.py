@@ -281,7 +281,7 @@ class FakeDesc:
     def __init__(self, config, base_dir):
         pass
 
-    async def edit_desc(self, meta, tracker):
+    async def edit_desc(self, meta, tracker, *, validation=None):
         pass
 
 
@@ -369,6 +369,67 @@ def test_without_a_manual_name_the_tracker_class_names_the_upload(tracker, emu, 
 
     (fields, _files), = tracker.bodies
     assert fields["name"] == emu.edit_name(meta) == "Heat 1995 1080p BluRay DTS x264-GRP"
+
+
+@pytest.mark.parametrize(("built_name", "manual_name", "title", "missing_year"), [
+    ("Film 2024 1080p WEB-DL-GRUPO", None, "Film", True),
+    ("Film 2024 2023 1080p WEB-DL-GRUPO", None, "Film", False),
+    ("Film 1080p WEB-DL-GRUPO", "Film (2024) Other WEB-DL-GRUPO", "Film", False),
+    ("Film 2024 1080p WEB-DL-GRUPO", "1923 S01E01 1080p WEB-DL-GRUPO", "Film", True),
+    ("Blade Runner 2049 1080p WEB-DL-GRUPO", None, "Blade Runner 2049", True),
+    ("Blade Runner 2049 2017 1080p WEB-DL-GRUPO", None, "Blade Runner 2049", False),
+    ("Film", "Blade.Runner.2049.1080p.WEB-DL-GRUPO", "Blade Runner 2049", True),
+    ("Film", "Blade_Runner_2049_2017_1080p_WEB-DL-GRUPO", "Blade Runner 2049", False),
+])
+def test_lat_team_checks_year_in_the_name_sent(tracker, upload_meta, signed_torrent, monkeypatch, capsys,
+                                              built_name, manual_name, title, missing_year):
+    lt = _instancia(class_for("LT"), tracker, monkeypatch)
+    work = Path(upload_meta["base_dir"]) / "tmp" / "u"
+    (work / "[LT]DESCRIPTION.txt").write_text("descripción")
+    # Lat-Team removes the AKA from the generated name before sending it.
+    meta = {**upload_meta, "name": built_name, "manual_name": manual_name, "title": title, "aka": "2024"}
+    expected_name = manual_name or built_name.replace("2024 ", "")
+    output_before_post = []
+
+    def accept_upload(_query):
+        output_before_post.append(capsys.readouterr().out)
+        return 200, {"success": True, "data": download_url(tracker)}
+
+    tracker.routes[("POST", UPLOAD)] = accept_upload
+    serve_download(tracker, signed_torrent)
+    assert run(lt.upload(meta)) is True
+    (fields, _files), = tracker.bodies
+    assert fields["name"] == expected_name
+    output, = output_before_post
+    assert ("nombre final: año." in output) is missing_year
+    assert expected_name not in output
+
+
+def test_alternate_title_does_not_supply_the_year(emu, monkeypatch, capsys):
+    monkeypatch.setitem(emu.definition, "validation", {"name_fields": ("year",)})
+    meta = {"title": "Film", "original_title": "Blade Runner 2049"}
+    emu.warn_about_name(meta, "Film AKA Blade Runner 2049 1080p")
+    assert "nombre final: año." in capsys.readouterr().out
+    emu.warn_about_name(meta, "Film AKA Blade Runner 2049 2017 1080p")
+    assert not capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("name", "category", "tv_pack", "missing"), [
+    ("Film (2024) Other WEB-DL-GRUPO", "MOVIE", 0, ""),
+    ("The Other Guys 2010 WEB-DL-GRUPO", "MOVIE", 0, "resolución"),
+    ("Series S01 Other", "TV", 1, ""),
+    ("Series S01 720p", "TV", 0, "capítulo (S01E01)"),
+    ("Series S01E01 720p", "TV", 0, ""),
+    ("Series S01E01 720p", "TV", 1, "temporada (S01)"),
+])
+def test_advisory_name_fields(emu, monkeypatch, capsys, name, category, tv_pack, missing):
+    monkeypatch.setitem(emu.definition, "validation", {"name_fields": ("resolution", "season")})
+    emu.warn_about_name({"category": category, "tv_pack": tv_pack}, name)
+    output = capsys.readouterr().out
+    if missing:
+        assert f"nombre final: {missing}." in output
+    else:
+        assert not output
 
 
 def test_upload_sends_the_form_fields_of_a_movie(tracker, emu, upload_meta, signed_torrent):

@@ -3,7 +3,7 @@
   "descripcion": "Eventos JSON Lines que escribe `upload.py --eventos RUTA` (una línea por evento, UTF-8). Sin secretos.",
   "config": true,
   "base_desde_varias": true,
-  "tracker_files": 3,
+  "tracker_files": 4,
   "comunes": {
     "v": {"tipo": "integer", "valor": 1},
     "ts": {"tipo": "string"},

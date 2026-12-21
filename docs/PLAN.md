@@ -37,8 +37,8 @@ se añade un UNIT3D: `CLAUDE.md` y `tests/test_complete_trackers.py`). Queda:
 
 - **Cada tracker, un solo fichero** (`uploadrr/data/trackers/<X>.json`, versión 2). La app saca de él su lista de
   trackers y Uploadrr, la clase de cada uno. Véase [cómo escribir el fichero](trackers-ids.md#cómo-escribir-el-fichero-de-un-tracker).
-  - Falta el validador por tracker: sus normas de nombre y de descripción en el mismo fichero y un informe «pasaría
-    en X, en Y no» en el Resumen.
+  - El Resumen revisa el nombre y la descripción por destino. Uploadrr comprueba el nombre definitivo y
+    el número de capturas automáticas que añade a la descripción antes de enviar el formulario.
 
 - **Por probar en el NAS:**
   - La primera lectura del catálogo de N.O.B.S y Milnueve: los nombres de sus categorías de series
