@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime
+import errno
 import logging
 import os
 import posixpath
@@ -28,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 RESTORE_CONFIRMATION = "RESTAURAR_CONFIG"
 _DB_NAME = "emuwarez_uploadrr.db"
+_PREFIJO_TEMPORAL_EN_CRUDO = ".restore-raw-"
 _CABECERA_SQLITE = b"SQLite format 3\x00"
 # Las copias de la tarea programada, las de antes de restaurar y las subidas desde el navegador llevan su marca en el
 # nombre: la retención solo toca las dos primeras. Las pre-migracion-*.db de database.py no encajan en el patrón.
@@ -73,6 +75,9 @@ _CON_CLAVES = (
 
 def _fuera_de_la_copia(rel_parts: tuple[str, ...], include_secrets: bool = False) -> bool:
     fuera = _FUERA_DE_LA_COPIA if include_secrets else _FUERA_DE_LA_COPIA + _CON_CLAVES
+    if (len(rel_parts) == 1 and rel_parts[0].startswith(_PREFIJO_TEMPORAL_EN_CRUDO)
+            and rel_parts[0].endswith(".part")):
+        return True
     return "backups" in rel_parts or any(rel_parts[:len(p)] == p for p in fuera)
 
 
@@ -829,14 +834,38 @@ def _preparar_base_restaurada(restaurada: Path, viva: Path, es_sqlite: bool, *, 
     return conservadas, en_crudo
 
 
+def _publicar_base_en_crudo(restaurada: Path, viva: Path) -> None:
+    """Publish atomically even if backups/ and the live database use different filesystems."""
+    with restaurada.open("rb+") as fichero:
+        os.fsync(fichero.fileno())
+    try:
+        os.replace(restaurada, viva)
+        return
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+
+    fd, nombre = tempfile.mkstemp(prefix=_PREFIJO_TEMPORAL_EN_CRUDO, suffix=".part", dir=viva.parent)
+    parcial = Path(nombre)
+    try:
+        with os.fdopen(fd, "wb") as destino:
+            os.chmod(parcial, 0o600)
+            with restaurada.open("rb") as origen:
+                shutil.copyfileobj(origen, destino)
+            destino.flush()
+            os.fsync(destino.fileno())
+        os.replace(parcial, viva)
+    finally:
+        try:
+            parcial.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("No se pudo retirar el temporal de la restauración")
+
+
 def _colocar_base(restaurada: Path, viva: Path, *, en_crudo: bool) -> None:
     """Publish a prepared database using SQLite's backup API to preserve live WAL semantics."""
     if en_crudo:
-        # Publish the completed stage without truncating the live path on a
-        # storage error. Cross-filesystem replacement fails without touching it.
-        with restaurada.open("rb+") as fichero:
-            os.fsync(fichero.fileno())
-        os.replace(restaurada, viva)
+        _publicar_base_en_crudo(restaurada, viva)
         olvidar_esquema()
         return
     src = sqlite3.connect(str(restaurada))

@@ -11,6 +11,8 @@ import os
 import logging
 import shutil
 import sqlite3
+import stat
+import tarfile
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
@@ -354,6 +356,69 @@ def test_failed_raw_restore_publication_does_not_truncate_live_file(tmp_path, mo
 
     assert result["ok"] is False
     assert ruta.read_bytes() == b"legacy live file"
+
+
+@pytest.mark.parametrize("fallo", [None, "copiar", "sincronizar", "publicar"])
+def test_raw_restore_across_mounts_publishes_only_a_synced_private_file(tmp_path, monkeypatch, fallo):
+    from emuwarez_uploadrr.services import backup_service as bs
+
+    monkeypatch.setenv("CONFIG_DIR", str(tmp_path / "legacy config"))
+    ruta = db_path()
+    ruta.write_bytes(b"legacy archive file")
+    archivo = bs.create_config_backup(output_dir=tmp_path / "source")["archive_path"]
+    ruta.write_bytes(b"legacy live file")
+    replace_real, fsync_real, copiar_real = os.replace, os.fsync, shutil.copyfileobj
+    sincronizados = set()
+    intento_en_destino = []
+
+    def temporales():
+        return list(ruta.parent.glob(".restore-raw-*.part"))
+
+    def copiar(origen, destino, *args, **kwargs):
+        if fallo == "copiar" and temporales():
+            destino.write(b"partial")
+            raise OSError(errno.ENOSPC, "simulated destination copy error")
+        return copiar_real(origen, destino, *args, **kwargs)
+
+    def sync(fd):
+        st = os.fstat(fd)
+        if fallo == "sincronizar" and temporales():
+            raise OSError(errno.EIO, "simulated destination fsync error")
+        fsync_real(fd)
+        sincronizados.add((st.st_dev, st.st_ino))
+
+    def publicar(origen, destino):
+        origen = Path(origen)
+        if Path(destino) == ruta:
+            if origen.parent != ruta.parent:
+                raise OSError(errno.EXDEV, "simulated separate backups mount")
+            intento_en_destino.append(origen)
+            st = origen.stat()
+            assert (st.st_dev, st.st_ino) in sincronizados
+            if os.name == "posix":
+                assert stat.S_IMODE(st.st_mode) == 0o600
+            assert bs._fuera_de_la_copia((origen.name,), include_secrets=True)
+            assert origen.read_bytes() == b"legacy archive file"
+            if fallo == "publicar":
+                raise OSError(errno.EIO, "simulated atomic replace error")
+        return replace_real(origen, destino)
+
+    monkeypatch.setattr(bs.shutil, "copyfileobj", copiar)
+    monkeypatch.setattr(bs.os, "fsync", sync)
+    monkeypatch.setattr(bs.os, "replace", publicar)
+    result = bs.restore_config_backup(archivo, dry_run=False, apply=True, confirmation=bs.RESTORE_CONFIRMATION)
+
+    previas = list(bs.get_backup_dir().glob(f"{bs.PREFIJO_ANTES_DE_RESTAURAR}*.tar.gz"))
+    assert len(previas) == 1
+    with tarfile.open(previas[0], "r:gz") as previa:
+        assert previa.extractfile(ruta.name).read() == b"legacy live file"
+    assert not temporales()
+    assert result["ok"] is (fallo is None)
+    if fallo is None:
+        assert ruta.read_bytes() == b"legacy archive file"
+    else:
+        assert ruta.read_bytes() == b"legacy live file"
+    assert len(intento_en_destino) == (0 if fallo in ("copiar", "sincronizar") else 1)
 
 
 # ---------------------------------------------------------------------------

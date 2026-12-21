@@ -265,7 +265,9 @@ con claves, en `emuwarez_config_antes_de_restaurar_*_with_secrets.tar.gz` (deja 
 deshace la restauración, y si no se puede crear no se restaura nada. De las `pre-migracion-*.db` deja las tres
 últimas y conserva la primera copia válida del esquema que se está migrando si hay reintentos. Las manuales y las
 que subes no se borran solas. Si un apagado brusco deja archivos ocultos `.pre-migracion-*.part`, son copias
-no publicadas: retíralos solo con el contenedor y cualquier CLI que use la base detenidos. No retires los `.db`.
+no publicadas. Una restauración también puede dejar carpetas `/config/backups/.restore-*` o archivos
+`/config/.restore-raw-*.part`. Retira solo esos temporales, con el contenedor y cualquier CLI que use la base
+detenidos. Conserva los `.db` y `.tar.gz` definitivos de `/config/backups`.
 Todas las copias se guardan legibles solo por su dueño, en una
 carpeta que solo él puede abrir. Con «Incluir las claves en las copias automáticas» (apagado por defecto) las
 automáticas llevan también las claves y se llaman `…_with_secrets.tar.gz`.
