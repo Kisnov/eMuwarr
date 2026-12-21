@@ -25,9 +25,10 @@ export function validateSummary(target: TrackerParaSubir, name: string | null | 
     if (fields.length) result.name.push(t('Nombre pendiente.'))
   } else {
     // A year can be part of the title, as in "Blade Runner 2049".
-    const prefix = title?.trim()
-    const trimmed = name.trim()
-    const afterTitle = prefix && trimmed.toLowerCase().startsWith(prefix.toLowerCase())
+    const normalize = (text: string) => text.replace(/[\s._-]+/g, ' ').trim().toLowerCase()
+    const prefix = title && normalize(title)
+    const trimmed = normalize(name)
+    const afterTitle = prefix && (trimmed === prefix || trimmed.startsWith(prefix + ' ') || trimmed.startsWith(prefix + '('))
       ? trimmed.slice(prefix.length) : trimmed.replace(/^\d{4}\b/, '')
     if (fields.includes('year') && !/\b(?:18|19|20)\d{2}\b/.test(afterTitle)) result.name.push(t('No se reconoce el año.'))
     // "Other" can be part of the title. In generated names the resolution follows the year or episode.

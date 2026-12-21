@@ -83,8 +83,11 @@ def _codec(meta: Dict[str, Any]) -> str:
 
 
 def _has_release_year(name: str, meta: Dict[str, Any], year: str) -> bool:
-    name = name.strip()
-    titles = [(meta.get(key) or "").strip() for key in ("title", "original_title")]
+    def normalized(text: str) -> str:
+        return re.sub(r"[\s._-]+", " ", text).strip()
+
+    name = normalized(name)
+    titles = [normalized(meta.get(key) or "") for key in ("title", "original_title")]
     for title in sorted(filter(None, titles), key=len, reverse=True):
         prefix = re.match(rf"{re.escape(title)}(?!\w)", name, re.IGNORECASE)
         if prefix:

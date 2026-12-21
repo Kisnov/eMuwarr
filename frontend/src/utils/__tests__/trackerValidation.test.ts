@@ -17,6 +17,8 @@ describe('validateSummary', () => {
     expect(validateSummary(names, 'Blade Runner 2049 1080p', '', 'movie', '', 'Blade Runner 2049').name)
       .toEqual(['No se reconoce el año.'])
     expect(validateSummary(names, 'Blade Runner 2049 2017 1080p', '', 'movie', '', 'Blade Runner 2049').name).toEqual([])
+    expect(validateSummary(names, 'Blade.Runner.2049.1080p.WEB-DL-GRUPO', '', 'movie', '', 'Blade Runner 2049').name)
+      .toEqual(['No se reconoce el año.'])
     expect(validateSummary(names, '1923 S01E01 1080p WEB-DL-GRUPO', '', 'episode', '').name).toEqual(['No se reconoce el año.'])
     expect(validateSummary(names, '1923 S01E01 2022 1080p WEB-DL-GRUPO', '', 'episode', '').name).toEqual([])
   })

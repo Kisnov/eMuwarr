@@ -378,6 +378,8 @@ def test_without_a_manual_name_the_tracker_class_names_the_upload(tracker, emu, 
     ("Film 2024 1080p WEB-DL-GRUPO", "1923 S01E01 1080p WEB-DL-GRUPO", "Film", True),
     ("Blade Runner 2049 1080p WEB-DL-GRUPO", None, "Blade Runner 2049", True),
     ("Blade Runner 2049 2017 1080p WEB-DL-GRUPO", None, "Blade Runner 2049", False),
+    ("Film", "Blade.Runner.2049.1080p.WEB-DL-GRUPO", "Blade Runner 2049", True),
+    ("Film", "Blade_Runner_2049_2017_1080p_WEB-DL-GRUPO", "Blade Runner 2049", False),
 ])
 def test_lat_team_checks_year_in_the_name_sent(tracker, upload_meta, signed_torrent, monkeypatch, capsys,
                                               built_name, manual_name, title, missing_year):
