@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -91,6 +92,14 @@ def conn(isolated_db, raiz):
 @pytest.fixture
 def instancia(conn, raiz):
     return get_instance(conn, add_instance(conn, "carpeta", "Entrada", str(raiz), ""))
+
+
+@pytest.fixture
+def earlier_intake_clock(monkeypatch):
+    # A filesystem can round ctime down to a tick before time.time(). Give the baseline
+    # a distinct instant while keeping the real entry timestamps and comparison.
+    before = time.time() - 60
+    monkeypatch.setattr(intake_folder, "time", SimpleNamespace(time=lambda: before))
 
 
 def _dejar(raiz, rel, n=10):
@@ -308,6 +317,7 @@ def _listo_sin_subir(motivo: str) -> str:
      "el nombre tiene avisos (título, fuente o audio)"),
     ({"campos": {"blocked": True, "error": "MediaInfo no responde"}}, "no se pudo preparar el nombre"),
 ])
+@pytest.mark.usefixtures("earlier_intake_clock")
 def test_no_sube_sola_con_un_aviso(conn, raiz, instancia, falsos, cambio, motivo):
     falsos.update(cambio)
     _activar(conn, instancia, auto_upload=True)
@@ -880,6 +890,7 @@ def test_una_carpeta_vacia_o_sin_montar_no_deja_lista(raiz):
     assert intake_folder.snapshot(str(raiz)) is None
 
 
+@pytest.mark.usefixtures("earlier_intake_clock")
 def test_lo_que_llega_a_una_carpeta_vacia_antes_del_primer_vistazo_es_nuevo(conn, raiz, instancia, falsos):
     (raiz / "leeme.txt").unlink()   # fully empty: no list, it goes by when the file appeared
     intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})   # empty when turned on
@@ -1252,6 +1263,7 @@ def test_un_fichero_que_no_se_puede_juzgar_no_para_a_los_demas(conn, raiz, insta
     assert len(_avisos(conn)) == 1 and _marca(conn, "Dune") and _marca(conn, "Oppenheimer") is None
 
 
+@pytest.mark.usefixtures("earlier_intake_clock")
 def test_lo_nuevo_solo_por_su_fecha_se_avisa_pero_no_se_sube_solo(conn, raiz, instancia, falsos):
     (raiz / "leeme.txt").unlink()   # fully empty: maybe an unmounted share
     intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"], "auto_upload": True})
@@ -1674,6 +1686,7 @@ def test_un_recurso_montado_despues_de_la_base_no_trae_nada_nuevo(conn, raiz, in
     assert _avisos(conn) == [] and falsos["encolados"] == []
 
 
+@pytest.mark.usefixtures("earlier_intake_clock")
 def test_lo_que_llega_mientras_cambia_el_recurso_se_avisa_sin_subirse_solo(conn, raiz, instancia, falsos, monkeypatch):
     _activar(conn, instancia, auto_upload=True)
     _vigilar(conn)
@@ -1832,6 +1845,7 @@ def test_un_montaje_bind_del_mismo_disco_tambien_cuenta_como_recurso_montado(con
     assert _avisos(conn) == [] and falsos["encolados"] == []
 
 
+@pytest.mark.usefixtures("earlier_intake_clock")
 def test_un_recurso_montado_antes_de_la_primera_comprobacion_no_se_sube_solo(conn, raiz, instancia, falsos,
                                                                               monkeypatch):
     """Turned on over the mount point's own disk (a placeholder: an empty list), the share is mounted before the
@@ -1846,6 +1860,7 @@ def test_un_recurso_montado_antes_de_la_primera_comprobacion_no_se_sube_solo(con
     assert falsos["encolados"] == [] and [a["title"] for a in _avisos(conn)] == ["Listo para subir"]
 
 
+@pytest.mark.usefixtures("earlier_intake_clock")
 def test_sin_poder_leer_la_identidad_al_activar_la_lista_no_basta_para_subir_solo(conn, raiz, instancia, falsos,
                                                                                   monkeypatch):
     """The root's identity couldn't be read when it was listed: the list can't be told from the mount point's own
