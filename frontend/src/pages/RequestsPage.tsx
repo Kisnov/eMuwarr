@@ -89,8 +89,14 @@ function tipoOf(category: string | null): { icon: React.ReactNode; label: string
   }
 }
 
+function requestContentKind(item: RequestItemResponse | RequestDetailResponse): ContentKind {
+  const categoryKind = contentKind(item.category)
+  return categoryKind === 'doc' ? categoryKind : item.content_kind ?? categoryKind
+}
+
 function typeLabel(item: RequestItemResponse | RequestDetailResponse) {
-  return contentKind(item.category) === 'doc' ? t('Documental') : tipoOf(item.content_kind ?? item.category).label
+  const kind = requestContentKind(item)
+  return kind === 'doc' ? t('Documental') : tipoOf(kind ?? item.category).label
 }
 
 function RequestPoster({ url, category, size = 'sm' }: { url: string | null; category: string | null; size?: 'sm' | 'lg' }) {
@@ -1175,20 +1181,16 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   const computeFacets = (list: RequestItemResponse[]) => {
     const uniq = (vals: (string | null | undefined)[]) =>
       Array.from(new Set(vals.filter((v): v is string => !!v && v.trim() !== ''))).sort()
-    // The API filters by raw category, which different trackers can classify differently.
-    const labels = new Map<string, Set<string>>()
+    const labels = new Map<string, string>()
     for (const item of list) {
-      if (!item.category?.trim()) continue
-      if (!labels.has(item.category)) labels.set(item.category, new Set())
-      labels.get(item.category)!.add(typeLabel(item))
+      const kind = requestContentKind(item)
+      if (!kind && !item.category?.trim()) continue
+      const value = kind ? `@kind:${kind}` : `@kind:raw:${item.category}`
+      labels.set(value, typeLabel(item))
     }
-    const categories = [...labels.keys()].sort().map(value => ({
-      value, label: [...labels.get(value)!].sort().join(' / '),
-    }))
     return {
-      categories: categories.map(({ value, label }) => ({
-        value, label: categories.some(c => c.value !== value && c.label === label) ? `${label} (${value})` : label,
-      })),
+      categories: [...labels].map(([value, label]) => ({ value, label }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
       // Sin nada pedido la celda dice «Cualquiera», y por eso se filtra.
       resolutions: uniq(list.map(i => valorPedido(i.requested_resolution))),
       sources: uniq(list.map(i => valorPedido(i.requested_source))),

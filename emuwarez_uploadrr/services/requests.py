@@ -591,10 +591,17 @@ def rellenar_posters(conn: sqlite3.Connection, peticiones: Optional[Sequence[int
                 continue
             poster = fondo = None
         fallos = 0
-        conn.execute("UPDATE request_items SET tmdb_poster_url = ?, tmdb_backdrop_url = ? WHERE id = ?",
-                     (_TMDB_IMAGEN + poster if poster else "", _TMDB_IMAGEN + fondo if fondo else "", p["id"]))
+        # A request or its cached artwork may have changed while TMDb was responding.
+        updated = conn.execute(
+            "UPDATE request_items SET tmdb_poster_url = ?, tmdb_backdrop_url = ? "
+            "WHERE id = ? AND tmdb_poster_url IS NULL "
+            "AND (tracker, category, req_scope, tmdb_id, imdb_id) IS (?, ?, ?, ?, ?)",
+            (_TMDB_IMAGEN + poster if poster else "", _TMDB_IMAGEN + fondo if fondo else "",
+             p["id"], p["tracker"], p["category"], p["req_scope"], p["tmdb_id"], p["imdb_id"]),
+        ).rowcount
         conn.commit()  # una a una: si no, la base de datos queda bloqueada mientras se espera a TMDb
-        traidos += bool(poster)
+        if poster:
+            traidos += updated
     return traidos
 
 
@@ -1201,7 +1208,25 @@ def list_request_items(
             ) IN ({','.join('?' * len(status))})
         """)
         params.extend(_mi_usuario_params(mi_usuario) * 2 + list(status))
-    en("ri.category", category)
+    if any(value.startswith("@kind:") for value in category):
+        # Match the displayed type before pagination. Keep raw category filters for older clients.
+        def display_type(label, site, scope):
+            text = (label or "").lower()
+            if "docu" in text and not any(word in text for word in ("serie", "tv", "show")):
+                return "@kind:doc"
+            kind = tipo_de_peticion(label, site, scope)
+            return "@kind:" + (kind or "raw:" + (label or ""))
+
+        conn.create_function("request_display_type", 3, display_type, deterministic=True)
+        kinds = [value for value in category if value.startswith("@kind:")]
+        raw = [value for value in category if not value.startswith("@kind:")]
+        clause = f"request_display_type(ri.category, ri.tracker, ri.req_scope) IN ({','.join('?' * len(kinds))})"
+        if raw:
+            clause += f" OR ri.category IN ({','.join('?' * len(raw))})"
+        where_clauses.append(f"({clause})")
+        params.extend(kinds + raw)
+    else:
+        en("ri.category", category)
     pedido("ri.requested_resolution", resolution)
     pedido("ri.requested_source", source)
     if author:
