@@ -529,10 +529,11 @@ _TMDB_IMAGEN = "https://image.tmdb.org/t/p/original"  # el frontend cambia "orig
 _FALLOS_SEGUIDOS_TMDB = 3
 
 
-def _invalidate_changed_lookups(conn: sqlite3.Connection) -> None:
+def _invalidate_changed_lookups(conn: sqlite3.Connection) -> set[int]:
     # Tracker files can change the TMDb namespace without changing any field of the request.
     key = "request_artwork_types"
     previous = {(site, category, scope): kind for site, category, scope, kind in get_json_state(conn, key, [])}
+    invalidated = set()
     current = {}
     for site, category, scope in conn.execute(
         "SELECT DISTINCT tracker, category, req_scope FROM request_items WHERE tmdb_id IS NOT NULL AND tmdb_id != ''"
@@ -543,19 +544,22 @@ def _invalidate_changed_lookups(conn: sqlite3.Connection) -> None:
         old = previous[group] if group in previous else tipo_de_peticion(category, "") or (
             "series" if scope in ("season", "episode") else None)
         if old != current[group]:
-            conn.execute("UPDATE request_items SET tmdb_poster_url = NULL, tmdb_backdrop_url = NULL "
-                         "WHERE tracker = ? AND category IS ? AND req_scope IS ? AND tmdb_id IS NOT NULL AND tmdb_id != ''",
-                         group)
+            rows = conn.execute("UPDATE request_items SET tmdb_poster_url = NULL, tmdb_backdrop_url = NULL "
+                                "WHERE tracker = ? AND category IS ? AND req_scope IS ? AND tmdb_id IS NOT NULL "
+                                "AND tmdb_id != '' AND (tmdb_poster_url IS NOT NULL OR tmdb_backdrop_url IS NOT NULL) "
+                                "RETURNING id", group)
+            invalidated.update(row[0] for row in rows)
     if current != previous:
         set_json_state(conn, key, [[*group, kind] for group, kind in current.items()])
         conn.commit()  # release the write lock before contacting TMDb
+    return invalidated
 
 
 def rellenar_posters(conn: sqlite3.Connection, peticiones: Optional[Sequence[int]] = None) -> int:
     """Póster y fondo de TMDb para las peticiones que no casan con nada de la biblioteca, que es de donde salía el
-    póster. Una vez por petición: '' guarda que TMDb no tiene. Con `peticiones`, solo esas. Devuelve cuántos
+    póster. Una vez por petición: '' guarda que TMDb no tiene. Con `peticiones`, esas y las invalidadas. Devuelve cuántos
     pósters ha traído."""
-    _invalidate_changed_lookups(conn)
+    invalidated = _invalidate_changed_lookups(conn)
     if not tmdb_configured(conn):
         return 0
     sql = ("SELECT ri.id, ri.tracker, ri.category, ri.req_scope, ri.tmdb_id, ri.imdb_id FROM request_items ri "
@@ -563,6 +567,7 @@ def rellenar_posters(conn: sqlite3.Connection, peticiones: Optional[Sequence[int
            "JOIN library_items li ON li.id = rm.library_item_id "
            "WHERE rm.request_item_id = ri.id AND li.poster_url IS NOT NULL)")
     if peticiones is not None:
+        peticiones = tuple(invalidated.union(peticiones))
         sql += f" AND ri.id IN ({','.join('?' * len(peticiones))})"
     pendientes = conn.execute(sql, tuple(peticiones or ())).fetchall()
     traidos = fallos = 0
