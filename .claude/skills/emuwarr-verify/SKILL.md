@@ -4,7 +4,7 @@ description: Run eMuwarr's checks (verificar.sh, ruff, backend pytest, frontend,
 ---
 # Verify eMuwarr
 
-Run against the checkout you changed (on a shared clone, a worktree, never a branch switch). CLAUDE.md's "Verify"
+Run against the checkout you changed (on a shared clone, a worktree, never a branch switch). AGENTS.md's "Verify"
 section is the source; this is the order to run it in.
 
 ## 0. Quick check before every push

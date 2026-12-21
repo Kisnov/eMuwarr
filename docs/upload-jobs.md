@@ -1,0 +1,98 @@
+# Upload jobs in eMuwarr
+
+Paths are relative to the repository root. App module paths start in `emuwarez_uploadrr/`. For subprocess behavior see the [Uploadrr reference](uploadrr.md).
+
+## Launch and configuration
+
+- Upload pipeline: `upload_queue._run_queued_job` → `upload_folder` links the files into
+  `UPLOADRR_UPLOADS_DIR` (default `/config/Uploadrr/uploads`) → `upload_execution.start_upload_job` →
+  Uploadrr subprocess. Uploadrr hands that same folder to qBittorrent as the save path, so qBittorrent
+  must see it at the same path. `_enlazar` hardlinks and falls back to a symlink across filesystems; keep the
+  folder on the media's filesystem (e.g. under `/data`): a symlink only seeds if qBittorrent resolves its target.
+
+- Build argv in `services/uploadrr_contract.py` (`--variante` only for a non-plain category of
+  `services/tracker_rules.py`, never for eMuwarez; below 720p EMU
+  adds `-avbc`, and Uploadrr puts its `AVISO_BAJA_CALIDAD` notice at the top of the description; a job's own
+  description (`upload_jobs.descripcion`, typed in the Resumen) goes as `-df config_uploadrr/<job>-descripcion.txt`,
+  written before launch and deleted with the job's config; a trailer pasted there (`upload_jobs.trailer`, the YouTube id) goes as `--youtube=<id>` (with `=`: an id
+  can start with `-`) and wins over TMDb's; an anime TMDb has none for takes AniList's (`AniListHandler.trailer`, by MAL id); «Subir igualmente» (a retry of a job that failed as `duplicado`,
+  whose `candidatos` are kept in `upload_jobs.duplicados_json`) sets `subir_igualmente` and launches with `-sdc`;
+  `test_contrato_uploadrr_real.py` parses the app's argv with the real `uploadrr/src/args.py`).
+
+- The `config.yaml` keys set by `upload_execution/config.py` with `uploadrr_config.py` / `uploadrr_yaml.py` (among them the stock signature image, replaced by the current one, `AUTO.keep_quiet`, `SCREENS.use_oxipng`/`oxipng_level`, `DEFAULT.always_anon`
+  and `TRACKERS.<X>.anon`, with quiet mode and anonymity flags set to `false`: only the `-a` flag makes an upload anonymous; NOBS/MNV also get `api_key`), on top of the user's
+  `config.yaml`, go into the job's own file,
+  `config_uploadrr/<job>.yaml` next to the DB (`<job>-reenvio.yaml` for «Reenviar a qBittorrent»; dir 0700, file 0600 via `O_EXCL`,
+  deleted after the process, swept at startup, never in a backup), passed as `--config <absolute path>` (global, like `--eventos`),
+  and the user's files are never written (`test_config_uploadrr_por_subida.py` has the golden files). The checkout must have
+  `"config": true` in its `contrato_eventos.json`; an older `uploadrr.path` fails the job with a clear error (`sin_config_por_subida`),
+  and so does one that doesn't say it reads tracker files the way this app expects (`"tracker_files"` in that contract equal to
+  `uploadrr_events.TRACKER_FILES_READER`, raised on both sides whenever Uploadrr does something else with a file). Each launch also
+  gets every tracker file as the app read it at start, in a folder of its own beside the config (`config_uploadrr/<job>-trackers/`,
+  0700, deleted and swept with it; `prepare_tracker_files`), passed as `--tracker-files <absolute folder>` (global): Uploadrr then
+  reads no tracker file from its own `data/trackers`.
+
+At startup `migrar_config_bak` turns the `config.yaml.bak` older versions left into `config.yaml` once (it was the real
+config) and moves it aside as `config.yaml.migrado`.
+
+## Progress and results
+
+Progress and result parsing in `uploadrr_progress.py` / `upload_result_parser.py` match its output lines
+verbatim, but they are now the fallback (one version, then they go): when the checkout has `contrato_eventos.json` (version 1) the
+app launches with `--eventos <absolute path>` (a global flag, after the media path; the file is `eventos_uploadrr/<job>.jsonl`
+next to the DB, emptied before launch and deleted at the end) and `services/uploadrr_events.py` follows that JSON Lines file.
+Once an `inicio` event is read, events decide phases, steps, `torrent_subido`, the result and the qBittorrent outcome, and stdout
+is only logged; the exit code must agree (no `resultado`, `ok:false`, or exit ≠ 0 with `ok:true` are all failed jobs;
+`subido`, when present, is kept and authoritative). `fase` `envio` (`empieza` right before the upload POST, `hecha` once the
+tracker answered) sets and clears `upload_jobs.post_iniciado_at`: a job that ends with it and no `torrent_subido` has an
+uncertain result (`comun.resultado_incierto`), its retry and a new queued upload of that item to that tracker
+(`queue_upload_for_item` answers `status` "incierta"; a batch skips it) need `confirmar_incierta`, and Cancelar waits `ESPERA_ENVIO` s
+for the answer first. Without `inicio` (old Uploadrr, unwritable path) the text path runs
+unchanged. The schema copy is `tests/fixtures/contrato_eventos.json`, with the golden `.jsonl` beside the `.txt` ones;
+`test_transcripcion_dorada_uploadrr.py` compares both with the originals in `uploadrr/` (those rule). Uploadrr exits 0 only if something was uploaded (any other code is a failed job), and after
+a successful upload prints `Torrent URL: …`.
+
+## Resume and cross-tracker reuse
+
+Resuming: Uploadrr prints `Step done: screenshots` / `Step done: torrent` (plain `print`) and
+the app stores them (`upload_jobs.pasos_uploadrr_json`, with `Torrent URL:` as `tracker`); a retry that reuses the
+previous job's prepared files, when that job itself launched Uploadrr, sets `reanuda_uploadrr` and launches with `--resume` (`upload_steps.py`). Without
+`--resume`, Uploadrr wipes its `tmp/<name>` first, so a re-prepared file never meets a stale `BASE.torrent`.
+One job per tracker: `-tk` comes from `upload_jobs.tracker` (its file's `tracker`, the `uploadrr` field of `services/trackers.py`; `-avbc` only for EMU).
+A tracker with Uploadrr's naming gets the name's group as `-g <tag>` or `-g0` (`tracker_rules.uploadrr_group`: the stock
+`EMUWAREZ` tag on a file that doesn't carry it goes without one), stored as `tag` when the job gets ready.
+`-a`/`-pr` come from the group's marks in that tracker (`tracker_options.py`: eMuwarez's are `upload.tags_*`, another
+tracker's `<prefijo>.tags_*`, which follow eMuwarez's until saved). A
+job for the same item waits for an earlier live one of any tracker (`upload_queue._esperar_a_la_anterior`: they share the
+uploads-folder file and `tmp/<name>`), then reuses a completed other-tracker job's preparation and launches with `--resume`.
+The nightly maintenance deletes a `tmp/<name>` nobody touched for `mantenimiento.dias_tmp` days (7) unless its job is
+running; `--resume` and `--solo-cliente` then start from nothing and regenerate it, except that a job reusing another
+tracker's preparation whose `BASE.torrent` is gone or not reusable (no `torrent` step in its meta.json) launches with `--base-desde` (`consultas.base_desde_para`): one `QBIT:<hash>` per torrent qBittorrent seeds whole
+with that file (`seeding_qbit.content_infohashes`), then `<TK>:<id>` for every completed upload of it to another tracker;
+Uploadrr builds it from the first that works (same pieces; `base_no_coincide` / `base_sin_torrent` otherwise), so a tracker that is down doesn't block it.
+The screenshots survive that too: at the end of every job the app stores the hosted URLs of its `image_list` and the
+file's fingerprint as `upload_artifacts` (`captura`, `huella_capturas`; `upload_execution/capturas_alojadas.py`), and
+such a job whose `tmp/<name>` is gone gets them back in a fresh `meta.json` before launch (Uploadrr skips entries
+that already have a URL), only for the same fingerprint and hosts in the target's `Tracker.hosts_imagen` (a copy of
+its `allowed_imghosts`, empty = any); otherwise Uploadrr makes them again.
+
+«Subir también a…» (`services/also_upload.py`) creates those jobs for a completed upload to any tracker, to any other
+with a key, never its own (`copia_de_job_id`: same file and name or fail, no fingerprints needed for old uploads; a copy
+to eMuwarez gets its language rule at enqueue, since it skips the wizard) after checking qBittorrent has that torrent
+at 100 % with the uploads-folder file as `content_path` (`seeding_qbit.completo_en_qbit`). An upload made outside eMuwarr
+enters it from the «Subidas hechas fuera» report (`external_uploads.also_upload`) as a completed row with
+`adoptada_qbit_hash` whose `prepared_path` is qBittorrent's content wherever it is (inside `allowed_roots`), used in place, with the library's
+fingerprints (`upload_queue.library_fingerprints`; a movie seeded as a folder of its own isn't offered yet); its copies take their
+base only from that torrent (`QBIT:<adoptada_qbit_hash>`) or the tracker .torrent of an upload of that file, and keep the report's duplicate checks
+(`external_uploads.already_yours_on`); a copy of it (or of a copy of it) to
+eMuwarez takes eMuwarez's nomenclature instead of its name (`_titulo_de_la_copia`).
+
+## qBittorrent and moderation
+
+«Reenviar a qBittorrent» (`upload_execution/reenvio_qbit.py`) launches the same argv plus `--resume --solo-cliente <id>`:
+Uploadrr only re-adds that torrent of the `-tk` tracker to qBittorrent, exits 0 only if it was added and never prints `Torrent URL:`.
+After a normal upload, a `cliente` event with reason `faltan_ficheros`/`error_ficheros` (qBittorrent took it but can't read
+the files; `ruta` says where it looks) fails the `qbittorrent_add` phase with `comun.mensaje_qbit_fallo`; the upload itself stays completed.
+eMuwarez hides every new upload until a moderator approves it (up to a day): `/api/torrents/<id>` is a 404 and the
+`uploader=` search leaves it out, so `my_torrents.pending_moderation` flags a completed, non-anonymous upload
+missing from a later «Tus subidas» read, without asking the tracker anything else.
