@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import sqlite3
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Optional
@@ -1692,6 +1693,17 @@ def _version_guardada(conn: sqlite3.Connection) -> Optional[int]:
         return None
 
 
+def _copia_valida(ruta: Path, version: int) -> bool:
+    """La copia es autónoma: no se crea ni se recupera un journal al comprobarla."""
+    try:
+        uri = ruta.resolve().as_uri() + "?mode=ro&immutable=1"
+        with contextlib.closing(sqlite3.connect(uri, uri=True)) as copia:
+            return (copia.execute("PRAGMA quick_check").fetchall() == [("ok",)]
+                    and _version_guardada(copia) == version)
+    except (sqlite3.Error, OSError):
+        return False
+
+
 def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
     """Deja en backups/ una copia de la base antes de tocar el esquema, que es lo único con lo que se vuelve atrás
     tras una migración. Sin sitio para ella no la empieza: llenaba el disco hasta fallar. Devuelve si la base queda
@@ -1704,20 +1716,34 @@ def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
         carpeta.mkdir(mode=0o700, parents=True, exist_ok=True)
         ahora = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         destino = carpeta / f"pre-migracion-{ahora}-v{version}.db"
-        if destino.exists():
+        if destino.is_file() and _copia_valida(destino, version):
             return True
         ocupa = sum(f.stat().st_size for f in (Path(fichero), Path(fichero + "-wal")) if f.exists())
         if shutil.disk_usage(carpeta).free < ocupa:
             logger.warning("No hay sitio para copiar la base antes de migrar (hacen falta %d MB)", ocupa // 2**20)
             return False
         conn.commit()  # VACUUM INTO no corre dentro de una transacción
-        # Creada antes en 0600 (lleva todas las claves): VACUUM INTO la crearía con el umask y quedaría legible.
-        os.close(os.open(destino, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        # Copia de claves: 0600 desde el principio. El nombre definitivo solo se ve si la copia ya está lista.
+        fd, nombre_parcial = tempfile.mkstemp(prefix=".pre-migracion-", suffix=".part", dir=carpeta)
+        parcial = Path(nombre_parcial)
+        publicada = False
         try:
-            conn.execute("VACUUM INTO ?", (str(destino),))
-        except Exception:
-            destino.unlink(missing_ok=True)  # una copia vacía no puede contar entre las últimas
-            raise
+            os.close(fd)
+            conn.execute("VACUUM INTO ?", (str(parcial),))
+            if not _copia_valida(parcial, version):
+                logger.warning("La copia antes de migrar no pasó la comprobación de SQLite o de versión")
+                return False
+            # VACUUM INTO no sincroniza la copia al disco. Publícala ya sincronizada y de una vez.
+            with parcial.open("rb+") as f:
+                os.fsync(f.fileno())
+            os.replace(parcial, destino)
+            publicada = True
+        finally:
+            if not publicada:
+                try:
+                    parcial.unlink(missing_ok=True)
+                except OSError:
+                    logger.warning("No se pudo retirar la copia parcial de antes de migrar", exc_info=True)
     except (sqlite3.Error, OSError):
         logger.warning("No se pudo copiar la base antes de migrar", exc_info=True)
         return False
