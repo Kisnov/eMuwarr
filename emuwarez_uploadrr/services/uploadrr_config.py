@@ -108,11 +108,12 @@ def stage_keep_quiet_off(lines: list[str]) -> tuple[list[str], str]:
 # que su URL tiene que seguir viva aunque el fichero se mueva. Antes estaban en imgbb, que va detrás de Cloudflare, y en
 # España los bloqueos de LaLiga lo tiran en días de partido.
 _FIRMAS = "https://raw.githubusercontent.com/Kisnov/eMuwarr/59ea09279dad6e04523e1cd7c8de6fa03e681c22/docs/firma/"
-FIRMA_ACTUAL = _FIRMAS + "emuwarr-firma-animada.webp"
+FIRMA_ACTUAL = "https://raw.githubusercontent.com/Kisnov/eMuwarr/791a9f954b13f5b5008efbe975f7d23c3ecfcf8d/docs/firma/emuwarr-firma-4-destins.webp"
 FIRMA_ANONIMA = _FIRMAS + "anonima.png"
 # Cada imagen de serie anterior y la que la sustituye.
 ENLACE_FIRMA = "https://github.com/Kisnov/eMuwarr"
 FIRMAS_ANTERIORES = {
+    _FIRMAS + "emuwarr-firma-animada.webp": FIRMA_ACTUAL,
     "https://i.ibb.co/5gt00Zv4/uploadrr-signature.webp": FIRMA_ACTUAL,
     "https://i.ibb.co/3yXzn45j/emuwarr-firma-animada.webp": FIRMA_ACTUAL,
 }
@@ -167,7 +168,7 @@ def stage_firma_actual(lines: list[str]) -> tuple[list[str], str]:
 
 # Set only when the approved four-output asset has an immutable URL.
 # Never fall back to the old eMuwarez-branded image on another tracker.
-APPROVED_BANNER_URL: str | None = None
+APPROVED_BANNER_URL: str | None = FIRMA_ACTUAL
 # Verified restrictions by Uploadrr code. No blanket permission follows from the platform.
 PROHIBITED_SIGNATURE_MODES: dict[str, frozenset[str]] = {}
 

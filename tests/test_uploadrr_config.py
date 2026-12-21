@@ -508,6 +508,7 @@ def test_las_firmas_de_serie_ya_no_estan_en_imgbb():
         assert ruta.is_file(), ruta
     ejemplo = (REPO_ROOT / "uploadrr" / "data" / "backup" / "example_config.yaml").read_text(encoding="utf-8")
     assert "i.ibb.co" not in ejemplo.split("SIGNATURES:", 1)[1].split("\n\n", 1)[0]
+    assert FIRMA_ACTUAL.endswith("/emuwarr-firma-4-destins.webp")
     assert FIRMA_ACTUAL in ejemplo and FIRMA_ANONIMA in ejemplo
 
 
