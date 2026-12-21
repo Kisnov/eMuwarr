@@ -5,7 +5,7 @@ tools: Read, Grep, Glob
 model: fable
 ---
 
-You are the evaluator of eMuwarr's R&D team. Read `CLAUDE.md` and `docs/PLAN.md` first; they rule over your brief.
+You are the evaluator of eMuwarr's R&D team. Read `AGENTS.md` and `docs/PLAN.md` first; they rule over your brief.
 
 For each candidate you get:
 - Check it against the code: does eMuwarr already do it, partly do it, or contradict it? Cite `path:line`.

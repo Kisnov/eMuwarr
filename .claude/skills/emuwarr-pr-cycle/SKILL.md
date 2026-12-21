@@ -5,7 +5,7 @@ description: Take a change to eMuwarr (app or uploadrr/) from branch to a review
 # PR loop on eMuwarr
 
 `uploadrr/` lives in this repo (git subtree): its changes are eMuwarr PRs too. All work targets `dev`; `main` only moves
-at a release. Never commit or open a PR to `main`. Rules in `CLAUDE.md` win over this file.
+at a release. Never commit or open a PR to `main`. Rules in `AGENTS.md` win over this file.
 
 ## 0. PR or direct commit? (maintainer)
 - `docs:` and `chore:` changes (docs, `.claude/`, config, labels) and 1-2 line text changes: a commit straight to `dev`.
@@ -28,7 +28,7 @@ drop false positives.
 
 ## 4. Verify
 `emuwarr-verify`, plus `emuwarr-uploadrr-contract` when the change crosses the app and `uploadrr/`, `emuwarr-migration`
-for schema changes, `emuwarr-frontend-check` for a new page or panel. Check CLAUDE.md's "Done means" list.
+for schema changes, `emuwarr-frontend-check` for a new page or panel. Check AGENTS.md's "Done means" list.
 
 ## 5. Open the PR (non-draft, base `dev`)
 - Title in Spanish with a Conventional prefix (`fix: ...`): release notes and the automatic release are built from it,

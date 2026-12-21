@@ -838,24 +838,26 @@ class SyncAlreadyRunning(Exception):
     """Raised by _lib_sync_guard() when a library sync is already active."""
 
 
-@contextmanager
-def _lib_sync_guard() -> Iterator[None]:
-    """Claims _LIB_SYNC_PROGRESS for the duration of a sync_all() call, so
-    every caller — the background "sincronizar biblioteca" button, the
-    scheduled sync-library task (automatic tick or manual "Ejecutar ahora"),
-    and the setup wizard's blocking /sync right after finishing — shares the
-    exact same active/done lifecycle. Previously only the background-button
-    path set `active`, so a sync triggered by the other two never showed up
-    in the UI's sync banner and never blocked the manual button, and nothing
-    stopped them running concurrently and interleaving writes into the same
-    shared dict. Raises SyncAlreadyRunning instead of starting a second
-    overlapping sync_all() if one is already in flight — every caller decides
-    for itself how to report that (skip this tick, tell the user, etc.)."""
+def _reserve_lib_sync() -> None:
+    """Claim and reset progress for a new sync, including while its worker is starting."""
     with _LIB_SYNC_LOCK:
         if _LIB_SYNC_PROGRESS.get("active"):
             raise SyncAlreadyRunning()
         _LIB_SYNC_PROGRESS.update(active=True, done=False, error=None, phase="Iniciando…",
                                   imported=0, missing=0, total=0, instance="", instance_type="")
+
+
+@contextmanager
+def _lib_sync_guard() -> Iterator[None]:
+    """Run a direct or scheduled sync under the shared progress and overlap guard."""
+    _reserve_lib_sync()
+    with _reserved_lib_sync():
+        yield
+
+
+@contextmanager
+def _reserved_lib_sync() -> Iterator[None]:
+    """Finish the sync already reserved by this caller, even if startup fails."""
     # Fuera del candado, que publicar no tiene por qué sujetarlo. La barra de
     # arriba tiene que aparecer al EMPEZAR, y hasta ahora eso se descubría con
     # un sondeo cada 8 segundos por si la había lanzado otra pestaña o una
@@ -889,22 +891,29 @@ def _sin_sincronizar() -> Iterator[None]:
 
 def start_library_sync_background(include_episodes: bool = True) -> dict:
     """Run sync_all in a background thread so the UI can poll the element count."""
-    from ...database import connect, db_path
-    with _LIB_SYNC_LOCK:
-        if _LIB_SYNC_PROGRESS.get("active"):
-            return {"status": "started"}  # one already running — just watch it
+    try:
+        _reserve_lib_sync()
+    except SyncAlreadyRunning:
+        return {"status": "started"}  # one already starting or running — just watch it
 
     def _run() -> None:
-        c = connect(db_path())
         try:
-            with _lib_sync_guard():
-                sync_all(c, include_episodes=include_episodes)
-        except SyncAlreadyRunning:
-            pass  # lost the race between the check above and here — fine
-        finally:
-            c.close()
+            with _reserved_lib_sync():
+                from ...database import connect, db_path
+                c = connect(db_path())
+                try:
+                    sync_all(c, include_episodes=include_episodes)
+                finally:
+                    c.close()
+        except Exception:
+            logger.exception("No se pudo completar la sincronización de biblioteca en segundo plano")
 
-    threading.Thread(target=_run, daemon=True).start()
+    try:
+        threading.Thread(target=_run, daemon=True).start()
+    except Exception:
+        # No worker took ownership: release the reservation and surface the error.
+        with _reserved_lib_sync():
+            raise
     return {"status": "started"}
 
 
