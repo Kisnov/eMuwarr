@@ -51,7 +51,9 @@ El bloque opcional `validation` de cada fichero define qué revisar. Por ejemplo
 El asistente busca el año, la resolución y, cuando corresponde, la temporada o el capítulo en el nombre.
 Un límite de capturas a cero significa que el fichero no fija ese mínimo o máximo.
 
-La descripción que se revisa es la que se enviará a ese tracker. Si el último marcador `# USE:` desactiva
+El Resumen revisa el BBCode introducido para cada tracker antes de que Uploadrr añada contenido automático.
+Revisa después la descripción final, ya que puede incluir, por ejemplo, un tráiler de TMDb que aún no
+aparecía en el Resumen. Si el último marcador `# USE:` desactiva
 las capturas automáticas, el asistente avisa cuando faltan imágenes en el BBCode. Una imagen también puede ser
 un logotipo. Un enlace de YouTube solo se añade automáticamente si la configuración de Uploadrr lo permite.
 La sinopsis (`synopsis`) y el idioma inglés (`english_description`) se revisan a mano.
