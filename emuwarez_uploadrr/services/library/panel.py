@@ -10,6 +10,7 @@ from ...i18n import t
 from ...models import LocalStatus
 
 from ..emu_format import _split_languages
+from ..trackers import TRACKERS
 from .excluded_groups import excluded_groups, has_excluded_copy_sql
 from .listado import _MISSING_STATUSES
 
@@ -477,6 +478,8 @@ def get_dashboard_recommendations(
         d["rec_group"] = 1
         d["rec_request_id"] = r["req_id"]
         d["rec_request_tracker"] = r["req_tracker"]
+        tracker = TRACKERS.get(r["req_tracker"])
+        d["rec_request_tracker_name"] = tracker.nombre if tracker else None
         d["rec_points"] = r["points"]
         # La fila a la que se refiere la petición (la temporada o el capítulo, no la serie que cruzó el
         # emparejador): el asistente de «Subir» se abre sobre ella, como el de Peticiones. De ella salen también la

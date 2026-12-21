@@ -30,7 +30,8 @@ export function testResultLabel(result: IntegrationTestResult): string {
     const version = result.details?.version
     const username = result.details?.username
     let label = t('✓ Conectado')
-    if (version) label += ` (v${version})`
+    // qBittorrent already says «v5.0.3»; Radarr and Sonarr, just the number.
+    if (version) label += ` (v${String(version).replace(/^v/i, '')})`
     if (username) label += ` — ${username}`
     return label
   }

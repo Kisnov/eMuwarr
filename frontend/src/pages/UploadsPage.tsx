@@ -987,26 +987,17 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     const id = getDetailIdFromPath('uploads')
     if (id != null) setSelectedJobId(id)
 
-    const onPopState = () => setSelectedJobId(getDetailIdFromPath('uploads'))
+    // Back, Forward and the bell (/uploads/<id>): an error shown for another upload doesn't come along.
+    const onPopState = () => {
+      setRetryError(null)
+      setCancelError(null)
+      const id = getDetailIdFromPath('uploads')
+      if (id != null) returnFocusId.current = id  // its row gets the focus back when the list returns
+      setSelectedJobId(id)
+    }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
-
-  // Same hand-off, but live — the sessionStorage read above only re-checks
-  // when `jobs` changes, so clicking a notification while Subidas is
-  // ALREADY the open page (no reload, `jobs` unchanged) would otherwise do
-  // nothing. NotificationBell dispatches this same-tick, in addition to
-  // stashing sessionStorage for the cross-page case.
-  useEffect(() => {
-    const onOpenUpload = (e: Event) => {
-      const id = (e as CustomEvent<number>).detail
-      if (id == null) return
-      try { sessionStorage.removeItem('emuwarez_open_upload') } catch { /* ignore */ }
-      openUpload(id)
-    }
-    window.addEventListener('emuwarez:open-upload', onOpenUpload)
-    return () => window.removeEventListener('emuwarez:open-upload', onOpenUpload)
-  }, [openUpload]) // identidad fija (useCallback sin dependencias): el oyente se pone una sola vez
 
   // Mientras haya algún trabajo vivo (staging/queued/preparing/running), la
   // tabla se mantiene al día. Ahora lo hace el aviso del servidor, y el sondeo
