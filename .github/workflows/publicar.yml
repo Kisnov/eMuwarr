@@ -7,9 +7,9 @@
 # cada push a dev que no sea solo de documentación, construye :dev de la punta de dev, sin tests, versión ni manifiesto.
 # Igual en la rama multitracker (trabajo de Gabriel que aún no va a dev): construye :multitracker, y nunca publica una versión.
 #
-# Con «ref» (un commit de dev, una rama o una etiqueta) publica la versión de ESE commit: sin tests (la CI solo corre sobre
-# la punta), con la versión y su etiqueta en la rama release/vX.Y.Z en vez de en dev (que ya avanzó; se fusiona después), sin
-# mover main ni :dev, que sigue siendo la punta de dev. Si falla después de subir la versión, se reanuda con ref=release/vX.Y.Z.
+# Con «ref» (un commit de dev, una rama o una etiqueta) prueba y publica la versión de ESE commit, con la versión y
+# su etiqueta en la rama release/vX.Y.Z en vez de en dev (que ya avanzó; se fusiona después), sin mover main ni :dev.
+# Si falla después de subir la versión, se reanuda con ref=release/vX.Y.Z; el commit de reanudación también pasa las pruebas.
 name: Publicar versión
 
 on:
@@ -29,7 +29,7 @@ on:
         type: boolean
         default: false
       ref:
-        description: "Publicar la versión de este commit en vez de la punta de dev (sin tests; la versión va a release/vX.Y.Z)"
+        description: "Publicar la versión de este commit en vez de la punta de dev (la versión va a release/vX.Y.Z)"
         type: string
         required: false
   push:
@@ -53,14 +53,13 @@ jobs:
       accion: ${{ steps.d.outputs.accion }}
       escala: ${{ steps.d.outputs.escala }}
       commit: ${{ steps.c.outputs.commit }}
+      subida: ${{ steps.c.outputs.subida }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ inputs.ref }}
-      - id: c
-        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          ref: ${{ inputs.ref || github.sha }}
       - id: d
         env:
           EVENTO: ${{ github.event_name }}
@@ -107,18 +106,60 @@ jobs:
           echo "accion=publicar" >> "$GITHUB_OUTPUT"
           echo "escala=$escala" >> "$GITHUB_OUTPUT"
 
+      - id: c
+        env:
+          ACCION: ${{ steps.d.outputs.accion }}
+          REF: ${{ inputs.ref }}
+        run: |
+          if [ "$ACCION" = publicar ]; then
+            git fetch -q origin refs/heads/dev:refs/remotes/origin/dev
+            # Re-ejecución de un intento que falló después de subir la versión: se completa esa, no otra, aunque
+            # dev ya haya avanzado. La versión es el primer commit de dev sobre el que se lanzó este flujo.
+            subida=""
+            if [ -z "$REF" ]; then
+              subida="$(git log --first-parent --reverse --format='%H %P %s' "$GITHUB_SHA"..origin/dev | head -n1 | grep -E "^[0-9a-f]{40} $GITHUB_SHA chore: versión " | cut -d' ' -f1)"
+              # Una ejecución nueva lanzada sobre esa versión, que ya lleva su etiqueta: también se completa, no se sube otra.
+              if [ -z "$subida" ] && git tag --points-at "$GITHUB_SHA" | grep -qx "v$(python3 scripts/subir_version.py --ver)"; then
+                subida="$GITHUB_SHA"
+              fi
+            elif git log -1 --format=%s | grep -q '^chore: versión '; then
+              # Reanudar una publicación con ref que falló tras subir la versión: ref=release/vX.Y.Z, que ya es la versión.
+              subida="$(git rev-parse HEAD)"
+            fi
+          fi
+          echo "commit=${subida:-$(git rev-parse HEAD)}" >> "$GITHUB_OUTPUT"
+          if [ -n "${subida:-}" ]; then
+            echo "subida=true" >> "$GITHUB_OUTPUT"
+          fi
+
   tests:
     needs: decidir
-    if: needs.decidir.outputs.accion == 'publicar' && inputs.ref == ''
+    if: needs.decidir.outputs.accion == 'publicar'
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml  # zizmor: ignore[self-repository]
+    with:
+      commit: ${{ needs.decidir.outputs.commit }}
+
+  smoke:
+    needs: decidir
+    if: needs.decidir.outputs.accion == 'publicar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.decidir.outputs.commit }}
+          persist-credentials: false
+      - run: bash scripts/docker-smoke-test.sh
 
   imagen:
-    needs: [decidir, tests]
+    needs: [decidir, tests, smoke]
     if: >-
       !cancelled() &&
-      ((needs.decidir.outputs.accion == 'publicar' && (needs.tests.result == 'success' || (inputs.ref != '' && needs.tests.result == 'skipped'))) ||
+      ((needs.decidir.outputs.accion == 'publicar' && needs.tests.result == 'success' && needs.smoke.result == 'success') ||
        needs.decidir.outputs.accion == 'prueba')
     runs-on: ubuntu-latest
     timeout-minutes: 90  # arm64 va por emulación
@@ -134,7 +175,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4  # zizmor: ignore[artipacked]
         with:
           fetch-depth: 0
-          ref: ${{ inputs.ref != '' && needs.decidir.outputs.commit || '' }}
+          ref: ${{ needs.decidir.outputs.commit }}
 
       - id: version
         if: env.ACCION == 'publicar'
@@ -142,25 +183,11 @@ jobs:
           ESCALA: ${{ needs.decidir.outputs.escala }}
           NOTAS: ${{ inputs.notas || 'Correcciones y mejoras' }}
           GH_TOKEN: ${{ github.token }}
+          SUBIDA: ${{ needs.decidir.outputs.subida }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch -q origin dev
-          # Re-ejecución de un intento que falló después de subir la versión: se completa esa, no otra, aunque
-          # dev ya haya avanzado. La versión es el primer commit de dev sobre el que se lanzó este flujo.
-          subida=""
-          if [ -z "$REF" ]; then
-            subida="$(git log --first-parent --reverse --format='%H %P %s' "$GITHUB_SHA"..origin/dev | head -n1 | grep -E "^[0-9a-f]{40} $GITHUB_SHA chore: versión " | cut -d' ' -f1)"
-            # Una ejecución nueva lanzada sobre esa versión, que ya lleva su etiqueta: también se completa, no se sube otra.
-            if [ -z "$subida" ] && git tag --points-at "$GITHUB_SHA" | grep -qx "v$(python3 scripts/subir_version.py --ver)"; then
-              subida="$GITHUB_SHA"
-            fi
-          elif git log -1 --format=%s | grep -q '^chore: versión '; then
-            # Reanudar una publicación con ref que falló tras subir la versión: ref=release/vX.Y.Z, que ya es la versión.
-            subida="$(git rev-parse HEAD)"
-          fi
-          if [ -n "$subida" ]; then
-            git checkout -q "$subida"
+          if [ "$SUBIDA" = true ]; then
             echo "subida=true" >> "$GITHUB_OUTPUT"
             # Si el manifiesto ya la anuncia, estaba entera: reconstruir cambiaría el digest de :latest.
             publicado="$(gh api "repos/$GITHUB_REPOSITORY/contents/latest.json?ref=version" --jq .content | base64 -d | jq -r .commit)"
