@@ -14,6 +14,9 @@ describe('validateSummary', () => {
   })
 
   it('does not count a numeric title as the release year', () => {
+    expect(validateSummary(names, 'Blade Runner 2049 1080p', '', 'movie', '', 'Blade Runner 2049').name)
+      .toEqual(['No se reconoce el año.'])
+    expect(validateSummary(names, 'Blade Runner 2049 2017 1080p', '', 'movie', '', 'Blade Runner 2049').name).toEqual([])
     expect(validateSummary(names, '1923 S01E01 1080p WEB-DL-GRUPO', '', 'episode', '').name).toEqual(['No se reconoce el año.'])
     expect(validateSummary(names, '1923 S01E01 2022 1080p WEB-DL-GRUPO', '', 'episode', '').name).toEqual([])
   })
@@ -45,7 +48,7 @@ describe('validateSummary', () => {
       'Comprueba las capturas al subir (entre 2 y 6).', 'Tráiler de la película pendiente.',
     ])
     expect(validateSummary(movie, '', '# USE: as-is\r\n # USE: FULL', 'movie', trailer).description)
-      .toEqual(['Comprueba las capturas al subir (entre 2 y 6).'])
+      .toEqual(['Comprueba las capturas al subir (entre 2 y 6).', 'Enlace indicado. Comprueba que Uploadrr añada el tráiler.'])
   })
 
   it.each(['as-is', 'signature-only', 'logo+disc'])('honours the last marker %s even with a trailer link', marker => {
@@ -58,6 +61,7 @@ describe('validateSummary', () => {
 
   it('recognises manual embeds but cannot tell screenshots from other images', () => {
     const text = '# USE: as-is\n[img]a[/img][url=b][IMG=400]b[/IMG][/url]\n[youtube]abcdefghijk[/youtube]'
+    expect(validateSummary(movie, '', text, 'movie', '').trailerOk).toBe(true)
     expect(validateSummary(movie, '', text, 'movie', '').description).toEqual([
       'El marcador desactiva las capturas automáticas.', 'Comprueba las capturas al subir (entre 2 y 6).',
     ])
@@ -67,7 +71,7 @@ describe('validateSummary', () => {
     expect(validateSummary(movie, '', '# USE: screens+signature', 'episode', '').description)
       .toEqual(['Comprueba las capturas al subir (entre 2 y 6).'])
     expect(validateSummary(movie, '', '# USE: trailer', 'movie', trailer).description)
-      .toEqual(['El marcador desactiva las capturas automáticas.', 'No se ven suficientes capturas en el BBCode (mínimo 2).'])
+      .toEqual(['El marcador desactiva las capturas automáticas.', 'No se ven suficientes capturas en el BBCode (mínimo 2).', 'Enlace indicado. Comprueba que Uploadrr añada el tráiler.'])
   })
 
   it('reports manual checks and one-sided limits', () => {

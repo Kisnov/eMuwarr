@@ -207,6 +207,9 @@ afterEach(desmontar)
 const elegirCapitulo = (id: 21 | 22) =>
   pulsar(document.querySelectorAll<HTMLButtonElement>('[aria-label="Capítulos de la tanda"] button')[id - 21])
 
+const trackerReport = (name: string) => [...document.querySelectorAll('.asist-dato-nota')]
+  .find(el => el.querySelector('strong')?.textContent === name)?.textContent
+
 describe('película', () => {
   it('si el archivo no es accesible, el error se anuncia y dice qué comprobar', async () => {
     m(nom.getNomenclatureFields).mockRejectedValueOnce(new Error('Archivo no accesible desde la app: /data/peli.mkv'))
@@ -539,13 +542,11 @@ describe('película', () => {
     await escribirEn(area('Descripción propia (BBCode)'), '[b]Común[/b]')
     await pulsar(casilla('Otra para Milnueve'))
     expect(area('Descripción para Milnueve').value).toBe('[b]Común[/b]')  // empieza con la común
-    const report = (name: string) => [...document.querySelectorAll('.asist-dato-nota')]
-      .find(el => el.querySelector('strong')?.textContent === name)?.textContent
-    expect(report('N.O.B.S')).toBe('N.O.B.S · No se reconoce el año.')
+    expect(trackerReport('N.O.B.S')).toBe('N.O.B.S · No se reconoce el año.')
     await escribirEn(area('Descripción para Milnueve'), '# USE: as-is')
-    expect(report('Milnueve')).toBe('Milnueve · El marcador desactiva las capturas automáticas. No se ven suficientes capturas en el BBCode (mínimo 1).')
+    expect(trackerReport('Milnueve')).toBe('Milnueve · El marcador desactiva las capturas automáticas. No se ven suficientes capturas en el BBCode (mínimo 1).')
     await escribirEn(area('Descripción para Milnueve'), '')
-    expect(report('Milnueve')).toBe('Milnueve · Comprueba las capturas al subir (mínimo 1).')
+    expect(trackerReport('Milnueve')).toBe('Milnueve · Comprueba las capturas al subir (mínimo 1).')
     await escribirEn(area('Descripción para Milnueve'), '[b]Solo Milnueve[/b]')
 
     await pulsar(boton('Subir a eMuwarez, N.O.B.S y Milnueve'))
@@ -568,11 +569,11 @@ describe('película', () => {
       })
     }
     await escribir('https://vimeo.com/123')
-    expect(texto()).toContain('Tráiler de la película pendiente.')
+    expect(trackerReport('eMuwarez')).toBe('eMuwarez · Comprueba las capturas al subir (mínimo 4). Tráiler de la película pendiente.')
     expect(texto()).toContain('No es un enlace de YouTube')
     expect(boton('Subir a eMuwarez')?.disabled).toBe(true)
     await escribir('https://youtu.be/dQw4w9WgXcQ?si=x')
-    expect(texto()).toContain('Tráiler indicado. Comprueba las capturas al subir (mínimo 4).')
+    expect(trackerReport('eMuwarez')).toBe('eMuwarez · Comprueba las capturas al subir (mínimo 4). Enlace indicado. Comprueba que Uploadrr añada el tráiler.')
     expect(texto()).not.toContain('Tráiler de la película pendiente.')
 
     await pulsar(boton('Subir a eMuwarez'))
@@ -1471,7 +1472,7 @@ describe('varias temporadas de una serie', () => {
     expect(casilla('eMuwarez').checked).toBe(true)
 
     await pulsar(casilla('N.O.B.S'))
-    expect(texto()).toContain('mínimo 4')
+    expect(trackerReport('N.O.B.S')).toBe('N.O.B.S · Comprueba las capturas al subir (mínimo 4).')
     await pulsar(boton('Subir todas a eMuwarez y N.O.B.S'))
     await esperar(() => texto().includes('3 de 4 subida(s) encolada(s)'))
     const { ids, trackers } = tandaEnviada()

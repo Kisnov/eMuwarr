@@ -1,6 +1,7 @@
 export const wizardSummary: Record<string, string> = {
   'Nombre y descripción': 'Name and description',
   'Nombre sin avisos.': 'No name warnings.',
+  'Enlace indicado. Comprueba que Uploadrr añada el tráiler.': 'Link provided. Check that Uploadrr adds the trailer.',
   'Tráiler indicado.': 'Trailer provided.',
   'Sin reglas para comprobar.': 'No rules to check.',
   'Uploadrr generará el nombre al subir.': 'Uploadrr will generate the name at upload time.',

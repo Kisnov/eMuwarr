@@ -17,15 +17,19 @@ function descriptionParts(description: string) {
   return { body, automatic }
 }
 
-export function validateSummary(target: TrackerParaSubir, name: string | null | undefined, description: string, type: string, trailer: string) {
+export function validateSummary(target: TrackerParaSubir, name: string | null | undefined, description: string, type: string, trailer: string, title?: string | null) {
   const result = { name: [] as string[], description: [] as string[], trailerOk: false }
   const { name_fields: fields = [], min_screens: min = 0, max_screens: max = 0, movie_trailer, english_description, synopsis } = target.validation ?? {}
   if (target.nombre_propio) result.name.push(t('Uploadrr generará el nombre al subir.'))
   else if (!name?.trim()) {
     if (fields.length) result.name.push(t('Nombre pendiente.'))
   } else {
-    // A leading year can be the title itself, as in "1923 S01E01".
-    if (fields.includes('year') && !/^.+\b(?:18|19|20)\d{2}\b/.test(name.trim())) result.name.push(t('No se reconoce el año.'))
+    // A year can be part of the title, as in "Blade Runner 2049".
+    const prefix = title?.trim()
+    const trimmed = name.trim()
+    const afterTitle = prefix && trimmed.toLowerCase().startsWith(prefix.toLowerCase())
+      ? trimmed.slice(prefix.length) : trimmed.replace(/^\d{4}\b/, '')
+    if (fields.includes('year') && !/\b(?:18|19|20)\d{2}\b/.test(afterTitle)) result.name.push(t('No se reconoce el año.'))
     // "Other" can be part of the title. In generated names the resolution follows the year or episode.
     const hasResolution = /\b\d{3,4}[pi]\b/i.test(name)
       || /\b(?:(?:18|19|20)\d{2}\)?|S\d{2,}(?:E\d{2,})?)\s+Other\b/i.test(name)
@@ -53,8 +57,9 @@ export function validateSummary(target: TrackerParaSubir, name: string | null | 
     }
   }
   if (movie_trailer && type === 'movie') {
-    if (/\[youtube\]\s*[\w-]{11}\s*\[\/youtube\]/i.test(body) || (automatic('trailer') && youtubeId(trailer))) result.trailerOk = true
+    if (/\[youtube\]\s*[\w-]{11}\s*\[\/youtube\]/i.test(body)) result.trailerOk = true
     else if (!automatic('trailer')) notes.push(t('El marcador desactiva el tráiler automático.'))
+    else if (youtubeId(trailer)) notes.push(t('Enlace indicado. Comprueba que Uploadrr añada el tráiler.'))
     else notes.push(t('Tráiler de la película pendiente.'))
   }
   if (english_description) notes.push(t('Comprueba que la descripción esté en inglés.'))

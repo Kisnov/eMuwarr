@@ -140,7 +140,8 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   const targets = esTanda ? destinosQueAdmiten(destinos, reglasDe(elegida)) : destinos
   const reports = targets.filter(d => d.validation).map(d => {
     const report = validateSummary(d, esTanda ? nombreDeLaTanda(elegida) : nombre, a.descripcionDe(d.id),
-      esTanda ? (batchIsEpisodes ? 'episode' : 'season') : tipo, esTanda ? '' : trailer)
+      esTanda ? (batchIsEpisodes ? 'episode' : 'season') : tipo, esTanda ? '' : trailer,
+      fields.title || seasonPlan?.series_title || item.title)
     const notes = [...report.name]
     if (!notes.length && d.validation?.name_fields?.length) notes.push(t('Nombre sin avisos.'))
     if (report.trailerOk) {
