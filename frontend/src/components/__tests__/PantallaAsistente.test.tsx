@@ -357,7 +357,7 @@ describe('película', () => {
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ Todo listo para subir'))
     await esperar(() => texto().includes('N.O.B.S: ✗ N.O.B.S no lo admite'))
-    expect(subidas.fetchReglasTracker).toHaveBeenCalledWith(10, 'nobs', undefined, undefined)
+    expect(subidas.fetchReglasTracker).toHaveBeenCalledWith(10, 'nobs', undefined, undefined, undefined)
     const casilla = [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
       .find(l => l.textContent?.includes('N.O.B.S'))!.querySelector('input')!
     await pulsar(casilla)
@@ -2834,11 +2834,40 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
     expect(texto()).toContain('Milnueve: ✓ Audio en catalán, sin castellano.')
     expect(m(subidas.runUploadChecks).mock.calls.some(c => c[0] === 20 && c[4] === 'mnv')).toBe(true)
     // A pack doesn't save its Tag before uploading: the rules of each tracker get it along.
-    expect(subidas.fetchReglasTracker).toHaveBeenCalledWith(20, 'mnv', undefined, 'GRP')
+    expect(subidas.fetchReglasTracker).toHaveBeenCalledWith(20, 'mnv', undefined, 'GRP', 'WEB-DL')
 
     await pulsar(boton('Subir a Milnueve'))
     await esperar(() => onClose.mock.calls.length > 0)
     expect(m(subidas.queueUpload).mock.calls.map(c => c[8])).toEqual(['mnv'])
+  })
+
+  it('refreshes tracker rules when Source is chosen in the season summary', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'dark', nombre: 'DarkPeers' }])
+    m(subidas.fetchElegibilidad).mockResolvedValue({
+      trackers: [{ tracker: 'dark', nombre: 'DarkPeers', permitido: true, motivo: '', variante: null }], capitulos: [],
+    })
+    m(temporada.previewSeasonPack).mockResolvedValue(plan({ source: null }))
+    m(subidas.runUploadChecks).mockResolvedValueOnce(SIN_TIPO as never)
+    m(subidas.fetchReglasTracker).mockImplementation(async (_id, tracker, _languages, _tag, source) => ({
+      tracker, permitido: source === 'WEB-DL', motivo: '', variante: null,
+    }))
+
+    await abrir(TEMPORADA)
+    await pulsar(await esperar(() => tarjeta('Temporada entera')))
+    await esperar(() => !boton('Continuar')!.disabled)
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('S01'))
+    await pulsar(boton('Continuar'))
+    const selector = await esperar(() => document.querySelector<HTMLSelectElement>('[aria-label="Tipo de la copia"]'))
+    expect(boton('Subir a DarkPeers')?.disabled).toBe(true)
+    await elegir(selector, 'WEB-DL')
+    await esperar(() => boton('Subir a DarkPeers')?.disabled === false)
+    expect(subidas.fetchReglasTracker).toHaveBeenLastCalledWith(20, 'dark', undefined, 'GRP', 'WEB-DL')
+
+    await pulsar(boton('Subir a DarkPeers'))
+    await esperar(() => onClose.mock.calls.length > 0)
+    expect(m(subidas.queueUpload).mock.lastCall?.[4]?.source).toBe('WEB-DL')
+    expect(m(subidas.queueUpload).mock.lastCall?.[8]).toBe('dark')
   })
 
   it('si no lo admite ninguno, el pack no se puede elegir y no habla de eMuwarez', async () => {
