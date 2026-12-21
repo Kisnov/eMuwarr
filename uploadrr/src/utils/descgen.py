@@ -513,9 +513,17 @@ class DescGenerator:
             if not isinstance(job, dict) or job.get("tracker") != tracker:
                 return
             if is_anon and tracker != "EMU":
+                # Keep an explicit destination-specific anonymous signature, never global attribution.
+                key = "anon_pr_signature" if meta.get("personalrelease") else "anon_signature"
+                if signature := tracker_config.get(key):
+                    await descfile.write(f"\n{signature}")
                 return
             if not is_anon:
-                selection = {"true": True, "false": False}.get(job.get("selection"), "default")
+                # Staging stores the original YAML scalar as text.
+                selection = {
+                    "true": True, "yes": True, "on": True,
+                    "false": False, "no": False, "off": False,
+                }.get(job.get("selection"), "default")
         if selection is None:
             return
 
@@ -530,12 +538,15 @@ class DescGenerator:
             linked = f"[url=https://github.com/Kisnov/eMuwarr]{image}[/url]"
             centered = f"[center]{linked}[/center]"
             release = "[center][size=6][b]Personal Release[/b][/size][/center]"
-            if signature in (linked, centered, "\n" + centered, "\n" + release + "\n" + centered):
+            has_release_label = signature == "\n" + release + "\n" + centered
+            if has_release_label or signature in (linked, centered, "\n" + centered):
                 signature = None
             credit = job.get("fallback") if signature else job.get("value")
             if signature:
                 await descfile.write(f"\n{signature}")
             if credit and credit != signature:
+                if has_release_label:
+                    await descfile.write(f"\n{release}")
                 await descfile.write(f"\n{credit}")
             return
 

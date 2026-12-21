@@ -116,6 +116,46 @@ def test_emu_keeps_anonymous_signature_with_explicit_job_mode(fichero, pr, expec
     assert fichero.texto == "\n" + expected
 
 
+@pytest.mark.parametrize("personalrelease, key", [(False, "anon_signature"), (True, "anon_pr_signature")])
+def test_job_signature_keeps_only_the_destination_anonymous_signature(fichero, personalrelease, key):
+    config = {
+        "SIGNATURES": {**GLOBAL, "_job_signature": {"tracker": "NOBS", "value": "credit"}},
+        "TRACKERS": {"NOBS": {key: "[ANONYMOUS-LOCAL]"}},
+    }
+    meta = {"anon": 1, "personalrelease": personalrelease}
+    asyncio.run(DescGenerator(config, Path("."))._write_signature(fichero, meta, "NOBS"))
+    assert fichero.texto == "\n[ANONYMOUS-LOCAL]"
+
+
+@pytest.mark.parametrize("credit", ["Uploaded with eMuwarr", "[img]new-banner[/img]"])
+def test_job_signature_keeps_the_stock_personal_release_label(fichero, credit):
+    import yaml
+
+    config = yaml.safe_load(Path("data/backup/example_config.yaml").read_text(encoding="utf-8"))
+    sigs = config["SIGNATURES"]
+    stock = sigs["signature"].split("[img=400]")[1].split("[/img]")[0]
+    sigs["_job_signature"] = {"tracker": "EMU", "stock": stock, "value": credit}
+    asyncio.run(DescGenerator(config, Path("."))._write_signature(fichero, {"personalrelease": True}, "EMU"))
+    assert fichero.texto == "\n[center][size=6][b]Personal Release[/b][/size][/center]\n" + credit
+
+
+@pytest.mark.parametrize("selection, local, expected", [
+    ("true", "[EMU]", "[GLOBAL]"),
+    ("yes", "[EMU]", "[GLOBAL]"),
+    ("on", "[EMU]", "[GLOBAL]"),
+    ("false", None, ""),
+    ("no", None, ""),
+    ("off", None, ""),
+])
+def test_job_signature_preserves_yaml_boolean_aliases(fichero, selection, local, expected):
+    config = {
+        "SIGNATURES": {**GLOBAL, "_job_signature": {"tracker": "EMU", "selection": selection}},
+        "TRACKERS": {"EMU": {"signature": local} if local else {}},
+    }
+    asyncio.run(DescGenerator(config, Path("."))._write_signature(fichero, {}, "EMU"))
+    assert fichero.texto == ("\n" + expected if expected else "")
+
+
 @pytest.mark.parametrize("personal, credit", [
     ("[img]my-logo[/img]", "Uploaded with eMuwarr"),
     ("[img]my-logo[/img]", ""),

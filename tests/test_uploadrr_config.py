@@ -480,6 +480,24 @@ def test_cada_firma_de_serie_anterior_pasa_a_la_actual_y_una_propia_no_se_toca(a
     assert stage_firma_actual(staged)[0] == staged
 
 
+def test_signature_job_keeps_four_space_indentation_and_ignores_nested_values():
+    import yaml
+
+    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+
+    old = next(iter(FIRMAS_ANTERIORES))
+    footer = f'[img=400]{old}[/img]'
+    lines = ["SIGNATURES:", "    # Existing custom indentation", "    use_global_sigs: no",
+             f'    signature: "{footer}"', "    other:", f'        signature: "{footer}"',
+             "    mode_NOBS: text"]
+    staged = stage_job_signature(lines, "NOBS")
+    sigs = yaml.safe_load("\n".join(staged))["SIGNATURES"]
+    assert FIRMA_ACTUAL in sigs["signature"]
+    assert sigs["other"]["signature"] == footer
+    assert sigs["use_global_sigs"] is None
+    assert sigs["_job_signature"]["selection"] == "no"
+
+
 def test_legacy_anonymous_signature_keeps_its_existing_migration():
     old = r'  anon_signature: "\n[center][url=https://codeberg.org/CvT/Uploadrr][img=40]https://i.ibb.co/n0jF73x/hacker.png[/img][/url][/center]"'
     staged, _ = stage_firma_actual(["SIGNATURES:", old])

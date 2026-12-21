@@ -36,7 +36,7 @@ SIGNATURES:
   # eMuwarr only. Add mode_CODE here for each destination, using its exact Uploadrr code.
   # Choose none, text or banner only if the tracker rules allow it. Never enable a prohibited mode.
   # EMU keeps its existing signatures by default. All other destinations default to none.
-  # The banner stays disabled until the approved image is available. Anonymous jobs never get these additions.
+  # The banner uses the approved animated WebP. Anonymous jobs never get the new text or banner.
   # mode_NOBS: none
   # mode_MNV: none
   use_global_sigs: default # Firma propia de eMuwarez Uploadrr (icono holográfico animado), no la de marca de Uploadrr. Valores: default (la del tracker si tiene, si no la global), true (solo la global), false (solo la del tracker), null (ninguna)

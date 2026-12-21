@@ -120,7 +120,7 @@ FIRMAS_ANTERIORES = {
 
 
 _STOCK_LINE = re.compile(
-    r"""  (?P<key>signature|pr_signature|anon_signature|anon_pr_signature|movie|tv):[ \t]*"""
+    r"""(?P<key>signature|pr_signature|anon_signature|anon_pr_signature|movie|tv):[ \t]*"""
     r"""(?P<quote>["'])(?P<value>.*?)(?P=quote)\s*(?:#.*)?"""
 )
 
@@ -152,12 +152,21 @@ def _stock_signatures() -> dict[tuple[str, str], str]:
 _STOCK_SIGNATURES = _stock_signatures()
 
 
+def _signature_indent(lines: list[str], start: int, end: int) -> int:
+    for line in lines[start + 1:end]:
+        if line.strip() and not line.lstrip().startswith("#"):
+            return len(line) - len(line.lstrip(" "))
+    return 2
+
+
 def stage_firma_actual(lines: list[str]) -> tuple[list[str], str]:
     """Migrate only known global defaults in the job's copy of the config."""
     staged = list(lines)
     start, end = find_top_block(lines, "SIGNATURES")
+    indent = _signature_indent(lines, start, end)
     for index in range(start + 1, end):
-        match = _STOCK_LINE.fullmatch(lines[index])
+        line = lines[index]
+        match = _STOCK_LINE.fullmatch(line, indent) if line.startswith(" " * indent) else None
         if match:
             replacement = _STOCK_SIGNATURES.get((match["key"], match["value"]))
             if replacement is not None:
@@ -177,11 +186,13 @@ def stage_job_signature(lines: list[str], tracker: str, *, personal: bool = Fals
     """Resolve one destination from persistent YAML, leaving custom signature fields intact."""
     staged, _ = stage_firma_actual(lines)
     # A copied job config must never carry its previous decision into another job.
-    start, end = find_child_block(staged, "SIGNATURES", "_job_signature")
+    start, end = find_top_block(staged, "SIGNATURES")
+    indent = _signature_indent(staged, start, end)
+    start, end = find_child_block(staged, "SIGNATURES", "_job_signature", indent)
     if start >= 0:
         del staged[start:end]
-    mode = get_block_key(staged, "SIGNATURES", f"mode_{tracker}")
-    global_mode = get_block_key(staged, "SIGNATURES", "use_global_sigs")
+    mode = get_block_key(staged, "SIGNATURES", f"mode_{tracker}", indent)
+    global_mode = get_block_key(staged, "SIGNATURES", "use_global_sigs", indent)
     blocked = PROHIBITED_SIGNATURE_MODES.get(tracker, ())
     if tracker == "EMU" and mode is None and not personal and not blocked:
         return staged
@@ -189,7 +200,7 @@ def stage_job_signature(lines: list[str], tracker: str, *, personal: bool = Fals
     disabled = global_mode is not None and global_mode.lower() in ("", "null", "~")
     # Older Uploadrr versions must not fall back to the global signature.
     if tracker != "EMU" or disabled:
-        set_block_key(staged, "SIGNATURES", "use_global_sigs", "null")
+        set_block_key(staged, "SIGNATURES", "use_global_sigs", "null", indent)
     if disabled or not tracker:
         return staged
 
@@ -209,7 +220,7 @@ def stage_job_signature(lines: list[str], tracker: str, *, personal: bool = Fals
     # Uploadrr chooses the effective custom signature after resolving anon and personal release.
     job = {"tracker": tracker, "value": value, "fallback": text, "stock": FIRMA_ACTUAL,
            "selection": (global_mode or "default").lower()}
-    set_child_inline_mapping(staged, "SIGNATURES", "_job_signature", job)
+    set_child_inline_mapping(staged, "SIGNATURES", "_job_signature", job, indent)
     return staged
 
 
