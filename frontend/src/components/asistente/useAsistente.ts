@@ -1295,19 +1295,20 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // cambiar el tipo en el Resumen (N.O.B.S y Milnueve no tienen todos los de eMuwarez).
   const [tipoGuardado, setTipoGuardado] = useState(0)
   const otrosTrackers = trackersParaSubir.filter(d => d.id !== 'emu').map(d => d.id).join(',')
+  const packSource = targetIsSeason ? fields.source || undefined : undefined
   useEffect(() => {
     setReglas(new Map())
     if (step !== 2 || targetId == null || esTanda(seleccion) || !otrosTrackers) return
     let vigente = true
     for (const tracker of otrosTrackers.split(',')) {
-      // A pack doesn't save its Tag before uploading: it goes along (a file's is already saved).
-      fetchReglasTracker(targetId, tracker, idiomasElegidos(), targetIsSeason ? fields.tag ?? '' : undefined)
+      // A pack doesn't save its Tag or Source before uploading, so the rules need the wizard values.
+      fetchReglasTracker(targetId, tracker, idiomasElegidos(), targetIsSeason ? fields.tag ?? '' : undefined, packSource)
         .then(r => { if (vigente) setReglas(m => new Map(m).set(tracker, r)) })
         .catch(() => { /* sin respuesta no se sabe: no deja subir a ese tracker */ })
     }
     return () => { vigente = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, targetId, otrosTrackers, tipoGuardado])
+  }, [step, targetId, otrosTrackers, tipoGuardado, packSource])
   // If the trackers ticked change, the checks run again: with the first one's rules (eMuwarez unticked) and a connection
   // check for each one now ticked.
   const destinosComprobados = useRef(destinosIds)

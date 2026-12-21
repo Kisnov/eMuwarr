@@ -173,10 +173,12 @@ export async function fetchReglasTracker(
   itemId: number, tracker: string, idiomas?: Record<number, string>,
   // The Tag chosen in the wizard ('' = «Sin Tag»): a pack doesn't save it before uploading.
   tag?: string | null,
+  source?: string,
 ): Promise<ReglasDeTracker> {
   const qs = new URLSearchParams({ tracker })
   if (idiomas) qs.set('idiomas', JSON.stringify(idiomas))
   if (tag != null) qs.set('tag', tag)
+  if (source) qs.set('source', source)
   return api.get<ReglasDeTracker>(`/library/${itemId}/upload/reglas?${qs}`)
 }
 
