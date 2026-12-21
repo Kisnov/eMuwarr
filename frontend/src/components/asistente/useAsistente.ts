@@ -508,10 +508,12 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // Its Tag too: the tracker's banned groups go by it, and the saved one isn't the one that will go up.
   function sourceEditado(id: number): Ajustes | undefined {
     const propios = conAjustes(ajustesPorId, targetId, camposDe.current, ajustesDeFields()).get(id)
-    const generados = episodeFieldsById.get(id)?.fields
+    const generacion = episodeFieldsById.get(id)
+    const generados = generacion?.fields
     const elegido = propios?.source ?? generados?.source
-    // Without a Source ('': the server deduces none) or with another than the generated one.
-    const source = generados && !elegido ? '' : elegido !== generados?.source ? elegido : undefined
+    // Without a Source ('': the server deduces none) or with another than the generated one. An episode whose fields
+    // could not be generated says nothing: its own error is what has to be read.
+    const source = generados && !generacion.blocked && !elegido ? '' : elegido !== generados?.source ? elegido : undefined
     // The Tag that will go up, even when it matches the generated one: a proposal saved earlier may hold another.
     const tag = propios?.tag ?? generados?.tag ?? undefined
     return source != null || tag !== undefined
