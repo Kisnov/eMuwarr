@@ -7,12 +7,14 @@
 # Variables opcionales:
 #   IMAGE_NAME=emuwarr:smoke   nombre de imagen a construir
 #   PORT=9494                            puerto local a mapear
+#   CONTEXTO=.                           carpeta, o repositorio.git#commit, con el código que se construye
 #   KEEP_CONTAINER=0                     si 1, no limpia el contenedor al salir
 
 set -euo pipefail
 
 IMAGE_NAME="${IMAGE_NAME:-emuwarr:smoke}"
 PORT="${PORT:-9494}"
+CONTEXTO="${CONTEXTO:-.}"
 KEEP_CONTAINER="${KEEP_CONTAINER:-0}"
 CONTAINER_NAME="emuwarr-smoke-$$"
 TIMEOUT=90
@@ -33,7 +35,8 @@ mkdir -p "$TMPDIR_SMOKE/config" "$TMPDIR_SMOKE/data" "$TMPDIR_SMOKE/uploads" "$T
 cleanup() {
     if [ "${KEEP_CONTAINER:-0}" = "0" ]; then
         docker rm -f "$CONTAINER_NAME" 2>/dev/null || true
-        rm -rf "$TMPDIR_SMOKE"
+        # El contenedor corre como root y deja ficheros suyos en /config: no poder borrarlos no es un fallo de la imagen.
+        rm -rf "$TMPDIR_SMOKE" 2>/dev/null || log_warn "Quedan ficheros del contenedor en $TMPDIR_SMOKE"
     else
         log_warn "KEEP_CONTAINER=1: contenedor '$CONTAINER_NAME' mantenido"
         log_warn "Directorio temporal mantenido: $TMPDIR_SMOKE"
@@ -82,7 +85,7 @@ echo ""
 
 # 1. Build imagen
 log_info "Construyendo imagen $IMAGE_NAME..."
-if docker build -t "$IMAGE_NAME" . -q; then
+if docker build -t "$IMAGE_NAME" "$CONTEXTO" -q; then
     log_ok "Imagen construida: $IMAGE_NAME"
 else
     log_fail "Error construyendo imagen"
@@ -157,7 +160,8 @@ if [ "$ROOT_CODE" = "200" ] && echo "$ROOT_BODY" | grep -qi "html"; then
     log_ok "GET / → HTML (HTTP $ROOT_CODE)"
     PASS=$((PASS + 1))
 else
-    log_warn "GET / → HTTP $ROOT_CODE (frontend puede no estar disponible)"
+    log_fail "GET / → HTTP $ROOT_CODE sin la interfaz"
+    FAIL=$((FAIL + 1))
 fi
 
 DASH_CODE=$(http_get "${BASE_URL}/dashboard")
@@ -165,17 +169,34 @@ if [ "$DASH_CODE" = "200" ]; then
     log_ok "GET /dashboard → HTTP $DASH_CODE (SPA fallback OK)"
     PASS=$((PASS + 1))
 else
-    log_warn "GET /dashboard → HTTP $DASH_CODE"
+    log_fail "GET /dashboard → HTTP $DASH_CODE (esperado 200)"
+    FAIL=$((FAIL + 1))
+fi
+
+# El HTML solo no basta: sin su JavaScript la página se queda en blanco.
+JS=$(echo "$ROOT_BODY" | grep -o '/assets/[^"]*\.js' | head -n1 || true)
+if [ -n "$JS" ]; then
+    # Si falta el fichero, la app responde 200 con el HTML de la portada.
+    JS_BODY=$(http_body "${BASE_URL}${JS}")
+    if [ -z "$JS_BODY" ] || grep -qiE '<(!doctype )?html' <<<"${JS_BODY:0:200}"; then
+        log_fail "GET $JS → no devuelve JavaScript"
+        FAIL=$((FAIL + 1))
+    else
+        check_endpoint "GET $JS" "${BASE_URL}${JS}"
+    fi
+else
+    log_fail "GET / → el HTML no carga ningún JavaScript de /assets"
+    FAIL=$((FAIL + 1))
 fi
 
 # 6. CONFIG_DIR
 echo ""
 echo "Configuración:"
-if [ -d "${TMPDIR_SMOKE}/config" ]; then
-    log_ok "/config montado y accesible desde el host"
+if [ -f "${TMPDIR_SMOKE}/config/Uploadrr/data/config.yaml" ]; then
+    log_ok "/config montado: la configuración inicial está en el host"
     PASS=$((PASS + 1))
 else
-    log_fail "/config no accesible desde el host"
+    log_fail "/config sin la configuración inicial (Uploadrr/data/config.yaml)"
     FAIL=$((FAIL + 1))
 fi
 
