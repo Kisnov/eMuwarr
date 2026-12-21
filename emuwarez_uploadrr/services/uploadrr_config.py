@@ -231,11 +231,18 @@ def stage_qbittorrent_config(
     return staged, f"{msg1}; {msg2}"
 
 
-def qbit_remaps_paths(config_path: Path) -> bool:
-    """Whether the user's config.yaml has Uploadrr give qBittorrent other paths than eMuwarr's (`local_path` →
-    `remote_path`, src/clients.py: `_adjust_path`), kept by `stage_qbittorrent_config`."""
+def qbit_remaps_path(config_path: Path, folder: str) -> bool:
+    """Whether the user's config.yaml has Uploadrr give qBittorrent another path for `folder` (`local_path` →
+    `remote_path`, kept by `stage_qbittorrent_config`). Same defaults and matching as src/clients.py: of several, only
+    the first that matches counts (`remote_path_map`), and it changes nothing if both are the same (`_adjust_path`)."""
     client = get_child_inline_mapping(read_config_lines(config_path), "TORRENT_CLIENTS", QBIT_CLIENT_KEY)
-    return bool(client.get("remote_path")) and client.get("remote_path") != client.get("local_path")
+    local, remote = client.get("local_path", "/LocalPath"), client.get("remote_path", "/RemotePath")
+    pairs = zip(local, remote) if isinstance(local, list) else [(local, remote)]
+    for here, there in pairs:
+        here, there = Path(str(here or "")).as_posix(), Path(str(there or "")).as_posix()
+        if here.lower() in folder.lower():
+            return here != there and here in folder
+    return False
 
 
 def stage_emu_config(

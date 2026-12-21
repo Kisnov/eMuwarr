@@ -750,15 +750,17 @@ def _remove_stale_probes(folder: str) -> None:
 
 
 @contextmanager
-def visibility_probes() -> Iterator[dict[str, str]]:
+def visibility_probes(skip: Callable[[str], bool] = lambda folder: False) -> Iterator[dict[str, str]]:
     """An empty folder with a name of its own inside each uploads folder, as {probe: uploads folder}, removed at the
     end. qBittorrent finding it proves that both see the same folder at the same path, not just one with that name. The
     path is the resolved one, the one Uploadrr gives qBittorrent. An uploads folder where it can't be created is left
-    out."""
+    out, and one `skip` says to leave out, by its resolved path, too (qBittorrent gets another path for it)."""
     probes: dict[str, str] = {}
     try:
         for root in uploads_roots():
             folder = os.path.realpath(root)
+            if skip(folder):
+                continue
             _remove_stale_probes(folder)
             probe = os.path.join(folder, f"{_VISIBILITY_PROBE}{secrets.token_hex(8)}")
             try:

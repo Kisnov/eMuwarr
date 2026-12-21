@@ -12,7 +12,6 @@ Safety rules:
 """
 from __future__ import annotations
 
-import contextlib
 import json
 import logging
 import os
@@ -63,13 +62,13 @@ def _setting(conn, key: str) -> Optional[str]:
 UPLOADS_FOLDER_NOT_SEEN = "uploads_folder_not_seen"
 
 
-def _remaps_paths(conn) -> bool:
+def _remaps_path(conn, folder: str) -> bool:
     if conn is None:
         return False
-    from .uploadrr_config import default_uploadrr_config_path, qbit_remaps_paths
+    from .uploadrr_config import default_uploadrr_config_path, qbit_remaps_path
     from .uploadrr_contract import get_runtime_settings
     try:
-        return qbit_remaps_paths(default_uploadrr_config_path(get_runtime_settings(conn)["uploadrr_path"]))
+        return qbit_remaps_path(default_uploadrr_config_path(get_runtime_settings(conn)["uploadrr_path"]), folder)
     except OSError:
         return False
 
@@ -89,7 +88,7 @@ def test_qbit_connection(
     Once connected it also asks whether qBittorrent finds the uploads folders at the same path as here, with an empty
     folder made in each for the moment (upload_folder.visibility_probes). If it doesn't, what it should seed from there
     never does: still ok (it did connect), with the status `UPLOADS_FOLDER_NOT_SEEN` and the folders in the message. Not
-    asked when the user's config.yaml gives qBittorrent other paths."""
+    asked about a folder the user's config.yaml gives qBittorrent with another path."""
     from ..integrations.qbittorrent import qbit_test_connection
     from .upload_folder import visibility_probes
 
@@ -109,7 +108,7 @@ def test_qbit_connection(
     if not _url or not str(_url).strip():
         return _fail("qbittorrent", "not_configured", i18n.t("qBittorrent no configurado"))
 
-    with contextlib.nullcontext({}) if _remaps_paths(conn) else visibility_probes() as probes:
+    with visibility_probes(skip=lambda folder: _remaps_path(conn, folder)) as probes:
         result = qbit_test_connection(_url, _port, _user or "", _pass or "", folders=list(probes))
     if result.get("ok"):
         ver = (result.get("version") or "").strip()

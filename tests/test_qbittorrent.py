@@ -450,7 +450,22 @@ def test_probes_are_removed_after_a_failure_and_old_ones_too(http_falso, two_upl
     assert (os.listdir(a), os.listdir(b)) == ([".prueba-qbit-reciente"], [])
 
 
-def test_not_asked_when_the_users_config_gives_qbittorrent_other_paths(http_falso, isolated_db, two_uploads_folders, tmp_path):
+@pytest.mark.parametrize("maps, not_seen", [
+    ("", ["a", "b"]),
+    ('"local_path": "{root}", "remote_path": "D:/data"', []),
+    # Uploadrr changes only the paths under `local_path`: the other folder is given as it is.
+    ('"local_path": "{root}/a", "remote_path": "D:/data"', ["b"]),
+    ('"local_path": ["/films", "{root}/b"], "remote_path": ["D:/films", "D:/data"]', ["a"]),
+    # Of several that match, only the first counts, and it changes nothing here.
+    ('"local_path": ["{root}", "{root}/b"], "remote_path": ["{root}", "D:/data"]', ["a", "b"]),
+    ('"local_path": "/films", "remote_path": "D:/films"', ["a", "b"]),
+    ('"local_path": "{root}", "remote_path": "{root}/"', ["a", "b"]),
+    # With only one of them, the other is Uploadrr's default.
+    ('"local_path": "{root}/a"', ["b"]),
+    ('"remote_path": "D:/data"', ["a", "b"]),
+])
+def test_not_asked_about_a_folder_the_users_config_gives_qbittorrent_with_another_path(
+        http_falso, isolated_db, two_uploads_folders, tmp_path, maps, not_seen):
     from emuwarez_uploadrr.database import connect, init_db
     from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
     from emuwarez_uploadrr.services.settings import set_setting
@@ -459,9 +474,10 @@ def test_not_asked_when_the_users_config_gives_qbittorrent_other_paths(http_fals
     set_setting(conn, "uploadrr.path", str(tmp_path))
     set_setting(conn, "qbit.url", "http://qbit:8080")
     (tmp_path / "data").mkdir()
-    config = tmp_path / "data" / "config.yaml"
+    extra = f", {maps.replace('{root}', str(tmp_path))}" if maps else ""
+    (tmp_path / "data" / "config.yaml").write_text(
+        f'TORRENT_CLIENTS:\n  qbit: {{"torrent_client": "qbit"{extra}}}\n')
     _qbit_with_folders(http_falso, lambda f: f == "/")
-    config.write_text('TORRENT_CLIENTS:\n  qbit: {"torrent_client": "qbit"}\n')
-    assert test_qbit_connection(conn=conn)["status"] == "uploads_folder_not_seen"
-    config.write_text('TORRENT_CLIENTS:\n  qbit: {"torrent_client": "qbit", "local_path": "/data", "remote_path": "D:/data"}\n')
-    assert test_qbit_connection(conn=conn)["status"] == "connected"
+    r = test_qbit_connection(conn=conn)
+    assert (r.get("details") or {}).get("folders_not_seen", []) == [str(tmp_path / n) for n in not_seen]
+    assert r["status"] == ("uploads_folder_not_seen" if not_seen else "connected")
