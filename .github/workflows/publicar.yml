@@ -194,8 +194,12 @@ jobs:
           if [ "$ACCION" = publicar ]; then
             echo "tags=$imagen:$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           else
-            # Una prueba lleva el nombre de su rama: :dev o :multitracker.
-            echo "tags=$imagen:$RAMA" >> "$GITHUB_OUTPUT"
+            # :dev solo se mueve tras validar la imagen candidata.
+            if [ "$RAMA" = dev ]; then
+              echo "tags=$imagen:candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+            else
+              echo "tags=$imagen:$RAMA" >> "$GITHUB_OUTPUT"
+            fi
           fi
 
       # arm64 por emulación: el frontend se compila en la plataforma nativa (--platform=$BUILDPLATFORM en el Dockerfile).
@@ -229,6 +233,39 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Validar las imágenes finales por arquitectura
+        if: steps.version.outputs.hecha != 'true' && (env.ACCION == 'publicar' || github.ref_name == 'dev')
+        shell: bash
+        env:
+          INDEX_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          imagen=ghcr.io/kisnov/emuwarr
+          [[ "$INDEX_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          index="$(docker buildx imagetools inspect --raw "$imagen@$INDEX_DIGEST")"
+          failed=0
+          for arch in amd64 arm64; do
+            # Buildx can also attach attestations to the index. They aren't runnable images.
+            digest="$(jq -er --arg arch "$arch" '
+              [.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch)]
+              | if length == 1 then .[0].digest else error("Expected exactly one linux/" + $arch + " manifest") end
+              | select(test("^sha256:[0-9a-f]{64}$"))
+            ' <<< "$index")"
+            echo "Scanning linux/$arch: $digest"
+            docker run --rm \
+              aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
+              image --image-src remote --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 \
+              "$imagen@$digest" || failed=1
+          done
+          exit "$failed"
+
+      - name: Promover la imagen de desarrollo
+        if: env.ACCION == 'prueba' && github.ref_name == 'dev'
+        env:
+          INDEX_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          imagen=ghcr.io/kisnov/emuwarr
+          docker buildx imagetools create --tag "$imagen:dev" "$imagen@$INDEX_DIGEST"
+
       # Con la imagen ya subida, y todo a la vez: si dev ha avanzado durante los tests (o main no es un
       # antecesor de la versión) se rechaza todo y no queda ninguna versión a medias.
       - if: env.ACCION == 'publicar' && steps.version.outputs.subida != 'true'
@@ -245,7 +282,7 @@ jobs:
         if: env.ACCION == 'publicar' && steps.version.outputs.hecha != 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          COMMIT: ${{ steps.sello.outputs.commit }}
+          INDEX_DIGEST: ${{ steps.build.outputs.digest }}
           NOTAS: ${{ inputs.notas || 'Correcciones y mejoras' }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -255,8 +292,8 @@ jobs:
           imagen=ghcr.io/kisnov/emuwarr
           # Con ref no se mueve :dev: sigue siendo la punta de dev.
           dev=(--tag "$imagen:dev"); [ -z "$REF" ] || dev=()
-          docker buildx imagetools create --tag "$imagen:$VERSION" --tag "$imagen:latest" "${dev[@]}" "$imagen:$COMMIT"
-          echo "digest=$(docker buildx imagetools inspect "$imagen:latest" --format '{{json .Manifest}}' | jq -r .digest)" >> "$GITHUB_OUTPUT"
+          docker buildx imagetools create --tag "$imagen:$VERSION" --tag "$imagen:latest" "${dev[@]}" "$imagen@$INDEX_DIGEST"
+          echo "digest=$INDEX_DIGEST" >> "$GITHUB_OUTPUT"
 
       - if: env.ACCION == 'publicar' && steps.version.outputs.hecha != 'true'
         env:
