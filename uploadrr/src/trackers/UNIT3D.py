@@ -155,13 +155,16 @@ class Unit3d:
         """
         return {}
 
+    def warn_about_name(self, meta: Dict[str, Any], name: str) -> None:
+        """Hook for advisory checks on the name in the upload form."""
+
     async def upload(self, meta: Dict[str, Any]) -> Union[bool, str]:
         descgen = DescGenerator(config=self.config, base_dir=meta["base_dir"])
         cat_id = await self.get_cat_id(meta)
         type_id = await self.get_type_id(meta)
         resolution_id = await self.get_res_id(meta)
 
-        await descgen.edit_desc(meta, self.tracker)
+        await descgen.edit_desc(meta, self.tracker, validation=getattr(self, "definition", {}).get("validation"))
         # region_id = await common.unit3d_region_ids(meta.get("region")) # TODO TEST THIS
         anon = (
             1
@@ -251,6 +254,7 @@ class Unit3d:
             data["episode_number"] = int(meta.get("episode_int", 0))
 
         extra_files_meta = await self.get_extra_files(meta)
+        self.warn_about_name(meta, data["name"])
 
         if meta.get("debug", False):
             log.debug("[bright_magenta]DATA 2 SEND[/bright_magenta]:")

@@ -53,8 +53,12 @@ Un límite de capturas a cero significa que el fichero no fija ese mínimo o má
 
 La descripción que se revisa es la que se enviará a ese tracker. Si el último marcador `# USE:` desactiva
 las capturas automáticas, el asistente avisa cuando faltan imágenes en el BBCode. Una imagen también puede ser
-un logotipo. Comprueba el número de capturas al subir. La sinopsis (`synopsis`) y el idioma inglés
-(`english_description`) se revisan a mano.
+un logotipo. Un enlace de YouTube solo se añade automáticamente si la configuración de Uploadrr lo permite.
+La sinopsis (`synopsis`) y el idioma inglés (`english_description`) se revisan a mano.
+
+Antes de enviar el formulario, Uploadrr comprueba los campos del nombre definitivo, aunque lo haya generado
+el propio Uploadrr. También cuenta las capturas distintas que añade a la descripción. Si faltan o sobran,
+lo indica en el registro. Las imágenes insertadas a mano no entran en ese recuento. Los avisos no bloquean la subida.
 
 ## Categorías
 

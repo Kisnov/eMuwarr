@@ -212,7 +212,10 @@ class DescGenerator:
 
         return meta
 
-    async def edit_desc(self, meta: Dict, tracker: str, comparison: bool = False, desc_header: str = "", whitelist: List[str] = None):
+    async def edit_desc(
+        self, meta: Dict, tracker: str, comparison: bool = False, desc_header: str = "",
+        whitelist: List[str] = None, *, validation: Dict = None,
+    ):
         """Main method to format description for trackers."""
         # Read base description
         base_description_path = Path(meta["base_dir"]) / "tmp" / meta["uuid"] / "DESCRIPTION.txt"
@@ -274,14 +277,28 @@ class DescGenerator:
                 return  # Music has its own flow, skip further processing
 
             # Write images
+            screen_count = 0
             if control.include_screens and not control.as_is:
-                await self._write_images(descfile, meta, tracker, whitelist, control)
+                screen_count = await self._write_images(descfile, meta, tracker, whitelist, control)
 
             # Write signature
             if control.include_signature and not control.as_is:
                 await self._write_signature(descfile, meta, tracker)
 
-        return
+        if validation:
+            minimum = validation.get("min_screens", 0)
+            maximum = validation.get("max_screens", 0)
+            if screen_count < minimum:
+                log.warning(
+                    "%s: El número de capturas añadidas por Uploadrr (%d) queda por debajo del mínimo de %d. "
+                    "Revisa si la descripción incluye capturas manuales suficientes.",
+                    tracker, screen_count, minimum,
+                )
+            elif maximum and screen_count > maximum:
+                log.warning(
+                    "%s: El número de capturas añadidas por Uploadrr (%d) supera el máximo de %d.",
+                    tracker, screen_count, maximum,
+                )
 
     async def _write_disc_info(self, descfile, discs: List[Dict]):
         """Helper method to write disc information"""
@@ -424,13 +441,13 @@ class DescGenerator:
 
     async def _write_images(
         self, descfile, meta: Dict, tracker: str, whitelist: List[str] = None, control: DescControl = None, img_size: int = None
-    ):
-        """Helper method to write images."""
+    ) -> int:
+        """Write the selected screenshots and count distinct images included."""
         if meta.get("screens", 0) == 0:
-            return
+            return 0
         images = await self._get_valid_images(meta, tracker, whitelist)
         if not images["main"] and not images["episodes"]:
-            return
+            return 0
 
         if img_size is None:
             img_size = 350 if tracker in ("CBR", "TVC", "PTP") else self.config["DEFAULT"].get("img_size", 500)
@@ -438,18 +455,22 @@ class DescGenerator:
             img_size = ""
 
         inline_imgs = int(self.config["DEFAULT"].get("inline_imgs", 0)) or 0
+        included = set()
 
         # Write main images
         await descfile.write("\n[center]")
         for i, image in enumerate(images["main"]):
             try:
+                raw_url = image["raw_url"]
                 img_tag = f"[img={img_size}]" if img_size else "[img]"
                 if tracker in ("PTP", "TMG"):
-                    await descfile.write(f"[img]{image['raw_url']}[/img]")
+                    await descfile.write(f"[img]{raw_url}[/img]")
                 elif tracker == "TL":
-                    await descfile.write(f"[url={image['raw_url']}][img]{image['img_url']}[/img][/url]")
+                    await descfile.write(f"[url={raw_url}][img]{image['img_url']}[/img][/url]")
                 else:
-                    await descfile.write(f"[url={image['raw_url']}]{img_tag}{image['raw_url']}[/img][/url] ")
+                    await descfile.write(f"[url={raw_url}]{img_tag}{raw_url}[/img][/url] ")
+                if isinstance(raw_url, str) and raw_url.strip() and (tracker != "TL" or image["img_url"]):
+                    included.add(raw_url)
                 if inline_imgs and i % inline_imgs == inline_imgs - 1:
                     await descfile.write("\n")
             except (KeyError, TypeError):
@@ -466,14 +487,19 @@ class DescGenerator:
                 await descfile.write(f"\n[spoiler={ep_name}][center]")
                 for i, image in enumerate(ep_images):
                     try:
+                        raw_url = image["raw_url"]
                         img_tag = f"[img={img_size}]" if img_size else "[img]"
-                        await descfile.write(f"[url={image['raw_url']}]{img_tag}{image['raw_url']}[/img][/url] ")
+                        await descfile.write(f"[url={raw_url}]{img_tag}{raw_url}[/img][/url] ")
+                        if isinstance(raw_url, str) and raw_url.strip():
+                            included.add(raw_url)
                         if inline_imgs and i % inline_imgs == inline_imgs - 1:
                             await descfile.write("\n")
                     except (KeyError, TypeError):
                         continue
                 await descfile.write("[/center][/spoiler]")
             await descfile.write("\n[/spoiler][/center]")
+
+        return len(included)
 
     async def _write_signature(self, descfile, meta: Dict, tracker: str):
         """Helper method to write signature."""

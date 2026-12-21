@@ -24,13 +24,13 @@ def _gen_desc(tmp_path, config=None, **meta):
     return meta, (tmp_path / "tmp" / "Peli" / "DESCRIPTION.txt").read_text(encoding="utf-8")
 
 
-def _edit_desc(tmp_path, base, tracker="EMU", desc_header="", **meta):
+def _edit_desc(tmp_path, base, tracker="EMU", desc_header="", validation=None, **meta):
     carpeta = tmp_path / "tmp" / "Peli"
     carpeta.mkdir(parents=True, exist_ok=True)
     (carpeta / "DESCRIPTION.txt").write_text(base, encoding="utf-8")
     meta = {"base_dir": str(tmp_path), "uuid": "Peli", "category": "MOVIE", "youtube": "abc", "logo": "https://logo.png",
             "screens": 1, "image_list": [CAPTURA], **meta}
-    asyncio.run(DescGenerator(CONFIG, tmp_path).edit_desc(meta, tracker, desc_header=desc_header))
+    asyncio.run(DescGenerator(CONFIG, tmp_path).edit_desc(meta, tracker, desc_header=desc_header, validation=validation))
     return (carpeta / f"[{tracker}]DESCRIPTION.txt").read_text(encoding="utf-8")
 
 
@@ -146,6 +146,41 @@ def test_el_trailer_solo_va_en_pelis_y_series(tmp_path, categoria, con_trailer):
 
 def test_sin_capturas_no_hay_bloque_de_imagenes(tmp_path):
     assert "[url=" not in _edit_desc(tmp_path, "", screens=0)
+
+
+@pytest.mark.parametrize(
+    ("base", "minimum", "expected"),
+    [
+        ("", 2, "EMU: El número de capturas añadidas por Uploadrr (1) queda por debajo del mínimo de 2."),
+        ("", 1, None),
+        ("# USE: as-is\n[img]https://manual.test/captura.png[/img]", 1,
+         "EMU: El número de capturas añadidas por Uploadrr (0) queda por debajo del mínimo de 1."),
+    ],
+)
+def test_solo_cuenta_capturas_que_anade_uploadrr(tmp_path, monkeypatch, base, minimum, expected):
+    warnings = []
+    monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+
+    _edit_desc(tmp_path, base, validation={"min_screens": minimum})
+
+    assert len(warnings) == (expected is not None)
+    if expected:
+        assert warnings[0].startswith(expected)
+        assert "capturas manuales" in warnings[0]
+
+
+def test_avisa_del_maximo_con_las_capturas_distintas_del_pack(tmp_path, monkeypatch):
+    warnings = []
+    monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+    first = {**CAPTURA, "local_file": "ep1.png"}
+    second = {**CAPTURA, "local_file": "ep2.png", "raw_url": "https://img.pixhost.to/2.png"}
+    images = {"main": [first], "episodes": {"E01": [first], "E02": [second, second, {}]}}
+
+    output = _edit_desc(tmp_path, "", tv_pack=True, image_list=images, validation={"max_screens": 1})
+
+    assert "[spoiler=E01]" not in output
+    assert "[spoiler=E02]" in output
+    assert warnings == ["EMU: El número de capturas añadidas por Uploadrr (2) supera el máximo de 1."]
 
 
 def test_la_info_de_los_discos_va_en_spoilers(tmp_path):
