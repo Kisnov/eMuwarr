@@ -1,7 +1,8 @@
 # Instalar eMuwarr en Unraid y Synology
 
 Dos plantillas listas para la imagen `ghcr.io/kisnov/emuwarr`. Para cualquier otro servidor, mira
-[DEPLOYMENT_DOCKER.md](DEPLOYMENT_DOCKER.md): aquí solo cambian las rutas y el usuario.
+[DEPLOYMENT_DOCKER.md](DEPLOYMENT_DOCKER.md). Las plantillas del NAS ajustan las rutas y el usuario,
+y mantienen el acceso web desde la red local.
 
 ## Lo único que tienes que acertar: las rutas
 
@@ -73,6 +74,17 @@ Notas de Synology:
 - En volúmenes Btrfs también valen los enlaces duros; no uses carpetas cifradas ni montajes CIFS/NFS para la media.
 - Radarr, Sonarr y qBittorrent tienen que montar esa misma carpeta como `/data`. Si en Radarr/Sonarr la ven con otra
   ruta, añade una regla en Configuración → Diagnóstico → *Mapeo de rutas*.
+
+## Acceso al NAS
+
+Las plantillas de Unraid y Synology publican el puerto 9494 en las interfaces del NAS para conservar el acceso
+desde otro equipo y el enlace WebUI de Unraid. Usa una red local o VPN de confianza, limita el puerto con el
+cortafuegos del NAS o de la red y no lo reenvíes en el router ni lo expongas directamente a Internet.
+
+En Synology puedes restringir la publicación al cambiar `"9494:9494"` por `"192.168.1.10:9494:9494"` en el
+Compose, usando la IP privada del NAS en la red deseada. En Unraid la plantilla no restringe la dirección:
+limita el acceso con el cortafuegos de la red. El Compose general tiene
+[otras opciones de acceso](DEPLOYMENT_DOCKER.md#acceso-web).
 
 ## Primer arranque
 
