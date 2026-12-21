@@ -150,8 +150,10 @@ class Unit3dConTabla(Unit3d):
     async def upload(self, meta: Dict[str, Any]) -> Union[bool, str]:
         # Interactive edits can replace the metadata after pre_upload_checks.
         banned, _ = await self.banned_content(meta)
-        if banned or await self.get_type_id(meta) == "0":
-            return False
+        if banned:
+            return "Banned content"
+        if await self.get_type_id(meta) == "0":
+            return f"Unknown type: {meta.get('type') or '?'}"
         return await super().upload(meta)
 
     async def banned_content(self, meta: Dict[str, Any]) -> Tuple[bool, bool]:

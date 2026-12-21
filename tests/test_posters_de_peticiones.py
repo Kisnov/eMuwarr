@@ -100,6 +100,20 @@ def test_changed_lookup_refreshes_cached_artwork_and_misses(db_conn, tmdb_falso,
     assert tmdb_falso["pedidas"] == ["/tv/42", "/movie/42", "/tv/42"]
 
 
+def test_partial_refresh_also_fetches_invalidated_artwork(db_conn, tmdb_falso):
+    requested = _peticion(db_conn, "1", tmdb_id="603")
+    _peticion(db_conn, "2", tmdb_id="604")  # unrelated pending poster
+    item = emu.normalize_request({"id": 1, "name": "Anime", "category_id": 3, "tmdb": 42}, IHD.uploadrr)
+    anime = reqs.upsert_request(db_conn, item, tracker=IHD)
+    db_conn.execute("UPDATE request_items SET tmdb_poster_url = '' WHERE id = ?", (anime,))
+    db_conn.commit()
+    tmdb_falso["respuestas"] = {"/tv/42": {"poster_path": "/show.jpg"}, "/movie/603": {"poster_path": "/film.jpg"}}
+
+    assert reqs.rellenar_posters(db_conn, [requested]) == 2
+    assert sorted(tmdb_falso["pedidas"]) == ["/movie/603", "/tv/42"]
+    assert _poster(db_conn, anime) == IMG + "/show.jpg"
+
+
 def test_con_cruce_manda_el_poster_de_la_biblioteca_y_no_se_pide_a_tmdb(db_conn, tmdb_falso):
     rid = _peticion(db_conn, "1", tmdb_id="603")
     peli = db_conn.execute("INSERT INTO library_items (item_type, title, local_status, tmdb_id, poster_url) "

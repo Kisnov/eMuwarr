@@ -82,7 +82,8 @@ def test_group_only_allowed_for_webdl(db_conn, tracker, web_only_group):
     movie = {"item_type": "movie", "audio_languages": "eng", "original_language": "English", "resolution": "1080p",
              "path": "/data/Movie.2024.1080p.BluRay.x264.mkv", "release_group": "gRuPo"}
     refused = rules_for_upload(db_conn, movie, tracker)
-    assert not refused.permitido and "webdl" in refused.motivo and "gRuPo" in refused.motivo
+    assert not refused.permitido
+    assert refused.motivo == f"{trackers.obtener(tracker).nombre} solo admite releases del grupo gRuPo de estos tipos: webdl."
     assert rules_for_upload(db_conn, movie, tracker, proposal={"source": "WEB-DL"}).permitido
     assert rules_for_upload(db_conn, movie, tracker, tag="OTRO").permitido
     web = {**movie, "path": "/data/Movie.2024.1080p.WEB-DL.mkv", "release_group": None}
