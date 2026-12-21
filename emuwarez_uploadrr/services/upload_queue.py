@@ -1460,7 +1460,8 @@ AJUSTE_SIN_COPIAS_REFLINK = _AJUSTES["remux_no_reflink_copies"].clave
 
 
 def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo: str, conn, *,
-                      overrides: dict | None = None, on_progress=None, de_pack: bool = False) -> dict:
+                      overrides: dict | None = None, on_progress=None, de_pack: bool = False,
+                      approved: list[int] | None = None) -> dict:
     """Pone `origen` en `destino` (carpeta de subidas, ya libre) sin romper nunca
     un torrent que lo siembre.
 
@@ -1510,11 +1511,15 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
     if not origen.lower().endswith(".mkv"):
         return fin([], False, None, i18n.t("no es MKV"))
 
-    motivo = _motivo_para_no_tocar(origen, conn, destino)
+    # An intake original is read-only even when unshared. Its private clone can be reordered.
+    private = approved is not None
+    motivo = None if private else _motivo_para_no_tocar(origen, conn, destino)
     # Con el idioma elegido para una pista sin idioma: si solo cambia eso, también hay que escribirlo.
     plan = build_remux_plan(item_id, conn=conn, ruta=origen, reordenar=motivo is None,
                             idiomas=idiomas_elegidos(overrides))
     omitida = None
+    if private and plan.get("status") not in ("ready", "warning"):
+        raise IntakeEditFailed
     if plan.get("status") == "blocked":
         omitida = i18n.t("no se leyeron las pistas")
         log("warning", i18n.t("no se tocan las pistas: {errors}", errors="; ".join(plan.get("errors") or [])))
@@ -1525,7 +1530,7 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
     pistas_en_copia = plan.get("status") == "ready"
 
     editado, hecho = False, []
-    if pistas_en_copia and motivo is None:
+    if pistas_en_copia and not private and motivo is None:
         r = apply_remux(item_id, apply=True, dry_run=False, confirmation=REMUX_CONFIRMATION_TOKEN,
                         overrides=overrides, conn=conn, on_progress=on_progress, ruta=origen)
         if r.get("status") != "applied":
@@ -1542,7 +1547,7 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
     deseado = preview_internal_title_update(
         item_id, conn=conn, ruta=destino, nombre=nombre_del_titulo).get("internal_mkv_title")
     titulo_en_copia = bool(deseado) and titulo_actual(origen) != deseado
-    if titulo_en_copia and motivo is None:
+    if titulo_en_copia and not private and motivo is None:
         fallo = titulo(origen)
         if fallo:
             log("warning", i18n.t("no se pudo poner el título interno: {error}", error=fallo))
@@ -1562,15 +1567,25 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
         return fin(hecho, editado, None if pistas_en_copia else pistas,
                    corto if pistas_en_copia else omitida)
 
+    if private and en_su_sitio:
+        raise IntakeEditFailed
     if en_su_sitio:
         return sin_copia(i18n.t("no cabe una copia donde ya está el archivo"), i18n.t("sin copia"))
     from .settings import leer_ajuste
     if leer_ajuste(conn, "remux_no_reflink_copies"):
+        if private:
+            raise IntakeEditFailed
         return sin_copia(i18n.t("el original {reason}, y el ajuste «No hacer nunca copias reflink» está activado",
                                 reason=motivo), i18n.t("sin reflink por el ajuste"))
     try:
-        clone(origen, destino)
+        if private:
+            clone(origen, destino, approved=approved)
+            _private_identity(destino, approved)
+        else:
+            clone(origen, destino)
     except OSError as e:
+        if private:
+            raise IntakeEditFailed from e
         return sin_copia(i18n.t("sin reflink en este sistema de ficheros ({error})", error=e.strerror or e),
                          i18n.t("sin reflink"))
 
@@ -1578,20 +1593,39 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
     if pistas_en_copia:
         r = apply_remux(item_id, apply=True, dry_run=False, confirmation=REMUX_CONFIRMATION_TOKEN,
                         overrides=overrides, conn=conn, on_progress=on_progress,
-                        ruta=destino, reordenar=False)
+                        ruta=destino, reordenar=private)
         if r.get("status") == "applied":
             pistas = r.get("ordered_tracks") or pistas
         else:
             fallo = "; ".join(r.get("errors") or []) or r.get("status")
     if not fallo and titulo_en_copia:
+        if private:
+            _private_identity(destino, approved)
         fallo = titulo(destino)
     if fallo:
         os.unlink(destino)
+        if private:
+            raise IntakeEditFailed
         return sin_copia(i18n.t("falló la edición de la copia ({error}) y se borra", error=fallo),
                          i18n.t("falló la edición"))
-    return fin([*hecho, i18n.t("copia por reflink con {what}", what=i18n.t(" y ").join(en_copia))], editado, pistas,
-               omitida,
-               metodo="reflink")
+    result = fin([*hecho, i18n.t("copia por reflink con {what}", what=i18n.t(" y ").join(en_copia))],
+                 editado, pistas, omitida, metodo="reflink")
+    if private:
+        result["intake_copy"] = _private_identity(destino, approved)
+    return result
+
+
+def _private_identity(path: str, approved: list[int]) -> list[int]:
+    """Only a regular, unshared file distinct from the intake original can be edited."""
+    import stat
+    from .intake_folder import _fingerprint
+    try:
+        st = os.lstat(path)
+    except OSError as exc:
+        raise IntakeEditFailed from exc
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or [st.st_dev, st.st_ino] == approved[:2]:
+        raise IntakeEditFailed
+    return _fingerprint(st)
 
 
 def _huella_de(ruta: str) -> dict | None:
@@ -1905,6 +1939,10 @@ class IntakeRejected(Exception):
     """Stop preparation without triggering external failure notifications."""
 
 
+class IntakeEditFailed(IntakeRejected):
+    """The configured edits cannot safely be applied to a private copy."""
+
+
 def _verify_intake(t: _Trabajo, *, source: str | None = None, prepared: str | None = None) -> None:
     from .intake_folder import approval_valid
     if not approval_valid(t.conn, t.job, source=source, prepared=prepared):
@@ -2093,13 +2131,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
 
     job_id, conn, ficheros, is_season = t.job_id, t.conn, t.ficheros, t.is_season
     modo_de_pistas = modo_pistas(conn)
-    if t.job["intake_approval"] != "manual" and toca_el_fichero(modo_de_pistas):
-        # Neither an in-place remux nor a replacement copy would retain the approved identity.
-        from .mkv_remux import MODO_NINGUNO
-        modo_de_pistas = MODO_NINGUNO
-        append_upload_log(job_id, "info", i18n.t("Subir sola conserva el archivo aprobado sin editarlo."),
-                          stream="system", conn=conn)
-    elif not toca_el_fichero(modo_de_pistas):
+    automatic = t.job["intake_approval"] != "manual"
+    if not toca_el_fichero(modo_de_pistas):
         append_upload_log(
             job_id, "info",
             i18n.t("Renombrar/Ordenar pistas está en Ninguno: no se tocan las pistas ni el título interno."),
@@ -2236,7 +2269,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
         _verify_intake(t, source=origen)
         r = _preparar_fichero(job_id, fid, origen, destino, modo_de_pistas, conn,
                               overrides=_overrides_de_pack(origen, t.season_overrides) if is_season
-                              else t.overrides, on_progress=progreso, de_pack=is_season)
+                              else t.overrides, on_progress=progreso, de_pack=is_season,
+                              approved=json.loads(t.job["intake_approval"])["file"] if automatic else None)
         resultados.append({**r, "item_id": fid})
         update_phase_progress(job_id, "remux", int((idx + 1) * 100 / total))
         return r["metodo"]
@@ -2268,7 +2302,13 @@ def _paso_preparar(t: _Trabajo) -> bool:
 
     def foto(r: dict) -> dict:
         return {"omitida": r["omitida"]} if r["omitida"] else {"ordered_tracks": r["pistas"] or []}
-    if not toca_el_fichero(modo_de_pistas):
+    if automatic:
+        # Reuse and retries inherit this snapshot. A copy must never be approved from its current path alone.
+        snapshot = {**foto(resultados[0]), "intake_mode": modo_de_pistas,
+                    "intake_source": json.loads(t.job["intake_approval"])["file"],
+                    "intake_copy": resultados[0].get("intake_copy")}
+        _write_snapshot(job_id, "remux_snapshot_json", snapshot, conn=conn)
+    elif not toca_el_fichero(modo_de_pistas):
         _write_snapshot(job_id, "remux_snapshot_json", {"omitida": i18n.t("Ninguno")}, conn=conn)
     elif is_season:
         episodios = {ep["episode_id"]: ep for ep in t.plan_pack.get("episodes", [])}
@@ -2431,11 +2471,12 @@ def _run_queued_job(job_id: int) -> None:
             if paso.despues:
                 paso.despues(trabajo)
         lanzada = True
-    except IntakeRejected:
-        from .intake_folder import approval_error
+    except IntakeRejected as exc:
+        from .intake_folder import approval_error, edit_error
+        message = edit_error() if isinstance(exc, IntakeEditFailed) else approval_error()
         escribir_estado(job_id, salvo=("cancelled",), status="failed", stage="failed",
-                        error_message=approval_error(), finished_at=_now_iso())
-        append_upload_log(job_id, "error", approval_error(), stream="system", conn=conn)
+                        error_message=message, finished_at=_now_iso())
+        append_upload_log(job_id, "error", message, stream="system", conn=conn)
     except Exception as exc:
         # Last-resort net: every step above already has its own try/except
         # that fails the job with a specific reason, but anything genuinely

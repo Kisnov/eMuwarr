@@ -109,7 +109,7 @@ def _link(source: str, target: str) -> str:
 _FICLONE = 0x40049409
 
 
-def clone(source: str, target: str) -> None:
+def clone(source: str, target: str, *, approved: list[int] | None = None) -> None:
     """Copia por reflink: inodo propio, mismos datos en disco hasta que se edita.
 
     Lanza OSError si el sistema de ficheros no lo admite (ext4, tmpfs, otro
@@ -119,6 +119,10 @@ def clone(source: str, target: str) -> None:
     except ImportError:
         raise OSError(errno.EOPNOTSUPP, "reflink no disponible en este sistema") from None
     with open(source, "rb") as src:
+        if approved is not None:
+            st = os.fstat(src.fileno())
+            if not stat.S_ISREG(st.st_mode) or [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns] != approved:
+                raise OSError(errno.ESTALE, os.strerror(errno.ESTALE))
         dst = open(target, "xb")
         try:
             with dst:

@@ -2418,13 +2418,25 @@ def test_una_temporada_que_llega_cuando_ya_no_queda_la_confirmada_cuenta_su_id(c
 
 
 @pytest.mark.parametrize("case", ["approved", "mtime", "inode", "outside", "root", "rules", "missing",
-                                  "legacy", "plan", "before_start", "mount", "resync", "at_launch"])
+                                  "legacy", "plan", "before_start", "mount", "resync", "at_launch",
+                                  "solo_renombrar", "solo_reordenar", "reordenar_y_renombrar",
+                                  "no_clone", "disabled_clone", "title_error", "copy_changed", "mode_changed", "before_edit"])
 def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia, falsos, monkeypatch):
     """The UI's save, scheduled observations, batch, persisted queue and worker. Only local test media."""
     from emuwarez_uploadrr import database
     from emuwarez_uploadrr.services import (mkv_remux, nomenclature, trackers, upload_execution, upload_folder,
                                             upload_queue as queue, uploadrr_contract)
 
+    from pathlib import Path
+    from emuwarez_uploadrr.services import mkv_title
+
+    edits = []
+    edit_cases = {"solo_renombrar", "solo_reordenar", "reordenar_y_renombrar"}
+    failures = {"no_clone", "disabled_clone", "title_error", "copy_changed", "mode_changed"}
+    mode = case if case in edit_cases else "solo_renombrar" if case in failures else "ninguno"
+    set_setting_canonical(conn, "remux.track_mode", mode)
+    set_setting_canonical(conn, "remux.no_reflink_copies", "true" if case == "disabled_clone" else "false")
+    conn.commit()
     pending, starts, links = [], [], []
     monkeypatch.setattr(batches, "enqueue_batch", _REAL_BATCH)
     monkeypatch.setattr(trackers, "motivo_para_no_subir", lambda *a: None)
@@ -2451,6 +2463,8 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
     if case in ("mtime", "inode"):
         approval["file"][3 if case == "mtime" else 1] += 1
         conn.execute("UPDATE upload_jobs SET intake_approval = ?", (json.dumps(approval),))
+    elif case == "before_edit":
+        set_setting_canonical(conn, "remux.track_mode", "solo_renombrar")
     elif case == "outside":
         conn.execute("UPDATE library_items SET prepared_path = ?", (str(outside),))
     elif case == "mount":
@@ -2472,11 +2486,52 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
         "status": "ready", "source_path": str(outside if case == "plan" else file), "nombre": "Test.mkv"})
     real_link = upload_folder.plain_link
 
+    import fcntl
+    real_ioctl = fcntl.ioctl
+
+    def clone(target, command, source=0, *args):
+        if command != upload_folder._FICLONE:
+            return real_ioctl(target, command, source, *args)
+        assert case != "disabled_clone" and intake_folder._fingerprint(os.fstat(source)) == approval["file"]
+        if case == "no_clone":
+            raise OSError("simulated unsupported reflink")
+        os.write(target, os.read(source, 1024))
+        return 0
+
+    def edit(path, step):
+        assert not os.path.samefile(path, file)
+        edits.append(step)
+        with open(path, "ab") as output:
+            output.write(step.encode())
+        return {"status": "applied", "ordered_tracks": []}
+
+    def remux(*a, ruta, reordenar, **kw):
+        assert reordenar and mkv_remux.modo_pistas(conn) == mode
+        return edit(ruta, "tracks")
+
+    def title(*a, ruta, **kw):
+        return {"status": "blocked"} if case == "title_error" else edit(ruta, "title")
+
+    monkeypatch.setattr(fcntl, "ioctl", clone)
+    monkeypatch.setattr(mkv_remux, "build_remux_plan", lambda *a, **kw: {"status": "ready"})
+    monkeypatch.setattr(mkv_remux, "apply_remux", remux)
+    monkeypatch.setattr(mkv_title, "preview_internal_title_update", lambda *a, **kw: {"internal_mkv_title": "Test"})
+    monkeypatch.setattr(mkv_title, "titulo_actual", lambda path: "Old")
+    monkeypatch.setattr(mkv_title, "apply_internal_title_update", title)
+
     def link(source, target):
         links.append(target)
         return real_link(source, target)
 
     def ready(*a, **kw):
+        if case == "copy_changed":
+            saved = json.loads(upload_execution.get_upload_job(job_id)["remux_snapshot_json"])
+            saved["intake_copy"][3] += 1
+            conn.execute("UPDATE upload_jobs SET remux_snapshot_json=?", (json.dumps(saved),))
+            conn.commit()
+        if case == "mode_changed":
+            set_setting_canonical(conn, "remux.track_mode", "ninguno")
+            conn.commit()
         if case == "before_start":
             intake_folder.save_rules(conn, instancia.id, {**rules, "auto_upload": False})
         return True
@@ -2491,6 +2546,21 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
     monkeypatch.setattr(upload_execution, "start_upload_job", start)
     queue._run_queued_job(job_id)
     result = upload_execution.get_upload_job(job_id)
+    assert file.read_bytes() == b"x" * 10
+    assert intake_folder._fingerprint(file.stat()) == json.loads(job["intake_approval"])["file"]
+    if case in edit_cases:
+        from emuwarez_uploadrr.services.upload_execution import ejecucion
+        assert starts == [job_id] and not links, result["error_message"]
+        assert edits == ["tracks", "title"]
+        assert Path(result["prepared_path"]).read_bytes() == file.read_bytes() + b"trackstitle"
+        assert ejecucion._intake_ready(result, {"source_path": result["prepared_path"]})
+        return
+    if case in failures:
+        assert result["status"] == "failed" and not starts and not links
+        assert result["error_message"] == (intake_folder.approval_error() if case in {"copy_changed", "mode_changed"}
+                                           else intake_folder.edit_error())
+        return
+    assert not edits
     if case == "at_launch":
         from emuwarez_uploadrr.services.upload_execution import ejecucion
         assert starts == [job_id]

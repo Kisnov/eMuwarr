@@ -1097,11 +1097,13 @@ def approval_valid(conn, job: dict, *, source: str | None = None, prepared: str 
     if saved == "manual":
         return True
     try:
+        from .mkv_remux import modo_pistas
         approval = json.loads(saved)
-        if not isinstance(approval, dict):
+        if not isinstance(approval, dict) or approval["track_mode"] != modo_pistas(conn):
             return False
         current = conn.execute(
-            "SELECT intake_approval, library_item_id, tracker, source_path, prepared_path FROM upload_jobs WHERE id = ?",
+            "SELECT intake_approval, library_item_id, tracker, source_path, prepared_path, remux_snapshot_json "
+            "FROM upload_jobs WHERE id = ?",
             (job["id"],)).fetchone()
         if not current or any(current[k] != job[k] for k in ("intake_approval", "library_item_id", "tracker", "source_path")):
             return False
@@ -1132,18 +1134,26 @@ def approval_valid(conn, job: dict, *, source: str | None = None, prepared: str 
             if (real != approval["real"] or os.path.commonpath([approval["root"], real]) != approval["root"]
                     or _on_other_mount(path, rules, root) is not False):
                 return False
+        expected = {path: approval["file"] for path in paths}
         if prepared is not None:
             from .upload_folder import in_uploads_folder
+            snapshot = json.loads(current["remux_snapshot_json"])
+            if (not isinstance(snapshot, dict) or snapshot["intake_source"] != approval["file"]
+                    or snapshot["intake_mode"] != approval["track_mode"]):
+                return False
             if not in_uploads_folder(prepared):
                 return False
             if os.path.islink(prepared) and os.path.realpath(prepared, strict=True) != approval["real"]:
                 return False
-            paths.add(prepared)
-        for path in paths:
+            copy = snapshot["intake_copy"]
+            if copy is not None and (prepared in paths or os.path.islink(prepared) or copy[:2] == approval["file"][:2]):
+                return False
+            expected[prepared] = approval["file"] if copy is None else copy
+        for path, identity in expected.items():
             fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
             try:
                 st = os.fstat(fd)
-                if (not stat.S_ISREG(st.st_mode) or _fingerprint(st) != approval["file"]
+                if (not stat.S_ISREG(st.st_mode) or _fingerprint(st) != identity
                         or not os.path.samestat(st, os.stat(path))):
                     return False
             finally:
@@ -1151,6 +1161,10 @@ def approval_valid(conn, job: dict, *, source: str | None = None, prepared: str 
         return True
     except (OSError, ValueError, TypeError, KeyError, IntegrationError, RecursionError):
         return False
+
+
+def edit_error() -> str:
+    return i18n.t("Subir sola no pudo preparar una copia independiente para editar las pistas o el título. Revisa los ajustes de reflink o súbelo tú.")
 
 
 def approval_error() -> str:
@@ -1199,7 +1213,9 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
     first = sorted(targets, key=lambda t: t != trackers.POR_DEFECTO)[0]
     if not root or not (device := _device(root)) or device != rules.get("dispositivo"):
         return [], i18n.t("la carpeta de entrada cambió de recurso mientras se comprobaba: súbelo tú")
+    from .mkv_remux import modo_pistas
     approval = json.dumps({
+        "track_mode": modo_pistas(conn),
         "instance": instance_id, "item": row["id"], "generation": rules["generacion"],
         "root": os.path.realpath(root), "device": device, "path": row["path"],
         "real": os.path.realpath(row["path"]), "file": _fingerprint(st),

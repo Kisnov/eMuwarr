@@ -178,7 +178,8 @@ library: dict[str, str] = {
         "the folder couldn't be read when it was turned on, so there's no telling whether it was already there: "
         "upload it yourself",
     "ya se subió (o se está subiendo) a ese tracker": "it was already uploaded (or is uploading) to that tracker",
-    "Subir sola conserva el archivo aprobado sin editarlo.": "Automatic upload keeps the approved file unchanged.",
+    "Subir sola no pudo preparar una copia independiente para editar las pistas o el título. Revisa los ajustes de reflink o súbelo tú.":
+        "Automatic upload could not prepare a separate copy to edit tracks or the title. Check the reflink settings or upload manually.",
     "No se pudo verificar el archivo aprobado en la carpeta de entrada. Revisa el archivo y súbelo tú.":
         "Could not verify the approved intake file. Check the file and upload it manually.",
     "el archivo cambió mientras se comprobaba": "the file changed while it was being checked",
