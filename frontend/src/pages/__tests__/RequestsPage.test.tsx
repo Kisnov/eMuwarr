@@ -153,26 +153,36 @@ describe('Peticiones', () => {
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 
 describe('Peticiones: the title cell', () => {
-  it.each([['Anime', 'Serie'], ['Documentales', 'Documental']])('shows the label for %s classified as series', async (category, label) => {
+  it.each([
+    ['Anime', 'series', 'Serie', '@kind:series'],
+    ['Anime', 'movie', 'Película', '@kind:movie'],
+    ['Documentales', 'series', 'Documental', '@kind:doc'],
+    ['Anime', null, 'Anime', '@kind:raw:Anime'],
+  ] as const)('shows and filters the effective type for %s (%s)', async (category, kind, label, filter) => {
     vi.mocked(getRequests).mockResolvedValue({ items: [
-      peticion(80, { category, content_kind: 'series', tracker: 'ihd' }),
+      peticion(80, { category, content_kind: kind }),
     ], total: 1 } as never)
     await pagina()
     expect(document.querySelector('tr.clickable .pet-tipo')?.textContent).toBe(label)
     await pulsar(document.querySelector('button[aria-label="Filtrar Tipo"]')!)
     const option = [...document.querySelectorAll('.hf-option')].find(o => o.textContent === label)
     await pulsar(option!.querySelector('input')!)
-    await esperar(() => ultimaLlamada()?.category?.includes(category))
+    await esperar(() => ultimaLlamada()?.category?.includes(filter))
   })
 
-  it('shows both labels when trackers classify the same category differently', async () => {
+  it('groups the same type across categories and separates types within a category', async () => {
     vi.mocked(getRequests).mockResolvedValue({ items: [
       peticion(80, { category: 'Anime', content_kind: 'series', tracker: 'ihd' }),
-      peticion(81, { category: 'Anime', content_kind: 'movie', tracker: 'lt' }),
-    ], total: 2 } as never)
+      peticion(81, { category: 'Anime', content_kind: null, tracker: 'lt' }),
+      peticion(82, { category: 'TV' }),
+    ], total: 3 } as never)
     await pagina()
     await pulsar(document.querySelector('button[aria-label="Filtrar Tipo"]')!)
-    expect([...document.querySelectorAll('.hf-option')].map(o => o.textContent)).toContain('Película / Serie')
+    const options = [...document.querySelectorAll('.hf-option.hf-check')].map(o => o.textContent)
+    expect(options).toEqual(['Anime', 'Serie'])
+    const option = [...document.querySelectorAll('.hf-option.hf-check')].find(o => o.textContent === 'Anime')
+    await pulsar(option!.querySelector('input')!)
+    await esperar(() => ultimaLlamada()?.category?.includes('@kind:raw:Anime'))
   })
 
   it('the name goes on top; the season or episode asked for and the tracker go on a second line', async () => {

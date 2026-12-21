@@ -67,6 +67,25 @@ def test_una_peticion_sin_cruce_trae_el_poster_de_tmdb(db_conn, tmdb_falso):
     assert lista == {rid: IMG + "/matrix.jpg", serie: IMG + "/got.jpg"}
 
 
+def test_type_filter_groups_series_without_mixing_ambiguous_anime(db_conn):
+    tv = _peticion(db_conn, "10", category="TV")
+    doc = _peticion(db_conn, "11", category="Documentales", scope="season")
+    ids = []
+    for site, category_id in ((IHD, 3), (LT, 5)):
+        item = emu.normalize_request({"id": 1, "name": "Anime", "category_id": category_id}, site.uploadrr)
+        ids.append(reqs.upsert_request(db_conn, item, tracker=site))
+    ihd, lt = ids
+
+    def selected(*values):
+        return {row["id"] for row in reqs.list_request_items(db_conn, category=values)["items"]}
+
+    assert selected("@kind:series") == {tv, ihd}
+    assert selected("@kind:raw:Anime") == {lt}
+    assert selected("@kind:doc") == {doc}
+    assert selected("Anime") == {ihd, lt}
+    assert selected("@kind:series", "Anime") == {tv, ihd, lt}
+
+
 def test_anime_requests_use_their_trackers_categories(db_conn, tmdb_falso):
     """InfinityHD's Anime is series only. Lat-Team's can be a movie with the same TMDb id."""
     for tracker, category_id in ((IHD, 3), (LT, 5)):
@@ -196,6 +215,36 @@ def test_mientras_espera_a_tmdb_no_bloquea_la_base_de_datos(db_conn, isolated_db
     monkeypatch.setattr(tmdb, "request_json", escribe_a_la_vez)
     assert reqs.rellenar_posters(db_conn) == 2
     otra.close()
+
+
+@pytest.mark.parametrize(("changes", "artwork"), [
+    ("tracker = 'ihd'", (None, None)),
+    ("category = 'Series'", (None, None)),
+    ("req_scope = 'season'", (None, None)),
+    ("tmdb_id = '604'", (None, None)),
+    ("imdb_id = 'tt0000604'", (None, None)),
+    ("tmdb_poster_url = '/new.jpg', tmdb_backdrop_url = '/new-bg.jpg'", ("/new.jpg", "/new-bg.jpg")),
+    ("tmdb_poster_url = '', tmdb_backdrop_url = ''", ("", "")),
+])
+def test_stale_tmdb_response_is_discarded(db_conn, isolated_db, monkeypatch, changes, artwork):
+    from contextlib import closing
+
+    from emuwarez_uploadrr.database import connect
+
+    request_id = _peticion(db_conn, "1", tmdb_id="603")
+
+    def update_while_waiting(method, url, **kw):
+        with closing(connect(isolated_db / "emuwarez_uploadrr.db")) as other:
+            other.execute(f"UPDATE request_items SET {changes} WHERE id = ?", (request_id,))
+            other.commit()
+        return {"poster_path": "/old.jpg", "backdrop_path": "/old-bg.jpg"}
+
+    monkeypatch.setattr(tmdb, "request_json", update_while_waiting)
+    assert reqs.rellenar_posters(db_conn) == 0
+    row = db_conn.execute(
+        "SELECT tmdb_poster_url, tmdb_backdrop_url FROM request_items WHERE id = ?", (request_id,),
+    ).fetchone()
+    assert tuple(row) == artwork
 
 
 def test_sin_clave_de_tmdb_no_se_pide_nada(db_conn, tmdb_falso):
