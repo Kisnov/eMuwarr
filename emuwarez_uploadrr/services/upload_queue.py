@@ -1518,11 +1518,11 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
     plan = build_remux_plan(item_id, conn=conn, ruta=origen, reordenar=motivo is None,
                             idiomas=idiomas_elegidos(overrides))
     omitida = None
-    if private and plan.get("status") not in ("ready", "warning"):
-        raise IntakeEditFailed
     if plan.get("status") == "blocked":
         omitida = i18n.t("no se leyeron las pistas")
         log("warning", i18n.t("no se tocan las pistas: {errors}", errors="; ".join(plan.get("errors") or [])))
+    if private and plan.get("status") not in ("ready", "warning"):
+        raise IntakeEditFailed(i18n.t("no se leyeron las pistas"))
     if plan.get("reorden_omitido"):
         log("warning", i18n.t("no se reordenan las pistas: el original {reason}, y reordenar lo reescribe entero.",
                               reason=motivo))
@@ -1580,7 +1580,6 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
     try:
         if private:
             clone(origen, destino, approved=approved)
-            _private_identity(destino, approved)
         else:
             clone(origen, destino)
     except OSError as e:
@@ -1589,30 +1588,56 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
         return sin_copia(i18n.t("sin reflink en este sistema de ficheros ({error})", error=e.strerror or e),
                          i18n.t("sin reflink"))
 
-    fallo = None
-    if pistas_en_copia:
-        r = apply_remux(item_id, apply=True, dry_run=False, confirmation=REMUX_CONFIRMATION_TOKEN,
-                        overrides=overrides, conn=conn, on_progress=on_progress,
-                        ruta=destino, reordenar=private)
-        if r.get("status") == "applied":
-            pistas = r.get("ordered_tracks") or pistas
-        else:
-            fallo = "; ".join(r.get("errors") or []) or r.get("status")
-    if not fallo and titulo_en_copia:
+    private_copy = None
+    try:
         if private:
+            private_copy = os.lstat(destino)
             _private_identity(destino, approved)
-        fallo = titulo(destino)
-    if fallo:
-        os.unlink(destino)
+        fallo = None
+        if pistas_en_copia:
+            r = apply_remux(item_id, apply=True, dry_run=False, confirmation=REMUX_CONFIRMATION_TOKEN,
+                            overrides=overrides, conn=conn, on_progress=on_progress,
+                            ruta=destino, reordenar=private)
+            if r.get("status") == "applied":
+                pistas = r.get("ordered_tracks") or pistas
+                if private:
+                    # Reordering can replace the temporary file with its own complete output.
+                    private_copy = os.lstat(destino)
+            else:
+                fallo = "; ".join(r.get("errors") or []) or r.get("status")
+        if not fallo and titulo_en_copia:
+            if private:
+                _private_identity(destino, approved)
+            fallo = titulo(destino)
+        if fallo:
+            if private:
+                raise IntakeEditFailed
+            os.unlink(destino)
+            return sin_copia(i18n.t("falló la edición de la copia ({error}) y se borra", error=fallo),
+                             i18n.t("falló la edición"))
+        result = fin([*hecho, i18n.t("copia por reflink con {what}", what=i18n.t(" y ").join(en_copia))],
+                     editado, pistas, omitida, metodo="reflink")
         if private:
-            raise IntakeEditFailed
-        return sin_copia(i18n.t("falló la edición de la copia ({error}) y se borra", error=fallo),
-                         i18n.t("falló la edición"))
-    result = fin([*hecho, i18n.t("copia por reflink con {what}", what=i18n.t(" y ").join(en_copia))],
-                 editado, pistas, omitida, metodo="reflink")
-    if private:
-        result["intake_copy"] = _private_identity(destino, approved)
-    return result
+            result["intake_copy"] = _private_identity(destino, approved)
+        return result
+    except Exception:
+        if private_copy is not None:
+            _discard_intake_copy(destino, private_copy, approved)
+        raise
+
+
+def _discard_intake_copy(path: str, owned: os.stat_result, approved: list[int]) -> None:
+    """Discard only the staging file made by this preparation; never delete a reused upload."""
+    import stat
+    try:
+        st = os.lstat(path)
+        if (os.path.samestat(st, owned) and stat.S_ISREG(st.st_mode)
+                and [st.st_dev, st.st_ino] != approved[:2]):
+            os.unlink(path)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        logger.warning("Could not remove rejected intake preparation copy", exc_info=True)
 
 
 def _private_identity(path: str, approved: list[int]) -> list[int]:
@@ -2473,7 +2498,7 @@ def _run_queued_job(job_id: int) -> None:
         lanzada = True
     except IntakeRejected as exc:
         from .intake_folder import approval_error, edit_error
-        message = edit_error() if isinstance(exc, IntakeEditFailed) else approval_error()
+        message = (str(exc) or edit_error()) if isinstance(exc, IntakeEditFailed) else approval_error()
         escribir_estado(job_id, salvo=("cancelled",), status="failed", stage="failed",
                         error_message=message, finished_at=_now_iso())
         append_upload_log(job_id, "error", message, stream="system", conn=conn)

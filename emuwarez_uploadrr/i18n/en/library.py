@@ -226,6 +226,8 @@ library: dict[str, str] = {
         "the file isn't the one that was identified (another took its path): confirm its record yourself",
     "su nombre lleva un id de otro título que el de su serie: confirma su ficha tú":
         "its name carries an id of another title than its series': confirm its record yourself",
+    "la carpeta de entrada necesita volver a tomar su lista inicial: súbelo tú":
+        "the intake folder needs a fresh baseline: upload the file manually",
     "la carpeta de entrada cambió de recurso mientras se comprobaba: súbelo tú":
         "the intake folder switched to another share while it was checked: upload it yourself",
     "está en otro disco montado dentro de la carpeta de entrada: súbelo tú":

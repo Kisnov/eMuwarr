@@ -1520,6 +1520,7 @@ def test_una_carpeta_montada_de_nuevo_no_cambia_lo_que_ya_estaba():
     assert intake_folder._same_file(None, [2, 20, 5]) and intake_folder._same_file([1, 10, 5], None)
 
 
+@pytest.mark.usefixtures("earlier_intake_clock")
 def test_lo_encolado_que_cancelo_un_traslado_no_se_anuncia(conn, raiz, instancia, falsos, monkeypatch):
     """Queued, then the folder moved and its job was cancelled before the notice: «Subida encolada» would be false,
     and a job the user queued afterwards for the same tracker doesn't make it true."""
@@ -2420,7 +2421,7 @@ def test_una_temporada_que_llega_cuando_ya_no_queda_la_confirmada_cuenta_su_id(c
 @pytest.mark.parametrize("case", ["approved", "mtime", "inode", "outside", "root", "rules", "missing",
                                   "legacy", "plan", "before_start", "mount", "resync", "at_launch",
                                   "solo_renombrar", "solo_reordenar", "reordenar_y_renombrar",
-                                  "no_clone", "disabled_clone", "title_error", "copy_changed", "mode_changed", "before_edit"])
+                                  "no_clone", "disabled_clone", "title_error", "copy_changed", "mode_changed", "before_edit", "unreadable", "copy_rejected"])
 def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia, falsos, monkeypatch):
     """The UI's save, scheduled observations, batch, persisted queue and worker. Only local test media."""
     from emuwarez_uploadrr import database
@@ -2432,7 +2433,8 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
 
     edits = []
     edit_cases = {"solo_renombrar", "solo_reordenar", "reordenar_y_renombrar"}
-    failures = {"no_clone", "disabled_clone", "title_error", "copy_changed", "mode_changed"}
+    failures = {"no_clone", "disabled_clone", "title_error", "copy_changed", "mode_changed",
+                "unreadable", "copy_rejected"}
     mode = case if case in edit_cases else "solo_renombrar" if case in failures else "ninguno"
     set_setting_canonical(conn, "remux.track_mode", mode)
     set_setting_canonical(conn, "remux.no_reflink_copies", "true" if case == "disabled_clone" else "false")
@@ -2513,7 +2515,17 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
         return {"status": "blocked"} if case == "title_error" else edit(ruta, "title")
 
     monkeypatch.setattr(fcntl, "ioctl", clone)
-    monkeypatch.setattr(mkv_remux, "build_remux_plan", lambda *a, **kw: {"status": "ready"})
+    monkeypatch.setattr(mkv_remux, "build_remux_plan", lambda *a, **kw: (
+        {"status": "blocked", "errors": ["synthetic read failure"]} if case == "unreadable" else {"status": "ready"}))
+    if case == "copy_rejected":
+        real_private_identity = queue._private_identity
+
+        def check_copy(path, approved):
+            if edits == ["tracks", "title"]:
+                raise queue.IntakeEditFailed
+            return real_private_identity(path, approved)
+
+        monkeypatch.setattr(queue, "_private_identity", check_copy)
     monkeypatch.setattr(mkv_remux, "apply_remux", remux)
     monkeypatch.setattr(mkv_title, "preview_internal_title_update", lambda *a, **kw: {"internal_mkv_title": "Test"})
     monkeypatch.setattr(mkv_title, "titulo_actual", lambda path: "Old")
@@ -2557,8 +2569,15 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
         return
     if case in failures:
         assert result["status"] == "failed" and not starts and not links
-        assert result["error_message"] == (intake_folder.approval_error() if case in {"copy_changed", "mode_changed"}
-                                           else intake_folder.edit_error())
+        if case in {"copy_changed", "mode_changed"}:
+            assert result["error_message"] == intake_folder.approval_error()
+        elif case == "unreadable":
+            assert result["error_message"] == "no se leyeron las pistas"
+            assert not edits
+        else:
+            assert result["error_message"] == intake_folder.edit_error()
+        if case in {"title_error", "copy_rejected"}:
+            assert not os.path.lexists(result["prepared_path"])
         return
     assert not edits
     if case == "at_launch":
@@ -2606,3 +2625,24 @@ def test_intake_upgrades_second_precision_without_replaying_notices(conn, raiz, 
     _vigilar(conn)
     assert len(_avisos(conn)) == 1
     assert _marca(conn, "Oppenheimer")["firma"] == f"{file.stat().st_size}:{file.stat().st_mtime_ns}"
+
+
+@pytest.mark.usefixtures("earlier_intake_clock")
+def test_intake_missing_device_takes_fresh_baseline(conn, raiz, instancia, falsos):
+    from emuwarez_uploadrr.services.settings import set_setting
+    _activar(conn, instancia, auto_upload=True)
+    original_rules = intake_folder.get_rules(conn, instancia.id)
+    set_setting(conn, intake_folder._key(instancia.id), json.dumps({**original_rules, "dispositivo": None}))
+    conn.commit()
+    _dejar(raiz, "already-there.mkv")
+    _vigilar(conn)
+    recovering = intake_folder.get_rules(conn, instancia.id)
+    assert recovering["base_pendiente"] and recovering["generacion"] > original_rules["generacion"]
+    _vigilar(conn)
+    recovered = intake_folder.get_rules(conn, instancia.id)
+    assert not recovered["base_pendiente"] and recovered["dispositivo"] == intake_folder._device(str(raiz))
+    assert not falsos["encolados"]
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    assert len(falsos["encolados"]) == 1

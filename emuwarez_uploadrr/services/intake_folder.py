@@ -1211,7 +1211,9 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
             left[t] = i18n.t("el catálogo del tracker tiene algo de este título desde que se comprobó")
     targets = clear
     first = sorted(targets, key=lambda t: t != trackers.POR_DEFECTO)[0]
-    if not root or not (device := _device(root)) or device != rules.get("dispositivo"):
+    if not rules.get("dispositivo"):
+        return [], i18n.t("la carpeta de entrada necesita volver a tomar su lista inicial: súbelo tú")
+    if not root or not (device := _device(root)) or device != rules["dispositivo"]:
         return [], i18n.t("la carpeta de entrada cambió de recurso mientras se comprobaba: súbelo tú")
     from .mkv_remux import modo_pistas
     approval = json.dumps({
@@ -1415,7 +1417,9 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
         _OBSERVED[instance.id] = _look(ruta_de_carpeta(instance.url))
         return counts
     device = _device(ruta_de_carpeta(instance.url))
-    if rules.get("dispositivo") is not None and device is not None and device != rules["dispositivo"]:
+    saved_device = rules.get("dispositivo")
+    if device is not None and ((saved_device is None and rules["auto_upload"])
+                               or (saved_device is not None and device != saved_device)):
         _share_changed(conn, instance, rules)
         return counts
     if device is not None:
