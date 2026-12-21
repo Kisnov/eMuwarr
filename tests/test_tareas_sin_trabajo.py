@@ -22,6 +22,7 @@ _REALES = dict(scheduler._SIN_TRABAJO)
 def _con_comprobaciones(monkeypatch):
     monkeypatch.setattr(scheduler, "_SIN_TRABAJO", _REALES)
     monkeypatch.setattr(vig, "_was_responding", {})
+    monkeypatch.setattr(vig, "_pending_recovery", set())
     monkeypatch.setattr(vig, "_last_look", {})
     intake_folder._OBSERVED.clear()
 
