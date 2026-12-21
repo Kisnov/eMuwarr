@@ -20,7 +20,7 @@ The interface is in Spanish by default, since its users come from Spanish tracke
 **English** in Configuración → Otros → Idioma (Settings → Other → Language) and save. The screenshots below show the
 Spanish interface.
 
-![Dashboard](docs/capturas/panel.webp)
+![Dashboard with sample data](docs/capturas/panel.webp)
 
 **On this page:** [How it works](#how-it-works) · [Trackers](#trackers) ·
 [Your library](#what-it-touches-in-your-library) · [What you need](#what-you-need) ·

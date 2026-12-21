@@ -80,6 +80,8 @@ afterEach(async () => {
 describe('Asistente de primera configuración', () => {
   it('el título del paso dice cuántos hay', async () => {
     await montar()
+    expect(contenedor.querySelector('.wizard-logo img')?.getAttribute('src')).toBe('/favicon.svg?v=2')
+    expect(contenedor.querySelector('h2 svg')?.getAttribute('aria-label')).toBe('eMuwarez')
     expect(titulo()).toBe('eMuwarez · paso 3 de 9')
   })
 

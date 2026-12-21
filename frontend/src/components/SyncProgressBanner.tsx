@@ -1,5 +1,6 @@
 import { useSync, useSyncProgress } from '../context/SyncContext'
 import { LogoTracker } from './LogoTracker'
+import { AppLogo } from './AppLogo'
 import { ServiceIcon } from './ServiceIcon'
 import { useTooltip } from './Tooltip'
 import { locale, t } from '../i18n'
@@ -84,7 +85,7 @@ export function SyncProgressBanner() {
           {requestsSyncing && (
             <SyncChip
               error={null}
-              icon={<ServiceIcon type="emu" size={13} />}
+              icon={<AppLogo size={13} />}
               label={t('Peticiones')}
               // Mientras baja las páginas, la página; después, lo que está haciendo (cruzar, preparar, pósters).
               detail={requestsProgress
