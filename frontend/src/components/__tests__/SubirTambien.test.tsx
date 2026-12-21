@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../api/uploads', () => ({ getSubirTambien: vi.fn(), subirTambien: vi.fn() }))
@@ -6,8 +7,8 @@ vi.mock('../../api/uploads', () => ({ getSubirTambien: vi.fn(), subirTambien: vi
 import { getSubirTambien, subirTambien, type SubirTambienCandidata } from '../../api/uploads'
 import type { UploadJob } from '../../types/api'
 import { MAX_ELEMENTOS_LOTE } from '../../utils/lote'
-import { SubirTambienBloque, SubirTambienModal } from '../SubirTambien'
-import { boton, desmontar, escribir, esperar, montar, pulsar, texto } from './dom'
+import { SubirTambienBloque, SubirTambienView, useAlsoUploadCandidates } from '../SubirTambien'
+import { boton, desmontar, diferida, escribir, esperar, montar, pulsar, repintar, texto } from './dom'
 
 const EMU = { id: 'emu', nombre: 'eMuwarez' }
 const NOBS = { id: 'nobs', nombre: 'N.O.B.S' }
@@ -80,7 +81,11 @@ const casillaDe = (titulo: string) => document.querySelector<HTMLInputElement>(`
 const marcarTodas = () => document.querySelector<HTMLInputElement>('input[aria-label="Marcar todas las que se ven"]')!
 const encoladas = (n: number, lote: string | null = '0123456789ab') => ({ lote_id: lote, encolados: n, saltados: 0, resultados: [] })
 
-describe('SubirTambienModal', () => {
+function LoadedView({ version, ...props }: Omit<Parameters<typeof SubirTambienView>[0], 'candidates'> & { version?: string }) {
+  return <SubirTambienView {...props} candidates={useAlsoUploadCandidates(true, version)} />
+}
+
+describe('LoadedView', () => {
   it('cada subida dice qué tracker ya lo tiene o no lo admite, y arriba, cuál no tiene catálogo', async () => {
     vi.mocked(getSubirTambien).mockResolvedValue({
       trackers: [EMU, NOBS, MNV], avisos: ['Sin catálogo local de Milnueve: no se ha mirado si ya lo tiene.'],
@@ -88,7 +93,7 @@ describe('SubirTambienModal', () => {
         { tracker: 'nobs', tipo: 'ya_lo_tiene', texto: 'Ya hay uno igual o mejor en N.O.B.S (catálogo local).' },
         { tracker: 'emu', tipo: 'no_admite', texto: 'No va a eMuwarez: sin castellano.' }] })],
     })
-    await montar(<SubirTambienModal onClose={() => {}} onEncolado={() => {}} />)
+    await montar(<LoadedView onClose={() => {}} onEncolado={() => {}} />)
     await esperar(() => texto().includes('Peli A'))
     for (const dato of ['1080p BluRay', 'Ya hay uno igual o mejor en N.O.B.S', 'No va a eMuwarez: sin castellano.', 'Sin catálogo local de Milnueve'])
       expect(texto()).toContain(dato)
@@ -102,7 +107,7 @@ describe('SubirTambienModal', () => {
     vi.mocked(subirTambien).mockResolvedValue({ lote_id: '0123456789ab', encolados: 3, saltados: 1, resultados: [
       { job_id: 2, tracker: 'mnv', status: 'blocked', nuevo_job_id: null, motivo: 'No está entero en qBittorrent.' }] })
     const encolado = vi.fn()
-    await montar(<SubirTambienModal onClose={() => {}} onEncolado={encolado} />)
+    await montar(<LoadedView onClose={() => {}} onEncolado={encolado} />)
     await esperar(() => texto().includes('Peli B'))
     expect(boton('Subir')?.getAttribute('aria-disabled')).toBe('true')
 
@@ -112,7 +117,7 @@ describe('SubirTambienModal', () => {
 
     expect(subirTambien).toHaveBeenCalledWith([1, 2], ['emu', 'nobs', 'mnv'])
     await esperar(() => encolado.mock.calls.length > 0)
-    expect(encolado).toHaveBeenCalledWith('0123456789ab')
+    expect(encolado).toHaveBeenCalledTimes(1)
     // El resumen: totales y las saltadas con su motivo y su título.
     await esperar(() => texto().includes('3 en cola · 1 saltada'))
     expect(texto()).toContain('No está entero en qBittorrent. (Peli B)')
@@ -123,7 +128,7 @@ describe('SubirTambienModal', () => {
       trackers: [EMU, NOBS, MNV], subidas: [subida(1, 'Peli A', { trackers: [MNV] }), subida(2, 'Peli B', { trackers: [NOBS, MNV] })],
     })
     vi.mocked(subirTambien).mockResolvedValue(encoladas(1, null))
-    await montar(<SubirTambienModal inicial={1} onClose={() => {}} onEncolado={() => {}} />)
+    await montar(<LoadedView inicial={1} onClose={() => {}} onEncolado={() => {}} />)
     await esperar(() => texto().includes('Peli A'))
     expect(casillaDe('Peli A').checked).toBe(true)
     expect(casillaDe('Peli B').checked).toBe(false)
@@ -140,7 +145,7 @@ describe('SubirTambienModal', () => {
     })
     vi.mocked(subirTambien).mockImplementation(async ids => encoladas(ids.length))
     const encolado = vi.fn()
-    await montar(<SubirTambienModal onClose={() => {}} onEncolado={encolado} />)
+    await montar(<LoadedView onClose={() => {}} onEncolado={encolado} />)
     await esperar(() => texto().includes('Peli 1.'))
 
     await pulsar(marcarTodas())
@@ -160,7 +165,7 @@ describe('SubirTambienModal', () => {
       subida(2, 'Peli B', { notas: [{ tracker: 'nobs', tipo: 'revisar', texto: 'En N.O.B.S: no es un trump claro.' }] }),
     ] })
     vi.mocked(subirTambien).mockImplementation(async ids => encoladas(ids.length))
-    await montar(<SubirTambienModal onClose={() => {}} onEncolado={() => {}} />)
+    await montar(<LoadedView onClose={() => {}} onEncolado={() => {}} />)
     await esperar(() => texto().includes('Peli B'))
     expect(texto()).toContain('1 por revisar')
 
@@ -177,7 +182,7 @@ describe('SubirTambienModal', () => {
       subida(1, 'Peli A', { trackers: [NOBS, MNV] }),
       subida(2, 'Peli B', { trackers: [NOBS, MNV], notas: [{ tracker: 'mnv', tipo: 'revisar', texto: 'En Milnueve: no es un trump claro.' }] }),
     ] })
-    await montar(<SubirTambienModal onClose={() => {}} onEncolado={() => {}} />)
+    await montar(<LoadedView onClose={() => {}} onEncolado={() => {}} />)
     await esperar(() => texto().includes('Peli B'))
     await pulsar(casilla('Milnueve'))
     await pulsar(marcarTodas())
@@ -197,7 +202,7 @@ describe('SubirTambienModal', () => {
       subidas: [quedan[0], { ...quedan[1], notas: [{ tracker: 'nobs', tipo: 'revisar', texto: 'En N.O.B.S: no es un trump claro.' }] }],
     })
     vi.mocked(subirTambien).mockImplementationOnce(async ids => encoladas(ids.length)).mockRejectedValue(new Error('sin red'))
-    await montar(<SubirTambienModal onClose={() => {}} onEncolado={() => {}} />)
+    await montar(<LoadedView onClose={() => {}} onEncolado={() => {}} />)
     await esperar(() => texto().includes('Peli 1.'))
     await pulsar(marcarTodas())
 
@@ -212,7 +217,7 @@ describe('SubirTambienModal', () => {
     vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [EMU, NOBS], subidas: [
       subida(1, 'La Serie - Temporada 1', deSerie), subida(2, 'Peli suelta'), subida(3, 'La Serie - Temporada 2', deSerie),
     ] })
-    await montar(<SubirTambienModal onClose={() => {}} onEncolado={() => {}} />)
+    await montar(<LoadedView onClose={() => {}} onEncolado={() => {}} />)
     await esperar(() => texto().includes('Peli suelta'))
     expect(texto()).toContain('0 de 2 marcadas')
 
@@ -230,7 +235,7 @@ describe('SubirTambienModal', () => {
       subida(1, 'Peli A', { trackers: [NOBS] }), subida(2, 'Peli B', { trackers: [MNV] }),
     ] })
     vi.mocked(subirTambien).mockImplementation(async ids => encoladas(ids.length, null))
-    await montar(<SubirTambienModal onClose={() => {}} onEncolado={() => {}} />)
+    await montar(<LoadedView onClose={() => {}} onEncolado={() => {}} />)
     await esperar(() => texto().includes('Peli B'))
     await pulsar(marcarTodas())
     await pulsar(casilla('Milnueve'))
@@ -241,9 +246,41 @@ describe('SubirTambienModal', () => {
     expect(subirTambien).toHaveBeenCalledWith([1], ['emu', 'nobs'])
   })
 
+  it('ignores a refresh started before queueing and requires review when its replacement changes a destination', async () => {
+    const report = { trackers: [EMU, NOBS], subidas: [subida(1, 'Queued copy'), subida(2, 'Review copy')] }
+    const beforeQueue = diferida<typeof report>()
+    const afterQueue = diferida<typeof report>()
+    vi.mocked(getSubirTambien).mockResolvedValueOnce(report)
+      .mockReturnValueOnce(beforeQueue.promesa).mockReturnValueOnce(afterQueue.promesa)
+    vi.mocked(subirTambien).mockResolvedValue({
+      ...encoladas(1), resultados: [{ job_id: 1, tracker: 'nobs', status: 'queued', nuevo_job_id: 4, motivo: null }],
+    })
+    await montar(<LoadedView version="initial" onClose={() => {}} onEncolado={() => {}} />)
+    await esperar(() => casillaDe('Queued copy'))
+    await pulsar(casillaDe('Queued copy'))
+    await repintar(<LoadedView version="background" onClose={() => {}} onEncolado={() => {}} />)
+    expect(texto()).toContain('Actualizando…')
+
+    await pulsar(boton('Subir 1 subida'))
+    await esperar(() => texto().includes('1 en cola'))
+    expect(casillaDe('Queued copy')).toBeNull()
+    await pulsar(casillaDe('Review copy'))
+    await act(async () => { beforeQueue.resolver(report) })
+    expect(casillaDe('Queued copy')).toBeNull()
+    expect(casillaDe('Review copy').checked).toBe(true)
+
+    await act(async () => { afterQueue.resolver({ trackers: [EMU, NOBS], subidas: [
+      subida(2, 'Review copy', { notas: [{ tracker: 'nobs', tipo: 'revisar', texto: 'Needs review.' }] }),
+    ] }) })
+    expect(casillaDe('Review copy').checked).toBe(false)
+    expect(texto()).toContain('Needs review.')
+    await pulsar(marcarTodas())
+    expect(casillaDe('Review copy').checked).toBe(false)
+  })
+
   it('sin la clave de otro tracker lo dice', async () => {
     vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [], subidas: [] })
-    await montar(<SubirTambienModal onClose={() => {}} onEncolado={() => {}} />)
+    await montar(<LoadedView onClose={() => {}} onEncolado={() => {}} />)
     await esperar(() => texto().includes('Otros trackers'))
     expect(subirTambien).not.toHaveBeenCalled()
   })

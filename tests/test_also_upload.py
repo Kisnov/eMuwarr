@@ -661,6 +661,40 @@ def test_candidates_are_completed_ones_missing_from_another(db_conn, tmp_path):
         (a[1], "emu", ["nobs"]), (d[1], "nobs", ["emu"])]
 
 
+def test_candidate_view_reuses_local_media_and_returns_the_poster(db_conn, tmp_path, monkeypatch, client, auth_headers):
+    from emuwarez_uploadrr.services import emu_catalog
+
+    for tracker in ("emu", "nobs", "mnv"):
+        _clave(db_conn, tracker)
+    item, job, _ = _emu_completada(db_conn, tmp_path, "Movie.mkv")
+    poster = "https://image.tmdb.org/t/p/original/poster.jpg"
+    db_conn.execute("UPDATE library_items SET poster_url = ? WHERE id = ?", (poster, item))
+    db_conn.commit()
+    calls = []
+    comparisons = []
+    media = emu_catalog._comparison_media
+
+    def counted(conn, item):
+        calls.append(item["id"])
+        return media(conn, item)
+
+    matching = emu_catalog.filas_del_catalogo
+
+    def compared(conn, item, tracker):
+        comparisons.append(tracker.id)
+        return matching(conn, item, tracker)
+
+    monkeypatch.setattr(emu_catalog, "_comparison_media", counted)
+    monkeypatch.setattr(emu_catalog, "filas_del_catalogo", compared)
+    monkeypatch.setattr(emu_catalog, "catalogo_leido", lambda *_: "2026-01-01")
+    response = client.get("/api/uploads/subir-tambien", headers=auth_headers)
+    assert response.status_code == 200
+    [candidate] = response.json()["subidas"]
+    assert candidate["job_id"] == job and candidate["poster_url"] == poster
+    assert comparisons == ["nobs", "mnv"]
+    assert calls == [item]
+
+
 # ---------------------------------------------------------------------------
 # La preparación: el mismo fichero o nada
 # ---------------------------------------------------------------------------

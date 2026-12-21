@@ -220,6 +220,8 @@ export const uploads: Record<string, string> = {
   'Finalizado': 'Finished',
   'Subida a {tracker}': 'Upload to {tracker}',
   'Progreso global': 'Overall progress',
+  'No se pudo actualizar la lista. Puede no estar al día: {reason}': 'Could not refresh the list. It may be out of date: {reason}',
+  'Actualizando…': 'Refreshing…',
   'Volver a Subidas': 'Back to Uploads',
   'Parte de un lote de {n}': 'Part of a batch of {n}',
   'Ver el lote': 'View the batch',

@@ -1285,11 +1285,6 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
   padding: 0;
   margin: 12px 0;
 }
-/* La ventana de «Subir también»: casi toda la pantalla, con la tabla desplazándose dentro. */
-.modal-panel.modal-wide.st-modal {
-  width: 95%;
-  max-width: 1400px;
-}
 .st-barra {
   display: flex;
   flex-wrap: wrap;
@@ -1342,7 +1337,6 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
 .st-resultado p { margin: 0; }
 .st-saltadas { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
 .st-pie { justify-content: flex-end; }
-.st-modal .modal-body > p:first-child { margin-top: 0; }
 /* «Subidas que podrías llevar a otros trackers»: the counts per tracker, and each row's destinations. */
 .ext-resumen { margin: 0 0 8px; padding-left: 18px; font-size: 13px; }
 .ext-resumen li + li { margin-top: 2px; }
@@ -1367,4 +1361,26 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
      the 3rd column is the state, which stays. */
   .data-table.ext-tabla th:nth-child(3) { display: table-cell; }
   .data-table.ext-tabla td.ext-celda-subida { min-width: 0; }
+}
+
+/* Native cross-posting view; the external uploads dialog keeps its compact table. */
+.st-view { display: flex; flex-direction: column; min-height: 0; height: 100%; gap: 8px; overflow-y: auto; }
+.st-view > .page-header { flex-wrap: wrap; gap: 10px 16px; }
+.st-view .page-subtitle { margin: 4px 0 0; }
+.st-view .st-tabla-caja { flex: 1 1 auto; min-height: 80px; max-height: none; }
+.st-view .st-barra { flex-shrink: 0; }
+.st-view .st-pie { flex-shrink: 0; }
+.st-view .st-saltadas { max-height: 120px; overflow: auto; }
+.st-title-row { display: flex; align-items: flex-start; gap: 10px; }
+.st-title-copy { min-width: 0; overflow-wrap: anywhere; }
+.st-view .st-tabla .st-celda-titulo { width: 48%; }
+.st-poster { flex: 0 0 44px; width: 44px; height: 66px; overflow: hidden; }
+.st-poster img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.st-mobile-meta { display: none; }
+@media (max-width: 760px) {
+  .st-view .st-barra .form-input { max-width: 100%; }
+  .st-view .st-tabla .st-celda-titulo { width: auto; }
+  .st-view .data-table.st-tabla th:nth-child(5), .st-view .data-table.st-tabla td:nth-child(5) { display: none; }
+  .st-view .data-table.st-tabla tr.st-de-serie > td.st-celda-titulo { padding-left: 10px; }
+  .st-mobile-meta { display: flex; flex-wrap: wrap; gap: 3px 8px; margin-top: 3px; }
 }

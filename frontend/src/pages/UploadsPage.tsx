@@ -1,5 +1,5 @@
 import { Fragment, memo, useState, useEffect, useMemo, useRef, useCallback, useId } from 'react'
-import { getUploads, countUploads, contarSinTrailer, getUploadJob, startUploadJob, retryUploadJobQueued, cancelUploadJob, getLote, fetchTrackersParaSubir, getSubirTambien } from '../api/uploads'
+import { getUploads, countUploads, contarSinTrailer, getUploadJob, startUploadJob, retryUploadJobQueued, cancelUploadJob, getLote, fetchTrackersParaSubir } from '../api/uploads'
 import { useInstancias } from '../hooks/useInstancias'
 import { ApiClientError } from '../api/client'
 import type { UploadJob, InstanceSafeResponse, LoteResumen } from '../types/api'
@@ -34,7 +34,7 @@ import { IconCheck, IconoDesplegar, IconoSubida, IconoTipo } from '../components
 import { Modal } from '../components/Modal'
 import { ConfirmarIncierta } from '../components/ConfirmarIncierta'
 import { BannerLote } from '../components/BannerLote'
-import { SubirTambienModal } from '../components/SubirTambien'
+import { SubirTambienView, useAlsoUploadCandidates } from '../components/SubirTambien'
 import { ExternalUploadsModal } from '../components/ExternalUploads'
 import { BannerSinTrailer, ChipSinTrailer, faltaTrailer } from '../components/AvisoTrailer'
 import { FilasVirtuales } from '../components/FilasVirtuales'
@@ -586,6 +586,14 @@ const TYPE_OPTIONS = ['', 'movie', 'series', 'season', 'episode']
 const matchesSearchAndType = (j: UploadJob, q: string, type: string) =>
   (!q || (j.title || '').toLowerCase().includes(q)) && (!type || j.media_type === type)
 
+const CROSSPOST_QUERY = 'crosspost'
+function crosspostFromUrl() {
+  if (!esDeLaSeccion(window.location.pathname, 'uploads') || getDetailIdFromPath('uploads') != null) return null
+  const mode = new URLSearchParams(window.location.search).get(CROSSPOST_QUERY)
+  if (mode === 'all') return {}
+  return mode && /^[1-9]\d*$/.test(mode) && Number.isSafeInteger(Number(mode)) ? { inicial: Number(mode) } : null
+}
+
 export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => void } = {}) {
   const [jobs, setJobs] = useState<UploadJob[]>([])
   // Only needed to build the Origen deep link (same as Biblioteca's own column).
@@ -613,11 +621,18 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // El lote que el servidor ya no conoce (404): se borraron todas sus subidas, por ejemplo con «Borrar lote».
   const [loteSinSubidas, setLoteSinSubidas] = useState<string | null>(null)
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null)
-  // «Subir también a…»: el modal para elegir varias subidas a eMuwarez y subirlas a N.O.B.S o Milnueve.
-  // `inicial`: abierto desde una fila, con esa subida marcada.
-  const [subirTambien, setSubirTambien] = useState<{ inicial?: number } | null>(null)
-  const abrirSubirTambien = useCallback((jobId: number) => setSubirTambien({ inicial: jobId }), [])
-  // «Subidas que podrías llevar a otros trackers»: the read-only report of uploads made outside eMuwarr.
+  const [subirTambien, setSubirTambien] = useState<{ inicial?: number } | null>(crosspostFromUrl)
+  const returnCrosspostFocus = useRef(false)
+  const crosspostButton = useRef<HTMLButtonElement>(null)
+  const closeCrosspost = useCallback(() => {
+    const url = new URL(window.location.href)
+    if (url.searchParams.has(CROSSPOST_QUERY)) {
+      url.searchParams.delete(CROSSPOST_QUERY)
+      window.history.replaceState(window.history.state, '', url)
+    }
+    setSubirTambien(null)
+  }, [])
+  // «Subidas hechas fuera» has its own qBittorrent report and adoption flow.
   const [externalOpen, setExternalOpen] = useState(false)
   // Solo se ofrece con la clave de otro tracker puesta: quien solo usa eMuwarez no ve nada nuevo.
   const [hayOtrosTrackers, setHayOtrosTrackers] = useState(false)
@@ -632,14 +647,34 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   }, [subidasALaVista])
   // Las subidas que llevan el botón de la fila: se vuelve a preguntar cuando aparece, desaparece o cambia de estado
   // alguna subida (encolar, borrar, terminar), no con cada tic de progreso.
-  const [paraSubirTambien, setParaSubirTambien] = useState<Set<number>>(new Set())
   const estados = useMemo(() => jobs.map(j => `${j.id}:${j.status}`).join(','), [jobs])
+  const candidates = useAlsoUploadCandidates(subidasALaVista && (hayOtrosTrackers || subirTambien != null), estados)
+  const { data: crosspostData, loading: crosspostLoading, refresh: refreshCrosspost } = candidates
+  const paraSubirTambien = useMemo(() => new Set(crosspostData?.subidas.map(s => s.job_id)), [crosspostData])
+  const abrirSubirTambien = useCallback((jobId?: number) => {
+    const url = new URL(window.location.href)
+    url.pathname = '/uploads'
+    url.searchParams.set(CROSSPOST_QUERY, jobId != null ? String(jobId) : 'all')
+    window.history.pushState(window.history.state, '', url)
+    returnCrosspostFocus.current = true
+    setSubirTambien(jobId != null ? { inicial: jobId } : {})
+    if (crosspostData && !crosspostLoading) refreshCrosspost()
+  }, [crosspostData, crosspostLoading, refreshCrosspost])
   useEffect(() => {
-    if (!subidasALaVista || !hayOtrosTrackers) return
-    let vigente = true
-    getSubirTambien().then(d => { if (vigente) setParaSubirTambien(new Set(d.subidas.map(s => s.job_id))) }, () => {})
-    return () => { vigente = false }
-  }, [subidasALaVista, hayOtrosTrackers, estados])
+    if (!subirTambien && returnCrosspostFocus.current) {
+      returnCrosspostFocus.current = false
+      crosspostButton.current?.focus()
+    }
+  }, [subirTambien])
+  useEffect(() => {
+    const onPop = () => {
+      const mode = crosspostFromUrl()
+      setSubirTambien(mode)
+      if (mode && crosspostData && !crosspostLoading) refreshCrosspost()
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [crosspostData, crosspostLoading, refreshCrosspost])
   // Cuántas se piden (las más recientes), cuántas hay en total con el filtro de estado, y si ya llegó la primera
   // respuesta (hasta entonces «no está en la lista» no quiere decir nada).
   const [limite, setLimite] = useState(PAGINA)
@@ -666,6 +701,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const returnFocusId = useRef<number | null>(null)
   const openUpload = useCallback((id: number) => {
     returnFocusId.current = id
+    setSubirTambien(null)
     pushDetailPath('uploads', id)
     setRetryError(null)
     setCancelError(null)
@@ -880,6 +916,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const loteVacio = loteFiltro !== null && loteSinSubidas === loteFiltro
   // «Ver el lote» desde el detalle de una de sus subidas: de vuelta a la tabla, con el lote entero (sin otros filtros).
   const verLote = (loteId: string) => {
+    closeCrosspost()
     closeUpload()
     setSearch(''); setStatusFilter(''); setTypeFilter(''); setSoloSinTrailer(false)
     setLoteFiltro(loteId)
@@ -905,6 +942,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const cargarMas = () => setLimite(l => Math.min(l + PAGINA, MAX_LIMITE))
   // Al salir, de vuelta a la tabla sin filtros y con el orden por defecto.
   useAlSalir(() => {
+    closeCrosspost()
     closeUpload()
     quitarFiltros()
     setSortBy('created_desc')
@@ -1380,6 +1418,15 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     )
   }
 
+  if (subirTambien) {
+    return (
+      <div data-tour="uploads-content" className="sub-pagina">
+        <SubirTambienView key={subirTambien.inicial ?? 'all'} inicial={subirTambien.inicial}
+          candidates={candidates} onClose={closeCrosspost} onVerLote={verLote} onEncolado={() => load({ silent: true })} />
+      </div>
+    )
+  }
+
   return (
     <div data-tour="uploads-content" className="sub-pagina">
       {modals}
@@ -1400,7 +1447,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
         <div className="sub-fila">
           {hasLiveJob && <span className="sub-en-vivo"><span aria-hidden="true">●</span> {t('actualizando en vivo')}</span>}
           {hayOtrosTrackers && (
-            <button type="button" className={paraSubirTambien.size ? 'btn btn-primary' : 'btn btn-secondary'} onClick={() => setSubirTambien({})}>
+            <button type="button" ref={crosspostButton} className={paraSubirTambien.size ? 'btn btn-primary' : 'btn btn-secondary'} onClick={() => abrirSubirTambien()}>
               {t('Subir también a otros trackers')}
               {paraSubirTambien.size > 0 && (
                 <span className="st-contador" aria-label={t('{n} pendientes', { n: paraSubirTambien.size })}>{paraSubirTambien.size}</span>
@@ -1418,11 +1465,6 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
         <ExternalUploadsModal onClose={() => setExternalOpen(false)}
           onQueued={loteId => { if (loteId) verLote(loteId); else load({ silent: true }) }} />
       )}
-      {subirTambien && (
-        <SubirTambienModal inicial={subirTambien.inicial} onClose={() => setSubirTambien(null)}
-          onEncolado={loteId => { if (loteId) verLote(loteId); else load({ silent: true }) }} />
-      )}
-
       {/* With nothing uploaded yet there is nothing to search or filter: the empty state stands alone. The bar is there
           while the first list loads, so it doesn't push everything down when it arrives. */}
       {(jobs.length > 0 || filtrando || (!cargado && !error)) && (

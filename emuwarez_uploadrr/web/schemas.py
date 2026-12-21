@@ -1722,8 +1722,9 @@ class AlsoUploadCandidate(BaseModel):
     origen: UploadTarget  # the tracker it is already on
     trackers: list[UploadTarget]
     notas: list[AlsoUploadNote] = []
-    # movie, season o episode, y la serie de una temporada o un capítulo: la ventana las agrupa bajo ella.
+    # A season or episode is grouped under its series.
     item_type: Optional[str] = None
+    poster_url: Optional[str] = None
     serie_id: Optional[int] = None
     serie_titulo: Optional[str] = None
     # «1080p BluRay»: la del nombre con que se subió.

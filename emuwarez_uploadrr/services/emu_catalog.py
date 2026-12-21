@@ -21,6 +21,7 @@ import logging
 import re
 import sqlite3
 import threading
+from functools import cached_property
 from typing import Optional
 
 from ..database import get_state, set_state, get_json_state, set_json_state
@@ -918,17 +919,61 @@ def motivo_ya_lo_tiene(tracker: Tracker) -> str:
     return t("Ya hay uno igual o mejor en {tracker} (catálogo local).", tracker=tracker.nombre)
 
 
+class ComparisonInput:
+    """Request-scoped local media data shared by comparisons against several trackers."""
+
+    def __init__(self, conn: sqlite3.Connection, item_id: int):
+        self.conn = conn
+        row = conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone()
+        self.item = dict(row) if row else None
+
+    @cached_property
+    def media(self) -> tuple[dict, list[dict]]:
+        assert self.item is not None
+        return _comparison_media(self.conn, self.item)
+
+
+def _comparison_media(conn: sqlite3.Connection, item: dict) -> tuple[dict, list[dict]]:
+    itype = item["item_type"]
+    eps = []
+    if itype in ("movie", "episode"):
+        mine = {"resolution": item["resolution"], "source": item["source"],
+                "codec": _norm_codec(item["video_codec"] or "") or item["video_codec"],
+                "hdr": format_hdr(item["dynamic_range"]),
+                "has_es": _audio_en_castellano(item["audio_languages"]), "size": item["size_bytes"],
+                "release_groups": [item["release_group"]] if item["release_group"] else []}
+    elif itype == "season":
+        eps = [dict(e) for e in conn.execute(
+            "SELECT resolution, source, video_codec, dynamic_range, audio_languages, size_bytes, release_group, "
+            "episode_number, local_status FROM library_items WHERE parent_id = ? AND item_type = 'episode'", (item["id"],)
+        ).fetchall()]
+        mine = {
+            "resolution": _mode([e["resolution"] for e in eps]),
+            "source": _mode([e["source"] for e in eps]),
+            "codec": _best_codec([e["video_codec"] for e in eps]),
+            "hdr": _hdr_de_temporada(eps),
+            "has_es": _temporada_en_castellano(eps),
+            "size": sum(e["size_bytes"] or 0 for e in eps) or None,
+            "release_groups": sorted({e["release_group"] for e in eps if e["release_group"]}, key=str.casefold),
+        }
+    else:
+        mine = {}
+    return mine, eps
+
+
 def get_item_comparison(conn: sqlite3.Connection, item_id: int, *,
                         resolution: Optional[str] = None, source: Optional[str] = None, codec: Optional[str] = None,
-                        audio: Optional[str] = None, tracker: Tracker = EMU) -> dict:
+                        audio: Optional[str] = None, tracker: Tracker = EMU,
+                        local: ComparisonInput | None = None) -> dict:
     """Your copy vs every `tracker` torrent that matches this movie/season, for
     the detail-card comparison table. Movies match by tmdb_id, seasons by
     (series tvdb_id, season_number). `resolution` y `source`, si vienen, sustituyen a los de tu copia: son los
     que el asistente de subida va a poner en el nombre; `codec` y `audio` (el resumen de audio del nombre), igual. `synced_at`: cuándo acabó la última lectura de su catálogo."""
-    item = conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone()
+    if local is None:
+        local = ComparisonInput(conn, item_id)
+    item = local.item
     if not item:
         return {"available": False, "message": t("Elemento no encontrado"), "matches": []}
-    item = dict(item)
     itype = item["item_type"]
 
     # The catalog table is empty both when it's genuinely never been synced
@@ -946,39 +991,15 @@ def get_item_comparison(conn: sqlite3.Connection, item_id: int, *,
 
 
     rows = filas_del_catalogo(conn, item, tracker)
-    if itype == "movie":
-        mine = {"resolution": item["resolution"], "source": item["source"],
-                "codec": _norm_codec(item["video_codec"] or "") or item["video_codec"],
-                "hdr": format_hdr(item["dynamic_range"]),
-                "has_es": _audio_en_castellano(item["audio_languages"]), "size": item["size_bytes"],
-                "release_groups": [item["release_group"]] if item["release_group"] else []}
-    elif itype == "season":
-        eps = [dict(e) for e in conn.execute(
-            "SELECT resolution, source, video_codec, dynamic_range, audio_languages, size_bytes, release_group, "
-            "episode_number, local_status FROM library_items WHERE parent_id = ? AND item_type = 'episode'", (item_id,)
-        ).fetchall()]
-        mine = {
-            "resolution": _mode([e["resolution"] for e in eps]),
-            "source": _mode([e["source"] for e in eps]),
-            "codec": _best_codec([e["video_codec"] for e in eps]),
-            "hdr": _hdr_de_temporada(eps),
-            "has_es": _temporada_en_castellano(eps),
-            "size": sum(e["size_bytes"] or 0 for e in eps) or None,
-            "release_groups": sorted({e["release_group"] for e in eps if e["release_group"]}, key=str.casefold),
-        }
-    elif itype == "episode":
-        mine = {"resolution": item["resolution"], "source": item["source"],
-                "codec": _norm_codec(item["video_codec"] or "") or item["video_codec"],
-                "hdr": format_hdr(item["dynamic_range"]),
-                "has_es": _audio_en_castellano(item["audio_languages"]), "size": item["size_bytes"],
-                "release_groups": [item["release_group"]] if item["release_group"] else []}
-    else:
+    if itype not in ("movie", "season", "episode"):
         # Series is a rollup (drill into its seasons).
         # El resumen de una serie solo lo hay de eMuwarez (sus columnas de la biblioteca).
         return {"available": False, "message": t("La comparación es a nivel de película, temporada o capítulo"),
                 "matches": [], **({"in_catalog": item.get("emu_in_catalog"),
                                    "aportes": _safe_json(item.get("emu_aportes"))} if tracker is EMU else {})}
 
+    mine, eps = local.media
+    mine = dict(mine)  # each comparison can override the title's media metadata
     if resolution:
         mine["resolution"] = resolution
     if source:
