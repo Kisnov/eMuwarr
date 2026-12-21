@@ -46,6 +46,7 @@ jobs:
         with:
           package: emuwarr
           delete-tags: pr-*,candidate-*,edge,prova
+          exclude-tags: dev
           older-than: 14 days
           validate: true
           dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.prueba }}
