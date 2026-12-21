@@ -304,7 +304,11 @@ def otro_fichero(huella: Optional[dict], ahora: Optional[dict]) -> bool:
         return False
     if ahora is None or huella.get("ilegible"):
         return True
-    return huella.get("ino") != ahora["ino"] and huella.get("firma") != ahora["firma"]
+    if huella.get("ino") == ahora["ino"]:
+        return False
+    size, _, mtime = ahora["firma"].partition(":")
+    # A record from before nanoseconds were kept has whole seconds.
+    return huella.get("firma") not in (ahora["firma"], f"{size}:{int(mtime) // 10**9}")
 
 
 def _todos_los_ids(nombre: str) -> list[tuple[str, str]]:
@@ -429,7 +433,10 @@ def _titulo_capitulo(serie: str, temporada: int, episodios: list[int]) -> str:
 
 def _sin_cambios(guardada: dict, ruta: str, mtime: int, size: int) -> bool:
     """El fichero es el que leyó el último escaneo."""
-    return guardada.get("path") == ruta and guardada.get("size_bytes") == size and _raw(guardada).get("mtime_ns") == mtime
+    raw = _raw(guardada)
+    # A row from before nanoseconds were kept has whole seconds: the first scan after updating doesn't read every file again.
+    igual = raw["mtime_ns"] == mtime if "mtime_ns" in raw else raw.get("mtime") == mtime // 10**9
+    return guardada.get("path") == ruta and guardada.get("size_bytes") == size and igual
 
 
 def _peso(ruta: str, size: int) -> int:

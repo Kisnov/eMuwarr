@@ -114,7 +114,7 @@ def _estado_para_el_log(job_id: int) -> str:
         return "?"
 
 
-def _intake_ready(job: dict, cmd: dict) -> bool:
+def _intake_ready(job: dict, cmd: dict, log=None) -> bool:
     """Check again after the thread handoff and just before spawning Uploadrr."""
     from ..intake_folder import approval_error, approval_valid
     if not job:
@@ -125,7 +125,12 @@ def _intake_ready(job: dict, cmd: dict) -> bool:
         if (job.get("prepared_path") and job["prepared_path"] == cmd.get("source_path")
                 and approval_valid(conn, job, prepared=job["prepared_path"])):
             return True
-    _finalize_job_status(job["id"], "failed", stage="failed", error_message=approval_error(), finished_at=_now())
+    message = approval_error()
+    if _finalize_job_status(job["id"], "failed", stage="failed", error_message=message, finished_at=_now()):
+        append_upload_log(job["id"], "error", message, stream="system")
+        _notify_upload_failed(job["id"], message)
+        if log:
+            log("fail", "Subida fallida", job=job["id"], tracker=job.get("tracker"), error=message)
     return False
 
 
@@ -169,7 +174,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
     try:
         # El tracker de la subida: sus mensajes lo nombran a él, no a eMuwarez.
         job = get_upload_job(job_id) or {}
-        if not _intake_ready(job, cmd):
+        if not _intake_ready(job, cmd, _log_upload):
             return
         destino = tracker_del_trabajo(job)
 
@@ -237,7 +242,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 raise  # their broken links would be published: the job fails and its retry tries again
             except Exception:  # sin ellas Uploadrr las rehace: no frena la subida
                 logger.exception("Subida %s: no se pudieron reutilizar las capturas alojadas", job_id)
-        if not _intake_ready(job, cmd):
+        if not _intake_ready(job, cmd, _log_upload):
             return
         proc = _lanzar_uploadrr(job_id, [executable] + args, cwd)
 

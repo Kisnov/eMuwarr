@@ -1961,7 +1961,7 @@ class _Trabajo:
 
 
 class IntakeRejected(Exception):
-    """Stop preparation without triggering external failure notifications."""
+    """The approved intake file can no longer be verified: the preparation stops and the job fails."""
 
 
 class IntakeEditFailed(IntakeRejected):
@@ -2498,10 +2498,7 @@ def _run_queued_job(job_id: int) -> None:
         lanzada = True
     except IntakeRejected as exc:
         from .intake_folder import approval_error, edit_error
-        message = (str(exc) or edit_error()) if isinstance(exc, IntakeEditFailed) else approval_error()
-        escribir_estado(job_id, salvo=("cancelled",), status="failed", stage="failed",
-                        error_message=message, finished_at=_now_iso())
-        append_upload_log(job_id, "error", message, stream="system", conn=conn)
+        _fail(job_id, (texto_de_error(exc) or edit_error()) if isinstance(exc, IntakeEditFailed) else approval_error())
     except Exception as exc:
         # Last-resort net: every step above already has its own try/except
         # that fails the job with a specific reason, but anything genuinely

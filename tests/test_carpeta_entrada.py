@@ -2261,6 +2261,9 @@ def test_un_inodo_nuevo_con_el_mismo_tamano_y_hora_es_el_mismo_fichero():
     assert c.otro_fichero({"ino": 1, "firma": "10:5"}, {"ino": 2, "firma": "12:6"})
     assert c.otro_fichero({"ino": 1, "firma": "10:5"}, None)
     assert not c.otro_fichero(None, {"ino": 2, "firma": "12:6"})
+    # Records from before nanoseconds were kept have whole seconds.
+    assert not c.otro_fichero({"ino": 1, "firma": "10:5"}, {"ino": 2, "firma": "10:5000000007"})
+    assert c.otro_fichero({"ino": 1, "firma": "10:5"}, {"ino": 2, "firma": "10:6000000007"})
 
 
 def test_si_la_raiz_cambia_de_recurso_antes_de_encolar_no_se_sube_sola(conn, raiz, instancia, falsos, monkeypatch):
@@ -2421,8 +2424,8 @@ def test_una_temporada_que_llega_cuando_ya_no_queda_la_confirmada_cuenta_su_id(c
 @pytest.mark.parametrize("case", ["approved", "mtime", "inode", "outside", "root", "rules", "missing",
                                   "legacy", "plan", "before_start", "mount", "resync", "at_launch",
                                   "solo_renombrar", "solo_reordenar", "reordenar_y_renombrar",
-                                  "no_clone", "disabled_clone", "title_error", "copy_changed", "mode_changed", "before_edit", "unreadable", "copy_rejected"])
-def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia, falsos, monkeypatch):
+                                  "no_clone", "disabled_clone", "title_error", "copy_changed", "mode_changed", "before_edit", "unreadable", "copy_rejected", "cancelled"])
+def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia, falsos, monkeypatch, caplog):
     """The UI's save, scheduled observations, batch, persisted queue and worker. Only local test media."""
     from emuwarez_uploadrr import database
     from emuwarez_uploadrr.services import (mkv_remux, nomenclature, trackers, upload_execution, upload_folder,
@@ -2439,13 +2442,15 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
     set_setting_canonical(conn, "remux.track_mode", mode)
     set_setting_canonical(conn, "remux.no_reflink_copies", "true" if case == "disabled_clone" else "false")
     conn.commit()
-    pending, starts, links = [], [], []
+    pending, starts, links, notices = [], [], [], []
+    monkeypatch.setattr(queue, "_lanzar_trabajo", pending.append)
+    monkeypatch.setattr(upload_execution, "_notify_upload_failed", lambda job_id, message: notices.append(message))
+    monkeypatch.setattr(upload_execution.ejecucion, "_notify_upload_failed", lambda job_id, message: notices.append(message))
     monkeypatch.setattr(batches, "enqueue_batch", _REAL_BATCH)
     monkeypatch.setattr(trackers, "motivo_para_no_subir", lambda *a: None)
     monkeypatch.setattr(queue, "_season_upload_preconditions", lambda *a: [])
     monkeypatch.setattr(source_assistant, "update_nomenclature_fields_preview", lambda *a, **kw: {})
     monkeypatch.setattr(nomenclature, "save_manual_nomenclature_fields", lambda *a, **kw: None)
-    monkeypatch.setattr(queue, "_lanzar_trabajo", pending.append)
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(raiz.parent)])
     monkeypatch.setattr(mkv_remux, "check_mkvmerge_available", lambda: {"available": False})
     monkeypatch.setattr(queue, "_check_generic_upload_preconditions", lambda *a, **kw: True)
@@ -2544,13 +2549,16 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
         if case == "mode_changed":
             set_setting_canonical(conn, "remux.track_mode", "ninguno")
             conn.commit()
-        if case == "before_start":
+        if case == "cancelled":
+            conn.execute("UPDATE upload_jobs SET status='cancelled', error_message=NULL")
+            conn.commit()
+        if case in ("before_start", "cancelled"):
             intake_folder.save_rules(conn, instancia.id, {**rules, "auto_upload": False})
         return True
 
     def start(job_id, **kw):
         starts.append(job_id)
-        queue._upload_concurrency_gate.release()
+        upload_execution._upload_concurrency_gate.release()
         return {}
 
     monkeypatch.setattr(upload_folder, "plain_link", link)
@@ -2562,13 +2570,14 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
     assert intake_folder._fingerprint(file.stat()) == json.loads(job["intake_approval"])["file"]
     if case in edit_cases:
         from emuwarez_uploadrr.services.upload_execution import ejecucion
-        assert starts == [job_id] and not links, result["error_message"]
+        assert starts == [job_id] and not links and not notices, result["error_message"]
         assert edits == ["tracks", "title"]
         assert Path(result["prepared_path"]).read_bytes() == file.read_bytes() + b"trackstitle"
         assert ejecucion._intake_ready(result, {"source_path": result["prepared_path"]})
         return
     if case in failures:
         assert result["status"] == "failed" and not starts and not links
+        assert notices == [result["error_message"]]
         if case in {"copy_changed", "mode_changed"}:
             assert result["error_message"] == intake_folder.approval_error()
         elif case == "unreadable":
@@ -2580,6 +2589,11 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
             assert not os.path.lexists(result["prepared_path"])
         return
     assert not edits
+    if case == "cancelled":
+        from emuwarez_uploadrr.services.upload_execution import ejecucion
+        assert not ejecucion._intake_ready(result, {"source_path": result["prepared_path"]})
+        assert upload_execution.get_upload_job(job_id)["status"] == "cancelled" and not starts and not notices
+        return
     if case == "at_launch":
         from emuwarez_uploadrr.services.upload_execution import ejecucion
         assert starts == [job_id]
@@ -2595,17 +2609,30 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
                                                         "source_path": result["prepared_path"]}, [])
         assert intake_folder.get_rules(conn, instancia.id)["tag"] == "OTHER"
         assert upload_execution.get_upload_job(job_id)["error_message"] == intake_folder.approval_error()
+        assert notices == [intake_folder.approval_error()]
+        assert any("[upload] [fail]" in r.getMessage() for r in caplog.records)
         return
     assert starts == ([job_id] if case == "approved" else []), result["error_message"]
     assert len(links) == int(case in ("approved", "before_start"))
     if case == "approved":
         from emuwarez_uploadrr.services.upload_execution import ejecucion
+        assert not notices
         assert os.path.samefile(file, links[0])
         assert ejecucion._intake_ready(result, {"source_path": links[0]})
     else:
         assert result["status"] == "failed" and result["error_message"] == intake_folder.approval_error()
+        assert notices == [intake_folder.approval_error()]
         retry = queue.queue_retry_for_job(job_id, conn=conn, desde_el_principio=True)
         assert retry["job"]["intake_approval"] == result["intake_approval"]
+
+
+def test_un_escaneo_tras_actualizar_no_relee_lo_que_no_cambio():
+    from emuwarez_uploadrr.services.library import carpeta as c
+    row = {"path": "/x.mkv", "size_bytes": 10, "raw_json": json.dumps({"mtime": 5})}
+    assert c._sin_cambios(row, "/x.mkv", 5_000_000_007, 10)
+    assert not c._sin_cambios(row, "/x.mkv", 6_000_000_007, 10)
+    row["raw_json"] = json.dumps({"mtime": 5, "mtime_ns": 5_000_000_007})
+    assert not c._sin_cambios(row, "/x.mkv", 5_000_000_008, 10)
 
 
 def test_intake_upgrades_second_precision_without_replaying_notices(conn, raiz, instancia, falsos):

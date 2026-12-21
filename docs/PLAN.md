@@ -25,7 +25,8 @@ fichero en el mismo PR que cierra un punto: bórralo.**
 
 - Verificar «Subir sola» con un fichero real y con una edición MKV en la copia reflink. La aprobación comprueba la
   identidad y los metadatos del fichero al preparar el trabajo, pero no congela el contenido de un enlace duro.
-  Si el original se modifica mientras Uploadrr lo lee, no hay una instantánea del contenido.
+  Si el original se modifica mientras Uploadrr lo lee, no hay una instantánea del contenido. Tampoco si lo que se sube
+  es un enlace simbólico (la carpeta de subidas en otro disco) y otro fichero sustituye al original tras lanzar Uploadrr.
 
 ## Por hacer: descripciones y prevalidación
 
