@@ -128,6 +128,8 @@ notifications: dict[str, str] = {
         ". {n} keys from the current installation that the backup did not carry have been kept",
     # services/screenshot_health.py
     "Capturas caídas en tus subidas": "Dead screenshots in your uploads",
+    "Subida aprobada en el tracker": "Upload approved on the tracker",
+    "Subida que no aparece en el tracker": "Upload missing from the tracker",
     "Capturas caídas en {n} subidas": "Dead screenshots in {n} uploads",
     "Capturas caídas en una subida": "Dead screenshots in one upload",
     "Ya no se ven algunas capturas de: {titles}. La página del torrent en el tracker las enseña rotas.":

@@ -1303,8 +1303,11 @@ class UploadJobDetail(BaseModel):
     # Si falló por duplicado: los torrents del tracker con los que chocó, el nombre más parecido primero (vacía si
     # Uploadrr no los dijo). None si no falló por duplicado.
     duplicados: Optional[list[DuplicateCandidate]] = None
-    # En eMuwarez, pendiente de que un moderador la apruebe (services/my_torrents.py, pending_moderation).
+    # En su tracker, pendiente de que un moderador la apruebe (services/my_torrents.py, pending_moderation).
     pendiente_moderacion: bool = False
+    # A completed upload its tracker doesn't list: `pendiente`, `sin_aparecer` (for days) or `desaparecida` (it was
+    # listed before). None: it is listed, or it isn't known (services/upload_followup.py).
+    estado_en_tracker: Optional[str] = None
     # Screenshots of this upload the weekly check found dead, out of all it left hosted (services/screenshot_health.py).
     capturas_caidas: int = 0
     capturas_total: int = 0

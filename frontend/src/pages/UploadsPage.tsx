@@ -25,7 +25,7 @@ import {
   UPLOAD_TYPE_LABEL, STATUS_CLASS, statusLabel, phaseLabel, currentPhaseInfo,
   progressCounter, queuedWaitText, formatSecondsHM, ACTIVE_JOB_STATUSES, fundirPorId, conservarIguales,
 } from '../utils/uploadStatus'
-import { ChipPendienteModeracion } from '../components/ChipPendienteModeracion'
+import { ChipEnTracker } from '../components/ChipEnTracker'
 import { useSeeding, type SeedingEstado } from '../hooks/useSeeding'
 import { SeedingCelda } from '../components/SaludSeeding'
 import { useRefrescoPorAvisos, AVISOS_SUBIDA, AVISOS_SUBIDA_PROGRESO } from '../hooks/useRefrescoPorAvisos'
@@ -205,7 +205,9 @@ function EstadoDeFila({ job, outsideFilter }: { job: UploadJob; outsideFilter?: 
           <span className="sub-estado-pie">{job.status === 'completed' ? t('en {time}', { time: formatSecondsHM(job.duration_seconds) }) : t('tras {time}', { time: formatSecondsHM(job.duration_seconds) })}</span>
         )}
         {/* After the time: if the line runs out, the chip is what moves down, not «en 20m 36s». */}
-        {job.status === 'completed' && job.pendiente_moderacion && <ChipPendienteModeracion />}
+        {job.status === 'completed' && job.estado_en_tracker && (
+          <ChipEnTracker estado={job.estado_en_tracker} tracker={job.tracker_nombre || 'eMuwarez'} />
+        )}
         {outsideFilter && <span className="sub-estado-pie sub-outside-filter">{t('ya no coincide con el filtro')}</span>}
       </div>
       {viva && (

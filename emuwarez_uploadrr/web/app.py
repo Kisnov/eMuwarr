@@ -114,8 +114,10 @@ def _bell_defaults() -> None:
     try:
         from emuwarez_uploadrr.database import db
         from emuwarez_uploadrr.services.screenshot_health import bell_takes_the_note_once
+        from emuwarez_uploadrr.services.upload_followup import bell_takes_the_notes_once
         with db() as conn:
             bell_takes_the_note_once(conn)
+            bell_takes_the_notes_once(conn)
     except Exception:
         logging.getLogger("emuwarez.web").warning("No se pudieron activar los avisos nuevos de la campana",
                                                   exc_info=True)
