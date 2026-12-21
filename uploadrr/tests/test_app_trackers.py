@@ -6,10 +6,12 @@ from pathlib import Path
 
 import pytest
 
+from src.progress import ProgressManager
 from src.screenshots.rehoster import RehostManager
 from src.trackers import unit3d_tabla
 from src.trackers.unit3d_tabla import Unit3dConTabla, class_for
 from src.utils import limitador, tracker_definition
+from src.utils.checks import pre_upload_checks
 from src.utils.loads import load_trackers
 
 TABLAS = sorted(p.stem for p in (Path(__file__).resolve().parents[1] / "data" / "trackers").glob("*.json"))
@@ -90,6 +92,19 @@ def test_infinityhd_anime_goes_to_its_anime_categories(category, cat_id):
 def test_reelflix_bans_adult_content(meta, banned):
     assert asyncio.run(class_for("RF")(config=CONFIG).banned_content(meta)) == banned
     assert asyncio.run(class_for("DARK")(config=CONFIG).banned_content(meta)) == (False, False)
+
+
+@pytest.mark.parametrize("tracker,tag,kind,ok", [
+    ("DARK", "-evo", "ENCODE", False), ("DARK", "-EVO", "WEB-DL", True),
+    ("IHD", "-MTeam", "REMUX", False), ("IHD", "-MT", "DISC", True),
+    ("IHD", "-OTHER", "REMUX", True),
+])
+def test_direct_upload_checks_group_type(tracker, tag, kind, ok, monkeypatch):
+    monkeypatch.setattr(ProgressManager, "_instance", None)
+    ProgressManager(unit3d_tabla.console, quiet=True, unattended=True)
+    meta = {"tag": tag, "type": kind, "skip_dupe_check": True}
+    registry = {tracker: {"class": class_for(tracker)}}
+    assert asyncio.run(pre_upload_checks(meta, [tracker], registry, [], "test", CONFIG)) == {tracker: ok}
 
 
 def test_an_image_host_id_matches_its_domain():

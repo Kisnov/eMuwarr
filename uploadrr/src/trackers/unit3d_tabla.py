@@ -141,15 +141,24 @@ class Unit3dConTabla(Unit3d):
         """The id of the type's token; where the tracker has one type per video codec (`type_by_codec`, OnlyEncodes+'s
         encodes), the one of this codec, or its `*` for any other: never another codec's type. A `*` of 0 is "none":
         `checks.pre_upload_checks` doesn't upload with it."""
-        by_codec = self.type_by_codec.get(meta["type"])
+        kind = self._type_token(meta["type"])
+        by_codec = self.type_by_codec.get(kind)
         if by_codec:
             return by_codec.get(_codec(meta)) or by_codec[tracker_definition.ANY_CODEC]
-        return self.type_ids.get(meta["type"], self.defaults["types"])
+        return self.type_ids.get(kind, self.defaults["types"])
 
     async def banned_content(self, meta: Dict[str, Any]) -> Tuple[bool, bool]:
         """With `rules.bans_adult` (ReelFliX): porn and erotica are refused outright, and anything flagged as adult
         gets a warning."""
-        if not self.definition["rules"]["bans_adult"]:
+        rules = self.definition["rules"]
+        group = "" if meta.get("no_tag") else (meta.get("tag") or "").strip().removeprefix("-")
+        for name, allowed in rules["group_only_types"].items():
+            if group.casefold() == name.casefold() and self._type_token(meta.get("type") or "") not in {
+                self._type_token(token) for token in allowed
+            }:
+                console.print(f"[bold red]{escape(self.site_name)} only accepts {escape(name)} for {escape(', '.join(allowed))}.")
+                return True, False
+        if not rules["bans_adult"]:
             return False, False
         adult = meta.get("adult", False)
         keywords = [k.strip() for k in str(meta.get("keywords", "")).lower().split(",")]

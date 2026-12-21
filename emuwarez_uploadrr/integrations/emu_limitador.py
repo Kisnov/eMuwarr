@@ -72,7 +72,7 @@ class Limitador:
     def __init__(
         self,
         *,
-        capacidad: int = limitador_compartido.DEFAULT_CAPACITY,
+        capacidad: Optional[int] = None,
         ventana: float = EMU_VENTANA,
         reserva_interactiva: int = EMU_RESERVA_INTERACTIVA,
         espera_maxima_interactiva: float = EMU_ESPERA_MAXIMA_INTERACTIVA,
@@ -82,9 +82,10 @@ class Limitador:
         directorio: Optional[Callable[[], Path]] = None,
     ) -> None:
         """Con `directorio`, el estado vive en el fichero compartido de ese directorio; sin él, solo en memoria."""
-        if not 0 <= reserva_interactiva < capacidad:
+        self._capacity_cap = capacidad
+        self.capacidad = limitador_compartido.DEFAULT_CAPACITY if capacidad is None else capacidad
+        if not 0 <= reserva_interactiva < self.capacidad:
             raise ValueError("la reserva interactiva tiene que dejar algún hueco a los recorridos")
-        self.capacidad = capacidad
         self.ventana = ventana
         self.reserva_interactiva = reserva_interactiva
         self.espera_maxima_interactiva = espera_maxima_interactiva
@@ -106,18 +107,22 @@ class Limitador:
             del self._claves[otra]
         return self._claves.setdefault(huella, _Estado())
 
-    def _espera(self, estado: _Estado, ahora: float, interactiva: bool) -> float:
+    def _espera(self, estado: _Estado, ahora: float, interactiva: bool, tracker: str) -> float:
         marcas = estado.marcas
         while marcas and marcas[0] <= ahora - self.ventana:
             marcas.popleft()
         return limitador_compartido.espera(marcas, estado.penalizado_hasta, ahora,
-                                           self._limite(interactiva, estado.limite_servidor), self.ventana)
+                                           self._limite(tracker, interactiva, estado.limite_servidor), self.ventana)
 
     # -- dónde vive el estado -------------------------------------------------
 
-    def _limite(self, interactiva: bool, limite_servidor: Optional[int] = None) -> int:
+    def _capacity(self, tracker: str) -> int:
+        budget = limitador_compartido.capacity(tracker)
+        return budget if self._capacity_cap is None else min(budget, self._capacity_cap)
+
+    def _limite(self, tracker: str, interactiva: bool, limite_servidor: Optional[int] = None) -> int:
         return limitador_compartido.limite(
-            self._prioridad(interactiva), limitador_compartido.capacidad_efectiva(self.capacidad, limite_servidor),
+            self._prioridad(interactiva), limitador_compartido.capacidad_efectiva(self._capacity(tracker), limite_servidor),
             self.reserva_interactiva)
 
     @staticmethod
@@ -146,11 +151,11 @@ class Limitador:
         if self._directorio is not None:  # the file failed: count in memory until it works again
             return limitador_compartido.reservar_local(
                 tracker, api_key, self._prioridad(interactiva),
-                capacidad=min(self.capacidad, limitador_compartido.capacity(tracker)),
+                capacidad=self._capacity(tracker),
                 reserva=self.reserva_interactiva, ventana=self.ventana, reloj=self._reloj)
         with self._cerrojo:
             ahora = self._reloj()
-            espera = self._espera(self._estado(huella, ahora), ahora, interactiva)
+            espera = self._espera(self._estado(huella, ahora), ahora, interactiva, tracker)
             if espera <= 0:
                 self._claves[huella].marcas.append(ahora)
         return espera
@@ -203,7 +208,7 @@ class Limitador:
                 with self._cerrojo:
                     ahora = self._reloj()
                     estado = self._estado(limitador_compartido.huella(api_key), ahora)
-                    self._espera(estado, ahora, interactiva=True)  # drops the marks that left the window
+                    self._espera(estado, ahora, interactiva=True, tracker=tracker)  # drop expired marks
                     marcas = list(estado.marcas)
                     anadidas = float(limitador_compartido._anadir_ajenas(marcas, *cuota, ahora))
                     estado.marcas = deque(marcas)

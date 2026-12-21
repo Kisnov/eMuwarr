@@ -38,8 +38,8 @@ class Espia(Limitador):
         super().__init__(**kw)
         self.concedidas: list[float] = []
 
-    def _espera(self, estado, ahora, interactiva):
-        espera = super()._espera(estado, ahora, interactiva)
+    def _espera(self, estado, ahora, interactiva, tracker):
+        espera = super()._espera(estado, ahora, interactiva, tracker)
         if espera <= 0:
             self.concedidas.append(ahora)
         return espera
@@ -57,7 +57,17 @@ def _nunca_mas_de(concedidas, limite, ventana):
 
 # --- La ventana -------------------------------------------------------------
 
-def test_la_llamada_31_dentro_del_minuto_espera_a_que_salga_la_primera():
+@pytest.mark.parametrize("budget, cap, expected", [(3, None, 3), (35, None, 35), (5, 2, 2), (2, 5, 2)])
+def test_memory_budget_respects_tracker_and_explicit_cap(monkeypatch, budget, cap, expected):
+    monkeypatch.setitem(emu_limitador.limitador_compartido.CAPACIDAD, "NOBS", budget)
+    lim, _ = _limitador(capacidad=cap, reserva_interactiva=0)
+    for _ in range(expected):
+        assert lim.esperar_turno(CLAVE, tracker="NOBS") == 0
+    assert lim.esperar_turno(CLAVE, tracker="NOBS") == pytest.approx(60.0)
+
+
+def test_la_llamada_31_dentro_del_minuto_espera_a_que_salga_la_primera(monkeypatch):
+    monkeypatch.setitem(emu_limitador.limitador_compartido.CAPACIDAD, "EMU", 30)
     lim, reloj = _limitador(capacidad=30, reserva_interactiva=0)
     for _ in range(30):
         assert lim.esperar_turno(CLAVE) == 0
