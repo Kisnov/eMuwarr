@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Optional
 
 from .uploadrr_yaml import (
+    find_child_block,
+    find_top_block,
     get_child_inline_mapping,
     set_block_key,
     set_child_inline_mapping,
@@ -20,6 +22,7 @@ from .uploadrr_yaml import (
     set_tracker_config,
     yaml_scalar,
 )
+from ..i18n import t
 from ..integrations.qbittorrent import split_base_url
 from .image_hosts import IMAGE_HOSTS
 
@@ -105,34 +108,162 @@ def stage_keep_quiet_off(lines: list[str]) -> tuple[list[str], str]:
 # que su URL tiene que seguir viva aunque el fichero se mueva. Antes estaban en imgbb, que va detrás de Cloudflare, y en
 # España los bloqueos de LaLiga lo tiran en días de partido.
 _FIRMAS = "https://raw.githubusercontent.com/Kisnov/eMuwarr/59ea09279dad6e04523e1cd7c8de6fa03e681c22/docs/firma/"
-FIRMA_ACTUAL = _FIRMAS + "emuwarr-firma-animada.webp"
+FIRMA_ACTUAL = "https://raw.githubusercontent.com/Kisnov/eMuwarr/bd959fb9ef682778dfb0da3a3b595095077f0138/docs/firma/emuwarr-firma-4-destins.webp"
 FIRMA_ANONIMA = _FIRMAS + "anonima.png"
 # Cada imagen de serie anterior y la que la sustituye.
 ENLACE_FIRMA = "https://github.com/Kisnov/eMuwarr"
-_FIRMA_SIN_ENLACE = re.compile(r"(?<!" + re.escape(f"[url={ENLACE_FIRMA}]") + r")(\[img=\d+\]" + re.escape(FIRMA_ACTUAL) + r"\[/img\])")
 FIRMAS_ANTERIORES = {
+    _FIRMAS + "emuwarr-firma-animada.webp": FIRMA_ACTUAL,
     "https://i.ibb.co/5gt00Zv4/uploadrr-signature.webp": FIRMA_ACTUAL,
     "https://i.ibb.co/3yXzn45j/emuwarr-firma-animada.webp": FIRMA_ACTUAL,
-    "https://i.ibb.co/n0jF73x/hacker.png": FIRMA_ANONIMA,
 }
 
 
+_STOCK_LINE = re.compile(
+    r"""(?P<key>signature|pr_signature|anon_signature|anon_pr_signature|movie|tv):[ \t]*"""
+    r"""(?P<quote>["'])(?P<value>.*?)(?P=quote)\s*(?:#.*)?"""
+)
+
+
+def _stock_signatures() -> dict[tuple[str, str], str]:
+    """Match complete stock values. Custom BBCode can reuse the same image or link."""
+    replacements = {}
+    release = r"\n[center][size=6][b]Personal Release[/b][/size][/center]"
+    for old, current in {**FIRMAS_ANTERIORES, FIRMA_ACTUAL: FIRMA_ACTUAL}.items():
+        image = f"[img=400]{old}[/img]"
+        linked = f"[url={ENLACE_FIRMA}]{image}[/url]"
+        updated = linked.replace(old, current)
+        for key, prefix in (("signature", ""), ("pr_signature", release)):
+            for logo in (image, linked):
+                replacements[key, prefix + rf"\n[center]{logo}[/center]"] = prefix + rf"\n[center]{updated}[/center]"
+        replacements["signature", image] = updated
+        replacements["signature", f"[center]{image}[/center]"] = f"[center]{updated}[/center]"
+        for key in ("movie", "tv"):
+            replacements[key, f"[img]{old}[/img]"] = f"[img]{current}[/img]"
+
+    # Preserve the existing migration of the upstream anonymous default.
+    for key in ("anon_signature", "anon_pr_signature"):
+        for old in ("https://i.ibb.co/n0jF73x/hacker.png", FIRMA_ANONIMA):
+            value = rf"\n[center][url=https://codeberg.org/CvT/Uploadrr][img=40]{old}[/img][/url][/center]"
+            replacements[key, value] = rf"\n[center][url={ENLACE_FIRMA}][img=40]{FIRMA_ANONIMA}[/img][/url][/center]"
+    return replacements
+
+
+_STOCK_SIGNATURES = _stock_signatures()
+
+
+def _signature_indent(lines: list[str], start: int, end: int) -> int:
+    if start < 0:
+        return 2
+    for line in lines[start + 1:end]:
+        if line.strip() and not line.lstrip().startswith("#"):
+            return len(line) - len(line.lstrip(" "))
+    return 2
+
+
 def stage_firma_actual(lines: list[str]) -> tuple[list[str], str]:
-    """Cambia las imágenes de serie anteriores de las firmas por las actuales: una instalación ya hecha conserva su
-    config.yaml y no recibe las del ejemplo nuevo. Una firma que el usuario haya puesto a mano no se toca."""
+    """Migrate only known global defaults in the job's copy of the config."""
     staged = list(lines)
-    for anterior, actual in FIRMAS_ANTERIORES.items():
-        staged = [linea.replace(anterior, actual) for linea in staged]
-    # The logos link to the project's GitHub page; the anonymous one used to point at upstream Uploadrr.
-    staged = [linea.replace("[url=https://codeberg.org/CvT/Uploadrr]", f"[url={ENLACE_FIRMA}]") for linea in staged]
-    staged = [_FIRMA_SIN_ENLACE.sub(rf"[url={ENLACE_FIRMA}]\1[/url]", linea) for linea in staged]
+    start, end = find_top_block(lines, "SIGNATURES")
+    indent = _signature_indent(lines, start, end)
+    for index in range(start + 1, end):
+        line = lines[index]
+        match = _STOCK_LINE.fullmatch(line, indent) if line.startswith(" " * indent) else None
+        if match:
+            replacement = _STOCK_SIGNATURES.get((match["key"], match["value"]))
+            if replacement is not None:
+                left, right = match.span("value")
+                staged[index] = lines[index][:left] + replacement + lines[index][right:]
     return staged, "firma actualizada" if staged != lines else "firma sin cambios"
 
 
-def stage_sin_firma(lines: list[str]) -> tuple[list[str], str]:
-    """Stage SIGNATURES.use_global_sigs a null (ninguna firma): la de serie nombra a eMuwarez y no va a otros trackers."""
-    staged = list(lines)
-    return staged, set_block_key(staged, "SIGNATURES", "use_global_sigs", "null")
+# Set only when the approved four-output asset has an immutable URL.
+# Never fall back to the old eMuwarez-branded image on another tracker.
+APPROVED_BANNER_URL: str | None = FIRMA_ACTUAL
+# Verified restrictions by Uploadrr code. No blanket permission follows from the platform.
+PROHIBITED_SIGNATURE_MODES: dict[str, frozenset[str]] = {}
+
+
+def _signature_settings(lines: list[str]) -> dict | None:
+    # Use Uploadrr's YAML semantics without reserializing the per-job file.
+    from yaml import YAMLError, safe_load
+
+    try:
+        config = safe_load(staged_config_text(lines))
+    except YAMLError:
+        # Parser errors can include the original config line, including credentials.
+        raise ValueError(t("El config.yaml de Uploadrr no es válido")) from None
+    if not isinstance(config, dict) or "SIGNATURES" not in config:
+        return None
+    signatures = config["SIGNATURES"]
+    if signatures is None:
+        return {}
+    if not isinstance(signatures, dict):
+        raise ValueError(t("El config.yaml de Uploadrr no es válido"))
+    return signatures
+
+
+def stage_job_signature(lines: list[str], tracker: str, *, personal: bool = False) -> list[str]:
+    """Resolve one destination from persistent YAML, leaving custom signature fields intact."""
+    staged, _ = stage_firma_actual(lines)
+    # A copied job config must never carry its previous decision into another job.
+    block_start, block_end = find_top_block(staged, "SIGNATURES")
+    indent = _signature_indent(staged, block_start, block_end)
+    # Normalize keys only in the per-job copy, so line edits find the original settings.
+    quoted_key = re.compile(rf"""^ {{{indent}}}(['"])(use_global_sigs|_job_signature)\1(?=[ \t]*:)""")
+    for index in range(block_start + 1, block_end):
+        staged[index] = quoted_key.sub(" " * indent + r"\2", staged[index])
+    start, end = find_child_block(staged, "SIGNATURES", "_job_signature", indent)
+    if start >= 0:
+        del staged[start:end]
+    parsed = _signature_settings(staged)
+    signatures = parsed or {}
+    if signatures.get("_job_signature") is not None:
+        # A stale decision in a layout the line editor cannot edit must not influence the new job.
+        raise ValueError(t("El config.yaml de Uploadrr no es válido"))
+    global_mode = signatures.get("use_global_sigs", "default")
+    if global_mode is None:
+        return staged
+    mode_key = f"mode_{tracker}"
+    mode = signatures.get(mode_key)
+    if mode is None and mode_key in signatures:
+        mode = "none"  # An explicitly empty mode was always off; only a missing key keeps the default.
+    blocked = PROHIBITED_SIGNATURE_MODES.get(tracker, ())
+    if tracker == "EMU" and mode is None and not personal and not blocked:
+        return staged
+    if parsed == {} and block_start < 0 and tracker != "EMU":
+        # No signature needs staging on a default-off destination. In particular,
+        # leave empty flow mappings and aliases intact rather than editing a shared anchor.
+        return staged
+    if parsed is not None and block_start < 0:
+        raise ValueError(t("El bloque SIGNATURES de config.yaml debe estar en varias líneas "
+                           "para aplicar la firma por destino"))
+
+    # Older Uploadrr versions must not fall back to the global signature.
+    if tracker != "EMU":
+        set_block_key(staged, "SIGNATURES", "use_global_sigs", "null", indent)
+    if not tracker:
+        return staged
+
+    if tracker == "EMU" and mode is None:
+        mode = "banner"
+    if mode not in ("text", "banner") or mode in blocked:
+        if tracker != "EMU":
+            return staged
+        mode = "none"
+
+    text = "Uploaded with eMuwarr" if mode != "none" and "text" not in blocked else ""
+    value = ""
+    if mode == "text" or personal:
+        value = text
+    elif mode == "banner" and APPROVED_BANNER_URL:
+        value = f"[center][img=400]{APPROVED_BANNER_URL}[/img][/center]"
+    # Uploadrr chooses the effective custom signature after resolving anon and personal release.
+    selection = "true" if global_mode is True else "false" if global_mode is False else "default"
+    job = {"tracker": tracker, "value": value, "fallback": text, "stock": FIRMA_ACTUAL,
+           "legacy_stock": list(FIRMAS_ANTERIORES), "selection": selection}
+    set_child_inline_mapping(staged, "SIGNATURES", "_job_signature", job, indent)
+    return staged
 
 
 def stage_anon_off(lines: list[str]) -> tuple[list[str], str]:
@@ -231,6 +362,20 @@ def stage_qbittorrent_config(
     return staged, f"{msg1}; {msg2}"
 
 
+def qbit_remaps_path(config_path: Path, folder: str) -> bool:
+    """Whether the user's config.yaml has Uploadrr give qBittorrent another path for `folder` (`local_path` →
+    `remote_path`, kept by `stage_qbittorrent_config`). Same defaults and matching as src/clients.py: of several, only
+    the first that matches counts (`remote_path_map`), and it changes nothing if both are the same (`_adjust_path`)."""
+    client = get_child_inline_mapping(read_config_lines(config_path), "TORRENT_CLIENTS", QBIT_CLIENT_KEY)
+    local, remote = client.get("local_path", "/LocalPath"), client.get("remote_path", "/RemotePath")
+    pairs = zip(local, remote) if isinstance(local, list) else [(local, remote)]
+    for here, there in pairs:
+        here, there = Path(str(here or "")).as_posix(), Path(str(there or "")).as_posix()
+        if here.lower() in folder.lower():
+            return here != there and here in folder
+    return False
+
+
 def stage_emu_config(
     lines: list[str], *, api_key: Optional[str] = None, anon: Optional[bool] = None
 ) -> tuple[list[str], str]:
@@ -258,6 +403,7 @@ __all__ = [
     "stage_add_logo",
     "stage_anon_off",
     "stage_firma_actual",
+    "stage_job_signature",
     "stage_keep_quiet_off",
     "stage_oxipng_on",
     "stage_per_episode_screens",

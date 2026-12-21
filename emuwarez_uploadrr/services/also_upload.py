@@ -26,7 +26,7 @@ from ..database import rows_to_dicts
 from . import emu_catalog, seeding_qbit, trackers
 from .batches import MAX_BATCH_ITEMS, new_batch_id
 from .mkv_remux import idiomas_elegidos, idiomas_por_posicion
-from .tracker_rules import rules_for_upload
+from .tracker_rules import rules_for_upload, season_entries
 from .upload_execution.consultas import tracker_del_trabajo
 
 
@@ -98,14 +98,16 @@ def _target_reason(conn: sqlite3.Connection, job: dict, tracker_id: str,
     return None
 
 
-def _conclusion(conn: sqlite3.Connection, job: dict, tracker_id: str) -> dict | None:
+def _conclusion(conn: sqlite3.Connection, job: dict, tracker_id: str, *,
+                local: emu_catalog.ComparisonInput | None = None, name: dict | None = None) -> dict | None:
     """Lo que concluye el catálogo local de `tracker_id` de lo de `job` (emu_catalog.conclusion_duplicados); None si
     no tiene nada o no hay catálogo."""
     # Lo del nombre con que se subió: el fichero de la biblioteca puede haber cambiado después.
-    name = json.loads(job.get("nomenclature_snapshot_json") or "{}")
+    if name is None:
+        name = json.loads(job.get("nomenclature_snapshot_json") or "{}")
     comparison = emu_catalog.get_item_comparison(conn, job["library_item_id"], tracker=trackers.obtener(tracker_id),
                                                  resolution=name.get("resolution"), source=name.get("source"),
-                                                 codec=name.get("video_codec"), audio=name.get("audio_summary"))
+                                                 codec=name.get("video_codec"), audio=name.get("audio_summary"), local=local)
     return comparison.get("conclusion")
 
 
@@ -117,12 +119,9 @@ def _catalog_reason(conn: sqlite3.Connection, job: dict, tracker_id: str) -> str
     return None
 
 
-def _rules_reason(conn: sqlite3.Connection, job: dict, tracker_id: str, *, unread: bool = False) -> str | None:
-    """Si `tracker_id` no admite lo de `job` por sus normas, por qué: lo mismo que se mira al encolar la copia
-    (upload_queue._insert_and_start_queued_job), sin red. `sin_leer`: con idiomas elegidos en «Ver pistas» las normas
-    releen el vídeo, y entonces no se miran (None): se verá al encolar. Sin `sin_leer` judges the languages read from
-    the prepared file; with it, the library's (no video read for a whole list: the enqueue check reads it)."""
-    item = conn.execute("SELECT * FROM library_items WHERE id = ?", (job["library_item_id"],)).fetchone()
+def _rule_input(conn: sqlite3.Connection, job: dict, item: dict | None, *,
+                unread: bool) -> tuple[dict, dict] | None:
+    """Read the source's media and overrides once; each destination applies its own rules."""
     if not item:
         return None
 
@@ -145,9 +144,21 @@ def _rules_reason(conn: sqlite3.Connection, job: dict, tracker_id: str, *, unrea
         # (upload_queue._insert_and_start_queued_job) and the launch (_populate_ready) judge, not the library file's.
         from .media_info_service import with_prepared_file_languages
         item = with_prepared_file_languages(item, job.get("prepared_path"))
-    read_file = not unread and item.get("item_type") == "season"  # a season reads its episodes' audio
-    rules = rules_for_upload(conn, item, tracker_id, overrides=overrides, languages=languages, read_file=read_file,
-                             tag=season.get("tag"), source_override=season.get("source"))
+    return item, {
+        "overrides": overrides,
+        "languages": languages,
+        "read_file": not unread and item.get("item_type") == "season",
+        "tag": season.get("tag"),
+        "source_override": season.get("source"),
+        "entries": season_entries(conn, item) if item.get("item_type") == "season" else None,
+    }
+
+
+def _rule_result(conn: sqlite3.Connection, source: tuple[dict, dict] | None, tracker_id: str) -> str | None:
+    if source is None:
+        return None  # not verifiable without reading media; the enqueue check still runs
+    item, options = source
+    rules = rules_for_upload(conn, item, tracker_id, **options)
     return None if rules.permitido else rules.motivo
 
 
@@ -166,22 +177,32 @@ def _split(conn: sqlite3.Connection, job: dict, possible: list[trackers.Tracker]
               ) -> tuple[list[trackers.Tracker], list[dict]]:
     """De `posibles`, a cuáles se puede subir también `job`, y una nota `{tracker, tipo, texto}` por cada uno que ya
     lo tiene (`ya_lo_tiene`), que no lo admite por sus normas (`no_admite`) o que tiene algo que la copia no mejora
-    con claridad (`revisar`: ese sí se ofrece). `sin_leer`: sin releer ningún vídeo (_rules_reason). `memo`:
+    con claridad (`revisar`: ese sí se ofrece). `sin_leer`: sin releer ningún vídeo (_rule_input). `memo`:
     already_yours_on's, shared by a whole request."""
     from .external_uploads import already_yours_on
     free, notes = [], []
+    local = None
+    rule_source = None
+    rules_prepared = False
+    name = None
     for t in possible:
-        if _target_reason(conn, job, t.id, existing) is not None:
+        if existing.get((job["library_item_id"], t.id)):  # `possible` (targets) already are the ones with a key
             continue
         outside = already_yours_on(conn, job, t.id, memo)
         if outside:
             notes.append({"tracker": t.id, "tipo": "ya_lo_tiene", "texto": outside})
             continue
-        conclusion = _conclusion(conn, job, t.id) or {}
+        if local is None:
+            local = emu_catalog.ComparisonInput(conn, job["library_item_id"])
+            name = json.loads(job.get("nomenclature_snapshot_json") or "{}")
+        conclusion = _conclusion(conn, job, t.id, local=local, name=name) or {}
         if conclusion.get("ya_lo_tiene"):
             notes.append({"tracker": t.id, "tipo": "ya_lo_tiene", "texto": emu_catalog.motivo_ya_lo_tiene(t)})
             continue
-        reason = _rules_reason(conn, job, t.id, unread=unread)
+        if not rules_prepared:
+            rule_source = _rule_input(conn, job, local.item, unread=unread)
+            rules_prepared = True
+        reason = _rule_result(conn, rule_source, t.id)
         if reason:
             notes.append({"tracker": t.id, "tipo": "no_admite", "texto": i18n.t("No va a {tracker}: {motivo}", tracker=t.nombre,
                                                                                 motivo=reason)})

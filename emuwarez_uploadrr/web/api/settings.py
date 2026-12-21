@@ -144,6 +144,7 @@ class SettingsResponse(BaseModel):
     # Capturas de todos los capítulos de un pack. Por defecto, solo del primero.
     emu_per_episode_screens: bool = False
     # La descripción propia con la que empieza el Resumen de cada subida.
+    template_personal_signature: bool = False
     descripcion_plantilla: Optional[str] = None
     # Qué se le hace a las pistas: uno de mkv_remux.MODOS_PISTAS. De fábrica
     # solo se renombran, que es lo barato (ver mkv_remux.MODO_PISTAS_POR_DEFECTO).
@@ -217,6 +218,7 @@ class SettingsUpdateRequest(BaseModel):
     requests_exclude_groups: Optional[bool] = None
     requests_excluded_groups: Optional[str] = Field(None, max_length=1000)
     emu_per_episode_screens: Optional[bool] = None
+    template_personal_signature: Optional[bool] = None
     descripcion_plantilla: Optional[str] = Field(None, max_length=30000)
     remux_track_mode: Optional[str] = None
     remux_no_reflink_copies: Optional[bool] = None

@@ -237,6 +237,7 @@ def _insert_and_start_queued_job(
     copia_de_job_id: int | None = None,
     copia_de_estado: tuple | None = None,
     descripcion: str | None = None,
+    personal_signature: bool = False,
     subir_igualmente: bool = False,
     comprobar_incierta: bool = False,
     trailer: str | None = None,
@@ -314,7 +315,7 @@ def _insert_and_start_queued_job(
         fijada = nomenclature_snapshot if nomenclature_proposal_id else None
         rules_item, read_file = item, True
         if copia_de_job_id and item.get("item_type") != "season":
-            # A copy uploads its source's prepared file: its languages, as the offer (also_upload._rules_reason) and
+            # A copy uploads its source's prepared file: its languages, as the offer (also_upload._rule_input) and
             # the launch (_populate_ready) judge them, not the library file's.
             from .media_info_service import with_prepared_file_languages
             fuente = conn.execute("SELECT prepared_path FROM upload_jobs WHERE id = ?", (copia_de_job_id,)).fetchone()
@@ -382,9 +383,9 @@ def _insert_and_start_queued_job(
                 retry_of_job_id, retry_count, checks_snapshot_json,
                 nomenclature_proposal_id, nomenclature_snapshot_json,
                 remux_overrides_json, remux_snapshot_json, season_overrides_json,
-                reutiliza_preparacion, lote_id, anonimo, personal_release, tracker, copia_de_job_id, descripcion,
+                reutiliza_preparacion, lote_id, anonimo, personal_release, tracker, copia_de_job_id, descripcion, personal_signature,
                 subir_igualmente, trailer, intake_approval, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, 'queued', 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, 'queued', 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 item["id"], request_item_id, request_title, request_url,
@@ -405,6 +406,7 @@ def _insert_and_start_queued_job(
                 tracker,
                 copia_de_job_id,
                 (descripcion or "").strip() or None,
+                int(bool(personal_signature and (descripcion or "").strip())),
                 int(subir_igualmente),
                 (trailer or "").strip() or None,
                 intake_approval,
@@ -515,6 +517,7 @@ def queue_upload_for_item(
     personal_release: bool | None = None,
     tracker: str = trackers.POR_DEFECTO,
     descripcion: str | None = None,
+    personal_signature: bool = False,
     confirmar_incierta: bool = False,
     conn=None,
     trailer: str | None = None,
@@ -574,7 +577,7 @@ def queue_upload_for_item(
             lote_id=lote_id,
             anonimo=anonimo, personal_release=personal_release,
             tracker=tracker,
-            descripcion=descripcion,
+            descripcion=descripcion, personal_signature=personal_signature,
             trailer=trailer, intake_approval=intake_approval,
             comprobar_incierta=not confirmar_incierta,
         )
@@ -667,7 +670,7 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
             personal_release=None if original.get("personal_release") is None else bool(original.get("personal_release")),
             tracker=original.get("tracker") or trackers.POR_DEFECTO,
             copia_de_job_id=original.get("copia_de_job_id"),
-            descripcion=original.get("descripcion"),
+            descripcion=original.get("descripcion"), personal_signature=bool(original.get("personal_signature")),
             trailer=original.get("trailer"), intake_approval=original["intake_approval"],
             subir_igualmente=subir_igualmente,
         )
@@ -719,7 +722,7 @@ def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str
         copia_de_job_id=fuente["id"],
         copia_de_estado=tuple(fuente.get(c) for c in _COPY_SOURCE_STATE),
         # La misma descripción propia que llevó en el otro tracker.
-        descripcion=fuente.get("descripcion"),
+        descripcion=fuente.get("descripcion"), personal_signature=bool(fuente.get("personal_signature")),
         trailer=fuente.get("trailer"),
         written=written,
     )

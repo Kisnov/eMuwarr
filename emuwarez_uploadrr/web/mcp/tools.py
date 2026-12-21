@@ -218,7 +218,7 @@ _UPLOAD_FIELDS = (
     "display_title", "year", "media_type", "error_message", "exit_code", "started_at", "finished_at", "created_at",
     "result_url", "result_torrent_id", "duration_seconds", "retry_count", "retry_of_job_id", "progress_phase",
     "queue_position", "queue_total", "lote_id", "trailer_estado", "resultado_incierto", "pendiente_moderacion",
-    "copia_de_job_id",
+    "estado_en_tracker", "copia_de_job_id",
 )
 
 

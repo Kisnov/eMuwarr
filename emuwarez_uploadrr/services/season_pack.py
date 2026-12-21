@@ -723,13 +723,17 @@ def _con_idiomas(episode_entries: list[dict], idiomas_audio: dict | None, *, rea
             for e in episode_entries]
 
 
-def reglas_del_pack(season: dict, tracker: str, conn, idiomas: dict | None = None, *, read_file: bool = True):
+def reglas_del_pack(season: dict, tracker: str, conn, idiomas: dict | None = None, *, read_file: bool = True,
+                    episodes: list[dict] | None = None):
     """La regla de idioma de `tracker` en cada capítulo disponible de la temporada y la variante del pack, sin construir
     el plan entero (sin propuestas ni TMDb): lo que se mira al encolar y en el Resumen (tracker_rules.rules_for_upload).
-    `idiomas`: los elegidos para las pistas sin idioma, por posición."""
+    `idiomas`: los elegidos para las pistas sin idioma, por posición. `episodes`: the season's available episodes when
+    the caller has just read them."""
     from .tracker_rules import Rules
-    entries = _con_idiomas([{"episode": e} for e in _get_season_episodes(season["id"], conn=conn)
-                            if e.get("local_status") == LocalStatus.AVAILABLE.value], idiomas, read_file=read_file)
+    if episodes is None:
+        episodes = [e for e in _get_season_episodes(season["id"], conn=conn)
+                    if e.get("local_status") == LocalStatus.AVAILABLE.value]
+    entries = _con_idiomas([{"episode": e} for e in episodes], idiomas, read_file=read_file)
     anime = tracker != "emu" and es_anime_el_pack(season, conn)
     errores = _spanish_errors(entries, tracker, anime=anime)
     if errores:

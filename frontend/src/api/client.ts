@@ -88,6 +88,9 @@ interface RequestOptions {
   signal?: AbortSignal
 }
 
+const timedOut = (signal?: AbortSignal) => signal?.aborted === true && signal.reason?.name === 'TimeoutError'
+const tookTooLong = (err: unknown) => new ApiClientError(t('El servidor ha tardado demasiado en responder.'), 0, err)
+
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, skipAuth = false, signal } = options
 
@@ -125,6 +128,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       signal,
     })
   } catch (err) {
+    if (timedOut(signal)) throw tookTooLong(err)
     throw new ApiClientError(
       t('No se pudo conectar con el servidor: la petición no llegó a completarse.'),
       0,
@@ -147,6 +151,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   try {
     data = ct.includes('application/json') ? await resp.json() : await resp.text()
   } catch (err) {
+    if (timedOut(signal)) throw tookTooLong(err)
     throw new ApiClientError(
       t('El servidor respondió con algo que no se pudo leer (HTTP {status}).', { status: resp.status }),
       resp.status,

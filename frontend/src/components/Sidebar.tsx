@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { NAV_ITEMS, type NavItem } from '../types/domain'
-import { ServiceIcon } from './ServiceIcon'
+import { AppLogo } from './AppLogo'
 import { useTooltip } from './Tooltip'
 import { SystemStatusPanel } from './SystemStatusPanel'
 import { CuentaDelCajon } from './CuentaDelCajon'
@@ -183,7 +183,7 @@ export function Sidebar({ active, onNavigate, movil = false, abierta = false, on
         aria-label={movil ? t('Cerrar menú') : collapsed ? t('Expandir menú') : t('Contraer menú')}
         {...logoTip}
       >
-        <ServiceIcon type="emu" size={28} />
+        <AppLogo size={28} />
         {!collapsed && <span className="sidebar-logo-text" translate="no">eMuwarr</span>}
         {/* Plegada, el tooltip del logo no sale con el dedo: el chevrón dice que se puede abrir. */}
         {collapsed && <span className="sidebar-expandir"><IconoDesplegar abierto={false} size={12} /></span>}

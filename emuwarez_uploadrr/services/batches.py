@@ -689,7 +689,7 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
 def enqueue_batch(conn: sqlite3.Connection, entries: list[dict],
                   tracker_ids: Iterable[str] = (trackers.POR_DEFECTO,), *, maximum: int = MAX_BATCH_ITEMS,
                   anonymous: bool | None = None, personal_release: bool | None = None,
-                  description: str | None = None, batch_id: str | None = None,
+                  description: str | None = None, personal_signature: bool = False, batch_id: str | None = None,
                   intake_approval: str = "manual") -> dict:
     """Encola varias subidas como un lote, en el orden dado (el de la cola), una por elemento y tracker de
     `tracker_ids` (eMuwarez primero y los demás en su orden; `checks` son las comprobaciones con las normas del
@@ -711,7 +711,8 @@ def enqueue_batch(conn: sqlite3.Connection, entries: list[dict],
 
     if not 1 <= len(entries) <= maximum:
         raise ValueError(i18n.t("Un lote lleva entre 1 y {maximum} elementos.", maximum=maximum))
-    common = {"anonimo": anonymous, "personal_release": personal_release, "descripcion": description}
+    common = {"anonimo": anonymous, "personal_release": personal_release, "descripcion": description,
+              "personal_signature": personal_signature}
     if intake_approval != "manual":
         common["intake_approval"] = intake_approval
     # eMuwarez primero, como en el Resumen.

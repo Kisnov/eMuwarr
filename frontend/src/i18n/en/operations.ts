@@ -246,6 +246,7 @@ export const operations: Record<string, string> = {
   'Proveedor: {provider} ({detail})': 'Provider: {provider} ({detail})',
   // api/client.ts, api/maintenance.ts
   'No se pudo conectar con el servidor: la petición no llegó a completarse.': 'Could not connect to the server: the request did not complete.',
+  'El servidor ha tardado demasiado en responder.': 'The server took too long to answer.',
   'No autorizado': 'Unauthorized',
   'El servidor respondió con algo que no se pudo leer (HTTP {status}).': 'The server replied with something that could not be read (HTTP {status}).',
 }

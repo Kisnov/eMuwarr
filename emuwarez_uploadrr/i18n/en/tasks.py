@@ -138,6 +138,16 @@ tasks: dict[str, str] = {
     "{n} torrents nuevos, {total} en catálogo": "{n} new torrents, {total} in the catalogue",
     "{n} torrents descargados, {total} en catálogo": "{n} torrents downloaded, {total} in the catalogue",
     ", {n} elementos comparados": ", {n} items compared",
+    # services/seeding_watch.py
+    "Vigilar el seeding": "Watch the seeding",
+    "Mira en qBittorrent si alguna subida tuya ha dejado de sembrarse porque faltan sus archivos o dan error, y avisa una sola vez si sigue así en la lectura siguiente. No llama a ningún tracker.":
+        "Checks in qBittorrent whether any upload of yours stopped seeding because its files are missing or give errors, "
+        "and warns once if it is still so in the next reading. It doesn't call any tracker.",
+    "Ya hay una lectura de qBittorrent en marcha.": "qBittorrent is already being read.",
+    "Aún no has subido nada": "You haven't uploaded anything yet",
+    "Subidas en qBittorrent: {total}. Con archivos perdidos o en error: {n}.":
+        "Uploads in qBittorrent: {total}. With missing files or errors: {n}.",
+    "Subidas en qBittorrent: {total}. Ninguna con errores.": "Uploads in qBittorrent: {total}. None with errors.",
     # services/screenshot_health.py (the «Comprobar capturas» task)
     "Comprobar capturas": "Check screenshots",
     "Pide una vez cada captura alojada de tus subidas terminadas y avisa de las que ya no se ven (el host la borró o cerró). «Subir también a…» no reutiliza capturas caídas.":

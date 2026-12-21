@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SeedingResponse } from '../../api/seeding'
 import type { UploadJob } from '../../types/api'
-import { estadoVisible } from '../estadoDeSubida'
+import { chipEnTracker, estadoVisible } from '../estadoDeSubida'
 
 const subida = (parcial: Partial<UploadJob>): UploadJob => ({ id: 7, status: 'completed', ...parcial }) as UploadJob
 const seeding = (estado: string, etiqueta: string): SeedingResponse => ({
@@ -27,10 +27,16 @@ describe('estadoVisible', () => {
       .toBe('El torrent ya está en Milnueve: usa «Reenviar a qBittorrent» para sembrarlo.')
   })
 
-  it('pendiente_moderacion se marca solo en una completada que lo trae', () => {
-    expect(estadoVisible(subida({ result_url: 'x', pendiente_moderacion: true }), null).pendienteModeracion).toBe(true)
-    expect(estadoVisible(subida({ result_url: 'x' }), null).pendienteModeracion).toBeUndefined()
-    expect(estadoVisible(subida({ status: 'failed', pendiente_moderacion: true }), null).pendienteModeracion).toBeUndefined()
+  it('lo que dice su tracker se marca solo en una completada que lo trae', () => {
+    expect(estadoVisible(subida({ result_url: 'x', estado_en_tracker: 'desaparecida' }), null).enTracker).toBe('desaparecida')
+    expect(estadoVisible(subida({ result_url: 'x', estado_en_tracker: null }), null).enTracker).toBeUndefined()
+    expect(estadoVisible(subida({ status: 'failed', estado_en_tracker: 'pendiente' }), null).enTracker).toBeUndefined()
+  })
+
+  it('cada estado en el tracker tiene su chip, con el nombre del tracker en la ayuda', () => {
+    const chips = (['pendiente', 'sin_aparecer', 'desaparecida'] as const).map(e => chipEnTracker(e, 'Milnueve'))
+    expect(chips.map(c => c.texto)).toEqual(['Pendiente de moderación', 'Sin aparecer en el tracker', 'Ya no aparece en el tracker'])
+    for (const chip of chips) expect(chip.ayuda).toContain('Milnueve')
   })
 
   it('sin datos de qBittorrent no inventa el seeding', () => {

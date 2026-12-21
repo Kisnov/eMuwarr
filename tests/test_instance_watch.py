@@ -23,6 +23,7 @@ arr, conn, _progreso_aparte = arr_falso.arr, arr_falso.conn, arr_falso._progreso
 def _estado_aparte(monkeypatch):
     """El estado de la vigilancia es del módulo: que un test no deje nada al siguiente."""
     monkeypatch.setattr(vig, "_was_responding", {})
+    monkeypatch.setattr(vig, "_pending_recovery", set())
     monkeypatch.setattr(vig, "_synced_at", {})
     monkeypatch.setattr(vig, "_last_look", {})
     monkeypatch.setattr(library.sync, "_LIB_SYNC_PROGRESS", dict(library.sync._LIB_SYNC_PROGRESS))
@@ -116,23 +117,57 @@ def test_instance_already_down_at_first_look_syncs_when_it_returns(
     assert sincronizaciones == ["Sonarr"]
 
 
-def test_two_consecutive_transitions_sync_only_once(conn, arr, instancias, reloj, sincronizaciones):
+@pytest.mark.parametrize("host", ["radarr", "sonarr"])
+def test_recovery_waits_out_cooldown_without_another_outage(conn, arr, instancias, reloj, sincronizaciones, host):
+    paso = vig.COOLDOWN.total_seconds() / (3 * 60)
+    vig.watch_instances(conn)
+    for _ in range(2):
+        instancias[host] = False
+        vig.watch_instances(conn)
+        instancias[host] = True
+        vig.watch_instances(conn)
+        reloj.avanza(paso)
+    assert vig.watch_instances(conn) == ("completed", "2 instancias comprobadas, 0 sin responder")
+    assert vig.down_instances(conn) == []
+    assert sincronizaciones == [host.capitalize()]
+
+    reloj.avanza(paso * 2)
+    vig.watch_instances(conn)
+    assert sincronizaciones == [host.capitalize()] * 2
+    reloj.avanza(vig.COOLDOWN.total_seconds() / 60 + 1)
+    vig.watch_instances(conn)
+    assert sincronizaciones == [host.capitalize()] * 2
+
+
+@pytest.mark.parametrize("stop", ["instance", "setting", "setting_watch", "all_instances"])
+def test_disabling_discards_pending_recovery(conn, arr, instancias, reloj, sincronizaciones, stop):
     vig.watch_instances(conn)
     for _ in range(2):
         instancias["radarr"] = False
         vig.watch_instances(conn)
         instancias["radarr"] = True
         vig.watch_instances(conn)
-        reloj.avanza(5)
     assert sincronizaciones == ["Radarr"]
 
-    # Pasado el enfriamiento, la siguiente vuelta sí sincroniza.
-    reloj.avanza(vig.COOLDOWN.total_seconds() / 60)
-    instancias["radarr"] = False
+    if stop == "instance":
+        conn.execute("UPDATE instances SET enabled = 0 WHERE id = ?", (RADARR,))
+        vig.watch_instances(conn)
+        conn.execute("UPDATE instances SET enabled = 1 WHERE id = ?", (RADARR,))
+    elif stop in {"setting", "setting_watch"}:
+        set_setting(conn, "biblioteca.sincronizar_al_volver", "false")
+        if stop == "setting_watch":
+            status, _ = vig.watch_instances(conn)
+            assert status == "skipped"
+        else:
+            assert vig.nothing_to_watch(conn) == "Desactivado en Configuración"
+        set_setting(conn, "biblioteca.sincronizar_al_volver", "true")
+    else:
+        conn.execute("UPDATE instances SET enabled = 0")
+        assert vig.nothing_to_watch(conn) == "No hay instancias de Radarr o Sonarr activas"
+        conn.execute("UPDATE instances SET enabled = 1")
+    reloj.avanza(vig.COOLDOWN.total_seconds() / 60 + 1)
     vig.watch_instances(conn)
-    instancias["radarr"] = True
-    vig.watch_instances(conn)
-    assert sincronizaciones == ["Radarr", "Radarr"]
+    assert sincronizaciones == ["Radarr"]
 
 
 def test_with_a_sync_running_it_skips_and_retries_on_the_next(
@@ -144,6 +179,8 @@ def test_with_a_sync_running_it_skips_and_retries_on_the_next(
 
     with library._lib_sync_guard():
         estado, _ = vig.watch_instances(conn)
+        assert vig._was_responding[RADARR]
+        assert vig.down_instances(conn) == []
     assert sincronizaciones == []
     assert estado == "completed"
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from typing import Optional
+from typing import Any, Optional
 
 from ..i18n import N_, t
 from .settings import get_setting_canonical, get_setting_raw, leer_ajuste
@@ -57,6 +57,11 @@ EVENT_TYPES: dict[str, str] = {
     "cuenta_seeding_baja": N_("Bajón de seeding en eMuwarez"),
     # services/screenshot_health.py: uploads whose hosted screenshots stopped loading since the last check.
     "capturas_caidas": N_("Capturas caídas en tus subidas"),
+    # services/upload_followup.py: what becomes of an upload on its tracker between two readings of your uploads.
+    "upload_approved": N_("Subida aprobada en el tracker"),
+    "upload_missing": N_("Subida que no aparece en el tracker"),
+    # services/seeding_watch.py: uploads whose files qBittorrent lost or can't read.
+    "seeding_broken": N_("Subidas que han dejado de sembrarse"),
 }
 
 # Eventos que NO se mandan a Discord/Telegram salvo que se pidan a mano.
@@ -67,9 +72,10 @@ EVENT_TYPES: dict[str, str] = {
 # defecto, que es donde se mira el estado de la aplicación.
 # Que el asistente haya terminado de comprobar solo le sirve a quien tiene la aplicación abierta.
 # Dead screenshots of old uploads (weekly task) are looked at and fixed from the app, with no hurry.
+# An approved upload needs nothing done; one that is missing does, so a chat with the default events gets that one.
 # The intake folder names files and folders the user may not want in a chat: opt-in there.
 SOLO_UI_POR_DEFECTO: frozenset[str] = frozenset({"version_available", "upload_prepared", "capturas_caidas",
-                                                 "intake_ready"})
+                                                 "intake_ready", "upload_approved"})
 
 # When a channel has never been configured, default to forwarding every event
 # (so enabling Discord/Telegram "just works" without extra clicks).
@@ -315,6 +321,39 @@ def forward(
     if stored:
         publish(EVENT_NOTIFICATION, {"event_type": event_type, "level": level})
     _dispatch(conn, event_type, _format_message(title, body, link, content_title), poster_url=poster_url)
+
+
+def bell_takes_once(conn: sqlite3.Connection, state_key: str, *events: str) -> None:
+    """Add new `events` to a bell whose events were already chosen (a closed list without them), once: whoever takes them
+    out later keeps them out. At startup (web/app.py), before Settings can save a selection."""
+    from ..database import activar_evento_en_la_campana, get_state, set_state
+    if get_state(conn, state_key):
+        return
+    for event in events:
+        activar_evento_en_la_campana(conn, event)
+    set_state(conn, state_key, "1")
+    conn.commit()
+
+
+def emit_about_uploads(conn: sqlite3.Connection, event: str, title: str, body: str, jobs: list[dict[str, Any]],
+                       level: str) -> dict[str, Any]:
+    """The bell's row about one or several `jobs` ({"id", "title"}), in the caller's transaction, and what
+    `forward_about_uploads` needs after its commit. One upload opens its own page; several, Subidas, with their titles
+    in the text."""
+    names = list(dict.fromkeys(str(job.get("title") or f"#{job['id']}") for job in jobs))
+    one = len(jobs) == 1
+    if not one:
+        body = f"{', '.join(names[:5])}{'…' if len(names) > 5 else ''}. {body}"
+    content = names[0] if one else None
+    stored = emit(conn, event, title, body, level=level, link=None if one else "/uploads",
+                  entity_type="upload_job" if one else None, entity_id=jobs[0]["id"] if one else None,
+                  content_title=content, commit=False, dispatch=False, announce=False)
+    return {"event_type": event, "title": title, "body": body, "level": level, "content_title": content,
+            "stored": bool(stored)}
+
+
+def forward_about_uploads(conn: sqlite3.Connection, notice: dict[str, Any]) -> None:
+    forward(conn, link=app_link(conn, "/uploads"), **notice)
 
 
 def avisar_subida_preparada(

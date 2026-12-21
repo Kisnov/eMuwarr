@@ -746,6 +746,15 @@ def _green(checks: dict) -> bool:
         for c in checks.get("checks") or [])
 
 
+def _environment_reason(checks: dict) -> str:
+    """Why the environment check stopped it. An uploads folder qBittorrent doesn't see stops it too, though it only warns
+    in the wizard: nobody is there to see that the torrent wouldn't seed."""
+    unseen = i18n.t("qBittorrent no ve la carpeta de subidas")
+    if any(c.get("label") == unseen for c in checks.get("checks") or []):
+        return unseen
+    return i18n.t("falla una comprobación del entorno (qBittorrent, hosts de imágenes o el tracker)")
+
+
 def _identification_owed(conn: sqlite3.Connection, row: dict) -> bool:
     """Whether the file's film or series still waits for its TMDb search (with a key to do it): judged now it would be
     «sin identificar» only because its turn hasn't come."""
@@ -972,17 +981,18 @@ def auto_upload(conn: sqlite3.Connection, row: dict, rules: dict, result: dict,
                                    "source_mismatch_warning")):
         return [], i18n.t("el nombre tiene avisos (título, fuente o audio)")
     # Every tracker it goes to must pass its own environment check (its connection, image hosts, qBittorrent).
-    targets = [t for t in rules["trackers"] if t in green
-               and _green(run_upload_checks(conn, row["id"], scope="environment", tracker=t))]
+    environment = {t: run_upload_checks(conn, row["id"], scope="environment", tracker=t)
+                   for t in rules["trackers"] if t in green}
+    targets = [t for t, checks in environment.items() if _green(checks)]
     if not targets:
-        return [], i18n.t("falla una comprobación del entorno (qBittorrent, hosts de imágenes o el tracker)")
+        return [], _environment_reason(next(iter(environment.values()), {}))
     # Why each tracker it could go to is left out while others go: said in its notice, not lost behind those queued.
     left = {} if left_out is None else left_out
     for t, p in (result.get("trackers") or {}).items():
         if p.get("estado") == READY and t not in green:
             left[t] = i18n.t("tiene avisos en las comprobaciones, falta leer el catálogo del tracker o ya hay algo de este título")
         elif p.get("estado") == READY and t not in targets:
-            left[t] = i18n.t("falla una comprobación del entorno (qBittorrent, hosts de imágenes o el tracker)")
+            left[t] = _environment_reason(environment.get(t) or {})
     # Right before queuing, and with no save in between: the rules it was checked with still stand, the file is still
     # the one checked, and no tracker's catalog got something of this title meanwhile (the daily read can add it).
     # The catalog's writes wait from that read until the job is in the queue (CATALOG_WRITES). The library lock first,

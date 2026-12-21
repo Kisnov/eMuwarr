@@ -24,7 +24,12 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   `config.yaml`, go into the job's own file,
   `config_uploadrr/<job>.yaml` next to the DB (`<job>-reenvio.yaml` for «Reenviar a qBittorrent»; dir 0700, file 0600 via `O_EXCL`,
   deleted after the process, swept at startup, never in a backup), passed as `--config <absolute path>` (global, like `--eventos`),
-  and the user's files are never written (`test_config_uploadrr_por_subida.py` has the golden files). The checkout must have
+  and the user's files are never written (`test_config_uploadrr_por_subida.py` has the golden files). The selected destination mode
+  (`SIGNATURES.mode_<X>`) and the job's `personal_signature` determine the credit staged as `SIGNATURES._job_signature`.
+  An empty or null inline/aliased section does not need rewriting for other destinations: it cannot
+  supply global attribution, and existing tracker-specific footers remain available. A client-only
+  resend skips only signature staging because it never renders a description.
+  The checkout must have
   `"config": true` in its `contrato_eventos.json`; an older `uploadrr.path` fails the job with a clear error (`sin_config_por_subida`),
   and so does one that doesn't say it reads tracker files the way this app expects (`"tracker_files"` in that contract equal to
   `uploadrr_events.TRACKER_FILES_READER`, raised on both sides whenever Uploadrr does something else with a file). Each launch also
@@ -95,4 +100,9 @@ After a normal upload, a `cliente` event with reason `faltan_ficheros`/`error_fi
 the files; `ruta` says where it looks) fails the `qbittorrent_add` phase with `comun.mensaje_qbit_fallo`; the upload itself stays completed.
 eMuwarez hides every new upload until a moderator approves it (up to a day): `/api/torrents/<id>` is a 404 and the
 `uploader=` search leaves it out, so `my_torrents.pending_moderation` flags a completed, non-anonymous upload
-missing from a later «Tus subidas» read, without asking the tracker anything else.
+missing from a later «Tus subidas» read. `upload_followup.py` compares each read with the previous one: it notices when a
+pending upload gets listed, and when one is gone (listed before, missing from two reads in a row) or still unlisted after
+3 days, both confirmed by a 404 of `/api/torrents/<id>` (at most 5 of those per tracker and read). The API gives no
+moderation status or reason, so rejected and removed look the same. The first read marks old missing uploads silently.
+`seeding_watch.py` (hourly task, qBittorrent only) gives one grouped notice for uploads with missing files or an error in
+two reads at least 10 minutes apart. What its first read finds broken is marked silently, except uploads of the last day.

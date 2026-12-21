@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import errno
 import functools
 import json
 import logging
@@ -10,6 +11,7 @@ import os
 import re
 import shutil
 import sqlite3
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Optional
@@ -54,6 +56,10 @@ def db_path() -> Path:
 
 class BaseMasNuevaError(RuntimeError):
     """La base la dejó una versión más nueva de la aplicación; este código no puede abrirla."""
+
+
+class MigrationBackupError(sqlite3.OperationalError):
+    """The database could not be backed up safely, so migration did not start."""
 
 
 class _Conexion(sqlite3.Connection):
@@ -1167,8 +1173,13 @@ def _migrate_upload_jobs_trailer(conn: sqlite3.Connection) -> None:
     _anadir_columna(conn, "upload_jobs", "trailer", "TEXT")
 
 
+def _migrate_upload_jobs_personal_signature(conn: sqlite3.Connection) -> None:
+    """Older descriptions have no explicit declaration, regardless of their BBCode."""
+    _anadir_columna(conn, "upload_jobs", "personal_signature", "INTEGER NOT NULL DEFAULT 0")
+
+
 def _migrate_intake_approval(conn: sqlite3.Connection, desde: int) -> None:
-    """Old single-file folder batches cannot reliably be distinguished from unattended jobs after a sync.
+    """Schema 73. Old single-file folder batches cannot reliably be distinguished from unattended jobs after a sync.
     Require fresh manual submission instead of inventing an approval from the current file."""
     _anadir_columna(conn, "upload_jobs", "intake_approval", "TEXT NOT NULL DEFAULT 'manual'")
     if desde < 73:
@@ -1686,6 +1697,7 @@ def _compactar_tras_migrar(conn: sqlite3.Connection) -> None:
 
 
 _COPIAS_ANTES_DE_MIGRAR = 3
+_NOMBRE_COPIA_PREVIA = re.compile(r"pre-migracion-([0-9]{8}_[0-9]{6})(?:_([0-9]+))?-v-?[0-9]+[.]db")
 
 
 def _version_guardada(conn: sqlite3.Connection) -> Optional[int]:
@@ -1699,46 +1711,121 @@ def _version_guardada(conn: sqlite3.Connection) -> Optional[int]:
         return None
 
 
+def _copia_valida(ruta: Path, version: int) -> bool:
+    """La copia es autónoma: no se crea ni se recupera un journal al comprobarla."""
+    try:
+        uri = ruta.resolve().as_uri() + "?mode=ro&immutable=1"
+        with contextlib.closing(sqlite3.connect(uri, uri=True)) as copia:
+            return (copia.execute("PRAGMA quick_check").fetchall() == [("ok",)]
+                    and _version_guardada(copia) == version)
+    except (sqlite3.Error, OSError):
+        return False
+
+
+def _orden_copia_previa(ruta: Path) -> tuple[str, int, str]:
+    if marca := _NOMBRE_COPIA_PREVIA.fullmatch(ruta.name):
+        return marca[1], int(marca[2] or 0), ruta.name
+    return ruta.name.removeprefix("pre-migracion-"), 0, ruta.name
+
+
+def _destino_copia_previa(carpeta: Path, version: int) -> Path:
+    ahora = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    destino = carpeta / f"pre-migracion-{ahora}-v{version}.db"
+    ultima = max(
+        (_orden_copia_previa(copia)[:2] for copia in carpeta.glob(f"pre-migracion-*-v{version}.db")
+         if _NOMBRE_COPIA_PREVIA.fullmatch(copia.name)),
+        default=("", 0),
+    )
+    if ultima < (ahora, 0):
+        return destino
+    if ultima == (ahora, 0) and destino.is_file() and not _copia_valida(destino, version):
+        return destino
+    # Append after older attempts even if the wall clock moved backwards.
+    return carpeta / f"pre-migracion-{ultima[0]}_{ultima[1] + 1:04d}-v{version}.db"
+
+
+def _sincronizar_directorios_copia(carpeta: Path) -> bool:
+    if os.name != "posix":
+        return True
+    no_admitido = False
+    try:
+        # Sync the file entry and the backups directory itself before migrating.
+        for directorio in (carpeta, carpeta.parent):
+            fd = os.open(directorio, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            except OSError as exc:
+                if exc.errno not in (errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP):
+                    raise
+                no_admitido = True
+            finally:
+                os.close(fd)
+    except OSError as exc:
+        logger.warning("No se pudo sincronizar el directorio de la copia previa (errno %s)", exc.errno)
+        return False
+
+    if no_admitido:
+        logger.warning("El sistema de archivos no permite sincronizar el directorio de la copia previa")
+    return True
+
+
 def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
     """Deja en backups/ una copia de la base antes de tocar el esquema, que es lo único con lo que se vuelve atrás
-    tras una migración. Sin sitio para ella no la empieza: llenaba el disco hasta fallar. Devuelve si la base queda
-    copiada; si no, se migra igual e init_db lo deja dicho para la campana."""
+    tras una migración. Devuelve si la base queda copiada y comprobada, o si no hay fichero que guardar."""
     try:
         fichero = conn.execute("PRAGMA database_list").fetchone()[2]
         if not fichero:
             return True  # en memoria
         carpeta = Path(fichero).parent / "backups"
         carpeta.mkdir(mode=0o700, parents=True, exist_ok=True)
-        ahora = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        destino = carpeta / f"pre-migracion-{ahora}-v{version}.db"
-        if destino.exists():
-            return True
+        destino = _destino_copia_previa(carpeta, version)
         ocupa = sum(f.stat().st_size for f in (Path(fichero), Path(fichero + "-wal")) if f.exists())
         if shutil.disk_usage(carpeta).free < ocupa:
             logger.warning("No hay sitio para copiar la base antes de migrar (hacen falta %d MB)", ocupa // 2**20)
             return False
         conn.commit()  # VACUUM INTO no corre dentro de una transacción
-        # Creada antes en 0600 (lleva todas las claves): VACUUM INTO la crearía con el umask y quedaría legible.
-        os.close(os.open(destino, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        # Copia de claves: 0600 desde el principio. El nombre definitivo solo se ve si la copia ya está lista.
+        fd, nombre_parcial = tempfile.mkstemp(prefix=".pre-migracion-", suffix=".part", dir=carpeta)
+        parcial = Path(nombre_parcial)
+        publicada = False
         try:
-            conn.execute("VACUUM INTO ?", (str(destino),))
-        except Exception:
-            destino.unlink(missing_ok=True)  # una copia vacía no puede contar entre las últimas
-            raise
+            os.close(fd)
+            conn.execute("VACUUM INTO ?", (str(parcial),))
+            if not _copia_valida(parcial, version):
+                logger.warning("La copia antes de migrar no pasó la comprobación de SQLite o de versión")
+                return False
+            # VACUUM INTO no sincroniza la copia al disco. Publícala ya sincronizada y de una vez.
+            with parcial.open("rb+") as f:
+                os.fsync(f.fileno())
+            os.replace(parcial, destino)
+            publicada = True
+        finally:
+            if not publicada:
+                try:
+                    parcial.unlink(missing_ok=True)
+                except OSError:
+                    logger.warning("No se pudo retirar la copia parcial de antes de migrar", exc_info=True)
     except (sqlite3.Error, OSError):
         logger.warning("No se pudo copiar la base antes de migrar", exc_info=True)
         return False
+
+    sincronizada = _sincronizar_directorios_copia(carpeta)
+    # A validated file is already visible. Bound retry snapshots even when the
+    # directory sync failed and the migration must still stop.
     try:
-        copias = sorted(carpeta.glob("pre-migracion-*.db"))
-        # La primera de esta versión es la única anterior a un intento fallido de migrar: los
-        # reintentos de un arranque en bucle copian ya una base a medias y no deben llevársela.
-        intocable = next((c for c in copias if c.name.endswith(f"-v{version}.db")), None)
-        for vieja in copias[:-_COPIAS_ANTES_DE_MIGRAR]:
+        copias = sorted(carpeta.glob("pre-migracion-*.db"), key=_orden_copia_previa)
+        # Conserva la primera copia válida de esta versión: los reintentos tras una
+        # migración fallida pueden copiar una base a medias y no deben llevársela.
+        intocable = next((c for c in copias if c.name.endswith(f"-v{version}.db")
+                          and _copia_valida(c, version)), None)
+        # Keep the new snapshot even if backups of another schema sort after it.
+        anteriores = [c for c in copias if c != destino]
+        for vieja in anteriores[:-(_COPIAS_ANTES_DE_MIGRAR - 1)]:
             if vieja != intocable:
                 vieja.unlink(missing_ok=True)
     except OSError:  # la copia nueva ya está hecha
         logger.warning("No se pudieron retirar las copias antiguas de antes de migrar", exc_info=True)
-    return True
+    return sincronizada
 
 
 def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
@@ -1779,7 +1866,12 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
                 f"aplicación (esquema {SCHEMA_VERSION}). Usa una imagen igual o más nueva; para "
                 f"volver atrás, restaura la copia backups/pre-migracion-*-v{SCHEMA_VERSION}.db."
             )
-        sin_copia = version is not None and not _copia_antes_de_migrar(conn, version)
+        if version is not None and not _copia_antes_de_migrar(conn, version):
+            raise MigrationBackupError(
+                f"La base de datos no se ha migrado (esquema {version} → {SCHEMA_VERSION}): "
+                "no se pudo guardar una copia válida en backups/. Revisa el espacio libre y los permisos "
+                "de la carpeta de configuración y vuelve a arrancar."
+            )
         # Las migraciones que cambian ajustes solo corren al cruzar su esquema: repetidas en cada salto deshacían
         # lo que el usuario había cambiado después.
         desde = version or 0
@@ -2026,10 +2118,9 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
         if desde < 70:
             _migrate_ui_receives_intake_notice(conn)
         _migrate_upload_jobs_adoptada(conn)
+        _migrate_upload_jobs_personal_signature(conn)
         _migrate_intake_approval(conn, desde)
         set_state(conn, "schema_version", str(SCHEMA_VERSION))
-        if sin_copia:
-            set_state(conn, "migracion_sin_copia", str(version))  # backup_service.avisar_migracion_sin_copia
         conn.commit()
         if recortadas:
             # Fuera de la cascada y con la versión ya guardada: si no hay sitio o se corta, la migración no se repite.
@@ -2153,7 +2244,7 @@ def set_json_state(conn: sqlite3.Connection, key: str, value: Any) -> None:
 
 __all__ = [
     "DB_FILE", "SCHEMA_VERSION", "db_path", "connect", "db", "init_db", "preparar_base", "olvidar_esquema",
-    "BaseMasNuevaError", "borrar_peticiones", "borrar_biblioteca", "activar_evento_en_la_campana",
+    "BaseMasNuevaError", "MigrationBackupError", "borrar_peticiones", "borrar_biblioteca", "activar_evento_en_la_campana",
     "row_to_dict", "rows_to_dicts", "get_state", "set_state", "delete_state",
     "get_json_state", "set_json_state",
     "CANONICAL_SETTING_ALIASES", "get_setting_canonical",

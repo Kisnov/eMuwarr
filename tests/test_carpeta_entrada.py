@@ -314,6 +314,9 @@ def _listo_sin_subir(motivo: str) -> str:
     ({"catalogo": {"available": True, "conclusion": {"nivel": "sin-comparar", "ya_lo_tiene": False}}}, _AVISOS),
     ({"entorno": {"ready": False, "checks": [{"status": "fail"}]}},
      "falla una comprobación del entorno (qBittorrent, hosts de imágenes o el tracker)"),
+    ({"entorno": {"ready": True, "checks": [
+        {"id": "qbittorrent", "status": "skip", "label": "qBittorrent no ve la carpeta de subidas"}]}},
+     "qBittorrent no ve la carpeta de subidas"),
     ({"campos": {"fields": {"tag": "GRUPO"}, "source_warning": "estimada"}},
      "el nombre tiene avisos (título, fuente o audio)"),
     ({"campos": {"blocked": True, "error": "MediaInfo no responde"}}, "no se pudo preparar el nombre"),
