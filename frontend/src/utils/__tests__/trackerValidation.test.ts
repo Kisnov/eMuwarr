@@ -7,6 +7,12 @@ const movie = { ...tracker, validation: { min_screens: 2, max_screens: 6, movie_
 const trailer = 'https://youtu.be/abcdefghijk'
 
 describe('validateSummary', () => {
+  it('recognises the Other resolution in a generated name', () => {
+    expect(validateSummary(names, 'Film (2024) Other WEB-DL AMZN [GRP]', '', 'movie', '').name).toEqual([])
+    expect(validateSummary(names, 'The Other Guys 2010 WEB-DL [GRP]', '', 'movie', '').name)
+      .toEqual(['No se reconoce la resolución.'])
+  })
+
   it('does not count a numeric title as the release year', () => {
     expect(validateSummary(names, '1923 S01E01 1080p WEB-DL-GRUPO', '', 'episode', '').name).toEqual(['No se reconoce el año.'])
     expect(validateSummary(names, '1923 S01E01 2022 1080p WEB-DL-GRUPO', '', 'episode', '').name).toEqual([])
@@ -14,7 +20,7 @@ describe('validateSummary', () => {
 
   it('only checks declared rules, including when both screen limits are zero', () => {
     for (const target of [tracker, { ...tracker, validation: { min_screens: 0, max_screens: 0 } }]) {
-      expect(validateSummary(target, null, '# USE: as-is', 'movie', '')).toEqual({ name: [], description: [] })
+      expect(validateSummary(target, null, '# USE: as-is', 'movie', '')).toEqual({ name: [], description: [], trailerOk: false })
     }
   })
 

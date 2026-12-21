@@ -539,11 +539,13 @@ describe('película', () => {
     await escribirEn(area('Descripción propia (BBCode)'), '[b]Común[/b]')
     await pulsar(casilla('Otra para Milnueve'))
     expect(area('Descripción para Milnueve').value).toBe('[b]Común[/b]')  // empieza con la común
-    expect(texto()).toContain('No se reconoce el año.')
+    const report = (name: string) => [...document.querySelectorAll('.asist-dato-nota')]
+      .find(el => el.querySelector('strong')?.textContent === name)?.textContent
+    expect(report('N.O.B.S')).toBe('N.O.B.S · No se reconoce el año.')
     await escribirEn(area('Descripción para Milnueve'), '# USE: as-is')
-    expect(texto()).toContain('No se ven suficientes capturas')
+    expect(report('Milnueve')).toBe('Milnueve · El marcador desactiva las capturas automáticas. No se ven suficientes capturas en el BBCode (mínimo 1).')
     await escribirEn(area('Descripción para Milnueve'), '')
-    expect(texto()).not.toContain('No se ven suficientes capturas')
+    expect(report('Milnueve')).toBe('Milnueve · Comprueba las capturas al subir (mínimo 1).')
     await escribirEn(area('Descripción para Milnueve'), '[b]Solo Milnueve[/b]')
 
     await pulsar(boton('Subir a eMuwarez, N.O.B.S y Milnueve'))
@@ -553,7 +555,7 @@ describe('película', () => {
   })
 
   it('el tráiler pegado en el Resumen viaja como id, y uno que no es de YouTube no deja subir', async () => {
-    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez', validation: { movie_trailer: true } }])
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez', validation: { movie_trailer: true, min_screens: 4 } }])
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     await pulsar(boton('Continuar'))
@@ -570,7 +572,7 @@ describe('película', () => {
     expect(texto()).toContain('No es un enlace de YouTube')
     expect(boton('Subir a eMuwarez')?.disabled).toBe(true)
     await escribir('https://youtu.be/dQw4w9WgXcQ?si=x')
-    expect(texto()).toContain('Tráiler indicado.')
+    expect(texto()).toContain('Tráiler indicado. Comprueba las capturas al subir (mínimo 4).')
     expect(texto()).not.toContain('Tráiler de la película pendiente.')
 
     await pulsar(boton('Subir a eMuwarez'))

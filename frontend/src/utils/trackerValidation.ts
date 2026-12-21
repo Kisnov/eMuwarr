@@ -18,7 +18,7 @@ function descriptionParts(description: string) {
 }
 
 export function validateSummary(target: TrackerParaSubir, name: string | null | undefined, description: string, type: string, trailer: string) {
-  const result = { name: [] as string[], description: [] as string[] }
+  const result = { name: [] as string[], description: [] as string[], trailerOk: false }
   const { name_fields: fields = [], min_screens: min = 0, max_screens: max = 0, movie_trailer, english_description, synopsis } = target.validation ?? {}
   if (target.nombre_propio) result.name.push(t('Uploadrr generará el nombre al subir.'))
   else if (!name?.trim()) {
@@ -26,7 +26,10 @@ export function validateSummary(target: TrackerParaSubir, name: string | null | 
   } else {
     // A leading year can be the title itself, as in "1923 S01E01".
     if (fields.includes('year') && !/^.+\b(?:18|19|20)\d{2}\b/.test(name.trim())) result.name.push(t('No se reconoce el año.'))
-    if (fields.includes('resolution') && !/\b\d{3,4}[pi]\b/i.test(name)) result.name.push(t('No se reconoce la resolución.'))
+    // "Other" can be part of the title. In generated names the resolution follows the year or episode.
+    const hasResolution = /\b\d{3,4}[pi]\b/i.test(name)
+      || /\b(?:(?:18|19|20)\d{2}\)?|S\d{2,}(?:E\d{2,})?)\s+Other\b/i.test(name)
+    if (fields.includes('resolution') && !hasResolution) result.name.push(t('No se reconoce la resolución.'))
     if (fields.includes('season')) {
       if (type === 'season' && !/\bS\d{2,}\b/i.test(name)) result.name.push(t('No se reconoce la temporada (S01).'))
       if (type === 'episode' && !/\bS\d{2,}E\d{2,}\b/i.test(name)) result.name.push(t('No se reconoce el capítulo (S01E01).'))
@@ -49,9 +52,10 @@ export function validateSummary(target: TrackerParaSubir, name: string | null | 
       notes.push(t('Comprueba las capturas al subir (máximo {max}).', { max }))
     }
   }
-  if (movie_trailer && type === 'movie' && !/\[youtube\]\s*[\w-]{11}\s*\[\/youtube\]/i.test(body)) {
-    if (!automatic('trailer')) notes.push(t('El marcador desactiva el tráiler automático.'))
-    else if (!youtubeId(trailer)) notes.push(t('Tráiler de la película pendiente.'))
+  if (movie_trailer && type === 'movie') {
+    if (/\[youtube\]\s*[\w-]{11}\s*\[\/youtube\]/i.test(body) || (automatic('trailer') && youtubeId(trailer))) result.trailerOk = true
+    else if (!automatic('trailer')) notes.push(t('El marcador desactiva el tráiler automático.'))
+    else notes.push(t('Tráiler de la película pendiente.'))
   }
   if (english_description) notes.push(t('Comprueba que la descripción esté en inglés.'))
   if (synopsis) notes.push(t('Comprueba que la descripción incluya una sinopsis.'))

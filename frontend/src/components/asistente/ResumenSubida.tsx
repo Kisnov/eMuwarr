@@ -143,7 +143,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
       esTanda ? (batchIsEpisodes ? 'episode' : 'season') : tipo, esTanda ? '' : trailer)
     const notes = [...report.name]
     if (!notes.length && d.validation?.name_fields?.length) notes.push(t('Nombre sin avisos.'))
-    if (!esTanda && tipo === 'movie' && d.validation?.movie_trailer && !report.description.length) {
+    if (report.trailerOk) {
       notes.push(t('Tráiler indicado.'))
     }
     notes.push(...report.description)
