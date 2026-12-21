@@ -86,6 +86,7 @@ def escribir_estado(
     *,
     desde: Optional[Iterable[str]] = None,
     salvo: Iterable[str] = (),
+    desde_etapa: Optional[str] = None,
     status: Optional[str] = None,
     stage: Optional[str] = None,
     conn=None,
@@ -136,9 +137,11 @@ def escribir_estado(
             estados = sorted(set(salvo))
             condicion = (f" AND status NOT IN ({','.join('?' * len(estados))})"
                          if estados else "")
+        if desde_etapa is not None:
+            condicion += " AND stage = ?"
         cur = conn.execute(
             f"UPDATE upload_jobs SET {asignaciones} WHERE id = ?{condicion}",
-            [*campos.values(), *parametros_parada, job_id, *estados],
+            [*campos.values(), *parametros_parada, job_id, *estados, *([desde_etapa] if desde_etapa is not None else [])],
         )
         conn.commit()
         escribio = cur.rowcount > 0

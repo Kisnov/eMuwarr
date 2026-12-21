@@ -1006,7 +1006,7 @@ def _write_snapshot(job_id: int, column: str, data, conn) -> None:
     conn.commit()
 
 
-def _fail(job_id: int, message: str, *, only_preparing: bool = False) -> None:
+def _fail(job_id: int, message: str, *, only_preparing: bool = False, only_handoff: bool = False) -> None:
     """Marca el trabajo como fallido, salvo que el usuario ya lo hubiera
     cancelado.
 
@@ -1021,11 +1021,12 @@ def _fail(job_id: int, message: str, *, only_preparing: bool = False) -> None:
     reciente."""
     from .upload_execution import append_upload_log, _notify_upload_failed
     escrito = escribir_estado(
-        job_id, salvo=("cancelled",), desde=("queued", "preparing") if only_preparing else None,
+        job_id, salvo=("cancelled",), desde=("ready",) if only_handoff else ("queued", "preparing") if only_preparing else None,
+        desde_etapa="preflight" if only_handoff else None,
         status="failed", stage="failed",
         error_message=message, finished_at=_now_iso(),
     )
-    if only_preparing and not escrito:
+    if (only_preparing or only_handoff) and not escrito:
         return  # the guarded pipeline error cannot rewrite later or terminal states
     conn = connect()
     try:
@@ -2447,11 +2448,17 @@ def _paso_iniciar(t: _Trabajo) -> bool:
     append_upload_log(t.job_id, "info", i18n.t("Preparando la subida…"), stream="system", conn=t.conn)
     if not _populate_ready(t.job_id, t.item_id, conn=t.conn, season_overrides=t.season_overrides):
         return False  # _populate_ready ya apuntó el motivo
-    result = start_upload_job(t.job_id, dry_run=False, start=True, confirmation=START_TOKEN, conn=t.conn,
-                              pre_gated=True)
+    try:
+        result = start_upload_job(t.job_id, dry_run=False, start=True, confirmation=START_TOKEN, conn=t.conn,
+                                  pre_gated=True)
+    except Exception as exc:
+        # Only this step owns the freshly prepared row. A direct start that
+        # claimed its waiting stage, or a terminal row, must not be overwritten.
+        _fail(t.job_id, i18n.t("Error inesperado: {error}", error=texto_de_error(exc)), only_handoff=True)
+        raise
     if result.get("error"):
         _fail(t.job_id, result.get("message") or "; ".join(result.get("errors") or [])
-              or i18n.t("No se pudo iniciar la subida."))
+              or i18n.t("No se pudo iniciar la subida."), only_handoff=True)
         return False
     t.puerta_traspasada = True
     return True

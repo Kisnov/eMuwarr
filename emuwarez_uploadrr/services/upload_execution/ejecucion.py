@@ -784,6 +784,22 @@ def start_upload_job(
         cmd = build_uploadrr_execution_command(job, conn=conn)
         secrets = _collect_secrets(conn)
 
+        # Build the response before the thread takes ownership of a pre-acquired slot.
+        response = {
+            "job_id": job_id,
+            "action": "started",
+            "status": "running",
+            "stage": "running",
+            "dry_run": False,
+            "errors": [],
+            "warnings": validation.get("warnings", []),
+            "command_preview": redact_secrets(cmd.get("command_preview", ""), secrets),
+            "using_prepared_path": cmd.get("using_prepared_path"),
+            "message": t("Uploadrr ha terminado.") if wait
+            else t("Uploadrr iniciado en background. Consulta los logs para el progreso."),
+            "error": None,
+        }
+
         if not pre_gated:
             # Va a esperar plaza siguiendo en 'ready': la fase lo dice en la base
             # antes de lanzar el hilo, para que Cancelar (también desde otro
@@ -860,7 +876,6 @@ def start_upload_job(
                       job=job_id, error=texto_de_error(exc))
             raise
 
-        final = {"status": "running", "stage": "running"}
         if wait:
             try:
                 hilo.join()
@@ -871,22 +886,10 @@ def start_upload_job(
                 if proc is not None:
                     _detener_proceso(proc)
                 raise
-            final = get_upload_job(job_id, conn=conn) or final
+            final = get_upload_job(job_id, conn=conn) or response
+            response.update(status=final.get("status"), stage=final.get("stage"))
 
-        return {
-            "job_id": job_id,
-            "action": "started",
-            "status": final.get("status"),
-            "stage": final.get("stage"),
-            "dry_run": False,
-            "errors": [],
-            "warnings": validation.get("warnings", []),
-            "command_preview": redact_secrets(cmd.get("command_preview", ""), secrets),
-            "using_prepared_path": cmd.get("using_prepared_path"),
-            "message": t("Uploadrr ha terminado.") if wait
-            else t("Uploadrr iniciado en background. Consulta los logs para el progreso."),
-            "error": None,
-        }
+        return response
     finally:
         if own:
             conn.close()
