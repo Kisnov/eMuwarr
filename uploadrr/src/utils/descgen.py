@@ -1,4 +1,5 @@
 import os
+import re
 import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,6 +10,7 @@ import aiofiles
 import requests
 
 from src.progress import ProgressManager
+from src.utils import eventos
 from src.utils.bbcode import BBCODE
 
 from .console import log
@@ -23,6 +25,10 @@ AVISO_BAJA_CALIDAD = (
     "[i]Gracias por su comprensión.[/i]\n"
     "[/center]\n\n"
 )
+
+# An image in the text someone wrote. It may be a logo, so it counts towards the minimum of screenshots, never the maximum.
+# The app counts the same ones in trackerValidation.ts.
+_IMAGE = re.compile(r"\[img\b[^\]]*\]\s*([^\s\[\]]+)\s*\[/img\]", re.IGNORECASE)
 
 
 @dataclass
@@ -288,16 +294,21 @@ class DescGenerator:
         if validation:
             minimum = validation.get("min_screens", 0)
             maximum = validation.get("max_screens", 0)
-            if screen_count < minimum:
-                log.warning(
-                    "%s: El número de capturas añadidas por Uploadrr (%d) queda por debajo del mínimo de %d. "
-                    "Revisa si la descripción incluye capturas manuales suficientes.",
-                    tracker, screen_count, minimum,
-                )
+            total = screen_count + len(set(_IMAGE.findall(base)))
+            outside = None
+            if total < minimum:
+                outside = total
+                log.warning("%s: Capturas en la descripción: %d, por debajo del mínimo de %d.", tracker, total, minimum)
             elif maximum and screen_count > maximum:
+                outside = screen_count
                 log.warning(
                     "%s: El número de capturas añadidas por Uploadrr (%d) supera el máximo de %d.",
                     tracker, screen_count, maximum,
+                )
+            if outside is not None:
+                eventos.emitir(
+                    "aviso", codigo="capturas_fuera_de_rango",
+                    datos={"capturas": outside, "minimo": minimum, "maximo": maximum},
                 )
 
     async def _write_disc_info(self, descfile, discs: List[Dict]):

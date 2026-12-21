@@ -523,7 +523,7 @@ describe('película', () => {
   it('la descripción del Resumen va a todos los trackers, salvo al que tenga la suya', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([
       { id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S', validation: { name_fields: ['year'] } },
-      { id: 'mnv', nombre: 'Milnueve', validation: { min_screens: 1 } }])
+      { id: 'mnv', nombre: 'Milnueve', validation: { min_screens: 1 }, capturas: 4 }])
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     await pulsar(boton('Continuar'))
@@ -542,11 +542,11 @@ describe('película', () => {
     await escribirEn(area('Descripción propia (BBCode)'), '[b]Común[/b]')
     await pulsar(casilla('Otra para Milnueve'))
     expect(area('Descripción para Milnueve').value).toBe('[b]Común[/b]')  // empieza con la común
-    expect(trackerReport('N.O.B.S')).toBe('N.O.B.S · No se reconoce el año.')
+    expect(trackerReport('N.O.B.S')).toBe('N.O.B.S · ⚠ No se reconoce el año.')
     await escribirEn(area('Descripción para Milnueve'), '# USE: as-is')
-    expect(trackerReport('Milnueve')).toBe('Milnueve · El marcador desactiva las capturas automáticas. No se ven suficientes capturas en el BBCode (mínimo 1).')
+    expect(trackerReport('Milnueve')).toBe('Milnueve · ⚠ El marcador desactiva las capturas automáticas. Capturas: 0 de 1 como mínimo.')
     await escribirEn(area('Descripción para Milnueve'), '')
-    expect(trackerReport('Milnueve')).toBe('Milnueve · Comprueba las capturas al subir (mínimo 1).')
+    expect(trackerReport('Milnueve')).toBe('Milnueve · ✓ Capturas: 4.')
     await escribirEn(area('Descripción para Milnueve'), '[b]Solo Milnueve[/b]')
 
     await pulsar(boton('Subir a eMuwarez, N.O.B.S y Milnueve'))

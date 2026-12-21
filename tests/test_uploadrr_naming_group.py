@@ -214,6 +214,21 @@ def test_a_pack_checks_the_group_and_source_the_plan_uses(db_conn, monkeypatch, 
     assert not rules_for_upload(db_conn, season, "oe", proposal={"source": "BluRay"}).permitido
 
 
+@pytest.mark.parametrize(("name", "allowed"), [("Serie.S01E0{n}.1080p.WEB-DL-GRUPO", True), ("Serie.S01E0{n}.1080p.BluRay-GRUPO", False)])
+def test_a_pack_without_saved_proposals_takes_the_source_of_its_files(db_conn, web_only_group, monkeypatch, name, allowed):
+    from emuwarez_uploadrr.services import season_pack
+    from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
+    monkeypatch.setattr(season_pack, "reglas_del_pack", lambda *_a, **_k: Rules(True, "ok", None))
+    season = _item(db_conn, item_type="season")
+    for n in (1, 2):
+        episode = _item(db_conn, "GRUPO", "episode", season["id"])
+        db_conn.execute("UPDATE library_items SET path = ?, season_number = 1, episode_number = ?, resolution = '1080p' "
+                        "WHERE id = ?", (f"/data/{name.format(n=n)}.mkv", n, episode["id"]))
+    db_conn.commit()
+    for tracker in ("dark", "oe", "ihd"):
+        assert rules_for_upload(db_conn, season, tracker).permitido is allowed
+
+
 def test_rules_take_the_group_of_the_chosen_tag(db_conn):
     from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
     movie = {"item_type": "movie", "audio_languages": "eng", "original_language": "English", "resolution": "1080p",
