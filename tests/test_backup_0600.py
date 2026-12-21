@@ -176,6 +176,37 @@ def test_copia_con_el_mismo_nombre_debe_ser_valida_y_de_su_version(copia_previa,
     assert _copia_antes_de_migrar(_ConexionEspia(c, no_repetir), 44)
 
 
+def test_rotation_preserves_the_earliest_valid_schema_71_snapshot(copia_previa, monkeypatch):
+    from contextlib import closing
+    from emuwarez_uploadrr import database
+
+    conn, example = copia_previa
+    backups = example.parent
+    backups.mkdir()
+    invalid = backups / "pre-migracion-20260102_030404-v71.db"
+    invalid.write_bytes(b"incomplete snapshot from an earlier second")
+    timestamp = datetime.datetime(2026, 1, 2, 3, 4, 5)
+    earliest = backups / "pre-migracion-20260102_030405-v71.db"
+    monkeypatch.setattr(database, "datetime", SimpleNamespace(datetime=SimpleNamespace(now=lambda: timestamp)))
+
+    database.set_state(conn, "schema_version", "71")
+    database.set_state(conn, "snapshot_marker", "original")
+    assert database._copia_antes_de_migrar(conn, 71)
+    assert invalid.exists()  # No deletion except through ordinary retention.
+
+    for second in range(6, 12):
+        timestamp = timestamp.replace(second=second)
+        database.set_state(conn, "snapshot_marker", f"later-{second}")
+        assert database._copia_antes_de_migrar(conn, 71)
+
+    assert not invalid.exists()
+    assert earliest.exists()
+    with closing(sqlite3.connect(earliest)) as snapshot:
+        assert snapshot.execute("PRAGMA quick_check").fetchall() == [("ok",)]
+        assert database._version_guardada(snapshot) == 71
+        assert snapshot.execute("SELECT value FROM app_state WHERE key = 'snapshot_marker'").fetchone() == ("original",)
+
+
 def test_no_se_publica_una_copia_con_la_version_incorrecta(copia_previa):
     from emuwarez_uploadrr.database import _copia_antes_de_migrar
     c, copia = copia_previa

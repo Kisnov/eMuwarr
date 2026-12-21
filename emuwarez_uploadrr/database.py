@@ -1749,9 +1749,10 @@ def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
         return False
     try:
         copias = sorted(carpeta.glob("pre-migracion-*.db"))
-        # La primera de esta versión es la única anterior a un intento fallido de migrar: los
-        # reintentos de un arranque en bucle copian ya una base a medias y no deben llevársela.
-        intocable = next((c for c in copias if c.name.endswith(f"-v{version}.db")), None)
+        # Conserva la primera copia válida de esta versión: los reintentos tras una
+        # migración fallida pueden copiar una base a medias y no deben llevársela.
+        intocable = next((c for c in copias if c.name.endswith(f"-v{version}.db")
+                          and _copia_valida(c, version)), None)
         for vieja in copias[:-_COPIAS_ANTES_DE_MIGRAR]:
             if vieja != intocable:
                 vieja.unlink(missing_ok=True)
