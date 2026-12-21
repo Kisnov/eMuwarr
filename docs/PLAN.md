@@ -21,6 +21,12 @@ fichero en el mismo PR que cierra un punto: bórralo.**
   `GET /api/requests/filter` y `/{id}`): enviarlas sin abrir el navegador pide al staff de eMuwarez una ruta
   `POST /api/requests` o permiso para usar la sesión web (cookie + CSRF), con un máximo por semana. Gabriel lo pregunta.
 
+## Por probar en el NAS: carpeta de entrada
+
+- Verificar «Subir sola» con un fichero real y con una edición MKV en la copia reflink. La aprobación comprueba la
+  identidad y los metadatos del fichero al preparar el trabajo, pero no congela el contenido de un enlace duro.
+  Si el original se modifica mientras Uploadrr lo lee, no hay una instantánea del contenido.
+
 ## Por hacer: subir a más trackers
 
 Ya se sube a eMuwarez, N.O.B.S, Milnueve, Torrenteros, Lat-Team, DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD (cómo

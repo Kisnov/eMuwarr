@@ -2480,7 +2480,7 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
     elif case == "legacy":
         conn.execute("UPDATE upload_jobs SET intake_approval = 'manual'")
         for _ in range(2):
-            database._migrate_intake_approval(conn, 71)
+            database._migrate_intake_approval(conn, 72)
     conn.commit()
     monkeypatch.setattr(nomenclature, "build_nomenclature_apply_plan", lambda *a, **kw: {
         "status": "ready", "source_path": str(outside if case == "plan" else file), "nombre": "Test.mkv"})

@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 DB_FILE = CONFIG_DIR / "emuwarez_uploadrr.db"
 
-SCHEMA_VERSION = 72
+SCHEMA_VERSION = 73
 
 # Fase A del plan multitracker: el tracker de las filas de antes de que hubiera varios. Es `services.trackers.POR_DEFECTO`
 # (aquí en literal para que la base no importe servicios; test_tracker_en_la_base.py comprueba que coinciden).
@@ -1171,7 +1171,7 @@ def _migrate_intake_approval(conn: sqlite3.Connection, desde: int) -> None:
     """Old single-file folder batches cannot reliably be distinguished from unattended jobs after a sync.
     Require fresh manual submission instead of inventing an approval from the current file."""
     _anadir_columna(conn, "upload_jobs", "intake_approval", "TEXT NOT NULL DEFAULT 'manual'")
-    if desde < 72:
+    if desde < 73:
         conn.execute("""UPDATE upload_jobs SET intake_approval = 'legacy'
                         WHERE lote_id IS NOT NULL AND copia_de_job_id IS NULL AND intake_approval = 'manual'
                         AND library_item_id IN (
