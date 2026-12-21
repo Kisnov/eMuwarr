@@ -182,7 +182,7 @@ describe('«Necesita atención»', () => {
       servicios: [{ nombre: 'TMDb', error: 'no', ajustes: 'tmdb' }], instancias: [], fallidas: [], versionNueva: null,
     })
     expect(avisos.map(a => a.tipo)).toEqual(['disco', 'servicio'])
-    expect(avisos[0].detalle).toMatch(/^300([.,]0)?\sMB libres en \/config\./)
+    expect(avisos[0].detalle).toMatch(/^300([.,]0)?\sMB libres en \/config\. Libera espacio: sin él fallan las sincronizaciones, las subidas y las copias de seguridad\.$/)
     const [lleno] = avisosDeAtencion({ pocoEspacio: { path: '/config', free_bytes: 0 }, servicios: [], instancias: [], fallidas: [], versionNueva: null })
     expect(lleno.detalle).toMatch(/^0 B libres/)
   })

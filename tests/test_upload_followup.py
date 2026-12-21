@@ -93,7 +93,7 @@ def test_several_approved_at_once_are_one_notice_in_the_plural(conn, tracker, ch
     _read(conn, tracker, [7, 8], 6)
     [notice] = notification_center.list_notifications(conn)
     assert notice["title"] == "2 subidas aprobadas en eMuwarez"
-    assert "Ya salen en tus subidas" in notice["body"]
+    assert notice["body"] == "Peli 7, Peli 8. Ya salen en tus subidas del tracker."
 
 
 def test_listed_from_its_first_reading_is_not_news(conn, tracker, chats):

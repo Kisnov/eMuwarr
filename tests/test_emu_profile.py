@@ -155,6 +155,26 @@ def test_a_key_rejected_in_another_call_is_read_once_so_the_error_shows(conn, ll
     assert get_profile(conn)["error"] and len(fallos) == 1      # and not every hour
 
 
+def test_a_rejected_key_is_not_read_every_minute_while_the_tracker_is_down(conn, llamadas, monkeypatch):
+    from emuwarez_uploadrr.integrations import emu
+    get_profile(conn)
+    emu._anotar_rechazo(llamadas[0], "EMU", True)
+    _intento_hace(conn, timedelta(minutes=5))
+    reads = []
+
+    def down(api_key, base_url=None, **kw):
+        reads.append(api_key)
+        raise IntegrationError("down", status=503)
+    monkeypatch.setattr(emu_profile, "emu_get_user", down)
+    for _ in range(3):
+        get_profile(conn)
+        _intento_hace(conn, timedelta(minutes=5))
+    assert len(reads) == 1
+    _intento_hace(conn, timedelta(hours=1))
+    get_profile(conn)
+    assert len(reads) == 2      # at the usual hour, until the tracker says whether the key is good
+
+
 def test_fills_settings_user_only_if_empty(conn, llamadas):
     get_profile(conn)
     assert get_setting_canonical(conn, "emu.username") == "Kisnov"
