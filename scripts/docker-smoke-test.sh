@@ -176,7 +176,14 @@ fi
 # El HTML solo no basta: sin su JavaScript la página se queda en blanco.
 JS=$(echo "$ROOT_BODY" | grep -o '/assets/[^"]*\.js' | head -n1 || true)
 if [ -n "$JS" ]; then
-    check_endpoint "GET $JS" "${BASE_URL}${JS}"
+    # Si falta el fichero, la app responde 200 con el HTML de la portada.
+    JS_BODY=$(http_body "${BASE_URL}${JS}")
+    if [ -z "$JS_BODY" ] || grep -qiE '<(!doctype )?html' <<<"${JS_BODY:0:200}"; then
+        log_fail "GET $JS → no devuelve JavaScript"
+        FAIL=$((FAIL + 1))
+    else
+        check_endpoint "GET $JS" "${BASE_URL}${JS}"
+    fi
 else
     log_fail "GET / → el HTML no carga ningún JavaScript de /assets"
     FAIL=$((FAIL + 1))
