@@ -57,6 +57,11 @@ def test_sin_descripcion_propia_queda_vacia(tmp_path):
     assert "description" not in meta
 
 
+def test_screens_without_imgsize_keeps_the_image(tmp_path):
+    description = _edit_desc(tmp_path, "# USE: screens+no-imgsize")
+    assert f"[img]{CAPTURA['raw_url']}[/img]" in description
+
+
 def test_auto_desc_usa_el_txt_junto_al_video(tmp_path):
     video = tmp_path / "Peli.mkv"
     video.write_bytes(b"")

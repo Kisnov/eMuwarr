@@ -434,9 +434,7 @@ class DescGenerator:
 
         if img_size is None:
             img_size = 350 if tracker in ("CBR", "TVC", "PTP") else self.config["DEFAULT"].get("img_size", 500)
-        if control and not control.modify_img_size:
-            img_size = ""  # No size modification
-        if int(img_size) == 0:
+        if (control and not control.modify_img_size) or int(img_size) == 0:
             img_size = ""
 
         inline_imgs = int(self.config["DEFAULT"].get("inline_imgs", 0)) or 0
