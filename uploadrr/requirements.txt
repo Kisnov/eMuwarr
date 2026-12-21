@@ -7,7 +7,7 @@ deluge-client==1.10.2
 ffmpeg-python==0.2.0
 guessit==4.5.5
 httpx==0.29.0
-imdbinfo==0.16.1
+imdbinfo==0.16.2
 Jinja2==3.1.6
 langcodes[data]==3.5.1
 pillow==13.0.0
@@ -25,5 +25,5 @@ torf==4.3.1
 # the package requests and qbittorrent-api use.
 curl-cffi==0.17.1
 imdbinfo-aws==1.15.3
-niquests==3.21.3
-urllib3-future==2.25.909
+niquests==3.21.5
+urllib3-future==2.25.910
