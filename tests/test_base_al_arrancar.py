@@ -5,9 +5,15 @@ C1 e INFRA-1 de la revisión de 2026-10-31.
 """
 from __future__ import annotations
 
+import datetime
+import errno
+import os
 import logging
+import shutil
 import sqlite3
 from contextlib import closing
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -156,6 +162,198 @@ def test_restaurar_una_copia_de_otro_esquema_la_migra_en_el_acto(tmp_path):
     # Sin esperar a la próxima petición: tras restaurar, cada hilo que llegaba empezaba la cascada por su cuenta.
     assert _version(ruta) == str(SCHEMA_VERSION)
     assert str(ruta) in database._esquema_listo
+
+
+def test_failed_staged_migration_leaves_live_database_and_settings_untouched(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import backup_service as bs
+
+    ruta = db_path()
+    settings = ruta.parent / "settings.json"
+    with db() as conn:
+        set_state(conn, "restore_marker", "archive")
+        set_state(conn, "schema_version", str(SCHEMA_VERSION - 1))
+    settings.write_text('{"marker":"archive"}')
+    archive = bs.create_config_backup(output_dir=tmp_path / "source")["archive_path"]
+
+    _poner_version(ruta, SCHEMA_VERSION)
+    with db() as conn:
+        set_state(conn, "restore_marker", "live")
+    settings.write_text('{"marker":"live"}')
+    copias_que_fallan = []
+
+    def failed_backup(conn, _):
+        copias_que_fallan.append(conn.execute("PRAGMA database_list").fetchone()[2])
+        return False
+
+    monkeypatch.setattr(database, "_copia_antes_de_migrar", failed_backup)
+    result = bs.restore_config_backup(archive, dry_run=False, apply=True, confirmation=bs.RESTORE_CONFIRMATION)
+
+    assert result["ok"] is False and "no se ha migrado" in result["error"]
+    assert _version(ruta) == str(SCHEMA_VERSION)
+    with db() as conn:
+        assert get_state(conn, "restore_marker") == "live"
+    assert settings.read_text() == '{"marker":"live"}'
+    [staged] = copias_que_fallan
+    assert ruta.parent / "backups" in Path(staged).parents
+    assert not Path(staged).exists()
+
+
+def test_staged_old_restore_preserves_keys_and_revokes_tokens(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import backup_service as bs
+    from emuwarez_uploadrr.services import mcp_tokens
+    from emuwarez_uploadrr.services.settings import get_setting_canonical, set_setting
+
+    ruta = db_path()
+    with db() as conn:
+        set_state(conn, "restore_marker", "archive")
+        set_state(conn, "schema_version", str(SCHEMA_VERSION - 1))
+        set_setting(conn, "tmdb.api_key", "key-excluded-from-backup")
+        mcp_tokens.create_token(conn, "archived client", "read")
+    archive = bs.create_config_backup(output_dir=tmp_path / "source")["archive_path"]
+
+    _poner_version(ruta, SCHEMA_VERSION)
+    with db() as conn:
+        set_state(conn, "restore_marker", "live")
+        set_setting(conn, "tmdb.api_key", "live-key-to-keep")
+        live_id, _ = mcp_tokens.create_token(conn, "live client", "read")
+
+    preparar_real = bs._preparar_base_restaurada
+    ids_durante_restauracion = []
+
+    def advance_live_sequence(*args, **kwargs):
+        staged = preparar_real(*args, **kwargs)
+        with db() as conn:
+            mcp_id, _ = mcp_tokens.create_token(conn, "while staging", "read")
+            ids_durante_restauracion.append(mcp_id)
+        return staged
+
+    monkeypatch.setattr(bs, "_preparar_base_restaurada", advance_live_sequence)
+    result = bs.restore_config_backup(archive, dry_run=False, apply=True, confirmation=bs.RESTORE_CONFIRMATION)
+
+    assert result["ok"], result
+    assert "tmdb.api_key" in result["secrets_kept"]
+    with db() as conn:
+        assert get_state(conn, "schema_version") == str(SCHEMA_VERSION)
+        assert get_state(conn, "restore_marker") == "archive"
+        assert get_setting_canonical(conn, "tmdb.api_key") == "live-key-to-keep"
+        assert mcp_tokens.list_tokens(conn) == []
+        new_id, _ = mcp_tokens.create_token(conn, "after restore", "read")
+        assert new_id > ids_durante_restauracion[0] > live_id
+
+
+def test_an_upload_started_during_staging_is_not_overwritten(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import backup_service as bs
+
+    ruta = db_path()
+    with db() as conn:
+        set_state(conn, "restore_marker", "archive")
+        set_state(conn, "schema_version", str(SCHEMA_VERSION - 1))
+    archive = bs.create_config_backup(output_dir=tmp_path / "source")["archive_path"]
+
+    _poner_version(ruta, SCHEMA_VERSION)
+    with db() as conn:
+        set_state(conn, "restore_marker", "live")
+
+    preparar_real = bs._preparar_base_restaurada
+
+    def start_live_upload(*args, **kwargs):
+        staged = preparar_real(*args, **kwargs)
+        with db() as conn:
+            conn.execute("INSERT INTO upload_jobs (title, path, status, stage, created_at, updated_at) "
+                         "VALUES ('ordinary job', '', 'running', 'running', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")
+        return staged
+
+    monkeypatch.setattr(bs, "_preparar_base_restaurada", start_live_upload)
+    result = bs.restore_config_backup(archive, dry_run=False, apply=True, confirmation=bs.RESTORE_CONFIRMATION)
+
+    assert result["ok"] is False and "hay subidas en marcha" in result["error"]
+    with db() as conn:
+        assert get_state(conn, "restore_marker") == "live"
+        assert conn.execute("SELECT status FROM upload_jobs").fetchone()[0] == "running"
+
+
+def test_same_second_undo_uses_prior_archive_without_overwriting_it(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import backup_service as bs
+
+    class FrozenDatetime(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 1, 2, 3, 4, 5, tzinfo=tz)
+
+    monkeypatch.setattr(bs, "datetime", SimpleNamespace(datetime=FrozenDatetime, timedelta=datetime.timedelta))
+    with db() as conn:
+        set_state(conn, "restore_marker", "archive")
+    archive = bs.create_config_backup(output_dir=tmp_path / "source")["archive_path"]
+    with db() as conn:
+        set_state(conn, "restore_marker", "live before restoring")
+
+    def apply(path):
+        result = bs.restore_config_backup(str(path), dry_run=False, apply=True, confirmation=bs.RESTORE_CONFIRMATION)
+        assert result["ok"], result
+        return result
+
+    first = apply(archive)
+    undo = bs.get_backup_dir() / first["copia_previa"]
+    original = undo.read_bytes()
+    second = apply(undo)
+
+    assert second["copia_previa"] != undo.name
+    assert undo.read_bytes() == original
+    with db() as conn:
+        assert get_state(conn, "restore_marker") == "live before restoring"
+
+
+def test_old_archive_restores_into_a_new_config_directory(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import backup_service as bs
+
+    monkeypatch.setenv("CONFIG_DIR", str(tmp_path / "existing config"))
+    ruta = db_path()
+    with db() as conn:
+        set_state(conn, "restore_marker", "source installation")
+        set_state(conn, "schema_version", str(SCHEMA_VERSION - 1))
+    (ruta.parent / "settings.json").write_text('{"marker":"source"}')
+    archive = bs.create_config_backup(output_dir=tmp_path / "source")["archive_path"]
+
+    nueva = tmp_path / "new config"
+    monkeypatch.setenv("CONFIG_DIR", str(nueva))
+    assert not nueva.exists()
+    result = bs.restore_config_backup(archive, dry_run=False, apply=True, confirmation=bs.RESTORE_CONFIRMATION)
+
+    assert result["ok"] and result["copia_previa"] is None
+    assert (nueva / "backups").is_dir() and not list((nueva / "backups").iterdir())
+    assert (nueva / "settings.json").read_text() == '{"marker":"source"}'
+    assert _version(nueva / ruta.name) == str(SCHEMA_VERSION)
+    with db() as conn:
+        assert get_state(conn, "restore_marker") == "source installation"
+
+
+def test_failed_raw_restore_publication_does_not_truncate_live_file(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import backup_service as bs
+
+    monkeypatch.setenv("CONFIG_DIR", str(tmp_path / "legacy config"))
+    ruta = db_path()
+    ruta.write_bytes(b"legacy archive file")
+    archivo = bs.create_config_backup(output_dir=tmp_path / "source")["archive_path"]
+    ruta.write_bytes(b"legacy live file")
+    replace_real, copy_real = os.replace, shutil.copyfile
+
+    def failed_replace(origen, destino):
+        if Path(destino) == ruta:
+            raise OSError(errno.ENOSPC, "simulated publication failure")
+        return replace_real(origen, destino)
+
+    def interrupted_in_place_copy(origen, destino, *args, **kwargs):
+        if Path(destino) == ruta:
+            ruta.write_bytes(b"partial")
+            raise OSError(errno.ENOSPC, "simulated publication failure")
+        return copy_real(origen, destino, *args, **kwargs)
+
+    monkeypatch.setattr(bs.os, "replace", failed_replace)
+    monkeypatch.setattr(bs.shutil, "copyfile", interrupted_in_place_copy)
+    result = bs.restore_config_backup(archivo, dry_run=False, apply=True, confirmation=bs.RESTORE_CONFIRMATION)
+
+    assert result["ok"] is False
+    assert ruta.read_bytes() == b"legacy live file"
 
 
 # ---------------------------------------------------------------------------

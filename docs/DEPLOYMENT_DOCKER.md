@@ -474,7 +474,7 @@ En el bloque `SIGNATURES` de `/config/Uploadrr/data/config.yaml`, añade una lí
 por destino con dos espacios de sangría, por ejemplo `  mode_NOBS: none`. Usa el código exacto de Uploadrr. Escribe el bloque en varias líneas, no como una lista entre llaves.
 Solo activa una firma si las normas de ese tracker la permiten. Una prohibición tiene prioridad.
 
-- `none` desactiva la firma. Es el valor predeterminado fuera de eMuwarez.
+- `none` desactiva el crédito automático de eMuwarr. Es el valor predeterminado fuera de eMuwarez. En eMuwarez conserva la firma personalizada que seleccione tu configuración.
 - `text` añade «Uploaded with eMuwarr» sin enlaces ni imágenes.
 - `banner` selecciona el nuevo WebP animado. Si falta la imagen aprobada, no se inserta un banner. Comprueba también que se permite el crédito de texto cuando ya hayas firmado.
 

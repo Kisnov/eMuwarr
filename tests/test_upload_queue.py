@@ -395,24 +395,26 @@ def test_queue_retry_for_job_creates_new_queued_row(db_conn, tmp_path):
     assert original["status"] == "failed"
 
 
-def test_queue_retry_carries_forward_manual_nomenclature_and_remux(db_conn, tmp_path):
+def test_queue_retry_carries_forward_manual_nomenclature_and_remux_and_signature(db_conn, tmp_path):
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 100)
     iid = _movie_with_path(db_conn, str(f))
     proposal_id = _insert_proposal(db_conn, iid)
     original_id = _failed_job_row(db_conn, iid, status="failed")
     db_conn.execute(
-        "UPDATE upload_jobs SET nomenclature_proposal_id = ?, remux_overrides_json = ? WHERE id = ?",
-        (proposal_id, json.dumps({"5": {"new_name": "Custom", "default_after": True}}), original_id),
+        "UPDATE upload_jobs SET nomenclature_proposal_id = ?, remux_overrides_json = ?, descripcion = ?, personal_signature = 1 WHERE id = ?",
+        (proposal_id, json.dumps({"5": {"new_name": "Custom", "default_after": True}}), "Demo footer", original_id),
     )
     db_conn.commit()
 
     result = uq.queue_retry_for_job(original_id, conn=db_conn)
     row = db_conn.execute(
-        "SELECT nomenclature_proposal_id, remux_overrides_json FROM upload_jobs WHERE id=?",
+        "SELECT nomenclature_proposal_id, remux_overrides_json, descripcion, personal_signature FROM upload_jobs WHERE id=?",
         (result["job"]["id"],),
     ).fetchone()
     assert row["nomenclature_proposal_id"] == proposal_id
+    assert row["personal_signature"] == 1
+    assert row["descripcion"] == "Demo footer"
     assert json.loads(row["remux_overrides_json"]) == {"5": {"new_name": "Custom", "default_after": True}}
 
 

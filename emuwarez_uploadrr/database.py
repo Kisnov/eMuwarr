@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import errno
 import functools
 import json
 import logging
@@ -1731,6 +1732,31 @@ def _destino_copia_previa(carpeta: Path, version: int) -> Path:
     return carpeta / f"pre-migracion-{ultima[0]}_{ultima[1] + 1:04d}-v{version}.db"
 
 
+def _sincronizar_directorios_copia(carpeta: Path) -> bool:
+    if os.name != "posix":
+        return True
+    no_admitido = False
+    try:
+        # Sync the file entry and the backups directory itself before migrating.
+        for directorio in (carpeta, carpeta.parent):
+            fd = os.open(directorio, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            except OSError as exc:
+                if exc.errno not in (errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP):
+                    raise
+                no_admitido = True
+            finally:
+                os.close(fd)
+    except OSError as exc:
+        logger.warning("No se pudo sincronizar el directorio de la copia previa (errno %s)", exc.errno)
+        return False
+
+    if no_admitido:
+        logger.warning("El sistema de archivos no permite sincronizar el directorio de la copia previa")
+    return True
+
+
 def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
     """Deja en backups/ una copia de la base antes de tocar el esquema, que es lo único con lo que se vuelve atrás
     tras una migración. Devuelve si la base queda copiada y comprobada, o si no hay fichero que guardar."""
@@ -1761,14 +1787,6 @@ def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
                 os.fsync(f.fileno())
             os.replace(parcial, destino)
             publicada = True
-            if os.name == "posix":
-                # Sync the file entry and the backups directory itself before migrating.
-                for directorio in (carpeta, carpeta.parent):
-                    fd_directorio = os.open(directorio, os.O_RDONLY | os.O_DIRECTORY)
-                    try:
-                        os.fsync(fd_directorio)
-                    finally:
-                        os.close(fd_directorio)
         finally:
             if not publicada:
                 try:
@@ -1778,6 +1796,10 @@ def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
     except (sqlite3.Error, OSError):
         logger.warning("No se pudo copiar la base antes de migrar", exc_info=True)
         return False
+
+    sincronizada = _sincronizar_directorios_copia(carpeta)
+    # A validated file is already visible. Bound retry snapshots even when the
+    # directory sync failed and the migration must still stop.
     try:
         copias = sorted(carpeta.glob("pre-migracion-*.db"), key=_orden_copia_previa)
         # Conserva la primera copia válida de esta versión: los reintentos tras una
@@ -1791,7 +1813,7 @@ def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
                 vieja.unlink(missing_ok=True)
     except OSError:  # la copia nueva ya está hecha
         logger.warning("No se pudieron retirar las copias antiguas de antes de migrar", exc_info=True)
-    return True
+    return sincronizada
 
 
 def init_db(conn: Optional[sqlite3.Connection] = None) -> None:

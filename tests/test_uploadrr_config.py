@@ -799,7 +799,7 @@ def test_staging_refuses_an_unremovable_job_override_for_an_opted_out_config():
 
 @pytest.mark.parametrize("setting, selection", [
     ("yes", "true"), ("!!bool on", "true"), ('"on"', "default"),
-    ("OFF", "false"), ("!!bool false", "false"), ("'false'", "default"),
+    ("OFF", "false"), ("!!bool false", "false"), ("*disabled", "false"), ("'false'", "default"),
 ])
 @pytest.mark.parametrize("tracker", ["EMU", "NOBS"])
 def test_staging_uses_the_effective_yaml_mode_and_selection(setting, selection, tracker):
@@ -809,6 +809,8 @@ def test_staging_uses_the_effective_yaml_mode_and_selection(setting, selection, 
 
     lines = ["SIGNATURES:", f"  use_global_sigs: {setting}", f'  "mode_{tracker}": "text"',
              '  signature: "[custom]"']
+    if setting == "*disabled":
+        lines.insert(0, "disabled: &disabled false")
     staged = stage_job_signature(lines, tracker)
     signatures = yaml.safe_load("\n".join(staged))["SIGNATURES"]
     assert signatures["signature"] == "[custom]"

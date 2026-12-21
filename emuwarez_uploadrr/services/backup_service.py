@@ -17,7 +17,8 @@ from contextlib import closing, suppress
 from pathlib import Path
 
 from ..database import (
-    CANONICAL_SETTING_ALIASES, SCHEMA_VERSION, _version_guardada, connect, get_state, olvidar_esquema, preparar_base,
+    CANONICAL_SETTING_ALIASES, SCHEMA_VERSION, _version_guardada, connect, get_state, init_db, olvidar_esquema,
+    preparar_base,
 )
 from ..integrations.base import texto_de_error
 from ..i18n import set_language, t
@@ -222,10 +223,17 @@ def create_config_backup(
     backup_dir = _get_backup_dir(config_dir) if output_dir is None else Path(output_dir)
     backup_dir.mkdir(parents=True, exist_ok=True)
 
-    ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    ahora = datetime.datetime.now()
     suffix = "_with_secrets" if include_secrets else ""
-    archive_name = f"{prefijo}{ts}{suffix}.tar.gz"
-    archive_path = backup_dir / archive_name
+    while True:
+        ts = ahora.strftime("%Y%m%d_%H%M%S")
+        archive_name = f"{prefijo}{ts}{suffix}.tar.gz"
+        archive_path = backup_dir / archive_name
+        if prefijo != PREFIJO_ANTES_DE_RESTAURAR or not archive_path.exists():
+            break
+        # The restore lock serializes undo creation: don't replace the archive
+        # a second restore in this same second may be about to read.
+        ahora += datetime.timedelta(seconds=1)
     # Se escribe aparte y se renombra al acabar: una a medias no puede pasar por buena ni contar en la retención.
     parcial = backup_dir / f".{archive_name}.{secrets.token_hex(6)}.part"
 
@@ -660,6 +668,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
 
     # La de antes de restaurar va tal cual: también las claves vacías y los ficheros con claves que no estaban.
     exacta = path.name.startswith(PREFIJO_ANTES_DE_RESTAURAR)
+    base_colocada = False
     try:
         config_dir.mkdir(parents=True, exist_ok=True)
         ultimo_id_mcp = _secuencia_mcp_de(config_dir / _DB_NAME)
@@ -670,29 +679,46 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                 if member.name != _DB_NAME or not member.isfile():
                     resto.append(member)
                     continue
-                # La base primero: si falla, el resto de ficheros sigue como estaba.
-                with tempfile.TemporaryDirectory() as tmp:
+                # Stage on the config filesystem, inside backups/ so a concurrent
+                # archive won't include this private working copy.
+                with tempfile.TemporaryDirectory(prefix=".restore-", dir=_get_backup_dir(config_dir)) as tmp:
                     restaurada = Path(tmp) / _DB_NAME
-                    with tar.extractfile(member) as origen, open(restaurada, "wb") as destino:
+                    with tar.extractfile(member) as origen, _abrir_0600(restaurada) as destino:
                         shutil.copyfileobj(origen, destino)
-                    # Its MCP tokens go before it is live: not even for a moment can a revoked one open /mcp.
-                    if _es_sqlite(restaurada):
+                    viva = config_dir / _DB_NAME
+                    es_sqlite = _es_sqlite(restaurada)
+                    if es_sqlite:
+                        # Old tokens must not enter the pre-migration snapshot either.
                         with closing(sqlite3.connect(str(restaurada))) as copia:
                             _vaciar_tokens_mcp(copia, ultimo_id_mcp)
                             copia.commit()
-                    conservadas = _colocar_base(restaurada, config_dir / _DB_NAME, fusionar=not exacta)
+                    conservadas, en_crudo = _preparar_base_restaurada(restaurada, viva, es_sqlite, fusionar=not exacta)
+                    # The staged migration can take time. Don't overwrite a job
+                    # that started after the earlier check.
+                    if rechazo := _rechazo_por_subidas_en_marcha(config_dir):
+                        return rechazo
+                    if es_sqlite:
+                        # The migration may have created the table, and the live
+                        # sequence may have advanced while the copy was staged.
+                        ultimo_id_mcp = max(ultimo_id_mcp, _secuencia_mcp_de(viva))
+                        with closing(sqlite3.connect(str(restaurada))) as copia:
+                            _vaciar_tokens_mcp(copia, ultimo_id_mcp)
+                            copia.commit()
+                    _colocar_base(restaurada, viva, en_crudo=en_crudo)
+                    base_colocada = True
             tar.extractall(path=config_dir, members=resto, filter="data")
         if exacta:
             _quitar_claves_que_no_estaban(config_dir, set(members))
         if (config_dir / _DB_NAME).exists() and _es_sqlite(config_dir / _DB_NAME):
-            # Una copia de un esquema anterior se migra aquí, una vez, y no desde cada petición que llegue después.
+            # The restored file is already migrated; cache its live schema.
             preparar_base(config_dir / _DB_NAME)
             _cerrar_subidas_de_la_copia()
             _revocar_tokens_mcp(config_dir / _DB_NAME, ultimo_id_mcp)
     except Exception as exc:
         logger.exception("La restauración de %s no se completó", path.name)
         # Con la base ya colocada, sus subidas en marcha impedirían restaurar la copia que lo deshace.
-        _cerrar_subidas_de_la_copia()
+        if base_colocada:
+            _cerrar_subidas_de_la_copia()
         error = t("La restauración no se completó ({motivo})", motivo=texto_de_error(exc))
         if previa:
             error += t(". Lo que había antes está en {name}: restáurala para deshacerlo", name=previa["archive_name"])
@@ -789,23 +815,30 @@ def _conservar_claves(restaurada: Path, viva: Path) -> list[str]:
     return conservadas
 
 
-def _colocar_base(restaurada: Path, viva: Path, fusionar: bool = True) -> list[str]:
-    """Pone la base de la copia en el sitio de la actual, conservando las
-    claves que la copia no trae (con fusionar). Devuelve cuáles ha conservado.
-
-    Se coloca con la API de backup de SQLite y no sobrescribiendo el .db: con
-    la app en marcha, junto a la base vive su -wal, y SQLite lo aplicaría
-    encima del fichero nuevo.
-    """
-    # Un fichero vacío sí vale: para SQLite es una base sin nada.
+def _preparar_base_restaurada(restaurada: Path, viva: Path, es_sqlite: bool, *, fusionar: bool) -> tuple[list[str], bool]:
+    """Merge settings and migrate a SQLite copy before changing live files."""
+    # An empty live file still counts as a database for SQLite.
     viva_no_es_base = viva.exists() and viva.stat().st_size > 0 and not _es_sqlite(viva)
-    if viva_no_es_base or not _es_sqlite(restaurada):
-        # La de la copia no es una base (_add_db_snapshot la copió en crudo),
-        # o la actual no lo es: no hay nada que fusionar, va tal cual.
-        shutil.copyfile(restaurada, viva)
+    en_crudo = viva_no_es_base or not es_sqlite
+    conservadas = _conservar_claves(restaurada, viva) if not en_crudo and fusionar and viva.exists() else []
+    if es_sqlite:
+        # Keep the migration gate on the staged copy. The input archive and the
+        # undo archive survive cleanup of the scratch database and its snapshot.
+        with closing(connect(restaurada)) as copia:
+            init_db(copia)
+    return conservadas, en_crudo
+
+
+def _colocar_base(restaurada: Path, viva: Path, *, en_crudo: bool) -> None:
+    """Publish a prepared database using SQLite's backup API to preserve live WAL semantics."""
+    if en_crudo:
+        # Publish the completed stage without truncating the live path on a
+        # storage error. Cross-filesystem replacement fails without touching it.
+        with restaurada.open("rb+") as fichero:
+            os.fsync(fichero.fileno())
+        os.replace(restaurada, viva)
         olvidar_esquema()
-        return []
-    conservadas = _conservar_claves(restaurada, viva) if fusionar and viva.exists() else []
+        return
     src = sqlite3.connect(str(restaurada))
     dst = sqlite3.connect(str(viva), timeout=30)
     try:
@@ -813,5 +846,4 @@ def _colocar_base(restaurada: Path, viva: Path, fusionar: bool = True) -> list[s
     finally:
         dst.close()
         src.close()
-        olvidar_esquema()  # la restaurada puede ser de otra versión de esquema
-    return conservadas
+        olvidar_esquema()
