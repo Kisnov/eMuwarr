@@ -28,7 +28,7 @@ Pasa los tests del backend y las comprobaciones del frontend (los comandos está
 [Desarrollo](README.md#desarrollo)). Los tests del backend necesitan Linux: hardlinks, `mediainfo` y `mkvtoolnix`.
 
 Si el cambio toca el contrato con [Uploadrr](uploadrr/) (argumentos, claves de `config.yaml` o líneas de
-salida que se leen), cambia los dos lados en el mismo PR: [`CLAUDE.md`](CLAUDE.md) explica cómo. Un cambio en
+salida que se leen), cambia los dos lados en el mismo PR: [`AGENTS.md`](AGENTS.md) explica cómo. Un cambio en
 `uploadrr/` pasa también sus tests.
 
 ## Revisión

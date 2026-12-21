@@ -312,6 +312,36 @@ def test_el_asistente_cuenta_el_tag_elegido_del_pack(db_conn, tmp_path, monkeypa
     assert client.get(reglas_url, params={"tracker": "estricto", "tag": ""}, headers=auth_headers).json()["permitido"] is True
 
 
+def test_summary_and_queue_use_the_same_source_for_a_season_pack(db_conn, tmp_path, client, auth_headers, monkeypatch):
+    from dataclasses import replace
+
+    site = replace(trackers.obtener("dark"), group_only_types=(("GRUPO", ("webdl",)),))
+    monkeypatch.setitem(trackers.TRACKERS, site.id, site)
+    set_setting(db_conn, "dark.api_key", "test")
+    season = _temporada(db_conn, tmp_path, ["spa / eng", "spa / eng"])
+    db_conn.execute("UPDATE library_items SET original_language = 'eng', release_group = 'GRUPO'")
+    db_conn.execute(
+        "INSERT INTO nomenclature_proposals (library_item_id, status, source) "
+        "SELECT id, 'draft', 'WEB-DL' FROM library_items WHERE item_type = 'episode'"
+    )
+    db_conn.commit()
+    monkeypatch.setattr(uq, "_season_upload_preconditions", lambda *_args: [])
+
+    base = f"/api/library/{season}/upload"
+    params = {"tracker": "dark", "tag": "GRUPO"}
+
+    def rules(**changes):
+        return client.get(base + "/reglas", params={**params, **changes}, headers=auth_headers).json()
+
+    assert rules()["permitido"] is True
+    assert rules(source="")["permitido"] is True
+    assert rules(source="WEB-DL")["permitido"] is True
+    edited = rules(source="BluRay")
+    assert edited["permitido"] is False
+    queued = client.post(base + "/queue", json={**params, "source": "BluRay"}, headers=auth_headers).json()
+    assert queued["status"] == "blocked" and queued["errors"] == [edited["motivo"]]
+
+
 def _anime_solo_en_catalan(conn, tmp_path):
     """Una temporada de anime (id de MyAnimeList, como la deja la sincronización en serie, temporada y capítulos) con
     el audio solo en catalán y japonés, sin subtítulos: Detective Conan T1 en el NAS de Gabriel."""

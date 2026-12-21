@@ -46,7 +46,10 @@ services:
     init: true
 
     ports:
-      - "${EMUWARR_PORT:-${EMUWAREZ_UPLOADRR_PORT:-9494}}:9494"
+      # Address on the Docker host; the container still listens on port 9494.
+      - target: 9494
+        published: "${EMUWARR_PORT:-${EMUWAREZ_UPLOADRR_PORT:-9494}}"
+        host_ip: "${EMUWARR_BIND_IP:-127.0.0.1}"
 
     # Ajusta PUID/PGID al UID/GID del usuario propietario de los archivos de media
     user: "${PUID:-1000}:${PGID:-1000}"

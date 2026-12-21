@@ -8,7 +8,7 @@
 extra_instructions = '''
 Be direct and brief. Put real bugs (behaviour, data loss, security) ahead of style. Don't ask for long comments or
 guards for impossible cases. The standing per-path rules live in `.coderabbit.yaml` (reviews.path_instructions):
-apply them too. CLAUDE.md explains the architecture; uploadrr/CLAUDE.md has the rules for uploadrr/.
+apply them too. AGENTS.md explains the architecture; uploadrr/AGENTS.md has the rules for uploadrr/.
 
 Project facts:
 - One self-hosted user, one server process, no replicas (the event bus is in memory). Each upload runs Uploadrr in

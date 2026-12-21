@@ -7,7 +7,7 @@
 # --rapid is what the opt-in pre-push hook runs (`git config core.hooksPath .githooks`). It skips a part whose tools
 # are not installed (no ruff, no frontend/node_modules) with a warning instead of failing, so the hook never blocks a
 # push on a machine that was never set up; --complet fails instead. Backend tests need Linux (hardlinks, mediainfo,
-# mkvtoolnix): see «Verify» in CLAUDE.md.
+# mkvtoolnix): see “Local checks” in docs/verification.md.
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 2
