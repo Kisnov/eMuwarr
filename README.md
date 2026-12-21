@@ -230,7 +230,9 @@ services:
     init: true
     user: "1000:1000"   # el dueño de tu media (PUID:PGID)
     ports:
-      - "9494:9494"
+      - target: 9494
+        published: "9494"
+        host_ip: "${EMUWARR_BIND_IP:-127.0.0.1}"
     environment:
       TZ: Europe/Madrid
       UPLOADRR_UPLOADS_DIR: /data/uploads/emu   # carpeta de subidas, en el disco de la media
@@ -248,7 +250,9 @@ Levántalo:
 docker compose up -d
 ```
 
-Abre `http://localhost:9494`: el asistente de configuración inicial se abre solo.
+En el equipo que ejecuta Docker, abre `http://127.0.0.1:9494`: el asistente de configuración inicial se abre solo.
+Si accedes desde otro equipo, fija `EMUWARR_BIND_IP` en `.env` a la IP privada del servidor (LAN o VPN).
+No reenvíes el puerto desde el router. Véase [Acceso web](docs/DEPLOYMENT_DOCKER.md#acceso-web).
 
 <p align="center"><img src="docs/capturas/asistente.png" width="460" alt="Pantalla de bienvenida del asistente de configuración"></p>
 

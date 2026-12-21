@@ -122,7 +122,7 @@ no compila nada. Lo que hay que mirar:
 |---|---|---|
 | `image` | `ghcr.io/kisnov/emuwarr:${EMUWARR_TAG:-${EMUWAREZ_UPLOADRR_TAG:-latest}}` | `latest` es la última imagen publicada. Para quedarte en una versión o volver atrás, `EMUWARR_TAG` acepta también `X.Y.Z` o el SHA del commit de una versión: ver [Versiones y volver atrás](../README.md#versiones-y-volver-atrás). |
 | `init` | `true` | Un init como proceso 1 recoge los procesos que quedan sueltos al cancelar una subida (ffmpeg, mkbrr...). |
-| `ports` | `${EMUWARR_PORT:-${EMUWAREZ_UPLOADRR_PORT:-9494}}:9494` | Interfaz web y API. |
+| `ports` | `${EMUWARR_BIND_IP:-127.0.0.1}` y `${EMUWARR_PORT:-${EMUWAREZ_UPLOADRR_PORT:-9494}}` → `9494/tcp` | Interfaz web y API. |
 | `user` | `${PUID:-1000}:${PGID:-1000}` | El usuario con el que corre todo (sección 3). |
 | `cpus`, `mem_limit` | `"2"`, `"2g"` | Cada subida activa puede ocupar un núcleo entero (el hash del torrent) y unos 0,8 GB de RAM: con estos valores caben unas dos subidas en paralelo. Si subes *Máximo de Subidas en Paralelo* (Configuración → Otros), sube también estos dos. |
 | `TZ` | `Europe/Madrid` | Zona horaria. |
@@ -141,15 +141,30 @@ contraseña en la URL. La WebUI no tiene enlace directo a un torrent, así que j
 pegarlo en su filtro.
 
 Para no editar el compose, copia [`.env.example`](../.env.example) a `.env` al lado y ajusta `PUID`, `PGID`, `TZ`,
-`EMUWARR_PORT` y `EMUWARR_TAG`. Un `.env` de antes, con `EMUWAREZ_UPLOADRR_PORT` y `EMUWAREZ_UPLOADRR_TAG`, sigue
-valiendo tal cual; si están los dos nombres, manda el nuevo. Luego:
+`EMUWARR_BIND_IP`, `EMUWARR_PORT` y `EMUWARR_TAG`. Se siguen admitiendo `EMUWAREZ_UPLOADRR_PORT` y
+`EMUWAREZ_UPLOADRR_TAG` como nombres antiguos; si están los dos nombres, manda el nuevo. Luego:
 
 ```bash
 docker compose up -d
 docker compose ps        # al cabo de unos segundos debe salir (healthy)
 ```
 
-El estado `healthy` lo da el healthcheck de la imagen, que consulta `/api/health`.
+El estado `healthy` lo da el healthcheck de la imagen, que consulta `/api/health` dentro del contenedor.
+
+### Acceso web
+
+- **En el servidor:** el Compose general publica en `127.0.0.1` por defecto. Abre `http://127.0.0.1:9494`
+  desde ese equipo, o usa un túnel SSH a ese puerto si el servidor no tiene navegador.
+- **En la LAN o VPN:** configura `EMUWARR_BIND_IP=192.168.1.10` en `.env` (sustituye esa IP por la dirección
+  privada del servidor en la red deseada), limita el acceso a clientes de confianza con el cortafuegos y usa
+  `http://192.168.1.10:9494`. No abras el puerto en el router ni expongas directamente el panel y la API a Internet.
+- **Al reemplazar un Compose anterior:** no cambia el puerto, solo la IP de escucha por defecto.
+  Si usabas la IP del servidor, indica esa IP en `EMUWARR_BIND_IP` antes de recrear el servicio con el Compose nuevo.
+  Las [plantillas de Unraid y Synology](INSTALAR_NAS.md#acceso-al-nas) conservan su acceso por LAN.
+
+Con Docker Engine anterior a 28, no confíes solo en el enlace a localhost para aislar el puerto de la red local.
+Actualiza el motor o aplica restricciones de red adicionales; consulta la
+[documentación de Docker](https://docs.docker.com/engine/network/port-publishing/).
 
 ### Construir la imagen tú mismo
 
@@ -168,7 +183,7 @@ Uploadrr sale de la carpeta `uploadrr/` del mismo código: la imagen lleva siemp
 
 ## 5. Primer arranque
 
-Abre `http://<IP-del-servidor>:9494`. El asistente de configuración se abre solo:
+Abre la dirección de [Acceso web](#acceso-web) que corresponda a tu despliegue. El asistente de configuración se abre solo:
 
 1. **Bienvenida.**
 2. **Crear admin**: usuario y contraseña de al menos 12 caracteres, con mayúsculas, minúsculas, un número y un
