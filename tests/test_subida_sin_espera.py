@@ -727,6 +727,45 @@ def test_opening_the_preparation_log_releases_its_slot_without_overwriting_later
     uq._run_queued_job(job_id)
     assert puerta._active == 0
     assert _estado(db_conn, job_id)["status"] == ("failed" if initial == "queued" else initial)
+    logs = db_conn.execute("SELECT level, message FROM upload_job_logs WHERE upload_job_id = ?", (job_id,)).fetchall()
+    assert [row["level"] for row in logs] == {"queued": ["error"], "cancelled": ["warning"]}.get(initial, [])
+    if initial == "cancelled":
+        assert "Error posterior a la cancelación:" in logs[0]["message"]
+        assert "Temporary logging failure" in logs[0]["message"]
+
+
+@pytest.mark.parametrize("where", ["construct", "start"])
+@pytest.mark.parametrize("claimed", [False, True])
+def test_dispatcher_failure_withdraws_only_the_new_pending_job(db_conn, subidas_reales, monkeypatch, where, claimed):
+    waiting, new = _fila_en_cola(db_conn), _fila_en_cola(db_conn)
+    pending = {waiting}
+    monkeypatch.setattr(uq, "_PENDING", pending)
+    assert uq._DISPATCHER is None
+
+    def fail():
+        if claimed:
+            uq.escribir_estado(new, desde=("queued",), status="running", stage="running", conn=db_conn)
+        raise MemoryError("Temporary dispatcher allocation failure")
+
+    class Dispatcher:
+        def __init__(self, *, target, args, name, daemon):
+            assert name == "upload-dispatch"
+            if where == "construct":
+                fail()
+
+        def start(self):
+            fail()
+
+    monkeypatch.setattr(threading, "Thread", Dispatcher)
+    with pytest.raises(MemoryError, match="Temporary dispatcher allocation failure"):
+        uq._lanzar_trabajo(new)
+
+    assert pending == {waiting}
+    assert uq._DISPATCHER is None and uq._DISPATCH_STOP is None
+    assert _estado(db_conn, waiting)["status"] == "queued"
+    assert _estado(db_conn, new)["status"] == ("running" if claimed else "failed")
+    if claimed:
+        assert _estado(db_conn, new)["error_message"] is None
 
 
 def test_positions_report_gate_first_and_omit_blocked_sources_and_external_cancellations(
@@ -815,3 +854,307 @@ def test_worker_construction_failure_keeps_the_pending_job_and_frees_the_worker_
         uq._DISPATCH_WAKE.set()
     assert _esperar(lambda: _estado(db_conn, job)["status"] == "completed")
     assert _esperar(lambda: uq._DISPATCHER is None and _hilo_terminado(job))
+
+
+@pytest.mark.parametrize("blocker", ["local-upload", "local-resend", "cli-cancelled-local-upload"])
+def test_dispatcher_wakes_for_committed_blocker_changes_without_losing_a_signal(
+        db_conn, tmp_path, subidas_reales, monkeypatch, blocker):
+    from types import SimpleNamespace
+    from emuwarez_uploadrr.database import connect
+    from emuwarez_uploadrr.services.upload_execution import procesos, reenvio_qbit
+
+    externally_cancelled = blocker == "cli-cancelled-local-upload"
+    terminal = "cancelled" if externally_cancelled else "completed"
+    proc = SimpleNamespace(poll=lambda: 0)
+    item_id = _peli(db_conn, tmp_path)
+    ahead, next_job = _fila_en_cola(db_conn, item_id), _fila_en_cola(db_conn, item_id)
+    if blocker == "local-resend":
+        db_conn.execute("UPDATE upload_jobs SET status = 'completed', reenvio_qbit_estado = 'en_curso' WHERE id = ?",
+                        (ahead,))
+    else:
+        db_conn.execute("UPDATE upload_jobs SET status = 'running' WHERE id = ?", (ahead,))
+    db_conn.commit()
+    # The uploader child is already supervised by this process; never launch a real client.
+    monkeypatch.setitem(procesos._PROCESOS, ahead, proc)
+
+    wake, about_to_wait, after_transition = threading.Event(), threading.Event(), threading.Event()
+    real_wait = wake.wait
+    waits = []
+
+    def observe_wait(timeout=None):
+        waits.append(timeout)
+        if len(waits) == 1:
+            about_to_wait.set()
+            assert after_transition.wait(3)
+        return real_wait(timeout)
+
+    def prepare(job_id):
+        # The write must already be visible in the worker's own connection.
+        with connect() as writer:
+            row = writer.execute("SELECT status, reenvio_qbit_estado FROM upload_jobs WHERE id = ?", (ahead,)).fetchone()
+            assert row["status"] == terminal and row["reenvio_qbit_estado"] != "en_curso"
+            writer.execute("UPDATE upload_jobs SET status = 'completed' WHERE id = ?", (job_id,))
+
+    monkeypatch.setattr(wake, "wait", observe_wait)
+    monkeypatch.setattr(uq, "_DISPATCH_WAKE", wake)
+    monkeypatch.setattr(uq, "_run_queued_job", prepare)
+    uq._lanzar_trabajo(next_job)
+    try:
+        assert about_to_wait.wait(3)
+        assert waits == [None]
+        assert not wake.is_set()
+        if blocker == "local-resend":
+            assert reenvio_qbit._escribir_estado(ahead, reenvio_qbit.OK, conn=db_conn)
+        elif externally_cancelled:
+            # The CLI mutates SQLite but does not publish to this process's Event.
+            with connect() as writer:
+                writer.execute("UPDATE upload_jobs SET status = 'cancelled' WHERE id = ?", (ahead,))
+            assert not ejecucion._finalize_job_status(ahead, "completed")
+            assert not wake.is_set()
+        else:
+            assert uq.escribir_estado(ahead, desde=("running",), status="completed", conn=db_conn)
+        assert wake.is_set() != externally_cancelled
+        # A durable terminal status is not permission to reuse a live child's prepared files.
+        assert uq._dispatch_plan(db_conn, [next_job], 1, check_shared=True) == ([], set(), None)
+        ejecucion._soltar_proceso(ahead, proc)
+        assert ahead not in procesos._PROCESOS
+        assert wake.is_set()
+    finally:
+        after_transition.set()
+
+    assert _esperar(lambda: _estado(db_conn, next_job)["status"] == "completed")
+    assert _esperar(lambda: uq._DISPATCHER is None and _hilo_terminado(next_job))
+
+
+@pytest.mark.parametrize("stopping", [False, True])
+def test_full_preparation_pool_waits_for_a_worker_and_does_not_scan(db_conn, subidas_reales, monkeypatch, stopping):
+    from emuwarez_uploadrr.database import connect
+
+    occupied, next_job = _fila_en_cola(db_conn), _fila_en_cola(db_conn)
+    db_conn.execute("UPDATE upload_jobs SET status = 'preparing' WHERE id = ?", (occupied,))
+    db_conn.commit()
+    monkeypatch.setattr(uq, "_MAX_QUEUE_WORKERS", 1)
+    monkeypatch.setattr(uq, "_EN_CURSO", {occupied})
+    wake, waiting, observed = threading.Event(), threading.Event(), []
+    real_wait, plan = wake.wait, uq._dispatch_plan
+    scans = []
+
+    def observe_wait(timeout=None):
+        observed.append(timeout)
+        waiting.set()
+        return real_wait(timeout)
+
+    def scan(conn, pending, free, **kwargs):
+        scans.append((tuple(pending), free))
+        return plan(conn, pending, free, **kwargs)
+
+    def prepare(job_id):
+        with connect() as writer:
+            writer.execute("UPDATE upload_jobs SET status = 'completed' WHERE id = ?", (job_id,))
+
+    monkeypatch.setattr(wake, "wait", observe_wait)
+    monkeypatch.setattr(uq, "_DISPATCH_WAKE", wake)
+    monkeypatch.setattr(uq, "_dispatch_plan", scan)
+    monkeypatch.setattr(uq, "_run_queued_job", prepare)
+    uq._lanzar_trabajo(next_job)
+    try:
+        assert waiting.wait(3)
+        assert observed == [None]
+        assert scans == []
+        if stopping:
+            uq.stop_dispatching_uploads()
+            assert _esperar(lambda: uq._DISPATCHER is None)
+    finally:
+        # Follow the same ordering as a preparation worker finishing: release, then wake.
+        with uq._LOCK:
+            uq._EN_CURSO.discard(occupied)
+        uq.wake_upload_dispatcher()
+
+    if stopping:
+        assert _estado(db_conn, next_job)["status"] == "queued"
+        assert scans == []
+    else:
+        assert _esperar(lambda: _estado(db_conn, next_job)["status"] == "completed")
+        assert _esperar(lambda: uq._DISPATCHER is None and _hilo_terminado(next_job))
+        assert scans == [((next_job,), 1)]
+
+
+def test_releasing_a_concurrency_slot_signals_after_shared_lease_is_returned(db_conn, puerta, monkeypatch):
+    job_id = _fila_en_cola(db_conn)
+    assert puerta.acquire(job_id)
+    lease = puerta._plazas[-1]
+    lease_class = type(lease)
+    real_release = lease_class.soltar
+    trace = []
+
+    def release(this):
+        real_release(this)
+        trace.append("lease returned")
+
+    monkeypatch.setattr(lease_class, "soltar", release)
+    monkeypatch.setattr(uq, "wake_upload_dispatcher", lambda: trace.append("wake"))
+    puerta.release()
+
+    assert trace == ["lease returned", "wake"]
+
+
+def test_dispatcher_exits_when_external_state_has_withdrawn_its_last_job(db_conn, monkeypatch):
+    job_id = _fila_en_cola(db_conn)
+    db_conn.execute("UPDATE upload_jobs SET status = 'cancelled' WHERE id = ?", (job_id,))
+    db_conn.commit()
+    pending, stop = {job_id}, threading.Event()
+    wake = threading.Event()
+
+    def unexpected_wait(*args, **kwargs):
+        pytest.fail("No timed or event wait is needed when all pending IDs were withdrawn")
+
+    monkeypatch.setattr(uq, "_PENDING", pending)
+    monkeypatch.setattr(uq, "_DISPATCH_WAKE", wake)
+    monkeypatch.setattr(wake, "wait", unexpected_wait)
+    uq._dispatch(stop)
+
+    assert not pending
+
+
+def test_cli_unblocks_its_followers_without_the_scheduler_or_consuming_a_prep_worker(
+        db_conn, isolated_db, tmp_path, subidas_reales, monkeypatch):
+    import subprocess
+    import sys
+
+    from fastapi.testclient import TestClient
+
+    from emuwarez_uploadrr.database import connect
+    from emuwarez_uploadrr.web import app as web_app
+
+    scheduler_started = threading.Event()
+
+    async def no_scheduler():
+        scheduler_started.set()
+
+    monkeypatch.setenv("EMUWAREZ_DISABLE_SCHEDULER", "1")
+    monkeypatch.setattr(web_app, "_scheduler_loop", no_scheduler)
+    monkeypatch.setattr(uq, "_MAX_QUEUE_WORKERS", 1)
+    monkeypatch.setattr(uq, "ESPERA_ENTRE_TRACKERS_S", 0.03)
+    watcher_started = threading.Event()
+    real_wait = uq._esperar_a_la_anterior
+    active_watchers = []
+
+    def watch(job_id, *, watcher_stop=None):
+        assert watcher_stop is not None
+        active_watchers.append(job_id)
+        try:
+            assert len(active_watchers) == 1
+            watcher_started.set()
+            return real_wait(job_id, watcher_stop=watcher_stop)
+        finally:
+            active_watchers.remove(job_id)
+
+    def prepare(job_id):
+        # Record admission only, without invoking Uploadrr.
+        with connect() as writer:
+            writer.execute("UPDATE upload_jobs SET status = 'completed' WHERE id = ?", (job_id,))
+
+    def cancel_from_cli(job_id):
+        result = subprocess.run(
+            [sys.executable, "emuwarez_uploader.py", "--db", str(isolated_db / "emuwarez_uploadrr.db"),
+             "upload", "cancel", str(job_id)],
+            capture_output=True, text=True, timeout=5,
+        )
+        assert result.returncode == 0, (result.stdout, result.stderr)
+
+    wake = threading.Event()
+    real_dispatch_wait = wake.wait
+    waits = []
+
+    def observe_dispatch_wait(timeout=None):
+        waits.append(timeout)
+        return real_dispatch_wait(timeout)
+
+    monkeypatch.setattr(wake, "wait", observe_dispatch_wait)
+    monkeypatch.setattr(uq, "_DISPATCH_WAKE", wake)
+    monkeypatch.setattr(uq, "_esperar_a_la_anterior", watch)
+    monkeypatch.setattr(uq, "_run_queued_job", prepare)
+
+    with TestClient(web_app.create_app()):
+        # Add the predecessors after boot reconciliation; they belong to the separate CLI, not to this queue.
+        source_a, source_b, independent = (_peli(db_conn, tmp_path, name) for name in ("A.mkv", "B.mkv", "C.mkv"))
+        ahead_a, after_a = (_fila_en_cola(db_conn, source_a) for _ in range(2))
+        ahead_b, after_b = (_fila_en_cola(db_conn, source_b) for _ in range(2))
+        other = _fila_en_cola(db_conn, independent)
+        uq._lanzar_trabajo(after_a)
+        assert watcher_started.wait(3)
+        uq._lanzar_trabajo(after_b)
+        uq._lanzar_trabajo(other)
+        assert _esperar(lambda: _estado(db_conn, other)["status"] == "completed")
+        assert _estado(db_conn, after_a)["status"] == _estado(db_conn, after_b)["status"] == "queued"
+
+        # B finishes first, while the sole legacy waiter could still be watching A.
+        cancel_from_cli(ahead_b)
+        assert _esperar(lambda: _estado(db_conn, after_b)["status"] == "completed")
+        assert _estado(db_conn, after_a)["status"] == "queued"
+        cancel_from_cli(ahead_a)
+        assert _esperar(lambda: _estado(db_conn, after_a)["status"] == "completed")
+        assert _esperar(lambda: uq._SHARED_WAITER_STOP is None and uq._DISPATCHER is None)
+
+        # Shutdown must also stop the legacy waiter even with an unresolved CLI predecessor.
+        watcher_started.clear()
+        source_late = _peli(db_conn, tmp_path, "Late.mkv")
+        _, late = (_fila_en_cola(db_conn, source_late) for _ in range(2))
+        uq._lanzar_trabajo(late)
+        assert watcher_started.wait(3)
+
+    assert _esperar(lambda: uq._SHARED_WAITER_STOP is None and uq._DISPATCHER is None)
+    assert _estado(db_conn, late)["status"] == "queued"
+    assert not scheduler_started.is_set()
+    assert not active_watchers
+    assert waits and all(timeout is None for timeout in waits)
+
+
+@pytest.mark.parametrize("outcome", ["killed", "permission-denied", "process-gone", "already-exited"])
+def test_worker_cleanup_only_waits_for_a_live_child_after_sending_sigkill(monkeypatch, outcome):
+    from types import SimpleNamespace
+    from emuwarez_uploadrr.services.upload_execution import procesos
+
+    entered_wait, allow_exit, confirmed_exit, woken = (threading.Event() for _ in range(4))
+    job_id = 776
+    signals = []
+
+    def wait():
+        entered_wait.set()
+        assert allow_exit.wait(3)
+        confirmed_exit.set()
+        return -ejecucion.signal.SIGKILL
+
+    def send(pid, sig):
+        signals.append((pid, sig))
+        if outcome == "permission-denied":
+            raise PermissionError
+        if outcome == "process-gone":
+            raise ProcessLookupError
+
+    def wake():
+        assert job_id not in procesos._PROCESOS
+        if outcome == "killed":
+            assert confirmed_exit.is_set()
+        woken.set()
+
+    proc = SimpleNamespace(pid=776, poll=lambda: 0 if outcome == "already-exited" else None, wait=wait)
+    monkeypatch.setitem(procesos._PROCESOS, job_id, proc)
+    monkeypatch.setattr(procesos, "os", SimpleNamespace(killpg=send))
+    monkeypatch.setattr(uq, "wake_upload_dispatcher", wake)
+    worker = threading.Thread(target=ejecucion._soltar_proceso, args=(job_id, proc))
+    worker.start()
+    try:
+        if outcome == "killed":
+            assert entered_wait.wait(3)
+            assert procesos._PROCESOS[job_id] is proc
+            assert not woken.is_set()
+        else:
+            assert woken.wait(3)
+            assert not entered_wait.is_set()
+    finally:
+        allow_exit.set()
+        worker.join(timeout=3)
+
+    assert not worker.is_alive() and woken.is_set()
+    assert signals == ([] if outcome == "already-exited" else [(776, ejecucion.signal.SIGKILL)])

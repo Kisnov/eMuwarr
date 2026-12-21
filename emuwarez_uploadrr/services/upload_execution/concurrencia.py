@@ -196,6 +196,8 @@ class _UploadConcurrencyGate:
             self._cond.notify_all()
         if plaza is not None:
             plaza.soltar()
+        from ..upload_queue import wake_upload_dispatcher
+        wake_upload_dispatcher()
 
     def retirar_si_espera(self, job_id: int) -> None:
         """Como retirar(), pero solo si ya está esperando: quien aún no ha

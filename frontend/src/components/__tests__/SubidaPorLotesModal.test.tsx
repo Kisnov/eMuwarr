@@ -312,13 +312,13 @@ describe('lo que se manda y lo que vuelve', () => {
     expect(m(subidas.queueLote).mock.calls[0].slice(1)).toEqual([undefined, { anonimo: true, personalRelease: null }])
   })
 
-  it('con «Subidas en paralelo» a 0 avisa de que irán todas a la vez', async () => {
+  it('con «Subidas en paralelo» a 0 explica que se preparan en cola', async () => {
     m(fetchSettings).mockResolvedValue({ upload_max_concurrent: 0 } as never)
     await abrir([DUNE, ALIEN])
     await alResumen(2)
-    expect(texto()).toContain('Sin límite: se lanzarán las 2 a la vez.')
+    expect(texto()).toContain('Sin límite configurado: las subidas se preparan en cola.')
     // El nombre real de la sección y del campo, con las comillas del resto de la interfaz.
-    expect(texto()).toContain('Configuración → Otros, «Máximo de subidas en paralelo»')
+    expect(texto()).toContain('Configuración → Subida, «Máximo de subidas en paralelo»')
   })
 
   it('dice de cuántas en cuántas irán según el ajuste', async () => {

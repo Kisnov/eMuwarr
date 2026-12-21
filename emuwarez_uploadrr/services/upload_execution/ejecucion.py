@@ -667,12 +667,19 @@ def _leer_y_esperar(
 
 
 def _soltar_proceso(job_id: int, proc: subprocess.Popen | None) -> None:
-    """Lo quita de _PROCESOS y, si sigue vivo, mata su grupo."""
-    with _PROCESOS_LOCK:
-        _PROCESOS.pop(job_id, None)
-    if proc is not None and proc.poll() is None:
-        # Se salió por una excepción con Uploadrr aún vivo: no se deja suelto.
-        _senalar_grupo(proc, signal.SIGKILL)
+    """Intenta terminar el hijo antes de quitarlo de _PROCESOS."""
+    try:
+        if proc is not None and proc.poll() is None and _senalar_grupo(proc, signal.SIGKILL):
+            # Only the upload/resend worker waits here, never HTTP cancellation.
+            # A signal sent is not an exit: keep the prepared files claimed until the child is reaped.
+            proc.wait()
+    finally:
+        with _PROCESOS_LOCK:
+            removed = _PROCESOS.pop(job_id, None)
+        if removed is not None:
+            # A different process may have cancelled the row: our final state write can be a no-op.
+            from ..upload_queue import wake_upload_dispatcher
+            wake_upload_dispatcher()
 
 
 def start_upload_job(

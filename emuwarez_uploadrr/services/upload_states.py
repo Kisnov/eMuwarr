@@ -154,6 +154,9 @@ def escribir_estado(
     # exactamente lo mismo. Este es el único sitio desde el que se escribe el
     # estado de una subida, así que basta con ponerlo aquí.
     if escribio:
+        if status in TERMINAL_STATUSES:
+            from .upload_queue import wake_upload_dispatcher
+            wake_upload_dispatcher()
         publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": status, "stage": stage})
         if status in TERMINAL_STATUSES or stage == "queued" or "started_at" in extra:
             # A finished upload closes (or reopens) the requests it fills, and so does one that starts (waits for its

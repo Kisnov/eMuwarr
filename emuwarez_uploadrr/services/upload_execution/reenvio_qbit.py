@@ -103,6 +103,9 @@ def _escribir_estado(job_id: int, estado: str, *, solo_si_libre: bool = False, c
         if propia:
             conn.close()
     if cur.rowcount:
+        if estado != EN_CURSO:
+            from ..upload_queue import wake_upload_dispatcher
+            wake_upload_dispatcher()
         publish(EVENT_UPLOAD_STATUS, {"job_id": job_id})
     return cur.rowcount > 0
 

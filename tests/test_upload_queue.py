@@ -1008,6 +1008,10 @@ def test_launch_exception_only_fails_owned_ready_job(db_conn, tmp_path, monkeypa
     assert visto["status"] == "ready"
     assert fila["status"] == expected
     assert ("mock launch failure" in (fila["error_message"] or "")) == (expected == "failed")
+    logs = db_conn.execute("SELECT level, message FROM upload_job_logs WHERE message LIKE '%mock launch failure%'").fetchall()
+    assert [row["level"] for row in logs] == {"failed": ["error"], "cancelled": ["warning"]}.get(expected, [])
+    if expected == "cancelled":
+        assert "Error posterior a la cancelación:" in logs[0]["message"]
 
 
 @pytest.mark.usefixtures("ficheros_de_mentira")
