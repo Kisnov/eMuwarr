@@ -180,9 +180,16 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const [tab, setTab] = useState<LibraryTab>(tabFromPath)
   const tabRef = useRef(tab)
   tabRef.current = tab
+  // Detail reads and refreshes belong to the current navigation intent.
+  const detalleIntento = useRef(0)
+  const invalidarDetalle = useCallback(() => { detalleIntento.current++ }, [])
+  const entregaNotificacion = useRef<{ id: number } | null>(null)
   const chooseTab = (next: LibraryTab) => {
     const path = next === 'ideas' ? IDEAS_PATH : '/library'
-    if (window.location.pathname !== path) window.history.pushState({}, '', path)
+    if (window.location.pathname !== path) {
+      invalidarDetalle()
+      window.history.pushState({}, '', path)
+    }
     setTab(next)
   }
 
@@ -193,35 +200,48 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const pedidaFicha = useRef(0)
   const aplicadaFicha = useRef(0)
   const pedirFicha = useCallback((id: number) => {
+    const intento = detalleIntento.current
     const pedida = ++pedidaFicha.current
     getLibraryItem(id).then(full => {
-      if (pedida <= aplicadaFicha.current) return
+      if (intento !== detalleIntento.current || pedida <= aplicadaFicha.current) return
       aplicadaFicha.current = pedida
       setSelected(prev => (prev && prev.id === id ? full : prev))
     }).catch(() => {})
   }, [])
-  const openDetail = useCallback((item: LibraryItemResponse) => {
+  const mostrarDetalle = useCallback((item: LibraryItemResponse, desdeIdeas: boolean) => {
     pushDetailPath('library', item.id)
-    if (tabRef.current === 'ideas') window.history.replaceState(IDEAS_STATE, '', window.location.pathname)
+    if (desdeIdeas) window.history.replaceState(IDEAS_STATE, '', window.location.pathname)
     setSelected(item)
+  }, [])
+  const openDetail = useCallback((item: LibraryItemResponse) => {
+    invalidarDetalle()
+    mostrarDetalle(item, tabRef.current === 'ideas')
     // A row clicked straight from the list/grid never carries display_title
     // (only the single-item GET computes the canonical "Serie (Año)"-style
     // title, to avoid a parent-walk query per list row) — refresh once so
     // the dedicated page ends up with the full title instead of the raw one.
     pedirFicha(item.id)
-  }, [pedirFicha])
+  }, [invalidarDetalle, mostrarDetalle, pedirFicha])
   const closeDetail = useCallback(() => {
+    invalidarDetalle()
     closeDetailPath('library')
     // A detail opened from Ideas goes back to Ideas.
     if (tabRef.current === 'ideas' && window.location.pathname === '/library') window.history.replaceState({}, '', IDEAS_PATH)
     setSelected(null)
-  }, [])
-  const openDetailById = useCallback((id: number) => {
+  }, [invalidarDetalle])
+  const leerDetalle = useCallback((id: number, via: 'ruta' | 'enlace' | 'ideas') => {
+    const intento = ++detalleIntento.current
+    const ruta = window.location.pathname
+    // Until the new route finishes loading, the old item's actions must not be usable under its address.
+    if (via === 'ruta') setSelected(prev => prev?.id === id ? prev : null)
     getLibraryItem(id).then(item => {
-      // Only if you are still on Ideas: leaving the tab or the section meanwhile opens nothing.
-      if (tabRef.current === 'ideas' && window.location.pathname === IDEAS_PATH) openDetail(item)
+      if (intento !== detalleIntento.current || window.location.pathname !== ruta) return
+      // This is already the full item. A route read never pushes a history entry.
+      if (via === 'ruta') setSelected(item)
+      else mostrarDetalle(item, via === 'ideas')
     }).catch(() => { /* ignore */ })
-  }, [openDetail])
+  }, [mostrarDetalle])
+  const openDetailById = useCallback((id: number) => leerDetalle(id, 'ideas'), [leerDetalle])
   // La petición de la ficha, en su ficha de Peticiones: por el mismo camino que
   // la campana y el Panel (Peticiones lo recoge al entrar, useAlEntrar).
   const openRequest = useCallback((requestId: number) => {
@@ -473,9 +493,23 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     setTab(tabFromPath())
     let pending: string | null = null
     try { pending = sessionStorage.getItem('emuwarez_open_library_item') } catch { /* ignore */ }
-    if (!pending) return
-    try { sessionStorage.removeItem('emuwarez_open_library_item') } catch { /* ignore */ }
-    getLibraryItem(Number(pending)).then(openDetail).catch(() => { /* ignore */ })
+    if (!pending || entregaNotificacion.current) return
+    if (getDetailIdFromPath('library') != null) {
+      try { sessionStorage.removeItem('emuwarez_open_library_item') } catch { /* ignore */ }
+      return
+    }
+    const intento = detalleIntento.current
+    const ruta = window.location.pathname
+    // StrictMode can run the entry effect, clean up, and run it again. The active
+    // setup must be the one to consume the stored hand-off and start its read.
+    queueMicrotask(() => {
+      if (intento !== detalleIntento.current || window.location.pathname !== ruta) return
+      try {
+        if (sessionStorage.getItem('emuwarez_open_library_item') !== pending) return
+        sessionStorage.removeItem('emuwarez_open_library_item')
+      } catch { /* ignore */ }
+      leerDetalle(Number(pending), tabFromPath() === 'ideas' ? 'ideas' : 'enlace')
+    })
   })
 
   // After a chip's ✕ (or «Quitar filtros») the button is gone: focus goes to the chip that took its place, else the one
@@ -508,6 +542,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // Al salir y NO al entrar: reiniciando al entrar se borraría justo el
   // contenido al que te acaban de mandar (el useAlEntrar de arriba).
   useAlSalir(() => {
+    invalidarDetalle()
     setSelected(null)
     setTab('contenido')
     closeDetailPath('library')
@@ -529,17 +564,29 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // back/forward buttons), which happens well after mount.
   useEffect(() => {
     const id = getDetailIdFromPath('library')
-    if (id != null) getLibraryItem(id).then(setSelected).catch(() => { /* ignore */ })
+    if (id != null) leerDetalle(id, 'ruta')
 
-    const onPopState = () => {
+    const onPopState = (event: PopStateEvent) => {
       if (esDeLaSeccion(window.location.pathname, 'library')) setTab(tabFromPath())
       const popId = getDetailIdFromPath('library')
-      if (popId == null) { setSelected(null); return }
-      getLibraryItem(popId).then(setSelected).catch(() => { /* ignore */ })
+      const enlace = entregaNotificacion.current
+      entregaNotificacion.current = null
+      if (popId != null) { leerDetalle(popId, 'ruta'); return }
+      invalidarDetalle()
+      setSelected(null)
+      // The bell sends its event before pushing /library, then dispatches popstate synchronously.
+      // Consume it at the destination, whether this mounted section was visible or not.
+      if (enlace && !event.isTrusted && window.location.pathname === '/library') {
+        try { sessionStorage.removeItem('emuwarez_open_library_item') } catch { /* ignore */ }
+        leerDetalle(enlace.id, 'enlace')
+      }
     }
     window.addEventListener('popstate', onPopState)
-    return () => window.removeEventListener('popstate', onPopState)
-  }, [])
+    return () => {
+      invalidarDetalle()
+      window.removeEventListener('popstate', onPopState)
+    }
+  }, [invalidarDetalle, leerDetalle])
 
   // Opened from the "Nuevo contenido único" notification: pre-apply the
   // Aportes = Aporta filter so the list lands already showing exactly what
@@ -553,17 +600,16 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     setOffset(0)
   }, [])
 
-  // Same two hand-offs as above, but live — the sessionStorage reads only
-  // fire once, on mount, so clicking a notification while Biblioteca is
-  // ALREADY the open page (no remount happens) would otherwise do nothing.
-  // NotificationBell dispatches these same-tick, in addition to stashing
-  // sessionStorage for the cross-page case.
+  // The bell also sends live events for a section that is already mounted. Kept in
+  // sync with the stored fallbacks that cover a section that hasn't mounted yet.
   useEffect(() => {
     const onOpenItem = (e: Event) => {
       const id = (e as CustomEvent<number>).detail
       if (id == null) return
-      try { sessionStorage.removeItem('emuwarez_open_library_item') } catch { /* ignore */ }
-      getLibraryItem(id).then(openDetail).catch(() => { /* ignore */ })
+      const entrega = { id }
+      entregaNotificacion.current = entrega
+      // This hand-off only belongs to the bell's synchronous popstate, never a later navigation.
+      queueMicrotask(() => { if (entregaNotificacion.current === entrega) entregaNotificacion.current = null })
     }
     const onFilterAporte = (e: Event) => {
       const value = (e as CustomEvent<string>).detail
@@ -578,7 +624,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
       window.removeEventListener('emuwarez:open-library-item', onOpenItem)
       window.removeEventListener('emuwarez:library-filter-aporte', onFilterAporte)
     }
-  }, [openDetail])
+  }, [])
 
   // Refresh the list whenever any global sync finishes (library or eMuwarez).
   // Deliberately NOT depending on `load`: it's a useCallback keyed on every
