@@ -991,7 +991,9 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     const onPopState = () => {
       setRetryError(null)
       setCancelError(null)
-      setSelectedJobId(getDetailIdFromPath('uploads'))
+      const id = getDetailIdFromPath('uploads')
+      if (id != null) returnFocusId.current = id  // its row gets the focus back when the list returns
+      setSelectedJobId(id)
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)

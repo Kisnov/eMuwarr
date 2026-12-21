@@ -22,7 +22,7 @@ def test_lat_team_reasons_in_english():
     assert not refused.permitido
     assert refused.motivo.startswith("Lat-Team requires the Latin American Spanish dub or, failing that,")
     assert rules_for("lt", _item("eng", original="Japanese")).motivo == (
-        "Lat-Team requires the original audio (Japanese), and the audio (eng) does not have it.")
+        "Lat-Team requires the original audio (JPN), and the audio (eng) does not have it.")
 
 
 def test_tracker_limits_in_english():

@@ -1179,6 +1179,8 @@ describe('back from a detail, the focus returns to its row', () => {
     })
     await esperar(() => boton('Volver a Subidas'))
     expect(window.location.pathname).toBe('/uploads/3')
+    await pulsar(boton('Volver a Subidas'))
+    await esperar(() => document.activeElement?.matches('a.sub-titulo[href="/uploads/3"]'))
   })
 })
 

@@ -873,6 +873,8 @@ def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Option
     if any(m.get("pack") for m in matches):
         return dicho("duplicado", "igual",
                      t("Ya está el pack de la temporada: un capítulo suelto no se puede subir."))
+    # Over all of them: a pack in another resolution, set aside below, is a pack too.
+    only_loose = all(m.get("suelto") for m in matches)
     # Another resolution lives beside yours: a 1080p is not a trump of a 720p, nor a 720p a duplicate of a 1080p. Only
     # the torrents in your resolution are compared (and, where the tracker takes a lower one only when nothing higher
     # exists, the higher ones too).
@@ -894,7 +896,7 @@ def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Option
         aunque = t(", aunque tu copia empeora {peor} de lo que hay", peor=peor) if peor else ""
         return dicho("trump", "mejor", t("Aportas audio ESP que no tiene ninguno{aunque}: puede ser un trump. "
                                          "Revisa las reglas de trumps antes de subir.", aunque=aunque))
-    if all(m.get("suelto") for m in matches):
+    if only_loose:
         # The level stays «sin-comparar»: whether the pack may join the loose episodes is for a person to judge.
         return dicho("sin-comparar", None,
                      t("Solo hay capítulos sueltos de la temporada, no el pack. Revisa las reglas del tracker antes de "
