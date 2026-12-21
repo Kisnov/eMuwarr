@@ -42,7 +42,7 @@ Only import Codeberg changes deliberately, by hand, with credit in the commit. T
 
 - All UNIT3D requests use `src/utils/cliente_unit3d.py`, including signed torrent downloads with the
   same key and User-Agent as upload. Own origin only. Reserve a shared slot per attempt and respect
-  Retry-After across processes. Allow only the root rules' single Bearer fallback.
+  Retry-After across processes. Use Bearer first and follow the [root rules](../AGENTS.md#trackers-and-secrets) for the single permitted retry.
 - Never print headers, params, full request URLs or `http_err.request.url`. Plain print and logging
   bypass the Rich redactor. Keep secrets out of events and machine lines. Duplicate candidates use
   torrent pages, never `download_link` (rsskey). Keep `data/config.yaml`, backups and cookies private.
