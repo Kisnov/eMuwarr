@@ -132,7 +132,8 @@ def _rules_reason(conn: sqlite3.Connection, job: dict, tracker_id: str, *, unrea
         except ValueError:
             return {}
 
-    overrides, languages = chosen("remux_overrides_json") or None, chosen("season_overrides_json").get("idiomas")
+    season = chosen("season_overrides_json")
+    overrides, languages = chosen("remux_overrides_json") or None, season.get("idiomas")
     if unread and (idiomas_elegidos(overrides) or idiomas_por_posicion(languages)):
         return None
     item = dict(item)
@@ -145,7 +146,8 @@ def _rules_reason(conn: sqlite3.Connection, job: dict, tracker_id: str, *, unrea
         from .media_info_service import with_prepared_file_languages
         item = with_prepared_file_languages(item, job.get("prepared_path"))
     read_file = not unread and item.get("item_type") == "season"  # a season reads its episodes' audio
-    rules = rules_for_upload(conn, item, tracker_id, overrides=overrides, languages=languages, read_file=read_file)
+    rules = rules_for_upload(conn, item, tracker_id, overrides=overrides, languages=languages, read_file=read_file,
+                             tag=season.get("tag"), source_override=season.get("source"))
     return None if rules.permitido else rules.motivo
 
 

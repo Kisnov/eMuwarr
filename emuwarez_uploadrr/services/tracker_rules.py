@@ -352,7 +352,7 @@ def is_anime(conn: sqlite3.Connection, item: dict) -> bool:
 
 
 def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, overrides: dict | None = None,
-                     languages: dict | None = None, tag: str | None = None,
+                     languages: dict | None = None, tag: str | None = None, source_override: str | None = None,
                      proposal: dict | None = None, read_file: bool = True) -> Rules:
     """`rules_for` para una subida de verdad: dice si es anime, y una temporada se mira capítulo a capítulo
     (season_pack.reglas_del_pack), con la variante del pack entero. Con los idiomas elegidos en «Ver pistas»
@@ -380,7 +380,7 @@ def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, o
         tag = chosen.get("release_tag")
         if tag is None:
             tag = _tag_del_pack([e["episode"].get("release_group") for e in episodes])
-        source = (chosen.get("source") if pinned else None) or _fuente_del_pack(episodes)[0]
+        source = (chosen.get("source") if pinned else None) or source_override or _fuente_del_pack(episodes)[0]
         if errors := _limites_del_tracker(episodes, tracker_id, tag):
             return Rules(False, " ".join(errors), None)
         if reason := _upload_group_reason(conn, item, tracker_id, tag, source):
@@ -495,7 +495,8 @@ def _no_type_reason(conn: sqlite3.Connection, item: dict, tracker_id: str,
     from .nomenclature import _infer_source_from_item
     from .uploadrr_contract import motivo_sin_tipo
     from .upload_preflight import formato_de_subida
-    release_format = formato_de_subida(item, applied) if applied else _infer_source_from_item(item)
+    release_format = formato_de_subida(item, applied) if applied else None
+    release_format = release_format or _infer_source_from_item(item)
     if reason := motivo_sin_tipo(tracker_id, release_format):
         return reason
     group = _as_uploaded(item, applied).get("release_group")
