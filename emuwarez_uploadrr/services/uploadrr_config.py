@@ -15,7 +15,6 @@ from typing import Optional
 from .uploadrr_yaml import (
     find_child_block,
     find_top_block,
-    get_block_key,
     get_child_inline_mapping,
     set_block_key,
     set_child_inline_mapping,
@@ -185,7 +184,7 @@ APPROVED_BANNER_URL: str | None = FIRMA_ACTUAL
 PROHIBITED_SIGNATURE_MODES: dict[str, frozenset[str]] = {}
 
 
-def _signature_settings(lines: list[str]) -> dict:
+def _signature_settings(lines: list[str]) -> dict | None:
     # Use Uploadrr's YAML semantics without reserializing the per-job file.
     from yaml import YAMLError, safe_load
 
@@ -194,7 +193,9 @@ def _signature_settings(lines: list[str]) -> dict:
     except YAMLError:
         # Parser errors can include the original config line, including credentials.
         raise ValueError(t("El config.yaml de Uploadrr no es válido")) from None
-    signatures = config.get("SIGNATURES") if isinstance(config, dict) else None
+    if not isinstance(config, dict) or "SIGNATURES" not in config:
+        return None
+    signatures = config["SIGNATURES"]
     return signatures if isinstance(signatures, dict) else {}
 
 
@@ -202,26 +203,33 @@ def stage_job_signature(lines: list[str], tracker: str, *, personal: bool = Fals
     """Resolve one destination from persistent YAML, leaving custom signature fields intact."""
     staged, _ = stage_firma_actual(lines)
     # A copied job config must never carry its previous decision into another job.
-    start, end = find_top_block(staged, "SIGNATURES")
-    indent = _signature_indent(staged, start, end)
+    block_start, block_end = find_top_block(staged, "SIGNATURES")
+    indent = _signature_indent(staged, block_start, block_end)
     # Normalize keys only in the per-job copy, so line edits find the original settings.
     quoted_key = re.compile(rf"""^ {{{indent}}}(['"])(use_global_sigs|_job_signature)\1(?=[ \t]*:)""")
-    for index in range(start + 1, end):
+    for index in range(block_start + 1, block_end):
         staged[index] = quoted_key.sub(" " * indent + r"\2", staged[index])
     start, end = find_child_block(staged, "SIGNATURES", "_job_signature", indent)
     if start >= 0:
         del staged[start:end]
-    signatures = _signature_settings(staged)
-    if signatures.get("use_global_sigs", "default") is None:
-        if signatures.get("_job_signature") is not None:
-            # A stale decision in a layout the line editor cannot remove must not override this opt-out.
-            raise ValueError(t("El config.yaml de Uploadrr no es válido"))
+    parsed = _signature_settings(staged)
+    signatures = parsed or {}
+    if signatures.get("_job_signature") is not None:
+        # A stale decision in a layout the line editor cannot edit must not influence the new job.
+        raise ValueError(t("El config.yaml de Uploadrr no es válido"))
+    global_mode = signatures.get("use_global_sigs", "default")
+    if global_mode is None:
         return staged
-    mode = get_block_key(staged, "SIGNATURES", f"mode_{tracker}", indent)
-    global_mode = get_block_key(staged, "SIGNATURES", "use_global_sigs", indent)
+    mode_key = f"mode_{tracker}"
+    mode = signatures.get(mode_key)
+    if mode is None and mode_key in signatures:
+        mode = "none"  # An explicitly empty mode was always off; only a missing key keeps the default.
     blocked = PROHIBITED_SIGNATURE_MODES.get(tracker, ())
     if tracker == "EMU" and mode is None and not personal and not blocked:
         return staged
+    if parsed is not None and block_start < 0:
+        raise ValueError(t("El bloque SIGNATURES de config.yaml debe estar en varias líneas "
+                           "para aplicar la firma por destino"))
 
     # Older Uploadrr versions must not fall back to the global signature.
     if tracker != "EMU":
@@ -243,8 +251,9 @@ def stage_job_signature(lines: list[str], tracker: str, *, personal: bool = Fals
     elif mode == "banner" and APPROVED_BANNER_URL:
         value = f"[center][img=400]{APPROVED_BANNER_URL}[/img][/center]"
     # Uploadrr chooses the effective custom signature after resolving anon and personal release.
+    selection = "true" if global_mode is True else "false" if global_mode is False else "default"
     job = {"tracker": tracker, "value": value, "fallback": text, "stock": FIRMA_ACTUAL,
-           "legacy_stock": list(FIRMAS_ANTERIORES), "selection": (global_mode or "default").lower()}
+           "legacy_stock": list(FIRMAS_ANTERIORES), "selection": selection}
     set_child_inline_mapping(staged, "SIGNATURES", "_job_signature", job, indent)
     return staged
 

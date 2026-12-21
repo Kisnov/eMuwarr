@@ -523,7 +523,7 @@ class DescGenerator:
                     await descfile.write(f"\n{signature}")
                 return
             if not is_anon:
-                # Staging stores the original YAML scalar as text.
+                # The per-job decision carries the parsed setting as a string.
                 selection = {
                     "true": True, "yes": True, "on": True,
                     "false": False, "no": False, "off": False,

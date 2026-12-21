@@ -519,7 +519,7 @@ def test_signature_job_keeps_four_space_indentation_and_ignores_nested_values():
     assert FIRMA_ACTUAL in sigs["signature"]
     assert sigs["other"]["signature"] == footer
     assert sigs["use_global_sigs"] is None
-    assert sigs["_job_signature"]["selection"] == "no"
+    assert sigs["_job_signature"]["selection"] == "false"
 
 
 def test_legacy_anonymous_signature_keeps_its_existing_migration():
@@ -795,6 +795,62 @@ def test_staging_refuses_an_unremovable_job_override_for_an_opted_out_config():
     lines = ["SIGNATURES: {use_global_sigs: null, _job_signature: {tracker: NOBS, value: stale}}"]
     with pytest.raises(ValueError):
         stage_job_signature(lines, "NOBS")
+
+
+@pytest.mark.parametrize("setting, selection", [
+    ("yes", "true"), ("!!bool on", "true"), ('"on"', "default"),
+    ("OFF", "false"), ("!!bool false", "false"), ("'false'", "default"),
+])
+@pytest.mark.parametrize("tracker", ["EMU", "NOBS"])
+def test_staging_uses_the_effective_yaml_mode_and_selection(setting, selection, tracker):
+    import yaml
+
+    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+
+    lines = ["SIGNATURES:", f"  use_global_sigs: {setting}", f'  "mode_{tracker}": "text"',
+             '  signature: "[custom]"']
+    staged = stage_job_signature(lines, tracker)
+    signatures = yaml.safe_load("\n".join(staged))["SIGNATURES"]
+    assert signatures["signature"] == "[custom]"
+    assert signatures["_job_signature"]["value"] == "Uploaded with eMuwarr"
+    assert signatures["_job_signature"]["selection"] == selection
+
+
+@pytest.mark.parametrize("setting, mode, tracker, personal", [
+    ("null", ", mode_NOBS: text", "NOBS", True),
+    ("true", "", "EMU", False),
+])
+def test_flow_signatures_stay_unchanged_when_no_staging_is_needed(setting, mode, tracker, personal):
+    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+
+    lines = [f'SIGNATURES: {{use_global_sigs: {setting}{mode}, signature: "[custom]"}}']
+    assert stage_job_signature(lines, tracker, personal=personal) == lines
+
+
+@pytest.mark.parametrize("value", ["", "~", "null", "no", "off", "1"])
+def test_explicit_non_banner_signature_mode_does_not_restore_default(value):
+    import yaml
+
+    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+
+    lines = ["SIGNATURES:", f"  mode_EMU: {value}"]
+    staged = yaml.safe_load("\n".join(stage_job_signature(lines, "EMU")))
+    assert staged["SIGNATURES"]["_job_signature"]["value"] == ""
+    assert staged["SIGNATURES"]["_job_signature"]["fallback"] == ""
+
+
+@pytest.mark.parametrize("section, tracker", [
+    ('"SIGNATURES": {use_global_sigs: default, mode_EMU: text, signature: "[custom]"}', "EMU"),
+    ('SIGNATURES: {use_global_sigs: default, signature: "[custom]"}', "NOBS"),
+    ("SIGNATURES: {}", "NOBS"),
+])
+def test_editing_a_flow_signature_reports_how_to_avoid_a_duplicate_section(section, tracker):
+    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+
+    lines = [section]
+    with pytest.raises(ValueError, match=r"SIGNATURES.+config\.yaml"):
+        stage_job_signature(lines, tracker)
+    assert lines == [section]
 
 
 @pytest.mark.parametrize("mode, signed, no_text, expected", [

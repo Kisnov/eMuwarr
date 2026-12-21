@@ -264,7 +264,9 @@ cambian en la propia tarea. Si falla, sale un aviso en la campana. Antes de rest
 con claves, en `emuwarez_config_antes_de_restaurar_*_with_secrets.tar.gz` (deja las últimas 5): restaurar esa copia
 deshace la restauración, y si no se puede crear no se restaura nada. De las `pre-migracion-*.db` deja las tres
 últimas y conserva la primera copia válida del esquema que se está migrando si hay reintentos. Las manuales y las
-que subes no se borran solas. Todas se guardan legibles solo por su dueño, en una
+que subes no se borran solas. Si un apagado brusco deja archivos ocultos `.pre-migracion-*.part`, son copias
+no publicadas: retíralos solo con el contenedor y cualquier CLI que use la base detenidos. No retires los `.db`.
+Todas las copias se guardan legibles solo por su dueño, en una
 carpeta que solo él puede abrir. Con «Incluir las claves en las copias automáticas» (apagado por defecto) las
 automáticas llevan también las claves y se llaman `…_with_secrets.tar.gz`.
 
@@ -469,7 +471,7 @@ app a través de un proxy inverso, el proxy tiene que pasar la cabecera `X-Api-K
 ## Firma por destino
 
 En el bloque `SIGNATURES` de `/config/Uploadrr/data/config.yaml`, añade una línea
-por destino con dos espacios de sangría, por ejemplo `  mode_NOBS: none`. Usa el código exacto de Uploadrr.
+por destino con dos espacios de sangría, por ejemplo `  mode_NOBS: none`. Usa el código exacto de Uploadrr. Escribe el bloque en varias líneas, no como una lista entre llaves.
 Solo activa una firma si las normas de ese tracker la permiten. Una prohibición tiene prioridad.
 
 - `none` desactiva la firma. Es el valor predeterminado fuera de eMuwarez.

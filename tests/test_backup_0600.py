@@ -213,6 +213,49 @@ def test_rotation_preserves_the_earliest_valid_schema_71_snapshot(copia_previa, 
         assert snapshot.execute("SELECT value FROM app_state WHERE key = 'snapshot_marker'").fetchone() == ("original",)
 
 
+def test_rotation_preserves_first_snapshot_after_the_clock_moves_back(copia_previa, monkeypatch):
+    from contextlib import closing
+    from emuwarez_uploadrr import database
+
+    conn, example = copia_previa
+    backups = example.parent
+    stamp = datetime.datetime(2026, 1, 10, 3, 4, 5)
+    monkeypatch.setattr(database, "datetime", SimpleNamespace(datetime=SimpleNamespace(now=lambda: stamp)))
+    database.set_state(conn, "schema_version", "71")
+    database.set_state(conn, "snapshot_marker", "first")
+    assert database._copia_antes_de_migrar(conn, 71)
+    [first] = list(backups.glob("pre-migracion-*-v71.db"))
+
+    for day in (2, 11, 12, 13, 14):
+        stamp = stamp.replace(day=day)
+        database.set_state(conn, "snapshot_marker", f"retry-{day}")
+        assert database._copia_antes_de_migrar(conn, 71)
+        if day == 2:
+            [retry] = (path for path in backups.glob("pre-migracion-*-v71.db") if path != first)
+            with closing(sqlite3.connect(retry)) as snapshot:
+                assert snapshot.execute("SELECT value FROM app_state WHERE key = 'snapshot_marker'").fetchone() == (
+                    "retry-2",)
+
+    assert first.is_file()
+    with closing(sqlite3.connect(first)) as snapshot:
+        assert snapshot.execute("SELECT value FROM app_state WHERE key = 'snapshot_marker'").fetchone() == ("first",)
+
+
+def test_rotation_orders_retry_suffixes_numerically(copia_previa):
+    from emuwarez_uploadrr import database
+
+    conn, first = copia_previa
+    assert database._copia_antes_de_migrar(conn, 44)
+    near_boundary = first.with_name(first.name.replace("-v44", "_9999-v44"))
+    near_boundary.write_bytes(first.read_bytes())
+
+    for _ in range(3):
+        assert database._copia_antes_de_migrar(conn, 44)
+
+    retained = {path.name for path in first.parent.glob("pre-migracion-*-v44.db")}
+    assert retained == {first.name, *(first.name.replace("-v44", f"_{n}-v44") for n in range(10000, 10003))}
+
+
 def test_no_se_publica_una_copia_con_la_version_incorrecta(copia_previa):
     from emuwarez_uploadrr.database import _copia_antes_de_migrar
     c, copia = copia_previa

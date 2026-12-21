@@ -4,7 +4,6 @@ from __future__ import annotations
 import contextlib
 import datetime
 import functools
-import itertools
 import json
 import logging
 import os
@@ -1685,6 +1684,7 @@ def _compactar_tras_migrar(conn: sqlite3.Connection) -> None:
 
 
 _COPIAS_ANTES_DE_MIGRAR = 3
+_NOMBRE_COPIA_PREVIA = re.compile(r"pre-migracion-([0-9]{8}_[0-9]{6})(?:_([0-9]+))?-v-?[0-9]+[.]db")
 
 
 def _version_guardada(conn: sqlite3.Connection) -> Optional[int]:
@@ -1709,6 +1709,28 @@ def _copia_valida(ruta: Path, version: int) -> bool:
         return False
 
 
+def _orden_copia_previa(ruta: Path) -> tuple[str, int, str]:
+    if marca := _NOMBRE_COPIA_PREVIA.fullmatch(ruta.name):
+        return marca[1], int(marca[2] or 0), ruta.name
+    return ruta.name.removeprefix("pre-migracion-"), 0, ruta.name
+
+
+def _destino_copia_previa(carpeta: Path, version: int) -> Path:
+    ahora = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    destino = carpeta / f"pre-migracion-{ahora}-v{version}.db"
+    ultima = max(
+        (_orden_copia_previa(copia)[:2] for copia in carpeta.glob(f"pre-migracion-*-v{version}.db")
+         if _NOMBRE_COPIA_PREVIA.fullmatch(copia.name)),
+        default=("", 0),
+    )
+    if ultima < (ahora, 0):
+        return destino
+    if ultima == (ahora, 0) and destino.is_file() and not _copia_valida(destino, version):
+        return destino
+    # Append after older attempts even if the wall clock moved backwards.
+    return carpeta / f"pre-migracion-{ultima[0]}_{ultima[1] + 1:04d}-v{version}.db"
+
+
 def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
     """Deja en backups/ una copia de la base antes de tocar el esquema, que es lo único con lo que se vuelve atrás
     tras una migración. Devuelve si la base queda copiada y comprobada, o si no hay fichero que guardar."""
@@ -1718,14 +1740,7 @@ def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
             return True  # en memoria
         carpeta = Path(fichero).parent / "backups"
         carpeta.mkdir(mode=0o700, parents=True, exist_ok=True)
-        ahora = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        destino = carpeta / f"pre-migracion-{ahora}-v{version}.db"
-        if destino.is_file() and _copia_valida(destino, version):
-            # A matching version does not prove that the snapshot contains this attempt's data.
-            for intento in itertools.count(1):
-                destino = carpeta / f"pre-migracion-{ahora}_{intento:04d}-v{version}.db"
-                if not destino.exists():
-                    break
+        destino = _destino_copia_previa(carpeta, version)
         ocupa = sum(f.stat().st_size for f in (Path(fichero), Path(fichero + "-wal")) if f.exists())
         if shutil.disk_usage(carpeta).free < ocupa:
             logger.warning("No hay sitio para copiar la base antes de migrar (hacen falta %d MB)", ocupa // 2**20)
@@ -1764,12 +1779,12 @@ def _copia_antes_de_migrar(conn: sqlite3.Connection, version: int) -> bool:
         logger.warning("No se pudo copiar la base antes de migrar", exc_info=True)
         return False
     try:
-        copias = sorted(carpeta.glob("pre-migracion-*.db"))
+        copias = sorted(carpeta.glob("pre-migracion-*.db"), key=_orden_copia_previa)
         # Conserva la primera copia válida de esta versión: los reintentos tras una
         # migración fallida pueden copiar una base a medias y no deben llevársela.
         intocable = next((c for c in copias if c.name.endswith(f"-v{version}.db")
                           and _copia_valida(c, version)), None)
-        # Keep the new snapshot even if a clock adjustment put it before older attempts.
+        # Keep the new snapshot even if backups of another schema sort after it.
         anteriores = [c for c in copias if c != destino]
         for vieja in anteriores[:-(_COPIAS_ANTES_DE_MIGRAR - 1)]:
             if vieja != intocable:
