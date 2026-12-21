@@ -3,6 +3,7 @@ guessed by Uploadrr from the eMuwarez-style file name, and never the stock EMUWA
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -68,6 +69,35 @@ def test_onlyencodes_wants_a_group_on_encodes():
     assert group_reason(trackers.obtener("dark"), "encode", "") is None
 
 
+@pytest.fixture
+def web_only_group(monkeypatch):
+    for key in ("dark", "oe", "ihd"):
+        site = replace(trackers.obtener(key), group_only_types=(("GRUPO", ("webdl",)),))
+        monkeypatch.setitem(trackers.TRACKERS, key, site)
+
+
+@pytest.mark.parametrize("tracker", ["dark", "oe", "ihd"])
+def test_group_only_allowed_for_webdl(db_conn, tracker, web_only_group):
+    from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
+    movie = {"item_type": "movie", "audio_languages": "eng", "original_language": "English", "resolution": "1080p",
+             "path": "/data/Movie.2024.1080p.BluRay.x264.mkv", "release_group": "gRuPo"}
+    refused = rules_for_upload(db_conn, movie, tracker)
+    assert not refused.permitido
+    assert refused.motivo == f"{trackers.obtener(tracker).nombre} solo admite releases del grupo gRuPo de estos tipos: webdl."
+    assert rules_for_upload(db_conn, movie, tracker, proposal={"source": "WEB-DL"}).permitido
+    assert rules_for_upload(db_conn, movie, tracker, tag="OTRO").permitido
+    web = {**movie, "path": "/data/Movie.2024.1080p.WEB-DL.mkv", "release_group": None}
+    assert rules_for_upload(db_conn, web, tracker, tag="GRUPO").permitido
+
+
+@pytest.mark.parametrize("group", ["grupo", " Grupo "])
+def test_ihd_only_accepts_these_groups_for_full_discs(group):
+    tracker = replace(trackers.obtener("ihd"), group_only_types=(("GRUPO", ("disc",)),))
+    assert group_reason(tracker, "disc", group) is None
+    assert "disc" in group_reason(tracker, "remux", group)
+    assert "disc" in group_reason(tracker, None, group)
+
+
 def _job(conn, item_id, tracker):
     cur = conn.execute(
         """INSERT INTO upload_jobs (library_item_id, status, stage, title, path, tracker, created_at, updated_at)
@@ -99,6 +129,13 @@ def test_an_emuwarez_job_has_no_group_flag(db_conn):
     preview = {"runtime_type": "uploadrr_emu", "release_format": "WEB-DL", "command_args": ["python", "upload.py"]}
     assert uq._marcar_lista(job_id, preview, db_conn, grupo="EMUWAREZ")
     assert "tag" not in _saved(db_conn, job_id) and _saved(db_conn, job_id)["command_args"] == ["python", "upload.py"]
+
+
+def test_dark_checks_group_again_before_launch(db_conn, web_only_group):
+    job_id = _job(db_conn, _item(db_conn)["id"], "dark")
+    preview = {"runtime_type": "uploadrr_emu", "release_format": "BluRay", "command_args": ["python", "upload.py"]}
+    assert not uq._marcar_lista(job_id, preview, db_conn, grupo="GRUPO", tracker="dark")
+    assert _saved(db_conn, job_id) is None
 
 
 def test_an_onlyencodes_encode_without_group_fails_before_launch(db_conn):
@@ -153,23 +190,27 @@ def test_an_onlyencodes_encode_pack_without_group_is_refused(db_conn, monkeypatc
     assert rules_for_upload(db_conn, season, "oe", proposal={"source": "WEB-DL"}).permitido
 
 
-def test_a_pack_checks_the_group_and_source_the_plan_uses(db_conn, monkeypatch):
+def test_a_pack_checks_the_group_and_source_the_plan_uses(db_conn, monkeypatch, web_only_group):
     """A season proposal saved by a plain preview is not the pack's choice: like build_season_pack_plan, the pack goes
     out with its episodes' main group and Source."""
     from emuwarez_uploadrr.services import season_pack, tracker_rules
     from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
     episodios = [{"id": n, "episode_number": n, "local_status": "Disponible", "release_group": g, "resolution": "1080p"}
-                 for n, g in ((1, "GRUPO"), (2, "GRUPO"))]
+                 for n, g in ((1, "OTRO"), (2, "OTRO"))]
     fuentes = {1: "BluRay", 2: "WEB-DL", 3: "WEB-DL"}
     monkeypatch.setattr(season_pack, "_get_season_episodes", lambda *_a, **_k: episodios)
     monkeypatch.setattr(season_pack, "reglas_del_pack", lambda *_a, **_k: Rules(True, "ok", None))
     monkeypatch.setattr(tracker_rules, "_proposal", lambda _c, it: (
         {"release_tag": "EMUWAREZ", "source": "BluRay"} if it["id"] == 999 else {"source": fuentes[it["id"]]}))
     season = {"id": 999, "item_type": "season"}
-    assert rules_for_upload(db_conn, season, "oe").permitido  # GRUPO, not the saved EMUWAREZ
+    assert rules_for_upload(db_conn, season, "oe").permitido  # OTRO, not the saved EMUWAREZ
     episodios[:] = [{**e, "release_group": None} for e in episodios] + [
         {"id": 3, "episode_number": 3, "local_status": "Disponible", "release_group": None, "resolution": "1080p"}]
     assert rules_for_upload(db_conn, season, "oe").permitido  # WEB-DL by majority: no group needed
+    assert not rules_for_upload(db_conn, season, "dark", tag="GRUPO", source_override="BluRay").permitido
+    assert rules_for_upload(db_conn, season, "dark", tag="GRUPO", source_override="WEB-DL").permitido
+    assert not rules_for_upload(db_conn, season, "dark", tag="GRUPO", source_override="WEB-DL",
+                                proposal={"source": "BluRay"}).permitido
     assert not rules_for_upload(db_conn, season, "oe", proposal={"source": "BluRay"}).permitido
 
 

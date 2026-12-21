@@ -352,13 +352,14 @@ def is_anime(conn: sqlite3.Connection, item: dict) -> bool:
 
 
 def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, overrides: dict | None = None,
-                     languages: dict | None = None, tag: str | None = None,
+                     languages: dict | None = None, tag: str | None = None, source_override: str | None = None,
                      proposal: dict | None = None, read_file: bool = True) -> Rules:
     """`rules_for` para una subida de verdad: dice si es anime, y una temporada se mira capítulo a capítulo
     (season_pack.reglas_del_pack), con la variante del pack entero. Con los idiomas elegidos en «Ver pistas»
     (with_chosen_languages; un pack, por posición en `languages`). `proposal`: the one the job will apply (a retry's pinned
     proposal), instead of the latest. `tag`: one chosen but not saved yet (a pack's in the wizard or a batch, a file's
-    pending `campos` in a batch). `read_file=False`: `item` already carries the languages to judge (the prepared file's,
+    pending `campos` in a batch). `source_override`: the pending Source, with a pinned Source taking precedence.
+    `read_file=False`: `item` already carries the languages to judge (the prepared file's,
     right before launch), so the library file is not read again over them; a season's episodes go with Sonarr's."""
     pinned = proposal is not None
     proposal = proposal if pinned else _proposal(conn, item)
@@ -380,12 +381,14 @@ def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, o
         tag = chosen.get("release_tag")
         if tag is None:
             tag = _tag_del_pack([e["episode"].get("release_group") for e in episodes])
-        source = (chosen.get("source") if pinned else None) or _fuente_del_pack(episodes)[0]
+        source = (chosen.get("source") if pinned else None) or source_override or _fuente_del_pack(episodes)[0]
         if errors := _limites_del_tracker(episodes, tracker_id, tag):
             return Rules(False, " ".join(errors), None)
-        if reason := _pack_group_reason(conn, item, tracker_id, tag, source):
+        if reason := _upload_group_reason(conn, item, tracker_id, tag, source):
             return Rules(False, reason, None)
         return reglas_del_pack(item, tracker_id, conn, idiomas=languages, read_file=read_file)
+    if source_override and not (pinned and proposal.get("source")):
+        proposal = {**proposal, "source": source_override}
     if reason := tracker_reason(obtener(tracker_id), _as_uploaded(item, proposal)):
         return Rules(False, reason, None)
     from .media_info_service import with_file_languages
@@ -396,11 +399,11 @@ def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, o
     return Rules(False, no_type, None) if no_type else rules
 
 
-def _pack_group_reason(conn: sqlite3.Connection, item: dict, tracker_id: str, tag: Optional[str],
-                       source: Optional[str]) -> Optional[str]:
-    """group_reason for a pack: its Source and the group it goes out with on that tracker."""
+def _upload_group_reason(conn: sqlite3.Connection, item: dict, tracker_id: str, tag: Optional[str],
+                         source: Optional[str]) -> Optional[str]:
+    """Check the Source and group the file or pack goes out with on that tracker."""
     tracker = obtener(tracker_id)
-    if not tracker.group_required_types:
+    if not tracker.group_required_types and not tracker.group_only_types:
         return None
     from .trackers import NAMING_UPLOADRR
     from .uploadrr_contract import tipo_de_subida
@@ -474,36 +477,33 @@ def uploadrr_group(conn: sqlite3.Connection, item: dict, group: Optional[str]) -
 
 
 def group_reason(tracker, upload_type: Optional[str], group: Optional[str]) -> Optional[str]:
-    """Why `tracker` refuses this upload for going out without a release group (OnlyEncodes+'s encodes); None if it
-    doesn't."""
-    if upload_type in tracker.group_required_types and not (group or "").strip():
+    """Why the release group (or lack of one) is refused for this upload type."""
+    group = (group or "").strip()
+    for name, allowed in tracker.group_only_types:
+        if group.casefold() == name.casefold() and upload_type not in allowed:
+            return i18n.t("{tracker} solo admite releases del grupo {group} de estos tipos: {types}.",
+                          tracker=tracker.nombre, group=group, types=", ".join(allowed))
+    if upload_type in tracker.group_required_types and not group:
         return i18n.t("{tracker} pide el grupo de release en este tipo de copia ({type}), y esta subida va sin grupo.",
                       tracker=tracker.nombre, type=upload_type)
     return None
 
 
 def _no_type_reason(conn: sqlite3.Connection, item: dict, tracker_id: str,
-                    applied: Optional[dict] = None) -> Optional[str]:
+                    applied: dict) -> Optional[str]:
     """Si el tracker no tiene el tipo de la copia ni otro que lo sustituya, por qué no se sube ahí. El
     formato, el mismo de la comprobación «tipo»: el de su propuesta de nomenclatura o, sin ella, el que se le deducirá.
     El de un pack sale de su plan: ese se mira al correr el trabajo (upload_queue._paso_nombre). `applied`: the
     proposal the upload goes out with (rules_for_upload's, with a chosen tag), where the group comes from."""
-    from .nomenclature import _infer_source_from_item, get_latest_nomenclature_proposal
-    from .upload_preflight import formato_de_subida
+    from .nomenclature import _infer_source_from_item
     from .uploadrr_contract import motivo_sin_tipo
-    from .trackers import NAMING_UPLOADRR
-    from .uploadrr_contract import tipo_de_subida
-    proposal = get_latest_nomenclature_proposal(item["id"], conn=conn) if item.get("id") else None
-    release_format = formato_de_subida(item, proposal) if proposal else _infer_source_from_item(item)
+    from .upload_preflight import formato_de_subida
+    release_format = formato_de_subida(item, applied) if applied else None
+    release_format = release_format or _infer_source_from_item(item)
     if reason := motivo_sin_tipo(tracker_id, release_format):
         return reason
-    tracker = obtener(tracker_id)
-    if not tracker.group_required_types:
-        return None
-    group = _as_uploaded(item, applied if applied is not None else (proposal or {})).get("release_group")
-    if tracker.naming == NAMING_UPLOADRR:
-        group = uploadrr_group(conn, item, group)
-    return group_reason(tracker, tipo_de_subida(release_format, tracker.uploadrr), group)
+    group = _as_uploaded(item, applied).get("release_group")
+    return _upload_group_reason(conn, item, tracker_id, group, release_format)
 
 
 def eligibility(conn: sqlite3.Connection, item: dict) -> dict:

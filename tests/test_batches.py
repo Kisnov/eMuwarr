@@ -836,6 +836,39 @@ def test_what_a_tracker_does_not_accept_is_skipped_only_for_it(db_conn, tmp_path
     assert (r["encolados"], r["saltados"]) == (3, 1)
 
 
+@pytest.mark.parametrize("kind", ["movie", "episode"])
+def test_tracker_selection_uses_the_pending_source(db_conn, tmp_path, sin_comprobaciones, kind, monkeypatch):
+    from dataclasses import replace
+    from emuwarez_uploadrr.services import trackers
+
+    site = replace(trackers.obtener("dark"), group_only_types=(("GRUPO", ("webdl",)),))
+    monkeypatch.setitem(trackers.TRACKERS, "dark", site)
+    _clave(db_conn, "dark")
+    item_id = _peli(db_conn, tmp_path, audio="spa / eng")
+    parent_id = None
+    if kind == "episode":
+        series_id = _item(db_conn, "series", "Serie")
+        parent_id = _item(db_conn, "season", "T1", parent_id=series_id)
+    db_conn.execute(
+        "UPDATE library_items SET item_type = ?, parent_id = ?, original_language = 'eng' WHERE id = ?",
+        (kind, parent_id, item_id),
+    )
+    db_conn.execute(
+        "INSERT INTO nomenclature_proposals (library_item_id, status, source, release_tag) "
+        "VALUES (?, 'draft', 'BluRay', 'GRUPO')",
+        (item_id,),
+    )
+    db_conn.commit()
+
+    r = batches.enqueue_batch(
+        db_conn, [_el(item_id, campos={"title": "Copia", "source": "WEB-DL", "tag": "GRUPO"})], ["emu", "dark"],
+    )
+
+    assert [(row["tracker"], row["status"]) for row in r["resultados"]] == [
+        ("emu", "queued"), ("dark", "queued"),
+    ]
+
+
 def test_what_a_tracker_already_has_is_skipped_only_for_it(db_conn, tmp_path, sin_comprobaciones):
     _clave(db_conn, "nobs")
     peli = _con_castellano(db_conn, _peli(db_conn, tmp_path))

@@ -17,7 +17,8 @@ import unicodedata
 from typing import Optional
 
 from ..i18n import t
-from .trackers import EMU
+from ..integrations import emu
+from .trackers import EMU, TRACKERS
 
 # Pixel height ranks — higher is better
 _RESOLUTION_RANK: dict[str, int] = {
@@ -178,9 +179,16 @@ def _titulos(value: str | None) -> tuple[str, str, frozenset[str]]:
 TIPO_DE_FILA: dict[str, str] = {"movie": "movie", "series": "series", "season": "series", "episode": "series"}
 
 
-def tipo_de_peticion(category: str | None) -> Optional[str]:
-    """'movie', 'series' o None (documental o desconocida) según la categoría. Mismo criterio que contentKind()
-    de RequestsPage.tsx."""
+def tipo_de_peticion(category: str | None, tracker: str = EMU.id, scope: str | None = None) -> Optional[str]:
+    """Prefer the tracker's own categories. Older requests can carry labels missing from its current file."""
+    if scope in ("season", "episode"):
+        return "series"
+    site = TRACKERS.get(tracker)
+    if site and category:
+        if category in emu.categorias_de_serie([site.uploadrr]):
+            return "series"
+        if category in emu.categorias_de_pelicula([site.uploadrr]):
+            return "movie"
     c = (category or "").lower()
     if "serie" in c or "tv" in c or "show" in c:
         return "series"
@@ -212,8 +220,7 @@ def match_request_to_library(
     req_imdb = str(req.get("imdb_id") or "").strip()
     req_tvdb = str(req.get("tvdb_id") or "").strip()
     # Una petición de temporada o capítulo es de serie aunque la categoría no lo diga (documentales).
-    req_tipo = tipo_de_peticion(req.get("category")) or (
-        "series" if req.get("req_scope") in ("season", "episode") else None)
+    req_tipo = tipo_de_peticion(req.get("category"), req.get("tracker") or EMU.id, req.get("req_scope"))
     req_title_norm, req_title_compact, req_words = _titulos(req.get("title"))
 
     for item in library:

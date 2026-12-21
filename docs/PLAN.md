@@ -36,10 +36,8 @@ Ya se sube a eMuwarez, N.O.B.S, Milnueve, Torrenteros, Lat-Team, DarkPeers, Only
 se añade un UNIT3D: `CLAUDE.md` y `tests/test_complete_trackers.py`). Queda:
 
 - **Cada tracker, un solo fichero** (`uploadrr/data/trackers/<X>.json`, versión 2). La app saca de él su lista de
-  trackers y Uploadrr, la clase de cada uno (una sola clase genérica, sin código por tracker). Falta:
-  - Lo que aún es código por tracker en la app, a su fichero: las excepciones de grupo por tipo (EVO solo en WEB-DL),
-    el límite de llamadas y las categorías de serie; y la guía «cómo escribir el fichero de un tracker».
-  - Después, el validador por tracker: sus normas de nombre y de descripción en el mismo fichero y un informe «pasaría
+  trackers y Uploadrr, la clase de cada uno. Véase [cómo escribir el fichero](trackers-ids.md#cómo-escribir-el-fichero-de-un-tracker).
+  - Falta el validador por tracker: sus normas de nombre y de descripción en el mismo fichero y un informe «pasaría
     en X, en Y no» en el Resumen.
 
 - **Por probar en el NAS:**
@@ -161,9 +159,8 @@ Todo lo de interfaz se ha comprobado en Chromium (con emulación táctil), no en
 
 ## Descartado (para no volver a proponerlo)
 
-- Vetar grupos por tipo de subida (EVO solo en WEB-DL, MT/MTeam solo en Full Disc, iVy mientras no haya otro encode) y
-  vetar un pack por el grupo original de un capítulo cuando se le elige un Tag: se acepta el límite (11/12). Esos grupos
-  quedan fuera de `banned_groups` y el Tag elegido es el que se comprueba.
+- Comprobar si ya hay otro encode para admitir iVy en OnlyEncodes+ y vetar un pack por el grupo original de un
+  capítulo cuando se le elige un Tag: se acepta el límite (11/12). Se comprueba el Tag elegido.
 - Cambiar el nombre de la app: se queda eMuwarr (10/12); rompería la imagen, los enlaces y el contador de descargas.
 - Un nombre inglés para el fichero de la carpeta de subidas: se queda el de eMuwarez para todos los trackers (10/12).
   Ninguno exige el nombre del fichero, solo el del torrent, y cambiarlo rompería el cross-seed de lo ya subido.

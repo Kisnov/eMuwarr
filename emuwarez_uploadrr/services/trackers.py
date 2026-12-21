@@ -46,11 +46,13 @@ class Tracker:
     naming: str = "emu"
     # Upload types (Uploadrr's `-t`) that must carry a release group on this tracker: without one the app refuses them.
     group_required_types: tuple[str, ...] = ()
+    group_only_types: tuple[tuple[str, tuple[str, ...]], ...] = ()
     # Its ids were read from its upload form (docs/trackers-ids.md). False: they weren't, so nothing is uploaded there
     # (para_subir, motivo_para_no_subir) until they are checked; its key, catalog and profile still work.
     ids_checked: bool = True
     # Its UNIT3D serves /api/requests/filter. False (OnlyEncodes+ answers 404 «route not found»): the requests sync skips it.
     has_requests_api: bool = True
+    requests_per_minute: int | None = None
 
     def clave(self, nombre: str) -> str:
         """La clave en la tabla `settings` del ajuste `nombre` de este tracker: `api_key` → `emu.api_key`."""
@@ -84,8 +86,9 @@ def from_definition(definition: dict) -> Tracker:
         accepts_catalan=rules["accepts_catalan"], latino_category=rules["latino_category"],
         accepts_vose=rules["accepts_vose"], prefers_1080=rules["prefers_1080"],
         prefers_1080_series=rules["prefers_1080_series"], naming=definition["naming"]["style"],
-        group_required_types=rules["group_required_types"], ids_checked=site["ids_checked"],
-        has_requests_api=site["requests_api"])
+        group_required_types=rules["group_required_types"], group_only_types=tuple(rules["group_only_types"].items()),
+        ids_checked=site["ids_checked"],
+        has_requests_api=site["requests_api"], requests_per_minute=rules["requests_per_minute"])
 
 
 def load_trackers(directory: Path | None = None, raw: dict[str, bytes] | None = None) -> dict[str, Tracker]:

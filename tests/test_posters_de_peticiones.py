@@ -7,11 +7,12 @@ import sqlite3
 
 import pytest
 
-from emuwarez_uploadrr.integrations import tmdb
+from emuwarez_uploadrr.integrations import emu, tmdb
 from emuwarez_uploadrr.integrations.base import IntegrationError
 from emuwarez_uploadrr.models import RequestItem
 from emuwarez_uploadrr.services import requests as reqs
 from emuwarez_uploadrr.services.settings import set_setting
+from emuwarez_uploadrr.services.trackers import IHD, LT
 
 IMG = "https://image.tmdb.org/t/p/original"
 
@@ -64,6 +65,72 @@ def test_una_peticion_sin_cruce_trae_el_poster_de_tmdb(db_conn, tmdb_falso):
     assert _poster(db_conn, serie) == IMG + "/got.jpg"
     lista = {i["id"]: i["poster_url"] for i in reqs.list_request_items(db_conn)["items"]}
     assert lista == {rid: IMG + "/matrix.jpg", serie: IMG + "/got.jpg"}
+
+
+def test_type_filter_groups_series_without_mixing_ambiguous_anime(db_conn):
+    tv = _peticion(db_conn, "10", category="TV")
+    doc = _peticion(db_conn, "11", category="Documentales", scope="season")
+    ids = []
+    for site, category_id in ((IHD, 3), (LT, 5)):
+        item = emu.normalize_request({"id": 1, "name": "Anime", "category_id": category_id}, site.uploadrr)
+        ids.append(reqs.upsert_request(db_conn, item, tracker=site))
+    ihd, lt = ids
+
+    def selected(*values):
+        return {row["id"] for row in reqs.list_request_items(db_conn, category=values)["items"]}
+
+    assert selected("@kind:series") == {tv, ihd}
+    assert selected("@kind:raw:Anime") == {lt}
+    assert selected("@kind:doc") == {doc}
+    assert selected("Anime") == {ihd, lt}
+    assert selected("@kind:series", "Anime") == {tv, ihd, lt}
+
+
+def test_anime_requests_use_their_trackers_categories(db_conn, tmdb_falso):
+    """InfinityHD's Anime is series only. Lat-Team's can be a movie with the same TMDb id."""
+    for tracker, category_id in ((IHD, 3), (LT, 5)):
+        item = emu.normalize_request({"id": 1, "name": "Anime", "category_id": category_id, "tmdb": 42},
+                                     tracker.uploadrr)
+        assert item.category == "Anime"
+        reqs.upsert_request(db_conn, item, tracker=tracker)
+    tmdb_falso["respuestas"] = {"/tv/42": {"poster_path": "/show.jpg"}}
+    assert reqs.rellenar_posters(db_conn) == 1
+    assert tmdb_falso["pedidas"] == ["/tv/42"]
+
+
+@pytest.mark.parametrize("cached", ["", IMG + "/old.jpg"])
+def test_changed_lookup_refreshes_cached_artwork_and_misses(db_conn, tmdb_falso, monkeypatch, cached):
+    item = emu.normalize_request({"id": 1, "name": "Anime", "category_id": 3, "tmdb": 42}, IHD.uploadrr)
+    rid = reqs.upsert_request(db_conn, item, tracker=IHD)
+    db_conn.execute("UPDATE request_items SET tmdb_poster_url = ?, tmdb_backdrop_url = ? WHERE id = ?",
+                    (cached, cached, rid))
+    db_conn.commit()
+    tmdb_falso["respuestas"] = {"/tv/42": {"poster_path": "/show.jpg"}, "/movie/42": {"poster_path": "/film.jpg"}}
+    reqs.rellenar_posters(db_conn)
+    assert _poster(db_conn, rid) == IMG + "/show.jpg"
+    assert reqs.get_request_detail(db_conn, rid)["backdrop_url"] is None
+
+    with monkeypatch.context() as patch:
+        patch.setattr(reqs, "tipo_de_peticion", lambda *args: "movie")
+        reqs.rellenar_posters(db_conn)
+        assert _poster(db_conn, rid) == IMG + "/film.jpg"
+    reqs.rellenar_posters(db_conn)
+    reqs.rellenar_posters(db_conn)
+    assert tmdb_falso["pedidas"] == ["/tv/42", "/movie/42", "/tv/42"]
+
+
+def test_partial_refresh_also_fetches_invalidated_artwork(db_conn, tmdb_falso):
+    requested = _peticion(db_conn, "1", tmdb_id="603")
+    _peticion(db_conn, "2", tmdb_id="604")  # unrelated pending poster
+    item = emu.normalize_request({"id": 1, "name": "Anime", "category_id": 3, "tmdb": 42}, IHD.uploadrr)
+    anime = reqs.upsert_request(db_conn, item, tracker=IHD)
+    db_conn.execute("UPDATE request_items SET tmdb_poster_url = '' WHERE id = ?", (anime,))
+    db_conn.commit()
+    tmdb_falso["respuestas"] = {"/tv/42": {"poster_path": "/show.jpg"}, "/movie/603": {"poster_path": "/film.jpg"}}
+
+    assert reqs.rellenar_posters(db_conn, [requested]) == 2
+    assert sorted(tmdb_falso["pedidas"]) == ["/movie/603", "/tv/42"]
+    assert _poster(db_conn, anime) == IMG + "/show.jpg"
 
 
 def test_con_cruce_manda_el_poster_de_la_biblioteca_y_no_se_pide_a_tmdb(db_conn, tmdb_falso):
@@ -148,6 +215,36 @@ def test_mientras_espera_a_tmdb_no_bloquea_la_base_de_datos(db_conn, isolated_db
     monkeypatch.setattr(tmdb, "request_json", escribe_a_la_vez)
     assert reqs.rellenar_posters(db_conn) == 2
     otra.close()
+
+
+@pytest.mark.parametrize(("changes", "artwork"), [
+    ("tracker = 'ihd'", (None, None)),
+    ("category = 'Series'", (None, None)),
+    ("req_scope = 'season'", (None, None)),
+    ("tmdb_id = '604'", (None, None)),
+    ("imdb_id = 'tt0000604'", (None, None)),
+    ("tmdb_poster_url = '/new.jpg', tmdb_backdrop_url = '/new-bg.jpg'", ("/new.jpg", "/new-bg.jpg")),
+    ("tmdb_poster_url = '', tmdb_backdrop_url = ''", ("", "")),
+])
+def test_stale_tmdb_response_is_discarded(db_conn, isolated_db, monkeypatch, changes, artwork):
+    from contextlib import closing
+
+    from emuwarez_uploadrr.database import connect
+
+    request_id = _peticion(db_conn, "1", tmdb_id="603")
+
+    def update_while_waiting(method, url, **kw):
+        with closing(connect(isolated_db / "emuwarez_uploadrr.db")) as other:
+            other.execute(f"UPDATE request_items SET {changes} WHERE id = ?", (request_id,))
+            other.commit()
+        return {"poster_path": "/old.jpg", "backdrop_path": "/old-bg.jpg"}
+
+    monkeypatch.setattr(tmdb, "request_json", update_while_waiting)
+    assert reqs.rellenar_posters(db_conn) == 0
+    row = db_conn.execute(
+        "SELECT tmdb_poster_url, tmdb_backdrop_url FROM request_items WHERE id = ?", (request_id,),
+    ).fetchone()
+    assert tuple(row) == artwork
 
 
 def test_sin_clave_de_tmdb_no_se_pide_nada(db_conn, tmdb_falso):

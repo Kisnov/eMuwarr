@@ -6,11 +6,14 @@ from pathlib import Path
 
 import pytest
 
+from src.progress import ProgressManager
 from src.screenshots.rehoster import RehostManager
 from src.trackers import unit3d_tabla
 from src.trackers.unit3d_tabla import Unit3dConTabla, class_for
-from src.utils import tracker_definition
+from src.utils import limitador, tracker_definition
+from src.utils.checks import pre_upload_checks
 from src.utils.loads import load_trackers
+from src.utils.upload import upload_to_tracker
 
 TABLAS = sorted(p.stem for p in (Path(__file__).resolve().parents[1] / "data" / "trackers").glob("*.json"))
 CONFIG = {"TRACKERS": {}, "DEFAULT": {}}
@@ -37,6 +40,7 @@ def test_no_tracker_has_a_module_of_its_own():
 def carpeta(tmp_path, monkeypatch):
     monkeypatch.setattr(unit3d_tabla, "DIRECTORY", tmp_path)
     monkeypatch.setattr(unit3d_tabla, "_CLASSES", {})
+    monkeypatch.setattr(limitador, "CAPACIDAD", {})
     return tmp_path
 
 
@@ -91,6 +95,31 @@ def test_reelflix_bans_adult_content(meta, banned):
     assert asyncio.run(class_for("DARK")(config=CONFIG).banned_content(meta)) == (False, False)
 
 
+@pytest.mark.parametrize("tracker,tag,kind,ok", [
+    ("DARK", "-grupo", "ENCODE", False), ("DARK", "-GRUPO", "WEB-DL", True),
+    ("IHD", "-Grupo", "REMUX", False), ("IHD", "-GRUPO", "DISC", True),
+    ("IHD", "-OTHER", "REMUX", True),
+])
+def test_direct_upload_checks_group_type(tracker, tag, kind, ok, monkeypatch):
+    monkeypatch.setattr(ProgressManager, "_instance", None)
+    ProgressManager(unit3d_tabla.console, quiet=True, unattended=True)
+    meta = {"tag": tag, "type": kind, "skip_dupe_check": True}
+    registry = {tracker: {"class": class_for(tracker)}}
+    allowed = "webdl" if tracker == "DARK" else "disc"
+    monkeypatch.setitem(class_for(tracker).definition["rules"], "group_only_types", {"GRUPO": (allowed,)})
+    assert asyncio.run(pre_upload_checks(meta, [tracker], registry, [], "test", CONFIG)) == {tracker: ok}
+    if ok:
+        meta.update(tag="-GRUPO", type="REMUX")
+        _assert_rejected(class_for(tracker)(config=CONFIG), meta, "Banned content")
+
+
+def _assert_rejected(site, meta, reason):
+    skipped = []
+    result = asyncio.run(upload_to_tracker(site, site.tracker, meta, CONFIG, None, 0, skipped, "test", False))
+    assert result == (False, 1)
+    assert skipped == [("test", f"{site.tracker} {reason}")]
+
+
 def test_an_image_host_id_matches_its_domain():
     assert RehostManager._extract_host("https://i.lensdump.com/a.png", {"lensdump"}) == "lensdump"
     assert RehostManager._extract_host("https://img1.pixhost.to/a.png", {"lensdump", "imgbox"}) == ""
@@ -112,6 +141,7 @@ def test_any_other_codec_can_be_no_type_at_all(carpeta):
     oe = _with_file(carpeta, "OE", lambda raw: raw.update(type_by_codec={"Encode": {"avc": 15, "*": 0}}))
     assert asyncio.run(oe.get_type_id({"type": "ENCODE", "video_codec": "AVC"})) == "15"
     assert asyncio.run(oe.get_type_id({"type": "ENCODE", "video_codec": "VP9"})) == "0"
+    _assert_rejected(oe, {"type": "ENCODE", "video_codec": "VP9"}, "Unknown type: ENCODE")
     assert asyncio.run(oe.get_type_id({"type": "ENCODE"})) == "0"
     assert asyncio.run(oe.get_type_id({"type": "REMUX", "video_codec": "VP9"})) == oe.type_ids["REMUX"]
 
@@ -142,6 +172,7 @@ def test_the_runs_folder_takes_the_place_of_the_checkouts(carpeta, tmp_path):
     run = tmp_path / "run"
     run.mkdir()
     raw = json.loads((checkout / "EMU.json").read_text(encoding="utf-8"))
+    raw["rules"]["requests_per_minute"] = 3
     raw["site"]["name"] = "The run's"
     (run / "EMU.json").write_text(json.dumps(raw), encoding="utf-8")
 
@@ -149,4 +180,5 @@ def test_the_runs_folder_takes_the_place_of_the_checkouts(carpeta, tmp_path):
 
     assert unit3d_tabla.definition_path("EMU") == run.resolve() / "EMU.json"
     assert class_for("EMU").site_name == "The run's"
+    assert limitador.capacity("EMU") == 3
     assert load_trackers(["NOBS"], CONFIG) == {}

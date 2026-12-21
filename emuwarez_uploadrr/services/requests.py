@@ -13,7 +13,7 @@ import unicodedata
 import urllib.parse
 from typing import Optional, Sequence
 
-from ..database import borrar_peticiones, get_json_state, get_state, set_state
+from ..database import borrar_peticiones, get_json_state, get_state, set_json_state, set_state
 from ..i18n import t
 from .settings import leer_ajuste
 from . import cli_config, emu_catalog
@@ -529,22 +529,50 @@ _TMDB_IMAGEN = "https://image.tmdb.org/t/p/original"  # el frontend cambia "orig
 _FALLOS_SEGUIDOS_TMDB = 3
 
 
+def _invalidate_changed_lookups(conn: sqlite3.Connection) -> set[int]:
+    # Tracker files can change the TMDb namespace without changing any field of the request.
+    key = "request_artwork_types"
+    previous = {(site, category, scope): kind for site, category, scope, kind in get_json_state(conn, key, [])}
+    invalidated = set()
+    current = {}
+    for site, category, scope in conn.execute(
+        "SELECT DISTINCT tracker, category, req_scope FROM request_items WHERE tmdb_id IS NOT NULL AND tmdb_id != ''"
+    ).fetchall():
+        group = (site, category, scope)
+        current[group] = tipo_de_peticion(category, site, scope)
+        # Before tracker files, only the category text and an explicit season or episode determined the lookup.
+        old = previous[group] if group in previous else tipo_de_peticion(category, "") or (
+            "series" if scope in ("season", "episode") else None)
+        if old != current[group]:
+            rows = conn.execute("UPDATE request_items SET tmdb_poster_url = NULL, tmdb_backdrop_url = NULL "
+                                "WHERE tracker = ? AND category IS ? AND req_scope IS ? AND tmdb_id IS NOT NULL "
+                                "AND tmdb_id != '' AND (tmdb_poster_url IS NOT NULL OR tmdb_backdrop_url IS NOT NULL) "
+                                "RETURNING id", group)
+            invalidated.update(row[0] for row in rows)
+    if current != previous:
+        set_json_state(conn, key, [[*group, kind] for group, kind in current.items()])
+        conn.commit()  # release the write lock before contacting TMDb
+    return invalidated
+
+
 def rellenar_posters(conn: sqlite3.Connection, peticiones: Optional[Sequence[int]] = None) -> int:
     """Póster y fondo de TMDb para las peticiones que no casan con nada de la biblioteca, que es de donde salía el
-    póster. Una vez por petición: '' guarda que TMDb no tiene. Con `peticiones`, solo esas. Devuelve cuántos
+    póster. Una vez por petición: '' guarda que TMDb no tiene. Con `peticiones`, esas y las invalidadas. Devuelve cuántos
     pósters ha traído."""
+    invalidated = _invalidate_changed_lookups(conn)
     if not tmdb_configured(conn):
         return 0
-    sql = ("SELECT ri.id, ri.category, ri.req_scope, ri.tmdb_id, ri.imdb_id FROM request_items ri "
+    sql = ("SELECT ri.id, ri.tracker, ri.category, ri.req_scope, ri.tmdb_id, ri.imdb_id FROM request_items ri "
            "WHERE ri.tmdb_poster_url IS NULL AND NOT EXISTS (SELECT 1 FROM request_matches rm "
            "JOIN library_items li ON li.id = rm.library_item_id "
            "WHERE rm.request_item_id = ri.id AND li.poster_url IS NOT NULL)")
     if peticiones is not None:
+        peticiones = tuple(invalidated.union(peticiones))
         sql += f" AND ri.id IN ({','.join('?' * len(peticiones))})"
     pendientes = conn.execute(sql, tuple(peticiones or ())).fetchall()
     traidos = fallos = 0
     for p in pendientes:
-        tipo = tipo_de_peticion(p["category"]) or ("series" if p["req_scope"] in ("season", "episode") else None)
+        tipo = tipo_de_peticion(p["category"], p["tracker"], p["req_scope"])
         try:
             if tipo and p["tmdb_id"]:
                 poster, fondo = tmdb.get_images("movie" if tipo == "movie" else "tv", p["tmdb_id"], conn=conn)
@@ -563,10 +591,17 @@ def rellenar_posters(conn: sqlite3.Connection, peticiones: Optional[Sequence[int
                 continue
             poster = fondo = None
         fallos = 0
-        conn.execute("UPDATE request_items SET tmdb_poster_url = ?, tmdb_backdrop_url = ? WHERE id = ?",
-                     (_TMDB_IMAGEN + poster if poster else "", _TMDB_IMAGEN + fondo if fondo else "", p["id"]))
+        # A request or its cached artwork may have changed while TMDb was responding.
+        updated = conn.execute(
+            "UPDATE request_items SET tmdb_poster_url = ?, tmdb_backdrop_url = ? "
+            "WHERE id = ? AND tmdb_poster_url IS NULL "
+            "AND (tracker, category, req_scope, tmdb_id, imdb_id) IS (?, ?, ?, ?, ?)",
+            (_TMDB_IMAGEN + poster if poster else "", _TMDB_IMAGEN + fondo if fondo else "",
+             p["id"], p["tracker"], p["category"], p["req_scope"], p["tmdb_id"], p["imdb_id"]),
+        ).rowcount
         conn.commit()  # una a una: si no, la base de datos queda bloqueada mientras se espera a TMDb
-        traidos += bool(poster)
+        if poster:
+            traidos += updated
     return traidos
 
 
@@ -1173,7 +1208,25 @@ def list_request_items(
             ) IN ({','.join('?' * len(status))})
         """)
         params.extend(_mi_usuario_params(mi_usuario) * 2 + list(status))
-    en("ri.category", category)
+    if any(value.startswith("@kind:") for value in category):
+        # Match the displayed type before pagination. Keep raw category filters for older clients.
+        def display_type(label, site, scope):
+            text = (label or "").lower()
+            if "docu" in text and not any(word in text for word in ("serie", "tv", "show")):
+                return "@kind:doc"
+            kind = tipo_de_peticion(label, site, scope)
+            return "@kind:" + (kind or "raw:" + (label or ""))
+
+        conn.create_function("request_display_type", 3, display_type, deterministic=True)
+        kinds = [value for value in category if value.startswith("@kind:")]
+        raw = [value for value in category if not value.startswith("@kind:")]
+        clause = f"request_display_type(ri.category, ri.tracker, ri.req_scope) IN ({','.join('?' * len(kinds))})"
+        if raw:
+            clause += f" OR ri.category IN ({','.join('?' * len(raw))})"
+        where_clauses.append(f"({clause})")
+        params.extend(kinds + raw)
+    else:
+        en("ri.category", category)
     pedido("ri.requested_resolution", resolution)
     pedido("ri.requested_source", source)
     if author:

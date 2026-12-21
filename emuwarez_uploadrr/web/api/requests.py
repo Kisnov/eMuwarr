@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from emuwarez_uploadrr.i18n import t
 from ..dependencies import require_auth
 from ..runtime import _db_path
-from emuwarez_uploadrr.services.compatibility import usuario_en
+from emuwarez_uploadrr.services.compatibility import tipo_de_peticion, usuario_en
 from emuwarez_uploadrr.services.trackers import POR_DEFECTO, obtener
 from ..schemas import (
     OkResponse,
@@ -42,6 +42,7 @@ def _row_to_item(r: dict, my_username: dict[str, str] | None = None) -> RequestI
         emu_id=r["emu_id"],
         title=r["title"],
         category=r.get("category"),
+        content_kind=tipo_de_peticion(r.get("category"), tracker.id, r.get("req_scope")),
         requested_source=r.get("requested_source"),
         requested_resolution=r.get("requested_resolution"),
         emu_status=r.get("emu_status"),

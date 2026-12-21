@@ -6,6 +6,7 @@
   "rules": {
     "language": "english",
     "min_resolution": 1080,
+    "group_only_types": {"EVO": ["webdl"], "MT": ["disc"], "MTeam": ["disc"]},
     "banned_groups": [
       "24xHD", "41RGB", "4K4U", "afm72", "AOC", "AROMA", "aXXo", "AZAZE", "BARC0DE", "BAUCKLEY", "BdC", "beAst",
       "BEN THE MEN", "Ben The-Men", "BHDStudio", "BONE", "BRiNK", "BTM", "C1NEM4", "C4K", "CDDHD", "Celdra", "CHAOS",
@@ -20,7 +21,7 @@
       "VISIONPLUSHDR-X", "VISIONPLUSHDR1000", "VXT", "WAF", "WiKi", "WKS", "worldmkv", "x0r", "XLF", "YIFY", "YTS",
       "YTS.MX", "Zero00", "Zeus"
     ],
-    "notes": "Banned groups from its wikis/5, read 2026-12-11. EVO (allowed for WEB-DL only) and MT/MTeam (allowed for Full Disc only) are left out: the exceptions are not modelled."
+    "notes": "Banned groups from its wikis/5, read 2026-12-11."
   },
   "naming": {"style": "uploadrr", "replace": {"DUAL": "Dual-Audio", "MULTI": "Multi"}},
   "categories": [

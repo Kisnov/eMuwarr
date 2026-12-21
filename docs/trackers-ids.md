@@ -8,6 +8,38 @@ sin clave → 401 JSON `{"message":"Unauthenticated."}`.
 Si el formulario cambia, estos ids dejan de valer: se vuelven a leer de las opciones de `category_id`, `type_id` y
 `resolution_id` (y del objeto `cats` de Alpine para saber de qué clase es cada categoría).
 
+## Cómo escribir el fichero de un tracker
+
+1. Copia el JSON de un tracker similar en `uploadrr/data/trackers/ABC.json`. Mantén `version: 2`, pon
+   `"tracker": "ABC"` y cambia `site.id` (único, en minúsculas), `name`, `url` (origen HTTPS sin barra final)
+   y `order`. Usa `site.ids_checked: false` hasta contrastar los ids con el formulario. Así se bloquean las
+   subidas. Si la API no ofrece peticiones, pon `site.requests_api: false`.
+2. Rellena `categories`, `types` y `resolutions` con los ids reales. Cada entrada relaciona el `id` con su
+   etiqueta `label` y los `tokens` que envía Uploadrr. Revisa también los ids de `defaults` y los grupos de
+   `search`. Un valor por defecto de 0 impide enviar un tipo desconocido. No copies los ids de otro sitio.
+3. Para una categoría exclusiva de series usa solo tokens que empiecen por `tv`. Si admite películas y
+   series, incluye ambos tipos de token. Por ejemplo, «Anime» solo es de series en InfinityHD y es mixta en
+   Lat-Team. Con `tokens: []` se puede mostrar la etiqueta sin enviar la categoría.
+4. Ajusta `rules`. Este fragmento muestra un presupuesto de 28 llamadas por minuto, un grupo que solo se
+   admite en WEB-DL y un tipo que exige llevar grupo.
+
+   ```json
+   {
+     "requests_per_minute": 28,
+     "group_only_types": {"GRUPO": ["webdl"]},
+     "group_required_types": ["encode"]
+   }
+   ```
+
+   El presupuesto es compartido por la app y Uploadrr para esa clave. Admite enteros de 1 a 1000 y por
+   defecto es 28. Deja margen para otras herramientas. Usa tipos de la tabla en minúsculas sin guiones.
+   Los grupos se comparan sin distinguir mayúsculas. Reserva `banned_groups` para vetos sin excepciones.
+5. Revisa `naming`, `image_hosts` y `upload` según las normas del sitio. Añade el logo en
+   `frontend/src/assets/trackers/<id>.png`. Reinicia la app para que vuelva a leer los ficheros.
+   Desde la raíz, ejecuta `python -m pytest tests/test_tracker_definition.py tests/test_complete_trackers.py`
+   y desde `uploadrr/`, `python -m pytest tests/test_app_trackers.py`. Comprueba en la vista previa una
+   película y una serie antes de habilitar subidas.
+
 ## Categorías
 
 La «clase» es la que el formulario usa para mostrar campos (`cats[cat].type`): `movie` y `tv` piden resolución,
@@ -245,8 +277,8 @@ Normas del tracker:
 Qué hace eMuwarr: aplica la regla de idioma inglesa, rechaza los grupos prohibidos (`tracker_rules.tracker_reason`)
 y los formatos sin tipo, y nombra con el de Uploadrr. El grupo del nombre lo manda la app (`-g`, o `-g0` sin grupo):
 el tag por defecto `EMUWAREZ` en un fichero que no lo lleva sale sin grupo, porque ponérselo sería un retag
-(`tracker_rules.uploadrr_group`). Vale para todos los trackers con el nombre de Uploadrr. Qué no: las excepciones de grupo (EVO vale solo para WEB-DL, y
-las remuxes automáticas de HDT) quedan fuera de la lista, así que esos dos se dejan pasar; tampoco mira las capturas, el
+(`tracker_rules.uploadrr_group`). Vale para todos los trackers con el nombre de Uploadrr. EVO solo se admite en WEB-DL.
+No se distinguen los remuxes automáticos de HDT. Tampoco se miran las capturas, el
 nombre original del release ni los subtítulos incrustados. La guía de nombres (`wikis/13`) no se ha leído.
 
 ## OnlyEncodes+ (OE)
@@ -284,8 +316,8 @@ Qué hace eMuwarr: la regla de idioma inglesa, el tipo por códec, el rechazo de
 de los encodes (`group_required_types`: un encode sin grupo no se sube ahí) y la comprobación de alojadores, que solo
 cuenta los permitidos (`hosts_imagen`; Uploadrr vuelve a alojar las capturas en uno de ellos). Qué no: el mínimo de
 capturas. Los grupos
-prohibidos (`banned_groups`) son los de su `wikis/1` (leída el 11/12/2026), sin EVO (solo admitido en WEB-DL) ni iVy (solo
-mientras no haya otro encode): las excepciones por tipo no se modelan.
+prohibidos (`banned_groups`) son los de su `wikis/1` (leída el 11/12/2026). EVO solo se admite en WEB-DL.
+Para iVy queda sin comprobar si ya hay otro encode.
 
 ## ReelFliX (RF)
 
@@ -325,6 +357,6 @@ Tabla: `uploadrr/data/trackers/IHD.json`. Mismas reglas de idioma y nombre que R
 - **Nombre:** el de Uploadrr con la etiqueta de idioma como la escribe InfinityHD: `DUAL` → `Dual-Audio`, `MULTI` →
   `Multi` (`naming.replace` de su fichero).
 - **Grupos prohibidos:** los de su `wikis/5` (leída el 11/12/2026), en `rules.banned_groups` de su fichero, sin EVO (solo admitido en
-  WEB-DL) ni MT/MTeam (solo en Full Disc): las excepciones por tipo no se modelan.
+  WEB-DL) ni MT/MTeam (solo en Full Disc). Esas excepciones se comprueban con `rules.group_only_types`.
 - **Lo que hace eMuwarr:** mínimo 1080, grupos prohibidos, regla del inglés y el nombre. **Lo que no:** ficheros extra,
   códecs y canales de audio, subtítulos ingleses, CRF/multipaso, ni las reglas de series en emisión o cajas.

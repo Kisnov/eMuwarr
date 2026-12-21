@@ -928,6 +928,7 @@ class RequestItemResponse(BaseModel):
     emu_id: str
     title: str
     category: Optional[str] = None
+    content_kind: Optional[Literal["movie", "series"]] = None
     requested_source: Optional[str] = None
     requested_resolution: Optional[str] = None
     emu_status: Optional[str] = None

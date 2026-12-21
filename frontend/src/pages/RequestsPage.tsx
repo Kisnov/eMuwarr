@@ -68,13 +68,7 @@ import { getAutoRequestCandidates } from '../api/autoRequests'
 // leaving the button disabled.
 const EMU_REQUESTS_FALLBACK_URL = `${EMU_URL}/requests`
 
-// A request's category maps to a friendly "Tipo" with an icon.
-// eMuwarez categories arrive in whatever wording the tracker uses ("TV",
-// "Movie", "Películas"…), so they're normalised once here and everything else
-// keys off the result. Reading the raw string in several places is what let
-// "TV" slip through every check: the Tipo column printed "TV" instead of
-// "Serie", and isTv/isSeriesLike below — which decide whether a request shows
-// its TVDB and MAL ids — came out false for every TV request.
+// Normalize raw categories too: older responses called series 'TV', hiding their TVDB and MAL links.
 type ContentKind = 'movie' | 'series' | 'doc' | null
 
 export function contentKind(category: string | null): ContentKind {
@@ -93,6 +87,16 @@ function tipoOf(category: string | null): { icon: React.ReactNode; label: string
     // Something we don't recognise: show it verbatim rather than guessing.
     default: return { icon: <IconoPelicula />, label: category || '—' }
   }
+}
+
+function requestContentKind(item: RequestItemResponse | RequestDetailResponse): ContentKind {
+  const categoryKind = contentKind(item.category)
+  return categoryKind === 'doc' ? categoryKind : item.content_kind ?? categoryKind
+}
+
+function typeLabel(item: RequestItemResponse | RequestDetailResponse) {
+  const kind = requestContentKind(item)
+  return kind === 'doc' ? t('Documental') : tipoOf(kind ?? item.category).label
 }
 
 function RequestPoster({ url, category, size = 'sm' }: { url: string | null; category: string | null; size?: 'sm' | 'lg' }) {
@@ -459,12 +463,12 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
   // What a link out of this request should open: the season's own row for a
   // season request, the matched row otherwise.
   const libraryTargetId = m?.library_target_id ?? libId
-  const tipo = tipoOf(item.category)
+  const tipo = tipoOf(item.content_kind ?? item.category)
   // External IDs: prefer the request's own, fall back to the matched library
   // item. TVDB only ever comes from the library item (Radarr/Sonarr); MAL
   // comes from eMuwarez on the request side, or from the library item's own
   // Fribb/anime-lists resolution (see services/anime_lists.py) otherwise.
-  const kind = contentKind(item.category)
+  const kind = item.content_kind ?? contentKind(item.category)
   const isTv = kind === 'series'
   const isSeriesLike = kind === 'series' || kind === 'doc'
   const tmdbId = item.tmdb_id || m?.local_tmdb_id || null
@@ -579,7 +583,7 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
           <div className="pet-ficha-grid">
             <Card title={t('La petición')} icon={<StatusCardIcon />}>
               <FieldRow label={t('Tipo')}>
-                <ValueChip><ValueIcon><TypeValueIcon /></ValueIcon><span className="txt">{tipo.label}</span></ValueChip>
+                <ValueChip><ValueIcon><TypeValueIcon /></ValueIcon><span className="txt">{typeLabel(item)}</span></ValueChip>
               </FieldRow>
               <FieldRow label={t('Origen')}>
                 <OriginCell item={item} instances={instances} size={15} />
@@ -788,7 +792,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   const [instanceFilter, setInstanceFilter] = useState<string[]>(NINGUNO)
   const [sortBy, setSortBy] = useState(ORDEN_POR_GRUPOS)
   const [facets, setFacets] = useState<{
-    categories: string[]; resolutions: string[]; sources: string[]; authors: string[]; statuses: string[]
+    categories: { value: string; label: string }[]
+    resolutions: string[]; sources: string[]; authors: string[]; statuses: string[]
     instances: { value: string; label: string }[]
   }>({
     categories: [], resolutions: [], sources: [], authors: [], statuses: [], instances: [],
@@ -1176,8 +1181,16 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   const computeFacets = (list: RequestItemResponse[]) => {
     const uniq = (vals: (string | null | undefined)[]) =>
       Array.from(new Set(vals.filter((v): v is string => !!v && v.trim() !== ''))).sort()
+    const labels = new Map<string, string>()
+    for (const item of list) {
+      const kind = requestContentKind(item)
+      if (!kind && !item.category?.trim()) continue
+      const value = kind ? `@kind:${kind}` : `@kind:raw:${item.category}`
+      labels.set(value, typeLabel(item))
+    }
     return {
-      categories: uniq(list.map(i => i.category)),
+      categories: [...labels].map(([value, label]) => ({ value, label }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
       // Sin nada pedido la celda dice «Cualquiera», y por eso se filtra.
       resolutions: uniq(list.map(i => valorPedido(i.requested_resolution))),
       sources: uniq(list.map(i => valorPedido(i.requested_source))),
@@ -1655,7 +1668,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
             // El hueco de la casilla, para que los títulos sigan alineados: esta no se puede subir en lote.
             <span className="pet-casilla-hueco" aria-hidden="true" />
           ))}
-          <RequestPoster url={item.poster_url} category={item.category} />
+          <RequestPoster url={item.poster_url} category={item.content_kind ?? item.category} />
           {/* The name on top; below it the type, then the season or episode asked for and the tracker, if any. */}
           <div className="pet-min-0 pet-titulo-texto">
             <HoverTitle
@@ -1667,7 +1680,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
               <DetailTitleText title={partes.name} />
             </HoverTitle>
             <div className="pet-line2">
-              <span className="pet-tipo">{tipoOf(item.category).label}</span>
+              <span className="pet-tipo">{typeLabel(item)}</span>
               {hasExtra && (
                 <span className="pet-titulo-extra">
                   {partes.scope && <span className="pet-alcance">{partes.scope}</span>}
@@ -1855,8 +1868,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
                       <div className="pet-head-double">
                         <span className="pet-head-line"><span className="pet-head-name">{t('Título')}</span></span>
                         <span className="pet-head-line"><HeaderFilter label={t('Tipo')} value={categoryFilter} onChange={setCategoryFilter} options={[
-                          // Same label the type line shows, or the filter would offer "TV" for a row that says "Serie".
-                          { value: '', label: t('Todos') }, ...facets.categories.map(c => ({ value: c, label: tipoOf(c).label })),
+                          { value: '', label: t('Todos') }, ...facets.categories,
                         ]} /></span>
                       </div>
                     </th>

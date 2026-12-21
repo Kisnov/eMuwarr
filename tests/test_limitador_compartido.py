@@ -109,6 +109,37 @@ def test_nobs_y_milnueve_tambien_se_limitan(directorio, tracker):
     assert lc.reservar(directorio, tracker, CLAVE, reloj=lambda: 1000.0) > 0
 
 
+def test_custom_budget_in_the_tracker_file(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import trackers
+
+    raw = json.loads(trackers.file_as_read(trackers.EMU))
+    raw["rules"]["requests_per_minute"] = 7
+    (tmp_path / "EMU.json").write_text(json.dumps(raw), encoding="utf-8")
+    monkeypatch.setattr(lc, "CAPACIDAD", {})
+    capacities = lc.CAPACIDAD
+    emu_limitador._apply_tracker_limits(trackers.load_trackers(tmp_path).values())
+    assert capacities["EMU"] == lc.capacity("EMU") == 7
+
+
+def test_tracker_budget_comes_from_its_file():
+    from emuwarez_uploadrr.services.trackers import TRACKERS
+    assert lc.CAPACIDAD["EMU"] == 28
+    for tracker in TRACKERS.values():
+        assert lc.capacity(tracker.uploadrr) == (tracker.requests_per_minute or lc.DEFAULT_CAPACITY)
+
+
+@pytest.mark.parametrize("shared", [True, False])
+def test_tracker_budget_applies_even_when_the_file_fails(tmp_path, monkeypatch, shared):
+    monkeypatch.setitem(lc.CAPACIDAD, "NOBS", 1)
+    if not shared:
+        monkeypatch.setattr(lc, "fcntl", None)
+    lim = Limitador(directorio=lambda: tmp_path, espera_maxima_interactiva=1)
+    lim.esperar_turno(CLAVE, interactiva=True, tracker="NOBS")
+    with pytest.raises(IntegrationError):
+        lim.esperar_turno(CLAVE, interactiva=True, tracker="NOBS")
+    assert lim.esperar_turno(CLAVE, interactiva=True, tracker="EMU") == 0
+
+
 def test_a_tracker_without_its_own_entry_gets_the_default_capacity(directorio):
     """A new tracker needs no entry here: it is limited like the rest."""
     assert "LT" not in lc.CAPACIDAD and lc.capacity("LT") == lc.DEFAULT_CAPACITY

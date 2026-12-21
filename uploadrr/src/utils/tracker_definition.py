@@ -149,6 +149,25 @@ def _object(value: Any, where: str, fields: Dict[str, Tuple[Callable[[Any, str],
     return out
 
 
+def _capacity(value: Any, where: str) -> int:
+    if not _is_int(value) or not 1 <= value <= 1000:
+        raise DefinitionError(f"{where} must be an integer from 1 to 1000")
+    return value
+
+
+def _group_types(value: Any, where: str) -> Dict[str, Tuple[str, ...]]:
+    if not isinstance(value, dict):
+        raise DefinitionError(f"{where} must be an object")
+    result = {}
+    for group in _texts(list(value), where):
+        if group != group.strip():
+            raise DefinitionError(f"{where} group names cannot have surrounding whitespace")
+        result[group] = _texts(value[group], f"{where}.{group}")
+        if not result[group]:
+            raise DefinitionError(f"{where}.{group} needs at least one type")
+    return result
+
+
 _SITE = {
     "id": (_site_id, _REQUIRED),
     "name": (_text, _REQUIRED),
@@ -159,6 +178,8 @@ _SITE = {
     "requests_api": (_flag, True),
 }
 _RULES = {
+    "requests_per_minute": (_capacity, None),
+    "group_only_types": (_group_types, {}),
     "language": (_one_of(LANGUAGE_RULES), "spanish"),
     "accepts_catalan": (_flag, False),
     "latino_category": (_flag, False),
@@ -304,10 +325,18 @@ def validate(raw: Any) -> Dict[str, Any]:
             raise DefinitionError(f"defaults.{section} is {default}, an id its {section} don't have (0: none)")
     # The app compares these with the type it sends as `-t`, as written: lowercase and with no hyphens.
     type_tokens = {token for entry in definition["types"] for token in entry["tokens"]}
-    unknown = [t for t in definition["rules"]["group_required_types"] if t not in type_tokens or t != token_key(t)]
-    if unknown:
-        raise DefinitionError("rules.group_required_types names a type its table doesn't have, or not the way the app "
-                              f"writes it (lowercase, no hyphens): {', '.join(unknown)}")
+    rules = definition["rules"]
+    banned = {group.casefold() for group in rules["banned_groups"]}
+    checks = {"group_required_types": rules["group_required_types"]}
+    for group, types in rules["group_only_types"].items():
+        if group.casefold() in banned:
+            raise DefinitionError(f"rules.group_only_types repeats {group} from banned_groups")
+        checks[f"group_only_types.{group}"] = types
+    for key, types in checks.items():
+        unknown = [t for t in types if t not in type_tokens or t != token_key(t)]
+        if unknown:
+            raise DefinitionError(f"rules.{key} names a type its table doesn't have, or not the way the app "
+                                  f"writes it (lowercase, no hyphens): {', '.join(unknown)}")
     type_keys = {token_key(token) for token in type_tokens}
     type_ids = {entry["id"] for entry in definition["types"]}
     for type_token, codecs in definition["type_by_codec"].items():

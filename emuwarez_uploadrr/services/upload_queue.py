@@ -320,7 +320,8 @@ def _insert_and_start_queued_job(
             rules_item = with_prepared_file_languages(item, fuente[0] if fuente else None)
             read_file = False
         reglas = rules_for_upload(conn, rules_item, tracker, overrides=remux_overrides,
-                                  languages=del_pack.get("idiomas"), tag=del_pack.get("tag"), proposal=fijada,
+                                  languages=del_pack.get("idiomas"), tag=del_pack.get("tag"),
+                                  source_override=del_pack.get("source"), proposal=fijada,
                                   read_file=read_file)
         if not reglas.permitido:
             return {"status": "blocked", "errors": [reglas.motivo], "job": None}
