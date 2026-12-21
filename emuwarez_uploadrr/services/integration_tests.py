@@ -12,6 +12,7 @@ Safety rules:
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -58,6 +59,21 @@ def _setting(conn, key: str) -> Optional[str]:
     return get_setting_canonical(conn, key)
 
 
+# The status of a qBittorrent that connects but doesn't see an uploads folder (the frontend shows it as a warning).
+UPLOADS_FOLDER_NOT_SEEN = "uploads_folder_not_seen"
+
+
+def _remaps_paths(conn) -> bool:
+    if conn is None:
+        return False
+    from .uploadrr_config import default_uploadrr_config_path, qbit_remaps_paths
+    from .uploadrr_contract import get_runtime_settings
+    try:
+        return qbit_remaps_paths(default_uploadrr_config_path(get_runtime_settings(conn)["uploadrr_path"]))
+    except OSError:
+        return False
+
+
 def test_qbit_connection(
     url: Optional[str] = None,
     port: Optional[str] = None,
@@ -68,8 +84,14 @@ def test_qbit_connection(
     conn=None,
 ) -> dict:
     """Validate host + login against the qBittorrent WebUI. Falls back to the
-    stored config (settings.qbit.*) for any field left None. Read-only."""
+    stored config (settings.qbit.*) for any field left None. Read-only there.
+
+    Once connected it also asks whether qBittorrent finds the uploads folders at the same path as here, with an empty
+    folder made in each for the moment (upload_folder.visibility_probes). If it doesn't, what it should seed from there
+    never does: still ok (it did connect), with the status `UPLOADS_FOLDER_NOT_SEEN` and the folders in the message. Not
+    asked when the user's config.yaml gives qBittorrent other paths."""
     from ..integrations.qbittorrent import qbit_test_connection
+    from .upload_folder import visibility_probes
 
     # Con el proxy de qui se prueba ese, como hará la subida; "" pide no usarlo.
     _qui = qui_proxy_url if qui_proxy_url is not None else _setting(conn, "qbit.qui_proxy_url")
@@ -87,12 +109,21 @@ def test_qbit_connection(
     if not _url or not str(_url).strip():
         return _fail("qbittorrent", "not_configured", i18n.t("qBittorrent no configurado"))
 
-    result = qbit_test_connection(_url, _port, _user or "", _pass or "")
+    with contextlib.nullcontext({}) if _remaps_paths(conn) else visibility_probes() as probes:
+        result = qbit_test_connection(_url, _port, _user or "", _pass or "", folders=list(probes))
     if result.get("ok"):
         ver = (result.get("version") or "").strip()
         # qBittorrent already reports its version with a leading "v" ("v5.2.3"),
         # so only add one when it is missing (never render "vv5.2.3").
         label = ver if ver.lower().startswith("v") else f"v{ver}"
+        unseen = [probes[p] for p, seen in (result.get("folders") or {}).items() if seen is False]
+        if unseen:
+            return _ok("qbittorrent", UPLOADS_FOLDER_NOT_SEEN,
+                       i18n.t("Conecta, pero qBittorrent no encuentra la carpeta de subidas {rutas}: lo que tenga que "
+                              "sembrar desde ella no se sembrará. Los dos contenedores tienen que verla en la misma ruta "
+                              "(UPLOADRR_UPLOADS_DIR) y con permisos para leerla.",
+                              rutas=", ".join(unseen)),
+                       details={**({"version": ver} if ver else {}), "folders_not_seen": unseen})
         return _ok("qbittorrent", message=i18n.t("Conexión correcta ({version})", version=label) if ver else None,
                    details={"version": ver} if ver else None)
     return _fail("qbittorrent", "connection_error", result.get("error") or i18n.t("No se pudo conectar"))

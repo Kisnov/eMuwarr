@@ -102,6 +102,10 @@ errors: dict[str, str] = {
     # services/integration_tests.py ("Test connection" in Settings)
     "Conexión correcta": "Connection successful",
     "Conexión correcta ({version})": "Connection successful ({version})",
+    "Conecta, pero qBittorrent no encuentra la carpeta de subidas {rutas}: lo que tenga que sembrar desde ella no se "
+    "sembrará. Los dos contenedores tienen que verla en la misma ruta (UPLOADRR_UPLOADS_DIR) y con permisos para leerla.":
+        "It connects, but qBittorrent can't find the uploads folder {rutas}: whatever it should seed from there won't "
+        "seed. Both containers must see it at the same path (UPLOADRR_UPLOADS_DIR) and be allowed to read it.",
     "qBittorrent no configurado": "qBittorrent is not configured",
     "No se pudo conectar": "Could not connect",
     "{label} responde, pero no se ha podido comprobar la API key":

@@ -231,6 +231,13 @@ def stage_qbittorrent_config(
     return staged, f"{msg1}; {msg2}"
 
 
+def qbit_remaps_paths(config_path: Path) -> bool:
+    """Whether the user's config.yaml has Uploadrr give qBittorrent other paths than eMuwarr's (`local_path` →
+    `remote_path`, src/clients.py: `_adjust_path`), kept by `stage_qbittorrent_config`."""
+    client = get_child_inline_mapping(read_config_lines(config_path), "TORRENT_CLIENTS", QBIT_CLIENT_KEY)
+    return bool(client.get("remote_path")) and client.get("remote_path") != client.get("local_path")
+
+
 def stage_emu_config(
     lines: list[str], *, api_key: Optional[str] = None, anon: Optional[bool] = None
 ) -> tuple[list[str], str]:

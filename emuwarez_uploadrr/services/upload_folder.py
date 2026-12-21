@@ -52,10 +52,13 @@ from __future__ import annotations
 import errno
 import logging
 import os
+import secrets
 import shutil
 import stat
 import threading
-from typing import Callable, Iterable, Optional
+import time
+from contextlib import contextmanager
+from typing import Callable, Iterable, Iterator, Optional
 
 from ..i18n import t
 from ..integrations.base import texto_de_error
@@ -728,3 +731,46 @@ def check_link(file: str, *, root: Optional[str] = None) -> dict:
                     os.unlink(probe)
             except OSError:
                 pass
+
+
+_VISIBILITY_PROBE = ".prueba-qbit-"
+_STALE_PROBE_SECONDS = 3600
+
+
+def _remove_stale_probes(folder: str) -> None:
+    """The probe folders a killed process left in `folder`, by age: a recent one may belong to another check."""
+    try:
+        with os.scandir(folder) as entries:
+            stale = [e.path for e in entries if e.name.startswith(_VISIBILITY_PROBE)
+                     and time.time() - e.stat(follow_symlinks=False).st_mtime > _STALE_PROBE_SECONDS]
+        for path in stale:
+            os.rmdir(path)      # only if it is an empty folder
+    except OSError:
+        logger.debug("No se pudieron limpiar las carpetas de prueba de %s", folder, exc_info=True)
+
+
+@contextmanager
+def visibility_probes() -> Iterator[dict[str, str]]:
+    """An empty folder with a name of its own inside each uploads folder, as {probe: uploads folder}, removed at the
+    end. qBittorrent finding it proves that both see the same folder at the same path, not just one with that name. The
+    path is the resolved one, the one Uploadrr gives qBittorrent. An uploads folder where it can't be created is left
+    out."""
+    probes: dict[str, str] = {}
+    try:
+        for root in uploads_roots():
+            folder = os.path.realpath(root)
+            _remove_stale_probes(folder)
+            probe = os.path.join(folder, f"{_VISIBILITY_PROBE}{secrets.token_hex(8)}")
+            try:
+                os.mkdir(probe)
+                probes[probe] = root
+                os.chmod(probe, 0o755)  # qBittorrent may run as another user
+            except OSError as e:
+                logger.info("No se pudo crear la carpeta de prueba en %s: %s", root, texto_de_error(e))
+        yield probes
+    finally:
+        for probe in probes:
+            try:
+                os.rmdir(probe)
+            except OSError:
+                logger.warning("No se pudo borrar la carpeta de prueba %s", probe, exc_info=True)
