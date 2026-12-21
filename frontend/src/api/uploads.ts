@@ -151,7 +151,8 @@ export interface SubirTambienRespuesta {
 }
 
 export async function getSubirTambien(): Promise<SubirTambienCandidatas> {
-  return api.get<SubirTambienCandidatas>('/uploads/subir-tambien')
+  // One read at a time (useAlsoUploadCandidates): one that never answers has to end, or it would hold back the rest.
+  return api.get<SubirTambienCandidatas>('/uploads/subir-tambien', { signal: AbortSignal.timeout(120_000) })
 }
 
 // `loteId`: el lote de una petición anterior, para seguir en él (más de un lote va en varias peticiones).

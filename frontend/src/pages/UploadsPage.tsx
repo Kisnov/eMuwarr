@@ -623,9 +623,9 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const [loteSinSubidas, setLoteSinSubidas] = useState<string | null>(null)
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null)
   const [subirTambien, setSubirTambien] = useState<{ inicial?: number } | null>(crosspostFromUrl)
-  const returnCrosspostFocus = useRef(false)
-  // Opened from a row: that row, and how far down the list was.
-  const crosspostFrom = useRef<{ rowId: number; top: number } | null>(null)
+  const returnCrosspostFocus = useRef(subirTambien != null)
+  // How far down the list was when the view opened, and the row it was opened from, if any.
+  const crosspostFrom = useRef<{ rowId?: number; top: number }>({ top: 0 })
   const crosspostButton = useRef<HTMLButtonElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)  // the list's scroll box
   const afterCrosspostClose = useRef<(() => void) | null>(null)
@@ -675,7 +675,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     url.searchParams.set(CROSSPOST_QUERY, jobId != null ? String(jobId) : 'all')
     window.history.pushState({ ...window.history.state, [CROSSPOST_HISTORY]: true }, '', url)
     returnCrosspostFocus.current = true
-    crosspostFrom.current = rowId != null ? { rowId, top: scrollRef.current?.scrollTop ?? 0 } : null
+    crosspostFrom.current = { rowId, top: scrollRef.current?.scrollTop ?? 0 }
     setSubirTambien(jobId != null ? { inicial: jobId } : {})
     refreshIfIdle()
   }, [refreshIfIdle])
@@ -1226,10 +1226,10 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     clearCrosspostSend()
     if (!returnCrosspostFocus.current) return
     returnCrosspostFocus.current = false
-    const from = crosspostFrom.current
-    if (!from) { crosspostButton.current?.focus(); return }
-    if (scrollRef.current) scrollRef.current.scrollTop = from.top
-    const frame = requestAnimationFrame(() => focusRow(from.rowId))
+    const { rowId, top } = crosspostFrom.current
+    if (scrollRef.current) scrollRef.current.scrollTop = top
+    if (rowId == null) { (crosspostButton.current ?? scrollRef.current)?.focus({ preventScroll: true }); return }
+    const frame = requestAnimationFrame(() => focusRow(rowId))
     return () => cancelAnimationFrame(frame)
   }, [subirTambien, clearCrosspostSend, focusRow])
 

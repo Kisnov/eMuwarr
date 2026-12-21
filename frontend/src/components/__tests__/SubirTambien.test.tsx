@@ -315,6 +315,18 @@ describe('LoadedView', () => {
     expect(subirTambien).toHaveBeenCalledTimes(1)
   })
 
+  it('what was all skipped stays ticked to try again', async () => {
+    vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [EMU, NOBS], subidas: [subida(1, 'Skipped copy')] })
+    vi.mocked(subirTambien).mockResolvedValue({ lote_id: null, encolados: 0, saltados: 1, resultados: [
+      { job_id: 1, tracker: 'nobs', status: 'blocked', nuevo_job_id: null, motivo: 'qBittorrent no responde.' }] })
+    await montar(<LoadedView onClose={() => {}} onEncolado={() => {}} />)
+    await esperar(() => casillaDe('Skipped copy'))
+    await pulsar(casillaDe('Skipped copy'))
+    await pulsar(boton('Subir 1 subida'))
+    await esperar(() => texto().includes('qBittorrent no responde.'))
+    expect(casillaDe('Skipped copy').checked).toBe(true)
+  })
+
   it('changes while a read is on its way ask for one more, not one each', async () => {
     const report = { trackers: [EMU, NOBS], subidas: [subida(1, 'Listed copy')] }
     const first = diferida<typeof report>()

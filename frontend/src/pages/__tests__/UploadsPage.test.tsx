@@ -876,6 +876,30 @@ describe('«Subir también a…»', () => {
     expect(document.querySelector('[data-testid="also-upload-notice"]')).toBeNull()
   })
 
+  it('a send that ends after the filter changed reloads the list with that filter', async () => {
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    vi.mocked(getSubirTambien).mockResolvedValue(report())
+    const posted = diferida<Awaited<ReturnType<typeof subirTambien>>>()
+    vi.mocked(subirTambien).mockReset()
+    vi.mocked(subirTambien).mockReturnValue(posted.promesa)
+    await pagina()
+    await openView()
+    await esperar(() => document.querySelector('.st-refresh-status') == null)
+    await pulsar(document.querySelector('input[aria-label="Subir también «Copy 0»"]')!)
+    await pulsar(boton('Subir 1 subida'))
+    await pulsar(boton('Volver a Subidas'))
+    await esperar(() => document.querySelector('[data-testid="also-upload-notice"]'))
+    await act(async () => {  // Back/Forward to the list with another filter
+      window.history.pushState(null, '', '/uploads?status=failed')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await esperar(() => vi.mocked(getUploads).mock.lastCall?.[0]?.status === 'failed')
+    const before = vi.mocked(getUploads).mock.calls.length
+    await act(async () => { posted.resolver({ lote_id: null, encolados: 1, saltados: 0, resultados: [] }) })
+    await esperar(() => vi.mocked(getUploads).mock.calls.length > before)
+    expect(vi.mocked(getUploads).mock.calls.slice(before).some(([q]) => q?.status === 'failed')).toBe(true)
+  })
+
   it('the bell opens a batch from the view without bringing back the filter of the list', async () => {
     window.history.replaceState(null, '', '/uploads?status=completed')
     vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
@@ -907,6 +931,9 @@ describe('«Subir también a…»', () => {
     vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [NOBS], subidas: [] })
     await pulsar(boton('Reintentar'))
     await esperar(() => texto().includes('No hay subidas completadas que falten en otro tracker.'))
+
+    await pulsar(boton('Volver a Subidas'))
+    await esperar(() => document.activeElement === boton('Subir también a otros trackers'))
   })
 
   it('la fila que se puede subir a otro tracker lleva un botón que abre la vista con ella marcada', async () => {

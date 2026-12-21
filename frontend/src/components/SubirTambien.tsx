@@ -147,7 +147,10 @@ export function useAlsoUploadSend({ removeQueued, refresh }: Pick<Candidates, 'r
   // Titles of what was sent: once queued they no longer come in the list.
   const [titles, setTitles] = useState<Record<number, string>>({})
   const busy = useRef(false)
-  // The ids the server answered for, even when a later request failed.
+  // The current one: a send can outlast the list (and its filter) it was started from.
+  const latestOnQueued = useRef(onQueued)
+  latestOnQueued.current = onQueued
+  // The ids of the requests that queued something, even when a later one failed: what was all skipped stays ticked.
   const send = async (rows: readonly SubirTambienCandidata[], trackers: string[]): Promise<number[]> => {
     if (busy.current) return []
     busy.current = true
@@ -155,13 +158,14 @@ export function useAlsoUploadSend({ removeQueued, refresh }: Pick<Candidates, 'r
     setTitles(Object.fromEntries(rows.map(s => [s.job_id, s.title || s.nombre])))
     let sum: SubirTambienRespuesta | null = null
     const sent: number[] = []
+    let done = 0
     try {
       for (const ids of enTandas(rows.map(s => s.job_id), MAX_ELEMENTOS_LOTE)) {
-        setSending({ done: sent.length, total: rows.length })
+        setSending({ done, total: rows.length })
         const answer = await (sum?.lote_id ? subirTambien(ids, trackers, sum.lote_id) : subirTambien(ids, trackers))
         sum = sumar(sum, answer)
-        sent.push(...ids)
-        if (answer.encolados) removeQueued(answer)
+        done += ids.length
+        if (answer.encolados) { sent.push(...ids); removeQueued(answer) }
       }
     } catch (e) {
       setFailure(error(e, t('No se pudo encolar.')))
@@ -172,7 +176,7 @@ export function useAlsoUploadSend({ removeQueued, refresh }: Pick<Candidates, 'r
     setResult(sum)
     // Also after a failure: a request whose answer got lost may have queued its uploads.
     refresh()
-    if (sum?.encolados) onQueued()
+    if (sum?.encolados) latestOnQueued.current()
     return sent
   }
   // Closing the view with everything answered: seen.
