@@ -193,6 +193,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       setGruposAnonimos(s.upload_tags_anonimos ?? [])
       setMarcasPorTracker(s.marcas_por_tracker ?? {})
       plantilla.current = s.descripcion_plantilla ?? ''
+      templateSigned.current = Boolean(plantilla.current.trim() && s.template_personal_signature)
+      if (borradorDe.current == null && templateSigned.current) setSignedDescriptions([''])
       // A description kept from an earlier opening wins, even an emptied one.
       if (borradorDe.current == null) setDescripcion(d => d || plantilla.current)
     }).catch(() => { /* quedan los de siempre */ })
@@ -290,14 +292,22 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const [descripcion, setDescripcion] = useState('')
   // La plantilla de Configuración: con ella empieza la de cada contenido.
   const plantilla = useRef('')
+  const templateSigned = useRef(false)
+  // The empty key represents the shared description. Each override gets its own independent choice.
+  const [signedDescriptions, setSignedDescriptions] = useState<string[]>([])
+  const markSigned = (id: string, checked: boolean) => {
+    tocarBorrador()
+    setSignedDescriptions(prev => [...prev.filter(key => key !== id), ...(checked ? [id] : [])])
+  }
+  const withSignature = (signed: boolean) => signed ? { ...opcionesTracker, personalSignature: true } : opcionesTracker
   const [descripcionPorTracker, setDescripcionPorTracker] = useState<Record<string, string>>({})
   // Marcar «otra para X» la empieza con la común; desmarcarla vuelve a la común.
   const descripcionPropia = (id: string, si: boolean) => setDescripcionPorTracker(d => {
     const { [id]: _quitada, ...resto } = d
     return si ? { ...resto, [id]: descripcion } : resto
   })
-  const elegirDescripcionPropia = (id: string, si: boolean) => { tocarBorrador(); descripcionPropia(id, si) }
-  const escribirDescripcion = (texto: string) => { tocarBorrador(); setDescripcion(texto) }
+  const elegirDescripcionPropia = (id: string, si: boolean) => { markSigned(id, si && signedDescriptions.includes('')); descripcionPropia(id, si) }
+  const escribirDescripcion = (texto: string) => { tocarBorrador(); setDescripcion(texto); if (!texto.trim()) markSigned('', false) }
   // The trailer pasted in the Resumen (a YouTube link): it replaces TMDb's in the description. Empty: TMDb's.
   const [trailer, setTrailer] = useState('')
   const editTrailer = (texto: string) => { tocarBorrador(); setTrailer(texto) }
@@ -305,18 +315,19 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const trailerInvalid = trailer.trim() !== '' && trailerId == null
   const editarDescripcionDe = (id: string, texto: string) => {
     tocarBorrador()
+    if (!texto.trim()) markSigned(id, false)
     setDescripcionPorTracker(d => ({ ...d, [id]: texto }))
   }
   // What was typed is kept for this item as it changes, so closing the wizard in any way doesn't lose it.
   useEffect(() => {
     if (targetId == null || tanda || borradorDe.current !== targetId) return
     const guardado = guardarBorrador(targetId, {
-      descripcion, descripcionPorTracker, trailer, trackers: trackersTocados.current ? trackersElegidos : null,
+      descripcion, descripcionPorTracker, signedDescriptions, trailer, trackers: trackersTocados.current ? trackersElegidos : null,
       pendientes: colaParcial.current,
     })
     // Not kept (the browser refused it): closing the wizard asks again before losing it.
     if (!guardado) editado.current = true
-  }, [targetId, tanda, descripcion, descripcionPorTracker, trailer, trackersElegidos])
+  }, [targetId, tanda, descripcion, descripcionPorTracker, signedDescriptions, trailer, trackersElegidos])
   // La propia de un tracker solo cuenta mientras se ve: con un solo destino, el Resumen enseña solo la común.
   const descripcionDe = (id: string) => tanda ? plantilla.current
     : (destinos.length > 1 ? descripcionPorTracker[id] : undefined) ?? descripcion
@@ -934,6 +945,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     // A batch keeps what was typed for it, except on another target, which starts from the template as always.
     if (tanda && !otro) return
     setDescripcion(borrador?.descripcion ?? plantilla.current); setDescripcionPorTracker(borrador?.descripcionPorTracker ?? {})
+    setSignedDescriptions(borrador ? borrador.signedDescriptions ?? [] : templateSigned.current ? [''] : [])
     setTrailer(borrador?.trailer ?? '')
     // A film or an episode opened alone: the trackers ticked last time, even before (or without) the eligibility
     // answer, which then drops those it no longer admits. A season or episode picked in step 0 gets them on picking.
@@ -1342,7 +1354,10 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       // Si queda un solo destino con descripción propia, pasa a ser la común: con uno solo es la que se enseña y se sube.
       const quedan = destinos.filter(d => !encolados.some(e => e.id === d.id))
       const propia = quedan.length === 1 ? descripcionPorTracker[quedan[0].id] : undefined
-      if (propia !== undefined) { setDescripcion(propia); descripcionPropia(quedan[0].id, false) }
+      if (propia !== undefined) {
+        markSigned('', signedDescriptions.includes(quedan[0].id))
+        setDescripcion(propia); descripcionPropia(quedan[0].id, false)
+      }
       return ` ${t('Ya en cola: {list}; «Subir» reintenta solo lo que falta.', { list: encolados.map(e => e.nombre).join(', ') })}`
     }
     // Como en la tanda: una petición de otra temporada o capítulo no queda enlazada.
@@ -1367,7 +1382,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
             : undefined,
           peticion,
           undefined,
-          opcionesTracker,
+          withSignature(signedDescriptions.includes(destinos.length > 1 && tracker in descripcionPorTracker ? tracker : '')),
           // eMuwarez no lo manda: es lo de siempre.
           tracker === 'emu' ? undefined : tracker,
           descripcionDe(tracker),
@@ -1407,7 +1422,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     let respuesta: LoteEncolado | null = null
     if (elementos.length) {
       try {
-        respuesta = await queueTanda(elementos, destinos.map(d => d.id), opcionesTracker, plantilla.current)
+        respuesta = await queueTanda(elementos, destinos.map(d => d.id), withSignature(templateSigned.current), plantilla.current)
       } catch (e: unknown) {
         // Un error del servidor (4xx, 5xx) dice por qué. Sin respuesta, o con una que no se pudo leer, no se sabe si
         // llegó: si llegó, el servidor las encola igual.
@@ -1558,7 +1573,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     incierta, setIncierta,
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker,
     trackersParaSubir, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, reglasDe,
-    descripcion, descripcionDe, escribirDescripcion, descripcionPorTracker, descripcionPropia: elegirDescripcionPropia, editarDescripcionDe,
+    signedDescriptions, markSigned, descripcion, descripcionDe, escribirDescripcion, descripcionPorTracker, descripcionPropia: elegirDescripcionPropia, editarDescripcionDe,
     trailer, editTrailer, trailerInvalid,
     batchQueue, batchIsEpisodes, batchItemTitle, batchItemLabel, batchPhase, batchResults,
     batchViewId, setBatchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso,

@@ -583,7 +583,7 @@ describe('película', () => {
 
   it('la plantilla de Configuración llena la descripción y se sube con lo que se le añada', async () => {
     m(fetchSettings).mockResolvedValue({
-      upload_tags: ['GRP'], descripcion_plantilla: '[i]firma[/i]',
+      upload_tags: ['GRP'], descripcion_plantilla: '[i]firma[/i]', template_personal_signature: true,
     } as unknown as Awaited<ReturnType<typeof fetchSettings>>)
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
@@ -591,6 +591,7 @@ describe('película', () => {
     await esperar(() => texto().includes('✓ Todo listo para subir'))
     const area = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Descripción propia (BBCode)"]')!
     expect(area.value).toBe('[i]firma[/i]')
+    expect(document.querySelector<HTMLInputElement>('.asist-descripcion + label input')?.checked).toBe(true)
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, 'Notas\n[i]firma[/i]')
       area.dispatchEvent(new Event('input', { bubbles: true }))
@@ -621,10 +622,12 @@ describe('película', () => {
       })
       await pulsar(casilla('N.O.B.S'))
       await pulsar(casilla('eMuwarez'))
+      await pulsar(casilla('Incluye mi firma personal'))
       await desmontar()
 
       await alResumen()
       expect(area().value).toBe('Mis notas')
+      expect(casilla('Incluye mi firma personal').checked).toBe(true)
       expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([false, true])
       await pulsar(boton('Subir a N.O.B.S'))
       await esperar(() => onClose.mock.calls.length > 0)
@@ -909,15 +912,18 @@ describe('película', () => {
     await escribirEn(area('Descripción propia (BBCode)'), 'Común')
     await pulsar(casilla('Otra para N.O.B.S'))
     await escribirEn(area('Descripción para N.O.B.S'), 'Solo N.O.B.S')
+    await pulsar(casilla('Incluye mi firma personal en N.O.B.S'))
     await pulsar(boton('Subir a eMuwarez y N.O.B.S'))
     await esperar(() => texto().includes('Ya en cola: eMuwarez'))
     // Con un solo destino el Resumen enseña solo la común: pasa a ser la de N.O.B.S.
     expect(area('Descripción propia (BBCode)').value).toBe('Solo N.O.B.S')
+    expect(casilla('Incluye mi firma personal').checked).toBe(true)
 
     await pulsar(boton('Subir a N.O.B.S'))
     await esperar(() => onClose.mock.calls.length > 0)
     expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[9]])).toEqual([
       [undefined, 'Común'], ['nobs', 'Solo N.O.B.S'], ['nobs', 'Solo N.O.B.S']])
+    expect(m(subidas.queueUpload).mock.calls.map(c => !!c[7]?.personalSignature)).toEqual([false, true, true])
   })
 
   it('la vista previa del nombre que responde tarde no pisa la de lo último editado', async () => {

@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('../client', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 
 import { api } from '../client'
-import { borrarLote, cancelarLote, countUploads, getLote, getUploadJobLogs, getUploads, queueLote, queueUpload, reintentarLote, runUploadChecks } from '../uploads'
+import { borrarLote, cancelarLote, countUploads, getLote, getUploadJobLogs, getUploads, queueLote, queueTanda, queueUpload, reintentarLote, runUploadChecks } from '../uploads'
 
 const get = vi.mocked(api.get)
 const post = vi.mocked(api.post)
@@ -140,4 +140,17 @@ describe('las comprobaciones previas', () => {
     await runUploadChecks(31, 'content', undefined, { tag: '' })
     expect(post).toHaveBeenCalledWith('/library/31/upload/checks?scope=content&tag=', {})
   })
+})
+
+
+it('keeps the personal signature flag separate from the BBCode for one upload and a batch', async () => {
+  const options = { anonimo: null, personalRelease: null, personalSignature: true }
+  const description = '[img]cover[/img]'
+  await queueUpload(9, undefined, null, null, undefined, undefined, undefined, options, 'nobs', description)
+  await queueTanda([], ['nobs', 'emu'], options, description)
+  for (const [, body] of post.mock.calls) {
+    expect(body).toMatchObject({ descripcion: description, personal_signature: true })
+  }
+  await queueTanda([], ['emu'], options, ' ')
+  expect(post.mock.calls[2][1]).not.toHaveProperty('personal_signature')
 })

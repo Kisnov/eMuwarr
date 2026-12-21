@@ -38,6 +38,13 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
     descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
     trailer, editTrailer, trailerInvalid,
   } = a
+  const signatureOption = (id = '', name = '') => (
+    <label className="asist-casilla">
+      <input type="checkbox" checked={a.signedDescriptions.includes(id)} disabled={uploading}
+        onChange={e => a.markSigned(id, e.target.checked)} />
+      {id ? t('Incluye mi firma personal en {tracker}', { tracker: name }) : t('Incluye mi firma personal')}
+    </label>
+  )
   const esTanda = batchQueue.length > 1
   const destinosElegidos = trackersParaSubir.filter(d => trackersElegidos.includes(d.id))
   // «Cargar archivo» and dropping a .txt/.md on the box: its text goes after what the box already has (the template).
@@ -224,6 +231,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
                 e.preventDefault()
                 void cargarArchivo(e.dataTransfer.files[0])
               }} />
+            {signatureOption()}
             <span className="asist-descripcion-archivo">
               <input ref={archivoRef} type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" hidden
                 onChange={e => { void cargarArchivo(e.target.files?.[0]); e.target.value = '' }} />
@@ -245,9 +253,12 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
                   {t('Otra para {tracker}', { tracker: d.nombre })}
                 </label>
                 {d.id in descripcionPorTracker && (
-                  <textarea className="form-input asist-descripcion" rows={4} value={descripcionPorTracker[d.id]}
-                    disabled={uploading} maxLength={30000} aria-label={t('Descripción para {tracker}', { tracker: d.nombre })}
-                    onChange={e => editarDescripcionDe(d.id, e.target.value)} />
+                  <>
+                    <textarea className="form-input asist-descripcion" rows={4} value={descripcionPorTracker[d.id]}
+                      disabled={uploading} maxLength={30000} aria-label={t('Descripción para {tracker}', { tracker: d.nombre })}
+                      onChange={e => editarDescripcionDe(d.id, e.target.value)} />
+                    {signatureOption(d.id, d.nombre)}
+                  </>
                 )}
               </span>
             ))}

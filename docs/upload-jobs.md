@@ -24,7 +24,12 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   `config.yaml`, go into the job's own file,
   `config_uploadrr/<job>.yaml` next to the DB (`<job>-reenvio.yaml` for «Reenviar a qBittorrent»; dir 0700, file 0600 via `O_EXCL`,
   deleted after the process, swept at startup, never in a backup), passed as `--config <absolute path>` (global, like `--eventos`),
-  and the user's files are never written (`test_config_uploadrr_por_subida.py` has the golden files). The checkout must have
+  and the user's files are never written (`test_config_uploadrr_por_subida.py` has the golden files). The selected destination mode
+  (`SIGNATURES.mode_<X>`) and the job's `personal_signature` determine the credit staged as `SIGNATURES._job_signature`.
+  An empty or null inline/aliased section does not need rewriting for other destinations: it cannot
+  supply global attribution, and existing tracker-specific footers remain available. A client-only
+  resend skips only signature staging because it never renders a description.
+  The checkout must have
   `"config": true` in its `contrato_eventos.json`; an older `uploadrr.path` fails the job with a clear error (`sin_config_por_subida`),
   and so does one that doesn't say it reads tracker files the way this app expects (`"tracker_files"` in that contract equal to
   `uploadrr_events.TRACKER_FILES_READER`, raised on both sides whenever Uploadrr does something else with a file). Each launch also

@@ -121,6 +121,8 @@ notifications: dict[str, str] = {
     "No se ha restaurado nada: no se pudo guardar antes la configuración actual ({motivo})":
         "Nothing has been restored: the current settings could not be saved first ({motivo})",
     "La restauración no se completó ({motivo})": "The restore did not complete ({motivo})",
+    "No se ha restaurado nada: los ajustes cambiaron durante la restauración. Vuelve a intentarlo.":
+        "Nothing was restored: settings changed during the restore. Please try again.",
     ". Lo que había antes está en {name}: restáurala para deshacerlo":
         ". What was there before is in {name}: restore it to undo this",
     "Restauración completada: {n} archivos": "Restore completed: {n} files",
