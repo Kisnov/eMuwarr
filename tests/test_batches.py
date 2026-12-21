@@ -1074,13 +1074,13 @@ def test_api_enqueues_run_larger_than_a_batch_with_its_tags(client, auth_headers
     elementos = [_el(_peli(db_conn, tmp_path, f"P{i}")) for i in range(batches.MAX_BATCH_ITEMS + 1)]
 
     resp = client.post("/api/uploads/tanda", headers=auth_headers,
-                       json={"elementos": elementos, "anonimo": True, "descripcion": "Texto"})
+                       json={"elementos": elementos, "anonimo": True, "descripcion": "Texto", "personal_signature": True})
 
     assert resp.status_code == 200, resp.text
     cuerpo = resp.json()
     assert cuerpo["encolados"] == len(elementos)
-    filas = db_conn.execute("SELECT lote_id, anonimo, descripcion FROM upload_jobs").fetchall()
-    assert {tuple(f) for f in filas} == {(cuerpo["lote_id"], 1, "Texto")}
+    filas = db_conn.execute("SELECT lote_id, anonimo, descripcion, personal_signature FROM upload_jobs").fetchall()
+    assert {tuple(f) for f in filas} == {(cuerpo["lote_id"], 1, "Texto", 1)}
 
 
 def test_api_validates_the_run(client, auth_headers, db_conn, tmp_path, monkeypatch):

@@ -1514,6 +1514,7 @@ class UploadQueueBody(BaseModel):
     tracker: Optional[str] = None
     # Descripción propia (BBCode) del Resumen: Uploadrr la añade a la que genera. None o vacía: solo la generada.
     descripcion: Optional[str] = Field(None, max_length=30000)
+    personal_signature: bool = False
     # The trailer pasted in the Resumen: a YouTube link or id, stored as the id. None or empty: TMDb's (AniList's).
     trailer: Optional[str] = Field(None, max_length=500)
     # Subir aunque la última subida a ese tracker sea de resultado incierto (sin él, `status` "incierta").
@@ -1665,6 +1666,7 @@ class QuickBatchBody(BaseModel):
     anonimo: Optional[bool] = None
     personal_release: Optional[bool] = None
     descripcion: Optional[str] = Field(None, max_length=30000)
+    personal_signature: bool = False
 
 
 class UploadBatchResult(BaseModel):

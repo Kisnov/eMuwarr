@@ -241,9 +241,10 @@ docker compose pull
 docker compose up -d
 ```
 
-La base de datos se migra sola, y antes deja una copia en `/config/backups/pre-migracion-*.db`. Si no hay sitio en
-el disco para esa copia, se actualiza igual y la campana avisa de que no la hay. Si la versión nueva
-falla, vuelve a la anterior con `EMUWARR_TAG`; si cambió el esquema, hay que restaurar esa copia
+La base de datos se migra sola, después de guardar y comprobar una copia en `/config/backups/pre-migracion-*.db`.
+Si no se puede guardar una copia válida, la aplicación no arranca y no cambia el esquema. Revisa el espacio y los
+permisos del volumen de configuración y vuelve a arrancar. Si la versión nueva falla después de migrar, vuelve a
+la anterior con `EMUWARR_TAG`; si cambió el esquema, hay que restaurar esa copia
 ([Versiones y volver atrás](../README.md#versiones-y-volver-atrás)). Si construyes la imagen tú, haz `git pull` y
 repite los dos comandos de [Construir la imagen tú mismo](#construir-la-imagen-tú-mismo).
 
@@ -255,14 +256,22 @@ carpeta de subidas por defecto (`/config/Uploadrr/uploads`) ni los temporales de
 seguir sembrando tras restaurar en otro disco hay que respaldarla aparte, igual que las de
 `UPLOADRR_EXTRA_UPLOADS_DIRS`. En la misma pestaña se restaura. Como el
 backup queda dentro de `/config`, bájalo con «Descargar» y guárdalo en otro disco; para restaurar en otra
-instalación, súbelo con «Subir un backup…» y elígelo al restaurar.
+instalación, súbelo con «Subir un backup…» y elígelo al restaurar. Si cambian los ajustes o la configuración de una
+instancia guardados en la base de datos mientras se prepara la copia, la restauración se cancela antes de publicar la
+base. Espera a que terminen los cambios y vuelve a intentarlo. Esta comprobación utiliza WAL, el modo normal de SQLite
+en la aplicación.
 
 Cada día a las 03:30 (hora de `TZ`, por defecto Europe/Madrid) la tarea «Copia de seguridad», en Tareas, guarda
 una copia automática sin claves (`emuwarez_config_auto_*.tar.gz`) y deja las últimas 7; el número y la hora se
 cambian en la propia tarea. Si falla, sale un aviso en la campana. Antes de restaurar, la app guarda lo que había,
 con claves, en `emuwarez_config_antes_de_restaurar_*_with_secrets.tar.gz` (deja las últimas 5): restaurar esa copia
 deshace la restauración, y si no se puede crear no se restaura nada. De las `pre-migracion-*.db` deja las tres
-últimas; las manuales y las que subes no se borran solas. Todas se guardan legibles solo por su dueño, en una
+últimas y conserva la primera copia válida del esquema que se está migrando si hay reintentos. Las manuales y las
+que subes no se borran solas. Si un apagado brusco deja archivos ocultos `.pre-migracion-*.part`, son copias
+no publicadas. Una restauración también puede dejar carpetas `/config/backups/.restore-*` o archivos
+`/config/.restore-raw-*.part`. Retira solo esos temporales, con el contenedor y cualquier CLI que use la base
+detenidos. Conserva los `.db` y `.tar.gz` definitivos de `/config/backups`.
+Todas las copias se guardan legibles solo por su dueño, en una
 carpeta que solo él puede abrir. Con «Incluir las claves en las copias automáticas» (apagado por defecto) las
 automáticas llevan también las claves y se llaman `…_with_secrets.tar.gz`.
 
@@ -467,3 +476,23 @@ En el `services.yaml` de Homepage (cambia el host y el puerto por los de tu app 
 El `services.yaml` guarda la clave en claro: quien lea la carpeta de Homepage la verá, pero con ella solo puede leer
 esos cinco números. Para quitar el acceso, «Quitar clave» (o regenerarla) en Configuración. Si Homepage llega a la
 app a través de un proxy inverso, el proxy tiene que pasar la cabecera `X-Api-Key` (los habituales lo hacen).
+
+## Firma por destino
+
+En el bloque `SIGNATURES` de `/config/Uploadrr/data/config.yaml`, añade una línea
+por destino con dos espacios de sangría, por ejemplo `  mode_NOBS: none`. Usa el código exacto de Uploadrr. Escribe el bloque en varias líneas, no como una lista entre llaves.
+Solo activa una firma si las normas de ese tracker la permiten. Una prohibición tiene prioridad.
+
+- `none` desactiva el crédito automático de eMuwarr. Es el valor predeterminado fuera de eMuwarez. En eMuwarez conserva la firma personalizada que seleccione tu configuración.
+- `text` añade «Uploaded with eMuwarr» sin enlaces ni imágenes.
+- `banner` selecciona el nuevo WebP animado. Si falta la imagen aprobada, no se inserta un banner. Comprueba también que se permite el crédito de texto cuando ya hayas firmado.
+
+Sin `mode_EMU`, eMuwarez conserva sus firmas habituales. Los modos no se comparten entre destinos.
+En subidas anónimas no se añade texto ni banner. La firma anónima habitual de eMuwarez sigue disponible.
+El ajuste global `use_global_sigs: null` desactiva todas las firmas automáticas.
+
+Si ya has firmado el BBCode, marca **Incluye mi firma personal** bajo la plantilla de Configuración o bajo
+la descripción del Resumen. Puedes cambiarlo por destino. Las portadas, capturas y comparaciones no cuentan
+como firma. Se conserva tu texto y se sustituye solo el banner de eMuwarr por el crédito corto cuando está
+permitido. Lo mismo ocurre si Uploadrr ya ha seleccionado una firma personalizada. Con `none` no se añade
+crédito. En una subida anónima, revisa el BBCode que escribiste, ya que se envía tal cual.

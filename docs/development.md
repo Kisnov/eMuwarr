@@ -75,10 +75,11 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   cascade is not one transaction and the version is stored at the end, so a pass that fails halfway runs again from the
   top: every migration must be safe to run twice, and one that rewrites data runs only when `desde` crosses its schema.
   `preparar_base()` runs it once at startup (lifespan and `web serve`): it copies the DB to
-  `backups/pre-migracion-*.db` first (not started without room for it; the bell then says the update had no copy) and
-  refuses a DB left by a newer version (`BaseMasNuevaError`); after that
-  `init_db` returns at once for that file. A restore migrates the restored DB itself, and a lock keeps the cascade to
-  one thread at a time. Where nobody called
+  `backups/pre-migracion-*.db` first (migration stops with `MigrationBackupError` unless a verified snapshot
+  can be saved) and refuses a DB left by a newer version (`BaseMasNuevaError`); after that
+  `init_db` returns at once for that file. A restore migrates the staged DB before updating the live installation.
+  The staged migration snapshot is temporary; the input and pre-restore archives remain the recovery copies.
+  A lock keeps the cascade to one thread at a time. Where nobody called
   `preparar_base` (tests, scripts) `init_db` still checks the stored version. Open the DB with `db()` (commits,
   rolls back, closes) or the `get_db` dependency; a DB failure in a request is a 503, never a 401.
 - SQLite settings live in `connect()`: WAL, `synchronous = NORMAL`, a 64 MB `journal_size_limit` and `secure_delete = FAST`

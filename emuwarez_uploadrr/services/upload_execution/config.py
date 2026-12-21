@@ -22,12 +22,11 @@ from ..uploadrr_config import (
     stage_add_logo,
     stage_emu_config,
     stage_image_hosts,
-    stage_firma_actual,
+    stage_job_signature,
     stage_keep_quiet_off,
     stage_oxipng_on,
     stage_per_episode_screens,
     stage_qbittorrent_config,
-    stage_sin_firma,
     stage_tmdb_key,
     stage_tracker_config,
     staged_config_text,
@@ -44,7 +43,7 @@ class ConfigNoPreparada(RuntimeError):
     """El config.yaml de Uploadrr no se pudo preparar: lanzarlo así lo haría fallar con las claves sin poner."""
 
 
-def _lineas_preparadas(job_id: int, cwd: str) -> list[str] | None:
+def _lineas_preparadas(job_id: int, cwd: str, *, solo_cliente: bool = False) -> list[str] | None:
     """El config de verdad con DEFAULT.tmdb / TRACKERS.EMU.api_key / SCREENS / TORRENT_CLIENTS.qbit de Ajustes.
 
     None si no hay nada que preparar (config.yaml missing, or no secrets configured). Si preparar el config falla lanza
@@ -82,8 +81,8 @@ def _lineas_preparadas(job_id: int, cwd: str) -> list[str] | None:
         qbit_username = get_setting_canonical(conn, "qbit.username")
         qbit_password = get_setting_canonical(conn, "qbit.password")
         qbit_qui = get_setting_canonical(conn, "qbit.qui_proxy_url")
-        fila = conn.execute("SELECT tracker FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
-        otro_tracker = bool(fila and fila[0] and fila[0] != EMU.id)
+        fila = conn.execute("SELECT tracker, personal_signature FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+        destination = TRACKERS.get(fila[0]) if fila and fila[0] else EMU
     finally:
         conn.close()
 
@@ -110,9 +109,10 @@ def _lineas_preparadas(job_id: int, cwd: str) -> list[str] | None:
         lines, _msg = stage_keep_quiet_off(lines)
         lines, _msg = stage_oxipng_on(lines)
         lines, _msg = stage_anon_off(lines)
-        lines, _msg = stage_firma_actual(lines)
-        if otro_tracker:
-            lines, _msg = stage_sin_firma(lines)
+        if not solo_cliente:
+            # Uploadrr's explicit --solo-cliente path does not render a description.
+            lines = stage_job_signature(lines, destination.uploadrr if destination else "",
+                                        personal=bool(fila and fila[1]))
         changed = True
         # Siempre hay al menos uno (ver arriba): esto es lo que hace que la
         # preferencia del usuario (p. ej. Pixhost) llegue de verdad a Uploadrr
@@ -241,13 +241,14 @@ def _delete(path: Path, warning: str) -> bool:
         return False
 
 
-def preparar_config_de_la_subida(job_id: int, cwd: str, ruta: str | os.PathLike) -> None:
+def preparar_config_de_la_subida(job_id: int, cwd: str, ruta: str | os.PathLike, *,
+                                  solo_cliente: bool = False) -> None:
     """Escribe en `ruta` el config.yaml del usuario con lo de Ajustes; el config.yaml no se toca.
 
     Lleva claves: la carpeta es 0700 y el fichero nace 0600 (O_EXCL: nunca se abre uno que ya estaba). Sin config.yaml
     no se escribe nada y Uploadrr sale con `sin_config`, como sin `--config`.
     """
-    lines = _lineas_preparadas(job_id, cwd)
+    lines = _lineas_preparadas(job_id, cwd, solo_cliente=solo_cliente)
     if lines is None:
         return
     ruta = Path(ruta)

@@ -1,4 +1,7 @@
 export const wizardSummary: Record<string, string> = {
+  'Incluye mi firma personal': 'Includes my personal signature',
+  'Incluye mi firma personal en {tracker}': 'Includes my personal signature on {tracker}',
+  'Si el tracker lo permite, el crédito de eMuwarr será solo texto. No marques esta opción por una portada o captura.': 'Where the tracker allows it, the eMuwarr credit will be text only. Leave this off for covers and screenshots.',
   'Nombre y descripción': 'Name and description',
   'Nombre sin avisos.': 'No name warnings.',
   'Enlace indicado. Comprueba que Uploadrr añada el tráiler.': 'Link provided. Check that Uploadrr adds the trailer.',
