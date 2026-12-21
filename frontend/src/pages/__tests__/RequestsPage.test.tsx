@@ -149,6 +149,9 @@ describe('Peticiones', () => {
   })
 })
 
+// jsdom has no layout for the filter's tooltip.
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+
 describe('Peticiones: the title cell', () => {
   it.each([['Anime', 'Serie'], ['Documentales', 'Documental']])('shows the label for %s classified as series', async (category, label) => {
     vi.mocked(getRequests).mockResolvedValue({ items: [
@@ -156,6 +159,20 @@ describe('Peticiones: the title cell', () => {
     ], total: 1 } as never)
     await pagina()
     expect(document.querySelector('tr.clickable .pet-tipo')?.textContent).toBe(label)
+    await pulsar(document.querySelector('button[aria-label="Filtrar Tipo"]')!)
+    const option = [...document.querySelectorAll('.hf-option')].find(o => o.textContent === label)
+    await pulsar(option!.querySelector('input')!)
+    await esperar(() => ultimaLlamada()?.category?.includes(category))
+  })
+
+  it('shows both labels when trackers classify the same category differently', async () => {
+    vi.mocked(getRequests).mockResolvedValue({ items: [
+      peticion(80, { category: 'Anime', content_kind: 'series', tracker: 'ihd' }),
+      peticion(81, { category: 'Anime', content_kind: 'movie', tracker: 'lt' }),
+    ], total: 2 } as never)
+    await pagina()
+    await pulsar(document.querySelector('button[aria-label="Filtrar Tipo"]')!)
+    expect([...document.querySelectorAll('.hf-option')].map(o => o.textContent)).toContain('Película / Serie')
   })
 
   it('the name goes on top; the season or episode asked for and the tracker go on a second line', async () => {

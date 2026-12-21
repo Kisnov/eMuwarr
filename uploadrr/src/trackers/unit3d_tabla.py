@@ -4,7 +4,7 @@ of its own: `class_for("OE")` builds its class from the file, and `load_trackers
 """
 import re
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Tuple, Union
 
 from src.trackers.UNIT3D import COMENTARIO_TORRENT, Unit3d
 from src.utils import limitador, tracker_definition
@@ -146,6 +146,13 @@ class Unit3dConTabla(Unit3d):
         if by_codec:
             return by_codec.get(_codec(meta)) or by_codec[tracker_definition.ANY_CODEC]
         return self.type_ids.get(kind, self.defaults["types"])
+
+    async def upload(self, meta: Dict[str, Any]) -> Union[bool, str]:
+        # Interactive edits can replace the metadata after pre_upload_checks.
+        banned, _ = await self.banned_content(meta)
+        if banned or await self.get_type_id(meta) == "0":
+            return False
+        return await super().upload(meta)
 
     async def banned_content(self, meta: Dict[str, Any]) -> Tuple[bool, bool]:
         """With `rules.bans_adult` (ReelFliX): porn and erotica are refused outright, and anything flagged as adult

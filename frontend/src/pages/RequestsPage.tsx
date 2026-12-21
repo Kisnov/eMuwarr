@@ -786,7 +786,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   const [instanceFilter, setInstanceFilter] = useState<string[]>(NINGUNO)
   const [sortBy, setSortBy] = useState(ORDEN_POR_GRUPOS)
   const [facets, setFacets] = useState<{
-    categories: string[]; resolutions: string[]; sources: string[]; authors: string[]; statuses: string[]
+    categories: { value: string; label: string }[]
+    resolutions: string[]; sources: string[]; authors: string[]; statuses: string[]
     instances: { value: string; label: string }[]
   }>({
     categories: [], resolutions: [], sources: [], authors: [], statuses: [], instances: [],
@@ -1174,8 +1175,20 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   const computeFacets = (list: RequestItemResponse[]) => {
     const uniq = (vals: (string | null | undefined)[]) =>
       Array.from(new Set(vals.filter((v): v is string => !!v && v.trim() !== ''))).sort()
+    // The API filters by raw category, which different trackers can classify differently.
+    const labels = new Map<string, Set<string>>()
+    for (const item of list) {
+      if (!item.category?.trim()) continue
+      if (!labels.has(item.category)) labels.set(item.category, new Set())
+      labels.get(item.category)!.add(typeLabel(item))
+    }
+    const categories = [...labels.keys()].sort().map(value => ({
+      value, label: [...labels.get(value)!].sort().join(' / '),
+    }))
     return {
-      categories: uniq(list.map(i => i.category)),
+      categories: categories.map(({ value, label }) => ({
+        value, label: categories.some(c => c.value !== value && c.label === label) ? `${label} (${value})` : label,
+      })),
       // Sin nada pedido la celda dice «Cualquiera», y por eso se filtra.
       resolutions: uniq(list.map(i => valorPedido(i.requested_resolution))),
       sources: uniq(list.map(i => valorPedido(i.requested_source))),
@@ -1853,8 +1866,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
                       <div className="pet-head-double">
                         <span className="pet-head-line"><span className="pet-head-name">{t('Título')}</span></span>
                         <span className="pet-head-line"><HeaderFilter label={t('Tipo')} value={categoryFilter} onChange={setCategoryFilter} options={[
-                          // Same label the type line shows, or the filter would offer "TV" for a row that says "Serie".
-                          { value: '', label: t('Todos') }, ...facets.categories.map(c => ({ value: c, label: tipoOf(c).label })),
+                          { value: '', label: t('Todos') }, ...facets.categories,
                         ]} /></span>
                       </div>
                     </th>

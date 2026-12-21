@@ -95,8 +95,8 @@ def test_reelflix_bans_adult_content(meta, banned):
 
 
 @pytest.mark.parametrize("tracker,tag,kind,ok", [
-    ("DARK", "-evo", "ENCODE", False), ("DARK", "-EVO", "WEB-DL", True),
-    ("IHD", "-MTeam", "REMUX", False), ("IHD", "-MT", "DISC", True),
+    ("DARK", "-grupo", "ENCODE", False), ("DARK", "-GRUPO", "WEB-DL", True),
+    ("IHD", "-Grupo", "REMUX", False), ("IHD", "-GRUPO", "DISC", True),
     ("IHD", "-OTHER", "REMUX", True),
 ])
 def test_direct_upload_checks_group_type(tracker, tag, kind, ok, monkeypatch):
@@ -104,7 +104,12 @@ def test_direct_upload_checks_group_type(tracker, tag, kind, ok, monkeypatch):
     ProgressManager(unit3d_tabla.console, quiet=True, unattended=True)
     meta = {"tag": tag, "type": kind, "skip_dupe_check": True}
     registry = {tracker: {"class": class_for(tracker)}}
+    allowed = "webdl" if tracker == "DARK" else "disc"
+    monkeypatch.setitem(class_for(tracker).definition["rules"], "group_only_types", {"GRUPO": (allowed,)})
     assert asyncio.run(pre_upload_checks(meta, [tracker], registry, [], "test", CONFIG)) == {tracker: ok}
+    if ok:
+        meta.update(tag="-GRUPO", type="REMUX")
+        assert asyncio.run(class_for(tracker)(config=CONFIG).upload(meta)) is False
 
 
 def test_an_image_host_id_matches_its_domain():

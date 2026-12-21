@@ -613,7 +613,8 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
     item = get_library_item(conn, item_id)
     # The tag that will go out: a pack's from the wizard, a file's from its `campos` (saved below, only if not skipped).
     tag = entry.get("tag") if kind == "season" else (entry.get("campos") or {}).get("tag")
-    rules = {t: rules_for_upload(conn, item, t, languages=entry.get("idiomas"), tag=tag) for t in tracker_ids}
+    rules = {t: rules_for_upload(conn, item, t, languages=entry.get("idiomas"), tag=tag,
+                                 source_override=entry.get("source")) for t in tracker_ids}
     accepting = [t for t in tracker_ids if rules[t].permitido] or tracker_ids[:1]
     if kind != "season":
         # El castellano de una película o un capítulo no se vuelve a mirar al correr el trabajo (solo los packs):

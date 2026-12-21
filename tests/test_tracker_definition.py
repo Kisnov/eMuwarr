@@ -293,6 +293,7 @@ def _changed(path: str, value) -> dict:
     ("rules.requests_per_minute", 0, "requests_per_minute"),
     ("rules.requests_per_minute", 1001, "requests_per_minute"),
     ("rules.group_only_types", [], "group_only_types"),
+    ("rules.group_only_types", {" GRUPO ": ["webdl"]}, "surrounding whitespace"),
     ("rules.group_only_types", {"GRUPO": []}, "group_only_types"),
     ("rules.group_only_types", {"GRUPO": ["WEB-DL"]}, "group_only_types"),
     ("rules.group_only_types", {"GRUPO": ["encode"], "grupo": ["encode"]}, "repeats"),

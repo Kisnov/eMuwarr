@@ -160,6 +160,8 @@ def _group_types(value: Any, where: str) -> Dict[str, Tuple[str, ...]]:
         raise DefinitionError(f"{where} must be an object")
     result = {}
     for group in _texts(list(value), where):
+        if group != group.strip():
+            raise DefinitionError(f"{where} group names cannot have surrounding whitespace")
         result[group] = _texts(value[group], f"{where}.{group}")
         if not result[group]:
             raise DefinitionError(f"{where}.{group} needs at least one type")
