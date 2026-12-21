@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { login } from '../api/auth'
 import { ApiClientError } from '../api/client'
-import { ServiceIcon } from '../components/ServiceIcon'
+import { AppLogo } from '../components/AppLogo'
 import { t } from '../i18n'
 
 interface LoginPageProps {
@@ -66,7 +66,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
     <div className="login-wrap hud-app">
       <div className="login-card">
         <div className="login-logo">
-          <ServiceIcon type="emu" size={40} />
+          <AppLogo size={40} />
           <h1 className="login-title login-titulo-mt" translate="no">eMuwarr</h1>
           <div className="login-sub">{t('Inicia sesión para continuar')}</div>
         </div>

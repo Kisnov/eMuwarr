@@ -21,6 +21,14 @@ beforeEach(() => { vi.mocked(login).mockReset(); vi.mocked(login).mockResolvedVa
 afterEach(desmontar)
 
 describe('LoginPage', () => {
+  it('uses the app mark without adding another accessible name', async () => {
+    await montar(<LoginPage onSuccess={vi.fn()} />)
+    const logo = document.querySelector<HTMLImageElement>('.login-logo img')!
+    expect(logo.getAttribute('src')).toBe('/favicon.svg?v=2')
+    expect(logo.alt).toBe('')
+    expect(document.querySelector('h1')?.textContent).toBe('eMuwarr')
+  })
+
   it('con los campos vacíos el botón sigue activo, dice qué falta y enfoca el campo', async () => {
     await montar(<LoginPage onSuccess={vi.fn()} />)
     const boton = document.querySelector<HTMLButtonElement>('button[type="submit"]')!
