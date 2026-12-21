@@ -2,8 +2,8 @@
 
 Las instancias de subida se encienden solo para subir y están apagadas días: justo al encenderlas se quiere la
 biblioteca al día, no dentro de media hora. Cada pocos minutos (tarea programada `vigilar-instancias`) se pregunta a
-cada instancia activa lo mismo que la prueba de conexión (`/system/status`), con un plazo corto, y la sincronización
-solo sale en el paso de «no respondía» a «responde».
+cada instancia activa lo mismo que la prueba de conexión (`/system/status`), con un plazo corto. Al volver a responder,
+la sincronización queda pendiente hasta que pase el enfriamiento y no haya otra en marcha.
 
 El último estado de cada instancia vive en memoria y no en la base de datos, a propósito: tras reiniciar la aplicación
 cada instancia es una primera mirada, que solo apunta cómo está. Guardado en `app_state`, un reinicio con una
@@ -33,10 +33,11 @@ COOLDOWN = timedelta(minutes=15)
 
 # Id de instancia -> si respondía en la última mirada. Sin entrada: aún no se ha mirado.
 _was_responding: dict[int, bool] = {}
+# Instances that recovered but have not started their recovery sync yet.
+_pending_recovery: set[int] = set()
 # Id de instancia -> cuándo se lanzó su última sincronización por haber vuelto.
 _synced_at: dict[int, datetime] = {}
-# Id de instancia -> (si respondió, cuándo se miró) en la última mirada. Es lo que enseña el Panel, aparte de
-# `_was_responding`, que da por caída a la que respondía pero tenía otra sincronización en marcha.
+# Id de instancia -> (si respondió, cuándo se miró) en la última mirada. Es lo que enseña el Panel.
 _last_look: dict[int, tuple[bool, datetime]] = {}
 # Una mirada más vieja que tres vueltas de la tarea ya no dice cómo está la instancia (tarea apagada o parada).
 LOOK_VALID_ROUNDS = 3
@@ -56,16 +57,22 @@ def _responds(instance: InstanceConfig) -> bool:
     return True
 
 
+def _forget_looks() -> None:
+    _was_responding.clear()
+    _last_look.clear()
+    _pending_recovery.clear()
+
+
 def nothing_to_watch(conn: sqlite3.Connection) -> "str | None":
     """Why the «vigilar-instancias» task has nothing to do (it is off in Configuración, or no Radarr/Sonarr instance is
     active), else None. The scheduler asks this before running it. With no active instance what was seen is forgotten,
     like `watch_instances` does: one turned on later starts from a first look."""
     if not leer_ajuste(conn, "sincronizar_al_volver_instancia"):
+        _forget_looks()
         return t("Desactivado en Configuración")
     if list_instances(conn, enabled_only=True, solo_arr=True):
         return None
-    _was_responding.clear()
-    _last_look.clear()
+    _forget_looks()
     return t("No hay instancias de Radarr o Sonarr activas")
 
 
@@ -74,13 +81,16 @@ def watch_instances(conn: sqlite3.Connection) -> tuple[str, str]:
     from .library import SincronizacionParcial, SyncAlreadyRunning, sync_instance_con_candado
 
     if not leer_ajuste(conn, "sincronizar_al_volver_instancia"):
+        _forget_looks()
         return "skipped", t("Desactivado en Configuración")
     instances = list_instances(conn, enabled_only=True, solo_arr=True)
+    active = {i.id for i in instances}
     # Una instancia que se desactiva o se borra y vuelve después empieza de cero: su primera mirada no sincroniza.
-    for id_ in set(_was_responding) - {i.id for i in instances}:
+    for id_ in set(_was_responding) - active:
         del _was_responding[id_]
-    for id_ in set(_last_look) - {i.id for i in instances}:
+    for id_ in set(_last_look) - active:
         del _last_look[id_]
+    _pending_recovery.intersection_update(active)
 
     synced: list[str] = []
     failures: list[str] = []
@@ -93,7 +103,9 @@ def watch_instances(conn: sqlite3.Connection) -> tuple[str, str]:
         if not responds:
             down += 1
             continue
-        if not was_down:
+        if was_down:
+            _pending_recovery.add(inst.id)
+        if inst.id not in _pending_recovery:
             continue
         last = _synced_at.get(inst.id)
         if last is not None and _now() - last < COOLDOWN:
@@ -102,8 +114,6 @@ def watch_instances(conn: sqlite3.Connection) -> tuple[str, str]:
         try:
             sync_instance_con_candado(conn, inst.id)
         except SyncAlreadyRunning:
-            # Con otra sincronización en marcha no se lanza otra; sigue como caída para volver a intentarlo.
-            _was_responding[inst.id] = False
             continue
         except SincronizacionParcial:
             synced.append(inst.name)  # the rest did sync
@@ -113,6 +123,7 @@ def watch_instances(conn: sqlite3.Connection) -> tuple[str, str]:
                            texto_de_error(exc, inst.api_key))
         else:
             synced.append(inst.name)
+        _pending_recovery.discard(inst.id)
         _synced_at[inst.id] = _now()
 
     n = len(instances)
