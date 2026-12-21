@@ -169,6 +169,12 @@ describe('Asistente de primera configuración', () => {
     expect(boton('Atrás')).toBeUndefined()
   })
 
+  it.each([['emu', 0], ['providers', 1]] as const)('at the step «%s» asks for the settings %i times: the first run has no session until later (401)', async (next_step, times) => {
+    vi.mocked(fetchSettings).mockClear()
+    await montar({ ...ESTADO, emu_configured: times > 0, tmdb_configured: times > 0, next_step })
+    expect(fetchSettings).toHaveBeenCalledTimes(times)
+  })
+
   it('«Continuar» en proveedores guarda el orden y apunta el paso en el servidor, para que recargar retome en Imágenes', async () => {
     await montar({ ...ESTADO, emu_configured: true, tmdb_configured: true, next_step: 'providers' })
     expect(titulo()).toContain('Proveedores de vídeo')

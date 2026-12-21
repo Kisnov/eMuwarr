@@ -486,6 +486,8 @@ def _comparados(mine: dict, rows: list[dict], itype: str) -> list[dict]:
              "serie": itype in ("season", "episode"),
              # El pack de la temporada de un capítulo: ya lo tiene.
              "pack": itype == "episode" and _es_pack(r["name"]),
+             # A loose episode next to your season: the pack isn't there, and there is nothing to compare it with.
+             "suelto": itype == "season" and _parse_episode_number(r["name"]) is not None,
              # Un capítulo suelto no es el pack de la temporada: no se le compara.
              "veredicto": None if itype == "season" and _parse_episode_number(r["name"]) is not None
              else _decide(mine, r)[0]}
@@ -892,6 +894,11 @@ def conclusion_duplicados(matches: list[dict], tracker: Tracker = EMU) -> Option
         aunque = t(", aunque tu copia empeora {peor} de lo que hay", peor=peor) if peor else ""
         return dicho("trump", "mejor", t("Aportas audio ESP que no tiene ninguno{aunque}: puede ser un trump. "
                                          "Revisa las reglas de trumps antes de subir.", aunque=aunque))
+    if all(m.get("suelto") for m in matches):
+        # The level stays «sin-comparar»: whether the pack may join the loose episodes is for a person to judge.
+        return dicho("sin-comparar", None,
+                     t("Solo hay capítulos sueltos de la temporada, no el pack. Revisa las reglas del tracker antes de "
+                       "subirlo."))
     if mejor + igual + peor == 0:
         return dicho("sin-comparar", None,
                      t("No se pudo comparar la calidad con lo que ya hay: revisa a mano si sería un duplicado."))

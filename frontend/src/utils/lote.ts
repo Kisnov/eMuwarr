@@ -30,7 +30,7 @@ export function nuevoLoteId(): string {
 
 // Con la que Subidas recoge, al entrar, el lote recién encolado desde «Subir por lotes» (como emuwarez_open_upload).
 export const CLAVE_ABRIR_LOTE = 'emuwarez_open_lote'
-// Y el aviso para cuando Subidas ya está montada (la campana, al pulsar el aviso de un lote; como emuwarez:open-upload).
+// Y el aviso para cuando Subidas ya está montada (la campana, al pulsar el aviso de un lote).
 export const EVENTO_ABRIR_LOTE = 'emuwarez:open-lote'
 
 // ── Cómo avisa un lote (Ajustes → Notificaciones) ──────────────────────────────────────────────────────────────

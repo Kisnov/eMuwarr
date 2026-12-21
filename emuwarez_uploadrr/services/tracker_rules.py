@@ -157,7 +157,7 @@ def _english_rules(tracker, item: dict, anime: bool) -> Rules:
     if format_language(original) != "ENG":
         return Rules(False, i18n.t(
             "{tracker} solo admite contenido con el audio original en inglés, y el idioma original es {original}.",
-            tracker=tracker.nombre, original=original), None)
+            tracker=tracker.nombre, original=format_language(original)), None)
     if solo_sin_dialogo(audio_langs):
         return Rules(True, i18n.t("Sin diálogo (zxx), y el idioma original es el inglés."), "anime" if anime else None)
     if "ENG" not in _split_languages(audio_langs):
@@ -198,7 +198,7 @@ def _latin_rules(tracker, item: dict, anime: bool) -> Rules:
     if code not in audio:
         return Rules(False, i18n.t(
             "{tracker} pide el audio original ({original}), y el audio ({audio}) no lo lleva.",
-            tracker=tracker.nombre, original=original, audio=_short_langs(audio_langs)), None)
+            tracker=tracker.nombre, original=code, audio=_short_langs(audio_langs)), None)
     if "LAT" in audio:
         return Rules(True, i18n.t("Audio original y doblaje latino."), variant)
     # A Castilian dub is [CAST] even with Spanish subtitles: [SUBS] means no Spanish dub at all.

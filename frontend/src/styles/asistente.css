@@ -463,11 +463,12 @@
 .asist-tabla-mediainfo > colgroup > col:nth-child(1) { width: 22%; }
 .asist-tabla-mediainfo > colgroup > col:nth-child(2),
 .asist-tabla-mediainfo > colgroup > col:nth-child(3) { width: 39%; }
-.asist-tabla-pistas > colgroup > col:nth-child(1),
-.asist-tabla-pistas > colgroup > col:nth-child(2) { width: 10%; }
-.asist-tabla-pistas > colgroup > col:nth-child(3) { width: 25%; }
-.asist-tabla-pistas > colgroup > col:nth-child(4) { width: 38%; }
-.asist-tabla-pistas > colgroup > col:nth-child(5) { width: 17%; }
+.asist-tabla-pistas > colgroup > col:nth-child(1) { width: 9%; }
+/* Wide enough to read the language chosen for a track that has none: that select is what unblocks the upload. */
+.asist-tabla-pistas > colgroup > col:nth-child(2) { width: 24%; }
+.asist-tabla-pistas > colgroup > col:nth-child(3) { width: 22%; }
+.asist-tabla-pistas > colgroup > col:nth-child(4) { width: 35%; }
+.asist-tabla-pistas > colgroup > col:nth-child(5) { width: 10%; }
 .asist-th {
   text-align: left;
   padding: 8px 10px;

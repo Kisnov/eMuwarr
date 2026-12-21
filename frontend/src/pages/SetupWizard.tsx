@@ -293,8 +293,9 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
   // "snaps back" to the fetched order). nomOrderTouchedRef blocks that.
   const nomOrderTouchedRef = useRef(false)
   useEffect(() => {
+    if (step !== 'providers') return  // by then there is a session: asked at mount, the first run got a 401
     fetchSettings().then(s => { if (!nomOrderTouchedRef.current && s.provider_priority_order?.length) setNomProviderOrder(s.provider_priority_order) }).catch(() => { /* keep the built-in default */ })
-  }, [])
+  }, [step])
   function handleNomProviderOrderChange(next: string[]) {
     nomOrderTouchedRef.current = true
     setNomProviderOrder(next)

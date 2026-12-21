@@ -63,6 +63,15 @@ def test_sin_nada_comparable_no_afirma_nada():
         "texto": "No se pudo comparar la calidad con lo que ya hay: revisa a mano si sería un duplicado."}
 
 
+def test_a_season_with_only_loose_episodes_says_so_instead_of_a_failed_comparison():
+    sueltos = [{**m, "suelto": True} for m in _con(None, None)]
+    conclusion = conclusion_duplicados(sueltos)
+    assert conclusion["nivel"] == "sin-comparar" and conclusion["ya_lo_tiene"] is False
+    assert conclusion["texto"].startswith("Solo hay capítulos sueltos de la temporada, no el pack.")
+    # With something else that couldn't be compared, the general text stays.
+    assert conclusion_duplicados(sueltos + _con(None))["texto"].startswith("No se pudo comparar la calidad")
+
+
 def test_misma_calidad_con_audio_esp_que_no_tiene_ninguno_es_una_mejora():
     assert conclusion_duplicados(_con("igual", aporta_audio=True)) == {
         "nivel": "trump", "clase": "mejor", "ya_lo_tiene": False,
