@@ -139,7 +139,7 @@ def test_recovery_waits_out_cooldown_without_another_outage(conn, arr, instancia
     assert sincronizaciones == [host.capitalize()] * 2
 
 
-@pytest.mark.parametrize("stop", ["instance", "setting", "all_instances"])
+@pytest.mark.parametrize("stop", ["instance", "setting", "setting_watch", "all_instances"])
 def test_disabling_discards_pending_recovery(conn, arr, instancias, reloj, sincronizaciones, stop):
     vig.watch_instances(conn)
     for _ in range(2):
@@ -153,9 +153,14 @@ def test_disabling_discards_pending_recovery(conn, arr, instancias, reloj, sincr
         conn.execute("UPDATE instances SET enabled = 0 WHERE id = ?", (RADARR,))
         vig.watch_instances(conn)
         conn.execute("UPDATE instances SET enabled = 1 WHERE id = ?", (RADARR,))
-    elif stop == "setting":
+    elif stop in {"setting", "setting_watch"}:
         set_setting(conn, "biblioteca.sincronizar_al_volver", "false")
-        assert vig.nothing_to_watch(conn) == "Desactivado en Configuración"
+        if stop == "setting_watch":
+            status, _ = vig.watch_instances(conn)
+            assert status == "skipped"
+        else:
+            assert vig.nothing_to_watch(conn) == "Desactivado en Configuración"
+        assert not vig._pending_recovery
         set_setting(conn, "biblioteca.sincronizar_al_volver", "true")
     else:
         conn.execute("UPDATE instances SET enabled = 0")
