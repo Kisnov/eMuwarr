@@ -4,6 +4,7 @@ import { HoverTitle } from '../Tooltip'
 import { t } from '../../i18n'
 
 const PUNTO: Record<AvisoHoy['tipo'], string> = {
+  disco: 'panel-punto-mala',
   servicio: 'panel-punto-mala',
   instancia: 'panel-punto-aviso',
   subida: 'panel-punto-mala',
@@ -21,7 +22,8 @@ export function BandaAtencion({ avisos, onVerSubida, onVerSubidas, onVerAjustes 
   avisos: AvisoHoy[]
   onVerSubida: (jobId: number) => void
   onVerSubidas: () => void
-  onVerAjustes: () => void
+  /** `seccion`: the section of Configuración to open; without it, the page. */
+  onVerAjustes: (seccion?: string) => void
 }) {
   const [todos, setTodos] = useState(false)
   const listId = useId()
@@ -61,10 +63,10 @@ export function BandaAtencion({ avisos, onVerSubida, onVerSubidas, onVerAjustes 
               <HoverTitle as="span" className="hover-link panel-aviso-accion" href="/uploads" onClick={onVerSubidas} tip={t('Abrir Subidas')}>{t('Ver todas')}</HoverTitle>
             )}
             {a.tipo === 'servicio' && (
-              <HoverTitle as="span" className="hover-link panel-aviso-accion" href="/settings" onClick={onVerAjustes} tip={t('Abrir Configuración para revisar la API key')}>{t('Revisar')}</HoverTitle>
+              <HoverTitle as="span" className="hover-link panel-aviso-accion" href={`/settings/${a.ajustes}`} onClick={() => onVerAjustes(a.ajustes)} tip={t('Abrir Configuración para revisar la API key')}>{t('Revisar')}</HoverTitle>
             )}
             {a.tipo === 'version' && (
-              <HoverTitle as="span" className="hover-link panel-aviso-accion" href="/settings" onClick={onVerAjustes} tip={t('Abrir Configuración')}>{t('Ver')}</HoverTitle>
+              <HoverTitle as="span" className="hover-link panel-aviso-accion" href="/settings" onClick={() => onVerAjustes()} tip={t('Abrir Configuración')}>{t('Ver')}</HoverTitle>
             )}
           </li>
         ))}

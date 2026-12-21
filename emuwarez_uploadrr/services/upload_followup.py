@@ -170,8 +170,9 @@ def compare(conn: sqlite3.Connection, tracker: Tracker, user: str, *, before: Op
     if approved:
         title = (t("Subida aprobada en {tracker}", tracker=tracker.nombre) if len(approved) == 1
                  else t("{n} subidas aprobadas en {tracker}", n=len(approved), tracker=tracker.nombre))
-        changes.approved = emit_about_uploads(conn, EVENT_APPROVED, title, t("Ya sale en tus subidas del tracker."),
-                                              approved, "success")
+        body = (t("Ya sale en tus subidas del tracker.") if len(approved) == 1
+                else t("Ya salen en tus subidas del tracker."))
+        changes.approved = emit_about_uploads(conn, EVENT_APPROVED, title, body, approved, "success")
     return changes
 
 

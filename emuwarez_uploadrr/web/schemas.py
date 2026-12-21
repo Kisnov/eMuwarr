@@ -473,6 +473,11 @@ class DownInstance(BaseModel):
     checked_at: Optional[str] = None  # when the watch saw it fail (UTC ISO)
 
 
+class LowSpace(BaseModel):
+    path: str
+    free_bytes: int
+
+
 class DashboardSummaryResponse(BaseModel):
     library_total: int = 0
     available: int = 0
@@ -492,6 +497,8 @@ class DashboardSummaryResponse(BaseModel):
     instancias_caidas: list[DownInstance] = []
     # Por qué falló la última prueba de TMDb (una por hora); None si respondió.
     tmdb_error: Optional[str] = None
+    # The disk of the database and the configuration when it is about to fill up, else None.
+    config_low_space: Optional[LowSpace] = None
     # Phase 5B — EMU request stats (optional, default 0 if not yet synced)
     requests_total: int = 0
     requests_compatible: int = 0

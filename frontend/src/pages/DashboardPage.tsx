@@ -33,6 +33,7 @@ import { useCoincide } from '../hooks/useCoincide'
 import { useLaneRoom } from '../hooks/useLaneRoom'
 import { abrirAsistente, useAlEncolarSubida } from '../utils/asistenteSesion'
 import { t } from '../i18n'
+import { CLAVE_IR_A_SECCION } from './ajustes/tipos'
 
 // La versión publicada se mira como mucho una vez por hora (el servidor tampoco pregunta más a menudo).
 const VERSION_CADA_MS = 3_600_000
@@ -64,6 +65,10 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
   const goToUpload = (jobId: number) => {
     try { sessionStorage.setItem('emuwarez_open_upload', String(jobId)) } catch { /* ignore */ }
     onNavigate?.('uploads')
+  }
+  const goToSettings = (seccion?: string) => {
+    if (seccion) try { sessionStorage.setItem(CLAVE_IR_A_SECCION, seccion) } catch { /* ignore */ }
+    onNavigate?.('settings')
   }
 
   // Volver al Panel no vuelve a enseñar "Cargando Panel…": la sección no se
@@ -299,9 +304,11 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
   // Las que aún se despiden salen arriba, no se repiten en «Recientes».
   const recientes = ultimasTerminadas(todasLasSubidas, idsDe(despidiendose.map(d => d.job)))
   const avisos = avisosDeAtencion({
+    pocoEspacio: s.config_low_space,
     servicios: [
-      ...(perfil?.error ? [{ nombre: 'eMuwarez', error: perfil.error }] : []),
-      ...(s.tmdb_error ? [{ nombre: 'TMDb', error: s.tmdb_error }] : []),
+      ...(perfil?.error ? [{ nombre: 'eMuwarez', error: perfil.error, ajustes: 'emuwarez' }] : []),
+      ...(s.tmdb_error ? [{ nombre: 'TMDb', error: s.tmdb_error, ajustes: 'tmdb' }] : []),
+      ...(perfil?.otros ?? []).flatMap(p => p.error ? [{ nombre: p.nombre ?? '', error: p.error, ajustes: 'otros-trackers' }] : []),
     ],
     instancias: s.instancias_caidas ?? [],
     fallidas: fallidasRecientes(todasLasSubidas, idsDe(despidiendose.map(d => d.job))),
@@ -386,7 +393,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
       {!isPhone && <CuentaEmu />}
 
       {/* What blocks an upload is read before the lists; with nothing to attend it is one quiet line. */}
-      <BandaAtencion avisos={avisos} onVerSubida={goToUpload} onVerSubidas={() => onNavigate?.('uploads')} onVerAjustes={() => onNavigate?.('settings')} />
+      <BandaAtencion avisos={avisos} onVerSubida={goToUpload} onVerSubidas={() => onNavigate?.('uploads')} onVerAjustes={goToSettings} />
 
       {errorAccion && <div className="panel-error-accion" role="alert">{errorAccion}</div>}
 

@@ -84,7 +84,9 @@ export function fallidasRecientes(todas: UploadJob[], excluir: Set<number>, ahor
 export type InstanciaCaida = NonNullable<DashboardSummaryResponse['instancias_caidas']>[number]
 
 export type AvisoHoy =
-  | { tipo: 'servicio'; clave: string; titulo: string; detalle: string }
+  | { tipo: 'disco'; clave: string; titulo: string; detalle: string }
+  /** `ajustes`: the section of Configuración where its key is. */
+  | { tipo: 'servicio'; clave: string; titulo: string; detalle: string; ajustes: string }
   | { tipo: 'instancia'; clave: string; titulo: string; detalle: string }
   | { tipo: 'subida'; clave: string; titulo: string; detalle: string; jobId: number }
   | { tipo: 'version'; clave: string; titulo: string; detalle: string | null }
@@ -101,16 +103,24 @@ const primeraLinea = (texto: string) => {
   return linea.length > MOTIVO_MAX ? `${linea.slice(0, MOTIVO_MAX - 1)}…` : linea
 }
 
-/** «Necesita atención»: eMuwarez o TMDb con error (sin ellos no se sube), instancias caídas, subidas fallidas (con
- *  «y N más» si no caben) y una versión nueva, en ese orden. Solo salud. */
+/** «Necesita atención»: el disco de la configuración casi lleno (la base de datos deja de escribir), un tracker o TMDb
+ *  con error, instancias caídas, subidas fallidas (con «y N más» si no caben) y una versión nueva, en ese orden. Solo
+ *  salud. */
 export function avisosDeAtencion(
-  { servicios, instancias, fallidas, versionNueva, novedadesNueva = [] }:
-  { servicios: { nombre: string; error: string }[]; instancias: InstanciaCaida[]; fallidas: UploadJob[]; versionNueva: string | null;
+  { servicios, instancias, fallidas, versionNueva, novedadesNueva = [], pocoEspacio }:
+  { pocoEspacio?: DashboardSummaryResponse['config_low_space']; servicios: { nombre: string; error: string; ajustes: string }[]; instancias: InstanciaCaida[]; fallidas: UploadJob[]; versionNueva: string | null;
     /** Los títulos de lo que trae esa versión: van en el aviso. */ novedadesNueva?: string[] },
 ): AvisoHoy[] {
   const avisos: AvisoHoy[] = [
+    ...(pocoEspacio ? [{
+      tipo: 'disco' as const, clave: 'disco', titulo: t('Queda poco espacio para la configuración y la base de datos'),
+      detalle: t('{free} libres en {path}. Libera espacio: sin él fallan las sincronizaciones, las subidas y las copias de seguridad.', {
+        free: pocoEspacio.free_bytes ? formatBytes(pocoEspacio.free_bytes) : '0 B', path: pocoEspacio.path,
+      }),
+    }] : []),
     ...servicios.map((s): AvisoHoy => ({
       tipo: 'servicio', clave: `servicio-${s.nombre}`, titulo: t('{name} da error', { name: s.nombre }), detalle: primeraLinea(s.error),
+      ajustes: s.ajustes,
     })),
     ...instancias.map((i): AvisoHoy => ({
       tipo: 'instancia', clave: `instancia-${i.id}`,
