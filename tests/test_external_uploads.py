@@ -31,8 +31,10 @@ def conn(isolated_db):
     set_setting(c, "qbit.url", "http://qbit.local:8080")
     _catalog_read(c, "nobs")  # N.O.B.S's catalog was read (and has nothing): its conclusion decides
     c.commit()
+    eu._ADOPTING.clear()  # as in a process just started: some tests record an upload without settling it
     yield c
     c.close()
+    eu._ADOPTING.clear()
 
 
 def _catalog_read(conn, tracker_id):
@@ -1102,8 +1104,7 @@ def test_a_record_adopted_again_by_another_request_before_the_copy_is_not_copied
 
     def then_another_request(c, row, **kw):
         out = adopt(c, row, **kw)
-        c.execute("UPDATE upload_jobs SET adoptada_qbit_hash = ? WHERE id = ?", ("d" * 40, out[0]))
-        c.commit()
+        assert adopt(c, {**row, "hash": "d" * 40})[:2] == (out[0], eu.REUSED)
         return out
     monkeypatch.setattr(eu, "_adopt_row", then_another_request)
 
@@ -1496,3 +1497,27 @@ def test_already_yours_on_reads_qbittorrent_once_per_request(conn, monkeypatch, 
     out = also.also_upload(conn, [source["id"], copy["id"]], ["ttr", "mnv"])
     assert [r["motivo"] for r in out["resultados"] if r["tracker"] == "mnv"] == ["Ya lo tienes subido a Milnueve."] * 2
     assert len(reads) == 1
+
+
+def test_two_requests_that_adopt_the_same_upload_do_not_delete_it_from_each_other(conn, monkeypatch, tmp_path, enqueue):
+    """The other request adopts the record with the very same values between this one's adoption and its end: this one
+    queues nothing and must not delete it, whichever finishes first; the last to finish does."""
+    from emuwarez_uploadrr.services import mkv_remux
+    _ready(conn, monkeypatch, tmp_path)
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
+        {"id": 0, "type": "audio", "properties": {"language": "und"}}]}})
+    adopt, seen = eu._adopt_row, []
+
+    def then_another_request(c, row, **kw):
+        out = adopt(c, row, **kw)
+        seen.append((adopt(c, row), row))
+        return out
+    monkeypatch.setattr(eu, "_adopt_row", then_another_request)
+
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+
+    ((job_id, status, _why), row), = seen
+    assert status == eu.REUSED and out["encolados"] == 0
+    assert [j["id"] for j in _jobs(conn)] == [job_id]  # the other request can still copy from it
+    eu._settle_adopted(conn, job_id, row, queued=False)
+    assert _jobs(conn) == [] and not eu._ADOPTING
