@@ -43,6 +43,10 @@ library: dict[str, str] = {
     "propósito, quita la instancia.":
         "{tipo} “{nombre}” returned 0 {que} and its library already has items: nothing is deleted. If you emptied it "
         "on purpose, remove the instance.",
+    "{tipo} «{nombre}» ya no lista {n} de los {total} títulos que tenía: no se ha quitado ninguno, por si su respuesta no "
+    "era completa. Míralo en {tipo} y, si es correcto, quítalos desde Instancias.":
+        "{tipo} “{nombre}” no longer lists {n} of the {total} titles it had: none was removed, in case its answer was "
+        "not complete. Check it in {tipo} and, if it is right, remove them from Instances.",
     "películas": "movies",
     "series": "series",
     "{n} serie(s) sin sincronizar, siguen como estaban: {fallos}": "{n} series not synced, left as they were: {fallos}",
