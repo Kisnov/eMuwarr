@@ -565,6 +565,15 @@ _ADOPTING: Counter[int] = Counter()
 _ADOPTING_LOCK = threading.Lock()
 
 
+def _done_adopting(job_id: int) -> bool:
+    """One request stops using that record; whether another one still does. Called with _ADOPTING_LOCK held."""
+    _ADOPTING[job_id] -= 1
+    if _ADOPTING[job_id] > 0:
+        return True
+    del _ADOPTING[job_id]
+    return False
+
+
 def _adopt_row(conn: sqlite3.Connection, row: dict, *,
                state: Optional[dict] = None) -> tuple[Optional[int], str, Optional[str]]:
     """Records `row` (a READY one of the report) as a completed upload to its tracker, so «Subir también a…» can start
@@ -703,7 +712,7 @@ def already_yours_on(conn: sqlite3.Connection, job: dict, tracker_id: str,
 
 
 def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bool,
-                    state: Optional[tuple] = None) -> None:
+                    state: Optional[tuple] = None) -> bool:
     """After «Subir también a…» ran for a row `_adopt_row` created or brought up to date: with a copy queued it stays,
     with a line that says where it came from (once per content, though two requests can both settle it); with none
     (its checks blocked them all: the torrent not whole, an `und` track…) it is deleted, so nothing stands in Subidas
@@ -711,19 +720,23 @@ def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bo
     checked in the same transaction) or another request that adopted it too hasn't finished (_ADOPTING): the last one
     settles it. `state`, _adopt_row's: the line is about what this request adopted, so it isn't written once another
     request put other content in the record. The line is only a note: failing to write it is logged, never raised (the
-    copies are queued already)."""
+    copies are queued already). Returns whether the record is still there."""
     from .events import EVENT_UPLOAD_STATUS, publish
     from .upload_execution import append_upload_log
     from .upload_queue import _COPY_SOURCE_STATE
-    conn.commit()  # BEGIN IMMEDIATE can't open inside a transaction a caller left
+    try:
+        # BEGIN IMMEDIATE can't open inside a transaction a caller left. Before the lock: whoever has it may be waiting
+        # for that transaction.
+        conn.commit()
+    except BaseException:
+        with _ADOPTING_LOCK:
+            _done_adopting(job_id)
+        raise
     prior = conn.isolation_level
     conn.isolation_level = None
     deleted = False
     with _ADOPTING_LOCK:
-        _ADOPTING[job_id] -= 1
-        others = _ADOPTING[job_id] > 0
-        if not others:
-            del _ADOPTING[job_id]
+        others = _done_adopting(job_id)
         try:
             conn.execute("BEGIN IMMEDIATE")
             now = conn.execute(f"SELECT {', '.join(_COPY_SOURCE_STATE)} FROM upload_jobs "
@@ -744,14 +757,16 @@ def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bo
             conn.isolation_level = prior
     if deleted:  # a page that read it meanwhile drops it
         publish(EVENT_UPLOAD_STATUS, {"job_id": job_id})
-    if now is None or not (queued or copied) or (state is not None and tuple(now) != tuple(state)):
-        return
+    if now is None or deleted:
+        return False
+    if not (queued or copied) or (state is not None and tuple(now) != tuple(state)):
+        return True
     try:
         with _SETTLE_LOCK:  # one process (CLAUDE.md): two requests settling it at once write the line once
             # Once per content: a record reused with another torrent's content says so again.
             if conn.execute("SELECT 1 FROM upload_job_logs WHERE upload_job_id = ? AND instr(message, ?) > 0 LIMIT 1",
                             (job_id, f"({row['path']})")).fetchone():
-                return  # already settled by another request
+                return True  # already settled by another request
             append_upload_log(job_id, "info", i18n.t(
                 "Subida hecha fuera de eMuwarr ({tracker}, torrent {id}): se añade para subirla también a otros "
                 "trackers con el contenido que siembra qBittorrent ({path}), sin tocarlo.",
@@ -761,8 +776,9 @@ def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bo
         logger.exception("Subida %s hecha fuera de eMuwarr: no se pudo apuntar de dónde viene", job_id)
         if conn.in_transaction:
             conn.rollback()
-        return
+        return True
     publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": "completed", "stage": "completed"})
+    return True
 
 
 def _result(source: str, torrent_id: int, tracker_id: str, status: str = "blocked", *, job_id: Optional[int] = None,
@@ -915,7 +931,7 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
     for job_id, row in created.items():
         queued = any(r["job_id"] == job_id and r["status"] == "queued" for r in results)
         try:
-            _settle_adopted(conn, job_id, row, queued, state=adopted.get(job_id))
+            still_there = _settle_adopted(conn, job_id, row, queued, state=adopted.get(job_id))
         except Exception:
             # (the write lock held past busy_timeout, say) The copies are queued: the results still go back, and a
             # record left unsettled is offered again by the report or stands in Subidas with its copies.
@@ -923,7 +939,7 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
             if conn.in_transaction:
                 conn.rollback()
             continue
-        if not queued and not conn.execute("SELECT 1 FROM upload_jobs WHERE id = ?", (job_id,)).fetchone():
+        if not still_there:
             # deleted: the results don't point at it
             for r in results:
                 if r["job_id"] == job_id:

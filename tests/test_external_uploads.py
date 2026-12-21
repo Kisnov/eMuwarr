@@ -1501,7 +1501,7 @@ def test_already_yours_on_reads_qbittorrent_once_per_request(conn, monkeypatch, 
 
 def test_two_requests_that_adopt_the_same_upload_do_not_delete_it_from_each_other(conn, monkeypatch, tmp_path, enqueue):
     """The other request adopts the record with the very same values between this one's adoption and its end: this one
-    queues nothing and must not delete it, whichever finishes first; the last to finish does."""
+    finishes first, queues nothing and must not delete it; the last to finish does."""
     from emuwarez_uploadrr.services import mkv_remux
     _ready(conn, monkeypatch, tmp_path)
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
@@ -1521,3 +1521,21 @@ def test_two_requests_that_adopt_the_same_upload_do_not_delete_it_from_each_othe
     assert [j["id"] for j in _jobs(conn)] == [job_id]  # the other request can still copy from it
     eu._settle_adopted(conn, job_id, row, queued=False)
     assert _jobs(conn) == [] and not eu._ADOPTING
+
+
+def test_a_send_that_could_not_settle_its_record_stops_counting_as_using_it(conn, monkeypatch, tmp_path, enqueue):
+    """Settling fails at its first commit: the record stays, and the next send that uses it can still delete it."""
+    _ready(conn, monkeypatch, tmp_path)
+    row = _only(eu.report(conn))
+    job_id, _status, _why = eu._adopt_row(conn, row)
+
+    class Broken:
+        def commit(self):
+            raise sqlite3.OperationalError("disk I/O error")
+    with pytest.raises(sqlite3.OperationalError):
+        eu._settle_adopted(Broken(), job_id, row, queued=False)
+    assert not eu._ADOPTING and [j["id"] for j in _jobs(conn)] == [job_id]
+
+    assert eu._adopt_row(conn, row)[:2] == (job_id, eu.REUSED)
+    eu._settle_adopted(conn, job_id, row, queued=False)
+    assert _jobs(conn) == []
