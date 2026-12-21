@@ -463,6 +463,17 @@ def test_el_source_elegido_en_el_asistente_desbloquea(db_conn, tmp_path):
     assert (_tipo(r)["status"], _tipo(r)["message"], r["ready"]) == ("ok", "BluRay", True)
 
 
+def test_an_empty_source_in_the_wizard_is_not_replaced_by_a_deduced_one(db_conn, tmp_path):
+    """The release name goes without a Source: vouching for the type of the file or of a saved proposal would lie."""
+    f = tmp_path / "Peli.2020.1080p.BDRemux.mkv"; f.write_bytes(b"x")
+    iid = _movie_with_path(db_conn, str(f), source="BDRemux")
+    _propuesta(db_conn, iid, "BDRemux")
+    assert _tipo(uc.run_upload_checks(db_conn, iid, scope="content"))["status"] == "ok"
+    r = uc.run_upload_checks(db_conn, iid, ajustes={"source": ""})
+    assert r["ready"] is False
+    assert _tipo(r)["message"] == "No se sabe el tipo de esta copia (sin Source): elígelo en el resumen"
+
+
 @pytest.mark.parametrize("tracker, nombre", [("nobs", "N.O.B.S"), ("mnv", "Milnueve")])
 def test_una_copia_sd_pasa_en_un_tracker_sin_ese_tipo_y_dice_como_va(db_conn, tmp_path, tracker, nombre):
     f = tmp_path / "movie.mkv"; f.write_bytes(b"x")

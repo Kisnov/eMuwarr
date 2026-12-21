@@ -509,11 +509,13 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   function sourceEditado(id: number): Ajustes | undefined {
     const propios = conAjustes(ajustesPorId, targetId, camposDe.current, ajustesDeFields()).get(id)
     const generados = episodeFieldsById.get(id)?.fields
-    const source = propios?.source && propios.source !== generados?.source ? propios.source : undefined
+    const elegido = propios?.source ?? generados?.source
+    // Without a Source ('': the server deduces none) or with another than the generated one.
+    const source = generados && !elegido ? '' : elegido !== generados?.source ? elegido : undefined
     // The Tag that will go up, even when it matches the generated one: a proposal saved earlier may hold another.
     const tag = propios?.tag ?? generados?.tag ?? undefined
-    return source || tag !== undefined
-      ? { ...(source ? { source } : {}), ...(tag !== undefined ? { tag } : {}) } : undefined
+    return source != null || tag !== undefined
+      ? { ...(source != null ? { source } : {}), ...(tag !== undefined ? { tag } : {}) } : undefined
   }
   // Lo editado a mano para un elemento de la tanda, tal como lo aplica «Subir todas/todos»: lo de ese elemento (el
   // activo, lo que hay en `fields`), con el Título, que es de la serie, igual para todos.
@@ -522,7 +524,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     const title = sharedTitle ?? fields.title ?? propios?.title
     const idiomas = idiomasParaServidor(idiomasPorTemporada.get(id))
     const salida = { source: propios?.source, tag: propios?.tag, title, ...(idiomas ? { idiomas } : {}) }
-    return salida.source || salida.tag != null || salida.title || salida.idiomas ? salida : undefined
+    return salida.source != null || salida.tag != null || salida.title || salida.idiomas ? salida : undefined
   }
   // Los capítulos de una tanda: sus campos con lo editado y el Título común (lo mismo que guarda «Subir todos»).
   const nombresTanda = useNombresTanda({
@@ -1272,7 +1274,9 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const runChecks = (source = fields.source) => {
     const idiomas = idiomasElegidos()
     const tag = targetIsSeason ? tagDelPack() : undefined
-    const ajustes = { ...(targetIsSeason && source && source !== seasonPlan?.source ? { source } : {}),
+    // Left at «— Seleccionar —» (null: not detected; undefined: the fields aren't there) it goes too, for any upload.
+    const sinSource = source !== undefined && !source
+    const ajustes = { ...(sinSource ? { source: '' } : targetIsSeason && source && source !== seasonPlan?.source ? { source } : {}),
       // The pack's Tag and Título, as the upload sends them: the tracker's banned groups go by the Tag.
       ...(tag !== undefined ? { tag } : {}),
       ...(targetIsSeason && fields.title && fields.title !== seasonPlan?.series_title ? { title: fields.title } : {}),

@@ -272,6 +272,9 @@ def upload_checks(
     `idiomas`, un JSON {"2": "spa"}): así el `nombre` que devuelve es el que saldrá. Sin ellos, todo igual. Un fichero
     suelto, solo `idiomas`: los elegidos en «Ver pistas», que cuentan para sus pistas sin idioma y sus normas.
 
+    An empty `source`, for any item, means the wizard has none chosen: the check on the copy's type then fails instead of
+    vouching for one the release name won't carry.
+
     `tracker` (emu, nobs…): de quién son las normas de idioma (la comprobación «spanish» y la de cada capítulo de
     un pack). Sin él, eMuwarez; uno desconocido es un 422.
 
@@ -281,7 +284,10 @@ def upload_checks(
     tracker = _valid_tracker(tracker)
     destinations = [_valid_tracker(d) for d in (destination_ids or "").split(",") if d.strip()] or None
     chosen = _languages(idiomas)
-    settings = {k: v.strip() for k, v in (("source", source), ("title", title)) if v and v.strip()}
+    settings = {"title": title.strip()} if title and title.strip() else {}
+    if source is not None:
+        # "" is the wizard's Source left at «— Seleccionar —»: the name goes without it, so no type may be deduced.
+        settings["source"] = source.strip()
     if tag is not None:
         # "" es «Sin Tag» elegido a mano.
         settings["tag"] = tag.strip()

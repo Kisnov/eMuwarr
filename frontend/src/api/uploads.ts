@@ -458,7 +458,8 @@ export async function runUploadChecks(
   if (tracker && tracker !== 'emu') qs.set('tracker', tracker)
   if (destinos?.length) qs.set('trackers', destinos.join(','))
   if (provider !== undefined) qs.set('provider', provider)
-  if (ajustes?.source) qs.set('source', ajustes.source)
+  // '' is the Source left empty: the server then says the type isn't known instead of deducing one the name won't carry.
+  if (ajustes?.source != null) qs.set('source', ajustes.source)
   // '' es «Sin Tag» elegido a mano: también se manda.
   if (ajustes?.tag != null) qs.set('tag', ajustes.tag)
   if (ajustes?.title) qs.set('title', ajustes.title)

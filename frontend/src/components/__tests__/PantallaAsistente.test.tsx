@@ -889,6 +889,17 @@ describe('película', () => {
     expect(nom.saveNomenclatureFields).toHaveBeenLastCalledWith(10, expect.objectContaining({ source: 'BluRay' }))
   })
 
+  it('with the Source left empty, the checks are told there is none', async () => {
+    m(subidas.runUploadChecks).mockResolvedValueOnce(SIN_TIPO as never)
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await elegir(campo('Source'), '')
+    await pulsar(boton('Continuar'))
+    await esperar(selectorDeTipo)
+    expect(m(subidas.runUploadChecks).mock.calls).toEqual([[10, undefined, undefined, { source: '' }]])
+    expect(boton('Subir a eMuwarez')!.disabled).toBe(true)
+  })
+
   it('si eMuwarez se encola y N.O.B.S no, reintentar le sube la descripción que tenía para él', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
     m(subidas.queueUpload)
@@ -1280,6 +1291,18 @@ describe('pack de temporada', () => {
     await elegir(campo('Tag'), 'GRP')
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
     expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, undefined, undefined, 'GRP')
+  })
+
+  it('a pack with its Source emptied tells the checks so, instead of keeping the plan\'s', async () => {
+    m(temporada.previewSeasonPack).mockResolvedValue(plan({ pistas_sin_idioma: [] }))
+    m(subidas.runUploadChecks).mockResolvedValueOnce(SIN_TIPO as never)
+    await abrir(TEMPORADA, { preselect: { season: 1 } })
+    await pulsar(await esperar(() => boton('Continuar')))
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+    await elegir(campo('Source'), '')
+    await pulsar(boton('Continuar'))
+    await esperar(selectorDeTipo)
+    expect(m(subidas.runUploadChecks).mock.calls[0]).toEqual([20, undefined, undefined, { source: '' }])
   })
 
   it('sin tipo conocido, el Source elegido en el Resumen va a las comprobaciones y a la cola', async () => {
