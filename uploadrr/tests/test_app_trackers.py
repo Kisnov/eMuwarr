@@ -13,6 +13,7 @@ from src.trackers.unit3d_tabla import Unit3dConTabla, class_for
 from src.utils import limitador, tracker_definition
 from src.utils.checks import pre_upload_checks
 from src.utils.loads import load_trackers
+from src.utils.upload import upload_to_tracker
 
 TABLAS = sorted(p.stem for p in (Path(__file__).resolve().parents[1] / "data" / "trackers").glob("*.json"))
 CONFIG = {"TRACKERS": {}, "DEFAULT": {}}
@@ -109,7 +110,14 @@ def test_direct_upload_checks_group_type(tracker, tag, kind, ok, monkeypatch):
     assert asyncio.run(pre_upload_checks(meta, [tracker], registry, [], "test", CONFIG)) == {tracker: ok}
     if ok:
         meta.update(tag="-GRUPO", type="REMUX")
-        assert asyncio.run(class_for(tracker)(config=CONFIG).upload(meta)) is False
+        _assert_rejected(class_for(tracker)(config=CONFIG), meta, "Banned content")
+
+
+def _assert_rejected(site, meta, reason):
+    skipped = []
+    result = asyncio.run(upload_to_tracker(site, site.tracker, meta, CONFIG, None, 0, skipped, "test", False))
+    assert result == (False, 1)
+    assert skipped == [("test", f"{site.tracker} {reason}")]
 
 
 def test_an_image_host_id_matches_its_domain():
@@ -133,6 +141,7 @@ def test_any_other_codec_can_be_no_type_at_all(carpeta):
     oe = _with_file(carpeta, "OE", lambda raw: raw.update(type_by_codec={"Encode": {"avc": 15, "*": 0}}))
     assert asyncio.run(oe.get_type_id({"type": "ENCODE", "video_codec": "AVC"})) == "15"
     assert asyncio.run(oe.get_type_id({"type": "ENCODE", "video_codec": "VP9"})) == "0"
+    _assert_rejected(oe, {"type": "ENCODE", "video_codec": "VP9"}, "Unknown type: ENCODE")
     assert asyncio.run(oe.get_type_id({"type": "ENCODE"})) == "0"
     assert asyncio.run(oe.get_type_id({"type": "REMUX", "video_codec": "VP9"})) == oe.type_ids["REMUX"]
 
