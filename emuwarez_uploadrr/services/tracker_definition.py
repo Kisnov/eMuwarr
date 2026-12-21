@@ -293,6 +293,31 @@ def _search(value: Any, where: str) -> Dict[str, Any]:
     return value
 
 
+def _name_fields(value: Any, where: str) -> Tuple[str, ...]:
+    fields = _texts(value, where)
+    check = _one_of(("year", "resolution", "season"))
+    for field in fields:
+        check(field, where)
+    return fields
+
+
+_VALIDATION = {
+    "name_fields": (_name_fields, ()),
+    "min_screens": (_count, 0),
+    "max_screens": (_count, 0),
+    "movie_trailer": (_flag, False),
+    "english_description": (_flag, False),
+    "synopsis": (_flag, False),
+}
+
+
+def _validation(value: Any, where: str) -> Dict[str, Any]:
+    rules = _object(value, where, _VALIDATION)
+    if rules["max_screens"] and rules["max_screens"] < rules["min_screens"]:
+        raise DefinitionError(f"{where}.max_screens must be at least min_screens or 0")
+    return rules
+
+
 _FILE = {
     "version": (lambda value, where: value, _REQUIRED),
     "tracker": (_matching(_UPLOADRR_NAME, "2 to 16 capital letters or digits, starting with a letter"), _REQUIRED),
@@ -300,6 +325,7 @@ _FILE = {
     "site": (lambda value, where: _object(value, where, _SITE), _REQUIRED),
     "rules": (lambda value, where: _object(value, where, _RULES), _object({}, "rules", _RULES)),
     "naming": (lambda value, where: _object(value, where, _NAMING), _object({}, "naming", _NAMING)),
+    "validation": (_validation, _validation({}, "validation")),
     "image_hosts": (_texts, ()),
     "upload": (lambda value, where: _object(value, where, _UPLOAD), _object({}, "upload", _UPLOAD)),
     "type_by_codec": (_type_by_codec, {}),

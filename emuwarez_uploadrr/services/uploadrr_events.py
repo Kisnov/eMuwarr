@@ -32,7 +32,8 @@ KNOWN_VERSIONS = (1,)
 # (upload_execution/config.py writes there, for each upload, the files the app read when it started).
 # 3: group exceptions by upload type and a per-tracker request budget.
 # Raised on both sides, in the same change, whenever Uploadrr reads something else from a file or acts on it another way.
-TRACKER_FILES_READER = 3
+# 4: accepts the optional validation rules shown in the upload summary.
+TRACKER_FILES_READER = 4
 
 
 def _contract(uploadrr_dir: str | os.PathLike | None) -> dict:

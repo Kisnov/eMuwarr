@@ -59,6 +59,7 @@ from ..schemas import (
     UploadStartRequest,
     UploadStartResult,
     UploadTarget,
+    SummaryTarget,
     TrackerRulesResponse,
     UploadEligibilityResponse,
     AlsoUploadBody,
@@ -359,11 +360,12 @@ def upload_eligibility(item_id: int, current_user: dict = Depends(require_auth))
         return eligibility(conn, item)
 
 
-@router.get("/upload/trackers", response_model=list[UploadTarget])
+@router.get("/upload/trackers", response_model=list[SummaryTarget])
 def upload_trackers(current_user: dict = Depends(require_auth)):
     """Los trackers que el Resumen ofrece: eMuwarez y los que tienen su clave puesta."""
     with _get_conn() as conn:
-        return [_upload_tracker(t) for t in trackers.para_subir(conn)]
+        return [SummaryTarget(**_upload_tracker(t).model_dump(), validation=t.validation)
+                for t in trackers.para_subir(conn)]
 
 
 @router.post("/library/{item_id}/upload/queue", response_model=UploadQueueResponse)

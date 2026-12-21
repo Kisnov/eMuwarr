@@ -362,7 +362,7 @@ def test_the_diagnostic_says_what_an_upload_needs_that_the_uploadrr_lacks(tmp_pa
     contract = json.loads(CONTRATO.read_text(encoding="utf-8"))
     (tmp_path / "contrato_eventos.json").write_text(json.dumps(contract), encoding="utf-8")
     assert uploadrr_contract(str(tmp_path)) == "contrato de eventos, config por subida, ficheros de tracker por subida"
-    contract["tracker_files"] -= 1  # an Uploadrr one step behind: it cannot read the new rules
+    contract["tracker_files"] -= 1  # a reader that predates the validation rules
     (tmp_path / "contrato_eventos.json").write_text(json.dumps(contract), encoding="utf-8")
     assert uploadrr_contract(str(tmp_path)) == ("contrato de eventos, config por subida; no como esta versión: "
                                                "ficheros de tracker por subida (no se lanza ninguna subida)")

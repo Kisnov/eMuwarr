@@ -8,6 +8,7 @@
     "prefers_1080_series": true,
     "notes": "Series: 720p is taken, «1080p si existe»; films have no minimum."
   },
+  "validation": {"name_fields": ["year", "resolution", "season"], "min_screens": 4, "movie_trailer": true},
   "naming": {"style": "emu"},
   "upload": {"torrent_comment": "Torrent descargado de N.O.B.S."},
   "categories": [

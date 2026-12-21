@@ -318,7 +318,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     if (!guardado) editado.current = true
   }, [targetId, tanda, descripcion, descripcionPorTracker, trailer, trackersElegidos])
   // La propia de un tracker solo cuenta mientras se ve: con un solo destino, el Resumen enseña solo la común.
-  const descripcionDe = (id: string) => (destinos.length > 1 ? descripcionPorTracker[id] : undefined) ?? descripcion
+  const descripcionDe = (id: string) => tanda ? plantilla.current
+    : (destinos.length > 1 ? descripcionPorTracker[id] : undefined) ?? descripcion
   const opcionesTag = Array.from(new Set([fields.tag, initialTag, ...(gruposDeSubida.length ? gruposDeSubida : ['EMUWAREZ'])].filter(Boolean))) as string[]
   const [titleWarning, setTitleWarning] = useState<string | null>(null)
   const [titleOptions, setTitleOptions] = useState<{ value: string; kind: string; label: string }[]>([])
@@ -1556,7 +1557,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     incierta, setIncierta,
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker,
     trackersParaSubir, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, reglasDe,
-    descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia: elegirDescripcionPropia, editarDescripcionDe,
+    descripcion, descripcionDe, escribirDescripcion, descripcionPorTracker, descripcionPropia: elegirDescripcionPropia, editarDescripcionDe,
     trailer, editTrailer, trailerInvalid,
     batchQueue, batchIsEpisodes, batchItemTitle, batchItemLabel, batchPhase, batchResults,
     batchViewId, setBatchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso,

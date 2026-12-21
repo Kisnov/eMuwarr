@@ -93,6 +93,14 @@ export interface TrackerParaSubir {
   nombre: string
   // Uploadrr names its torrent by that tracker's rules: it doesn't take eMuwarez's name (web/schemas.py::UploadTarget).
   nombre_propio?: boolean
+  validation?: {
+    name_fields?: string[]
+    min_screens?: number
+    max_screens?: number
+    movie_trailer?: boolean
+    english_description?: boolean
+    synopsis?: boolean
+  }
 }
 
 export async function fetchTrackersParaSubir(): Promise<TrackerParaSubir[]> {

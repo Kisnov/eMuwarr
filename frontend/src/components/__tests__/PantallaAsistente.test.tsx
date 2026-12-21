@@ -519,7 +519,8 @@ describe('película', () => {
 
   it('la descripción del Resumen va a todos los trackers, salvo al que tenga la suya', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([
-      { id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }, { id: 'mnv', nombre: 'Milnueve' }])
+      { id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S', validation: { name_fields: ['year'] } },
+      { id: 'mnv', nombre: 'Milnueve', validation: { min_screens: 1 } }])
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     await pulsar(boton('Continuar'))
@@ -538,6 +539,11 @@ describe('película', () => {
     await escribirEn(area('Descripción propia (BBCode)'), '[b]Común[/b]')
     await pulsar(casilla('Otra para Milnueve'))
     expect(area('Descripción para Milnueve').value).toBe('[b]Común[/b]')  // empieza con la común
+    expect(texto()).toContain('No se reconoce el año.')
+    await escribirEn(area('Descripción para Milnueve'), '# USE: as-is')
+    expect(texto()).toContain('No se ven suficientes capturas')
+    await escribirEn(area('Descripción para Milnueve'), '')
+    expect(texto()).not.toContain('No se ven suficientes capturas')
     await escribirEn(area('Descripción para Milnueve'), '[b]Solo Milnueve[/b]')
 
     await pulsar(boton('Subir a eMuwarez, N.O.B.S y Milnueve'))
@@ -547,6 +553,7 @@ describe('película', () => {
   })
 
   it('el tráiler pegado en el Resumen viaja como id, y uno que no es de YouTube no deja subir', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez', validation: { movie_trailer: true } }])
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     await pulsar(boton('Continuar'))
@@ -559,9 +566,12 @@ describe('película', () => {
       })
     }
     await escribir('https://vimeo.com/123')
+    expect(texto()).toContain('Tráiler de la película pendiente.')
     expect(texto()).toContain('No es un enlace de YouTube')
     expect(boton('Subir a eMuwarez')?.disabled).toBe(true)
     await escribir('https://youtu.be/dQw4w9WgXcQ?si=x')
+    expect(texto()).toContain('Tráiler indicado.')
+    expect(texto()).not.toContain('Tráiler de la película pendiente.')
 
     await pulsar(boton('Subir a eMuwarez'))
     await esperar(() => onClose.mock.calls.length > 0)
@@ -1444,7 +1454,8 @@ describe('varias temporadas de una serie', () => {
   })
 
   it('a varios trackers: una subida por temporada y tracker en el mismo lote; la que uno no admite se salta para él', async () => {
-    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' },
+      { id: 'nobs', nombre: 'N.O.B.S', validation: { min_screens: 4 } }])
     m(subidas.queueTanda).mockImplementation(
       tandaEncolada((id, tracker) => (id === 32 && tracker === 'nobs' ? 'N.O.B.S no lo admite.' : undefined)))
     await abrir(SERIE, { preselect: { season: 1 } })
@@ -1458,6 +1469,7 @@ describe('varias temporadas de una serie', () => {
     expect(casilla('eMuwarez').checked).toBe(true)
 
     await pulsar(casilla('N.O.B.S'))
+    expect(texto()).toContain('mínimo 4')
     await pulsar(boton('Subir todas a eMuwarez y N.O.B.S'))
     await esperar(() => texto().includes('3 de 4 subida(s) encolada(s)'))
     const { ids, trackers } = tandaEnviada()

@@ -40,6 +40,22 @@ Si el formulario cambia, estos ids dejan de valer: se vuelven a leer de las opci
    y desde `uploadrr/`, `python -m pytest tests/test_app_trackers.py`. Comprueba en la vista previa una
    película y una serie antes de habilitar subidas.
 
+## Revisar el nombre y la descripción en el Resumen
+
+Al elegir varios destinos, «Nombre y descripción» muestra los avisos de cada uno. En una tanda, selecciona una
+temporada o capítulo para ver su nombre y los destinos que lo admiten. La revisión es orientativa y no impide
+encolar. Cuando Uploadrr pone el nombre, el asistente no evalúa el de eMuwarez en su lugar.
+
+El bloque opcional `validation` de cada fichero define qué revisar. Por ejemplo, N.O.B.S usa
+`"name_fields": ["year", "resolution", "season"]`, `"min_screens": 4` y `"movie_trailer": true`.
+El asistente busca el año, la resolución y, cuando corresponde, la temporada o el capítulo en el nombre.
+Un límite de capturas a cero significa que el fichero no fija ese mínimo o máximo.
+
+La descripción que se revisa es la que se enviará a ese tracker. Si el último marcador `# USE:` desactiva
+las capturas automáticas, el asistente avisa cuando faltan imágenes en el BBCode. Una imagen también puede ser
+un logotipo. Comprueba el número de capturas al subir. La sinopsis (`synopsis`) y el idioma inglés
+(`english_description`) se revisan a mano.
+
 ## Categorías
 
 La «clase» es la que el formulario usa para mostrar campos (`cats[cat].type`): `movie` y `tv` piden resolución,

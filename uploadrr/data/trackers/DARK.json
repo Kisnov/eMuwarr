@@ -17,6 +17,7 @@
     ],
     "notes": "Banned groups from its pages/9. HDT (automated remuxes) is left out: the app cannot tell automated remuxes apart."
   },
+  "validation": {"min_screens": 3, "max_screens": 6},
   "naming": {"style": "uploadrr"},
   "categories": [
     {"id": 1, "label": "Movies", "tokens": ["movie"]},

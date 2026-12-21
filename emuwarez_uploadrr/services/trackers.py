@@ -18,6 +18,16 @@ from . import tracker_definition
 
 
 @dataclass(frozen=True)
+class TrackerValidation:
+    name_fields: tuple[str, ...] = ()
+    min_screens: int = 0
+    max_screens: int = 0
+    movie_trailer: bool = False
+    english_description: bool = False
+    synopsis: bool = False
+
+
+@dataclass(frozen=True)
 class Tracker:
     id: str               # lo que se guarda en la columna `tracker`; corto y para siempre
     nombre: str           # lo que ve el usuario
@@ -53,6 +63,7 @@ class Tracker:
     # Its UNIT3D serves /api/requests/filter. False (OnlyEncodes+ answers 404 «route not found»): the requests sync skips it.
     has_requests_api: bool = True
     requests_per_minute: int | None = None
+    validation: TrackerValidation = TrackerValidation()
 
     def clave(self, nombre: str) -> str:
         """La clave en la tabla `settings` del ajuste `nombre` de este tracker: `api_key` → `emu.api_key`."""
@@ -81,6 +92,7 @@ def from_definition(definition: dict) -> Tracker:
     return Tracker(
         id=site["id"], nombre=site["name"], url=site["url"], plataforma=site["platform"],
         prefijo_ajustes=site["id"], uploadrr=definition["tracker"], hosts_imagen=definition["image_hosts"],
+        validation=TrackerValidation(**definition["validation"]),
         banned_groups=rules["banned_groups"], movies_only=rules["movies_only"],
         min_resolution=rules["min_resolution"], language_rules=rules["language"],
         accepts_catalan=rules["accepts_catalan"], latino_category=rules["latino_category"],
