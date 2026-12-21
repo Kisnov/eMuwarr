@@ -17,7 +17,7 @@ Aplicación web autoalojada para subir a **eMuwarez**, y también a **N.O.B.S** 
 que pide el tracker, sube el torrent y lo deja sembrando en qBittorrent. Todo desde el navegador, en castellano o en
 inglés (Configuración → Otros → Idioma).
 
-![Panel](docs/capturas/panel.webp)
+![Panel con datos de ejemplo](docs/capturas/panel.webp)
 
 **En esta página:** [Cómo funciona](#cómo-funciona) · [Trackers](#trackers) ·
 [Tu biblioteca](#qué-se-toca-de-tu-biblioteca) · [Qué necesitas](#qué-necesitas) ·

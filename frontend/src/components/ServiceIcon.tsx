@@ -79,7 +79,7 @@ export function ServiceIcon({ type, size = 16 }: ServiceIconProps) {
   }
 
   if (type === 'emu') {
-    // Stylized E — HUD cyan, matching the app's own holographic signature banner.
+    // Stylized E for eMuwarez tracker actions, not the eMuwarr app mark.
     return (
       <svg width={s} height={s} viewBox="0 0 24 24" fill="none" aria-label="eMuwarez">
         <rect x="4" y="4" width="16" height="16" rx="4" fill="#2fd8ff" opacity="0.15" />

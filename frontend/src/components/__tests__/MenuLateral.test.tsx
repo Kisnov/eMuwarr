@@ -108,7 +108,10 @@ describe('barra lateral en escritorio', () => {
     await montar(<Arnes />)
     const logo = document.querySelector<HTMLButtonElement>('.sidebar-logo')!
     expect(logo.getAttribute('aria-expanded')).toBe('true')
+    expect(logo.querySelector('img')?.getAttribute('src')).toBe('/favicon.svg?v=2')
+    expect(logo.querySelector('img')?.alt).toBe('')
     await pulsar(logo)
+    expect(logo.querySelector('img')?.getAttribute('src')).toBe('/favicon.svg?v=2')
     expect(barra().classList.contains('collapsed')).toBe(true)
     expect(logo.getAttribute('aria-expanded')).toBe('false')
     expect(barra().classList.contains('abierta')).toBe(false)
