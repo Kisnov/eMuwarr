@@ -119,22 +119,22 @@ def test_instance_already_down_at_first_look_syncs_when_it_returns(
 
 @pytest.mark.parametrize("host", ["radarr", "sonarr"])
 def test_recovery_waits_out_cooldown_without_another_outage(conn, arr, instancias, reloj, sincronizaciones, host):
+    paso = vig.COOLDOWN.total_seconds() / (3 * 60)
     vig.watch_instances(conn)
     for _ in range(2):
         instancias[host] = False
         vig.watch_instances(conn)
         instancias[host] = True
         vig.watch_instances(conn)
-        reloj.avanza(5)
-    _, resumen = vig.watch_instances(conn)
-    assert "0 sin responder" in resumen
+        reloj.avanza(paso)
+    assert vig.watch_instances(conn) == ("completed", "2 instancias comprobadas, 0 sin responder")
     assert vig.down_instances(conn) == []
     assert sincronizaciones == [host.capitalize()]
 
-    reloj.avanza(5)
+    reloj.avanza(paso * 2)
     vig.watch_instances(conn)
     assert sincronizaciones == [host.capitalize()] * 2
-    reloj.avanza(20)
+    reloj.avanza(vig.COOLDOWN.total_seconds() / 60 + 1)
     vig.watch_instances(conn)
     assert sincronizaciones == [host.capitalize()] * 2
 
@@ -160,13 +160,12 @@ def test_disabling_discards_pending_recovery(conn, arr, instancias, reloj, sincr
             assert status == "skipped"
         else:
             assert vig.nothing_to_watch(conn) == "Desactivado en Configuración"
-        assert not vig._pending_recovery
         set_setting(conn, "biblioteca.sincronizar_al_volver", "true")
     else:
         conn.execute("UPDATE instances SET enabled = 0")
         assert vig.nothing_to_watch(conn) == "No hay instancias de Radarr o Sonarr activas"
         conn.execute("UPDATE instances SET enabled = 1")
-    reloj.avanza(15)
+    reloj.avanza(vig.COOLDOWN.total_seconds() / 60 + 1)
     vig.watch_instances(conn)
     assert sincronizaciones == ["Radarr"]
 
