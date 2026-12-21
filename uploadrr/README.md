@@ -120,7 +120,7 @@ Dependabot propone cada semana las versiones nuevas de `requirements.txt`, cuand
 menores y los parches juntos en un PR, y cada versión mayor en el suyo. Las de seguridad no esperan esos 7 días:
 llegan en cuanto un aviso tiene versión corregida.
 
-`CLAUDE.md` recoge el contrato con la aplicación (qué líneas de la salida lee y qué claves de la configuración
+[`AGENTS.md`](AGENTS.md) recoge el contrato con la aplicación (qué líneas de la salida lee y qué claves de la configuración
 toca): si cambias una de ellas, cambia la aplicación en el mismo PR.
 
 ## Origen y créditos
