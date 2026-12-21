@@ -83,7 +83,7 @@ export function useAlsoUploadCandidates(enabled: boolean, version = '') {
   // How many reads have arrived: the view tells one made for it from the list it opened with.
   const [loads, setLoads] = useState(0)
   const active = useRef(false)
-  // `outdated`: something was queued since it left, so its answer could offer it again.
+  // `outdated`: something was queued since it left (its answer could offer it again), or Subidas was hidden meanwhile.
   const request = useRef<{ again: boolean; outdated: boolean } | null>(null)
   const refresh = useCallback(() => {
     if (request.current) { request.current.again = true; return }
@@ -108,10 +108,11 @@ export function useAlsoUploadCandidates(enabled: boolean, version = '') {
   useEffect(() => {
     active.current = enabled
     if (enabled) refresh()
+    else if (request.current) request.current.outdated = true
     return () => { active.current = false }
   }, [enabled, version, refresh])
   // On opening the view: a read already on its way is recent enough.
-  const refreshIfIdle = useCallback(() => { if (!request.current) refresh() }, [refresh])
+  const refreshIfIdle = useCallback(() => { if (!request.current || request.current.outdated) refresh() }, [refresh])
   const removeQueued = useCallback((result: SubirTambienRespuesta) => {
     const queued = new Map<number, Set<string>>()
     for (const pair of result.resultados) {
@@ -150,13 +151,14 @@ export function useAlsoUploadSend({ removeQueued, refresh }: Pick<Candidates, 'r
   // The current one: a send can outlast the list (and its filter) it was started from.
   const latestOnQueued = useRef(onQueued)
   latestOnQueued.current = onQueued
-  // The ids of the requests that queued something, even when a later one failed: what was all skipped stays ticked.
+  // The ids with nothing left to send, even when a later request failed: one skipped for some tracker stays ticked.
   const send = async (rows: readonly SubirTambienCandidata[], trackers: string[]): Promise<number[]> => {
     if (busy.current) return []
     busy.current = true
     setResult(null); setFailure(null)
     setTitles(Object.fromEntries(rows.map(s => [s.job_id, s.title || s.nombre])))
     let sum: SubirTambienRespuesta | null = null
+    const offered = new Map(rows.map(s => [s.job_id, new Set(s.trackers.map(x => x.id))]))
     const sent: number[] = []
     let done = 0
     try {
@@ -165,7 +167,11 @@ export function useAlsoUploadSend({ removeQueued, refresh }: Pick<Candidates, 'r
         const answer = await (sum?.lote_id ? subirTambien(ids, trackers, sum.lote_id) : subirTambien(ids, trackers))
         sum = sumar(sum, answer)
         done += ids.length
-        if (answer.encolados) { sent.push(...ids); removeQueued(answer) }
+        // Trackers the row never offered come back skipped too: nothing is left to send there.
+        const skipped = new Set(answer.resultados
+          .filter(r => r.status !== 'queued' && offered.get(r.job_id)?.has(r.tracker)).map(r => r.job_id))
+        sent.push(...ids.filter(id => !skipped.has(id)))
+        if (answer.encolados) removeQueued(answer)
       }
     } catch (e) {
       setFailure(error(e, t('No se pudo encolar.')))

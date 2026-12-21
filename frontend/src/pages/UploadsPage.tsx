@@ -966,6 +966,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // Al salir, de vuelta a la tabla sin filtros y con el orden por defecto.
   useAlSalir(() => {
     resetCrosspost()
+    returnCrosspostFocus.current = false  // the focus is in the other section
     closeUpload()
     quitarFiltros()
     setSortBy('created_desc')

@@ -81,9 +81,9 @@ const casillaDe = (titulo: string) => document.querySelector<HTMLInputElement>(`
 const marcarTodas = () => document.querySelector<HTMLInputElement>('input[aria-label="Marcar todas las que se ven"]')!
 const encoladas = (n: number, lote: string | null = '0123456789ab') => ({ lote_id: lote, encolados: n, saltados: 0, resultados: [] })
 
-function LoadedView({ version, onEncolado, ...props }: Omit<Parameters<typeof SubirTambienView>[0], 'candidates' | 'send'>
-  & { version?: string; onEncolado: () => void }) {
-  const candidates = useAlsoUploadCandidates(true, version)
+function LoadedView({ version, visible = true, onEncolado, ...props }: Omit<Parameters<typeof SubirTambienView>[0], 'candidates' | 'send'>
+  & { version?: string; visible?: boolean; onEncolado: () => void }) {
+  const candidates = useAlsoUploadCandidates(visible, version)
   return <SubirTambienView {...props} candidates={candidates} send={useAlsoUploadSend(candidates, onEncolado)} />
 }
 
@@ -315,6 +315,37 @@ describe('LoadedView', () => {
     expect(subirTambien).toHaveBeenCalledTimes(1)
   })
 
+  it('a read from before Subidas was hidden does not count as the current list', async () => {
+    const before = diferida<Awaited<ReturnType<typeof getSubirTambien>>>()
+    const current = diferida<Awaited<ReturnType<typeof getSubirTambien>>>()
+    vi.mocked(getSubirTambien).mockReturnValueOnce(before.promesa).mockReturnValueOnce(current.promesa)
+    const view = (visible: boolean) => <LoadedView visible={visible} onClose={() => {}} onEncolado={() => {}} />
+    await montar(view(true))
+    await repintar(view(false))
+    await repintar(view(true))
+    await act(async () => { before.resolver({ trackers: [EMU, NOBS], subidas: [subida(2, 'Old copy')] }) })
+    expect(casillaDe('Old copy')).toBeNull()
+    await act(async () => { current.resolver({ trackers: [EMU, NOBS], subidas: [subida(1, 'Current copy')] }) })
+    expect(casillaDe('Current copy')).toBeTruthy()
+    expect(getSubirTambien).toHaveBeenCalledTimes(2)
+  })
+
+  it('one skipped only for a tracker it never offered is done: ticking another tracker later does not bring it back', async () => {
+    vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [EMU, NOBS, MNV], subidas: [
+      subida(1, 'Sent copy', { trackers: [NOBS, MNV] })] })
+    vi.mocked(subirTambien).mockResolvedValue({ lote_id: null, encolados: 1, saltados: 1, resultados: [
+      { job_id: 1, tracker: 'nobs', status: 'queued', nuevo_job_id: 4, motivo: null },
+      { job_id: 1, tracker: 'emu', status: 'blocked', nuevo_job_id: null, motivo: 'Ya hay una subida.' }] })
+    await montar(<LoadedView onClose={() => {}} onEncolado={() => {}} />)
+    await esperar(() => casillaDe('Sent copy'))
+    await pulsar(casilla('Milnueve'))
+    await pulsar(casillaDe('Sent copy'))
+    await pulsar(boton('Subir 1 subida'))
+    await esperar(() => texto().includes('1 en cola'))
+    await pulsar(casilla('Milnueve'))
+    expect(casillaDe('Sent copy').checked).toBe(false)
+  })
+
   it('what was all skipped stays ticked to try again', async () => {
     vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [EMU, NOBS], subidas: [subida(1, 'Skipped copy')] })
     vi.mocked(subirTambien).mockResolvedValue({ lote_id: null, encolados: 0, saltados: 1, resultados: [
@@ -361,6 +392,7 @@ describe('LoadedView', () => {
     expect(row?.textContent).not.toContain('Old review note.')
     expect(row?.textContent).not.toContain('N.O.B.S')
     expect(row?.textContent).toContain('Milnueve')
+    expect(casillaDe('Partial copy').checked).toBe(true)  // still to go to Milnueve
   })
 
   it('sin la clave de otro tracker lo dice', async () => {
