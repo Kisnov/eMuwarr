@@ -358,10 +358,50 @@ describe('película', () => {
     await esperar(() => texto().includes('✓ Todo listo para subir'))
     await esperar(() => texto().includes('N.O.B.S: ✗ N.O.B.S no lo admite'))
     expect(subidas.fetchReglasTracker).toHaveBeenCalledWith(10, 'nobs', undefined, undefined, undefined)
-    const casilla = [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
-      .find(l => l.textContent?.includes('N.O.B.S'))!.querySelector('input')!
-    await pulsar(casilla)
+    const casilla = (nombre: string) => [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
+      .find(l => l.textContent?.includes(nombre))!.querySelector('input')!
+    const pie = () => document.querySelector('.asist-pie-estado')!
+    await pulsar(casilla('N.O.B.S'))
+    // The footer says why the button is off, not that everything is ready.
+    await esperar(() => pie().textContent === '✗ N.O.B.S no lo admite: el audio (cat) no está en castellano ni latino.')
+    expect(pie().className).toContain('asist-error')
     expect(boton('Subir a eMuwarez y N.O.B.S')!.disabled).toBe(true)
+    expect(texto()).not.toContain('Se iniciará la subida real.')
+    await pulsar(casilla('N.O.B.S'))
+    await esperar(() => pie().textContent === '✓ Todo listo para subir')
+    expect(boton('Subir a eMuwarez')!.disabled).toBe(false)
+    await pulsar(casilla('eMuwarez'))
+    await esperar(() => pie().textContent === '✗ Elige al menos un tracker.')
+  })
+
+  it('el pie no da por lista la subida mientras faltan las normas de un tracker elegido', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    m(subidas.fetchReglasTracker).mockReturnValue(new Promise(() => {}))
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    await pulsar([...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
+      .find(l => l.textContent?.includes('N.O.B.S'))!.querySelector('input')!)
+    const pie = () => document.querySelector('.asist-pie-estado')!
+    await esperar(() => pie().textContent === 'N.O.B.S: comprobando sus normas de idioma…')
+    expect(pie().className).not.toContain('asist-error')
+  })
+
+  it('si no se pueden leer las normas de un tracker, el pie lo dice y «Volver a comprobar» las pide otra vez', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    m(subidas.fetchReglasTracker).mockRejectedValueOnce(new Error('503'))
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    await pulsar([...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
+      .find(l => l.textContent?.includes('N.O.B.S'))!.querySelector('input')!)
+    const pie = () => document.querySelector('.asist-pie-estado')!.textContent
+    await esperar(() => pie() === '✗ N.O.B.S: No se pudieron leer sus normas: vuelve a comprobar.')
+    await pulsar(boton('↻ Volver a comprobar'))
+    await esperar(() => pie() === '✓ Todo listo para subir')
+    expect(boton('Subir a eMuwarez y N.O.B.S')!.disabled).toBe(false)
   })
 
   it('el Resumen dice qué tracker le pone su propio nombre al torrent', async () => {
@@ -570,7 +610,7 @@ describe('película', () => {
     }
     await escribir('https://vimeo.com/123')
     expect(trackerReport('eMuwarez')).toBe('eMuwarez · Comprueba las capturas al subir (mínimo 4). Tráiler de la película pendiente.')
-    expect(texto()).toContain('No es un enlace de YouTube')
+    expect(document.querySelector('.asist-pie-estado')!.textContent).toBe('✗ No es un enlace de YouTube: corrígelo o bórralo para subir.')
     expect(boton('Subir a eMuwarez')?.disabled).toBe(true)
     await escribir('https://youtu.be/dQw4w9WgXcQ?si=x')
     expect(trackerReport('eMuwarez')).toBe('eMuwarez · Comprueba las capturas al subir (mínimo 4). Enlace indicado. Comprueba que Uploadrr añada el tráiler.')

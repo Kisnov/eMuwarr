@@ -445,6 +445,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   } = useComprobaciones(targetId, proveedorElegido, trackerPrincipal, destinosIds)
   // Las normas de idioma de cada otro tracker para este elemento (sin red, en el Resumen junto a su casilla).
   const [reglas, setReglas] = useState<Map<string, ReglasDeTracker>>(new Map())
+  const [lecturaDeReglas, setLecturaDeReglas] = useState(0)  // «Volver a comprobar» reads them again
 
   // --- Step 0: load seasons (series) or episodes (season) ---
   useEffect(() => {
@@ -1316,11 +1317,13 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       // A pack doesn't save its Tag or Source before uploading, so the rules need the wizard values.
       fetchReglasTracker(targetId, tracker, idiomasElegidos(), targetIsSeason ? fields.tag ?? '' : undefined, packSource)
         .then(r => { if (vigente) setReglas(m => new Map(m).set(tracker, r)) })
-        .catch(() => { /* sin respuesta no se sabe: no deja subir a ese tracker */ })
+        // Without an answer nothing is known: that tracker stays blocked, saying so, until «Volver a comprobar».
+        .catch(() => { if (vigente) setReglas(m => new Map(m).set(tracker, {
+          tracker, permitido: false, motivo: t('No se pudieron leer sus normas: vuelve a comprobar.'), variante: null })) })
     }
     return () => { vigente = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, targetId, otrosTrackers, tipoGuardado, packSource])
+  }, [step, targetId, otrosTrackers, tipoGuardado, packSource, lecturaDeReglas])
   // If the trackers ticked change, the checks run again: with the first one's rules (eMuwarez unticked) and a connection
   // check for each one now ticked.
   const destinosComprobados = useRef(destinosIds)
@@ -1572,7 +1575,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     checks, checksLoading, checksError, liveChecks, checksAnteriores, runChecks, elegirTipo, canUpload, uploading, uploadMsg, doUpload,
     incierta, setIncierta,
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker,
-    trackersParaSubir, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, reglasDe,
+    trackersParaSubir, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, releerReglas: () => setLecturaDeReglas(n => n + 1), reglasDe,
     signedDescriptions, markSigned, descripcion, descripcionDe, escribirDescripcion, descripcionPorTracker, descripcionPropia: elegirDescripcionPropia, editarDescripcionDe,
     trailer, editTrailer, trailerInvalid,
     batchQueue, batchIsEpisodes, batchItemTitle, batchItemLabel, batchPhase, batchResults,
