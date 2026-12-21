@@ -505,6 +505,8 @@ class DescGenerator:
         """Helper method to write signature."""
         signatures = self.config["SIGNATURES"]
         selection = signatures.get("use_global_sigs", "default")
+        if tracker == "EMU" and selection is None:
+            return  # Honor the actual parsed global opt-out.
         tracker_config = self.config["TRACKERS"].get(tracker, {})
         is_anon = (meta.get("anon", 0) != 0 or tracker_config.get("anon", False)
                    or self.config.get("DEFAULT", {}).get("always_anon", False))
@@ -528,19 +530,26 @@ class DescGenerator:
             return
 
         key = ("anon_" if is_anon else "") + ("pr_signature" if meta.get("personalrelease") else "signature")
-        signature = tracker_config.get(key)
-        if selection is True or (selection is not False and not signature):
+        signature = None if selection is True else tracker_config.get(key)
+        # A destination opt-in only allows project credit, not an inherited custom footer.
+        if (job is None or tracker == "EMU") and (selection is True or (selection is not False and not signature)):
             signature = signatures.get(key)
 
         if job is not None and not is_anon:
-            # Match only the complete stock footer. A customised signature can contain the same logo.
-            image = f"[img=400]{job.get('stock')}[/img]"
-            linked = f"[url=https://github.com/Kisnov/eMuwarr]{image}[/url]"
-            centered = f"[center]{linked}[/center]"
+            # Match only whole stock footers: a customised signature can reuse the same image.
             release = "[center][size=6][b]Personal Release[/b][/size][/center]"
-            has_release_label = signature == "\n" + release + "\n" + centered
-            if has_release_label or signature in (linked, centered, "\n" + centered):
-                signature = None
+            has_release_label = False
+            legacy = job.get("legacy_stock")
+            for url in [job.get("stock"), *(legacy if isinstance(legacy, list) else [])]:
+                if not isinstance(url, str) or not url:
+                    continue
+                image = f"[img=400]{url}[/img]"
+                linked = f"[url=https://github.com/Kisnov/eMuwarr]{image}[/url]"
+                centered = [f"[center]{value}[/center]" for value in (image, linked)]
+                has_release_label = any(signature == f"\n{release}\n{value}" for value in centered)
+                if has_release_label or signature in (image, linked, *centered, *("\n" + value for value in centered)):
+                    signature = None
+                    break
             credit = job.get("fallback") if signature else job.get("value")
             if signature:
                 await descfile.write(f"\n{signature}")

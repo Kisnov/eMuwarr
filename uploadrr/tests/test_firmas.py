@@ -161,15 +161,61 @@ def test_job_signature_preserves_yaml_boolean_aliases(fichero, selection, local,
     ("[img]my-logo[/img]", ""),
     ("My signature", "Uploaded with eMuwarr"),
 ])
-@pytest.mark.parametrize("local", [True, False])
-def test_custom_signature_suppresses_only_the_banner(fichero, personal, credit, local):
+def test_tracker_custom_signature_suppresses_only_the_banner(fichero, personal, credit):
     config = {
-        "SIGNATURES": {"use_global_sigs": None, "signature": "other" if local else personal,
+        "SIGNATURES": {"use_global_sigs": None, "signature": "other",
                        "_job_signature": {"tracker": "NOBS", "value": "[img]banner[/img]", "fallback": credit}},
-        "TRACKERS": {"NOBS": {"signature": personal} if local else {}},
+        "TRACKERS": {"NOBS": {"signature": personal}},
     }
     asyncio.run(DescGenerator(config, Path("."))._write_signature(fichero, {}, "NOBS"))
     assert fichero.texto == "\n" + personal + ("\n" + credit if credit else "")
+
+
+@pytest.mark.parametrize("selection, local", [("default", {}), ("true", {"signature": "Local custom footer"})])
+def test_nobs_project_credit_does_not_inherit_the_global_footer(fichero, selection, local):
+    config = {
+        "SIGNATURES": {
+            "use_global_sigs": None, "signature": "Global custom footer",
+            "_job_signature": {"tracker": "NOBS", "selection": selection, "value": "Project credit"},
+        },
+        "TRACKERS": {"NOBS": local},
+    }
+    asyncio.run(DescGenerator(config, Path("."))._write_signature(fichero, {}, "NOBS"))
+    assert fichero.texto == "\nProject credit"
+
+
+@pytest.mark.parametrize("credit", ["", "Uploaded with eMuwarr"])
+@pytest.mark.parametrize("custom", [False, True])
+@pytest.mark.parametrize("tracker", ["EMU", "NOBS"])
+def test_legacy_tracker_footer_is_only_replaced_when_wholly_stock(fichero, credit, custom, tracker):
+    legacy = "https://example.test/known-old-stock.webp"
+    label = "[center][size=6][b]Personal Release[/b][/size][/center]"
+    footer = f"\n{label}\n[center][img=400]{legacy}[/img][/center]"
+    if custom:
+        footer += "\nMy own footer text"
+    config = {
+        "SIGNATURES": {"_job_signature": {
+            "tracker": tracker, "stock": "https://example.test/new.webp", "legacy_stock": [legacy],
+            "fallback": credit, "value": credit,
+        }},
+        "TRACKERS": {tracker: {"pr_signature": footer}},
+    }
+    asyncio.run(DescGenerator(config, Path("."))._write_signature(fichero, {"personalrelease": True}, tracker))
+    if custom:
+        assert fichero.texto == "\n" + footer + ("\n" + credit if credit else "")
+    else:
+        assert fichero.texto == (f"\n{label}\n{credit}" if credit else "")
+
+
+def test_emu_honors_the_parsed_opt_out_even_with_a_job_signature(fichero):
+    config = {
+        "SIGNATURES": {
+            "use_global_sigs": None, "_job_signature": {"tracker": "EMU", "selection": "default", "value": "Credit"},
+        },
+        "TRACKERS": {"EMU": {"signature": "Local custom footer"}},
+    }
+    asyncio.run(DescGenerator(config, Path("."))._write_signature(fichero, {}, "EMU"))
+    assert fichero.texto == ""
 
 
 @pytest.mark.parametrize("pr", [True, False])

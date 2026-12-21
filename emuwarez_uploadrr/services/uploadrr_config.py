@@ -190,6 +190,10 @@ def stage_job_signature(lines: list[str], tracker: str, *, personal: bool = Fals
     # A copied job config must never carry its previous decision into another job.
     start, end = find_top_block(staged, "SIGNATURES")
     indent = _signature_indent(staged, start, end)
+    # Normalize this key only in the per-job copy so a quoted null cannot be missed or duplicated.
+    quoted_mode = re.compile(rf"""^ {{{indent}}}(['"])use_global_sigs\1(?=[ \t]*:)""")
+    for index in range(start + 1, end):
+        staged[index] = quoted_mode.sub(" " * indent + "use_global_sigs", staged[index])
     start, end = find_child_block(staged, "SIGNATURES", "_job_signature", indent)
     if start >= 0:
         del staged[start:end]
@@ -221,7 +225,7 @@ def stage_job_signature(lines: list[str], tracker: str, *, personal: bool = Fals
         value = f"[center][img=400]{APPROVED_BANNER_URL}[/img][/center]"
     # Uploadrr chooses the effective custom signature after resolving anon and personal release.
     job = {"tracker": tracker, "value": value, "fallback": text, "stock": FIRMA_ACTUAL,
-           "selection": (global_mode or "default").lower()}
+           "legacy_stock": list(FIRMAS_ANTERIORES), "selection": (global_mode or "default").lower()}
     set_child_inline_mapping(staged, "SIGNATURES", "_job_signature", job, indent)
     return staged
 

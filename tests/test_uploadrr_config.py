@@ -494,7 +494,7 @@ def test_signature_job_creates_a_properly_nested_block_if_missing(lines):
         ("EMU", False, None),
         ("EMU", True, {"_job_signature": {
             "tracker": "EMU", "value": "Uploaded with eMuwarr", "fallback": "Uploaded with eMuwarr",
-            "stock": FIRMA_ACTUAL, "selection": "default",
+            "stock": FIRMA_ACTUAL, "legacy_stock": list(FIRMAS_ANTERIORES), "selection": "default",
         }}),
         ("NOBS", False, {"use_global_sigs": None}),
     ]:
@@ -729,7 +729,7 @@ def test_signature_modes_are_persistent_and_isolated_per_job(tmp_path, monkeypat
         lines = read_config_lines(path)
         decision = get_child_inline_mapping(lines, "SIGNATURES", "_job_signature")
         if code in expected:
-            assert decision == {**expected[code], "stock": FIRMA_ACTUAL, "selection": "default",
+            assert decision == {**expected[code], "stock": FIRMA_ACTUAL, "legacy_stock": list(FIRMAS_ANTERIORES), "selection": "default",
                                 "fallback": "Uploaded with eMuwarr"}
         else:
             assert not decision
@@ -756,13 +756,17 @@ def test_signature_prohibitions_and_unavailable_assets_fail_closed(monkeypatch, 
 
 
 @pytest.mark.parametrize("disabled", ["null", "~", "", "NULL"])
-def test_explicit_global_disable_wins_over_tracker_text(disabled):
+@pytest.mark.parametrize("key", ["use_global_sigs", "'use_global_sigs'", '"use_global_sigs"'])
+def test_explicit_global_disable_wins_over_tracker_text(disabled, key):
+    import yaml
+
     from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
 
-    lines = ["SIGNATURES:", f"  use_global_sigs: {disabled}", "  mode_NOBS: text", "  mode_EMU: text"]
+    lines = ["SIGNATURES:", f"  {key}: {disabled}", "  mode_NOBS: text", "  mode_EMU: text"]
     for tracker in ("NOBS", "EMU"):
-        staged = stage_job_signature(lines, tracker)
-        assert get_block_key(staged, "SIGNATURES", "use_global_sigs") == "null"
+        staged = stage_job_signature(lines, tracker, personal=True)
+        assert yaml.safe_load("\n".join(staged))["SIGNATURES"]["use_global_sigs"] is None
+        assert sum("use_global_sigs" in line for line in staged) == 1
         assert not get_child_inline_mapping(staged, "SIGNATURES", "_job_signature")
 
 
