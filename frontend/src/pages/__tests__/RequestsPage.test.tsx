@@ -150,12 +150,12 @@ describe('Peticiones', () => {
 })
 
 describe('Peticiones: the title cell', () => {
-  it('shows the type supplied by the tracker for Anime', async () => {
+  it.each([['Anime', 'Serie'], ['Documentales', 'Documental']])('shows the label for %s classified as series', async (category, label) => {
     vi.mocked(getRequests).mockResolvedValue({ items: [
-      peticion(80, { category: 'Anime', content_kind: 'series', tracker: 'ihd' }),
+      peticion(80, { category, content_kind: 'series', tracker: 'ihd' }),
     ], total: 1 } as never)
     await pagina()
-    expect(document.querySelector('tr.clickable .pet-tipo')?.textContent).toBe('Serie')
+    expect(document.querySelector('tr.clickable .pet-tipo')?.textContent).toBe(label)
   })
 
   it('the name goes on top; the season or episode asked for and the tracker go on a second line', async () => {
@@ -448,6 +448,12 @@ describe('Peticiones: la ficha y el subtítulo', () => {
   }
   it('opens the TV page for Anime when the tracker or scope identifies a series', async () => {
     await abrirFicha(vi.fn(), { tracker: 'lt', category: 'Anime', req_scope: 'season', content_kind: 'series', tmdb_id: '42' })
+    expect(document.querySelector('a[href="https://www.themoviedb.org/tv/42"]')).not.toBeNull()
+  })
+
+  it('keeps the documentary label and the TV link for a documentary series', async () => {
+    await abrirFicha(vi.fn(), { category: 'Documentales', content_kind: 'series', tmdb_id: '42' })
+    expect(document.querySelector('.pet-ficha-grid')?.textContent).toContain('Documental')
     expect(document.querySelector('a[href="https://www.themoviedb.org/tv/42"]')).not.toBeNull()
   })
 

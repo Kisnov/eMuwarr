@@ -89,6 +89,10 @@ function tipoOf(category: string | null): { icon: React.ReactNode; label: string
   }
 }
 
+function typeLabel(item: RequestItemResponse | RequestDetailResponse) {
+  return contentKind(item.category) === 'doc' ? t('Documental') : tipoOf(item.content_kind ?? item.category).label
+}
+
 function RequestPoster({ url, category, size = 'sm' }: { url: string | null; category: string | null; size?: 'sm' | 'lg' }) {
   const dims = size === 'lg'
     ? { width: 120, height: 180, radius: 8, font: 44 }
@@ -573,7 +577,7 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
           <div className="pet-ficha-grid">
             <Card title={t('La petición')} icon={<StatusCardIcon />}>
               <FieldRow label={t('Tipo')}>
-                <ValueChip><ValueIcon><TypeValueIcon /></ValueIcon><span className="txt">{tipo.label}</span></ValueChip>
+                <ValueChip><ValueIcon><TypeValueIcon /></ValueIcon><span className="txt">{typeLabel(item)}</span></ValueChip>
               </FieldRow>
               <FieldRow label={t('Origen')}>
                 <OriginCell item={item} instances={instances} size={15} />
@@ -1661,7 +1665,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
               <DetailTitleText title={partes.name} />
             </HoverTitle>
             <div className="pet-line2">
-              <span className="pet-tipo">{tipoOf(item.content_kind ?? item.category).label}</span>
+              <span className="pet-tipo">{typeLabel(item)}</span>
               {hasExtra && (
                 <span className="pet-titulo-extra">
                   {partes.scope && <span className="pet-alcance">{partes.scope}</span>}
