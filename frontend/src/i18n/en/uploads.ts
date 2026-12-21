@@ -222,6 +222,7 @@ export const uploads: Record<string, string> = {
   'Progreso global': 'Overall progress',
   'No se pudo actualizar la lista. Puede no estar al día: {reason}': 'Could not refresh the list. It may be out of date: {reason}',
   'Actualizando…': 'Refreshing…',
+  'Ver el resultado': 'View the result',
   'Volver a Subidas': 'Back to Uploads',
   'Parte de un lote de {n}': 'Part of a batch of {n}',
   'Ver el lote': 'View the batch',

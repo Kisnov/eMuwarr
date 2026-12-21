@@ -1337,6 +1337,8 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
 .st-resultado p { margin: 0; }
 .st-saltadas { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
 .st-pie { justify-content: flex-end; }
+.st-aviso { flex-shrink: 0; margin: 0 0 10px; padding: 8px 14px; }
+.st-aviso > div { flex: 1 1 220px; min-width: 0; }
 /* «Subidas que podrías llevar a otros trackers»: the counts per tracker, and each row's destinations. */
 .ext-resumen { margin: 0 0 8px; padding-left: 18px; font-size: 13px; }
 .ext-resumen li + li { margin-top: 2px; }

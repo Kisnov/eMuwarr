@@ -695,6 +695,41 @@ def test_candidate_view_reuses_local_media_and_returns_the_poster(db_conn, tmp_p
     assert calls == [item]
 
 
+def test_a_season_is_read_once_for_all_its_destinations(db_conn, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import season_pack, trackers
+    for tracker in trackers.TRACKERS.values():
+        _clave(db_conn, tracker.id)
+    item, _job, _ = _emu_completada(db_conn, tmp_path, "Serie")
+    db_conn.execute("UPDATE library_items SET item_type = 'season' WHERE id = ?", (item,))
+    db_conn.execute(
+        "INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, path, parent_id, "
+        "episode_number, resolution, source, audio_languages, updated_at) VALUES ('episode', 'E', 'Disponible', "
+        "'Sin petición', 'N/A', '/e1.mkv', ?, 1, '1080p', 'WEB-DL', 'eng', CURRENT_TIMESTAMP)", (item,))
+    db_conn.commit()
+    reads = []
+    episodes = season_pack._get_season_episodes
+    monkeypatch.setattr(season_pack, "_get_season_episodes",
+                        lambda season_id, conn: reads.append(season_id) or episodes(season_id, conn=conn))
+
+    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    free, notes = st._split(db_conn, get_upload_job(_job, conn=db_conn), st.targets(db_conn), {(item, "emu"): _job},
+                            unread=True)
+
+    assert reads == [item]
+    # Judged by its episode's audio: refused where Spanish is asked for, and the films-only ones say so.
+    refused = {n["tracker"]: n["texto"] for n in notes}
+    assert "Capítulo 1" in refused["nobs"]
+    assert "solo admite películas" in refused[next(t.id for t in trackers.TRACKERS.values() if t.movies_only and t.ids_checked)]
+    assert "nobs" not in {t.id for t in free}
+
+
+def test_every_tracker_can_be_chosen_at_once(client, auth_headers):
+    from emuwarez_uploadrr.services import trackers
+    everything = list(trackers.TRACKERS)
+    r = client.post("/api/uploads/subir-tambien", headers=auth_headers, json={"job_ids": [1], "trackers": everything})
+    assert r.status_code == 422 and isinstance(r.json()["detail"], str)  # refused for its keys, not for how many
+
+
 # ---------------------------------------------------------------------------
 # La preparación: el mismo fichero o nada
 # ---------------------------------------------------------------------------

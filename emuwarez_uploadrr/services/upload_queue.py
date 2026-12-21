@@ -313,7 +313,7 @@ def _insert_and_start_queued_job(
         fijada = nomenclature_snapshot if nomenclature_proposal_id else None
         rules_item, read_file = item, True
         if copia_de_job_id and item.get("item_type") != "season":
-            # A copy uploads its source's prepared file: its languages, as the offer (also_upload._rules_reason) and
+            # A copy uploads its source's prepared file: its languages, as the offer (also_upload._rule_input) and
             # the launch (_populate_ready) judge them, not the library file's.
             from .media_info_service import with_prepared_file_languages
             fuente = conn.execute("SELECT prepared_path FROM upload_jobs WHERE id = ?", (copia_de_job_id,)).fetchone()

@@ -6,7 +6,7 @@ from typing import Any, Dict, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ..i18n import N_, t
-from ..services.trackers import TrackerValidation
+from ..services.trackers import TRACKERS, TrackerValidation
 from ..services.batches import MAX_BATCH_ITEMS, MAX_RUN_ITEMS, BATCH_ID_PATTERN
 
 
@@ -1639,7 +1639,7 @@ class UploadBatchItem(BaseModel):
 class UploadBatchBody(BaseModel):
     elementos: list[UploadBatchItem] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
     # A qué trackers, en orden (eMuwarez primero): una subida por elemento y tracker. Las `checks` son las del primero.
-    trackers: list[str] = Field(default=["emu"], min_length=1, max_length=8)
+    trackers: list[str] = Field(default=["emu"], min_length=1, max_length=len(TRACKERS))
     # Las marcas del Resumen, para todas las subidas del lote. None = la del grupo de cada una.
     anonimo: Optional[bool] = None
     personal_release: Optional[bool] = None
@@ -1657,7 +1657,7 @@ class QuickBatchItem(UploadBatchItem):
 class QuickBatchBody(BaseModel):
     """«Subir todas» del asistente: la tanda entera en una petición, para que encolarla no dependa del navegador."""
     elementos: list[QuickBatchItem] = Field(min_length=1, max_length=MAX_RUN_ITEMS)
-    trackers: list[str] = Field(default=["emu"], min_length=1, max_length=8)
+    trackers: list[str] = Field(default=["emu"], min_length=1, max_length=len(TRACKERS))
     # Las marcas del Resumen y la descripción propia, para todas las subidas de la tanda (como en UploadQueueBody).
     anonimo: Optional[bool] = None
     personal_release: Optional[bool] = None
@@ -1684,7 +1684,7 @@ class AlsoUploadBody(BaseModel):
     """«Subir también a…»: las subidas completadas y los trackers a los que subirlas (una subida por cada par, salvo
     a su propio tracker)."""
     job_ids: list[int] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
-    trackers: list[str] = Field(min_length=1, max_length=8)
+    trackers: list[str] = Field(min_length=1, max_length=len(TRACKERS))
     # El lote de una petición anterior, para seguir en él: la ventana manda más de un lote en varias peticiones.
     lote_id: Optional[str] = Field(None, pattern=BATCH_ID_PATTERN)
 
@@ -1795,7 +1795,7 @@ class ExternalUploadPick(BaseModel):
 class ExternalAlsoUploadBody(BaseModel):
     """«Subir también a…» for uploads made outside eMuwarr, chosen in the report, and the trackers to send them to."""
     uploads: list[ExternalUploadPick] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
-    trackers: list[str] = Field(min_length=1, max_length=8)
+    trackers: list[str] = Field(min_length=1, max_length=len(TRACKERS))
     # The batch of an earlier request, to stay in it: the window sends a long selection in several requests.
     lote_id: Optional[str] = Field(None, pattern=BATCH_ID_PATTERN)
 

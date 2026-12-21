@@ -824,6 +824,75 @@ describe('«Subir también a…»', () => {
     await esperar(() => window.location.pathname === '/library')
   })
 
+  const report = (n = 1) => ({ trackers: [NOBS], subidas: Array.from({ length: n }, (_, i) => ({
+    job_id: 100 + i, title: `Copy ${i}`, nombre: `C${i}.mkv`, result_url: null, finished_at: null,
+    origen: { id: 'emu', nombre: 'eMuwarez' }, trackers: [NOBS] })) })
+  const openView = async () => {
+    const badge = await esperar(() => document.querySelector('.st-contador'))
+    await pulsar(badge.closest('button')!)
+  }
+
+  it('sends only once the list has been read again since the view opened', async () => {
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    vi.mocked(getSubirTambien).mockResolvedValue(report())
+    await pagina()
+    await esperar(() => document.querySelector('.st-contador'))
+    const pending = diferida<ReturnType<typeof report>>()
+    vi.mocked(getSubirTambien).mockReturnValue(pending.promesa)
+    await openView()
+    await pulsar(document.querySelector('input[aria-label="Subir también «Copy 0»"]')!)
+    expect(boton('Subir 1 subida')?.getAttribute('aria-disabled')).toBe('true')
+    await act(async () => { pending.resolver(report()) })
+    expect(boton('Subir 1 subida')?.getAttribute('aria-disabled')).toBe('false')
+  })
+
+  it('leaving the view while it sends keeps sending and says over the list what failed', async () => {
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    vi.mocked(getSubirTambien).mockResolvedValue(report(60))
+    const first = diferida<Awaited<ReturnType<typeof subirTambien>>>()
+    const second = diferida<Awaited<ReturnType<typeof subirTambien>>>()
+    vi.mocked(subirTambien).mockReset()
+    vi.mocked(subirTambien).mockReturnValueOnce(first.promesa).mockReturnValueOnce(second.promesa)
+    await pagina()
+    await openView()
+    await esperar(() => document.querySelector('.st-refresh-status') == null)
+    await pulsar(document.querySelector('input[aria-label="Marcar todas las que se ven"]')!)
+    await pulsar(boton('Subir 60 subidas'))
+    await act(async () => { window.history.back() })
+    const notice = await esperar(() => document.querySelector('[data-testid="also-upload-notice"]'))
+    expect(notice.textContent).toContain('Encolando… 0 de 60')
+
+    await act(async () => { first.resolver({ lote_id: LOTE, encolados: 50, saltados: 0, resultados: [] }) })
+    expect(notice.textContent).toContain('Encolando… 50 de 60')
+    expect(vi.mocked(subirTambien).mock.calls[1][2]).toBe(LOTE)
+    await act(async () => { second.rechazar(new Error('Sin conexión')) })
+    expect(notice.textContent).toContain('✗ Sin conexión')
+    expect(notice.textContent).toContain('50 en cola')
+
+    await pulsar(boton('Ver el resultado'))
+    expect(document.querySelector('.st-view')?.textContent).toContain('✗ Sin conexión')
+    await pulsar(boton('Volver a Subidas'))
+    await esperar(() => document.querySelector('table .sub-titulo'))
+    expect(document.querySelector('[data-testid="also-upload-notice"]')).toBeNull()
+  })
+
+  it('the bell opens a batch from the view without bringing back the filter of the list', async () => {
+    window.history.replaceState(null, '', '/uploads?status=completed')
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    vi.mocked(getSubirTambien).mockResolvedValue(report())
+    await pagina()
+    await openView()
+    await act(async () => {  // what NotificationBell does
+      window.dispatchEvent(new CustomEvent('emuwarez:open-lote', { detail: LOTE }))
+      window.history.pushState({}, '', '/uploads')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await act(async () => { await new Promise(r => setTimeout(r, 30)) })
+    expect(document.querySelector('.st-view')).toBeNull()
+    expect(window.location.pathname + window.location.search).toBe('/uploads')
+    expect(vi.mocked(getUploads).mock.lastCall?.[0]).toMatchObject({ lote_id: LOTE })
+  })
+
   it('loads a direct cross-post link without a cache, then shows an error and retry', async () => {
     window.history.replaceState(null, '', '/uploads?crosspost=all')
     const pending = diferida<Awaited<ReturnType<typeof getSubirTambien>>>()
@@ -854,6 +923,10 @@ describe('«Subir también a…»', () => {
     await pulsar(enFila('Película suelta') as HTMLElement)
 
     await esperar(() => boton('Subir 1 subida'))
+
+    // Back to the row it was opened from, not to the top of the page.
+    await pulsar(boton('Volver a Subidas'))
+    await esperar(() => document.activeElement?.getAttribute('href') === `/uploads/${SUELTA.id}`)
   })
 })
 

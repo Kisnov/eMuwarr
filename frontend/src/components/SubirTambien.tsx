@@ -73,56 +73,46 @@ export function SubirTambienBloque({ job, onEncolado }: { job: UploadJob; onEnco
   )
 }
 
-// En Subidas: elegir varias subidas completadas y los trackers (a su propio tracker no se sube). Solo lo elegido a
-// mano; cada par es una subida de la cola, todas en un lote, y van saliendo según «Subidas en paralelo». El servidor
-// admite un lote por petición: con más marcadas se mandan en varias seguidas, todas al mismo lote.
+// The uploads that can also go to another tracker. Subidas keeps the last list, so the view opens at once and refreshes
+// behind it. The server works through every completed upload for each request: only one runs at a time, and whatever
+// asks meanwhile (`version` changing, a send) gets one more after it.
 export function useAlsoUploadCandidates(enabled: boolean, version = '') {
   const [data, setData] = useState<SubirTambienCandidatas | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  const generation = useRef(0)
-  const pending = useRef(false)
-  const hasData = useRef(false)
-  useEffect(() => {
-    if (!enabled) return
-    let current = true
-    const request = ++generation.current
-    pending.current = true
+  // How many reads have arrived: the view tells one made for it from the list it opened with.
+  const [loads, setLoads] = useState(0)
+  const active = useRef(false)
+  // `outdated`: something was queued since it left, so its answer could offer it again.
+  const request = useRef<{ again: boolean; outdated: boolean } | null>(null)
+  const refresh = useCallback(() => {
+    if (request.current) { request.current.again = true; return }
+    if (!active.current) return
+    const mine = { again: false, outdated: false }
+    request.current = mine
     setLoading(true)
-    setFailure(null)
     getSubirTambien().then(
       result => {
-        if (!current || request !== generation.current) return
-        pending.current = false
-        hasData.current = true
+        if (mine.outdated) return
+        setFailure(null)
         setData(result)
-        setLoading(false)
+        setLoads(n => n + 1)
       },
-      e => {
-        if (!current || request !== generation.current) return
-        pending.current = false
-        setFailure(error(e, t('No se pudieron cargar las subidas.')))
-        setLoading(false)
-      },
-    )
-    return () => {
-      current = false
-      if (request === generation.current) pending.current = false
-    }
-  }, [enabled, version, attempt])
-  const refresh = useCallback(() => {
-    generation.current += 1
-    pending.current = true
-    setLoading(true)
-    setFailure(null)
-    setAttempt(n => n + 1)
+      e => { if (!mine.outdated) setFailure(error(e, t('No se pudieron cargar las subidas.'))) },
+    ).then(() => {
+      request.current = null
+      if (mine.again && active.current) refresh()
+      else setLoading(false)
+    })
   }, [])
-  const refreshCached = useCallback(() => {
-    if (hasData.current && !pending.current) refresh()
-  }, [refresh])
-  const recordQueued = (result: SubirTambienRespuesta) => {
-    // refresh() invalidates any GET launched before the POST can return.
+  useEffect(() => {
+    active.current = enabled
+    if (enabled) refresh()
+    return () => { active.current = false }
+  }, [enabled, version, refresh])
+  // On opening the view: a read already on its way is recent enough.
+  const refreshIfIdle = useCallback(() => { if (!request.current) refresh() }, [refresh])
+  const removeQueued = useCallback((result: SubirTambienRespuesta) => {
     const queued = new Map<number, Set<string>>()
     for (const pair of result.resultados) {
       if (pair.status !== 'queued') continue
@@ -130,6 +120,7 @@ export function useAlsoUploadCandidates(enabled: boolean, version = '') {
       targets.add(pair.tracker)
       queued.set(pair.job_id, targets)
     }
+    if (request.current) request.current.outdated = true
     setData(current => current && ({
       ...current,
       subidas: current.subidas.flatMap(row => {
@@ -140,37 +131,115 @@ export function useAlsoUploadCandidates(enabled: boolean, version = '') {
         return trackers.length ? [{ ...row, trackers, notas }] : []
       }),
     }))
-    refresh()
-  }
-  return { data, failure, loading, refresh, refreshCached, recordQueued }
+  }, [])
+  return { data, failure, loading, loads, refresh, refreshIfIdle, removeQueued }
 }
 
-export function SubirTambienView({ inicial, onClose, onEncolado, onVerLote, candidates }: {
+type Candidates = ReturnType<typeof useAlsoUploadCandidates>
+
+// Sending the chosen ones. It belongs to Subidas and not to the view: leaving the view (Back, another section) neither
+// stops the remaining requests nor loses what they answered. The server takes one batch per request: a longer selection
+// goes in several, one after another, all into the same batch.
+export function useAlsoUploadSend({ removeQueued, refresh }: Pick<Candidates, 'removeQueued' | 'refresh'>, onQueued: () => void) {
+  const [sending, setSending] = useState<{ done: number; total: number } | null>(null)
+  const [result, setResult] = useState<SubirTambienRespuesta | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  // Titles of what was sent: once queued they no longer come in the list.
+  const [titles, setTitles] = useState<Record<number, string>>({})
+  const busy = useRef(false)
+  // The ids the server answered for, even when a later request failed.
+  const send = async (rows: readonly SubirTambienCandidata[], trackers: string[]): Promise<number[]> => {
+    if (busy.current) return []
+    busy.current = true
+    setResult(null); setFailure(null)
+    setTitles(Object.fromEntries(rows.map(s => [s.job_id, s.title || s.nombre])))
+    let sum: SubirTambienRespuesta | null = null
+    const sent: number[] = []
+    try {
+      for (const ids of enTandas(rows.map(s => s.job_id), MAX_ELEMENTOS_LOTE)) {
+        setSending({ done: sent.length, total: rows.length })
+        const answer = await (sum?.lote_id ? subirTambien(ids, trackers, sum.lote_id) : subirTambien(ids, trackers))
+        sum = sumar(sum, answer)
+        sent.push(...ids)
+        if (answer.encolados) removeQueued(answer)
+      }
+    } catch (e) {
+      setFailure(error(e, t('No se pudo encolar.')))
+    } finally {
+      busy.current = false
+      setSending(null)
+    }
+    setResult(sum)
+    // Also after a failure: a request whose answer got lost may have queued its uploads.
+    refresh()
+    if (sum?.encolados) onQueued()
+    return sent
+  }
+  // Closing the view with everything answered: seen.
+  const clear = useCallback(() => {
+    if (busy.current) return
+    setResult(null); setFailure(null)
+  }, [])
+  return { sending, result, failure, titles, send, clear }
+}
+
+type Send = ReturnType<typeof useAlsoUploadSend>
+
+const queuedSummary = (r: SubirTambienRespuesta) =>
+  t('{n} en cola', { n: r.encolados }) + (r.saltados ? (r.saltados === 1 ? t(' · {n} saltada', { n: r.saltados }) : t(' · {n} saltadas', { n: r.saltados })) : '')
+
+// Over the Subidas table while a send started in the view goes on, or ended, with the view closed.
+export function AlsoUploadNotice({ send, onOpen, onVerLote }: { send: Send; onOpen: () => void; onVerLote: (loteId: string) => void }) {
+  const { sending, result, failure, clear } = send
+  if (!sending && !result && !failure) return null
+  return (
+    <div className="detail-card sub-fila st-aviso" data-testid="also-upload-notice">
+      <div role="status">
+        <strong>{t('Subir también a otros trackers')}</strong>
+        {sending && <div className="sub-t12">{t('Encolando… {done} de {total}', { done: sending.done, total: sending.total })}</div>}
+        {failure && <div className="sub-t12 st-revisar">✗ {failure}</div>}
+        {result && <div className="sub-t12">{queuedSummary(result)}</div>}
+      </div>
+      <button type="button" className="btn btn-secondary btn-sm" onClick={onOpen}>{t('Ver el resultado')}</button>
+      {!sending && result?.lote_id && result.encolados > 0 && (
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => { const id = result.lote_id!; clear(); onVerLote(id) }}>{t('Ver el lote')}</button>
+      )}
+      {!sending && <button type="button" className="btn btn-ghost btn-sm" onClick={clear}>{t('Cerrar')}</button>}
+    </div>
+  )
+}
+
+// In Subidas: choose several completed uploads and the trackers (never its own). Only what is picked by hand; each pair
+// is one upload in the queue, all in one batch, and they go out as «Subidas en paralelo» allows.
+export function SubirTambienView({ inicial, onClose, onVerLote, candidates, send }: {
   // Abierto desde una fila: esa subida ya marcada, y solo los trackers donde le falta.
   inicial?: number
   onClose: () => void
-  onEncolado: () => void
   onVerLote?: (loteId: string) => void
-  candidates: ReturnType<typeof useAlsoUploadCandidates>
+  candidates: Candidates
+  send: Send
 }) {
-  const { data: datos, failure: fallo, loading, refresh, recordQueued } = candidates
+  const { data: datos, failure: fallo, loading, loads, refresh } = candidates
+  const { sending: enviando, result: resultado, failure: falloEnvio, titles: titulos } = send
+  const [loadsAtOpening] = useState(loads)
   const [elegidas, setElegidas] = useState<Set<number>>(new Set())
   const [trackers, setTrackers] = useState<Set<string>>(new Set())
   const [busca, setBusca] = useState('')
   const [faltaEn, setFaltaEn] = useState('')
   const [plegadas, setPlegadas] = useState<Set<number>>(new Set())
-  // Cuántas van mandadas de cuántas, mientras se encola.
-  const [enviando, setEnviando] = useState<{ hechas: number; total: number } | null>(null)
-  const [resultado, setResultado] = useState<SubirTambienRespuesta | null>(null)
-  const [falloEnvio, setFalloEnvio] = useState<string | null>(null)
-  // Los títulos de lo mandado: tras encolar ya no vienen en la lista.
-  const [titulos, setTitulos] = useState<Record<number, string>>({})
   const [appliedData, setAppliedData] = useState<SubirTambienCandidatas | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const header = useRef<HTMLTableSectionElement>(null)
 
   useEffect(() => { heading.current?.focus() }, [])
+  // «Reintentar» goes away once the list arrives: the focus it had moves to the heading.
+  const retried = useRef(false)
+  useEffect(() => {
+    if (fallo || !retried.current) return
+    retried.current = false
+    heading.current?.focus()
+  }, [fallo])
   useEffect(() => {
     if (!datos || appliedData === datos) return
     setAppliedData(datos)
@@ -225,36 +294,16 @@ export function SubirTambienView({ inicial, onClose, onEncolado, onVerLote, cand
     return marcables.length > 0 && marcables.every(s => elegidas.has(s.job_id))
   }
   // Solo se manda lo que le falta a algún tracker marcado.
-  const aMandar = subidas.filter(s => elegidas.has(s.job_id) && leFaltaEn(s, trackers)).map(s => s.job_id)
+  const chosen = subidas.filter(s => elegidas.has(s.job_id) && leFaltaEn(s, trackers))
   const porRevisar = visibles.filter(s => leFaltaEn(s, trackers) && hayQueRevisar(s, trackers)).length
-  // A cached result is useful to read and select, but only a successful refresh establishes current review flags.
-  const puede = aMandar.length > 0 && trackers.size > 0 && !enviando && !loading && !fallo && appliedData === datos
+  // The list the view opened with may be old: it can be read and picked from, but sending waits for one read since then,
+  // which says what needs a review now. Later refreshes don't hold it back; a failed one does.
+  const puede = chosen.length > 0 && !enviando && loads > loadsAtOpening && !fallo && appliedData === datos
   const enviar = async () => {
     if (!puede) return
-    setResultado(null); setFalloEnvio(null)
-    setTitulos(Object.fromEntries(subidas.map(s => [s.job_id, s.title || s.nombre])))
-    let suma: SubirTambienRespuesta | null = null
-    const mandadas: number[] = []
-    try {
-      for (const tanda of enTandas(aMandar, MAX_ELEMENTOS_LOTE)) {
-        setEnviando({ hechas: mandadas.length, total: aMandar.length })
-        suma = sumar(suma, await (suma?.lote_id
-          ? subirTambien(tanda, [...trackers], suma.lote_id) : subirTambien(tanda, [...trackers])))
-        mandadas.push(...tanda)
-      }
-    } catch (e) {
-      setFalloEnvio(error(e, t('No se pudo encolar.')))
-    } finally {
-      setEnviando(null)
-    }
-    if (!suma) return
-    setResultado(suma)
-    if (suma.encolados) {
-      // Solo lo enviado: lo que se marcó mientras tanto se queda.
-      setElegidas(e => new Set([...e].filter(id => !mandadas.includes(id))))
-      recordQueued(suma)
-      onEncolado()
-    }
+    const sent = new Set(await send.send(chosen, [...trackers]))
+    // Only what was sent.
+    setElegidas(e => new Set([...e].filter(id => !sent.has(id))))
   }
 
   const fila = (s: SubirTambienCandidata, deSerie: boolean) => {
@@ -329,13 +378,16 @@ export function SubirTambienView({ inicial, onClose, onEncolado, onVerLote, cand
           <h1 className="page-title" id="st-view-title" ref={heading} tabIndex={-1}>{t('Subir también a otros trackers')}</h1>
           <p className="page-subtitle">{ayudaSubirTambien(t('el tracker donde ya está'))} {t('Elige las subidas: se suben de pocas en pocas, según «Subidas en paralelo».')}</p>
         </div>
-        <button type="button" className="btn btn-secondary" disabled={!!enviando} onClick={onClose}>{t('Volver a Subidas')}</button>
+        <button type="button" className="btn btn-secondary" onClick={onClose}>{t('Volver a Subidas')}</button>
       </div>
       {(fallo || (datos && loading)) && (
         <div className="sub-fila">
           {fallo ? <p role="alert">{datos ? t('No se pudo actualizar la lista. Puede no estar al día: {reason}', { reason: fallo }) : fallo}</p>
             : <p className="st-refresh-status sub-muted sub-t12" role="status">{t('Actualizando…')}</p>}
-          {fallo && <button type="button" className="btn btn-secondary btn-sm" onClick={refresh}>{t('Reintentar')}</button>}
+          {fallo && (
+            <button type="button" className="btn btn-secondary btn-sm" aria-disabled={loading}
+              onClick={() => { if (!loading) { retried.current = true; refresh() } }}>{loading ? t('Actualizando…') : t('Reintentar')}</button>
+          )}
         </div>
       )}
       {!datos ? (!fallo && <p className="sub-muted" role="status">{t('Cargando…')}</p>)
@@ -387,20 +439,20 @@ export function SubirTambienView({ inicial, onClose, onEncolado, onVerLote, cand
               </table>
             </div>
             <p className="sub-muted sub-t12" role="status">
-              {t('{n} de {total} marcadas', { n: aMandar.length, total: subidas.length })}
+              {t('{n} de {total} marcadas', { n: chosen.length, total: subidas.length })}
               {visibles.length < subidas.length ? t(' · {n} a la vista', { n: visibles.length }) : ''}
               {porRevisar > 0 ? t(' · {n} por revisar, que se marcan una a una', { n: porRevisar }) : ''}
-              {aMandar.length > MAX_ELEMENTOS_LOTE ? t(' · se encolan de {n} en {m}, en un solo lote', { n: MAX_ELEMENTOS_LOTE, m: MAX_ELEMENTOS_LOTE }) : ''}
+              {chosen.length > MAX_ELEMENTOS_LOTE ? t(' · se encolan de {n} en {m}, en un solo lote', { n: MAX_ELEMENTOS_LOTE, m: MAX_ELEMENTOS_LOTE }) : ''}
             </p>
           </>
         )}
       <div aria-live="polite" data-testid="subir-tambien-resultado">
-        {enviando && <p className="sub-t12">{t('Encolando… {done} de {total}', { done: enviando.hechas, total: enviando.total })}</p>}
+        {enviando && <p className="sub-t12">{t('Encolando… {done} de {total}', { done: enviando.done, total: enviando.total })}</p>}
         {falloEnvio && <p className="sub-t12 st-revisar" role="alert">✗ {falloEnvio}</p>}
         {resultado && (
           <div className="detail-card st-resultado">
             <p className="st-titulo">
-              {t('{n} en cola', { n: resultado.encolados })}{resultado.saltados ? (resultado.saltados === 1 ? t(' · {n} saltada', { n: resultado.saltados }) : t(' · {n} saltadas', { n: resultado.saltados })) : ''}
+              {queuedSummary(resultado)}
             </p>
             {saltadas.length > 0 && (
               <ul className="st-saltadas">
@@ -419,7 +471,7 @@ export function SubirTambienView({ inicial, onClose, onEncolado, onVerLote, cand
           <button type="button" className="btn btn-secondary" onClick={() => onVerLote(resultado.lote_id!)}>{t('Ver el lote')}</button>
         )}
         <button type="button" className="btn btn-primary" aria-disabled={!puede} onClick={enviar}>
-          {enviando ? t('Encolando…') : aMandar.length ? (aMandar.length === 1 ? t('Subir {n} subida', { n: aMandar.length }) : t('Subir {n} subidas', { n: aMandar.length })) : t('Subir')}
+          {enviando ? t('Encolando…') : chosen.length ? (chosen.length === 1 ? t('Subir {n} subida', { n: chosen.length }) : t('Subir {n} subidas', { n: chosen.length })) : t('Subir')}
         </button>
       </div>
     </section>

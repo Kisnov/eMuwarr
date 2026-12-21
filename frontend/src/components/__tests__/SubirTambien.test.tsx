@@ -7,7 +7,7 @@ vi.mock('../../api/uploads', () => ({ getSubirTambien: vi.fn(), subirTambien: vi
 import { getSubirTambien, subirTambien, type SubirTambienCandidata } from '../../api/uploads'
 import type { UploadJob } from '../../types/api'
 import { MAX_ELEMENTOS_LOTE } from '../../utils/lote'
-import { SubirTambienBloque, SubirTambienView, useAlsoUploadCandidates } from '../SubirTambien'
+import { SubirTambienBloque, SubirTambienView, useAlsoUploadCandidates, useAlsoUploadSend } from '../SubirTambien'
 import { boton, desmontar, diferida, escribir, esperar, montar, pulsar, repintar, texto } from './dom'
 
 const EMU = { id: 'emu', nombre: 'eMuwarez' }
@@ -81,8 +81,10 @@ const casillaDe = (titulo: string) => document.querySelector<HTMLInputElement>(`
 const marcarTodas = () => document.querySelector<HTMLInputElement>('input[aria-label="Marcar todas las que se ven"]')!
 const encoladas = (n: number, lote: string | null = '0123456789ab') => ({ lote_id: lote, encolados: n, saltados: 0, resultados: [] })
 
-function LoadedView({ version, ...props }: Omit<Parameters<typeof SubirTambienView>[0], 'candidates'> & { version?: string }) {
-  return <SubirTambienView {...props} candidates={useAlsoUploadCandidates(true, version)} />
+function LoadedView({ version, onEncolado, ...props }: Omit<Parameters<typeof SubirTambienView>[0], 'candidates' | 'send'>
+  & { version?: string; onEncolado: () => void }) {
+  const candidates = useAlsoUploadCandidates(true, version)
+  return <SubirTambienView {...props} candidates={candidates} send={useAlsoUploadSend(candidates, onEncolado)} />
 }
 
 describe('LoadedView', () => {
@@ -280,33 +282,49 @@ describe('LoadedView', () => {
     expect(casillaDe('Review copy').checked).toBe(false)
   })
 
-  it('reads and selects cached results but cannot queue until a refresh succeeds', async () => {
-    const report = { trackers: [EMU, NOBS], subidas: [subida(1, 'Cached copy')] }
+  it('a later refresh does not hold sending back, a failed one does until «Reintentar» works', async () => {
+    const report = { trackers: [EMU, NOBS], subidas: [subida(1, 'Listed copy')] }
     const pending = diferida<typeof report>()
     vi.mocked(getSubirTambien).mockResolvedValueOnce(report).mockReturnValueOnce(pending.promesa)
     vi.mocked(subirTambien).mockResolvedValue(encoladas(1, null))
     await montar(<LoadedView version="initial" onClose={() => {}} onEncolado={() => {}} />)
-    await esperar(() => casillaDe('Cached copy'))
+    await esperar(() => casillaDe('Listed copy'))
     await repintar(<LoadedView version="refreshing" onClose={() => {}} onEncolado={() => {}} />)
-    await pulsar(casillaDe('Cached copy'))
+    await pulsar(casillaDe('Listed copy'))
     const send = () => boton('Subir 1 subida')
-    expect(send()?.getAttribute('aria-disabled')).toBe('true')
-    await pulsar(send())
-    expect(subirTambien).not.toHaveBeenCalled()
+    expect(send()?.getAttribute('aria-disabled')).toBe('false')
 
     await act(async () => { pending.rechazar(new Error('Offline')) })
-    expect(casillaDe('Cached copy').checked).toBe(true)
+    expect(casillaDe('Listed copy').checked).toBe(true)
     expect(document.querySelector('[role="alert"]')?.textContent)
       .toBe('No se pudo actualizar la lista. Puede no estar al día: Offline')
-    expect(send()?.getAttribute('aria-disabled')).toBe('true')
     await pulsar(send())
     expect(subirTambien).not.toHaveBeenCalled()
 
-    vi.mocked(getSubirTambien).mockResolvedValue(report)
+    const retry = diferida<typeof report>()
+    vi.mocked(getSubirTambien).mockReturnValue(retry.promesa)
     await pulsar(boton('Reintentar'))
-    expect(send()?.getAttribute('aria-disabled')).toBe('false')
+    // Still there while it asks (it has the focus), and it asks once.
+    const asking = boton('Actualizando…')
+    expect(asking?.getAttribute('aria-disabled')).toBe('true')
+    await pulsar(asking)
+    expect(getSubirTambien).toHaveBeenCalledTimes(3)
+    await act(async () => { retry.resolver(report) })
+    expect(document.activeElement?.id).toBe('st-view-title')
     await pulsar(send())
     expect(subirTambien).toHaveBeenCalledTimes(1)
+  })
+
+  it('changes while a read is on its way ask for one more, not one each', async () => {
+    const report = { trackers: [EMU, NOBS], subidas: [subida(1, 'Listed copy')] }
+    const first = diferida<typeof report>()
+    vi.mocked(getSubirTambien).mockReturnValueOnce(first.promesa).mockResolvedValue(report)
+    for (const version of ['a', 'b', 'c', 'd'])
+      await (version === 'a' ? montar : repintar)(<LoadedView version={version} onClose={() => {}} onEncolado={() => {}} />)
+    expect(getSubirTambien).toHaveBeenCalledTimes(1)
+    await act(async () => { first.resolver(report) })
+    await esperar(() => document.querySelector('.st-refresh-status') == null && casillaDe('Listed copy'))
+    expect(getSubirTambien).toHaveBeenCalledTimes(2)
   })
 
   it('removes review notes for a queued destination while keeping the other destinations', async () => {

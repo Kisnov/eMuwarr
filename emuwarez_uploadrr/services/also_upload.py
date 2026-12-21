@@ -26,7 +26,7 @@ from ..database import rows_to_dicts
 from . import emu_catalog, seeding_qbit, trackers
 from .batches import MAX_BATCH_ITEMS, new_batch_id
 from .mkv_remux import idiomas_elegidos, idiomas_por_posicion
-from .tracker_rules import rules_for_upload
+from .tracker_rules import rules_for_upload, season_entries
 from .upload_execution.consultas import tracker_del_trabajo
 
 
@@ -119,7 +119,8 @@ def _catalog_reason(conn: sqlite3.Connection, job: dict, tracker_id: str) -> str
     return None
 
 
-def _rule_input(job: dict, item: dict | None, *, unread: bool) -> tuple[dict, dict] | None:
+def _rule_input(conn: sqlite3.Connection, job: dict, item: dict | None, *,
+                unread: bool) -> tuple[dict, dict] | None:
     """Read the source's media and overrides once; each destination applies its own rules."""
     if not item:
         return None
@@ -149,6 +150,7 @@ def _rule_input(job: dict, item: dict | None, *, unread: bool) -> tuple[dict, di
         "read_file": not unread and item.get("item_type") == "season",
         "tag": season.get("tag"),
         "source_override": season.get("source"),
+        "entries": season_entries(conn, item) if item.get("item_type") == "season" else None,
     }
 
 
@@ -184,7 +186,7 @@ def _split(conn: sqlite3.Connection, job: dict, possible: list[trackers.Tracker]
     rules_prepared = False
     name = None
     for t in possible:
-        if _target_reason(conn, job, t.id, existing) is not None:
+        if existing.get((job["library_item_id"], t.id)):  # `possible` (targets) already are the ones with a key
             continue
         outside = already_yours_on(conn, job, t.id, memo)
         if outside:
@@ -198,7 +200,7 @@ def _split(conn: sqlite3.Connection, job: dict, possible: list[trackers.Tracker]
             notes.append({"tracker": t.id, "tipo": "ya_lo_tiene", "texto": emu_catalog.motivo_ya_lo_tiene(t)})
             continue
         if not rules_prepared:
-            rule_source = _rule_input(job, local.item, unread=unread)
+            rule_source = _rule_input(conn, job, local.item, unread=unread)
             rules_prepared = True
         reason = _rule_result(conn, rule_source, t.id)
         if reason:
