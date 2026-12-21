@@ -120,7 +120,8 @@ export interface SubirTambienCandidata {
   // no mejora con claridad.
   notas?: { tracker: string; tipo: 'ya_lo_tiene' | 'no_admite' | 'revisar'; texto: string }[]
   item_type?: string | null
-  // La serie de una temporada o un capítulo: la ventana las agrupa bajo ella.
+  poster_url?: string | null
+  // La serie de una temporada o un capítulo: la vista las agrupa bajo ella.
   serie_id?: number | null
   serie_titulo?: string | null
   // «1080p BluRay»: la del nombre con que se subió.
@@ -150,7 +151,8 @@ export interface SubirTambienRespuesta {
 }
 
 export async function getSubirTambien(): Promise<SubirTambienCandidatas> {
-  return api.get<SubirTambienCandidatas>('/uploads/subir-tambien')
+  // One read at a time (useAlsoUploadCandidates): one that never answers has to end, or it would hold back the rest.
+  return api.get<SubirTambienCandidatas>('/uploads/subir-tambien', { signal: AbortSignal.timeout(120_000) })
 }
 
 // `loteId`: el lote de una petición anterior, para seguir en él (más de un lote va en varias peticiones).

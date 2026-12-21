@@ -541,7 +541,7 @@ def also_upload_candidates(current_user: dict = Depends(require_auth)):
             origen=_upload_tracker(f["origen"]),
             finished_at=f["job"].get("finished_at"), trackers=[_upload_tracker(t) for t in f["trackers"]],
             notas=f["notas"], calidad=f["calidad"], item_type=record(f).get("item_type"),
-            serie_id=record(f).get("serie_id"), serie_titulo=record(f).get("serie_titulo"),
+            poster_url=record(f).get("poster_url"), serie_id=record(f).get("serie_id"), serie_titulo=record(f).get("serie_titulo"),
         ) for f in batch_rows],
     )
 
