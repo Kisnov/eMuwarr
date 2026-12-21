@@ -200,7 +200,9 @@ def _procesos_sin_apagado():
     mismo proceso de pytest hay que volver a admitirlos para el test siguiente."""
     yield
     from emuwarez_uploadrr.services import mkv_remux
+    from emuwarez_uploadrr.services import upload_queue
     from emuwarez_uploadrr.services.upload_execution import procesos
+    upload_queue.start_dispatching_uploads()
     mkv_remux._apagando = False
     procesos._apagando = False
 

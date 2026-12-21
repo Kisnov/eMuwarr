@@ -577,3 +577,241 @@ def test_the_api_answers_409_when_a_resend_blocks_a_direct_start(
     r = client.post(f"/api/uploads/{jid}/start", headers=auth_headers,
                     json={"dry_run": False, "start": True, "confirmation": ue.CONFIRMATION_TOKEN})
     assert r.status_code == 409 and "reenviando a qBittorrent" in r.json()["detail"]
+
+
+def test_upload_api_keeps_waiting_jobs_in_sqlite_and_can_cancel_them(
+        client, auth_headers, db_conn, tmp_path, subidas_reales, monkeypatch):
+    from emuwarez_uploadrr.database import connect
+
+    monkeypatch.setattr(uq, "_MAX_QUEUE_WORKERS", 1)
+    first_started = threading.Event()
+    release = threading.Event()
+    ran = []
+
+    def prepare(job_id):
+        ran.append(job_id)
+        first_started.set()
+        assert release.wait(5)
+        with connect() as conn:
+            conn.execute("UPDATE upload_jobs SET status = 'completed' WHERE id = ?", (job_id,))
+
+    monkeypatch.setattr(uq, "_run_queued_job", prepare)
+
+    def enqueue(name):
+        item = _peli(db_conn, tmp_path, name)
+        response = client.post(f"/api/library/{item}/upload/queue", headers=auth_headers, json={})
+        assert response.status_code == 200 and response.json()["status"] == "queued", response.text
+        return response.json()["job"]["id"]
+
+    a = enqueue("A.mkv")
+    try:
+        assert first_started.wait(3)
+        b = enqueue("B.mkv")
+        c = enqueue("C.mkv")
+        with uq._LOCK:
+            assert uq._EN_CURSO == {a}
+        assert uq.get_queue_positions() == {b: (1, 2), c: (2, 2)}
+        assert client.get(f"/api/uploads/{b}", headers=auth_headers).json()["status"] == "queued"
+        assert client.post(f"/api/uploads/{c}/cancel", headers=auth_headers).json()["ok"]
+        assert uq.get_queue_positions() == {b: (1, 1)}
+    finally:
+        release.set()
+    assert _esperar(lambda: _estado(db_conn, b)["status"] == "completed")
+    assert ran == [a, b]
+    assert _estado(db_conn, c)["status"] == "cancelled"
+    assert _esperar(lambda: uq._DISPATCHER is None and all(_hilo_terminado(jid) for jid in (a, b)))
+
+
+def test_same_source_wait_does_not_take_a_dispatch_worker(db_conn, tmp_path, subidas_reales, monkeypatch):
+    from emuwarez_uploadrr.database import connect
+
+    monkeypatch.setattr(uq, "_MAX_QUEUE_WORKERS", 2)
+    item = _peli(db_conn, tmp_path)
+    first = _fila_en_cola(db_conn, item)
+    same = _fila_en_cola(db_conn, item)
+    other = _fila_en_cola(db_conn, _peli(db_conn, tmp_path, "Other.mkv"))
+    ran = []
+    release = threading.Event()
+
+    def prepare(job_id):
+        ran.append(job_id)
+        if job_id == first:
+            assert release.wait(5)
+        with connect() as conn:
+            conn.execute("UPDATE upload_jobs SET status = 'completed' WHERE id = ?", (job_id,))
+
+    monkeypatch.setattr(uq, "_run_queued_job", prepare)
+    try:
+        for jid in (first, same, other):
+            uq._lanzar_trabajo(jid)
+        assert _esperar(lambda: _estado(db_conn, other)["status"] == "completed")
+        assert same not in ran
+        assert _estado(db_conn, same)["status"] == "queued"
+    finally:
+        release.set()
+    assert _esperar(lambda: _estado(db_conn, same)["status"] == "completed")
+    assert ran.index(first) < ran.index(same)
+    assert _esperar(lambda: uq._DISPATCHER is None and all(_hilo_terminado(jid) for jid in (first, same, other)))
+
+
+def test_pending_work_is_not_started_during_shutdown_or_replayed_on_restart(
+        db_conn, tmp_path, subidas_reales, monkeypatch):
+    from emuwarez_uploadrr.database import connect
+
+    monkeypatch.setattr(uq, "_MAX_QUEUE_WORKERS", 1)
+    first, waiting = (_fila_en_cola(db_conn, _peli(db_conn, tmp_path, name)) for name in ("A.mkv", "B.mkv"))
+    entered, release = threading.Event(), threading.Event()
+    ran = []
+
+    def prepare(job_id):
+        ran.append(job_id)
+        entered.set()
+        assert release.wait(5)
+        with connect() as conn:
+            conn.execute("UPDATE upload_jobs SET status = 'completed' WHERE id = ?", (job_id,))
+
+    monkeypatch.setattr(uq, "_run_queued_job", prepare)
+    try:
+        uq._lanzar_trabajo(first)
+        assert entered.wait(3)
+        uq._lanzar_trabajo(waiting)
+        uq.stop_dispatching_uploads()
+        late = _fila_en_cola(db_conn, _peli(db_conn, tmp_path, "Late.mkv"))
+        uq._lanzar_trabajo(late)
+        assert uq.get_queue_positions() == {}
+    finally:
+        release.set()
+    assert _esperar(lambda: uq._DISPATCHER is None and _hilo_terminado(first))
+    assert ran == [first]
+    assert _estado(db_conn, waiting)["status"] == "queued"
+    assert _estado(db_conn, late)["status"] == "queued"
+    assert uq.reconcile_interrupted_jobs(conn=db_conn) == 2
+    uq.start_dispatching_uploads()
+    fresh = _fila_en_cola(db_conn, _peli(db_conn, tmp_path, "Next lifecycle.mkv"))
+    uq._lanzar_trabajo(fresh)
+    assert _esperar(lambda: _estado(db_conn, fresh)["status"] == "completed")
+    assert _esperar(lambda: uq._DISPATCHER is None and _hilo_terminado(fresh))
+    assert ran == [first, fresh]
+    assert _estado(db_conn, waiting)["status"] == _estado(db_conn, late)["status"] == "failed"
+
+
+@pytest.mark.parametrize("final_status", ["running", "completed", "cancelled"])
+def test_worker_cleanup_does_not_change_the_jobs_status(db_conn, monkeypatch, final_status):
+    job_id = _fila_en_cola(db_conn)
+    db_conn.execute("UPDATE upload_jobs SET status = ? WHERE id = ?", (final_status, job_id))
+    db_conn.commit()
+
+    def cleanup_error(_):
+        raise RuntimeError("cleanup failed")
+
+    monkeypatch.setattr(uq, "_run_queued_job", cleanup_error)
+    uq._correr_trabajo(job_id)
+    assert _estado(db_conn, job_id)["status"] == final_status
+    assert _hilo_terminado(job_id)
+
+
+@pytest.mark.parametrize("initial", ["queued", "running", "completed", "cancelled"])
+def test_opening_the_preparation_log_releases_its_slot_without_overwriting_later_states(
+        db_conn, puerta, monkeypatch, initial):
+    job_id = _fila_en_cola(db_conn)
+    db_conn.execute("UPDATE upload_jobs SET status = ? WHERE id = ?", (initial, job_id))
+    db_conn.commit()
+    monkeypatch.setattr(uq, "_copy_no_longer_valid", lambda *_: False)
+    monkeypatch.setattr(uq, "_esperar_a_la_anterior", lambda *_: True)
+    monkeypatch.setattr(ue, "_esta_cancelado", lambda *_: False)
+
+    def start_log(*args, **kwargs):
+        raise OSError("Temporary logging failure")
+
+    monkeypatch.setattr(uq, "log_event", start_log)
+    uq._run_queued_job(job_id)
+    assert puerta._active == 0
+    assert _estado(db_conn, job_id)["status"] == ("failed" if initial == "queued" else initial)
+
+
+def test_positions_report_gate_first_and_omit_blocked_sources_and_external_cancellations(
+        db_conn, tmp_path, puerta, subidas_reales, monkeypatch):
+    from emuwarez_uploadrr.database import connect
+
+    monkeypatch.setattr(uq, "_MAX_QUEUE_WORKERS", 1)
+    item = _peli(db_conn, tmp_path)
+    occupies = _fila_en_cola(db_conn, item)
+    blocked = _fila_en_cola(db_conn, item)
+    gate_waiter = _fila_en_cola(db_conn, _peli(db_conn, tmp_path, "Gate.mkv"))
+    pending = _fila_en_cola(db_conn, _peli(db_conn, tmp_path, "Pending.mkv"))
+    db_conn.execute("UPDATE upload_jobs SET status = 'running' WHERE id = ?", (occupies,))
+    db_conn.commit()
+    assert puerta.acquire(occupies)
+
+    def prepare(job_id):
+        # A real concurrency gate, but no file preparation or upload.
+        if puerta.acquire(job_id):
+            puerta.release()
+
+    monkeypatch.setattr(uq, "_run_queued_job", prepare)
+    try:
+        for jid in (blocked, gate_waiter, pending):
+            uq._lanzar_trabajo(jid)
+        assert _esperar(lambda: gate_waiter in puerta.posiciones())
+        assert uq.get_queue_positions() == {gate_waiter: (1, 2), pending: (2, 2)}
+        # A CLI in another process only changes the durable row, not this process's pending IDs.
+        with connect() as writer:
+            writer.execute("UPDATE upload_jobs SET status = 'cancelled' WHERE id = ?", (pending,))
+        assert uq.get_queue_positions() == {gate_waiter: (1, 1)}
+    finally:
+        uq.stop_dispatching_uploads()
+        puerta.release()
+    assert _esperar(lambda: uq._DISPATCHER is None and _hilo_terminado(gate_waiter))
+
+
+def test_a_gate_exception_fails_the_waiting_job_without_releasing_someone_elses_slot(
+        db_conn, puerta, monkeypatch):
+    occupies, waiting = _fila_en_cola(db_conn), _fila_en_cola(db_conn)
+    assert puerta.acquire(occupies)
+
+    def acquisition_error(*args, **kwargs):
+        raise OSError("Temporary error before acquiring the slot")
+
+    monkeypatch.setattr(puerta, "acquire", acquisition_error)
+    try:
+        uq._correr_trabajo(waiting)
+        assert _estado(db_conn, waiting)["status"] == "failed"
+        assert _hilo_terminado(waiting)
+        assert puerta._active == 1
+        assert _estado(db_conn, occupies)["status"] == "queued"
+    finally:
+        puerta.release()
+
+
+def test_worker_construction_failure_keeps_the_pending_job_and_frees_the_worker_count(
+        db_conn, subidas_reales, monkeypatch):
+    from emuwarez_uploadrr.database import connect
+
+    failed, allow_retry = threading.Event(), threading.Event()
+    real_thread = threading.Thread
+
+    def construct(*args, **kwargs):
+        if kwargs.get("name", "").startswith("subida-") and not allow_retry.is_set():
+            failed.set()
+            raise MemoryError("Temporary worker allocation failure")
+        return real_thread(*args, **kwargs)
+
+    def prepare(job_id):
+        with connect() as conn:
+            conn.execute("UPDATE upload_jobs SET status = 'completed' WHERE id = ?", (job_id,))
+
+    monkeypatch.setattr(uq, "_MAX_QUEUE_WORKERS", 1)
+    monkeypatch.setattr(threading, "Thread", construct)
+    monkeypatch.setattr(uq, "_run_queued_job", prepare)
+    job = _fila_en_cola(db_conn)
+    uq._lanzar_trabajo(job)
+    try:
+        assert failed.wait(3)
+        assert _esperar(lambda: _hilo_terminado(job))
+        assert _estado(db_conn, job)["status"] == "queued"
+        assert uq.get_queue_positions() == {job: (1, 1)}
+    finally:
+        allow_retry.set()
+        uq._DISPATCH_WAKE.set()
+    assert _esperar(lambda: _estado(db_conn, job)["status"] == "completed")
+    assert _esperar(lambda: uq._DISPATCHER is None and _hilo_terminado(job))

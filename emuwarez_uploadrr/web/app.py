@@ -237,7 +237,9 @@ async def _lifespan(app: FastAPI):
     _backfill_spanish_flags()
     _rematch_for_excluded_groups()
     _reconcile_interrupted_jobs()
+    from emuwarez_uploadrr.services.upload_queue import start_dispatching_uploads, stop_dispatching_uploads
     _prepare_uploadrr_configs()
+    start_dispatching_uploads()
     _bell_defaults()
     _close_interrupted()
     _sweep_partial_backups()
@@ -254,6 +256,7 @@ async def _lifespan(app: FastAPI):
     finally:
         if scheduler_task is not None:
             scheduler_task.cancel()
+        stop_dispatching_uploads()
         _stop_processes()
 
 _DESCRIPTION = """
