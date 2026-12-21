@@ -420,8 +420,11 @@ def test_a_radarr_that_lists_1_of_100_removes_nothing_and_says_how_many(conn, ar
     conn.commit()
 
     arr["peliculas"] = _movies(1)
-    with pytest.raises(library.RemovalsHeld, match="99 de los 100"):
+    with pytest.raises(library.RemovalsHeld) as held:
         _sincroniza(conn, RADARR)
+    assert str(held.value) == (
+        "Radarr «Radarr» ya no lista 99 de los 100 títulos que tenía: no se ha quitado ninguno, por si su respuesta no "
+        "era completa. Míralo en Radarr y, si es correcto, quítalos desde Instancias.")
     assert conn.execute("SELECT COUNT(*) FROM request_matches").fetchone()[0] == 1
 
     with pytest.raises(library.RemovalsHeld):
@@ -468,13 +471,16 @@ def test_the_right_list_back_clears_the_warning_and_the_wrong_titles(conn, arr):
     assert _externos(conn, RADARR) == {str(i) for i in range(1, 101)} and _held(conn) == 0
 
 
-def test_accepting_does_not_remove_more_than_the_count_shown(conn, arr):
+@pytest.mark.parametrize("then", [
+    _others(50),    # half of the new ones are gone too by the time it is confirmed
+    _movies(50),    # or half of the old ones are back, without any of the new ones
+])
+def test_accepting_does_not_remove_more_than_the_count_shown(conn, arr, then):
     _full_radarr(conn, arr)
     arr["peliculas"] = _others(100)
     with pytest.raises(library.RemovalsHeld):
         library.sync_instance_con_candado(conn, RADARR)
-    # Half of the new ones are gone too by the time it is confirmed.
-    arr["peliculas"] = _others(50)
+    arr["peliculas"] = then
     with pytest.raises(library.RemovalsHeld):
         library.sync_instance_con_candado(conn, RADARR, accepted_removals=100)
     assert _held(conn) == 150 and len(_externos(conn, RADARR)) == 200

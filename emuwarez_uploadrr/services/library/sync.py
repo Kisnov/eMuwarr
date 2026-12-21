@@ -838,7 +838,9 @@ def sync_instance(
         gone, lost = conn.execute(
             f"SELECT COUNT(*), COUNT(CASE WHEN id <= ? THEN 1 END) FROM library_items WHERE {donde} AND parent_id IS NULL",
             (before["last_id"] or 0, instance.id, visto)).fetchone()
-        if lost >= MIN_HELD_REMOVALS and lost * 2 > before["titles"] and gone > accepted_removals:
+        # A confirmed removal never takes more than the count that was confirmed, whatever part of it is a loss.
+        most_lost = lost >= MIN_HELD_REMOVALS and lost * 2 > before["titles"]
+        if gone > accepted_removals and (most_lost or accepted_removals):
             held = gone
         else:
             delete_state(conn, titles_key)
