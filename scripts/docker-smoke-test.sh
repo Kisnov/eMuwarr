@@ -7,7 +7,7 @@
 # Variables opcionales:
 #   IMAGE_NAME=emuwarr:smoke   nombre de imagen a construir
 #   PORT=9494                            puerto local a mapear
-#   CONTEXTO=.                           carpeta con el código que se construye
+#   CONTEXTO=.                           carpeta, o repositorio.git#commit, con el código que se construye
 #   KEEP_CONTAINER=0                     si 1, no limpia el contenedor al salir
 
 set -euo pipefail

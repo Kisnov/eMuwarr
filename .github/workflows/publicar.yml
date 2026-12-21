@@ -156,18 +156,14 @@ jobs:
     permissions:
       contents: read
     steps:
-      # El script es el de este workflow, no el del commit que se publica: así vale también para un «ref» antiguo.
+      # El script es el de este workflow y Docker baja solo el commit que se publica: así vale también para un «ref»
+      # antiguo y nada de ese commit se ejecuta fuera del contenedor.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.decidir.outputs.commit }}
-          path: codigo
           persist-credentials: false
       - run: bash scripts/docker-smoke-test.sh
         env:
-          CONTEXTO: codigo
+          CONTEXTO: ${{ github.server_url }}/${{ github.repository }}.git#${{ needs.decidir.outputs.commit }}
 
   imagen:
     needs: [decidir, tests, smoke]
