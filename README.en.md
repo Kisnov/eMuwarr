@@ -379,7 +379,7 @@ major version in its own. Security updates don't wait those 7 days: they arrive 
 version. *Fusionar Dependabot* merges only patch and minor PRs (except for 0.x packages) when all their checks pass;
 majors and base-image updates wait for a manual review.
 
-`CLAUDE.md` holds the architecture rules and the contract with Uploadrr (arguments, `config.yaml` keys and the output
+[`AGENTS.md`](AGENTS.md) holds the architecture rules and the contract with Uploadrr (arguments, `config.yaml` keys and the output
 lines that are parsed): if you change one side, change the other in the same PR.
 
 ## Documentation

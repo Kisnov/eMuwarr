@@ -380,7 +380,7 @@ mayor en el suyo. Las de seguridad no esperan esos 7 días: llegan en cuanto un 
 *Fusionar Dependabot* fusiona solo los PR de parches y menores (salvo las de paquetes 0.x) cuando pasan todos sus
 checks; los mayores y los de la imagen base esperan a una revisión a mano.
 
-`CLAUDE.md` recoge las reglas de arquitectura y el
+[`AGENTS.md`](AGENTS.md) recoge las reglas de arquitectura y el
 contrato con Uploadrr (argumentos, claves de `config.yaml` y líneas de salida que se leen): si cambias uno de
 los dos lados, cambia el otro en el mismo PR.
 
