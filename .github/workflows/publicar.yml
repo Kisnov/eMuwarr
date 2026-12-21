@@ -1,4 +1,4 @@
-# Publica una versión: pasa los tests completos sobre la punta de dev, sube
+# Publica una versión: pasa los tests completos y una prueba de arranque de la imagen sobre la punta de dev, sube
 # __version__ (en dev, y main avanza hasta ese commit: main es siempre la última versión),
 # la etiqueta vX.Y.Z, construye la imagen (:X.Y.Z, :<sha>, :latest y :dev), publica el manifiesto en la rama version, que es lo que
 # lee el aviso de actualización de la app, y crea el release con sus PR.
@@ -156,11 +156,18 @@ jobs:
     permissions:
       contents: read
     steps:
+      # El script es el de este workflow, no el del commit que se publica: así vale también para un «ref» antiguo.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.decidir.outputs.commit }}
+          path: codigo
           persist-credentials: false
       - run: bash scripts/docker-smoke-test.sh
+        env:
+          CONTEXTO: codigo
 
   imagen:
     needs: [decidir, tests, smoke]
