@@ -88,6 +88,7 @@ trackers: dict[str, str] = {
     "Subida aprobada en {tracker}": "Upload approved on {tracker}",
     "{n} subidas aprobadas en {tracker}": "{n} uploads approved on {tracker}",
     "Ya sale en tus subidas del tracker.": "It is now listed in your uploads on the tracker.",
+    "Ya salen en tus subidas del tracker.": "They are now listed in your uploads on the tracker.",
     "Una subida ya no aparece en {tracker}": "An upload is no longer on {tracker}",
     "{n} subidas ya no aparecen en {tracker}": "{n} uploads are no longer on {tracker}",
     "Antes salía y ahora el tracker no la encuentra: la habrán retirado o sustituido. Si no has sido tú, mira tus "

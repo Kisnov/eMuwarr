@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 
 import pytest
 
@@ -133,12 +134,22 @@ def conn(isolated_db):
 
 def test_the_hourly_profile_read_skips_a_rejected_key_and_actualizar_tries_it(conn, monkeypatch):
     leidas = []
-    monkeypatch.setattr(emu_profile, "emu_get_user", lambda *a, **k: leidas.append((a, k)) or {"username": "yo"})
+
+    def rechaza(*a, **k):
+        leidas.append((a, k))
+        raise IntegrationError("HTTP 401", status=401)
+
+    monkeypatch.setattr(emu_profile, "emu_get_user", rechaza)
     emu._anotar_rechazo(CLAVE, "EMU", True)
+    emu_profile.get_profile(conn)  # rejected in some other call: read once, so that the profile says it too
+    assert len(leidas) == 1
+    guardado = {**json.loads(get_state(conn, "emu.perfil")), "intento_at": _hace(60 * 24)}
+    set_state(conn, "emu.perfil", json.dumps(guardado))
+    conn.commit()
     emu_profile.get_profile(conn)
-    assert leidas == []
+    assert len(leidas) == 1
     emu_profile.get_profile(conn, refresh=True)
-    assert len(leidas) == 1 and leidas[0][0][0] == CLAVE and leidas[0][1]["tracker"] == "EMU"  # the rejected key itself
+    assert len(leidas) == 2 and leidas[1][0][0] == CLAVE and leidas[1][1]["tracker"] == "EMU"  # the rejected key itself
 
 
 # --- Requests sync: «Forzar» and a 429 -------------------------------------------------------------------

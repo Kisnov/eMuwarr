@@ -169,11 +169,22 @@ describe('«Necesita atención»', () => {
 
   it('eMuwarez o TMDb con error van antes que todo, con la primera línea del motivo', () => {
     const avisos = avisosDeAtencion({
-      servicios: [{ nombre: 'TMDb', error: 'API key de TMDb inválida o no autorizada\ndetalle' }],
+      servicios: [{ nombre: 'TMDb', error: 'API key de TMDb inválida o no autorizada\ndetalle', ajustes: 'tmdb' }],
       instancias: [caida], fallidas: [], versionNueva: '0.14.1',
     })
     expect(avisos.map(a => a.tipo)).toEqual(['servicio', 'instancia', 'version'])
     expect(avisos[0]).toMatchObject({ titulo: 'TMDb da error', detalle: 'API key de TMDb inválida o no autorizada' })
+  })
+
+  it('el disco de la configuración casi lleno va lo primero, con lo que queda y dónde', () => {
+    const avisos = avisosDeAtencion({
+      pocoEspacio: { path: '/config', free_bytes: 300 * 1024 ** 2 },
+      servicios: [{ nombre: 'TMDb', error: 'no', ajustes: 'tmdb' }], instancias: [], fallidas: [], versionNueva: null,
+    })
+    expect(avisos.map(a => a.tipo)).toEqual(['disco', 'servicio'])
+    expect(avisos[0].detalle).toMatch(/^300([.,]0)?\sMB libres en \/config\./)
+    const [lleno] = avisosDeAtencion({ pocoEspacio: { path: '/config', free_bytes: 0 }, servicios: [], instancias: [], fallidas: [], versionNueva: null })
+    expect(lleno.detalle).toMatch(/^0 B libres/)
   })
 
   it('una instancia que nunca se sincronizó lo dice', () => {

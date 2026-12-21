@@ -123,6 +123,8 @@ export interface DashboardSummaryResponse {
   // Las instancias activas que la vigilancia no vio responder en su última mirada.
   instancias_caidas?: { id: number; nombre: string; tipo: string; ultima_sincronizacion: string | null; checked_at?: string | null }[]
   tmdb_error?: string | null
+  // The disk of the database and the configuration when it is about to fill up (services/system_stats.py), else null.
+  config_low_space?: { path: string; free_bytes: number } | null
   // Phase 8B — request readiness (used by "Peticiones eMuwarez")
   requests_ready_to_upload?: number
   requests_need_nomenclature?: number
