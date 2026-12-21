@@ -212,7 +212,7 @@ describe('Carpeta manual', () => {
     expect(panel().textContent).toContain('12 vídeos en la carpeta')
     expect(tarjeta.textContent).not.toContain('12 vídeos en la carpeta')
     await pulsar(boton('Escanear'))
-    expect(syncInstance).toHaveBeenCalledWith(8)
+    expect(syncInstance).toHaveBeenCalledWith(8, 0)
     expect(panel().textContent).toContain('12 vídeos, 3 por identificar en TMDb')
     expect(tarjeta.textContent).not.toContain('por identificar en TMDb')
   })
@@ -437,6 +437,29 @@ describe('List and panel', () => {
     vi.mocked(syncInstance).mockResolvedValue({ ok: true, imported: 40, missing: 0, instances: 1, errors: ['x'], message: '' })
     await pulsar(boton('Sincronizar'))
     expect(contenedor.querySelector('.inst-resultado--aviso')!.textContent).toBe('Sincronizada con errores: 40 importados')
+  })
+
+  it('titles held back are removed only after a confirmation, with the count that was shown', async () => {
+    const held = { at: ago(5), imported: 1, missing: 0, error: 'Radarr «Radarr HD» ya no lista 99 de los 100 títulos', partial: true, held: 99 }
+    vi.mocked(getInstances).mockResolvedValue([{ ...structuredClone(INSTANCIA), last_sync: held }])
+    vi.mocked(syncInstance).mockResolvedValue({ ok: true, imported: 1, missing: 0, instances: 1, errors: [], message: '' })
+    await montar()
+    await pulsar(boton('Quitar 99 títulos'))
+    const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
+    const inDialog = (text: string) => [...dialog()!.querySelectorAll('button')].find(b => b.textContent === text)!
+    expect(dialog()!.textContent).toContain('Quitar 99 títulos de «Radarr HD»')
+    await pulsar(inDialog('Cancelar'))
+    expect(dialog()).toBeNull()
+    expect(syncInstance).not.toHaveBeenCalled()
+
+    await pulsar(boton('Quitar 99 títulos'))
+    vi.mocked(getInstances).mockResolvedValue([{ ...structuredClone(INSTANCIA), last_sync: { ...held, error: null, partial: false, held: 0 } }])
+    await pulsar(inDialog('Quitar 99 títulos'))
+    await fotograma()
+    expect(syncInstance).toHaveBeenCalledExactlyOnceWith(INSTANCIA.id, 99)
+    expect(dialog()).toBeNull()
+    expect(botonSiHay('Quitar 99 títulos')).toBeUndefined()
+    expect(document.activeElement).toBe(boton('Sincronizar'))
   })
 
   it('a save that fails keeps the focus on «Guardar cambios», and Escape still closes the form', async () => {
