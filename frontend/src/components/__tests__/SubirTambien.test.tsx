@@ -246,22 +246,24 @@ describe('LoadedView', () => {
     expect(subirTambien).toHaveBeenCalledWith([1], ['emu', 'nobs'])
   })
 
-  it('ignores a refresh started before queueing and requires review when its replacement changes a destination', async () => {
+  it('ignores a refresh started before the queue response and requires review when its replacement changes a destination', async () => {
     const report = { trackers: [EMU, NOBS], subidas: [subida(1, 'Queued copy'), subida(2, 'Review copy')] }
     const beforeQueue = diferida<typeof report>()
     const afterQueue = diferida<typeof report>()
+    const posted = diferida<Awaited<ReturnType<typeof subirTambien>>>()
     vi.mocked(getSubirTambien).mockResolvedValueOnce(report)
       .mockReturnValueOnce(beforeQueue.promesa).mockReturnValueOnce(afterQueue.promesa)
-    vi.mocked(subirTambien).mockResolvedValue({
-      ...encoladas(1), resultados: [{ job_id: 1, tracker: 'nobs', status: 'queued', nuevo_job_id: 4, motivo: null }],
-    })
+    vi.mocked(subirTambien).mockReturnValue(posted.promesa)
     await montar(<LoadedView version="initial" onClose={() => {}} onEncolado={() => {}} />)
     await esperar(() => casillaDe('Queued copy'))
     await pulsar(casillaDe('Queued copy'))
-    await repintar(<LoadedView version="background" onClose={() => {}} onEncolado={() => {}} />)
-    expect(texto()).toContain('Actualizando…')
-
     await pulsar(boton('Subir 1 subida'))
+    await repintar(<LoadedView version="background" onClose={() => {}} onEncolado={() => {}} />)
+    expect(document.querySelector('.st-refresh-status[role="status"]')?.textContent).toBe('Actualizando…')
+
+    await act(async () => { posted.resolver({
+      ...encoladas(1), resultados: [{ job_id: 1, tracker: 'nobs', status: 'queued', nuevo_job_id: 4, motivo: null }],
+    }) })
     await esperar(() => texto().includes('1 en cola'))
     expect(casillaDe('Queued copy')).toBeNull()
     await pulsar(casillaDe('Review copy'))
@@ -276,6 +278,59 @@ describe('LoadedView', () => {
     expect(texto()).toContain('Needs review.')
     await pulsar(marcarTodas())
     expect(casillaDe('Review copy').checked).toBe(false)
+  })
+
+  it('reads and selects cached results but cannot queue until a refresh succeeds', async () => {
+    const report = { trackers: [EMU, NOBS], subidas: [subida(1, 'Cached copy')] }
+    const pending = diferida<typeof report>()
+    vi.mocked(getSubirTambien).mockResolvedValueOnce(report).mockReturnValueOnce(pending.promesa)
+    vi.mocked(subirTambien).mockResolvedValue(encoladas(1, null))
+    await montar(<LoadedView version="initial" onClose={() => {}} onEncolado={() => {}} />)
+    await esperar(() => casillaDe('Cached copy'))
+    await repintar(<LoadedView version="refreshing" onClose={() => {}} onEncolado={() => {}} />)
+    await pulsar(casillaDe('Cached copy'))
+    const send = () => boton('Subir 1 subida')
+    expect(send()?.getAttribute('aria-disabled')).toBe('true')
+    await pulsar(send())
+    expect(subirTambien).not.toHaveBeenCalled()
+
+    await act(async () => { pending.rechazar(new Error('Offline')) })
+    expect(casillaDe('Cached copy').checked).toBe(true)
+    expect(document.querySelector('[role="alert"]')?.textContent)
+      .toBe('No se pudo actualizar la lista. Puede no estar al día: Offline')
+    expect(send()?.getAttribute('aria-disabled')).toBe('true')
+    await pulsar(send())
+    expect(subirTambien).not.toHaveBeenCalled()
+
+    vi.mocked(getSubirTambien).mockResolvedValue(report)
+    await pulsar(boton('Reintentar'))
+    expect(send()?.getAttribute('aria-disabled')).toBe('false')
+    await pulsar(send())
+    expect(subirTambien).toHaveBeenCalledTimes(1)
+  })
+
+  it('removes review notes for a queued destination while keeping the other destinations', async () => {
+    const report = { trackers: [EMU, NOBS, MNV], subidas: [subida(1, 'Partial copy', {
+      trackers: [NOBS, MNV], notas: [{ tracker: 'nobs', tipo: 'revisar', texto: 'Old review note.' }],
+    })] }
+    const pending = diferida<typeof report>()
+    vi.mocked(getSubirTambien).mockResolvedValueOnce(report).mockReturnValueOnce(pending.promesa)
+    vi.mocked(subirTambien).mockResolvedValue({
+      ...encoladas(1, null), resultados: [
+        { job_id: 1, tracker: 'nobs', status: 'queued', nuevo_job_id: 4, motivo: null },
+        { job_id: 1, tracker: 'mnv', status: 'blocked', nuevo_job_id: null, motivo: 'Blocked.' },
+      ],
+    })
+    await montar(<LoadedView onClose={() => {}} onEncolado={() => {}} />)
+    await esperar(() => casillaDe('Partial copy'))
+    expect(texto()).toContain('Old review note.')
+    await pulsar(casillaDe('Partial copy'))
+    await pulsar(boton('Subir 1 subida'))
+    await esperar(() => texto().includes('1 en cola'))
+    const row = casillaDe('Partial copy').closest('tr')
+    expect(row?.textContent).not.toContain('Old review note.')
+    expect(row?.textContent).not.toContain('N.O.B.S')
+    expect(row?.textContent).toContain('Milnueve')
   })
 
   it('sin la clave de otro tracker lo dice', async () => {

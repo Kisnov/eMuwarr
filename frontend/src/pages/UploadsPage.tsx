@@ -587,6 +587,7 @@ const matchesSearchAndType = (j: UploadJob, q: string, type: string) =>
   (!q || (j.title || '').toLowerCase().includes(q)) && (!type || j.media_type === type)
 
 const CROSSPOST_QUERY = 'crosspost'
+const CROSSPOST_HISTORY = 'uploadsCrosspostFromList'
 function crosspostFromUrl() {
   if (!esDeLaSeccion(window.location.pathname, 'uploads') || getDetailIdFromPath('uploads') != null) return null
   const mode = new URLSearchParams(window.location.search).get(CROSSPOST_QUERY)
@@ -624,14 +625,28 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const [subirTambien, setSubirTambien] = useState<{ inicial?: number } | null>(crosspostFromUrl)
   const returnCrosspostFocus = useRef(false)
   const crosspostButton = useRef<HTMLButtonElement>(null)
-  const closeCrosspost = useCallback(() => {
+  const afterCrosspostClose = useRef<(() => void) | null>(null)
+  const resetCrosspost = useCallback(() => {
     const url = new URL(window.location.href)
-    if (url.searchParams.has(CROSSPOST_QUERY)) {
+    if (esDeLaSeccion(url.pathname, 'uploads') && url.searchParams.has(CROSSPOST_QUERY)) {
       url.searchParams.delete(CROSSPOST_QUERY)
-      window.history.replaceState(window.history.state, '', url)
+      const state = { ...window.history.state }
+      delete state[CROSSPOST_HISTORY]
+      window.history.replaceState(state, '', url)
     }
+    afterCrosspostClose.current = null
     setSubirTambien(null)
   }, [])
+  const closeCrosspost = (after?: () => void) => {
+    if (crosspostFromUrl() && window.history.state?.[CROSSPOST_HISTORY]) {
+      if (afterCrosspostClose.current) return
+      afterCrosspostClose.current = after ?? (() => {})
+      window.history.back()
+    } else {
+      resetCrosspost()
+      after?.()
+    }
+  }
   // «Subidas hechas fuera» has its own qBittorrent report and adoption flow.
   const [externalOpen, setExternalOpen] = useState(false)
   // Solo se ofrece con la clave de otro tracker puesta: quien solo usa eMuwarez no ve nada nuevo.
@@ -649,17 +664,17 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // alguna subida (encolar, borrar, terminar), no con cada tic de progreso.
   const estados = useMemo(() => jobs.map(j => `${j.id}:${j.status}`).join(','), [jobs])
   const candidates = useAlsoUploadCandidates(subidasALaVista && (hayOtrosTrackers || subirTambien != null), estados)
-  const { data: crosspostData, loading: crosspostLoading, refresh: refreshCrosspost } = candidates
+  const { data: crosspostData, refreshCached } = candidates
   const paraSubirTambien = useMemo(() => new Set(crosspostData?.subidas.map(s => s.job_id)), [crosspostData])
   const abrirSubirTambien = useCallback((jobId?: number) => {
     const url = new URL(window.location.href)
     url.pathname = '/uploads'
     url.searchParams.set(CROSSPOST_QUERY, jobId != null ? String(jobId) : 'all')
-    window.history.pushState(window.history.state, '', url)
+    window.history.pushState({ ...window.history.state, [CROSSPOST_HISTORY]: true }, '', url)
     returnCrosspostFocus.current = true
     setSubirTambien(jobId != null ? { inicial: jobId } : {})
-    if (crosspostData && !crosspostLoading) refreshCrosspost()
-  }, [crosspostData, crosspostLoading, refreshCrosspost])
+    refreshCached()
+  }, [refreshCached])
   useEffect(() => {
     if (!subirTambien && returnCrosspostFocus.current) {
       returnCrosspostFocus.current = false
@@ -670,11 +685,19 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     const onPop = () => {
       const mode = crosspostFromUrl()
       setSubirTambien(mode)
-      if (mode && crosspostData && !crosspostLoading) refreshCrosspost()
+      if (mode) {
+        returnCrosspostFocus.current = true
+        refreshCached()
+      } else {
+        const after = afterCrosspostClose.current
+        afterCrosspostClose.current = null
+        // Let the list restore its URL filters before replacing them with the batch selection.
+        if (after) queueMicrotask(after)
+      }
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
-  }, [crosspostData, crosspostLoading, refreshCrosspost])
+  }, [refreshCached])
   // Cuántas se piden (las más recientes), cuántas hay en total con el filtro de estado, y si ya llegó la primera
   // respuesta (hasta entonces «no está en la lista» no quiere decir nada).
   const [limite, setLimite] = useState(PAGINA)
@@ -916,10 +939,11 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const loteVacio = loteFiltro !== null && loteSinSubidas === loteFiltro
   // «Ver el lote» desde el detalle de una de sus subidas: de vuelta a la tabla, con el lote entero (sin otros filtros).
   const verLote = (loteId: string) => {
-    closeCrosspost()
-    closeUpload()
-    setSearch(''); setStatusFilter(''); setTypeFilter(''); setSoloSinTrailer(false)
-    setLoteFiltro(loteId)
+    closeCrosspost(() => {
+      closeUpload()
+      setSearch(''); setStatusFilter(''); setTypeFilter(''); setSoloSinTrailer(false)
+      setLoteFiltro(loteId)
+    })
   }
   // El mismo salto que CLAVE_ABRIR_LOTE, pero con Subidas ya montada: la campana, al pulsar el aviso de un lote.
   const verLoteRef = useRef(verLote)
@@ -942,7 +966,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const cargarMas = () => setLimite(l => Math.min(l + PAGINA, MAX_LIMITE))
   // Al salir, de vuelta a la tabla sin filtros y con el orden por defecto.
   useAlSalir(() => {
-    closeCrosspost()
+    resetCrosspost()
     closeUpload()
     quitarFiltros()
     setSortBy('created_desc')
@@ -1422,7 +1446,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     return (
       <div data-tour="uploads-content" className="sub-pagina">
         <SubirTambienView key={subirTambien.inicial ?? 'all'} inicial={subirTambien.inicial}
-          candidates={candidates} onClose={closeCrosspost} onVerLote={verLote} onEncolado={() => load({ silent: true })} />
+          candidates={candidates} onClose={() => closeCrosspost()} onVerLote={verLote} onEncolado={() => load({ silent: true })} />
       </div>
     )
   }

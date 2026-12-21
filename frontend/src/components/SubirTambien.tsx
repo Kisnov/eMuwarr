@@ -82,22 +82,47 @@ export function useAlsoUploadCandidates(enabled: boolean, version = '') {
   const [loading, setLoading] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const generation = useRef(0)
+  const pending = useRef(false)
+  const hasData = useRef(false)
   useEffect(() => {
     if (!enabled) return
     let current = true
     const request = ++generation.current
+    pending.current = true
     setLoading(true)
     setFailure(null)
     getSubirTambien().then(
-      result => { if (current && request === generation.current) { setData(result); setLoading(false) } },
-      e => { if (current && request === generation.current) { setFailure(error(e, t('No se pudieron cargar las subidas.'))); setLoading(false) } },
+      result => {
+        if (!current || request !== generation.current) return
+        pending.current = false
+        hasData.current = true
+        setData(result)
+        setLoading(false)
+      },
+      e => {
+        if (!current || request !== generation.current) return
+        pending.current = false
+        setFailure(error(e, t('No se pudieron cargar las subidas.')))
+        setLoading(false)
+      },
     )
-    return () => { current = false }
+    return () => {
+      current = false
+      if (request === generation.current) pending.current = false
+    }
   }, [enabled, version, attempt])
-  const refresh = useCallback(() => setAttempt(n => n + 1), [])
-  const recordQueued = (result: SubirTambienRespuesta) => {
-    // Don't let a GET launched before the POST repopulate the just-queued pairs.
+  const refresh = useCallback(() => {
     generation.current += 1
+    pending.current = true
+    setLoading(true)
+    setFailure(null)
+    setAttempt(n => n + 1)
+  }, [])
+  const refreshCached = useCallback(() => {
+    if (hasData.current && !pending.current) refresh()
+  }, [refresh])
+  const recordQueued = (result: SubirTambienRespuesta) => {
+    // refresh() invalidates any GET launched before the POST can return.
     const queued = new Map<number, Set<string>>()
     for (const pair of result.resultados) {
       if (pair.status !== 'queued') continue
@@ -111,12 +136,13 @@ export function useAlsoUploadCandidates(enabled: boolean, version = '') {
         const sent = queued.get(row.job_id)
         if (!sent) return [row]
         const trackers = row.trackers.filter(target => !sent.has(target.id))
-        return trackers.length ? [{ ...row, trackers }] : []
+        const notas = row.notas?.filter(note => !sent.has(note.tracker))
+        return trackers.length ? [{ ...row, trackers, notas }] : []
       }),
     }))
     refresh()
   }
-  return { data, failure, loading, refresh, recordQueued }
+  return { data, failure, loading, refresh, refreshCached, recordQueued }
 }
 
 export function SubirTambienView({ inicial, onClose, onEncolado, onVerLote, candidates }: {
@@ -139,17 +165,16 @@ export function SubirTambienView({ inicial, onClose, onEncolado, onVerLote, cand
   const [falloEnvio, setFalloEnvio] = useState<string | null>(null)
   // Los títulos de lo mandado: tras encolar ya no vienen en la lista.
   const [titulos, setTitulos] = useState<Record<number, string>>({})
-  const previous = useRef<SubirTambienCandidatas | null>(null)
+  const [appliedData, setAppliedData] = useState<SubirTambienCandidatas | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const header = useRef<HTMLTableSectionElement>(null)
 
   useEffect(() => { heading.current?.focus() }, [])
   useEffect(() => {
-    if (!datos) return
-    const before = previous.current
-    previous.current = datos
-    if (!before) {
+    if (!datos || appliedData === datos) return
+    setAppliedData(datos)
+    if (!appliedData) {
       const row = datos.subidas.find(s => s.job_id === inicial)
       // A review required by the server always needs its own explicit checkbox.
       setElegidas(new Set(row && !hayQueRevisar(row, new Set(row.trackers.map(x => x.id))) ? [row.job_id] : []))
@@ -158,7 +183,7 @@ export function SubirTambienView({ inicial, onClose, onEncolado, onVerLote, cand
     }
     const available = new Set(datos.trackers.map(x => x.id))
     setTrackers(current => new Set([...current].filter(id => available.has(id))))
-    const old = new Map(before.subidas.map(s => [s.job_id, s]))
+    const old = new Map(appliedData.subidas.map(s => [s.job_id, s]))
     const next = new Map(datos.subidas.map(s => [s.job_id, s]))
     setElegidas(current => new Set([...current].filter(id => {
       const row = next.get(id)
@@ -166,7 +191,7 @@ export function SubirTambienView({ inicial, onClose, onEncolado, onVerLote, cand
       const reviews = new Set(old.get(id)?.notas?.filter(n => n.tipo === 'revisar').map(n => n.tracker))
       return !(row.notas ?? []).some(n => n.tipo === 'revisar' && !reviews.has(n.tracker))
     })))
-  }, [datos, inicial])
+  }, [datos, appliedData, inicial])
 
   const alternar = <T,>(conjunto: Set<T>, valor: T) => {
     const nuevo = new Set(conjunto)
@@ -202,7 +227,8 @@ export function SubirTambienView({ inicial, onClose, onEncolado, onVerLote, cand
   // Solo se manda lo que le falta a algún tracker marcado.
   const aMandar = subidas.filter(s => elegidas.has(s.job_id) && leFaltaEn(s, trackers)).map(s => s.job_id)
   const porRevisar = visibles.filter(s => leFaltaEn(s, trackers) && hayQueRevisar(s, trackers)).length
-  const puede = aMandar.length > 0 && trackers.size > 0 && !enviando
+  // A cached result is useful to read and select, but only a successful refresh establishes current review flags.
+  const puede = aMandar.length > 0 && trackers.size > 0 && !enviando && !loading && !fallo && appliedData === datos
   const enviar = async () => {
     if (!puede) return
     setResultado(null); setFalloEnvio(null)
@@ -308,7 +334,7 @@ export function SubirTambienView({ inicial, onClose, onEncolado, onVerLote, cand
       {(fallo || (datos && loading)) && (
         <div className="sub-fila">
           {fallo ? <p role="alert">{datos ? t('No se pudo actualizar la lista. Puede no estar al día: {reason}', { reason: fallo }) : fallo}</p>
-            : <p className="sub-muted sub-t12" role="status">{t('Actualizando…')}</p>}
+            : <p className="st-refresh-status sub-muted sub-t12" role="status">{t('Actualizando…')}</p>}
           {fallo && <button type="button" className="btn btn-secondary btn-sm" onClick={refresh}>{t('Reintentar')}</button>}
         </div>
       )}
@@ -316,7 +342,7 @@ export function SubirTambienView({ inicial, onClose, onEncolado, onVerLote, cand
         : datos.trackers.length === 0 ? (
           <p>{t('Pon la clave de otro tracker en Configuración → Otros trackers para subir también a él.')}</p>
         ) : subidas.length === 0 ? (
-          <p>{t('No hay subidas completadas que falten en otro tracker.')}</p>
+          <p className="st-empty">{t('No hay subidas completadas que falten en otro tracker.')}</p>
         ) : (
           <>
             <div className="st-barra">

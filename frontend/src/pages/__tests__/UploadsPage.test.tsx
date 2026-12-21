@@ -13,7 +13,7 @@ vi.mock('../../api/uploads', () => ({
   retryUploadJobQueued: vi.fn(), cancelUploadJob: vi.fn(), getUploadJobLogs: vi.fn(), deleteUploadJob: vi.fn(),
   getLote: vi.fn(), cancelarLote: vi.fn(), reintentarLote: vi.fn(), borrarLote: vi.fn(),
   contarSinTrailer: vi.fn(), marcarTrailerAMano: vi.fn(), fetchTrackersParaSubir: vi.fn(async () => []),
-  getSubirTambien: vi.fn(async () => ({ trackers: [], subidas: [] })),
+  getSubirTambien: vi.fn(async () => ({ trackers: [], subidas: [] })), subirTambien: vi.fn(),
 }))
 vi.mock('../../api/instances', () => ({ getInstances: vi.fn(async () => []) }))
 vi.mock('../../api/seeding', () => ({ getSeeding: vi.fn(async () => null) }))
@@ -24,7 +24,7 @@ vi.mock('../../api/eventos', () => ({
 import { observarCanal, suscribirse } from '../../api/eventos'
 import {
   borrarLote, cancelarLote, cancelUploadJob, contarSinTrailer, countUploads, deleteUploadJob, fetchTrackersParaSubir, getLote,
-  getSubirTambien, getUploadJob, getUploads, reintentarLote, retryUploadJobQueued,
+  getSubirTambien, getUploadJob, getUploads, reintentarLote, retryUploadJobQueued, subirTambien,
 } from '../../api/uploads'
 import { ApiClientError } from '../../api/client'
 import { SeccionVisible } from '../../context/SeccionVisible'
@@ -780,15 +780,48 @@ describe('«Subir también a…»', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     expect(document.activeElement?.textContent).toBe('Subir también a otros trackers')
     expect(texto()).toContain('Cached copy')
-    expect(texto()).toContain('Actualizando…')
+    expect(document.querySelector('.st-refresh-status[role="status"]')?.textContent).toBe('Actualizando…')
     expect(document.querySelector('.st-poster img')?.getAttribute('src')).toContain('/w92/poster.jpg')
 
     await act(async () => { pending.resolver({ trackers: [NOBS], subidas: [] }) })
-    expect(texto()).toContain('No hay subidas completadas que falten en otro tracker.')
+    expect(document.querySelector('.st-empty')?.textContent).toBe('No hay subidas completadas que falten en otro tracker.')
     expect(texto()).not.toContain('Cached copy')
     await pulsar(boton('Volver a Subidas'))
+    await esperar(() => boton('Subir también a otros trackers'))
     expect(window.location.search).toBe('?status=completed')
     expect(document.activeElement).toBe(boton('Subir también a otros trackers'))
+    window.history.forward()
+    await esperar(() => document.querySelector('#st-view-title'))
+    expect(new URLSearchParams(window.location.search).get('crosspost')).toBe('all')
+  })
+
+  it('opening the queued batch returns to the list history entry, not a duplicate', async () => {
+    window.history.replaceState(null, '', '/library')
+    window.history.pushState(null, '', '/uploads?status=completed')
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    const report = { trackers: [NOBS], subidas: [
+      { job_id: SUELTA.id!, title: 'Source copy', nombre: 'P.mkv', result_url: null, finished_at: null,
+        origen: { id: 'emu', nombre: 'eMuwarez' }, trackers: [NOBS] },
+    ] }
+    let posted = false
+    vi.mocked(getSubirTambien).mockImplementation(async () => posted ? { ...report, subidas: [] } : report)
+    vi.mocked(subirTambien).mockImplementation(async () => {
+      posted = true
+      return { lote_id: LOTE, encolados: 1, saltados: 0,
+        resultados: [{ job_id: SUELTA.id!, tracker: 'nobs', status: 'queued', nuevo_job_id: 50, motivo: null }] }
+    })
+    await pagina()
+    const badge = await esperar(() => document.querySelector('.st-contador'))
+    await pulsar(badge.closest('button')!)
+    await pulsar(await esperar(() => document.querySelector('input[aria-label="Subir también «Source copy»"]')))
+    await esperar(() => boton('Subir 1 subida')?.getAttribute('aria-disabled') === 'false')
+    await pulsar(boton('Subir 1 subida'))
+    await pulsar(await esperar(() => boton('Ver el lote')))
+    await esperar(() => vi.mocked(getUploads).mock.calls.some(([query]) => query?.lote_id === LOTE))
+    expect(window.location.pathname + window.location.search).toBe('/uploads')
+
+    window.history.back()
+    await esperar(() => window.location.pathname === '/library')
   })
 
   it('loads a direct cross-post link without a cache, then shows an error and retry', async () => {
