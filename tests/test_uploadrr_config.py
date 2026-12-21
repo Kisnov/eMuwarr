@@ -841,10 +841,27 @@ def test_explicit_non_banner_signature_mode_does_not_restore_default(value):
     assert staged["SIGNATURES"]["_job_signature"]["fallback"] == ""
 
 
+@pytest.mark.parametrize("section", [
+    "SIGNATURES: {}",
+    "SIGNATURES: null",
+    "SIGNATURES: &empty",
+    "SIGNATURES: &empty {}",
+    "SIGNATURES: &empty {}\nother: *empty",
+    "other: &empty {}\nSIGNATURES: *empty",
+    "other: &empty null\nSIGNATURES: *empty",
+    '"SIGNATURES": ~ # keep this comment',
+])
+@pytest.mark.parametrize("personal", [False, True])
+def test_default_off_signature_accepts_empty_flow_and_aliases(section, personal):
+    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+
+    lines = section.splitlines()
+    assert stage_job_signature(lines, "NOBS", personal=personal) == lines
+
+
 @pytest.mark.parametrize("section, tracker", [
     ('"SIGNATURES": {use_global_sigs: default, mode_EMU: text, signature: "[custom]"}', "EMU"),
     ('SIGNATURES: {use_global_sigs: default, signature: "[custom]"}', "NOBS"),
-    ("SIGNATURES: {}", "NOBS"),
 ])
 def test_editing_a_flow_signature_reports_how_to_avoid_a_duplicate_section(section, tracker):
     from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature

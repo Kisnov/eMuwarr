@@ -43,7 +43,7 @@ class ConfigNoPreparada(RuntimeError):
     """El config.yaml de Uploadrr no se pudo preparar: lanzarlo así lo haría fallar con las claves sin poner."""
 
 
-def _lineas_preparadas(job_id: int, cwd: str) -> list[str] | None:
+def _lineas_preparadas(job_id: int, cwd: str, *, solo_cliente: bool = False) -> list[str] | None:
     """El config de verdad con DEFAULT.tmdb / TRACKERS.EMU.api_key / SCREENS / TORRENT_CLIENTS.qbit de Ajustes.
 
     None si no hay nada que preparar (config.yaml missing, or no secrets configured). Si preparar el config falla lanza
@@ -109,7 +109,10 @@ def _lineas_preparadas(job_id: int, cwd: str) -> list[str] | None:
         lines, _msg = stage_keep_quiet_off(lines)
         lines, _msg = stage_oxipng_on(lines)
         lines, _msg = stage_anon_off(lines)
-        lines = stage_job_signature(lines, destination.uploadrr if destination else "", personal=bool(fila and fila[1]))
+        if not solo_cliente:
+            # Uploadrr's explicit --solo-cliente path does not render a description.
+            lines = stage_job_signature(lines, destination.uploadrr if destination else "",
+                                        personal=bool(fila and fila[1]))
         changed = True
         # Siempre hay al menos uno (ver arriba): esto es lo que hace que la
         # preferencia del usuario (p. ej. Pixhost) llegue de verdad a Uploadrr
@@ -238,13 +241,14 @@ def _delete(path: Path, warning: str) -> bool:
         return False
 
 
-def preparar_config_de_la_subida(job_id: int, cwd: str, ruta: str | os.PathLike) -> None:
+def preparar_config_de_la_subida(job_id: int, cwd: str, ruta: str | os.PathLike, *,
+                                  solo_cliente: bool = False) -> None:
     """Escribe en `ruta` el config.yaml del usuario con lo de Ajustes; el config.yaml no se toca.
 
     Lleva claves: la carpeta es 0700 y el fichero nace 0600 (O_EXCL: nunca se abre uno que ya estaba). Sin config.yaml
     no se escribe nada y Uploadrr sale con `sin_config`, como sin `--config`.
     """
-    lines = _lineas_preparadas(job_id, cwd)
+    lines = _lineas_preparadas(job_id, cwd, solo_cliente=solo_cliente)
     if lines is None:
         return
     ruta = Path(ruta)

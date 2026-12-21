@@ -49,6 +49,30 @@ def test_null_no_pone_firma(fichero):
     assert _firma(fichero, modo=None, tracker_cfg={"signature": "[EMU]"}) == ""
 
 
+@pytest.mark.parametrize("section", [
+    "",
+    "SIGNATURES: {}",
+    "SIGNATURES: null",
+    "SIGNATURES: &empty",
+    "SIGNATURES: &empty {}",
+    "SIGNATURES: &empty {}\nother: *empty",
+    "other: &empty {}\nSIGNATURES: *empty",
+    "other: &empty null\nSIGNATURES: *empty",
+])
+@pytest.mark.parametrize("tracker", ["EMU", "NOBS"])
+@pytest.mark.parametrize("anon", [False, True])
+@pytest.mark.parametrize("custom", [False, True])
+def test_empty_signatures_can_only_use_tracker_specific_footers(fichero, section, tracker, anon, custom):
+    import yaml
+
+    config = yaml.safe_load(section + "\nTRACKERS: {}")
+    if custom:
+        config["TRACKERS"][tracker] = {"signature": "[LOCAL]", "anon_signature": "[LOCAL-ANON]"}
+    asyncio.run(DescGenerator(config, Path("."))._write_signature(fichero, {"anon": int(anon)}, tracker))
+    expected = "\n[LOCAL-ANON]" if anon else "\n[LOCAL]"
+    assert fichero.texto == (expected if custom else "")
+
+
 def test_la_config_de_ejemplo_lleva_la_firma_del_fork():
     import yaml
 

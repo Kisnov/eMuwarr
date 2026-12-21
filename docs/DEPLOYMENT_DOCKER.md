@@ -256,7 +256,10 @@ carpeta de subidas por defecto (`/config/Uploadrr/uploads`) ni los temporales de
 seguir sembrando tras restaurar en otro disco hay que respaldarla aparte, igual que las de
 `UPLOADRR_EXTRA_UPLOADS_DIRS`. En la misma pestaña se restaura. Como el
 backup queda dentro de `/config`, bájalo con «Descargar» y guárdalo en otro disco; para restaurar en otra
-instalación, súbelo con «Subir un backup…» y elígelo al restaurar.
+instalación, súbelo con «Subir un backup…» y elígelo al restaurar. Si cambian los ajustes o la configuración de una
+instancia guardados en la base de datos mientras se prepara la copia, la restauración se cancela antes de publicar la
+base. Espera a que terminen los cambios y vuelve a intentarlo. Esta comprobación utiliza WAL, el modo normal de SQLite
+en la aplicación.
 
 Cada día a las 03:30 (hora de `TZ`, por defecto Europe/Madrid) la tarea «Copia de seguridad», en Tareas, guarda
 una copia automática sin claves (`emuwarez_config_auto_*.tar.gz`) y deja las últimas 7; el número y la hora se

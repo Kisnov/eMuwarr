@@ -421,6 +421,224 @@ def test_raw_restore_across_mounts_publishes_only_a_synced_private_file(tmp_path
     assert len(intento_en_destino) == (0 if fallo in ("copiar", "sincronizar") else 1)
 
 
+def test_raw_backup_is_rejected_if_live_database_is_created_after_preview(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import backup_service as bs
+
+    monkeypatch.setenv("CONFIG_DIR", str(tmp_path / "live config"))
+    ruta = db_path()
+    ruta.write_bytes(b"legacy archive file")
+    archivo = bs.create_config_backup(output_dir=tmp_path / "source")["archive_path"]
+    ruta.unlink()
+    preflight = bs._motivo_de_rechazo
+
+    def initialize_after_preflight(tar, config_dir):
+        motivo = preflight(tar, config_dir)
+        assert motivo is None
+        with db() as conn:
+            set_state(conn, "restore_marker", "live initialized after preflight")
+        return motivo
+
+    monkeypatch.setattr(bs, "_motivo_de_rechazo", initialize_after_preflight)
+    result = bs.restore_config_backup(archivo, dry_run=False, apply=True, confirmation=bs.RESTORE_CONFIRMATION)
+
+    assert not result["ok"] and "no es una base SQLite" in result["error"]
+    assert "los ajustes cambiaron" not in result["error"]
+    with db() as conn:
+        assert get_state(conn, "restore_marker") == "live initialized after preflight"
+    [undo] = list(bs.get_backup_dir().glob(f"{bs.PREFIJO_ANTES_DE_RESTAURAR}*.tar.gz"))
+    sqlite_anterior = tmp_path / "undo.db"
+    with tarfile.open(undo, "r:gz") as tar:
+        sqlite_anterior.write_bytes(tar.extractfile(ruta.name).read())
+    with closing(sqlite3.connect(sqlite_anterior)) as conn:
+        conn.row_factory = sqlite3.Row
+        assert get_state(conn, "restore_marker") == "live initialized after preflight"
+
+
+@pytest.mark.parametrize("fase", ["migrar", "publicar"])
+def test_restore_refuses_concurrent_settings_change_and_keeps_undo(tmp_path, monkeypatch, fase):
+    from emuwarez_uploadrr.services import backup_service as bs
+    from emuwarez_uploadrr.services.settings import get_setting_raw, set_setting
+
+    monkeypatch.setenv("CONFIG_DIR", str(tmp_path / "live config"))
+    ruta = db_path()
+    settings_file = ruta.parent / "settings.json"
+    with db() as conn:
+        set_state(conn, "restore_marker", "archive")
+        set_state(conn, "schema_version", str(SCHEMA_VERSION - 1))
+    settings_file.write_text('{"marker":"archive"}')
+    archive = bs.create_config_backup(output_dir=tmp_path / "source")["archive_path"]
+
+    _poner_version(ruta, SCHEMA_VERSION)
+    with db() as conn:
+        set_state(conn, "restore_marker", "live")
+        set_setting(conn, "default_release_tag", "before")
+    settings_file.write_text('{"marker":"live"}')
+
+    def commit_settings():
+        with db() as conn:
+            set_setting(conn, "default_release_tag", "new")
+
+    if fase == "migrar":
+        preparar = bs._preparar_base_restaurada
+
+        def change_during_stage(*args, **kwargs):
+            result = preparar(*args, **kwargs)
+            commit_settings()
+            return result
+
+        monkeypatch.setattr(bs, "_preparar_base_restaurada", change_during_stage)
+    else:
+        colocar = bs._colocar_base
+
+        def change_before_final_backup(*args, **kwargs):
+            commit_settings()
+            return colocar(*args, **kwargs)
+
+        monkeypatch.setattr(bs, "_colocar_base", change_before_final_backup)
+
+    result = bs.restore_config_backup(archive, dry_run=False, apply=True, confirmation=bs.RESTORE_CONFIRMATION)
+
+    assert result["ok"] is False and "los ajustes cambiaron" in result["error"]
+    with db() as conn:
+        assert get_state(conn, "restore_marker") == "live"
+        assert get_setting_raw(conn, "default_release_tag") == "new"
+    assert settings_file.read_text() == '{"marker":"live"}'
+    [undo] = list(bs.get_backup_dir().glob(f"{bs.PREFIJO_ANTES_DE_RESTAURAR}*.tar.gz"))
+    sqlite_anterior = tmp_path / "undo.db"
+    with tarfile.open(undo, "r:gz") as tar:
+        sqlite_anterior.write_bytes(tar.extractfile(ruta.name).read())
+    with closing(sqlite3.connect(sqlite_anterior)) as conn:
+        conn.row_factory = sqlite3.Row
+        assert get_state(conn, "restore_marker") == "live"
+        assert get_setting_raw(conn, "default_release_tag") == "before"
+
+
+@pytest.mark.parametrize("cambio", ["configuration", "remove_keyless", "health"])
+def test_restore_distinguishes_instance_configuration_changes_from_health(tmp_path, monkeypatch, cambio):
+    from emuwarez_uploadrr.services import backup_service as bs
+    from emuwarez_uploadrr.services.instances import (
+        add_instance, get_instance, mark_instance_test_result, remove_instance, update_instance,
+    )
+
+    monkeypatch.setenv("CONFIG_DIR", str(tmp_path / "live config"))
+    ruta = db_path()
+    with db() as conn:
+        instancia = add_instance(conn, "radarr", "test library", "http://archive.local", "")
+        set_state(conn, "restore_marker", "archive")
+        set_state(conn, "schema_version", str(SCHEMA_VERSION - 1))
+    archive = bs.create_config_backup(output_dir=tmp_path / "source")["archive_path"]
+
+    _poner_version(ruta, SCHEMA_VERSION)
+    with db() as conn:
+        set_state(conn, "restore_marker", "live")
+        update_instance(conn, instancia, url="http://live.local",
+                        api_key="" if cambio == "remove_keyless" else "test-key")
+
+    colocar = bs._colocar_base
+
+    def change_before_final_backup(*args, **kwargs):
+        with db() as conn:
+            if cambio == "configuration":
+                assert update_instance(conn, instancia, url="http://new.local", enabled=False)
+            elif cambio == "remove_keyless":
+                assert remove_instance(conn, instancia)
+            else:
+                mark_instance_test_result(conn, instancia, True)
+        return colocar(*args, **kwargs)
+
+    monkeypatch.setattr(bs, "_colocar_base", change_before_final_backup)
+    result = bs.restore_config_backup(archive, dry_run=False, apply=True, confirmation=bs.RESTORE_CONFIRMATION)
+
+    with db() as conn:
+        instance = get_instance(conn, instancia)
+        marker = get_state(conn, "restore_marker")
+    if cambio == "health":
+        assert result["ok"] and marker == "archive"
+        assert instance.url == "http://archive.local" and instance.api_key == "test-key"
+    else:
+        assert not result["ok"] and "los ajustes cambiaron" in result["error"]
+        assert marker == "live"
+        if cambio == "remove_keyless":
+            assert instance is None
+        else:
+            assert instance.url == "http://new.local" and not instance.enabled
+            assert instance.api_key == "test-key"
+
+
+def test_restore_compares_supported_legacy_instance_columns(tmp_path):
+    from emuwarez_uploadrr.services import backup_service as bs
+
+    ruta = tmp_path / "legacy.db"
+    with closing(sqlite3.connect(ruta)) as conn:
+        conn.execute("CREATE TABLE app_state (key, value)")
+        sin_tabla = bs._leer_ajustes_para_restaurar(ruta)
+        conn.execute("CREATE TABLE instances (type, name, url)")
+        tabla_vacia = bs._leer_ajustes_para_restaurar(ruta)
+        conn.execute("INSERT INTO instances VALUES ('radarr', 'test library', 'http://old.local')")
+        conn.commit()
+        original = bs._leer_ajustes_para_restaurar(ruta)
+        conn.execute("UPDATE instances SET url = 'http://new.local'")
+        conn.commit()
+        editada = bs._leer_ajustes_para_restaurar(ruta)
+
+    assert sin_tabla is not None and tabla_vacia is not None and original is not None and editada is not None
+    assert sin_tabla != tabla_vacia
+    assert tabla_vacia != original
+    assert original != editada
+    assert not original.claves_instancias
+
+
+@pytest.mark.parametrize("journal", ["wal", "delete"])
+def test_restore_observes_committed_settings_under_the_backup_write_lock(tmp_path, monkeypatch, journal):
+    from emuwarez_uploadrr.services import backup_service as bs
+
+    viva, restaurada = tmp_path / "live.db", tmp_path / "stage.db"
+    for ruta, value in ((viva, "live"), (restaurada, "archive")):
+        with closing(sqlite3.connect(ruta)) as conn:
+            conn.execute(f"PRAGMA journal_mode = {journal}")
+            conn.execute("CREATE TABLE settings (key TEXT, value TEXT)")
+            conn.execute("INSERT INTO settings VALUES ('setting', ?)", (value,))
+            conn.commit()
+
+    with closing(sqlite3.connect(restaurada)) as conn:
+        assert conn.execute("PRAGMA page_count").fetchone()[0] == 2
+    leer = bs._leer_ajustes_para_restaurar
+    anteriores = leer(viva)
+    verificadas = []
+
+    def observe_under_barrier(ruta):
+        with closing(sqlite3.connect(ruta, timeout=0)) as escritor:
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                escritor.execute("UPDATE settings SET value = 'competing write'")
+        ajustes = leer(ruta)
+        verificadas.append(ajustes.ajustes["setting"])
+        return ajustes
+
+    monkeypatch.setattr(bs, "_leer_ajustes_para_restaurar", observe_under_barrier)
+    bs._colocar_base(restaurada, viva, en_crudo=False, ajustes_previos=anteriores)
+
+    assert verificadas == ["live"]
+    assert leer(viva).ajustes["setting"] == "archive"
+
+
+def test_restore_rejects_a_source_too_small_for_a_guarded_backup(tmp_path):
+    from emuwarez_uploadrr.services import backup_service as bs
+
+    viva, restaurada = tmp_path / "live.db", tmp_path / "stage.db"
+    with closing(sqlite3.connect(viva)) as conn:
+        conn.executescript("CREATE TABLE settings (key, value); INSERT INTO settings VALUES ('setting', 'live');")
+    with closing(sqlite3.connect(restaurada)) as conn:
+        conn.execute("PRAGMA user_version = 1")
+        assert conn.execute("PRAGMA page_count").fetchone()[0] == 1
+    anteriores = bs._leer_ajustes_para_restaurar(viva)
+    anterior = viva.read_bytes()
+
+    with pytest.raises(sqlite3.OperationalError, match="una sola página"):
+        bs._colocar_base(restaurada, viva, en_crudo=False, ajustes_previos=anteriores)
+
+    assert viva.read_bytes() == anterior
+
+
 # ---------------------------------------------------------------------------
 # INFRA-1: una base más nueva se rechaza, una más vieja se copia antes de migrar
 # ---------------------------------------------------------------------------

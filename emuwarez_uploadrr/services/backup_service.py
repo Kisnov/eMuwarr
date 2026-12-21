@@ -14,7 +14,9 @@ import tarfile
 import tempfile
 import threading
 import zlib
+from collections.abc import Callable
 from contextlib import closing, suppress
+from dataclasses import dataclass
 from pathlib import Path
 
 from ..database import (
@@ -73,6 +75,18 @@ _CON_CLAVES = (
 )
 
 
+
+@dataclass(frozen=True, repr=False)
+class _AjustesRestauracion:
+    ajustes: dict[str, str | None]
+    columnas_instancias: tuple[str, ...] | None
+    instancias: tuple[tuple[str | int | None, ...], ...]
+    claves_instancias: dict[tuple[str, str], str]
+
+
+class _AjustesCambiaron(RuntimeError):
+    """The live settings no longer match their undo snapshot."""
+
 def _fuera_de_la_copia(rel_parts: tuple[str, ...], include_secrets: bool = False) -> bool:
     fuera = _FUERA_DE_LA_COPIA if include_secrets else _FUERA_DE_LA_COPIA + _CON_CLAVES
     if (len(rel_parts) == 1 and rel_parts[0].startswith(_PREFIJO_TEMPORAL_EN_CRUDO)
@@ -116,6 +130,7 @@ def _vaciar_claves(snapshot: Path) -> None:
 
 def _add_db_snapshot(
     tar: tarfile.TarFile, db_file: Path, arcname: str, *, include_secrets: bool = False,
+    capturar: Callable[[Path], None] | None = None,
 ) -> None:
     """Mete en la copia una instantánea coherente de la base de datos, con las
     claves vacías salvo que se pidan.
@@ -141,6 +156,8 @@ def _add_db_snapshot(
             src.close()
         if snapshot != db_file and not include_secrets:
             _vaciar_claves(snapshot)
+        if capturar is not None:
+            capturar(snapshot)
         tar.add(snapshot, arcname=arcname)
 
 
@@ -204,6 +221,7 @@ def create_config_backup(
     include_secrets: bool = False,
     confirmation: str | None = None,
     prefijo: str = "emuwarez_config_",
+    _capturar_base: Callable[[Path], None] | None = None,
 ) -> dict:
     """Creates a .tar.gz backup of CONFIG_DIR in output_dir (or default backups/).
     prefijo: PREFIJO_AUTOMATICA o PREFIJO_ANTES_DE_RESTAURAR, que es lo que reconoce la retención de cada una.
@@ -259,7 +277,8 @@ def create_config_backup(
                     continue
                 # La base antes que is_file(): si desaparece por el camino, la copia falla.
                 if item.name == _DB_NAME:
-                    _add_db_snapshot(tar, item, str(rel), include_secrets=include_secrets)
+                    capturar = _capturar_base if rel.parts == (_DB_NAME,) else None
+                    _add_db_snapshot(tar, item, str(rel), include_secrets=include_secrets, capturar=capturar)
                     continue
                 if not item.is_file() or item.name in (f"{_DB_NAME}-wal", f"{_DB_NAME}-shm"):
                     continue
@@ -655,11 +674,18 @@ def _revocar_tokens_mcp(db_file: Path, desde_id: int = 0) -> None:
 def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> dict:
     """La parte de restore_config_backup que escribe: la copia de lo que hay, la base, los ficheros y la migración."""
     previa = None
+    ajustes_previos: _AjustesRestauracion | None = None
+
+    def capturar_ajustes(snapshot: Path) -> None:
+        nonlocal ajustes_previos
+        ajustes_previos = _leer_ajustes_para_restaurar(snapshot)
+
     if config_dir.exists():
         # Lo que se va a sobrescribir, con claves: es lo único con lo que se deshace una restauración equivocada.
         try:
             previa = create_config_backup(
-                include_secrets=True, confirmation=RESTORE_CONFIRMATION, prefijo=PREFIJO_ANTES_DE_RESTAURAR)
+                include_secrets=True, confirmation=RESTORE_CONFIRMATION, prefijo=PREFIJO_ANTES_DE_RESTAURAR,
+                _capturar_base=capturar_ajustes)
         except (OSError, sqlite3.Error) as exc:
             return {"ok": False, "dry_run": False,
                     "error": t("No se ha restaurado nada: no se pudo guardar antes la configuración actual "
@@ -692,12 +718,17 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                         shutil.copyfileobj(origen, destino)
                     viva = config_dir / _DB_NAME
                     es_sqlite = _es_sqlite(restaurada)
+                    if not es_sqlite and ajustes_previos is not None:
+                        # The live SQLite database may have appeared after preflight.
+                        return {"ok": False, "dry_run": False, "error": t(
+                            "La copia no es válida: su base de datos no es una base SQLite y la actual sí")}
                     if es_sqlite:
                         # Old tokens must not enter the pre-migration snapshot either.
                         with closing(sqlite3.connect(str(restaurada))) as copia:
                             _vaciar_tokens_mcp(copia, ultimo_id_mcp)
                             copia.commit()
-                    conservadas, en_crudo = _preparar_base_restaurada(restaurada, viva, es_sqlite, fusionar=not exacta)
+                    conservadas, en_crudo = _preparar_base_restaurada(
+                        restaurada, viva, es_sqlite, ajustes_previos if not exacta else None)
                     # The staged migration can take time. Don't overwrite a job
                     # that started after the earlier check.
                     if rechazo := _rechazo_por_subidas_en_marcha(config_dir):
@@ -709,7 +740,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                         with closing(sqlite3.connect(str(restaurada))) as copia:
                             _vaciar_tokens_mcp(copia, ultimo_id_mcp)
                             copia.commit()
-                    _colocar_base(restaurada, viva, en_crudo=en_crudo)
+                    _colocar_base(restaurada, viva, en_crudo=en_crudo, ajustes_previos=ajustes_previos)
                     base_colocada = True
             tar.extractall(path=config_dir, members=resto, filter="data")
         if exacta:
@@ -719,6 +750,9 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
             preparar_base(config_dir / _DB_NAME)
             _cerrar_subidas_de_la_copia()
             _revocar_tokens_mcp(config_dir / _DB_NAME, ultimo_id_mcp)
+    except _AjustesCambiaron:
+        return {"ok": False, "dry_run": False, "error": t(
+            "No se ha restaurado nada: los ajustes cambiaron durante la restauración. Vuelve a intentarlo.")}
     except Exception as exc:
         logger.exception("La restauración de %s no se completó", path.name)
         # Con la base ya colocada, sus subidas en marcha impedirían restaurar la copia que lo deshace.
@@ -770,28 +804,36 @@ def _canonica(key: str) -> str:
     return next((punto for punto, alias in CANONICAL_SETTING_ALIASES.items() if alias == key), key)
 
 
-def _conservar_claves(restaurada: Path, viva: Path) -> list[str]:
-    """Pone en la base restaurada las claves de la instalación actual que la
-    copia no trae, y devuelve cuáles.
+def _leer_ajustes_para_restaurar(ruta: Path) -> _AjustesRestauracion | None:
+    """Read live configuration, excluding background instance health updates."""
+    if not ruta.exists() or not _es_sqlite(ruta):
+        return None
+    with closing(sqlite3.connect(ruta.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("BEGIN")
+        tablas = {r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('settings', 'instances')")}
+        ajustes = all_settings(conn, strict=True) if "settings" in tablas else {}
+        columnas = None
+        filas = []
+        if "instances" in tablas:
+            disponibles = {r[1] for r in conn.execute("PRAGMA table_info(instances)")}
+            # Older databases may not yet have every setting; retain their
+            # actual column list so a missing field is not an empty value.
+            columnas = tuple(c for c in ("type", "name", "url", "api_key", "enabled", "is_4k", "is_anime")
+                             if c in disponibles)
+            if columnas:
+                proyeccion = ", ".join(columnas)  # Only the fixed names above enter this SQL.
+                filas = conn.execute(f"SELECT {proyeccion} FROM instances ORDER BY {proyeccion}").fetchall()
+        claves = {}
+        if columnas is not None and {"type", "name", "api_key"}.issubset(columnas):
+            claves = {(r["type"], r["name"]): r["api_key"] for r in filas if r["api_key"]}
+        return _AjustesRestauracion(ajustes, columnas, tuple(tuple(r) for r in filas), claves)
 
-    Una copia normal las lleva vacías (_vaciar_claves): restaurarla tal cual
-    dejaría la instalación sin ninguna. Lo que la copia sí trae manda.
-    """
-    actual = sqlite3.connect(str(viva), timeout=30)
-    actual.row_factory = sqlite3.Row
-    try:
-        ajustes = {k: v for k, v in all_settings(actual).items() if v and es_secreto(k)}
-        try:
-            instancias = {
-                (r["type"], r["name"]): r["api_key"]
-                for r in actual.execute("SELECT type, name, api_key FROM instances")
-                if r["api_key"]
-            }
-        except sqlite3.OperationalError:
-            instancias = {}
-    finally:
-        actual.close()
 
+def _conservar_claves(restaurada: Path, anteriores: _AjustesRestauracion) -> list[str]:
+    """Preserve omitted secrets from the same database saved in the undo archive."""
+    ajustes = {k: v for k, v in anteriores.ajustes.items() if v and es_secreto(k)}
     conservadas: list[str] = []
     conn = sqlite3.connect(str(restaurada))
     conn.row_factory = sqlite3.Row
@@ -804,7 +846,7 @@ def _conservar_claves(restaurada: Path, viva: Path) -> list[str]:
         for key in faltan:
             set_setting(conn, key, ajustes[key])
             conservadas.append(key)
-        for (tipo, nombre), api_key in instancias.items():
+        for (tipo, nombre), api_key in anteriores.claves_instancias.items():
             try:
                 cur = conn.execute(
                     "UPDATE instances SET api_key = ? WHERE type = ? AND name = ? AND api_key = ''",
@@ -820,12 +862,14 @@ def _conservar_claves(restaurada: Path, viva: Path) -> list[str]:
     return conservadas
 
 
-def _preparar_base_restaurada(restaurada: Path, viva: Path, es_sqlite: bool, *, fusionar: bool) -> tuple[list[str], bool]:
+def _preparar_base_restaurada(
+    restaurada: Path, viva: Path, es_sqlite: bool, ajustes_previos: _AjustesRestauracion | None,
+) -> tuple[list[str], bool]:
     """Merge settings and migrate a SQLite copy before changing live files."""
     # An empty live file still counts as a database for SQLite.
     viva_no_es_base = viva.exists() and viva.stat().st_size > 0 and not _es_sqlite(viva)
     en_crudo = viva_no_es_base or not es_sqlite
-    conservadas = _conservar_claves(restaurada, viva) if not en_crudo and fusionar and viva.exists() else []
+    conservadas = _conservar_claves(restaurada, ajustes_previos) if not en_crudo and ajustes_previos is not None else []
     if es_sqlite:
         # Keep the migration gate on the staged copy. The input archive and the
         # undo archive survive cleanup of the scratch database and its snapshot.
@@ -862,17 +906,42 @@ def _publicar_base_en_crudo(restaurada: Path, viva: Path) -> None:
             logger.warning("No se pudo retirar el temporal de la restauración")
 
 
-def _colocar_base(restaurada: Path, viva: Path, *, en_crudo: bool) -> None:
+def _colocar_base(
+    restaurada: Path, viva: Path, *, en_crudo: bool, ajustes_previos: _AjustesRestauracion | None,
+) -> None:
     """Publish a prepared database using SQLite's backup API to preserve live WAL semantics."""
     if en_crudo:
+        if ajustes_previos is not None:
+            raise _AjustesCambiaron  # A previously readable database can no longer be compared.
         _publicar_base_en_crudo(restaurada, viva)
         olvidar_esquema()
         return
-    src = sqlite3.connect(str(restaurada))
-    dst = sqlite3.connect(str(viva), timeout=30)
     try:
-        src.backup(dst)
+        with closing(sqlite3.connect(restaurada)) as src:
+            paginas = src.execute("PRAGMA page_count").fetchone()[0]
+            if ajustes_previos is not None and paginas <= 1:
+                raise sqlite3.OperationalError("No se puede comprobar la restauración de una base de una sola página")
+            with closing(sqlite3.connect(viva, timeout=30)) as dst:
+                if ajustes_previos is None:
+                    src.backup(dst)
+                    return
+                # connect() normally uses WAL; the guard relies on WAL readers
+                # seeing committed settings while the backup holds the write lock.
+                if dst.execute("PRAGMA journal_mode = WAL").fetchone()[0] != "wal":
+                    raise sqlite3.OperationalError("La base viva necesita WAL para comprobar la restauración")
+                comprobado = False
+
+                def verificar_ajustes(estado: int, _restantes: int, _total: int) -> None:
+                    nonlocal comprobado
+                    if estado == sqlite3.SQLITE_OK and not comprobado:
+                        # The first nonfinal step already holds the destination
+                        # write lock. WAL still lets this reader see committed
+                        # values; raising here rolls back the incomplete backup.
+                        if _leer_ajustes_para_restaurar(viva) != ajustes_previos:
+                            raise _AjustesCambiaron
+                        comprobado = True
+
+                # Never finish in the first step: its callback would run after commit.
+                src.backup(dst, pages=min(128, paginas - 1), progress=verificar_ajustes)
     finally:
-        dst.close()
-        src.close()
         olvidar_esquema()

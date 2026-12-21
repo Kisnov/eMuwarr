@@ -196,7 +196,11 @@ def _signature_settings(lines: list[str]) -> dict | None:
     if not isinstance(config, dict) or "SIGNATURES" not in config:
         return None
     signatures = config["SIGNATURES"]
-    return signatures if isinstance(signatures, dict) else {}
+    if signatures is None:
+        return {}
+    if not isinstance(signatures, dict):
+        raise ValueError(t("El config.yaml de Uploadrr no es válido"))
+    return signatures
 
 
 def stage_job_signature(lines: list[str], tracker: str, *, personal: bool = False) -> list[str]:
@@ -226,6 +230,10 @@ def stage_job_signature(lines: list[str], tracker: str, *, personal: bool = Fals
         mode = "none"  # An explicitly empty mode was always off; only a missing key keeps the default.
     blocked = PROHIBITED_SIGNATURE_MODES.get(tracker, ())
     if tracker == "EMU" and mode is None and not personal and not blocked:
+        return staged
+    if parsed == {} and block_start < 0 and tracker != "EMU":
+        # No signature needs staging on a default-off destination. In particular,
+        # leave empty flow mappings and aliases intact rather than editing a shared anchor.
         return staged
     if parsed is not None and block_start < 0:
         raise ValueError(t("El bloque SIGNATURES de config.yaml debe estar en varias líneas "

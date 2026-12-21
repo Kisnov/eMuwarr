@@ -503,7 +503,9 @@ class DescGenerator:
 
     async def _write_signature(self, descfile, meta: Dict, tracker: str):
         """Helper method to write signature."""
-        signatures = self.config["SIGNATURES"]
+        signatures = self.config.get("SIGNATURES")
+        if signatures is None:
+            signatures = {}
         selection = signatures.get("use_global_sigs", "default")
         if tracker == "EMU" and selection is None:
             return  # Honor the actual parsed global opt-out.
