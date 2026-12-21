@@ -10,6 +10,8 @@ import threading
 
 # Los Uploadrr en marcha de ESTE proceso, por trabajo: Cancelar los señala.
 _PROCESOS: dict[int, subprocess.Popen] = {}
+# Queued uploads already handed to the execution thread, including before it registers a child.
+_UPLOAD_HANDOFFS: set[int] = set()
 _PROCESOS_LOCK = threading.Lock()
 # True una vez que la aplicación se apaga: no se admiten procesos nuevos. Otros módulos la leen como procesos._apagando.
 _apagando = False

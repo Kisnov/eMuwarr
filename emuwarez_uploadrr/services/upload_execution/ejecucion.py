@@ -69,6 +69,7 @@ from .estado import (
 from .procesos import (
     _PROCESOS,
     _PROCESOS_LOCK,
+    _UPLOAD_HANDOFFS,
     _detener_proceso,
     _senalar_grupo,
     _terminar_y_esperar,
@@ -80,6 +81,7 @@ from ...integrations.base import texto_de_error
 
 # Margen a las tuberías tras salir Uploadrr (segundos).
 _GRACIA_LECTORES = 15
+_REAP_GRACE_S = 5
 
 
 def _run_uploadrr_subprocess(job_id: int, cmd: dict, secrets: list[str], *, pre_gated: bool = False) -> None:
@@ -103,6 +105,20 @@ def _run_uploadrr_subprocess(job_id: int, cmd: dict, secrets: list[str], *, pre_
         _run_uploadrr_subprocess_body(job_id, cmd, secrets)
     finally:
         _upload_concurrency_gate.release()
+
+
+def _finish_upload_handoff(job_id: int) -> None:
+    with _PROCESOS_LOCK:
+        _UPLOAD_HANDOFFS.discard(job_id)
+    from ..upload_queue import wake_upload_dispatcher
+    wake_upload_dispatcher()
+
+
+def _run_handed_off_upload(job_id: int, cmd: dict, secrets: list[str]) -> None:
+    try:
+        _run_uploadrr_subprocess(job_id, cmd, secrets, pre_gated=True)
+    finally:
+        _finish_upload_handoff(job_id)
 
 
 def _estado_para_el_log(job_id: int) -> str:
@@ -666,20 +682,45 @@ def _leer_y_esperar(
     return returncode, timed_out, stdout_lines, stderr_lines
 
 
-def _soltar_proceso(job_id: int, proc: subprocess.Popen | None) -> None:
-    """Intenta terminar el hijo antes de quitarlo de _PROCESOS."""
+def _forget_process(job_id: int, proc: subprocess.Popen) -> None:
+    with _PROCESOS_LOCK:
+        if _PROCESOS.get(job_id) is not proc:
+            return  # a late cleanup must not unregister a replacement
+        del _PROCESOS[job_id]
+    from ..upload_queue import wake_upload_dispatcher
+    wake_upload_dispatcher()
+
+
+def _reap_process(job_id: int, proc: subprocess.Popen) -> None:
     try:
-        if proc is not None and proc.poll() is None and _senalar_grupo(proc, signal.SIGKILL):
-            # Only the upload/resend worker waits here, never HTTP cancellation.
-            # A signal sent is not an exit: keep the prepared files claimed until the child is reaped.
-            proc.wait()
-    finally:
-        with _PROCESOS_LOCK:
-            removed = _PROCESOS.pop(job_id, None)
-        if removed is not None:
-            # A different process may have cancelled the row: our final state write can be a no-op.
-            from ..upload_queue import wake_upload_dispatcher
-            wake_upload_dispatcher()
+        proc.wait()
+    except Exception:
+        logger.exception("Upload %s: could not confirm exit; keeping its content claimed", job_id)
+    else:
+        _forget_process(job_id, proc)
+
+
+def _soltar_proceso(job_id: int, proc: subprocess.Popen | None) -> None:
+    """Termina el hijo sin bloquear la plaza si tarda en salir."""
+    if proc is None:
+        return
+    if proc.poll() is None and _senalar_grupo(proc, signal.SIGKILL):
+        try:
+            proc.wait(timeout=_REAP_GRACE_S)
+        except subprocess.TimeoutExpired:
+            pass
+        else:
+            _forget_process(job_id, proc)
+            return
+    if proc.poll() is not None:
+        _forget_process(job_id, proc)
+        return
+    # Keep only this content claimed. A stuck child must not keep the upload slot or delay unrelated work.
+    logger.warning("Upload %s: child still running after cleanup; waiting in the background", job_id)
+    try:
+        threading.Thread(target=_reap_process, args=(job_id, proc), name=f"upload-reap-{job_id}", daemon=True).start()
+    except Exception:
+        logger.exception("Upload %s: could not start the reaper; keeping its content claimed", job_id)
 
 
 def start_upload_job(
@@ -868,17 +909,22 @@ def start_upload_job(
                     "error": "reenvio_en_curso",
                 }
         hilo = threading.Thread(
-            target=_run_uploadrr_subprocess,
+            target=_run_handed_off_upload if pre_gated else _run_uploadrr_subprocess,
             args=(job_id, cmd, secrets),
-            kwargs={"pre_gated": pre_gated},
             daemon=True,
         )
         # Before the thread starts, so its end or fail line can't come first.
         log_event(logger, "upload", "start", "Subida iniciada", job=job_id, tracker=(job or {}).get("tracker"),
                   titulo=(job or {}).get("title") or (job or {}).get("torrent_name") or "?")
+        if pre_gated:
+            # Claim before start: preparation may end before the execution thread's first instruction.
+            with _PROCESOS_LOCK:
+                _UPLOAD_HANDOFFS.add(job_id)
         try:
             hilo.start()
-        except RuntimeError as exc:
+        except Exception as exc:
+            if pre_gated:
+                _finish_upload_handoff(job_id)
             log_event(logger, "upload", "fail", "Subida: no se pudo arrancar el hilo", level=logging.ERROR,
                       job=job_id, error=texto_de_error(exc))
             raise

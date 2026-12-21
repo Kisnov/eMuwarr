@@ -1119,7 +1119,8 @@ def test_worker_cleanup_only_waits_for_a_live_child_after_sending_sigkill(monkey
     job_id = 776
     signals = []
 
-    def wait():
+    def wait(*, timeout=None):
+        assert timeout == (None if outcome == "permission-denied" else ejecucion._REAP_GRACE_S)
         entered_wait.set()
         assert allow_exit.wait(3)
         confirmed_exit.set()
@@ -1130,25 +1131,30 @@ def test_worker_cleanup_only_waits_for_a_live_child_after_sending_sigkill(monkey
         if outcome == "permission-denied":
             raise PermissionError
         if outcome == "process-gone":
+            confirmed_exit.set()
             raise ProcessLookupError
 
     def wake():
         assert job_id not in procesos._PROCESOS
-        if outcome == "killed":
+        if outcome in ("killed", "permission-denied"):
             assert confirmed_exit.is_set()
         woken.set()
 
-    proc = SimpleNamespace(pid=776, poll=lambda: 0 if outcome == "already-exited" else None, wait=wait)
+    proc = SimpleNamespace(pid=776, poll=lambda: 0 if outcome == "already-exited" or confirmed_exit.is_set() else None,
+                           wait=wait)
     monkeypatch.setitem(procesos._PROCESOS, job_id, proc)
     monkeypatch.setattr(procesos, "os", SimpleNamespace(killpg=send))
     monkeypatch.setattr(uq, "wake_upload_dispatcher", wake)
     worker = threading.Thread(target=ejecucion._soltar_proceso, args=(job_id, proc))
     worker.start()
     try:
-        if outcome == "killed":
+        if outcome in ("killed", "permission-denied"):
             assert entered_wait.wait(3)
             assert procesos._PROCESOS[job_id] is proc
             assert not woken.is_set()
+            if outcome == "permission-denied":
+                worker.join(timeout=3)
+                assert not worker.is_alive()  # only the reaper may wait when the signal was rejected
         else:
             assert woken.wait(3)
             assert not entered_wait.is_set()
@@ -1156,5 +1162,150 @@ def test_worker_cleanup_only_waits_for_a_live_child_after_sending_sigkill(monkey
         allow_exit.set()
         worker.join(timeout=3)
 
-    assert not worker.is_alive() and woken.is_set()
+    assert not worker.is_alive() and woken.wait(3)
     assert signals == ([] if outcome == "already-exited" else [(776, ejecucion.signal.SIGKILL)])
+
+
+@pytest.mark.parametrize("parallel", [0, 2])
+def test_same_content_keeps_its_owner_between_prep_exit_and_running(
+        db_conn, tmp_path, puerta, subidas_reales, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch, parallel):
+    from types import SimpleNamespace
+    from emuwarez_uploadrr.services.upload_execution import procesos
+
+    _ajustes_uploadrr(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
+    prepared = tmp_path / "shared.mkv"
+    prepared.write_bytes(b"fixture")
+    other_path = tmp_path / "independent.mkv"
+    other_path.write_bytes(b"fixture")
+    first = _fila_lista(db_conn, prepared)
+    second = _fila_lista(db_conn, prepared)
+    other = _fila_lista(db_conn, other_path)
+    db_conn.execute("UPDATE upload_jobs SET status = 'queued', stage = 'queued'")
+    db_conn.commit()
+    monkeypatch.setattr(concurrencia, "get_upload_max_concurrent", lambda conn=None: parallel)
+    monkeypatch.setattr(uq, "PASOS", (uq.Paso("iniciar", "verificacion_presubida", uq._paso_iniciar),))
+    monkeypatch.setattr(uq, "_cargar_trabajo", lambda job_id, conn: SimpleNamespace(
+        job_id=job_id, conn=conn, item_id=None, season_overrides=None, puerta_traspasada=False))
+    monkeypatch.setattr(uq, "_populate_ready", lambda job_id, *_args, conn, **_kwargs:
+                        uq.escribir_estado(job_id, desde=("preparing",), status="ready", stage="preflight", conn=conn))
+
+    entering, write_running, running, finish = (threading.Event() for _ in range(4))
+
+    def execute(job_id, _cmd, _secrets):
+        # The real handoff and slot wrapper run; pause before the execution body would persist 'running'.
+        if job_id == first:
+            entering.set()
+            assert write_running.wait(3)
+        assert uq.escribir_estado(job_id, desde=("ready",), status="running", stage="running")
+        if job_id == first:
+            running.set()
+            assert finish.wait(3)
+        assert uq.escribir_estado(job_id, desde=("running",), status="completed", stage="completed")
+
+    monkeypatch.setattr(ejecucion, "_run_uploadrr_subprocess_body", execute)
+    uq._lanzar_trabajo(first)
+    try:
+        assert entering.wait(3)
+        assert _esperar(lambda: _hilo_terminado(first))
+        assert _estado(db_conn, first)["status"] == "ready"
+        assert first not in procesos._PROCESOS
+        assert uq._dispatch_plan(db_conn, [second, other], 2)[0] == [other]
+        assert uq._anterior_en_curso(db_conn, second)["id"] == first
+
+        uq._lanzar_trabajo(second)
+        uq._lanzar_trabajo(other)
+        assert _esperar(lambda: _estado(db_conn, other)["status"] == "completed" and other not in uq._local_content_owners())
+        assert _estado(db_conn, second)["status"] == "queued" and puerta._active == 1
+        write_running.set()
+        assert running.wait(3)
+        assert _estado(db_conn, second)["status"] == "queued"
+    finally:
+        write_running.set()
+        finish.set()
+
+    assert _esperar(lambda: _estado(db_conn, second)["status"] == "completed")
+    assert _esperar(lambda: puerta._active == 0 and not ({first, second, other} & uq._local_content_owners()))
+
+
+@pytest.mark.parametrize("replacement", [False, True])
+def test_a_stuck_child_keeps_its_content_but_not_its_slot(db_conn, tmp_path, puerta, monkeypatch, replacement):
+    import subprocess
+    from types import SimpleNamespace
+    from emuwarez_uploadrr.services.upload_execution import procesos, reenvio_qbit
+
+    prepared = tmp_path / "shared.mkv"
+    prepared.write_bytes(b"fixture")
+    job = _fila_lista(db_conn, prepared)
+    following = _fila_lista(db_conn, prepared)
+    other = _fila_en_cola(db_conn)
+    reaping, exit_child, reaped = (threading.Event() for _ in range(3))
+    observed = []
+
+    def wait(*, timeout=None):
+        observed.append(timeout)
+        if timeout is not None:
+            raise subprocess.TimeoutExpired("synthetic-exit", timeout)
+        reaping.set()
+        assert exit_child.wait(3)
+        return -ejecucion.signal.SIGKILL
+
+    proc = SimpleNamespace(pid=776, poll=lambda: 0 if exit_child.is_set() else None, wait=wait)
+    newer = SimpleNamespace()
+    real_forget = ejecucion._forget_process
+
+    def forget(job_id, child):
+        real_forget(job_id, child)
+        reaped.set()
+
+    def body(job_id, _cmd, _secrets):
+        assert uq.escribir_estado(job_id, desde=("ready",), status="failed", stage="failed")
+        ejecucion._soltar_proceso(job_id, proc)
+
+    monkeypatch.setitem(procesos._PROCESOS, job, proc)
+    monkeypatch.setattr(ejecucion, "_senalar_grupo", lambda *_: True)
+    monkeypatch.setattr(ejecucion, "_forget_process", forget)
+    monkeypatch.setattr(ejecucion, "_run_uploadrr_subprocess_body", body)
+    try:
+        ejecucion._run_uploadrr_subprocess(job, {}, [])
+        assert reaping.wait(3)
+        assert observed == [ejecucion._REAP_GRACE_S, None]
+        assert procesos._PROCESOS[job] is proc
+        assert puerta._active == 0
+        assert puerta.acquire(other)
+        puerta.release()
+        assert uq.other_live_job_for_content(db_conn, following)["id"] == job
+        assert not reenvio_qbit._escribir_estado(job, reenvio_qbit.EN_CURSO, solo_si_libre=True, conn=db_conn)
+        refused = ue.delete_upload_job(job, confirmation=ue.DELETE_CONFIRMATION_TOKEN, conn=db_conn)
+        assert refused["error"] == "invalid_status"
+        if replacement:
+            monkeypatch.setitem(procesos._PROCESOS, job, newer)
+    finally:
+        exit_child.set()
+
+    assert reaped.wait(3)
+    assert procesos._PROCESOS.get(job) is (newer if replacement else None)
+
+
+def test_launch_failure_withdraws_handoff_without_releasing_preparation_slot(
+        db_conn, tmp_path, puerta, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
+    from emuwarez_uploadrr.services.upload_execution import procesos
+
+    _ajustes_uploadrr(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
+    prepared = tmp_path / "prepared.mkv"
+    prepared.write_bytes(b"fixture")
+    job = _fila_lista(db_conn, prepared)
+    assert puerta.acquire(job)
+
+    def fail(_thread):
+        assert job in procesos._UPLOAD_HANDOFFS
+        raise RuntimeError("thread unavailable")
+
+    monkeypatch.setattr(threading.Thread, "start", fail)
+    try:
+        with pytest.raises(RuntimeError, match="thread unavailable"):
+            ue.start_upload_job(job, dry_run=False, start=True, confirmation=ue.CONFIRMATION_TOKEN, conn=db_conn,
+                                pre_gated=True)
+        assert job not in procesos._UPLOAD_HANDOFFS
+        assert puerta._active == 1  # preparation still owns this release
+    finally:
+        puerta.release()

@@ -120,11 +120,10 @@ def _aviso_incierta(latest: dict | None, tracker: str) -> str | None:
 
 
 def _condicion_activa() -> tuple[str, tuple]:
-    """La condición SQL de un trabajo vivo: en un estado activo, o cancelado con su hilo aún en marcha."""
-    with _LOCK:
-        vivos = sorted(_EN_CURSO)
+    """La condición SQL de un trabajo vivo: en un estado activo o con un dueño local."""
+    vivos = sorted(_local_content_owners())
     return (f"(status IN ({','.join('?' * len(ACTIVE_JOB_STATUSES))}) "
-            f"OR (status = 'cancelled' AND id IN ({','.join('?' * len(vivos))})))", (*ACTIVE_JOB_STATUSES, *vivos))
+            f"OR id IN ({','.join('?' * len(vivos))}))", (*ACTIVE_JOB_STATUSES, *vivos))
 
 
 def trabajo_activo(conn, item_id: int, tracker: str | None = None) -> dict | None:
@@ -144,12 +143,12 @@ ESPERA_ENTRE_TRACKERS_S = 3.0
 
 def _local_content_owners() -> set[int]:
     """Workers or supervised children that can still touch the prepared files."""
-    from .upload_execution.procesos import _PROCESOS, _PROCESOS_LOCK
+    from .upload_execution.procesos import _PROCESOS, _PROCESOS_LOCK, _UPLOAD_HANDOFFS
 
     with _LOCK:
         prep = set(_EN_CURSO)
     with _PROCESOS_LOCK:
-        return prep | set(_PROCESOS)
+        return prep | _UPLOAD_HANDOFFS | set(_PROCESOS)
 
 
 def _anterior_en_curso(conn, job_id: int) -> dict | None:
@@ -172,14 +171,14 @@ def _anterior_en_curso(conn, job_id: int) -> dict | None:
     ).fetchone())
 
 
-def _busy_predicate(outer: str) -> tuple[str, tuple]:
+def _busy_predicate(outer: str, live: list[int] | None = None) -> tuple[str, tuple]:
     """SQL condition on alias `o`: another upload of the same content as row `outer` that is live or being resent to
     qBittorrent. Same content means the same library item or, for rows that lost theirs, the same prepared file.
     Live means an active status, a direct start waiting for its slot ('ready' at the queued stage) or a pipeline
     thread still running. They all share the uploads-folder file and Uploadrr's `tmp/<name>`."""
     from .upload_execution.comun import ETAPA_ESPERANDO_TURNO
-    with _LOCK:
-        live = sorted(_EN_CURSO)
+    if live is None:
+        live = sorted(_local_content_owners())
     sql = (f"o.id != {outer}.id "
            f"AND (({outer}.library_item_id IS NOT NULL AND o.library_item_id = {outer}.library_item_id) "
            f"OR ({outer}.prepared_path IS NOT NULL AND o.prepared_path = {outer}.prepared_path)) "
@@ -214,8 +213,10 @@ def resend_running_for_content(conn, job_id: int) -> dict | None:
 def content_busy_sql(outer: str = "upload_jobs") -> tuple[str, tuple]:
     """`NOT EXISTS` guard for an UPDATE that claims row `outer` for a resend: checking and claiming in one statement,
     so two resends (or a resend and a new upload) of the same content can't both pass the check."""
-    sql, params = _busy_predicate(outer)
-    return f"NOT EXISTS (SELECT 1 FROM upload_jobs o WHERE {sql})", params
+    owners = sorted(_local_content_owners())
+    sql, params = _busy_predicate(outer, owners)
+    return (f"{outer}.id NOT IN ({','.join('?' * len(owners))}) "
+            f"AND NOT EXISTS (SELECT 1 FROM upload_jobs o WHERE {sql})", (*owners, *params))
 
 
 def _esperar_a_la_anterior(job_id: int, *, watcher_stop: threading.Event | None = None) -> bool:
