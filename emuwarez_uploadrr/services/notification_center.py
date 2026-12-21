@@ -57,6 +57,9 @@ EVENT_TYPES: dict[str, str] = {
     "cuenta_seeding_baja": N_("Bajón de seeding en eMuwarez"),
     # services/screenshot_health.py: uploads whose hosted screenshots stopped loading since the last check.
     "capturas_caidas": N_("Capturas caídas en tus subidas"),
+    # services/upload_followup.py: what becomes of an upload on its tracker between two readings of your uploads.
+    "upload_approved": N_("Subida aprobada en el tracker"),
+    "upload_missing": N_("Subida que no aparece en el tracker"),
 }
 
 # Eventos que NO se mandan a Discord/Telegram salvo que se pidan a mano.
@@ -67,9 +70,10 @@ EVENT_TYPES: dict[str, str] = {
 # defecto, que es donde se mira el estado de la aplicación.
 # Que el asistente haya terminado de comprobar solo le sirve a quien tiene la aplicación abierta.
 # Dead screenshots of old uploads (weekly task) are looked at and fixed from the app, with no hurry.
+# An approved upload needs nothing done; one that is missing does, so a chat with the default events gets that one.
 # The intake folder names files and folders the user may not want in a chat: opt-in there.
 SOLO_UI_POR_DEFECTO: frozenset[str] = frozenset({"version_available", "upload_prepared", "capturas_caidas",
-                                                 "intake_ready"})
+                                                 "intake_ready", "upload_approved"})
 
 # When a channel has never been configured, default to forwarding every event
 # (so enabling Discord/Telegram "just works" without extra clicks).

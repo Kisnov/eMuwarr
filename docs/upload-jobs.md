@@ -95,4 +95,7 @@ After a normal upload, a `cliente` event with reason `faltan_ficheros`/`error_fi
 the files; `ruta` says where it looks) fails the `qbittorrent_add` phase with `comun.mensaje_qbit_fallo`; the upload itself stays completed.
 eMuwarez hides every new upload until a moderator approves it (up to a day): `/api/torrents/<id>` is a 404 and the
 `uploader=` search leaves it out, so `my_torrents.pending_moderation` flags a completed, non-anonymous upload
-missing from a later «Tus subidas» read, without asking the tracker anything else.
+missing from a later «Tus subidas» read. `upload_followup.py` compares each read with the previous one: it notices when a
+pending upload gets listed, and when one is gone (listed before, missing from two reads in a row) or still unlisted after
+3 days, both confirmed by a 404 of `/api/torrents/<id>` (at most 5 of those per tracker and read). The API gives no
+moderation status or reason, so rejected and removed look the same. The first read marks old missing uploads silently.

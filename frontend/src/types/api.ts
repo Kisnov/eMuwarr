@@ -746,8 +746,10 @@ export interface UploadJob {
   // Fallida por duplicado: los torrents del tracker con los que chocó, el nombre más parecido primero.
   // null si no falló por duplicado; vacía si Uploadrr no dijo con cuáles.
   duplicados?: { nombre: string; tamaño: number; enlace: string | null }[] | null
-  // Completada pero eMuwarez aún no la enseña: se deduce de «Tus subidas» (cada 6 h), puede ir con retraso.
+  // Completada pero su tracker aún no la enseña: se deduce de «Tus subidas» (cada 6 h), puede ir con retraso.
   pendiente_moderacion?: boolean
+  // Lo mismo con más detalle: `sin_aparecer` si lleva días así, `desaparecida` si antes salía. null: sale, o no se sabe.
+  estado_en_tracker?: 'pendiente' | 'sin_aparecer' | 'desaparecida' | null
   // Hosted screenshots the weekly check found dead, out of all this upload left (services/screenshot_health.py).
   capturas_caidas?: number
   capturas_total?: number

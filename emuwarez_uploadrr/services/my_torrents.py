@@ -9,7 +9,8 @@ cada consulta unos minutos, así que pedirla más a menudo no daría cifras más
 
 UNIT3D no da las subidas anónimas al buscar por usuario, así que no salen. Tampoco las que siguen pendientes de
 moderación (en eMuwarez, hasta que un moderador las aprueba, a veces un día): `pending_moderation` lo deduce de
-eso, con la lectura del tracker de cada subida, sin pedir nada más.
+eso, con la lectura del tracker de cada subida, sin pedir nada más. Lo que cambia de una lectura a la siguiente (una
+aprobada, una que ya no sale) lo sigue services/upload_followup.py.
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ from ..database import get_json_state, set_json_state
 from ..i18n import N_, t
 from ..integrations.base import IntegrationError, error_inesperado, texto_de_error
 from ..integrations.emu import emu_fetch_all_torrents
+from . import upload_followup
 from .trackers import EMU, Tracker, with_key
 from .settings import ajuste_de_tracker
 
@@ -120,6 +122,7 @@ def _sync(conn: sqlite3.Connection, now: Optional[datetime], tracker: Tracker) -
 
     now = now or datetime.now()
     day = now.strftime("%Y-%m-%d")
+    before = _reading(conn, tracker)
     try:
         # La lista es entera cada vez: lo que ya no sale es que se ha borrado del tracker.
         conn.execute("DELETE FROM emu_mis_torrents WHERE tracker = ?", (tracker.id,))
@@ -141,12 +144,15 @@ def _sync(conn: sqlite3.Connection, now: Optional[datetime], tracker: Tracker) -
         # Con su zona: la interfaz lee una hora sin zona como UTC.
         set_json_state(conn, f"{tracker.id}.{STATE_KEY}",
                        {"leido_at": now.astimezone().isoformat(timespec="seconds"), "usuario": user})
+        changes = upload_followup.compare(conn, tracker, user, before=before, listed=(f[0] for f in rows),
+                                          short=len(rows) < (reported.get("total") or 0), now=now)
         conn.commit()
     except Exception as exc:
         conn.rollback()   # a medias no: se queda la lectura anterior entera
         # Como fallo de este tracker: los demás se leen igual.
         logger.exception("No se pudieron guardar tus subidas de %s", tracker.nombre)
         return "failed", t("No se pudieron guardar: {error}", error=texto_de_error(exc))
+    upload_followup.finish(conn, tracker, user, key, changes)
     no_seeders = sum(1 for f in rows if f[4] == 0)
     return "completed", t("{n} subidas, {sin} sin seeders", n=len(rows), sin=no_seeders)
 
@@ -164,17 +170,21 @@ def reading_of(conn: sqlite3.Connection, tracker: Tracker) -> Optional[dict[str,
     return _current_state(conn, tracker)
 
 
+def _reading(conn: sqlite3.Connection, tracker: Tracker) -> Optional[tuple[datetime, frozenset[int]]]:
+    """(cuándo, ids) de la última lectura del usuario de ahora en `tracker`, o None si no hay."""
+    state = _current_state(conn, tracker)
+    if not state:
+        return None
+    ids = frozenset(row[0] for row in conn.execute(
+        "SELECT torrent_id FROM emu_mis_torrents WHERE tracker = ?", (tracker.id,)))
+    return datetime.fromisoformat(state["leido_at"]).astimezone(), ids
+
+
 def reading_for_moderation(conn: sqlite3.Connection) -> dict[str, tuple[datetime, frozenset[int]]]:
     """{tracker: (cuándo, ids)} de la última lectura de tus subidas en cada tracker que la tiene, para
     `pending_moderation`. Se pide una vez para toda la lista de subidas."""
-    readings = {}
-    for tracker in with_key(conn):
-        state = _current_state(conn, tracker)
-        if state:
-            ids = frozenset(row[0] for row in conn.execute(
-                "SELECT torrent_id FROM emu_mis_torrents WHERE tracker = ?", (tracker.id,)))
-            readings[tracker.id] = (datetime.fromisoformat(state["leido_at"]).astimezone(), ids)
-    return readings
+    readings = {tracker.id: _reading(conn, tracker) for tracker in with_key(conn)}
+    return {tracker_id: reading for tracker_id, reading in readings.items() if reading}
 
 
 def _is_anonymous(job: dict[str, Any]) -> bool:

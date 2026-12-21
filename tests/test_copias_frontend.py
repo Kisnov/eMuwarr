@@ -359,3 +359,9 @@ def test_the_wizard_copies_of_the_checks_and_the_sources_match():
     m = re.search(r"const CATEGORIA[^=]*=\s*\{(.*?)\}", _texto("utils/elegibilidad.ts"), re.S)
     assert m, "CATEGORIA not found in utils/elegibilidad.ts"
     assert set(re.findall(r"(\w+):\s*'", m.group(1))) == set(VARIANTS)
+
+
+def test_los_dias_sin_aparecer_en_el_tracker_coinciden():
+    """El chip de «Sin aparecer» dice los días que espera el servidor antes de avisar."""
+    from emuwarez_uploadrr.services.upload_followup import DAYS_WITHOUT_LISTING
+    assert f"Han pasado más de {DAYS_WITHOUT_LISTING} días" in _texto("utils/estadoDeSubida.ts")
