@@ -62,6 +62,7 @@ TAREAS_SIN_TRABAJO = [
     (scheduler.TASK_CARPETAS, "No hay nada por identificar en las carpetas manuales"),
     (scheduler.TASK_INTAKE, "No hay carpetas de entrada"),
     (scheduler.TASK_INSTANCE_WATCH, "No hay instancias de Radarr o Sonarr activas"),
+    (scheduler.TASK_SEEDING, "qBittorrent no está configurado"),
     (scheduler.TASK_RESUMEN_PETICIONES, "El resumen diario está desactivado (Ajustes → Notificaciones)"),
 ]
 

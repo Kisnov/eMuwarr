@@ -113,11 +113,11 @@ def _bell_defaults() -> None:
     Best-effort: never blocks the startup."""
     try:
         from emuwarez_uploadrr.database import db
-        from emuwarez_uploadrr.services.screenshot_health import bell_takes_the_note_once
-        from emuwarez_uploadrr.services.upload_followup import bell_takes_the_notes_once
+        from emuwarez_uploadrr.services import screenshot_health, seeding_watch, upload_followup
         with db() as conn:
-            bell_takes_the_note_once(conn)
-            bell_takes_the_notes_once(conn)
+            screenshot_health.bell_takes_the_note_once(conn)
+            upload_followup.bell_takes_the_notes_once(conn)
+            seeding_watch.bell_takes_the_note_once(conn)
     except Exception:
         logging.getLogger("emuwarez.web").warning("No se pudieron activar los avisos nuevos de la campana",
                                                   exc_info=True)
