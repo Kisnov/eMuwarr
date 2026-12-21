@@ -125,7 +125,10 @@ COPY emuwarez_uploadrr/ ./emuwarez_uploadrr/
 # list never depends on what is mounted over /opt/Uploadrr. Each upload hands Uploadrr a copy of these (--tracker-files).
 COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/
 
-RUN pip install --no-cache-dir --no-deps -e .
+# pip and ensurepip are build tooling, not runtime dependencies.
+RUN pip install --no-cache-dir --no-deps -e . \
+    && python -m pip uninstall -y pip \
+    && rm -r "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')/ensurepip"
 
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
