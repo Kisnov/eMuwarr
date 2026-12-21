@@ -130,6 +130,14 @@ notifications: dict[str, str] = {
     "Capturas caídas en tus subidas": "Dead screenshots in your uploads",
     "Subida aprobada en el tracker": "Upload approved on the tracker",
     "Subida que no aparece en el tracker": "Upload missing from the tracker",
+    # services/seeding_watch.py
+    "Subidas que han dejado de sembrarse": "Uploads that stopped seeding",
+    "Una subida ha dejado de sembrarse": "An upload stopped seeding",
+    "{n} subidas han dejado de sembrarse": "{n} uploads stopped seeding",
+    "qBittorrent no encuentra sus archivos o no puede leerlos. Mira que el disco esté montado y que no se hayan "
+    "borrado, y fuerza una comprobación en qBittorrent.":
+        "qBittorrent can't find their files or can't read them. Check that the disk is mounted and that they weren't "
+        "deleted, and force a recheck in qBittorrent.",
     "Capturas caídas en {n} subidas": "Dead screenshots in {n} uploads",
     "Capturas caídas en una subida": "Dead screenshots in one upload",
     "Ya no se ven algunas capturas de: {titles}. La página del torrent en el tracker las enseña rotas.":

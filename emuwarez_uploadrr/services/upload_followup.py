@@ -25,6 +25,7 @@ from ..database import get_json_state, set_json_state
 from ..i18n import t
 from ..integrations.base import IntegrationError, texto_de_error
 from ..integrations.emu import emu_get_torrent
+from .notification_center import bell_takes_once, emit_about_uploads, forward_about_uploads
 from .settings import ajuste_de_tracker
 from .trackers import EMU, Tracker, with_key
 
@@ -169,8 +170,8 @@ def compare(conn: sqlite3.Connection, tracker: Tracker, user: str, *, before: Op
     if approved:
         title = (t("Subida aprobada en {tracker}", tracker=tracker.nombre) if len(approved) == 1
                  else t("{n} subidas aprobadas en {tracker}", n=len(approved), tracker=tracker.nombre))
-        changes.approved = _store(conn, EVENT_APPROVED, title, t("Ya sale en tus subidas del tracker."), approved,
-                                  "success")
+        changes.approved = emit_about_uploads(conn, EVENT_APPROVED, title, t("Ya sale en tus subidas del tracker."),
+                                              approved, "success")
     return changes
 
 
@@ -179,7 +180,7 @@ def finish(conn: sqlite3.Connection, tracker: Tracker, user: str, key: str, chan
     tracker. Never raises: the reading is already good."""
     try:
         if changes.approved:
-            _forward(conn, changes.approved)
+            forward_about_uploads(conn, changes.approved)
         _confirm(conn, tracker, user, key, changes)
     except Exception:  # noqa: BLE001 — the reading doesn't fail because of its follow-up
         conn.rollback()
@@ -217,14 +218,14 @@ def _confirm(conn: sqlite3.Connection, tracker: Tracker, user: str, key: str, ch
     _save(conn, tracker, user, {**marked, **found}, _was_short(conn, tracker),
           [i for i in _failed(conn, tracker) if i not in asked] + failed)
     if gone:
-        notices.append(_store(
+        notices.append(emit_about_uploads(
             conn, EVENT_MISSING,
             t("Una subida ya no aparece en {tracker}", tracker=tracker.nombre) if len(gone) == 1
             else t("{n} subidas ya no aparecen en {tracker}", n=len(gone), tracker=tracker.nombre),
             t("Antes salía y ahora el tracker no la encuentra: la habrán retirado o sustituido. Si no has sido tú, mira "
               "tus mensajes allí."), gone, "warning"))
     if never:
-        notices.append(_store(
+        notices.append(emit_about_uploads(
             conn, EVENT_MISSING,
             t("Una subida sigue sin aparecer en {tracker}", tracker=tracker.nombre) if len(never) == 1
             else t("{n} subidas siguen sin aparecer en {tracker}", n=len(never), tracker=tracker.nombre),
@@ -232,41 +233,8 @@ def _confirm(conn: sqlite3.Connection, tracker: Tracker, user: str, key: str, ch
               "haber sido rechazada. Mira tus mensajes allí.", days=DAYS_WITHOUT_LISTING), never, "warning"))
     conn.commit()
     for notice in notices:
-        _forward(conn, notice)
-
-
-def _store(conn: sqlite3.Connection, event: str, title: str, body: str, jobs: list[dict[str, Any]],
-           level: str) -> dict[str, Any]:
-    """The bell's row, in the caller's transaction, and what `_forward` needs after its commit. One upload opens its own
-    page; several, Subidas, with their titles in the text."""
-    from .notification_center import emit
-    names = [str(job.get("title") or f"#{job['id']}") for job in jobs]
-    one = len(jobs) == 1
-    if not one:
-        body = f"{', '.join(names[:5])}{'…' if len(names) > 5 else ''}. {body}"
-    content = names[0] if one else None
-    stored = emit(conn, event, title, body, level=level, link=None if one else "/uploads",
-                  entity_type="upload_job" if one else None, entity_id=jobs[0]["id"] if one else None,
-                  content_title=content, commit=False, dispatch=False, announce=False)
-    return {"event_type": event, "title": title, "body": body, "level": level, "content_title": content,
-            "stored": bool(stored)}
-
-
-def _forward(conn: sqlite3.Connection, notice: dict[str, Any]) -> None:
-    from .notification_center import app_link, forward
-    forward(conn, link=app_link(conn, "/uploads"), **notice)
-
-
-_BELL_KEY = "seguimiento_en_campana"
+        forward_about_uploads(conn, notice)
 
 
 def bell_takes_the_notes_once(conn: sqlite3.Connection) -> None:
-    """Add the two notices to a bell whose events were already chosen, once, as services/screenshot_health.py does with
-    its own: a user who takes them out later keeps them out."""
-    from ..database import activar_evento_en_la_campana, get_state, set_state
-    if get_state(conn, _BELL_KEY):
-        return
-    for event in (EVENT_APPROVED, EVENT_MISSING):
-        activar_evento_en_la_campana(conn, event)
-    set_state(conn, _BELL_KEY, "1")
-    conn.commit()
+    bell_takes_once(conn, "seguimiento_en_campana", EVENT_APPROVED, EVENT_MISSING)

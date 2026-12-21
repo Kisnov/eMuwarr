@@ -99,3 +99,5 @@ missing from a later «Tus subidas» read. `upload_followup.py` compares each re
 pending upload gets listed, and when one is gone (listed before, missing from two reads in a row) or still unlisted after
 3 days, both confirmed by a 404 of `/api/torrents/<id>` (at most 5 of those per tracker and read). The API gives no
 moderation status or reason, so rejected and removed look the same. The first read marks old missing uploads silently.
+`seeding_watch.py` (hourly task, qBittorrent only) gives one grouped notice for uploads with missing files or an error in
+two reads at least 10 minutes apart. What its first read finds broken is marked silently, except uploads of the last day.
