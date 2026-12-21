@@ -20,6 +20,7 @@ import logging
 import os
 import re
 import sqlite3
+import stat
 import threading
 import time
 from datetime import datetime, timezone
@@ -622,7 +623,7 @@ def _raw(row) -> dict:
 
 def _signature(row) -> str:
     """What the last scan read of the file: its size and modification time."""
-    return f"{row['size_bytes']}:{_raw(row).get('mtime')}"
+    return f"{row['size_bytes']}:{_raw(row).get('mtime_ns')}"
 
 
 def _files(conn: sqlite3.Connection, instance_id: int) -> list[dict]:
@@ -673,7 +674,7 @@ def _look(raiz: str) -> dict[str, tuple[int, int]]:
             st = os.stat(path)
         except OSError:
             continue
-        found[path] = (int(st.st_size), int(st.st_mtime))
+        found[path] = (int(st.st_size), st.st_mtime_ns)
     return found
 
 
@@ -999,7 +1000,7 @@ def _root(conn: sqlite3.Connection, instance_id: int) -> Optional[str]:
     from .instances import get_instance
     from .library.carpeta import ruta_de_carpeta
     instance = get_instance(conn, instance_id)
-    return ruta_de_carpeta(instance.url) if instance is not None else None
+    return ruta_de_carpeta(instance.url) if instance and instance.type == "carpeta" else None
 
 
 def _inside_folder(conn: sqlite3.Connection, row: dict, instance_id: int) -> bool:
@@ -1083,6 +1084,79 @@ def _reads_same_file(conn: sqlite3.Connection, row: dict) -> bool:
         return False
 
 
+def _fingerprint(st: os.stat_result) -> list[int]:
+    return [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns]
+
+
+def approval_valid(conn, job: dict, *, source: str | None = None, prepared: str | None = None) -> bool:
+    """Re-read the folder and library even after the worker took the job. Check the opened file, including
+    the exact source chosen by nomenclature. Only the worker's output link can live outside the intake root."""
+    from .path_mapping import resolve_local_path, ruta_de_lectura
+
+    saved = job.get("intake_approval")
+    if saved == "manual":
+        return True
+    try:
+        approval = json.loads(saved)
+        if not isinstance(approval, dict):
+            return False
+        current = conn.execute(
+            "SELECT intake_approval, library_item_id, tracker, source_path, prepared_path FROM upload_jobs WHERE id = ?",
+            (job["id"],)).fetchone()
+        if not current or any(current[k] != job[k] for k in ("intake_approval", "library_item_id", "tracker", "source_path")):
+            return False
+        if prepared is not None and current["prepared_path"] != prepared:
+            return False
+        item = conn.execute("SELECT * FROM library_items WHERE id = ?", (job["library_item_id"],)).fetchone()
+        if not item or item["item_type"] not in ("movie", "episode"):
+            return False
+        row = dict(item)
+        instance_id = row["instance_id"]
+        rules = get_rules(conn, instance_id)
+        root = _root(conn, instance_id)
+        if (not root or rules["base_pendiente"] or rules["auto_upload"] is not True
+                or job["tracker"] not in rules["trackers"]
+                or not _still_stands(conn, instance_id, {"generacion": approval["generation"]})
+                or approval["instance"] != instance_id or approval["item"] != row["id"]
+                or approval["path"] != row["path"] or approval["path"] != job["source_path"]
+                or approval["root"] != os.path.realpath(root, strict=True)
+                or not rules["dispositivo"] or approval["device"] != rules["dispositivo"]
+                or _device(root) != approval["device"]):
+            return False
+        read = ruta_de_lectura(row, conn)
+        paths = {row["path"], resolve_local_path(read, conn) or read}
+        if source is not None:
+            paths.add(source)
+        for path in paths:
+            real = os.path.realpath(path, strict=True)
+            if (real != approval["real"] or os.path.commonpath([approval["root"], real]) != approval["root"]
+                    or _on_other_mount(path, rules, root) is not False):
+                return False
+        if prepared is not None:
+            from .upload_folder import in_uploads_folder
+            if not in_uploads_folder(prepared):
+                return False
+            if os.path.islink(prepared) and os.path.realpath(prepared, strict=True) != approval["real"]:
+                return False
+            paths.add(prepared)
+        for path in paths:
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+            try:
+                st = os.fstat(fd)
+                if (not stat.S_ISREG(st.st_mode) or _fingerprint(st) != approval["file"]
+                        or not os.path.samestat(st, os.stat(path))):
+                    return False
+            finally:
+                os.close(fd)
+        return True
+    except (OSError, ValueError, TypeError, KeyError, IntegrationError, RecursionError):
+        return False
+
+
+def approval_error() -> str:
+    return i18n.t("No se pudo verificar el archivo aprobado en la carpeta de entrada. Revisa el archivo y súbelo tú.")
+
+
 def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, green: dict, fields: dict,
                           targets: list[str], instance_id: Optional[int],
                           left: Optional[dict] = None) -> tuple[list[str], Optional[str]]:
@@ -1095,7 +1169,8 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
         return [], i18n.t("es un enlace a un archivo de fuera de la carpeta de entrada: súbelo tú")
     try:
         st = os.stat(row["path"])
-        unchanged = f"{st.st_size}:{int(st.st_mtime)}" == _signature(row)
+        unchanged = (stat.S_ISREG(st.st_mode) and f"{st.st_size}:{st.st_mtime_ns}" == _signature(row)
+                     and _raw(row).get("file_id") == [st.st_dev, st.st_ino])
     except OSError:
         unchanged = False
     if not unchanged:
@@ -1122,12 +1197,19 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
             left[t] = i18n.t("el catálogo del tracker tiene algo de este título desde que se comprobó")
     targets = clear
     first = sorted(targets, key=lambda t: t != trackers.POR_DEFECTO)[0]
-    batch_id = _note_queuing(conn, row, targets, instance_id) if instance_id is not None else None
+    if not root or not (device := _device(root)) or device != rules.get("dispositivo"):
+        return [], i18n.t("la carpeta de entrada cambió de recurso mientras se comprobaba: súbelo tú")
+    approval = json.dumps({
+        "instance": instance_id, "item": row["id"], "generation": rules["generacion"],
+        "root": os.path.realpath(root), "device": device, "path": row["path"],
+        "real": os.path.realpath(row["path"]), "file": _fingerprint(st),
+    })
+    batch_id = _note_queuing(conn, row, targets, instance_id)
     try:
         # Unticked «Anónima» leaves it to the group's own marks in each tracker, like the wizard does.
         queued = enqueue_batch(conn, [{"item_id": row["id"], "checks": green[first], "campos": fields["fields"]}],
                                targets, maximum=1, anonymous=True if rules.get("anonymous") else None,
-                               batch_id=batch_id)
+                               batch_id=batch_id, intake_approval=approval)
     except BatchRejected as exc:
         return [], "; ".join(exc.reasons)
     if batch_id is not None:

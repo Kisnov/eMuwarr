@@ -24,6 +24,7 @@ CON_ID = "Oppenheimer (2023) {tmdb-872585}/Oppenheimer.2023.1080p.AMZN.WEB-DL.DD
 SIN_ID = "Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
 VERDE = {"ready": True, "checks": [{"id": "x", "status": "ok"}], "avisos": []}
 _REAL_CHECKS = upload_checks.run_upload_checks   # before any fixture fakes it
+_REAL_BATCH = batches.enqueue_batch
 
 
 @pytest.fixture(autouse=True)
@@ -2414,3 +2415,124 @@ def test_una_temporada_que_llega_cuando_ya_no_queda_la_confirmada_cuenta_su_id(c
     for _ in range(3):
         _vigilar(conn)
     assert len(falsos["encolados"]) == antes
+
+
+@pytest.mark.parametrize("case", ["approved", "mtime", "inode", "outside", "root", "rules", "missing",
+                                  "legacy", "plan", "before_start", "mount", "resync", "at_launch"])
+def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia, falsos, monkeypatch):
+    """The UI's save, scheduled observations, batch, persisted queue and worker. Only local test media."""
+    from emuwarez_uploadrr import database
+    from emuwarez_uploadrr.services import (mkv_remux, nomenclature, trackers, upload_execution, upload_folder,
+                                            upload_queue as queue, uploadrr_contract)
+
+    pending, starts, links = [], [], []
+    monkeypatch.setattr(batches, "enqueue_batch", _REAL_BATCH)
+    monkeypatch.setattr(trackers, "motivo_para_no_subir", lambda *a: None)
+    monkeypatch.setattr(queue, "_season_upload_preconditions", lambda *a: [])
+    monkeypatch.setattr(source_assistant, "update_nomenclature_fields_preview", lambda *a, **kw: {})
+    monkeypatch.setattr(nomenclature, "save_manual_nomenclature_fields", lambda *a, **kw: None)
+    monkeypatch.setattr(queue, "_lanzar_trabajo", pending.append)
+    monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(raiz.parent)])
+    monkeypatch.setattr(mkv_remux, "check_mkvmerge_available", lambda: {"available": False})
+    monkeypatch.setattr(queue, "_check_generic_upload_preconditions", lambda *a, **kw: True)
+    monkeypatch.setattr(queue, "_sin_tipo_en_su_tracker", lambda *a: False)
+    url = f"/api/instances/{instancia.id}/entrada"
+    rules = {"enabled": True, "trackers": ["emu"], "auto_upload": True}
+    assert client.put(url, headers=auth_headers, json=rules).json()["auto_upload"]
+    _vigilar(conn)
+    file = _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    (job_id,) = pending
+    job = upload_execution.get_upload_job(job_id)
+    approval = json.loads(job["intake_approval"])
+    assert approval["file"] == [file.stat().st_dev, file.stat().st_ino, file.stat().st_size, file.stat().st_mtime_ns]
+    outside = _dejar(raiz.parent, "other.mkv")
+    if case in ("mtime", "inode"):
+        approval["file"][3 if case == "mtime" else 1] += 1
+        conn.execute("UPDATE upload_jobs SET intake_approval = ?", (json.dumps(approval),))
+    elif case == "outside":
+        conn.execute("UPDATE library_items SET prepared_path = ?", (str(outside),))
+    elif case == "mount":
+        monkeypatch.setattr(intake_folder, "_mount_points", lambda: [str(file.parent)])
+    elif case == "resync":
+        conn.execute("UPDATE library_items SET path = ?", (str(outside),))
+    elif case == "root":
+        monkeypatch.setattr(intake_folder, "_root", lambda *a: str(raiz.parent))
+    elif case == "rules":
+        assert client.put(url, headers=auth_headers, json={**rules, "auto_upload": False}).status_code == 200
+    elif case == "missing":
+        conn.execute("UPDATE upload_jobs SET intake_approval = '{}'")
+    elif case == "legacy":
+        conn.execute("UPDATE upload_jobs SET intake_approval = 'manual'")
+        for _ in range(2):
+            database._migrate_intake_approval(conn, 71)
+    conn.commit()
+    monkeypatch.setattr(nomenclature, "build_nomenclature_apply_plan", lambda *a, **kw: {
+        "status": "ready", "source_path": str(outside if case == "plan" else file), "nombre": "Test.mkv"})
+    real_link = upload_folder.plain_link
+
+    def link(source, target):
+        links.append(target)
+        return real_link(source, target)
+
+    def ready(*a, **kw):
+        if case == "before_start":
+            intake_folder.save_rules(conn, instancia.id, {**rules, "auto_upload": False})
+        return True
+
+    def start(job_id, **kw):
+        starts.append(job_id)
+        queue._upload_concurrency_gate.release()
+        return {}
+
+    monkeypatch.setattr(upload_folder, "plain_link", link)
+    monkeypatch.setattr(queue, "_populate_ready", ready)
+    monkeypatch.setattr(upload_execution, "start_upload_job", start)
+    queue._run_queued_job(job_id)
+    result = upload_execution.get_upload_job(job_id)
+    if case == "at_launch":
+        from emuwarez_uploadrr.services.upload_execution import ejecucion
+        assert starts == [job_id]
+        advance = ejecucion._avanzar_job
+
+        def change_during_start(*args, **kwargs):
+            intake_folder.save_rules(conn, instancia.id, {**rules, "tag": "OTHER"})
+            return advance(*args, **kwargs)
+
+        monkeypatch.setattr(ejecucion, "_avanzar_job", change_during_start)
+        monkeypatch.setattr(ejecucion, "_lanzar_uploadrr", lambda *a: pytest.fail("unexpected launch"))
+        ejecucion._run_uploadrr_subprocess_body(job_id, {"executable": "fake", "args": [],
+                                                        "source_path": result["prepared_path"]}, [])
+        assert intake_folder.get_rules(conn, instancia.id)["tag"] == "OTHER"
+        assert upload_execution.get_upload_job(job_id)["error_message"] == intake_folder.approval_error()
+        return
+    assert starts == ([job_id] if case == "approved" else []), result["error_message"]
+    assert len(links) == int(case in ("approved", "before_start"))
+    if case == "approved":
+        from emuwarez_uploadrr.services.upload_execution import ejecucion
+        assert os.path.samefile(file, links[0])
+        assert ejecucion._intake_ready(result, {"source_path": links[0]})
+    else:
+        assert result["status"] == "failed" and result["error_message"] == intake_folder.approval_error()
+        retry = queue.queue_retry_for_job(job_id, conn=conn, desde_el_principio=True)
+        assert retry["job"]["intake_approval"] == result["intake_approval"]
+
+
+def test_intake_upgrades_second_precision_without_replaying_notices(conn, raiz, instancia, falsos):
+    from emuwarez_uploadrr.services import library
+    _activar(conn, instancia)
+    file = _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    _vigilar(conn)
+    row = conn.execute("SELECT id, raw_json FROM library_items WHERE item_type='movie'").fetchone()
+    raw = json.loads(row["raw_json"])
+    assert raw.pop("mtime_ns") == file.stat().st_mtime_ns
+    raw.pop("file_id")
+    raw["entrada"]["firma"] = f"{file.stat().st_size}:{raw['mtime']}"
+    conn.execute("UPDATE library_items SET raw_json=? WHERE id=?", (json.dumps(raw), row["id"]))
+    conn.commit()
+    library.sync_instance(conn, instancia)
+    _vigilar(conn)
+    assert len(_avisos(conn)) == 1
+    assert _marca(conn, "Oppenheimer")["firma"] == f"{file.stat().st_size}:{file.stat().st_mtime_ns}"

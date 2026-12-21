@@ -240,6 +240,7 @@ def _insert_and_start_queued_job(
     subir_igualmente: bool = False,
     comprobar_incierta: bool = False,
     trailer: str | None = None,
+    intake_approval: str = "manual",
     written: list | None = None,
 ) -> dict:
     """Shared by queue_upload_for_item() and queue_retry_for_job(): insert a
@@ -382,8 +383,8 @@ def _insert_and_start_queued_job(
                 nomenclature_proposal_id, nomenclature_snapshot_json,
                 remux_overrides_json, remux_snapshot_json, season_overrides_json,
                 reutiliza_preparacion, lote_id, anonimo, personal_release, tracker, copia_de_job_id, descripcion,
-                subir_igualmente, trailer, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, 'queued', 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                subir_igualmente, trailer, intake_approval, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'queued', 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 item["id"], request_item_id, request_title, request_url,
@@ -406,6 +407,7 @@ def _insert_and_start_queued_job(
                 (descripcion or "").strip() or None,
                 int(subir_igualmente),
                 (trailer or "").strip() or None,
+                intake_approval,
                 now_iso, now_iso,
             ),
         )
@@ -516,6 +518,7 @@ def queue_upload_for_item(
     confirmar_incierta: bool = False,
     conn=None,
     trailer: str | None = None,
+    intake_approval: str = "manual",
 ) -> dict:
     """Encola la subida de un elemento. `lote_id`: la etiqueta de la tanda o lote al que pertenece (no se hereda
     del trabajo anterior del elemento: solo el reintento de un trabajo la conserva). `tracker`: a cuál (eMuwarez si
@@ -572,7 +575,7 @@ def queue_upload_for_item(
             anonimo=anonimo, personal_release=personal_release,
             tracker=tracker,
             descripcion=descripcion,
-            trailer=trailer,
+            trailer=trailer, intake_approval=intake_approval,
             comprobar_incierta=not confirmar_incierta,
         )
     finally:
@@ -665,7 +668,7 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
             tracker=original.get("tracker") or trackers.POR_DEFECTO,
             copia_de_job_id=original.get("copia_de_job_id"),
             descripcion=original.get("descripcion"),
-            trailer=original.get("trailer"),
+            trailer=original.get("trailer"), intake_approval=original["intake_approval"],
             subir_igualmente=subir_igualmente,
         )
     finally:
@@ -1898,6 +1901,16 @@ class _Trabajo:
     puerta_traspasada: bool = False
 
 
+class IntakeRejected(Exception):
+    """Stop preparation without triggering external failure notifications."""
+
+
+def _verify_intake(t: _Trabajo, *, source: str | None = None, prepared: str | None = None) -> None:
+    from .intake_folder import approval_valid
+    if not approval_valid(t.conn, t.job, source=source, prepared=prepared):
+        raise IntakeRejected
+
+
 def _cargar_trabajo(job_id: int, conn) -> _Trabajo | None:
     """El trabajo y su elemento, o None si no hay nada que preparar (ya
     apuntado como fallo si hacía falta)."""
@@ -1906,11 +1919,15 @@ def _cargar_trabajo(job_id: int, conn) -> _Trabajo | None:
     if not job or job.get("status") != "queued":
         return None  # cancelada justo al tocarle plaza, o el job ya no existe
     item_id = job.get("library_item_id")
+    if not item_id and job["intake_approval"] != "manual":
+        raise IntakeRejected
     if not item_id:
         _fail(job_id, i18n.t("El job no tiene un elemento de biblioteca asociado."))
         return None
     item = row_to_dict(conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone())
     if not item:
+        if job["intake_approval"] != "manual":
+            raise IntakeRejected
         _fail(job_id, i18n.t("El elemento ya no existe en la biblioteca."))
         return None
     return _Trabajo(
@@ -2049,6 +2066,11 @@ def _paso_nombre(t: _Trabajo) -> bool:
     t.plan_nombre = plan_nombre
     if plan_nombre.get("proposal"):
         _write_snapshot(job_id, "nomenclature_snapshot_json", plan_nombre["proposal"], conn=conn)
+    _verify_intake(t, source=plan_nombre["source_path"])
+    if t.job["intake_approval"] != "manual":
+        # Never rename the approved file in place, even if the configured folders overlap.
+        t.ficheros = [(t.item_id, plan_nombre["source_path"], plan_nombre["nombre"])]
+        return True
     origen = _renombrar_si_esta_en_subidas(
         job_id, t.item_id, plan_nombre["source_path"], plan_nombre["nombre"], conn, t.renombrados,
         raw_destino=plan_nombre.get("raw_destination_path"),
@@ -2071,7 +2093,13 @@ def _paso_preparar(t: _Trabajo) -> bool:
 
     job_id, conn, ficheros, is_season = t.job_id, t.conn, t.ficheros, t.is_season
     modo_de_pistas = modo_pistas(conn)
-    if not toca_el_fichero(modo_de_pistas):
+    if t.job["intake_approval"] != "manual" and toca_el_fichero(modo_de_pistas):
+        # Neither an in-place remux nor a replacement copy would retain the approved identity.
+        from .mkv_remux import MODO_NINGUNO
+        modo_de_pistas = MODO_NINGUNO
+        append_upload_log(job_id, "info", i18n.t("Subir sola conserva el archivo aprobado sin editarlo."),
+                          stream="system", conn=conn)
+    elif not toca_el_fichero(modo_de_pistas):
         append_upload_log(
             job_id, "info",
             i18n.t("Renombrar/Ordenar pistas está en Ninguno: no se tocan las pistas ni el título interno."),
@@ -2205,6 +2233,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
             update_phase_progress(job_id, "remux", int((idx * 100 + pct) / total))
 
         # En un pack, solo los idiomas elegidos para las pistas sin idioma, por capítulo.
+        _verify_intake(t, source=origen)
         r = _preparar_fichero(job_id, fid, origen, destino, modo_de_pistas, conn,
                               overrides=_overrides_de_pack(origen, t.season_overrides) if is_season
                               else t.overrides, on_progress=progreso, de_pack=is_season)
@@ -2291,6 +2320,7 @@ def _paso_iniciar(t: _Trabajo) -> bool:
     append_upload_log(t.job_id, "info", i18n.t("Preparando la subida…"), stream="system", conn=t.conn)
     if not _populate_ready(t.job_id, t.item_id, conn=t.conn, season_overrides=t.season_overrides):
         return False  # _populate_ready ya apuntó el motivo
+    _verify_intake(t, prepared=t.destino_uploadrr)
     result = start_upload_job(t.job_id, dry_run=False, start=True, confirmation=START_TOKEN, conn=t.conn,
                               pre_gated=True)
     if result.get("error"):
@@ -2385,6 +2415,8 @@ def _run_queued_job(job_id: int) -> None:
         if trabajo is None:
             return
         for i, paso in enumerate(PASOS):
+            _verify_intake(trabajo, source=trabajo.ficheros[0][1] if trabajo.ficheros else None,
+                           prepared=trabajo.destino_uploadrr or None)
             if not _mark(job_id, stage=paso.stage, **({"started_at": _now_iso()} if i == 0 else {})):
                 append_upload_log(job_id, "info", i18n.t("Subida cancelada; se detiene la preparación."),
                                   stream="system", conn=conn)
@@ -2399,6 +2431,11 @@ def _run_queued_job(job_id: int) -> None:
             if paso.despues:
                 paso.despues(trabajo)
         lanzada = True
+    except IntakeRejected:
+        from .intake_folder import approval_error
+        escribir_estado(job_id, salvo=("cancelled",), status="failed", stage="failed",
+                        error_message=approval_error(), finished_at=_now_iso())
+        append_upload_log(job_id, "error", approval_error(), stream="system", conn=conn)
     except Exception as exc:
         # Last-resort net: every step above already has its own try/except
         # that fails the job with a specific reason, but anything genuinely

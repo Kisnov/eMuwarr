@@ -178,6 +178,9 @@ library: dict[str, str] = {
         "the folder couldn't be read when it was turned on, so there's no telling whether it was already there: "
         "upload it yourself",
     "ya se subió (o se está subiendo) a ese tracker": "it was already uploaded (or is uploading) to that tracker",
+    "Subir sola conserva el archivo aprobado sin editarlo.": "Automatic upload keeps the approved file unchanged.",
+    "No se pudo verificar el archivo aprobado en la carpeta de entrada. Revisa el archivo y súbelo tú.":
+        "Could not verify the approved intake file. Check the file and upload it manually.",
     "el archivo cambió mientras se comprobaba": "the file changed while it was being checked",
     "Ya se están vigilando las carpetas de entrada": "The intake folders are already being checked",
     "El grupo no puede tener / ni \\ ni pasar de {n} caracteres": "The group can't have / or \\ or be longer than {n} characters",
