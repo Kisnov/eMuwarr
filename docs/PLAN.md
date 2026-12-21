@@ -30,6 +30,16 @@ fichero en el mismo PR que cierra un punto: bórralo.**
   dentro de la carpeta) y que el worker la compruebe al abrir el fichero, antes de enlazarlo; la firma de la biblioteca
   pasaría a usar `st_mtime_ns`. Toca la ruta de subida: con revisión de CodeRabbit.
 
+## Por hacer: descripciones y prevalidación
+
+- **Capturas duplicadas en la descripción manual.** Conservar el BBCode del usuario y no volver a insertar una captura
+  automática si esa misma imagen ya está incluida. Distinguir las imágenes incrustadas de los enlaces solos; mantener
+  el mínimo de capturas reales de cada destino sin contar ninguna dos veces.
+- **Subtítulos forzados: distinguir No de desconocido.** En los avisos previos, tratar como desconocido el indicador
+  ausente en MediaInfo sin cambiar las reglas de marcado ni la edición del fichero. Cubrir los tres estados en pruebas.
+- **Informe MediaInfo incompleto.** Detectar pistas ausentes o bitrates no disponibles en el informe respecto a los
+  datos disponibles, sin inventar valores, exigir campos no aplicables ni bloquear la subida.
+
 ## Por hacer: subir a más trackers
 
 Ya se sube a eMuwarez, N.O.B.S, Milnueve, Torrenteros, Lat-Team, DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD (cómo
