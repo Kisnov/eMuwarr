@@ -117,10 +117,17 @@ jobs:
             # dev ya haya avanzado. La versión es el primer commit de dev sobre el que se lanzó este flujo.
             subida=""
             if [ -z "$REF" ]; then
-              subida="$(git log --first-parent --reverse --format='%H %P %s' "$GITHUB_SHA"..origin/dev | head -n1 | grep -E "^[0-9a-f]{40} $GITHUB_SHA chore: versión " | cut -d' ' -f1)"
-              # Una ejecución nueva lanzada sobre esa versión, que ya lleva su etiqueta: también se completa, no se sube otra.
-              if [ -z "$subida" ] && git tag --points-at "$GITHUB_SHA" | grep -qx "v$(python3 scripts/subir_version.py --ver)"; then
-                subida="$GITHUB_SHA"
+              historial="$(git log --first-parent --reverse --format='%H %P %s' "$GITHUB_SHA"..origin/dev)"
+              primero="${historial%%$'\n'*}"
+              if [[ "$primero" =~ ^([0-9a-f]{40})\ $GITHUB_SHA\ chore:\ versión\  ]]; then
+                subida="${BASH_REMATCH[1]}"
+              fi
+              # Una ejecución nueva sobre un commit que ya tiene su etiqueta también completa esa versión.
+              if [ -z "$subida" ]; then
+                version="$(python3 scripts/subir_version.py --ver)"
+                if [ "$(git rev-parse -q --verify "refs/tags/v$version^{commit}" || true)" = "$GITHUB_SHA" ]; then
+                  subida="$GITHUB_SHA"
+                fi
               fi
             elif git log -1 --format=%s | grep -q '^chore: versión '; then
               # Reanudar una publicación con ref que falló tras subir la versión: ref=release/vX.Y.Z, que ya es la versión.
@@ -187,6 +194,25 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Al reintentar solo los fallidos, «decidir» y los tests pueden no ejecutarse otra vez. Si el primer intento
+          # ya subió la versión, recomputa el árbol desde el SHA probado antes de reutilizar su commit y etiqueta.
+          if [ "$SUBIDA" != true ]; then
+            python3 scripts/subir_version.py "$ESCALA"
+            version="$(python3 scripts/subir_version.py --ver)"
+            if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ] && anterior="$(git rev-parse -q --verify "refs/tags/v$version^{commit}")"; then
+              destino=origin/dev
+              if [ -n "$REF" ]; then destino="origin/release/v$version"; fi
+              git add -- emuwarez_uploadrr/__init__.py
+              if [ "$(git show -s --format=%P "$anterior")" != "$(git rev-parse HEAD)" ] ||
+                 [ "$(git rev-parse "$anterior^{tree}")" != "$(git write-tree)" ] ||
+                 ! git merge-base --is-ancestor "$anterior" "$destino"; then
+                echo "::error::La versión v$version ya existe y no coincide con el incremento del commit probado en $destino."
+                exit 1
+              fi
+              git checkout -q --force "$anterior"
+              SUBIDA=true
+            fi
+          fi
           if [ "$SUBIDA" = true ]; then
             echo "subida=true" >> "$GITHUB_OUTPUT"
             # Si el manifiesto ya la anuncia, estaba entera: reconstruir cambiaría el digest de :latest.
@@ -199,7 +225,6 @@ jobs:
               python3 scripts/publicar_version.py --solo-comprobar --notas "$NOTAS" --repo
             fi
           else
-            python3 scripts/subir_version.py "$ESCALA"
             # La versión nueva contra la publicada, antes de commit e imagen (p. ej. una más alta desde desplegar.sh).
             python3 scripts/publicar_version.py --solo-comprobar --notas "$NOTAS" --repo
             version="$(python3 scripts/subir_version.py --ver)"
