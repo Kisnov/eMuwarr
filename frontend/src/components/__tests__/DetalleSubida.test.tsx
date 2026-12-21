@@ -60,8 +60,8 @@ const pagina = (job: UploadJob) => <UploadJobDetailPage job={job} seeding={seedi
 afterEach(desmontar)
 
 describe('detalle de una subida completada', () => {
-  it('con pendiente_moderacion enseña el chip con su ayuda', async () => {
-    await montar(pagina({ ...completada, pendiente_moderacion: true }))
+  it('pendiente en su tracker enseña el chip con su ayuda', async () => {
+    await montar(pagina({ ...completada, estado_en_tracker: 'pendiente' }))
     const chip = [...document.querySelectorAll('[role="status"] .badge')].find(b => b.textContent === 'Pendiente de moderación')!
     // La ayuda se abre también con el teclado o al tocarlo: el chip coge el foco y su descripción ya está montada.
     expect(chip.getAttribute('tabindex')).toBe('0')
@@ -83,7 +83,7 @@ describe('detalle de una subida completada', () => {
     expect(document.querySelector('.dsub-capturas-caidas')).toBeNull()
   })
 
-  it('sin pendiente_moderacion no sale el chip', async () => {
+  it('una que sale en su tracker no lleva el chip', async () => {
     await montar(pagina(completada))
     expect(texto()).not.toContain('Pendiente de moderación')
   })

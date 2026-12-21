@@ -71,6 +71,7 @@ checks: dict[str, str] = {
     "Configúralo en Ajustes para sembrar automáticamente tras subir":
         "Configure it in Settings to seed automatically after uploading",
     "qBittorrent conectado": "qBittorrent connected",
+    "qBittorrent no ve la carpeta de subidas": "qBittorrent can't see the uploads folder",
     "qBittorrent no conectado": "qBittorrent not connected",
     "Repo de imágenes disponible": "Image host available",
     "Repo de imágenes no disponible": "Image host unavailable",

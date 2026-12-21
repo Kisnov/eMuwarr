@@ -7,8 +7,8 @@ description: Change the contract between eMuwarr's app and uploadrr/ (argv flag,
 Why: once, a new `-t` flag reached Uploadrr fine but stayed lowercase, so eMuwarez got `type_id 0` and every upload
 broke. Checking only the argv would not have caught it.
 
-Read both contract sections first: root `CLAUDE.md` ("Contract with Uploadrr") and `uploadrr/CLAUDE.md` ("Contract with
-the app").
+Read `docs/upload-jobs.md` and `docs/uploadrr.md` alongside root `AGENTS.md` ("Contract with Uploadrr") and
+`uploadrr/AGENTS.md` ("Contract with the app").
 
 ## 1. Build the real argv with the app's code
 `build_uploadrr_emu_command(...)` in `emuwarez_uploadrr/services/uploadrr_contract.py`, for a movie and for a series

@@ -35,7 +35,7 @@ the default.
   `DEFAULT_CAPACITY`, copied byte for byte to `uploadrr/src/utils/limitador.py`.
 - Logo: `frontend/src/assets/trackers/<id>.png` (a real PNG).
 - Default group tag: no tag or NOGRP per its rules, never EMUWAREZ.
-- Settings key, id labels and series categories follow from the file (CLAUDE.md, "Adding a UNIT3D tracker").
+- Settings key, id labels and series categories follow from the file (`docs/trackers.md`, "Adding a UNIT3D tracker").
 
 ## 4. Uploadrr side
 - No code: `load_trackers` builds the tracker's class from its file (`unit3d_tabla.class_for`). What it does differently

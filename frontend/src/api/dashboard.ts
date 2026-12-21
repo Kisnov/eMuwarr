@@ -28,6 +28,8 @@ export interface DashboardRecommendationItem {
   rec_request_id: number | null
   // El tracker de esa petición (emu, nobs…): al que el asistente propone subir.
   rec_request_tracker?: string | null
+  // Its name, for the rows of a list with requests from several trackers.
+  rec_request_tracker_name?: string | null
   // La recompensa de la petición (grupo 1); null en los grupos 2 y 3 o si eMuwarez no la dice.
   rec_points: number | null
   // Solo grupo 1: la fila a la que se refiere la petición (la temporada o el capítulo, no la serie que cruzó el

@@ -93,37 +93,184 @@ class _ConexionEspia:
         self.real.commit()
 
 
-@solo_posix
-def test_la_copia_previa_ya_es_0600_mientras_se_escribe(isolated_db):
-    """VACUUM INTO crea el fichero con el umask: sin crearlo antes, queda legible hasta el chmod."""
-    from emuwarez_uploadrr.database import _copia_antes_de_migrar
+@pytest.fixture
+def copia_previa(isolated_db, monkeypatch):
+    from emuwarez_uploadrr import database
     c = connect(db_path())
     init_db(c)
+    database.set_state(c, "schema_version", "44")
+    c.commit()
+
+    class Reloj(datetime.datetime):
+        @classmethod
+        def now(cls):
+            return cls(2026, 1, 2, 3, 4, 5)
+
+    monkeypatch.setattr(database, "datetime", SimpleNamespace(datetime=Reloj))
+    try:
+        yield c, db_path().parent / "backups" / "pre-migracion-20260102_030405-v44.db"
+    finally:
+        c.close()
+
+
+@solo_posix
+def test_la_copia_previa_ya_es_0600_mientras_se_escribe(copia_previa):
+    """El parcial es privado desde el principio y la copia no se anuncia hasta estar lista."""
+    from contextlib import closing
+    from emuwarez_uploadrr.database import _copia_antes_de_migrar
+    c, copia = copia_previa
     modos = []
+
+    def antes_del_vacuum(ruta):
+        parcial = Path(ruta)
+        assert parcial.parent == copia.parent and parcial.name.startswith(".") and parcial.suffix == ".part"
+        assert not copia.exists()
+        modos.append(stat.S_IMODE(parcial.stat().st_mode))
+
     old = os.umask(0)
     try:
-        _copia_antes_de_migrar(
-            _ConexionEspia(c, lambda ruta: modos.append(stat.S_IMODE(os.stat(ruta).st_mode))), 44)
+        assert _copia_antes_de_migrar(_ConexionEspia(c, antes_del_vacuum), 44)
     finally:
         os.umask(old)
-        c.close()
-    copia = next((db_path().parent / "backups").glob("pre-migracion-*.db"))
     assert modos == [0o600]
-    assert stat.S_IMODE(os.stat(copia).st_mode) == 0o600
-    assert sqlite3.connect(copia).execute("SELECT COUNT(*) FROM app_state").fetchone()[0] > 0
+    assert stat.S_IMODE(copia.stat().st_mode) == 0o600
+    assert list(copia.parent.iterdir()) == [copia]
+    with closing(sqlite3.connect(copia)) as guardada:
+        assert guardada.execute("SELECT value FROM app_state WHERE key = 'schema_version'").fetchone() == ("44",)
 
 
-def test_si_el_vacuum_falla_no_queda_una_copia_vacia(isolated_db):
-    """Un fichero vacío entre las últimas copias echaría a una buena."""
+def test_si_el_vacuum_falla_no_queda_una_copia_vacia(copia_previa):
     from emuwarez_uploadrr.database import _copia_antes_de_migrar
+    c, copia = copia_previa
 
-    def falla(_ruta):
+    def falla(ruta):
+        Path(ruta).write_bytes(b"partial snapshot")
         raise sqlite3.OperationalError("database or disk is full")
 
-    c = connect(db_path())
-    init_db(c)
-    try:
-        _copia_antes_de_migrar(_ConexionEspia(c, falla), 44)
-    finally:
-        c.close()
-    assert not list((db_path().parent / "backups").glob("pre-migracion-*.db"))
+    assert not _copia_antes_de_migrar(_ConexionEspia(c, falla), 44)
+    assert list(copia.parent.iterdir()) == []
+
+
+@pytest.mark.parametrize("estado", ["vacia", "rota", "otra_version"])
+def test_copia_con_el_mismo_nombre_debe_ser_valida_y_de_su_version(copia_previa, estado):
+    from contextlib import closing
+    from emuwarez_uploadrr.database import _copia_antes_de_migrar
+    c, copia = copia_previa
+    copia.parent.mkdir()
+    if estado == "otra_version":
+        with closing(sqlite3.connect(copia)) as anterior:
+            anterior.executescript("CREATE TABLE app_state(key, value); "
+                                   "INSERT INTO app_state VALUES ('schema_version', '43');")
+    else:
+        copia.write_bytes(b"" if estado == "vacia" else b"incomplete snapshot")
+
+    assert _copia_antes_de_migrar(c, 44)
+    assert list(copia.parent.iterdir()) == [copia]
+    with closing(sqlite3.connect(copia)) as nueva:
+        assert nueva.execute("PRAGMA quick_check").fetchall() == [("ok",)]
+        assert nueva.execute("SELECT value FROM app_state WHERE key = 'schema_version'").fetchone() == ("44",)
+
+    from emuwarez_uploadrr.database import set_state
+
+    set_state(c, "marker", "new data in the same second")
+    assert _copia_antes_de_migrar(c, 44)
+    siguiente = copia.with_name(copia.name.replace("-v44", "_0001-v44"))
+    assert sorted(copia.parent.iterdir()) == [copia, siguiente]
+    with closing(sqlite3.connect(copia)) as guardada, closing(sqlite3.connect(siguiente)) as reciente:
+        assert guardada.execute("SELECT value FROM app_state WHERE key = 'marker'").fetchone() is None
+        assert reciente.execute("SELECT value FROM app_state WHERE key = 'marker'").fetchone() == (
+            "new data in the same second",)
+
+
+def test_rotation_preserves_the_earliest_valid_schema_71_snapshot(copia_previa, monkeypatch):
+    from contextlib import closing
+    from emuwarez_uploadrr import database
+
+    conn, example = copia_previa
+    backups = example.parent
+    backups.mkdir()
+    invalid = backups / "pre-migracion-20260102_030404-v71.db"
+    invalid.write_bytes(b"incomplete snapshot from an earlier second")
+    timestamp = datetime.datetime(2026, 1, 2, 3, 4, 5)
+    earliest = backups / "pre-migracion-20260102_030405-v71.db"
+    monkeypatch.setattr(database, "datetime", SimpleNamespace(datetime=SimpleNamespace(now=lambda: timestamp)))
+
+    database.set_state(conn, "schema_version", "71")
+    database.set_state(conn, "snapshot_marker", "original")
+    assert database._copia_antes_de_migrar(conn, 71)
+    assert invalid.exists()  # No deletion except through ordinary retention.
+
+    for second in range(6, 12):
+        timestamp = timestamp.replace(second=second)
+        database.set_state(conn, "snapshot_marker", f"later-{second}")
+        assert database._copia_antes_de_migrar(conn, 71)
+
+    assert not invalid.exists()
+    assert earliest.exists()
+    with closing(sqlite3.connect(earliest)) as snapshot:
+        assert snapshot.execute("PRAGMA quick_check").fetchall() == [("ok",)]
+        assert database._version_guardada(snapshot) == 71
+        assert snapshot.execute("SELECT value FROM app_state WHERE key = 'snapshot_marker'").fetchone() == ("original",)
+
+
+def test_rotation_preserves_first_snapshot_after_the_clock_moves_back(copia_previa, monkeypatch):
+    from contextlib import closing
+    from emuwarez_uploadrr import database
+
+    conn, example = copia_previa
+    backups = example.parent
+    stamp = datetime.datetime(2026, 1, 10, 3, 4, 5)
+    monkeypatch.setattr(database, "datetime", SimpleNamespace(datetime=SimpleNamespace(now=lambda: stamp)))
+    database.set_state(conn, "schema_version", "71")
+    database.set_state(conn, "snapshot_marker", "first")
+    assert database._copia_antes_de_migrar(conn, 71)
+    [first] = list(backups.glob("pre-migracion-*-v71.db"))
+
+    for day in (2, 11, 12, 13, 14):
+        stamp = stamp.replace(day=day)
+        database.set_state(conn, "snapshot_marker", f"retry-{day}")
+        assert database._copia_antes_de_migrar(conn, 71)
+        if day == 2:
+            [retry] = (path for path in backups.glob("pre-migracion-*-v71.db") if path != first)
+            with closing(sqlite3.connect(retry)) as snapshot:
+                assert snapshot.execute("SELECT value FROM app_state WHERE key = 'snapshot_marker'").fetchone() == (
+                    "retry-2",)
+
+    assert first.is_file()
+    with closing(sqlite3.connect(first)) as snapshot:
+        assert snapshot.execute("SELECT value FROM app_state WHERE key = 'snapshot_marker'").fetchone() == ("first",)
+
+
+def test_rotation_orders_retry_suffixes_numerically(copia_previa):
+    from emuwarez_uploadrr import database
+
+    conn, first = copia_previa
+    assert database._copia_antes_de_migrar(conn, 44)
+    near_boundary = first.with_name(first.name.replace("-v44", "_9999-v44"))
+    near_boundary.write_bytes(first.read_bytes())
+
+    for _ in range(3):
+        assert database._copia_antes_de_migrar(conn, 44)
+
+    retained = {path.name for path in first.parent.glob("pre-migracion-*-v44.db")}
+    assert retained == {first.name, *(first.name.replace("-v44", f"_{n}-v44") for n in range(10000, 10003))}
+
+
+def test_no_se_publica_una_copia_con_la_version_incorrecta(copia_previa):
+    from emuwarez_uploadrr.database import _copia_antes_de_migrar
+    c, copia = copia_previa
+    assert not _copia_antes_de_migrar(c, 43)
+    assert list(copia.parent.iterdir()) == []
+
+
+def test_si_falla_publicar_la_copia_no_quedan_parciales(copia_previa, monkeypatch):
+    from emuwarez_uploadrr import database
+    c, copia = copia_previa
+
+    def falla(origen, destino):
+        assert origen.exists() and destino == copia and not destino.exists()
+        raise OSError("the snapshot could not be renamed")
+
+    monkeypatch.setattr(database.os, "replace", falla)
+    assert not database._copia_antes_de_migrar(c, 44)
+    assert list(copia.parent.iterdir()) == []

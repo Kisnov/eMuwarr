@@ -21,6 +21,7 @@ from typing import Any, Optional
 from ..integrations.base import IntegrationError, texto_de_error
 from ..i18n import N_, t
 from ..integrations.emu import emu_get_torrent
+from . import my_torrents, upload_followup
 from .settings import ajuste_de_tracker
 from .trackers import obtener
 
@@ -32,6 +33,12 @@ REFRESCO_MINIMO = 30.0  # «Actualizar» doesn't ask again sooner than this
 _FICHA = re.compile(r"/torrents/(\d+)(?:[/?#]|$)")
 MENSAJE_SIN_APROBAR = N_("{nombre} aún no enseña este torrent: estará pendiente de moderación (o lo han retirado). "
                          "Las cifras salen cuando lo aprueben.")
+MENSAJES_SEGUIMIENTO = {
+    upload_followup.GONE: N_("{nombre} ya no enseña este torrent, que antes salía: lo habrán retirado o sustituido. Mira "
+                             "tus mensajes allí."),
+    upload_followup.NEVER_LISTED: N_("{nombre} no enseña este torrent más de {days} días después de subirlo: puede "
+                                     "seguir pendiente de moderación o haber sido rechazado. Mira tus mensajes allí."),
+}
 
 _lock = threading.Lock()
 _cache: dict[tuple[str, str, int], tuple[float, dict[str, Any]]] = {}
@@ -82,7 +89,18 @@ def estadisticas_de_la_subida(conn: sqlite3.Connection, job_id: int, *, refresca
     with _lock:
         leyendo = _leyendo.setdefault(llave, threading.Lock())
     with leyendo:
-        return {**base, **_con_mensaje(_leer(llave, clave, torrent_id, tracker, refrescar), tracker.nombre)}
+        resultado = _leer(llave, clave, torrent_id, tracker, refrescar)
+    if resultado.get("pendiente_moderacion"):
+        # A 404 alone reads as pending; your uploads' readings may know it was listed before, or has waited days.
+        reading = my_torrents.reading_for_moderation(conn).get(tracker.id)
+        mark = upload_followup.marks(conn).get(tracker.id, {}).get(torrent_id)
+        if mark in (upload_followup.ABSENT, upload_followup.OUT_OF_LIST) or (reading and torrent_id in reading[1]):
+            mark = upload_followup.GONE  # it was there and its page isn't now
+        if mark in MENSAJES_SEGUIMIENTO:
+            return {**base, "actualizado": resultado.get("actualizado"),
+                    "mensaje": t(MENSAJES_SEGUIMIENTO[mark], nombre=tracker.nombre,
+                                 days=upload_followup.DAYS_WITHOUT_LISTING)}
+    return {**base, **_con_mensaje(resultado, tracker.nombre)}
 
 
 def _leer(llave: tuple[str, str, int], clave: str, torrent_id: int, tracker: Any, refrescar: bool) -> dict[str, Any]:

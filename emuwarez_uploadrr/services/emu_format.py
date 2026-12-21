@@ -10,6 +10,7 @@ All functions are pure and never raise.
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from typing import Optional
 
 
@@ -337,12 +338,14 @@ def _split_languages(raw: Optional[str]) -> list[str]:
 
 def _codigos(raw: Optional[str]) -> list[str]:
     """Los códigos de una lista de idiomas, sin repetir y en su orden, con UND y ZXX."""
-    langs: list[str] = []
-    for p in re.split(r"[\s/,;]+", str(raw or "")):
-        code = format_language(p)
-        if code and code not in langs:
-            langs.append(code)
-    return langs
+    return list(_language_codes(str(raw or "")))
+
+
+@lru_cache(maxsize=2048)
+def _language_codes(raw: str) -> tuple[str, ...]:
+    """The few distinct language lists of a library, parsed once: a list of uploads asks for each several times per
+    tracker."""
+    return tuple(dict.fromkeys(code for p in re.split(r"[\s/,;]+", raw) if (code := format_language(p))))
 
 
 def audio_sin_idioma(languages: Optional[str]) -> bool:

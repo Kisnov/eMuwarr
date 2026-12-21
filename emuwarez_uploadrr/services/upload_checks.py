@@ -208,7 +208,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
     - "environment": solo las compartidas, una vez para toda la tanda.
     """
     from .library import get_library_item
-    from .integration_tests import test_qbit_connection
+    from .integration_tests import UPLOADS_FOLDER_NOT_SEEN, test_qbit_connection
     from .image_hosts import fallback_order, get_host_key, test_image_host, host_meta
     from .uploadrr_contract import get_runtime_settings
     from ..database import get_setting_canonical
@@ -558,7 +558,14 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
     else:
         # Con qui guardado se prueba qui, que es por donde irá la subida (Uploadrr lo antepone a la URL directa).
         r = test_qbit_connection(conn=conn)
-        if not add("qbittorrent", t("qBittorrent conectado"), t("qBittorrent no conectado"),
+        if r.get("ok") and r.get("status") == UPLOADS_FOLDER_NOT_SEEN:
+            # A single file linked with a symlink is seeded from the library: there the uploads folder doesn't matter.
+            if item and item.get("item_type") != "season" and any(c.get("link") == "symbolic" for c in checks):
+                add("qbittorrent", t("qBittorrent conectado"), t("qBittorrent no conectado"), True)
+            else:
+                # A warning: the upload itself works, and only the user can fix the volumes.
+                add_skip("qbittorrent", t("qBittorrent no ve la carpeta de subidas"), r.get("message", ""))
+        elif not add("qbittorrent", t("qBittorrent conectado"), t("qBittorrent no conectado"),
                    bool(r.get("ok")), r.get("message", "")):
             return done()
 

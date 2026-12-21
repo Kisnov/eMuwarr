@@ -10,6 +10,7 @@ from ...i18n import t
 from ...models import LocalStatus
 
 from ..emu_format import _split_languages
+from ..trackers import TRACKERS
 from .excluded_groups import excluded_groups, has_excluded_copy_sql
 from .listado import _MISSING_STATUSES
 
@@ -477,6 +478,8 @@ def get_dashboard_recommendations(
         d["rec_group"] = 1
         d["rec_request_id"] = r["req_id"]
         d["rec_request_tracker"] = r["req_tracker"]
+        tracker = TRACKERS.get(r["req_tracker"])
+        d["rec_request_tracker_name"] = tracker.nombre if tracker else None
         d["rec_points"] = r["points"]
         # La fila a la que se refiere la petición (la temporada o el capítulo, no la serie que cruzó el
         # emparejador): el asistente de «Subir» se abre sobre ella, como el de Peticiones. De ella salen también la
@@ -499,16 +502,13 @@ def get_dashboard_recommendations(
         seen_lib.add(int(lib_id))
         seen_lib.add(int(target_id))  # la temporada o el capítulo pedidos tampoco se repiten como idea sin petición
 
-    def _push(row: dict, group: int, *, name: str | None = None, size=None, missing_count=None,
-              aportes: list | None = None):
+    def _push(row: dict, group: int, *, missing_count: int | None = None, aportes: list | None = None):
         rid = int(row["id"])
         if rid in seen_lib:
             return
         seen_lib.add(rid)
         d = dict(row)
         d["rec_group"] = group
-        d["content_name"] = name if name is not None else _rec_content_name(conn, d)
-        d["size_bytes"] = size if size is not None else _rec_rolled_size(conn, d)
         d["rec_request_id"] = None
         d["rec_request_tracker"] = None
         d["rec_points"] = None
@@ -613,28 +613,7 @@ def get_dashboard_recommendations(
             WHERE s.item_type = 'season'""",
         (now_iso,),
     ).fetchall():
-        row = dict(row)
-        missing_count = row.get("missing_count")
-        # Exactly one monitored episode missing from an otherwise-complete
-        # season → name it as that specific episode (Serie (Año) - SxxEyy),
-        # same as if you'd request just that one; more than one missing
-        # still means "the whole season" (Serie (Año) - Temporada X).
-        single_missing_episode = None
-        if missing_count == 1:
-            ep_row = conn.execute(
-                """SELECT episode_number FROM library_items
-                   WHERE parent_id = ? AND item_type = 'episode' AND local_status = 'Faltante'
-                     AND emu_in_catalog = 0
-                     AND json_extract(raw_json, '$.episode.monitored') = 1
-                     AND json_extract(raw_json, '$.episode.airDateUtc') IS NOT NULL
-                     AND json_extract(raw_json, '$.episode.airDateUtc') <= ?
-                     AND UPPER(COALESCE(json_extract(raw_json, '$.episode.title'), '')) <> 'TBA'
-                   LIMIT 1""",
-                (row["id"], now_iso),
-            ).fetchone()
-            single_missing_episode = ep_row["episode_number"] if ep_row else None
-        _push(row, 3, name=_rec_content_name(conn, row, episode=single_missing_episode),
-              missing_count=missing_count)
+        _push(dict(row), 3, missing_count=row["missing_count"])
 
     # Groups 2, 3 & 4: newest-first within each group (stable sort: order by
     # recency, then by group so the blocks stay in order 2 → 3 → 4). Group 1 keeps
@@ -653,6 +632,31 @@ def get_dashboard_recommendations(
         g1_recs = g1_recs[:limit]
         por_grupo = [[d for d in recs if d["rec_group"] == g] for g in (2, 3, 4)]
         recs = [d for lista in _repartir_cupo(por_grupo, limit - len(g1_recs)) for d in lista]
+
+    # Titles, sizes and specific episode names don't affect eligibility or ordering.
+    # Resolve them only for the cards this request returns (all cards for Ideas).
+    for row in recs:
+        # Exactly one monitored episode missing from an otherwise-complete
+        # season → name it as that specific episode (Serie (Año) - SxxEyy),
+        # same as if you'd request just that one; more than one missing
+        # still means "the whole season" (Serie (Año) - Temporada X).
+        single_missing_episode = None
+        if row["missing_count"] == 1:
+            ep_row = conn.execute(
+                """SELECT episode_number FROM library_items
+                   WHERE parent_id = ? AND item_type = 'episode' AND local_status = 'Faltante'
+                     AND emu_in_catalog = 0
+                     AND json_extract(raw_json, '$.episode.monitored') = 1
+                     AND json_extract(raw_json, '$.episode.airDateUtc') IS NOT NULL
+                     AND json_extract(raw_json, '$.episode.airDateUtc') <= ?
+                     AND UPPER(COALESCE(json_extract(raw_json, '$.episode.title'), '')) <> 'TBA'
+                   LIMIT 1""",
+                (row["id"], now_iso),
+            ).fetchone()
+            single_missing_episode = ep_row["episode_number"] if ep_row else None
+        row["content_name"] = _rec_content_name(conn, row, episode=single_missing_episode)
+        row["size_bytes"] = _rec_rolled_size(conn, row)
+
     recs = g1_recs + recs
     _season_release_groups(conn, recs)
     # Los idiomas salen ya como códigos de eMuwarez (ESP primero), los mismos que lleva el nombre del torrent.

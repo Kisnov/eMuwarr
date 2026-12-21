@@ -39,6 +39,8 @@ def dashboard_summary(current_user: dict = Depends(require_auth)) -> DashboardSu
         summary["instancias_caidas"] = down_instances(conn)
         from emuwarez_uploadrr.services.tmdb_health import tmdb_error
         summary["tmdb_error"] = tmdb_error(conn)
+        from emuwarez_uploadrr.services.system_stats import config_low_space
+        summary["config_low_space"] = config_low_space(conn)
 
         # Phase 8A: diagnostic counts
         try:

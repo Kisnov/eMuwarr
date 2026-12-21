@@ -6,9 +6,15 @@ Bloque 3 del análisis de la base de 2026-11-19 (MIG-3, MIG-5, MIG-6, MIG-7).
 """
 from __future__ import annotations
 
+import datetime
+import errno
+import os
 import sqlite3
+import stat
 import threading
 import time
+from contextlib import closing
+from types import SimpleNamespace
 
 import pytest
 
@@ -150,26 +156,154 @@ def test_varios_hilos_a_la_vez_migran_una_sola_vez(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# MIG-3: sin sitio no se empieza la copia previa, y se avisa
+# MIG-3: a migration cannot touch a database until its recovery snapshot exists
 # ---------------------------------------------------------------------------
 
-def test_sin_sitio_no_se_empieza_la_copia_y_la_campana_lo_dice_una_vez(monkeypatch):
-    _base_de_la_version_anterior()
-    disco = database.shutil.disk_usage(db_path().parent)
-    with monkeypatch.context() as m:
-        m.setattr(database.shutil, "disk_usage", lambda _ruta: disco._replace(free=0))
-        preparar_base()
+@pytest.mark.parametrize("fallo", ["disco_lleno", "copia_no_valida", "fsync_fichero", "publicacion"])
+def test_failed_backup_leaves_old_schema_intact_and_allows_retry(monkeypatch, fallo):
+    with db() as conn:
+        conn.execute("ALTER TABLE upload_jobs DROP COLUMN personal_signature")
+        set_state(conn, "schema_version", "71")
+        set_state(conn, "migration_test", "keep")
+    olvidar_esquema()
+    ruta = db_path()
 
-    assert _copias_previas() == []
+    def inspect_db():
+        with closing(sqlite3.connect(ruta)) as conn:
+            return conn.execute("SELECT type, name, sql FROM sqlite_master ORDER BY type, name").fetchall()
+
+    old_schema = inspect_db()
+    with monkeypatch.context() as m:
+        if fallo == "disco_lleno":
+            disco = database.shutil.disk_usage(ruta.parent)
+            m.setattr(database.shutil, "disk_usage", lambda _: disco._replace(free=0))
+        elif fallo == "copia_no_valida":
+            m.setattr(database, "_copia_valida", lambda *_: False)
+        elif fallo == "fsync_fichero":
+            def failed_fsync(_):
+                raise OSError(errno.EINVAL, "the snapshot file could not be synced")
+            m.setattr(database.os, "fsync", failed_fsync)
+        else:
+            def failed_replace(*_):
+                raise OSError("the snapshot could not be published")
+            m.setattr(database.os, "replace", failed_replace)
+
+        with pytest.raises(sqlite3.OperationalError, match=r"no se ha migrado.*backups"):
+            preparar_base()
+
+    assert str(ruta) not in database._esquema_listo
+    assert inspect_db() == old_schema
+    assert not list((ruta.parent / "backups").iterdir())
+    with closing(connect(ruta)) as conn:
+        assert get_state(conn, "schema_version") == "71"
+        assert get_state(conn, "migration_test") == "keep"
+
+    preparar_base()
     with db() as conn:
         assert get_state(conn, "schema_version") == str(SCHEMA_VERSION)
-        assert backup_service.avisar_migracion_sin_copia(conn) is True
-        assert backup_service.avisar_migracion_sin_copia(conn) is False
-        avisos = conn.execute(
-            "SELECT level, body FROM notifications WHERE event_type = 'migration_without_backup'").fetchall()
-    assert len(avisos) == 1
-    assert avisos[0]["level"] == "warning"
-    assert f"esquema {SCHEMA_VERSION - 1} → {SCHEMA_VERSION}" in avisos[0]["body"]
+        assert get_state(conn, "migration_test") == "keep"
+    [snapshot] = _copias_previas()
+    with closing(sqlite3.connect(snapshot)) as conn:
+        assert database._version_guardada(conn) == 71
+        assert conn.execute("SELECT value FROM app_state WHERE key = 'migration_test'").fetchone() == ("keep",)
+
+
+def test_same_second_snapshot_does_not_allow_migration_without_a_fresh_copy(monkeypatch):
+    stamp = datetime.datetime(2026, 1, 2, 3, 4, 5)
+    monkeypatch.setattr(database, "datetime", SimpleNamespace(datetime=SimpleNamespace(now=lambda: stamp)))
+    _base_de_la_version_anterior()
+    ruta = db_path()
+    with closing(connect(ruta)) as conn:
+        set_state(conn, "migration_test", "older")
+        assert database._copia_antes_de_migrar(conn, SCHEMA_VERSION - 1)
+        set_state(conn, "migration_test", "latest")
+        conn.commit()
+
+    disco = database.shutil.disk_usage(ruta.parent)
+    monkeypatch.setattr(database.shutil, "disk_usage", lambda _: disco._replace(free=0))
+
+    with pytest.raises(sqlite3.OperationalError, match="no se ha migrado"):
+        preparar_base()
+    [snapshot] = _copias_previas()
+    with closing(sqlite3.connect(snapshot)) as conn:
+        assert conn.execute("SELECT value FROM app_state WHERE key = 'migration_test'").fetchone() == ("older",)
+    with closing(connect(ruta)) as conn:
+        assert get_state(conn, "schema_version") == str(SCHEMA_VERSION - 1)
+        assert get_state(conn, "migration_test") == "latest"
+
+
+def test_an_old_in_memory_database_does_not_need_a_file_snapshot():
+    with closing(connect(":memory:")) as conn:
+        init_db(conn)
+        set_state(conn, "schema_version", "71")
+        conn.commit()
+
+        init_db(conn)
+
+        assert get_state(conn, "schema_version") == str(SCHEMA_VERSION)
+    assert not _copias_previas()
+
+
+def _fallo_sincronizar_directorio(monkeypatch, codigo):
+    fsync_real = database.os.fsync
+    directorios = []
+
+    def fsync(fd):
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            directorios.append(fd)
+            raise OSError(codigo, "synthetic directory sync failure")
+        return fsync_real(fd)
+
+    monkeypatch.setattr(database.os, "fsync", fsync)
+    return directorios
+
+
+@pytest.mark.skipif(os.name != "posix", reason="directory fsync is used only on POSIX")
+@pytest.mark.parametrize("codigo", [errno.EINVAL, errno.ENOTSUP])
+def test_unsupported_directory_fsync_still_allows_validated_migration(monkeypatch, caplog, codigo):
+    _base_de_la_version_anterior()
+    directorios = _fallo_sincronizar_directorio(monkeypatch, codigo)
+
+    preparar_base()
+
+    assert len(directorios) == 2  # backups/ and its parent are tried
+    with db() as conn:
+        assert get_state(conn, "schema_version") == str(SCHEMA_VERSION)
+    [copia] = _copias_previas()
+    assert database._copia_valida(copia, SCHEMA_VERSION - 1)
+    assert "no permite sincronizar" in caplog.text
+    assert "synthetic directory sync failure" not in caplog.text
+
+
+@pytest.mark.skipif(os.name != "posix", reason="directory fsync is used only on POSIX")
+def test_directory_io_error_stops_migration_and_limits_retry_snapshots(monkeypatch):
+    stamp = datetime.datetime(2026, 1, 2, 3, 4, 5)
+    monkeypatch.setattr(database, "datetime", SimpleNamespace(datetime=SimpleNamespace(now=lambda: stamp)))
+    with db() as conn:
+        conn.execute("ALTER TABLE upload_jobs DROP COLUMN personal_signature")
+        set_state(conn, "schema_version", "71")
+        set_state(conn, "migration_test", "pristine")
+        assert database._copia_antes_de_migrar(conn, 71)
+    olvidar_esquema()
+    [first] = _copias_previas()
+
+    _fallo_sincronizar_directorio(monkeypatch, errno.EIO)
+    for intento in range(6):
+        with closing(connect()) as conn:
+            set_state(conn, "migration_test", f"retry-{intento}")
+            conn.commit()
+        with pytest.raises(sqlite3.OperationalError, match="no se ha migrado"):
+            preparar_base()
+
+    retained = _copias_previas()
+    assert len(retained) == 4 and first in retained
+    assert all(database._copia_valida(copia, 71) for copia in retained)
+    with closing(sqlite3.connect(first)) as conn:
+        assert conn.execute("SELECT value FROM app_state WHERE key = 'migration_test'").fetchone() == ("pristine",)
+    with closing(connect()) as conn:
+        assert get_state(conn, "schema_version") == "71"
+        assert get_state(conn, "migration_test") == "retry-5"
+        assert "personal_signature" not in {row[1] for row in conn.execute("PRAGMA table_info(upload_jobs)")}
 
 
 def test_con_copia_previa_no_hay_aviso():
@@ -226,3 +360,21 @@ def test_una_restauracion_espera_a_que_acabe_la_que_esta_en_marcha():
     assert resultado and resultado[0]["ok"] is True
     with db() as conn:
         assert get_state(conn, "marca") == "copia"
+
+
+def test_personal_signature_upgrade_preserves_existing_bbcode():
+    with db() as conn:
+        init_db(conn)
+        conn.execute("ALTER TABLE upload_jobs DROP COLUMN personal_signature")
+        set_state(conn, "schema_version", "71")
+        conn.execute("""INSERT INTO upload_jobs (title, path, status, stage, descripcion, created_at, updated_at)
+                        VALUES ('movie', '', 'failed', 'failed', '[img]cover[/img]', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""")
+        conn.commit()
+        init_db(conn)
+        assert tuple(conn.execute("SELECT descripcion, personal_signature FROM upload_jobs").fetchone()) == ("[img]cover[/img]", 0)
+        conn.execute("UPDATE upload_jobs SET personal_signature = 1")
+        set_state(conn, "schema_version", "71")
+        conn.commit()
+        init_db(conn)
+        assert conn.execute("SELECT personal_signature FROM upload_jobs").fetchone()[0] == 1
+        assert get_state(conn, "schema_version") == str(SCHEMA_VERSION)

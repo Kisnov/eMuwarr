@@ -128,7 +128,7 @@ const FIELD_AREAS: Record<string, string> = {
   qbitUrl: 'qbittorrent', qbitPublicUrl: 'qbittorrent', qbitTag: 'qbittorrent', qbitUser: 'qbittorrent', qbitPass: 'qbittorrent',
   qbitQui: 'qbittorrent', quitarQui: 'qbittorrent', quitarQbitPass: 'qbittorrent',
   imgEnabled: 'proveedores-imagenes', providerOrder: 'proveedores-video',
-  modoDePistas: 'subida', addLogo: 'subida', plantillaDescripcion: 'subida', sinCopiasReflink: 'subida',
+  modoDePistas: 'subida', addLogo: 'subida', plantillaDescripcion: 'subida', templateSignature: 'subida', sinCopiasReflink: 'subida',
   capturasPorCapitulo: 'subida', uploadMaxConcurrent: 'subida',
   ignoreSpecials: 'biblioteca', sourceEngine: 'biblioteca', excludeGroups: 'biblioteca', excludedGroups: 'biblioteca',
   sincronizarAlVolver: 'biblioteca', recentLimit: 'biblioteca', allowedRoots: 'biblioteca',

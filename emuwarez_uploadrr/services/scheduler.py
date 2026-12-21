@@ -50,6 +50,7 @@ TASK_INSTANCE_WATCH = "vigilar-instancias"
 TASK_EMU_CUENTA = "leer-cuenta-emu"
 TASK_EMU_MIS_SUBIDAS = "leer-mis-subidas-emu"
 TASK_SCREENSHOTS = "comprobar-capturas"
+TASK_SEEDING = "vigilar-seeding"
 # An executor's status for "another run of this task is still going": nothing about the task's schedule changes.
 ALREADY_RUNNING = "already_running"
 TASK_RESUMEN_PETICIONES = "resumen-peticiones"
@@ -119,6 +120,12 @@ DEFAULT_TASKS: list[tuple[str, str, str, int, int, int, Optional[str]]] = [
         N_("Comprobar capturas"),
         N_("Pide una vez cada captura alojada de tus subidas terminadas y avisa de las que ya no se ven (el host la borró o cerró). «Subir también a…» no reutiliza capturas caídas."),
         10080, 1440, 1, None,
+    ),
+    (
+        TASK_SEEDING,
+        N_("Vigilar el seeding"),
+        N_("Mira en qBittorrent si alguna subida tuya ha dejado de sembrarse porque faltan sus archivos o dan error, y avisa una sola vez si sigue así en la lectura siguiente. No llama a ningún tracker."),
+        60, 15, 1, None,
     ),
     (
         TASK_RESUMEN_PETICIONES,
@@ -488,6 +495,11 @@ def _run_screenshots(conn: sqlite3.Connection) -> tuple[str, str]:
     return _con_registro(conn, TASK_SCREENSHOTS, lambda: run_task(conn))
 
 
+def _run_seeding(conn: sqlite3.Connection) -> tuple[str, str]:
+    from .seeding_watch import run_task
+    return run_task(conn)
+
+
 # Clave donde se recuerda de qué versión ya se avisó, para no repetir el aviso
 # cada hora mientras no actualices.
 _ESTADO_ULTIMO_AVISO = "version_avisada_commit"
@@ -571,7 +583,7 @@ def _con_registro(conn: sqlite3.Connection, task_key: str, trabajo: Callable[[],
 # - la descarga completa del catálogo, que apunta cada lectura del catálogo (completa o de lo nuevo) como «sync-emu-catalog»;
 # - las que corren tan a menudo que llenarían «Últimas tareas ejecutadas»: de ellas, la última ejecución, la de la tarea.
 NOMBRE_EN_TASK_RUNS = {TASK_EMU_CATALOG_FULL: "sync-emu-catalog", TASK_EMU_CATALOG_NEW: "sync-emu-catalog"}
-SIN_HISTORIAL = frozenset({TASK_INSTANCE_WATCH, TASK_EMU_CUENTA, TASK_CARPETAS, TASK_INTAKE})
+SIN_HISTORIAL = frozenset({TASK_INSTANCE_WATCH, TASK_EMU_CUENTA, TASK_CARPETAS, TASK_INTAKE, TASK_SEEDING})
 # Tasks whose last run found the app busy (an upload running): their retries every minute log at DEBUG.
 _BUSY_LAST_TIME: set[str] = set()
 
@@ -673,6 +685,11 @@ def _sin_instancias_que_vigilar(conn: sqlite3.Connection) -> Optional[str]:
     return nothing_to_watch(conn)
 
 
+def _sin_seeding_que_vigilar(conn: sqlite3.Connection) -> Optional[str]:
+    from .seeding_watch import nothing_to_watch
+    return nothing_to_watch(conn)
+
+
 def _nada_que_identificar(conn: sqlite3.Connection) -> Optional[str]:
     from .library.carpeta import nada_que_identificar
     return t("No hay nada por identificar en las carpetas manuales") if nada_que_identificar(conn) else None
@@ -697,6 +714,7 @@ _SIN_TRABAJO: dict[str, Callable[[sqlite3.Connection], Optional[str]]] = {
     TASK_INSTANCE_WATCH: _sin_instancias_que_vigilar,
     TASK_EMU_CUENTA: _sin_claves,
     TASK_EMU_MIS_SUBIDAS: _sin_claves,
+    TASK_SEEDING: _sin_seeding_que_vigilar,
     TASK_RESUMEN_PETICIONES: _nada_que_resumir,
 }
 
@@ -724,6 +742,7 @@ _EXECUTORS = {
     TASK_EMU_CUENTA: _run_emu_cuenta,
     TASK_EMU_MIS_SUBIDAS: _run_emu_mis_subidas,
     TASK_SCREENSHOTS: _run_screenshots,
+    TASK_SEEDING: _run_seeding,
     TASK_CHECK_VERSION: _run_check_version,
     TASK_BACKUP: _run_backup,
     TASK_MAINTENANCE: _run_maintenance,
@@ -903,7 +922,7 @@ def tick_due_tasks() -> list[dict]:
 
 
 __all__ = [
-    "TASK_LIBRARY_SYNC", "TASK_EMU_SYNC", "TASK_EMU_CATALOG_FULL", "TASK_EMU_CATALOG_NEW", "TASK_INSTANCE_WATCH", "TASK_EMU_CUENTA", "TASK_EMU_MIS_SUBIDAS", "TASK_CARPETAS", "TASK_INTAKE", "TASK_SCREENSHOTS", "TASK_CHECK_VERSION", "TASK_BACKUP", "TASK_MAINTENANCE", "TASK_RESUMEN_PETICIONES", "DEFAULT_TASKS",
+    "TASK_LIBRARY_SYNC", "TASK_EMU_SYNC", "TASK_EMU_CATALOG_FULL", "TASK_EMU_CATALOG_NEW", "TASK_INSTANCE_WATCH", "TASK_EMU_CUENTA", "TASK_EMU_MIS_SUBIDAS", "TASK_CARPETAS", "TASK_INTAKE", "TASK_SCREENSHOTS", "TASK_SEEDING", "TASK_CHECK_VERSION", "TASK_BACKUP", "TASK_MAINTENANCE", "TASK_RESUMEN_PETICIONES", "DEFAULT_TASKS",
     "ensure_default_tasks", "list_scheduled_tasks", "get_scheduled_task",
     "set_task_interval", "set_task_schedule", "opciones_de_tarea", "set_task_options",
     "zona_horaria", "nombre_zona_horaria", "siguiente_a_hora_fija",

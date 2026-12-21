@@ -1,7 +1,7 @@
 import type { UploadJob } from '../../types/api'
 import type { SeedingEstado } from '../../hooks/useSeeding'
 import { estadoVisible } from '../../utils/estadoDeSubida'
-import { ChipPendienteModeracion } from '../ChipPendienteModeracion'
+import { ChipEnTracker } from '../ChipEnTracker'
 import { opcionesDeReintento } from '../../utils/pasosSubida'
 import { formatBytes, formatDateTimeSeconds } from '../../utils/format'
 import { formatElapsed } from '../../utils/uploadStatus'
@@ -110,7 +110,7 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, poster, headi
             <p className="dsub-estado-titulo">
               {estado.titulo}
               {estado.seeding && <span className={`${estado.seeding.clase} dsub-estado-seeding`}>{estado.seeding.texto}</span>}
-              {estado.pendienteModeracion && <ChipPendienteModeracion className="dsub-estado-seeding" />}
+              {estado.enTracker && <ChipEnTracker estado={estado.enTracker} tracker={tracker} className="dsub-estado-seeding" />}
             </p>
             {estado.resumen && <p className="dsub-estado-resumen">{estado.resumen}</p>}
             {estado.motivo && <p className="dsub-estado-motivo">{estado.motivo}</p>}

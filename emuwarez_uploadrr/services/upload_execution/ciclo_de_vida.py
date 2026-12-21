@@ -45,6 +45,12 @@ def retry_upload_job(
                 "job_id": job_id,
             }
 
+        # This legacy shortcut creates a ready job without passing through the queue's source checks.
+        if original.get("intake_approval", "manual") != "manual":
+            from ..intake_folder import approval_error
+            return {"ok": False, "action": "blocked", "error": "blocked", "message": approval_error(),
+                    "job_id": job_id}
+
         status = original.get("status", "")
         if status not in ("failed", "cancelled"):
             return {
@@ -150,9 +156,9 @@ def retry_upload_job(
                (library_item_id, request_item_id, request_title, request_url,
                 title, path,
                 source_path, prepared_path, uploadrr_command_json, nomenclature_snapshot_json,
-                status, stage, retry_of_job_id, retry_count, tracker, descripcion, trailer, huellas_preparacion_json,
+                status, stage, retry_of_job_id, retry_count, tracker, descripcion, personal_signature, trailer, huellas_preparacion_json,
                 created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 'preflight', ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 'preflight', ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 original.get("library_item_id"),
                 original.get("request_item_id"),
@@ -170,6 +176,7 @@ def retry_upload_job(
                 # El reintento va al mismo tracker que el original.
                 original.get("tracker") or POR_DEFECTO,
                 original.get("descripcion"),
+                original.get("personal_signature", 0),
                 original.get("trailer"),
                 # Con qué originales se preparó: validate_upload_job_start no arranca si la biblioteca ya tiene otros.
                 original.get("huellas_preparacion_json"),

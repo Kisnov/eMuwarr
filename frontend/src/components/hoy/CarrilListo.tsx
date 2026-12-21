@@ -48,6 +48,7 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
     ? (peticiones.length === 1 ? t('{n} petición · por recompensa', { n: 1 }) : t('{n} peticiones · por recompensa', { n: peticiones.length }))
     : undefined
   const seleccionables = peticiones.length
+  const severalTrackers = new Set(peticiones.map(p => p.rec_request_tracker ?? 'emu')).size > 1
   // «Ver todas»: the lane shows every row at its own height and the page scrolls, instead of the rows that fit. While
   // selecting it shows them all as well, so any of them can be ticked.
   const [todas, setTodas] = useState(false)
@@ -184,6 +185,7 @@ export function CarrilListo({ recomendaciones, error, onReintentar, onSubir, onV
           {/* Un solo botón principal: el de la primera, la que más paga (la lista va por recompensa). */}
           {peticiones.map((item, i) => (
             <FilaRecomendacion key={item.rec_request_id ?? item.id} item={item} onVerFicha={onVerFicha} seleccion={seleccion}
+              tracker={severalTrackers ? item.rec_request_tracker_name ?? item.rec_request_tracker : null}
               verPeticion={item.rec_request_id != null ? () => onVerPeticion(item) : undefined}
               accion={<button type="button" className={`btn ${i === 0 && !selecting ? 'btn-primary' : 'btn-secondary'} btn-sm`} onClick={() => onSubir(item)}>{t('Subir')}</button>} />
           ))}

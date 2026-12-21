@@ -80,6 +80,8 @@ afterEach(async () => {
 describe('Asistente de primera configuración', () => {
   it('el título del paso dice cuántos hay', async () => {
     await montar()
+    expect(contenedor.querySelector('.wizard-logo img')?.getAttribute('src')).toBe('/favicon.svg?v=2')
+    expect(contenedor.querySelector('h2 svg')?.getAttribute('aria-label')).toBe('eMuwarez')
     expect(titulo()).toBe('eMuwarez · paso 3 de 9')
   })
 
@@ -167,6 +169,12 @@ describe('Asistente de primera configuración', () => {
     expect(boton('Atrás')).toBeUndefined()
   })
 
+  it.each([['emu', 0], ['providers', 1]] as const)('at the step «%s» asks for the settings %i times: the first run has no session until later (401)', async (next_step, times) => {
+    vi.mocked(fetchSettings).mockClear()
+    await montar({ ...ESTADO, emu_configured: times > 0, tmdb_configured: times > 0, next_step })
+    expect(fetchSettings).toHaveBeenCalledTimes(times)
+  })
+
   it('«Continuar» en proveedores guarda el orden y apunta el paso en el servidor, para que recargar retome en Imágenes', async () => {
     await montar({ ...ESTADO, emu_configured: true, tmdb_configured: true, next_step: 'providers' })
     expect(titulo()).toContain('Proveedores de vídeo')
@@ -175,6 +183,15 @@ describe('Asistente de primera configuración', () => {
     expect(setupProviders).toHaveBeenCalledTimes(1)
     // El orden se guarda antes de apuntar el paso.
     expect(vi.mocked(updateSettings).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(setupProviders).mock.invocationCallOrder[0])
+    expect(titulo()).toContain('Imágenes')
+  })
+
+  it('«Continuar» before the saved order arrives does not write the built-in one over it', async () => {
+    vi.mocked(updateSettings).mockClear()
+    vi.mocked(fetchSettings).mockReturnValueOnce(new Promise(() => {}))
+    await montar({ ...ESTADO, emu_configured: true, tmdb_configured: true, next_step: 'providers' })
+    await pulsar(boton('Continuar')!)
+    expect(updateSettings).not.toHaveBeenCalled()
     expect(titulo()).toContain('Imágenes')
   })
 

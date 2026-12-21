@@ -52,10 +52,13 @@ from __future__ import annotations
 import errno
 import logging
 import os
+import secrets
 import shutil
 import stat
 import threading
-from typing import Callable, Iterable, Optional
+import time
+from contextlib import contextmanager
+from typing import Callable, Iterable, Iterator, Optional
 
 from ..i18n import t
 from ..integrations.base import texto_de_error
@@ -109,7 +112,7 @@ def _link(source: str, target: str) -> str:
 _FICLONE = 0x40049409
 
 
-def clone(source: str, target: str) -> None:
+def clone(source: str, target: str, *, approved: list[int] | None = None) -> None:
     """Copia por reflink: inodo propio, mismos datos en disco hasta que se edita.
 
     Lanza OSError si el sistema de ficheros no lo admite (ext4, tmpfs, otro
@@ -119,6 +122,10 @@ def clone(source: str, target: str) -> None:
     except ImportError:
         raise OSError(errno.EOPNOTSUPP, "reflink no disponible en este sistema") from None
     with open(source, "rb") as src:
+        if approved is not None:
+            st = os.fstat(src.fileno())
+            if not stat.S_ISREG(st.st_mode) or [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns] != approved:
+                raise OSError(errno.ESTALE, os.strerror(errno.ESTALE))
         dst = open(target, "xb")
         try:
             with dst:
@@ -728,3 +735,48 @@ def check_link(file: str, *, root: Optional[str] = None) -> dict:
                     os.unlink(probe)
             except OSError:
                 pass
+
+
+_VISIBILITY_PROBE = ".prueba-qbit-"
+_STALE_PROBE_SECONDS = 3600
+
+
+def _remove_stale_probes(folder: str) -> None:
+    """The probe folders a killed process left in `folder`, by age: a recent one may belong to another check."""
+    try:
+        with os.scandir(folder) as entries:
+            stale = [e.path for e in entries if e.name.startswith(_VISIBILITY_PROBE)
+                     and time.time() - e.stat(follow_symlinks=False).st_mtime > _STALE_PROBE_SECONDS]
+        for path in stale:
+            os.rmdir(path)      # only if it is an empty folder
+    except OSError:
+        logger.debug("No se pudieron limpiar las carpetas de prueba de %s", folder, exc_info=True)
+
+
+@contextmanager
+def visibility_probes(skip: Callable[[str], bool] = lambda folder: False) -> Iterator[dict[str, str]]:
+    """An empty folder with a name of its own inside each uploads folder, as {probe: uploads folder}, removed at the
+    end. qBittorrent finding it proves that both see the same folder at the same path, not just one with that name. The
+    path is the resolved one, the one Uploadrr gives qBittorrent. An uploads folder where it can't be created is left
+    out, and one `skip` says to leave out, by its resolved path, too (qBittorrent gets another path for it)."""
+    probes: dict[str, str] = {}
+    try:
+        for root in uploads_roots():
+            folder = os.path.realpath(root)
+            if skip(folder):
+                continue
+            _remove_stale_probes(folder)
+            probe = os.path.join(folder, f"{_VISIBILITY_PROBE}{secrets.token_hex(8)}")
+            try:
+                os.mkdir(probe)
+                probes[probe] = root
+                os.chmod(probe, 0o755)  # qBittorrent may run as another user
+            except OSError as e:
+                logger.info("No se pudo crear la carpeta de prueba en %s: %s", root, texto_de_error(e))
+        yield probes
+    finally:
+        for probe in probes:
+            try:
+                os.rmdir(probe)
+            except OSError:
+                logger.warning("No se pudo borrar la carpeta de prueba %s", probe, exc_info=True)

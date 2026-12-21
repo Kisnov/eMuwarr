@@ -16,6 +16,8 @@ from .sync import (  # noqa: F401
     _sync_one_series,
     volver_a_cruzar_peticiones,
     SincronizacionParcial,
+    RemovalsHeld,
+    MIN_HELD_REMOVALS,
     _PRIMERA_SYNC_SIN_ACABAR,
     _marcar_serie_vista,
     _prepare_movie,

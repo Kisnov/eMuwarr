@@ -250,11 +250,11 @@ def emu_get_request_detail(
 
 
 def emu_get_torrent(api_key: str, torrent_id: int, base_url: str | None = None, *,
-                    tracker: str = "EMU", nombre: str = "eMuwarez") -> dict[str, Any]:
+                    tracker: str = "EMU", nombre: str = "eMuwarez", interactiva: bool = True) -> dict[str, Any]:
     """Un torrent (/api/torrents/{id}) con sus contadores del tracker: seeders, leechers, times_completed...
     UNIT3D los da en `attributes` (con o sin el envoltorio `data`); devuelve ese diccionario, o la respuesta entera
-    si viene plana."""
-    data = _pedir(api_key, base_url, f"/api/torrents/{int(torrent_id)}", interactiva=True, tracker=tracker)
+    si viene plana. `interactiva=False` desde una tarea: espera su turno y no gasta el margen de quien está mirando."""
+    data = _pedir(api_key, base_url, f"/api/torrents/{int(torrent_id)}", interactiva=interactiva, tracker=tracker)
     try:
         return cliente_unit3d.atributos_torrent(data)
     except ValueError:

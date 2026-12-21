@@ -105,6 +105,25 @@ def test_all_green_when_everything_passes(db_conn, tmp_path, monkeypatch):
     assert r["ready"] is True
 
 
+def test_uploads_folder_qbittorrent_does_not_see_warns_without_blocking(db_conn, tmp_path, monkeypatch):
+    import emuwarez_uploadrr.services.integration_tests as it
+    iid = _entorno_listo(db_conn, tmp_path, monkeypatch, lambda **k: {"ok": True, "message": "ok"})
+    monkeypatch.setattr(it, "test_qbit_connection",
+                        lambda **k: {"ok": True, "status": it.UPLOADS_FOLDER_NOT_SEEN, "message": "no la encuentra"})
+    r = uc.run_upload_checks(db_conn, iid)
+    c = next(c for c in r["checks"] if c["id"] == "qbittorrent")
+    assert (c["status"], c["label"], c["message"]) == (
+        "skip", "qBittorrent no ve la carpeta de subidas", "no la encuentra")
+    assert r["ready"] is True
+
+    # A single file linked with a symlink is seeded from the library: nothing to warn about.
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "check_link",
+                        lambda file, **k: {"ok": True, "tipo": "simbólico", "error": None, "root": "/subidas"})
+    r = uc.run_upload_checks(db_conn, iid)
+    assert next(c for c in r["checks"] if c["id"] == "qbittorrent")["status"] == "ok"
+
+
 def _entorno_listo(db_conn, tmp_path, monkeypatch, probar):
     """A file and an environment where everything before the trackers passes; `probar` answers each tracker's probe."""
     from emuwarez_uploadrr.services.settings import set_setting

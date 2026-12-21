@@ -1169,7 +1169,6 @@ def test_worker_cleanup_only_waits_for_a_live_child_after_sending_sigkill(monkey
 @pytest.mark.parametrize("parallel", [0, 2])
 def test_same_content_keeps_its_owner_between_prep_exit_and_running(
         db_conn, tmp_path, puerta, subidas_reales, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch, parallel):
-    from types import SimpleNamespace
     from emuwarez_uploadrr.services.upload_execution import procesos
 
     _ajustes_uploadrr(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
@@ -1184,8 +1183,9 @@ def test_same_content_keeps_its_owner_between_prep_exit_and_running(
     db_conn.commit()
     monkeypatch.setattr(concurrencia, "get_upload_max_concurrent", lambda conn=None: parallel)
     monkeypatch.setattr(uq, "PASOS", (uq.Paso("iniciar", "verificacion_presubida", uq._paso_iniciar),))
-    monkeypatch.setattr(uq, "_cargar_trabajo", lambda job_id, conn: SimpleNamespace(
-        job_id=job_id, conn=conn, item_id=None, season_overrides=None, puerta_traspasada=False))
+    monkeypatch.setattr(uq, "_cargar_trabajo", lambda job_id, conn: uq._Trabajo(
+        job_id=job_id, conn=conn, job=dict(conn.execute("SELECT * FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()),
+        item={}, item_id=0, is_season=False, overrides=None, season_overrides={}))
     monkeypatch.setattr(uq, "_populate_ready", lambda job_id, *_args, conn, **_kwargs:
                         uq.escribir_estado(job_id, desde=("preparing",), status="ready", stage="preflight", conn=conn))
 

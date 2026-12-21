@@ -43,6 +43,10 @@ library: dict[str, str] = {
     "propósito, quita la instancia.":
         "{tipo} “{nombre}” returned 0 {que} and its library already has items: nothing is deleted. If you emptied it "
         "on purpose, remove the instance.",
+    "{tipo} «{nombre}» ya no lista {n} de los {total} títulos que tenía: no se ha quitado ninguno, por si su respuesta no "
+    "era completa. Míralo en {tipo} y, si es correcto, quítalos desde Instancias.":
+        "{tipo} “{nombre}” no longer lists {n} of the {total} titles it had: none was removed, in case its answer was "
+        "not complete. Check it in {tipo} and, if it is right, remove them from Instances.",
     "películas": "movies",
     "series": "series",
     "{n} serie(s) sin sincronizar, siguen como estaban: {fallos}": "{n} series not synced, left as they were: {fallos}",
@@ -178,6 +182,10 @@ library: dict[str, str] = {
         "the folder couldn't be read when it was turned on, so there's no telling whether it was already there: "
         "upload it yourself",
     "ya se subió (o se está subiendo) a ese tracker": "it was already uploaded (or is uploading) to that tracker",
+    "Subir sola no pudo preparar una copia independiente para editar las pistas o el título. Revisa los ajustes de reflink o súbelo tú.":
+        "Automatic upload could not prepare a separate copy to edit tracks or the title. Check the reflink settings or upload manually.",
+    "No se pudo verificar el archivo aprobado en la carpeta de entrada. Revisa el archivo y súbelo tú.":
+        "Could not verify the approved intake file. Check the file and upload it manually.",
     "el archivo cambió mientras se comprobaba": "the file changed while it was being checked",
     "Ya se están vigilando las carpetas de entrada": "The intake folders are already being checked",
     "El grupo no puede tener / ni \\ ni pasar de {n} caracteres": "The group can't have / or \\ or be longer than {n} characters",
@@ -222,6 +230,8 @@ library: dict[str, str] = {
         "the file isn't the one that was identified (another took its path): confirm its record yourself",
     "su nombre lleva un id de otro título que el de su serie: confirma su ficha tú":
         "its name carries an id of another title than its series': confirm its record yourself",
+    "la carpeta de entrada necesita volver a tomar su lista inicial: súbelo tú":
+        "the intake folder needs a fresh baseline: upload the file manually",
     "la carpeta de entrada cambió de recurso mientras se comprobaba: súbelo tú":
         "the intake folder switched to another share while it was checked: upload it yourself",
     "está en otro disco montado dentro de la carpeta de entrada: súbelo tú":

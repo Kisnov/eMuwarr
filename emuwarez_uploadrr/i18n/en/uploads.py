@@ -48,6 +48,8 @@ uploads: dict[str, str] = {
     "Uploadrr no tiene ningún tracker válido": "Uploadrr has no valid tracker",
     "Uploadrr no encuentra su config.yaml": "Uploadrr cannot find its config.yaml",
     "El config.yaml de Uploadrr no es válido": "Uploadrr's config.yaml is not valid",
+    "El bloque SIGNATURES de config.yaml debe estar en varias líneas para aplicar la firma por destino":
+        "Write the SIGNATURES block in config.yaml on separate lines to use per-tracker signatures",
     "Uploadrr fue interrumpido": "Uploadrr was interrupted",
     "eMuwarez no tiene el tipo de esta copia (Unknown type on EMU)":
         "eMuwarez does not have this copy's type (Unknown type on EMU)",

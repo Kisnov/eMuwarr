@@ -64,9 +64,13 @@ def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tra
                     set_setting(conn, tracker.clave("username"), "")
                     conn.commit()  # antes de pedir el perfil: la escritura no espera a la red
                 saved = {}  # it was for another key: fetch it now with the new one
-            if _expired(saved, REFRESH_WAIT if refresh else TTL) and (
-                    refresh or not clave_rechazada(key, tracker.uploadrr)):
-                saved = _fetch(conn, key, saved, tracker)
+            rejected = clave_rechazada(key, tracker.uploadrr)
+            # Rejected in some other call (a sync, a search): read once now, so that the profile says it too. If that
+            # read fails for another reason (the tracker is down), it is tried again at the usual hour, not every minute.
+            unsaid = rejected and not saved.get("rechazada")
+            soon = refresh or (unsaid and not saved.get("rechazo_consultado"))
+            if _expired(saved, REFRESH_WAIT if soon else TTL) and (refresh or unsaid or not rejected):
+                saved = _fetch(conn, key, saved, tracker, rejected=rejected)
     shown = _shown(saved.get("perfil") or {})
     return {
         "configured": bool(key),
@@ -141,8 +145,10 @@ def _fingerprint(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
-def _fetch(conn: sqlite3.Connection, key: str, saved: dict[str, Any], tracker: Tracker) -> dict[str, Any]:
-    new = {**saved, "intento_at": datetime.now(timezone.utc).isoformat(), "huella": _fingerprint(key)}
+def _fetch(conn: sqlite3.Connection, key: str, saved: dict[str, Any], tracker: Tracker, *,
+           rejected: bool) -> dict[str, Any]:
+    new = {**saved, "intento_at": datetime.now(timezone.utc).isoformat(), "huella": _fingerprint(key),
+           "rechazada": False, "rechazo_consultado": False}
     changes = None
     try:
         data = emu_get_user(key, tracker.url, tracker=tracker.uploadrr, nombre=tracker.nombre)
@@ -151,6 +157,8 @@ def _fetch(conn: sqlite3.Connection, key: str, saved: dict[str, Any], tracker: T
     except IntegrationError as exc:
         logger.warning("No se pudo leer el perfil de %s: %s", tracker.nombre, texto_de_error(exc))
         new["error"] = texto_de_error(exc)
+        new["rechazada"] = exc.status == 401
+        new["rechazo_consultado"] = rejected
     else:
         new.update(perfil={field: data.get(field) for field in FIELDS}, leido_at=new["intento_at"], error=None)
         # «Mis peticiones» y «Tus subidas» cuentan por este nombre: si no está en Ajustes, se pone el de la cuenta. El de

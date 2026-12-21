@@ -15,14 +15,14 @@ import { adoptLanguage, language, t, type Language } from '../../../i18n'
 // Los valores del formulario, uno por campo, serializados para comparar el estado actual con el cargado.
 function configSignature(v: {
   tags: string[]; gruposPR: string[]; gruposAnon: string[]; providerOrder: string[]; region: string
-  emuUsername: string; ignoreSpecials: boolean; sourceEngine: boolean; addLogo: boolean; sinGrupo: boolean; excludeGroups: boolean; excludedGroups: string; capturasPorCapitulo: boolean; plantillaDescripcion: string; modoDePistas: ModoPistas; sinCopiasReflink: boolean; sincronizarAlVolver: boolean
+  emuUsername: string; ignoreSpecials: boolean; sourceEngine: boolean; addLogo: boolean; sinGrupo: boolean; excludeGroups: boolean; excludedGroups: string; capturasPorCapitulo: boolean; templateSignature: boolean; plantillaDescripcion: string; modoDePistas: ModoPistas; sinCopiasReflink: boolean; sincronizarAlVolver: boolean
   recentLimit: number; uiLanguage: Language; uploadMaxConcurrent: number; qbitUrl: string; qbitPublicUrl: string; qbitTag: string; qbitUser: string
   imgEnabled: string[]; allowedRoots: string; marcasTrackers: Record<string, MarcasTracker>
   newKey?: string; newEmuKey?: string; trackerKeys?: Record<string, string>; clearTrackerKeys?: Record<string, boolean>; qbitPass?: string; qbitQui?: string; quitarQui?: boolean; quitarQbitPass?: boolean
 }): Record<string, string> {
   const campos: Record<string, unknown> = {
     tags: v.tags, gruposPR: v.gruposPR, gruposAnon: v.gruposAnon, providerOrder: v.providerOrder, region: v.region, emuUsername: v.emuUsername,
-    ignoreSpecials: v.ignoreSpecials, sourceEngine: v.sourceEngine, addLogo: v.addLogo, sinGrupo: v.sinGrupo, excludeGroups: v.excludeGroups, excludedGroups: v.excludedGroups, capturasPorCapitulo: v.capturasPorCapitulo, plantillaDescripcion: v.plantillaDescripcion, modoDePistas: v.modoDePistas, sinCopiasReflink: v.sinCopiasReflink, sincronizarAlVolver: v.sincronizarAlVolver, recentLimit: v.recentLimit, uiLanguage: v.uiLanguage, uploadMaxConcurrent: v.uploadMaxConcurrent, qbitUrl: v.qbitUrl, qbitPublicUrl: v.qbitPublicUrl, qbitTag: v.qbitTag, qbitUser: v.qbitUser, imgEnabled: v.imgEnabled, allowedRoots: v.allowedRoots, marcasTrackers: v.marcasTrackers,
+    ignoreSpecials: v.ignoreSpecials, sourceEngine: v.sourceEngine, addLogo: v.addLogo, sinGrupo: v.sinGrupo, excludeGroups: v.excludeGroups, excludedGroups: v.excludedGroups, capturasPorCapitulo: v.capturasPorCapitulo, templateSignature: v.templateSignature, plantillaDescripcion: v.plantillaDescripcion, modoDePistas: v.modoDePistas, sinCopiasReflink: v.sinCopiasReflink, sincronizarAlVolver: v.sincronizarAlVolver, recentLimit: v.recentLimit, uiLanguage: v.uiLanguage, uploadMaxConcurrent: v.uploadMaxConcurrent, qbitUrl: v.qbitUrl, qbitPublicUrl: v.qbitPublicUrl, qbitTag: v.qbitTag, qbitUser: v.qbitUser, imgEnabled: v.imgEnabled, allowedRoots: v.allowedRoots, marcasTrackers: v.marcasTrackers,
     newKey: v.newKey ?? '', newEmuKey: v.newEmuKey ?? '', qbitPass: v.qbitPass ?? '', qbitQui: v.qbitQui ?? '', quitarQui: v.quitarQui ?? false, quitarQbitPass: v.quitarQbitPass ?? false,
     // One field per tracker key and per removal, so two keys typed count as two changes.
     ...Object.fromEntries(Object.entries(onlySet(v.trackerKeys)).map(([id, k]) => [`trackerKey:${id}`, k])),
@@ -105,6 +105,7 @@ export function useConfigForm() {
   // Capturas de un pack: solo del primer capítulo por defecto.
   const [capturasPorCapitulo, setCapturasPorCapitulo] = useState(false)
   // La descripción con la que empieza el Resumen de cada subida (BBCode).
+  const [templateSignature, setTemplateSignature] = useState(false)
   const [plantillaDescripcion, setPlantillaDescripcion] = useState('')
   // Reordenar pistas: apagado por defecto, reescribe el contenedor entero.
   const [modoDePistas, setModoDePistas] = useState<ModoPistas>(MODO_PISTAS_POR_DEFECTO)
@@ -146,7 +147,7 @@ export function useConfigForm() {
   }]))
   const currentSig = configSignature({
     tags: tagsAGuardar, gruposPR: prAGuardar, gruposAnon: anonAGuardar, providerOrder, region, emuUsername,
-    ignoreSpecials, sourceEngine, addLogo, sinGrupo, excludeGroups, excludedGroups, capturasPorCapitulo, plantillaDescripcion, modoDePistas, sinCopiasReflink, sincronizarAlVolver, recentLimit, uiLanguage, uploadMaxConcurrent, qbitUrl, qbitPublicUrl, qbitTag, qbitUser, imgEnabled, allowedRoots, marcasTrackers: marcasAGuardar,
+    ignoreSpecials, sourceEngine, addLogo, sinGrupo, excludeGroups, excludedGroups, capturasPorCapitulo, templateSignature, plantillaDescripcion, modoDePistas, sinCopiasReflink, sincronizarAlVolver, recentLimit, uiLanguage, uploadMaxConcurrent, qbitUrl, qbitPublicUrl, qbitTag, qbitUser, imgEnabled, allowedRoots, marcasTrackers: marcasAGuardar,
     newKey, newEmuKey, trackerKeys, clearTrackerKeys, qbitPass, qbitQui, quitarQui, quitarQbitPass,
   })
   const cambios = baseline ? contarCambios(baseline, currentSig) : 0
@@ -182,6 +183,7 @@ export function useConfigForm() {
         setExcludeGroups(s.requests_exclude_groups ?? true)
         setExcludedGroups(s.requests_excluded_groups ?? '')
         setCapturasPorCapitulo(s.emu_per_episode_screens ?? false)
+        setTemplateSignature(s.template_personal_signature ?? false)
         setPlantillaDescripcion(s.descripcion_plantilla ?? '')
         setModoDePistas(normalizarModo(s.remux_track_mode))
         setSinCopiasReflink(s.remux_no_reflink_copies ?? false)
@@ -201,7 +203,7 @@ export function useConfigForm() {
           gruposPR: marcasDe(s, 'pr'), gruposAnon: marcasDe(s, 'anon'), providerOrder: s.provider_priority_order,
           region: s.tmdb_watch_region,
           emuUsername: s.emu_username ?? '',
-          ignoreSpecials: s.series_ignore_specials ?? true, sourceEngine: s.source_engine_enabled ?? false, addLogo: s.emu_add_logo ?? true, sinGrupo: s.upload_sin_grupo ?? false, excludeGroups: s.requests_exclude_groups ?? true, excludedGroups: s.requests_excluded_groups ?? '', capturasPorCapitulo: s.emu_per_episode_screens ?? false, plantillaDescripcion: s.descripcion_plantilla ?? '', modoDePistas: normalizarModo(s.remux_track_mode), sinCopiasReflink: s.remux_no_reflink_copies ?? false, sincronizarAlVolver: s.sincronizar_al_volver_instancia ?? true,
+          ignoreSpecials: s.series_ignore_specials ?? true, sourceEngine: s.source_engine_enabled ?? false, addLogo: s.emu_add_logo ?? true, sinGrupo: s.upload_sin_grupo ?? false, excludeGroups: s.requests_exclude_groups ?? true, excludedGroups: s.requests_excluded_groups ?? '', capturasPorCapitulo: s.emu_per_episode_screens ?? false, templateSignature: s.template_personal_signature ?? false, plantillaDescripcion: s.descripcion_plantilla ?? '', modoDePistas: normalizarModo(s.remux_track_mode), sinCopiasReflink: s.remux_no_reflink_copies ?? false, sincronizarAlVolver: s.sincronizar_al_volver_instancia ?? true,
           recentLimit: s.recent_activity_limit ?? 100,
           uiLanguage: s.ui_language === 'en' ? 'en' : 'es',
           uploadMaxConcurrent: s.upload_max_concurrent ?? 1,
@@ -289,6 +291,7 @@ export function useConfigForm() {
         requests_excluded_groups: excludedGroups.trim(),
         emu_per_episode_screens: capturasPorCapitulo,
         descripcion_plantilla: plantillaDescripcion,
+        template_personal_signature: templateSignature,
         remux_track_mode: modoDePistas,
         remux_no_reflink_copies: sinCopiasReflink,
         sincronizar_al_volver_instancia: sincronizarAlVolver,
@@ -357,7 +360,7 @@ export function useConfigForm() {
         gruposPR: marcasDe(updated, 'pr'), gruposAnon: marcasDe(updated, 'anon'), providerOrder: updated.provider_priority_order,
         region: updated.tmdb_watch_region,
         emuUsername: updated.emu_username ?? '',
-        ignoreSpecials: updated.series_ignore_specials ?? true, sourceEngine: updated.source_engine_enabled ?? false, addLogo: updated.emu_add_logo ?? true, sinGrupo: updated.upload_sin_grupo ?? false, excludeGroups: updated.requests_exclude_groups ?? true, excludedGroups: updated.requests_excluded_groups ?? '', capturasPorCapitulo: updated.emu_per_episode_screens ?? false, plantillaDescripcion: updated.descripcion_plantilla ?? '', modoDePistas: normalizarModo(updated.remux_track_mode), sinCopiasReflink: updated.remux_no_reflink_copies ?? false, sincronizarAlVolver: updated.sincronizar_al_volver_instancia ?? true,
+        ignoreSpecials: updated.series_ignore_specials ?? true, sourceEngine: updated.source_engine_enabled ?? false, addLogo: updated.emu_add_logo ?? true, sinGrupo: updated.upload_sin_grupo ?? false, excludeGroups: updated.requests_exclude_groups ?? true, excludedGroups: updated.requests_excluded_groups ?? '', capturasPorCapitulo: updated.emu_per_episode_screens ?? false, templateSignature: updated.template_personal_signature ?? false, plantillaDescripcion: updated.descripcion_plantilla ?? '', modoDePistas: normalizarModo(updated.remux_track_mode), sinCopiasReflink: updated.remux_no_reflink_copies ?? false, sincronizarAlVolver: updated.sincronizar_al_volver_instancia ?? true,
         recentLimit: updated.recent_activity_limit ?? 100,
         uiLanguage: updated.ui_language === 'en' ? 'en' : 'es',
         uploadMaxConcurrent: updated.upload_max_concurrent ?? 1,
@@ -387,7 +390,7 @@ export function useConfigForm() {
     trackerKeys, setTrackerKeys, clearTrackerKeys, setClearTrackerKeys,
     ignoreSpecials, setIgnoreSpecials, sourceEngine, setSourceEngine, addLogo, setAddLogo, sinGrupo, setSinGrupo,
     excludeGroups, setExcludeGroups, excludedGroups, setExcludedGroups,
-    capturasPorCapitulo, setCapturasPorCapitulo, plantillaDescripcion, setPlantillaDescripcion, modoDePistas, setModoDePistas,
+    capturasPorCapitulo, setCapturasPorCapitulo, plantillaDescripcion, setPlantillaDescripcion, templateSignature, setTemplateSignature, modoDePistas, setModoDePistas,
     sinCopiasReflink, setSinCopiasReflink, sincronizarAlVolver, setSincronizarAlVolver, recentLimit, setRecentLimit,
     uiLanguage, setUiLanguage, uploadMaxConcurrent, setUploadMaxConcurrent,
     qbitUrl, setQbitUrl, qbitPublicUrl, setQbitPublicUrl, qbitTag, setQbitTag, qbitUser, setQbitUser, qbitPass, setQbitPass,

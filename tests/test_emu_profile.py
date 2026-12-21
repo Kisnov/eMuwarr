@@ -137,6 +137,44 @@ def test_failure_keeps_last_profile_and_is_not_retried_until_the_hour(conn, llam
     assert len(fallos) == 1
 
 
+def test_a_key_rejected_in_another_call_is_read_once_so_the_error_shows(conn, llamadas, monkeypatch):
+    """A sync gets the 401 minutes after a good profile: the Panel must not keep saying that all is well."""
+    from emuwarez_uploadrr.integrations import emu
+    get_profile(conn)
+    key = llamadas[0]
+    emu._anotar_rechazo(key, "EMU", True)
+    _intento_hace(conn, timedelta(minutes=5))
+    fallos = []
+
+    def falla(api_key, base_url=None, **kw):
+        fallos.append(api_key)
+        raise IntegrationError("eMuwarez ha rechazado la API key", status=401)
+    monkeypatch.setattr(emu_profile, "emu_get_user", falla)
+    assert get_profile(conn)["error"] == "eMuwarez ha rechazado la API key"
+    _intento_hace(conn, timedelta(hours=5))
+    assert get_profile(conn)["error"] and len(fallos) == 1      # and not every hour
+
+
+def test_a_rejected_key_is_not_read_every_minute_while_the_tracker_is_down(conn, llamadas, monkeypatch):
+    from emuwarez_uploadrr.integrations import emu
+    get_profile(conn)
+    emu._anotar_rechazo(llamadas[0], "EMU", True)
+    _intento_hace(conn, timedelta(minutes=5))
+    reads = []
+
+    def down(api_key, base_url=None, **kw):
+        reads.append(api_key)
+        raise IntegrationError("down", status=503)
+    monkeypatch.setattr(emu_profile, "emu_get_user", down)
+    for _ in range(3):
+        get_profile(conn)
+        _intento_hace(conn, timedelta(minutes=5))
+    assert len(reads) == 1
+    _intento_hace(conn, timedelta(hours=1))
+    get_profile(conn)
+    assert len(reads) == 2      # at the usual hour, until the tracker says whether the key is good
+
+
 def test_fills_settings_user_only_if_empty(conn, llamadas):
     get_profile(conn)
     assert get_setting_canonical(conn, "emu.username") == "Kisnov"
