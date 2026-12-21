@@ -54,7 +54,7 @@ export const TOUR_STEPS: TourStep[] = [
     selector: '[data-tour="requests-content"]',
     title: t('Peticiones'),
     placement: 'top-center',
-    description: t('Las peticiones abiertas en eMuwarez, comparadas contra tu biblioteca para saber cuáles podrías cubrir. Con «Seleccionar» marcas varias de las que ya se pueden subir y las subes de una vez, cada una con su petición.'),
+    description: t('Consulta las peticiones de tus trackers y cuáles puedes cubrir con tu biblioteca. Con «Seleccionar» puedes subir varias de una vez. «Para pedir» prepara el formulario para el contenido que falta; lo envías en el tracker.'),
   },
   {
     id: 'uploads',
@@ -62,7 +62,7 @@ export const TOUR_STEPS: TourStep[] = [
     selector: '[data-tour="uploads-content"]',
     title: t('Subidas'),
     placement: 'top-center',
-    description: t('El historial de tus subidas, con su estado y progreso.'),
+    description: t('Consulta el estado de tus subidas. Si tienes varios trackers configurados, «Subir también a otros trackers» reutiliza el archivo de una subida completada con eMuwarr. «Subidas hechas fuera» sirve para compartir en otros trackers lo que ya siembras en qBittorrent.'),
   },
   {
     id: 'stats',
@@ -129,7 +129,7 @@ export const TOUR_STEPS: TourStep[] = [
     tab: 'dashboard',
     selector: '[data-tour="topbar-buttons"]',
     title: t('Eso es todo'),
-    description: t('Ya conoces la app entera. ¡A sincronizar y subir contenido!'),
+    description: t('Empieza con «Sincronizar todo» en el Panel y busca algo que puedas subir en Biblioteca o Peticiones. Para repetir el tour, pulsa el icono de ayuda; en el móvil, abre el menú y elige «Ver el tour guiado».'),
   },
 ]
 
