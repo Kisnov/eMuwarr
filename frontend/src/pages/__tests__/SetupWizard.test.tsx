@@ -186,6 +186,15 @@ describe('Asistente de primera configuración', () => {
     expect(titulo()).toContain('Imágenes')
   })
 
+  it('«Continuar» before the saved order arrives does not write the built-in one over it', async () => {
+    vi.mocked(updateSettings).mockClear()
+    vi.mocked(fetchSettings).mockReturnValueOnce(new Promise(() => {}))
+    await montar({ ...ESTADO, emu_configured: true, tmdb_configured: true, next_step: 'providers' })
+    await pulsar(boton('Continuar')!)
+    expect(updateSettings).not.toHaveBeenCalled()
+    expect(titulo()).toContain('Imágenes')
+  })
+
   it('si el servidor no apunta el paso de proveedores, se queda en él con el error', async () => {
     vi.mocked(setupProviders).mockRejectedValueOnce(new Error('No se pudo guardar el paso'))
     await montar({ ...ESTADO, emu_configured: true, tmdb_configured: true, next_step: 'providers' })

@@ -67,12 +67,14 @@ def test_a_season_with_only_loose_episodes_says_so_instead_of_a_failed_compariso
     sueltos = [{**m, "suelto": True} for m in _con(None, None)]
     conclusion = conclusion_duplicados(sueltos)
     assert conclusion["nivel"] == "sin-comparar" and conclusion["ya_lo_tiene"] is False
-    assert conclusion["texto"].startswith("Solo hay capítulos sueltos de la temporada, no el pack.")
+    assert conclusion["texto"] == ("Solo hay capítulos sueltos de la temporada, no el pack. Revisa las reglas del "
+                                   "tracker antes de subirlo.")
     # With something else that couldn't be compared, the general text stays.
-    assert conclusion_duplicados(sueltos + _con(None))["texto"].startswith("No se pudo comparar la calidad")
+    general = "No se pudo comparar la calidad con lo que ya hay: revisa a mano si sería un duplicado."
+    assert conclusion_duplicados(sueltos + _con(None))["texto"] == general
     # So it does with the pack there in another resolution, which lives beside yours.
     aparte = [{**_con("peor")[0], "otra_resolucion": "menor", "resolution": "2160p", "suelto": False}]
-    assert conclusion_duplicados(sueltos + aparte)["texto"].startswith("No se pudo comparar la calidad")
+    assert conclusion_duplicados(sueltos + aparte)["texto"] == general
 
 
 def test_misma_calidad_con_audio_esp_que_no_tiene_ninguno_es_una_mejora():

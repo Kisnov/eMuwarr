@@ -59,7 +59,7 @@ def test_a_spanish_original_passes_on_its_own(original, audio):
 
 def test_the_original_audio_is_required():
     reglas = rules_for("lt", _item("lat", original="Japanese"))
-    assert not reglas.permitido and "Lat-Team pide el audio original (JPN)" in reglas.motivo
+    assert reglas == (False, "Lat-Team pide el audio original (JPN), y el audio (lat) no lo lleva.", None)
     assert not rules_for("lt", _item("spa", subs="spa")).permitido
 
 
