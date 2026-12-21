@@ -39,6 +39,8 @@ trackers: dict[str, str] = {
     "Solo hay otras resoluciones ({resoluciones}): la tuya convive con ellas, así que no es un trump ni un duplicado.":
         "Only other resolutions are there ({resoluciones}): yours lives beside them, so it is neither an upgrade nor a "
         "duplicate.",
+    "Solo hay capítulos sueltos de la temporada, no el pack. Revisa las reglas del tracker antes de subirlo.":
+        "There are only loose episodes of the season, not the pack. Check the tracker's rules before uploading it.",
     "No se pudo comparar la calidad con lo que ya hay: revisa a mano si sería un duplicado.":
         "The quality could not be compared with what is there: check by hand whether it would be a duplicate.",
     "Ya hay 1 torrent con tu misma calidad: la subida sería un duplicado.":
@@ -88,6 +90,7 @@ trackers: dict[str, str] = {
     "Subida aprobada en {tracker}": "Upload approved on {tracker}",
     "{n} subidas aprobadas en {tracker}": "{n} uploads approved on {tracker}",
     "Ya sale en tus subidas del tracker.": "It is now listed in your uploads on the tracker.",
+    "Ya salen en tus subidas del tracker.": "They are now listed in your uploads on the tracker.",
     "Una subida ya no aparece en {tracker}": "An upload is no longer on {tracker}",
     "{n} subidas ya no aparecen en {tracker}": "{n} uploads are no longer on {tracker}",
     "Antes salía y ahora el tracker no la encuentra: la habrán retirado o sustituido. Si no has sido tú, mira tus "

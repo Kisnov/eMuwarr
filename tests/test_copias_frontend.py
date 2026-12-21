@@ -365,3 +365,9 @@ def test_los_dias_sin_aparecer_en_el_tracker_coinciden():
     """El chip de «Sin aparecer» dice los días que espera el servidor antes de avisar."""
     from emuwarez_uploadrr.services.upload_followup import DAYS_WITHOUT_LISTING
     assert f"Han pasado más de {DAYS_WITHOUT_LISTING} días" in _texto("utils/estadoDeSubida.ts")
+
+
+def test_el_aviso_de_la_carpeta_de_subidas_que_qbittorrent_no_ve_coincide():
+    """«Probar conexión» lo pinta como aviso por su estado: con otro nombre saldría en verde."""
+    from emuwarez_uploadrr.services.integration_tests import UPLOADS_FOLDER_NOT_SEEN
+    assert f"UPLOADS_FOLDER_NOT_SEEN = '{UPLOADS_FOLDER_NOT_SEEN}'" in _texto("utils/integrationResult.ts")

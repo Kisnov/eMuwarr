@@ -121,6 +121,8 @@ notifications: dict[str, str] = {
     "No se ha restaurado nada: no se pudo guardar antes la configuración actual ({motivo})":
         "Nothing has been restored: the current settings could not be saved first ({motivo})",
     "La restauración no se completó ({motivo})": "The restore did not complete ({motivo})",
+    "No se ha restaurado nada: los ajustes cambiaron durante la restauración. Vuelve a intentarlo.":
+        "Nothing was restored: settings changed during the restore. Please try again.",
     ". Lo que había antes está en {name}: restáurala para deshacerlo":
         ". What was there before is in {name}: restore it to undo this",
     "Restauración completada: {n} archivos": "Restore completed: {n} files",
@@ -130,6 +132,14 @@ notifications: dict[str, str] = {
     "Capturas caídas en tus subidas": "Dead screenshots in your uploads",
     "Subida aprobada en el tracker": "Upload approved on the tracker",
     "Subida que no aparece en el tracker": "Upload missing from the tracker",
+    # services/seeding_watch.py
+    "Subidas que han dejado de sembrarse": "Uploads that stopped seeding",
+    "Una subida ha dejado de sembrarse": "An upload stopped seeding",
+    "{n} subidas han dejado de sembrarse": "{n} uploads stopped seeding",
+    "qBittorrent no encuentra sus archivos o no puede leerlos. Mira que el disco esté montado y que no se hayan "
+    "borrado, y fuerza una comprobación en qBittorrent.":
+        "qBittorrent can't find their files or can't read them. Check that the disk is mounted and that they weren't "
+        "deleted, and force a recheck in qBittorrent.",
     "Capturas caídas en {n} subidas": "Dead screenshots in {n} uploads",
     "Capturas caídas en una subida": "Dead screenshots in one upload",
     "Ya no se ven algunas capturas de: {titles}. La página del torrent en el tracker las enseña rotas.":

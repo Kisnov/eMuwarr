@@ -458,3 +458,29 @@ def test_upload_concurrency_estimate_endpoint_authenticated(client, auth_headers
     assert "recommended" in data
     assert "ram_limited_to" in data
     assert "cpu_limited_to" in data
+
+
+def test_config_low_space_depends_on_the_free_room_and_the_database_size(isolated_db, monkeypatch):
+    from emuwarez_uploadrr.database import connect, db_path, init_db
+    room = {"free": 2 * 1024 ** 3, "size": 100 * 1024 ** 2}
+    with connect(db_path()) as conn:
+        init_db(conn)
+        monkeypatch.setattr(system_stats.shutil, "disk_usage", lambda p: SimpleNamespace(free=room["free"]))
+        monkeypatch.setattr(system_stats.os.path, "getsize", lambda p: room["size"])
+        assert system_stats.config_low_space(conn) is None
+        room["size"] = 1024 ** 3            # compacting it and one more backup wouldn't fit
+        assert system_stats.config_low_space(conn) == {"path": str(db_path().parent), "free_bytes": room["free"]}
+        room.update(size=1024, free=500 * 1024 ** 2)
+        assert system_stats.config_low_space(conn)["free_bytes"] == room["free"]
+
+        def gone(_path):
+            raise OSError("no")
+        monkeypatch.setattr(system_stats.shutil, "disk_usage", gone)
+        assert system_stats.config_low_space(conn) is None
+
+
+def test_dashboard_summary_brings_the_low_space(client, auth_headers, monkeypatch):
+    assert "config_low_space" in client.get("/api/dashboard/summary", headers=auth_headers).json()
+    monkeypatch.setattr(system_stats, "config_low_space", lambda _c: {"path": "/config", "free_bytes": 5})
+    assert client.get("/api/dashboard/summary", headers=auth_headers).json()["config_low_space"] == {
+        "path": "/config", "free_bytes": 5}

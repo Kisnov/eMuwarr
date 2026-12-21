@@ -36,7 +36,7 @@ def test_anime_keeps_its_variant():
 
 
 @pytest.mark.parametrize("item, motivo", [
-    (_item("jpn / eng", original="Japanese"), "el idioma original es Japanese"),
+    (_item("jpn / eng", original="Japanese"), "el idioma original es JPN"),
     (_item("spa", subs="eng"), "el audio (spa) no lo lleva"),
     (_item("eng", original=None), "no se sabe el idioma original"),
     (_item("eng", original="Unknown"), "no se sabe el idioma original"),

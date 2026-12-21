@@ -1168,6 +1168,20 @@ describe('back from a detail, the focus returns to its row', () => {
     await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')) })
     await esperar(() => document.activeElement?.matches('a.sub-titulo[href="/uploads/3"]'))
   })
+
+  it('the bell opens an upload with Subidas already mounted: by its address', async () => {
+    vi.mocked(getUploads).mockResolvedValue([TANDA, SUELTA])
+    vi.mocked(getUploadJob).mockResolvedValue({ ...SUELTA, display_title: 'Película suelta (2024)' })
+    await pagina()
+    await act(async () => {
+      window.history.pushState(null, '', '/uploads/3')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await esperar(() => boton('Volver a Subidas'))
+    expect(window.location.pathname).toBe('/uploads/3')
+    await pulsar(boton('Volver a Subidas'))
+    await esperar(() => document.activeElement?.matches('a.sub-titulo[href="/uploads/3"]'))
+  })
 })
 
 describe('a series\' count chip', () => {

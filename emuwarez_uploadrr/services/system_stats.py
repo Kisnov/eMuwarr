@@ -10,9 +10,11 @@ from __future__ import annotations
 import os
 import platform
 import shutil
+import sqlite3
 import subprocess
 import threading
 import time
+from typing import Optional
 
 import psutil
 
@@ -346,6 +348,26 @@ def _ruta_disco(conn) -> str:
     if os.path.isdir(upload_folder.UPLOADS_ROOT):
         return upload_folder.UPLOADS_ROOT
     return _library_disk_path(conn)
+
+
+# Room the app needs on the database's disk whatever its size: logs, screenshots, posters, each upload's temporaries.
+_CONFIG_MIN_FREE = 1024 ** 3
+
+
+def config_low_space(conn: sqlite3.Connection) -> Optional[dict]:
+    """{"path", "free_bytes"} when the database's disk (/config) is about to fill up, or None. The Panel's meter measures
+    the uploads folder, usually another disk, so a full /config went unseen until writing to the database failed. The
+    limit is 1 GB or three times the database, whichever is more: compacting it takes twice its size and the daily
+    backup another copy."""
+    file = conn.execute("PRAGMA database_list").fetchone()[2]
+    if not file:
+        return None     # in memory
+    folder = os.path.dirname(file)
+    try:
+        free, size = shutil.disk_usage(folder).free, os.path.getsize(file)
+    except OSError:
+        return None
+    return {"path": folder, "free_bytes": free} if free < max(_CONFIG_MIN_FREE, 3 * size) else None
 
 
 # Rough per-slot resource assumptions for "Subidas en paralelo" — there's no

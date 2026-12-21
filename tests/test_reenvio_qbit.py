@@ -667,6 +667,33 @@ def test_on_timeout_it_warns_the_torrent_may_be_left_stopped(db_conn, tmp_path, 
     assert "parado en qBittorrent" in _mensajes(jid)[-1]
 
 
+def test_resend_does_not_require_editable_signatures(db_conn, tmp_path, uploadrr):
+    import yaml
+
+    jid = _job(db_conn, tmp_path)
+    db_conn.execute("UPDATE upload_jobs SET tracker = 'nobs' WHERE id = ?", (jid,))
+    db_conn.commit()
+    base = uploadrr / "data" / "config.yaml"
+    source = "SIGNATURES: {use_global_sigs: true, signature: '[GLOBAL]'}\n"
+    base.write_text(source, encoding="utf-8")
+
+    def launch(argv, *args, **kwargs):
+        config = Path(argv[argv.index("--config") + 1])
+        assert "--solo-cliente" in argv and "--resume" in argv
+        assert Path(argv[argv.index("--tracker-files") + 1]).is_dir()
+        staged = yaml.safe_load(config.read_text(encoding="utf-8"))
+        assert staged["SIGNATURES"] == yaml.safe_load(source)["SIGNATURES"]
+        assert staged["DEFAULT"]["tmdb"] == "tmdb_x"
+        assert staged["TRACKERS"]["EMU"]["api_key"] == CLAVE_EMU
+        return _proc(0)
+
+    with patch(POPEN, side_effect=launch) as popen:
+        assert reenviar_a_qbittorrent(jid, wait=True)["ok"] is True
+    assert popen.call_count == 1
+    assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "ok"
+    assert base.read_text(encoding="utf-8") == source
+
+
 def test_without_per_upload_config_the_resend_fails(db_conn, tmp_path, uploadrr):
     jid = _job(db_conn, tmp_path)
     (uploadrr / "contrato_eventos.json").unlink()  # an old Uploadrr: no --config

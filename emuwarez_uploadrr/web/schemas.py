@@ -292,12 +292,14 @@ class SetupInstanceRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 class InstanceLastSync(BaseModel):
-    """How the instance's last library sync ended: `error` set means it failed, or with `partial` was read in part."""
+    """How the instance's last library sync ended: `error` set means it failed, or with `partial` was read in part.
+    `held`: titles it no longer lists, kept until the user confirms their removal."""
     at: str
     imported: int = 0
     missing: int = 0
     error: Optional[str] = None
     partial: bool = False
+    held: int = 0
 
 
 class InstanceSafeResponse(BaseModel):
@@ -473,6 +475,11 @@ class DownInstance(BaseModel):
     checked_at: Optional[str] = None  # when the watch saw it fail (UTC ISO)
 
 
+class LowSpace(BaseModel):
+    path: str
+    free_bytes: int
+
+
 class DashboardSummaryResponse(BaseModel):
     library_total: int = 0
     available: int = 0
@@ -492,6 +499,8 @@ class DashboardSummaryResponse(BaseModel):
     instancias_caidas: list[DownInstance] = []
     # Por qué falló la última prueba de TMDb (una por hora); None si respondió.
     tmdb_error: Optional[str] = None
+    # The disk of the database and the configuration when it is about to fill up, else None.
+    config_low_space: Optional[LowSpace] = None
     # Phase 5B — EMU request stats (optional, default 0 if not yet synced)
     requests_total: int = 0
     requests_compatible: int = 0
@@ -565,6 +574,7 @@ class DashboardRecommendationItem(BaseModel):
     rec_request_id: Optional[int] = None
     # El id del tracker de esa petición (services/trackers.py): al que el asistente propone subir.
     rec_request_tracker: Optional[str] = None
+    rec_request_tracker_name: Optional[str] = None
     # La recompensa (points) de la petición del grupo 1; None en los grupos 2 y 3 o si eMuwarez no la dice.
     rec_points: Optional[int] = None
     # Solo grupo 1: la fila de la biblioteca a la que se refiere la petición (la temporada o el capítulo, no la
@@ -1514,6 +1524,7 @@ class UploadQueueBody(BaseModel):
     tracker: Optional[str] = None
     # Descripción propia (BBCode) del Resumen: Uploadrr la añade a la que genera. None o vacía: solo la generada.
     descripcion: Optional[str] = Field(None, max_length=30000)
+    personal_signature: bool = False
     # The trailer pasted in the Resumen: a YouTube link or id, stored as the id. None or empty: TMDb's (AniList's).
     trailer: Optional[str] = Field(None, max_length=500)
     # Subir aunque la última subida a ese tracker sea de resultado incierto (sin él, `status` "incierta").
@@ -1665,6 +1676,7 @@ class QuickBatchBody(BaseModel):
     anonimo: Optional[bool] = None
     personal_release: Optional[bool] = None
     descripcion: Optional[str] = Field(None, max_length=30000)
+    personal_signature: bool = False
 
 
 class UploadBatchResult(BaseModel):

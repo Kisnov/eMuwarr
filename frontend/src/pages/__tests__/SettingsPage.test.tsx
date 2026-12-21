@@ -1014,6 +1014,13 @@ describe('Configuración: overview, areas and address', () => {
     expect(document.querySelector('a.aj-lateral__enlace[href="/settings/tmdb"] .aj-lateral__cambio')).toBeNull()
   })
 
+  it('marks Subida as unsaved when only the personal signature toggle changes', async () => {
+    await montar()
+    await pulsar(campo('Incluye mi firma personal', 'subida'))
+    expect(document.getElementById('aj-fila-subida-cambios')?.textContent).toBe('Sin guardar')
+    expect(document.querySelector('a.aj-lateral__enlace[href="/settings/subida"] .aj-lateral__cambio')).not.toBeNull()
+  })
+
   it('the address opens its area, and Back or «Vista general» return to the overview', async () => {
     await montar(false, '/settings/qbittorrent')
     expect(openAreas()).toEqual(['qbittorrent'])

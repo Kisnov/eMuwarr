@@ -86,6 +86,16 @@ def test_pending_then_approved_warns_once(conn, tracker, chats):
     assert [event for event, _ in chats] == ["upload_approved"] and tracker["asked"] == []
 
 
+def test_several_approved_at_once_are_one_notice_in_the_plural(conn, tracker, chats):
+    for i in (7, 8):
+        _upload(conn, i)
+    _read(conn, tracker, [], 0)
+    _read(conn, tracker, [7, 8], 6)
+    [notice] = notification_center.list_notifications(conn)
+    assert notice["title"] == "2 subidas aprobadas en eMuwarez"
+    assert notice["body"] == "Peli 7, Peli 8. Ya salen en tus subidas del tracker."
+
+
 def test_listed_from_its_first_reading_is_not_news(conn, tracker, chats):
     _read(conn, tracker, [], 0)
     _upload(conn, 7, finished=START + timedelta(hours=1))

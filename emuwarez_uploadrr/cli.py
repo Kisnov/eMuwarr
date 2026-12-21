@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from .database import BaseMasNuevaError
+from .database import BaseMasNuevaError, MigrationBackupError
 from .integrations.base import IntegrationError
 from .comandos.parser import build_parser
 from .comandos.comunes import _open_conn, _status_arg  # noqa: F401  (_status_arg: lo importan los tests desde aquí)
@@ -86,7 +86,7 @@ def modern_main(argv: Optional[list[str]] = None) -> int:
             return cmd_mkv_title(args)
         parser.error("Comando no soportado")
         return 2
-    except (IntegrationError, BaseMasNuevaError) as exc:
+    except (IntegrationError, BaseMasNuevaError, MigrationBackupError) as exc:
         print(f"✗ {exc}")
         return 1
     except KeyboardInterrupt:

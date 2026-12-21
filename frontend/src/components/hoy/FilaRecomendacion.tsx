@@ -40,8 +40,11 @@ export interface RowSelection {
   lleno: boolean
 }
 
-export function FilaRecomendacion({ item, extra, verPeticion, accion, onVerFicha, seleccion }: {
+export function FilaRecomendacion({ item, tracker, extra, verPeticion, accion, onVerFicha, seleccion }: {
   item: DashboardRecommendationItem
+  // The request's tracker, when the list has requests from more than one: without it the same content asked for on two
+  // trackers gives two identical rows.
+  tracker?: string | null
   extra?: string
   verPeticion?: () => void
   accion: React.ReactNode
@@ -50,7 +53,7 @@ export function FilaRecomendacion({ item, extra, verPeticion, accion, onVerFicha
   seleccion?: RowSelection
 }) {
   const recompensa = recompensaDeRecomendacion(item)
-  const spec = [lineaDeEspecificaciones(item), extra].filter(Boolean).join(' · ')
+  const spec = [tracker, lineaDeEspecificaciones(item), extra].filter(Boolean).join(' · ')
   // A season whose episodes come from several groups says «Varios (n)», with the groups in the tip.
   const grupos = gruposDeRelease(item)
   const grupo = grupos.length > 1 ? t('Varios ({n})', { n: grupos.length }) : grupos[0]?.trim()

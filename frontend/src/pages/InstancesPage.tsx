@@ -91,6 +91,25 @@ function ConfirmarEliminar({ instancia, onCancelar, onConfirmar }: {
   )
 }
 
+// Radarr/Sonarr stopped listing most of its titles and the sync kept them: removing them asks first, with the count.
+function ConfirmRemoveHeld({ instance, held, onCancel, onConfirm }: {
+  instance: InstanceSafeResponse; held: number; onCancel: () => void; onConfirm: () => void
+}) {
+  return (
+    <Modal titulo={<>{t('Quitar {n} títulos de «{name}»', { n: held, name: instance.name })}</>} onClose={onCancel} className="inst-modal-borrar">
+      <div className="modal-body">
+        <p className="inst-modal-texto">
+          {t('Se vuelve a sincronizar y los títulos que ya no liste salen de la biblioteca, con sus cruces con peticiones. Las subidas se quedan en el historial y tus archivos no se tocan.')}
+        </p>
+        <div className="inst-modal-acciones">
+          <button className="btn btn-secondary" type="button" onClick={onCancel} autoFocus>{t('Cancelar')}</button>
+          <button className="btn btn-danger" type="button" onClick={onConfirm}>{t('Quitar {n} títulos', { n: held })}</button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
 // Narrower than this the list and the panel don't fit side by side: the panel opens under its row (as in Tareas).
 const STACKED_QUERY = '(max-width: 900px)'
 // The scheduled tasks behind what this page shows: the health check (the «No responde» pill) and the library sync.
@@ -233,7 +252,9 @@ function InstanceRow({ inst, health, test, syncResult, selected, stacked, active
 // How the instance has been doing: what the watch saw (only when that is what makes it fail), its last library sync
 // with what it brought or why it failed, and its last test. A reason is coloured only while the health pill is red or
 // amber: an older failure that something newer superseded (a green pill) stays plain.
-function StatusLines({ inst, health }: { inst: InstanceSafeResponse; health: InstanceHealth }) {
+function StatusLines({ inst, health, syncing, onRemoveHeld }: {
+  inst: InstanceSafeResponse; health: InstanceHealth; syncing: boolean; onRemoveHeld: () => void
+}) {
   const tone = (source: InstanceHealth['source'], own: 'error' | 'aviso' = 'error') =>
     health.tono !== 'error' && health.tono !== 'aviso' ? ''
       : ` inst-status__reason--${health.source === source ? health.tono : own}`
@@ -257,6 +278,11 @@ function StatusLines({ inst, health }: { inst: InstanceSafeResponse; health: Ins
               {/* A failed walk's counts stop where it was cut, so they are shown only for a whole or partial read. */}
               {(!sync.error || sync.partial) && <span> · {syncCountsLabel(sync.imported, sync.missing)}</span>}
               {sync.error && <span className={`inst-status__reason${tone('sync', sync.partial ? 'aviso' : 'error')}`}>{sync.error}</span>}
+              {(sync.held ?? 0) > 0 && (
+                <span className="inst-status__action">
+                  <BusyButton busy={syncing} onPress={onRemoveHeld}>{t('Quitar {n} títulos', { n: sync.held ?? 0 })}</BusyButton>
+                </span>
+              )}
             </>
           )}
         </dd>
@@ -280,9 +306,11 @@ function StatusLines({ inst, health }: { inst: InstanceSafeResponse; health: Ins
 
 // Probar and Sincronizar keep keyboard focus while they run: busy says aria-disabled (a disabled button would drop the
 // focus to the page) and a second press does nothing (as Tareas' «Ejecutar ahora»).
-function BusyButton({ busy, onPress, children }: { busy: boolean; onPress: () => void; children: ReactNode }) {
+function BusyButton({ busy, onPress, syncOf, children }: {
+  busy: boolean; onPress: () => void; syncOf?: number; children: ReactNode
+}) {
   return (
-    <button type="button" className="btn btn-secondary btn-sm" aria-disabled={busy || undefined}
+    <button type="button" className="btn btn-secondary btn-sm" aria-disabled={busy || undefined} data-sync={syncOf}
       onClick={() => { if (!busy) onPress() }}>
       {children}
     </button>
@@ -294,11 +322,12 @@ function BusyButton({ busy, onPress, children }: { busy: boolean; onPress: () =>
 // screens) the row is the header. While it is being edited, the edit form takes its place.
 function InstancePanel({
   inst, health, test, syncResult, stacked, panelId, testing, syncing, editLocked,
-  onTest, onSync, onEdit, onDelete, onFocusInside, editForm,
+  onTest, onSync, onRemoveHeld, onEdit, onDelete, onFocusInside, editForm,
 }: {
   inst: InstanceSafeResponse; health: InstanceHealth; test?: Resultado; syncResult?: Resultado; stacked: boolean
   panelId: string; testing: boolean; syncing: boolean; editLocked: boolean
-  onTest: () => void; onSync: () => void; onEdit: () => void; onDelete: () => void; onFocusInside: () => void
+  onTest: () => void; onSync: () => void; onRemoveHeld: () => void; onEdit: () => void; onDelete: () => void
+  onFocusInside: () => void
   editForm: ReactNode
 }) {
   const nameId = useId()
@@ -320,7 +349,7 @@ function InstancePanel({
           ? (isFolder ? t('Comprobando…') : t('Probando…'))
           : (isFolder ? t('Comprobar carpeta') : t('Probar conexión'))}
       </BusyButton>
-      <BusyButton busy={syncing} onPress={onSync}>
+      <BusyButton busy={syncing} onPress={onSync} syncOf={inst.id}>
         {syncing
           ? (isFolder ? t('Escaneando…') : t('Sincronizando…'))
           : (isFolder ? t('Escanear') : t('Sincronizar'))}
@@ -355,7 +384,7 @@ function InstancePanel({
         </header>
       )}
 
-      <StatusLines inst={inst} health={health} />
+      <StatusLines inst={inst} health={health} syncing={syncing} onRemoveHeld={onRemoveHeld} />
 
       <dl className={`inst-facts inst-facts--${facts}`}>
         <div className="inst-facts__address">
@@ -446,6 +475,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   const addBusy = useRef(false)
   const saveBusy = useRef(false)
   const [aEliminar, setAEliminar] = useState<InstanceSafeResponse | null>(null)
+  // The instance whose held titles are about to be removed, with the count the user is shown (and accepts).
+  const [removing, setRemoving] = useState<{ inst: InstanceSafeResponse; held: number } | null>(null)
   const botonAnadir = useRef<HTMLButtonElement>(null)
   // El botón que abrió el alta (el de la cabecera o el del estado vacío): «Cancelar» devuelve ahí el foco.
   const origenAlta = useRef<HTMLElement | null>(null)
@@ -754,7 +785,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     }
   }
 
-  async function handleSync(inst: InstanceSafeResponse) {
+  async function handleSync(inst: InstanceSafeResponse, acceptedRemovals = 0) {
     const id = inst.id
     const carpeta = inst.type === 'carpeta'
     if (syncsInFlight.current.has(id)) return
@@ -763,7 +794,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     setBusy(setSyncingIds, id, true)
     setSyncResults(p => ({ ...p, [id]: { tono: 'neutro', texto: carpeta ? t('Escaneando…') : t('Sincronizando…') } }))
     try {
-      const res = await syncInstance(id)
+      const res = await syncInstance(id, acceptedRemovals)
       const counts = syncCountsLabel(res.imported, res.missing)
       // Part of it couldn't be read: the server's message says what (a warning, as the health pill will say). Otherwise
       // a folder's message also says how many are left to identify in TMDb.
@@ -785,6 +816,15 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   }
 
   // Returns the failure reason for the dialog to show; after a delete, focus goes to the row opened instead (or the add button).
+  function removeHeld() {
+    if (!removing) return
+    const { inst, held } = removing
+    setRemoving(null)
+    void handleSync(inst, held)
+    // The button that asked goes away once they are removed: the focus goes to «Sincronizar», which says it runs.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-sync="${inst.id}"]`)?.focus())
+  }
+
   async function eliminar(inst: InstanceSafeResponse): Promise<string | null> {
     try {
       await deleteInstance(inst.id)
@@ -1010,7 +1050,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     <InstancePanel key={inst.id} inst={inst} health={healthOf(inst)} test={testResults[inst.id]}
       syncResult={syncResults[inst.id]} stacked={stacked} panelId={panelId} testing={testingIds.has(inst.id)}
       syncing={syncingIds.has(inst.id)} editLocked={editingId !== null && editingId !== inst.id}
-      onTest={() => handleTest(inst)} onSync={() => handleSync(inst)} onEdit={() => startEdit(inst)}
+      onTest={() => handleTest(inst)} onSync={() => handleSync(inst)}
+      onRemoveHeld={() => setRemoving({ inst, held: inst.last_sync?.held ?? 0 })} onEdit={() => startEdit(inst)}
       onDelete={() => setAEliminar(inst)} onFocusInside={() => pin(inst.id)} editForm={editFormFor(inst)} />
   )
 
@@ -1108,6 +1149,9 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
 
       {aEliminar && (
         <ConfirmarEliminar instancia={aEliminar} onCancelar={() => setAEliminar(null)} onConfirmar={() => eliminar(aEliminar)} />
+      )}
+      {removing && (
+        <ConfirmRemoveHeld instance={removing.inst} held={removing.held} onCancel={() => setRemoving(null)} onConfirm={removeHeld} />
       )}
     </div>
   )

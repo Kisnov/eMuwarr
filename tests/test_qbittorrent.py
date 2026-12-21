@@ -1,6 +1,8 @@
 """Tests for the qBittorrent WebUI connection test (integration + endpoint)."""
 from __future__ import annotations
 
+import os
+
 import pytest
 
 from emuwarez_uploadrr.integrations import qbittorrent as qb
@@ -335,3 +337,147 @@ def test_service_test_goes_through_qui_when_stored(isolated_db, monkeypatch):
     test_qbit_connection(url="http://otro:8080", username="u", password="p", qui_proxy_url="", conn=conn)
 
     assert probado == [(QUI, None, "", ""), (QUI, None, "", ""), ("http://otro:8080", None, "u", "p")]
+
+
+# Whether qBittorrent finds the uploads folders at the same path (getDirectoryContent, 5.0 and later).
+
+def _qbit_with_folders(http_falso, exists, *, missing_status=404, call=True):
+    """A qBittorrent whose disk has the folders `exists` accepts; with `call=False`, one before 5.0."""
+    def atiende(request):
+        path = request.url.path
+        if path.endswith("/auth/login"):
+            return _login("Ok.", cookie="SID=abc; path=/")
+        if path.endswith("/app/version"):
+            return respuesta(200, cuerpo="v5.1.0" if call else "v4.6.7")
+        assert path.endswith("/app/getDirectoryContent") and request.headers["Cookie"] == "SID=abc"
+        folder = request.url.params["dirPath"]
+        if not call:
+            return respuesta(404)
+        return respuesta(200, cuerpo="[]") if exists(folder) else respuesta(missing_status, cuerpo="no está")
+    http_falso.responde(atiende)
+
+
+def _see(folder="/data/uploads/x"):
+    return qb.qbit_test_connection("http://qbit", "8080", "admin", "x", folders=[folder])["folders"][folder]
+
+
+def test_sees_a_folder_that_exists_there(http_falso):
+    _qbit_with_folders(http_falso, lambda f: f == "/data/uploads/x")
+    assert _see() is True
+
+
+@pytest.mark.parametrize("always_there,status", [("/", 404), ("C:/", 400)], ids=["linux", "windows"])
+def test_does_not_see_a_folder_missing_there(http_falso, always_there, status):
+    _qbit_with_folders(http_falso, lambda f: f == always_there, missing_status=status)
+    assert _see() is False
+
+
+def test_before_qbittorrent_5_it_cannot_be_told(http_falso):
+    _qbit_with_folders(http_falso, lambda f: True, call=False)
+    assert _see() is None
+
+
+@pytest.mark.parametrize("answer", [respuesta(403), respuesta(200, cuerpo="<html>qui</html>"), respuesta(200, cuerpo="{}")])
+def test_a_proxy_that_does_not_let_the_call_through_is_not_a_missing_folder(http_falso, answer):
+    def atiende(request):
+        return answer if request.url.path.endswith("/getDirectoryContent") else _login("Ok.", cookie="SID=abc")
+    http_falso.responde(atiende)
+    assert _see() is None
+
+
+@pytest.fixture
+def two_uploads_folders(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import upload_folder
+    roots = [str(tmp_path / "a"), str(tmp_path / "b")]
+    for r in roots:
+        os.mkdir(r)
+    monkeypatch.setattr(upload_folder, "uploads_roots", lambda: roots)
+    return roots
+
+
+def _test_with_folders(http_falso, exists):
+    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
+    _qbit_with_folders(http_falso, exists)
+    return test_qbit_connection(url="http://qbit:8080", username="u", password="p", qui_proxy_url="")
+
+
+def test_connection_test_warns_of_the_uploads_folder_not_seen(http_falso, two_uploads_folders):
+    """The probe is a real folder: a path that exists in qBittorrent but is another folder doesn't pass."""
+    a, b = two_uploads_folders
+    r = _test_with_folders(http_falso, lambda f: f in ("/", a, b) or (f.startswith(a + "/") and os.path.isdir(f)))
+    assert r["ok"] is True and r["status"] == "uploads_folder_not_seen"
+    assert b in r["message"] and a not in r["message"]
+    assert r["details"] == {"version": "v5.1.0", "folders_not_seen": [b]}
+    assert os.listdir(a) == os.listdir(b) == []
+
+
+def test_connection_test_says_nothing_when_it_sees_them(http_falso, two_uploads_folders):
+    r = _test_with_folders(http_falso, os.path.isdir)
+    assert r["ok"] is True and r["status"] == "connected"
+    assert [os.listdir(d) for d in two_uploads_folders] == [[], []]
+
+
+def test_an_uploads_folder_that_cannot_be_written_is_not_asked_about(http_falso, two_uploads_folders, monkeypatch):
+    def no(*_a, **_k):
+        raise PermissionError(13, "Permission denied")
+    monkeypatch.setattr("emuwarez_uploadrr.services.upload_folder.os.mkdir", no)
+    r = _test_with_folders(http_falso, lambda f: f == "/")
+    assert r["ok"] is True and r["status"] == "connected"
+    assert not any("getDirectoryContent" in str(p.url) for p in http_falso.peticiones)
+
+
+def test_asks_for_the_resolved_path_and_names_the_configured_one(http_falso, tmp_path, monkeypatch):
+    """Uploadrr resolves the path before giving it to qBittorrent."""
+    from emuwarez_uploadrr.services import upload_folder
+    (tmp_path / "real").mkdir()
+    alias = tmp_path / "alias"
+    alias.symlink_to(tmp_path / "real")
+    monkeypatch.setattr(upload_folder, "uploads_roots", lambda: [str(alias)])
+    r = _test_with_folders(http_falso, lambda f: f.startswith(str(tmp_path / "real")) and os.path.isdir(f))
+    assert r["status"] == "connected"
+    r = _test_with_folders(http_falso, lambda f: f == "/")
+    assert r["details"]["folders_not_seen"] == [str(alias)]
+
+
+def test_probes_are_removed_after_a_failure_and_old_ones_too(http_falso, two_uploads_folders):
+    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
+    a, b = two_uploads_folders
+    for name, age in ((".prueba-qbit-vieja", 7200), (".prueba-qbit-reciente", 60)):
+        os.mkdir(os.path.join(a, name))
+        os.utime(os.path.join(a, name), (os.path.getmtime(a) - age,) * 2)
+    _fake_qbit(http_falso, respuesta(401))
+    assert test_qbit_connection(url="http://qbit:8080", username="u", password="p", qui_proxy_url="")["ok"] is False
+    assert (os.listdir(a), os.listdir(b)) == ([".prueba-qbit-reciente"], [])
+
+
+@pytest.mark.parametrize("maps, not_seen", [
+    ("", ["a", "b"]),
+    ('"local_path": "{root}", "remote_path": "D:/data"', []),
+    # Uploadrr changes only the paths under `local_path`: the other folder is given as it is.
+    ('"local_path": "{root}/a", "remote_path": "D:/data"', ["b"]),
+    ('"local_path": ["/films", "{root}/b"], "remote_path": ["D:/films", "D:/data"]', ["a"]),
+    # Of several that match, only the first counts, and it changes nothing here.
+    ('"local_path": ["{root}", "{root}/b"], "remote_path": ["{root}", "D:/data"]', ["a", "b"]),
+    ('"local_path": "/films", "remote_path": "D:/films"', ["a", "b"]),
+    ('"local_path": "{root}", "remote_path": "{root}/"', ["a", "b"]),
+    # With only one of them, the other is Uploadrr's default.
+    ('"local_path": "{root}/a"', ["b"]),
+    ('"remote_path": "D:/data"', ["a", "b"]),
+])
+def test_not_asked_about_a_folder_the_users_config_gives_qbittorrent_with_another_path(
+        http_falso, isolated_db, two_uploads_folders, tmp_path, maps, not_seen):
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
+    from emuwarez_uploadrr.services.settings import set_setting
+    conn = connect(isolated_db / "emuwarez_uploadrr.db")
+    init_db(conn)
+    set_setting(conn, "uploadrr.path", str(tmp_path))
+    set_setting(conn, "qbit.url", "http://qbit:8080")
+    (tmp_path / "data").mkdir()
+    extra = f", {maps.replace('{root}', str(tmp_path))}" if maps else ""
+    (tmp_path / "data" / "config.yaml").write_text(
+        f'TORRENT_CLIENTS:\n  qbit: {{"torrent_client": "qbit"{extra}}}\n')
+    _qbit_with_folders(http_falso, lambda f: f == "/")
+    r = test_qbit_connection(conn=conn)
+    assert (r.get("details") or {}).get("folders_not_seen", []) == [str(tmp_path / n) for n in not_seen]
+    assert r["status"] == ("uploads_folder_not_seen" if not_seen else "connected")

@@ -1,6 +1,6 @@
 import { createContext, useContext, useId, type ReactNode } from 'react'
 import type { IntegrationTestResult } from '../../api/integrationTests'
-import { testResultLabel } from '../../utils/integrationResult'
+import { testResultLabel, UPLOADS_FOLDER_NOT_SEEN } from '../../utils/integrationResult'
 import { IconoAviso } from '../../components/Iconos'
 import { desplazarAlContenedor } from '../../utils/desplazar'
 import { t } from '../../i18n'
@@ -164,7 +164,7 @@ export function Pill({ tone, text, id }: { tone: StatusTone; text: string; id?: 
 // El resultado de un «Probar conexión»: texto de siempre (con su icono) y un color por tono, no solo por color.
 export function ResultadoPrueba({ resultado }: { resultado: IntegrationTestResult | null }) {
   if (!resultado) return null
-  const tono = resultado.ok ? 'ok' : resultado.status === 'not_configured' ? 'aviso' : 'error'
+  const tono = resultado.status === 'not_configured' || resultado.status === UPLOADS_FOLDER_NOT_SEEN ? 'aviso' : resultado.ok ? 'ok' : 'error'
   const texto = testResultLabel(resultado)
   // El aviso lleva el icono del sistema en vez del glifo ⚠, que se pinta con el grosor de la fuente.
   return (

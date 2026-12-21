@@ -211,8 +211,10 @@ def _torrents(url: str, usuario: str, clave: str, *, refrescar: bool) -> tuple[O
             lista, motivo = _consultar(url, usuario, clave), ""
         except ErrorQbit as exc:
             lista, motivo = None, texto_de_error(exc, clave)
-            # Ni la excepción ni la URL: solo que falló.
-            logger.warning("Seeding: no se pudo leer qBittorrent (%s)", motivo)
+            # Ni la excepción ni la URL: solo que falló. Once per outage: it is read every hour, also with the PC off.
+            repeated = _cache is not None and _cache[0] == huella and _cache[2] is None and _cache[3] == motivo
+            logger.log(logging.DEBUG if repeated else logging.WARNING,
+                       "Seeding: no se pudo leer qBittorrent (%s)", motivo)
         _cache = (huella, time.time(), lista, motivo)
         return lista, motivo, _cache[1]
 

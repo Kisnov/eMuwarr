@@ -1307,6 +1307,16 @@ describe('Peticiones: focus and place across the detail', () => {
     await esperar(() => document.activeElement === titulo(4))
     expect(document.querySelector<HTMLElement>('.pet-scroll')!.scrollTop).toBe(180)
   })
+
+  it('the bell opens a request with Peticiones already mounted: by its address', async () => {
+    await pagina()
+    await act(async () => {
+      history.pushState(null, '', '/requests/4')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await esperar(() => document.querySelector('.pet-detalle'))
+    expect(location.pathname).toBe('/requests/4')
+  })
 })
 
 describe('Peticiones: lo que se recarga sola tras una sincronización', () => {

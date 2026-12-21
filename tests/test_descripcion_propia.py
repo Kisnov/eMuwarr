@@ -20,10 +20,11 @@ TEXTO = "[b]Notas del encode[/b]\n[spoiler]log[/spoiler]"
 @pytest.mark.parametrize(("enviada", "guardada"), [(TEXTO, TEXTO), ("  \n ", None), (None, None)])
 def test_la_cola_guarda_la_descripcion(client, auth_headers, db_conn, tmp_path, sin_hilos, enviada, guardada):
     iid = _peli(db_conn, str(tmp_path / "a.mkv"))
-    r = client.post(f"/api/library/{iid}/upload/queue", json={"descripcion": enviada}, headers=auth_headers)
+    r = client.post(f"/api/library/{iid}/upload/queue", json={"descripcion": enviada, "personal_signature": True}, headers=auth_headers)
     assert r.status_code == 200, r.text
     job_id = r.json()["job"]["id"]
     assert _fila(db_conn, job_id)["descripcion"] == guardada
+    assert _fila(db_conn, job_id)["personal_signature"] == bool(guardada)
     assert client.get(f"/api/uploads/{job_id}", headers=auth_headers).json()["descripcion"] == guardada
 
 
@@ -34,9 +35,10 @@ def test_la_api_rechaza_una_descripcion_enorme(client, auth_headers, db_conn, tm
 
 
 def test_la_plantilla_se_guarda_en_ajustes(client, auth_headers):
-    r = client.put("/api/settings", json={"descripcion_plantilla": f"  {TEXTO}\n"}, headers=auth_headers)
+    r = client.put("/api/settings", json={"template_personal_signature": True, "descripcion_plantilla": f"  {TEXTO}\n"}, headers=auth_headers)
     assert r.status_code == 200, r.text
     assert client.get("/api/settings", headers=auth_headers).json()["descripcion_plantilla"] == TEXTO
+    assert client.get("/api/settings", headers=auth_headers).json()["template_personal_signature"] is True
     client.put("/api/settings", json={"descripcion_plantilla": ""}, headers=auth_headers)
     assert client.get("/api/settings", headers=auth_headers).json()["descripcion_plantilla"] is None
     r = client.put("/api/settings", json={"descripcion_plantilla": "x" * 30001}, headers=auth_headers)
@@ -45,20 +47,22 @@ def test_la_plantilla_se_guarda_en_ajustes(client, auth_headers):
 
 def test_el_reintento_lleva_la_misma(db_conn, tmp_path):
     iid = _peli(db_conn, str(tmp_path / "a.mkv"))
-    fallida = _trabajo(db_conn, iid, status="failed", stage="failed", descripcion=TEXTO)
+    fallida = _trabajo(db_conn, iid, status="failed", stage="failed", descripcion=TEXTO, personal_signature=1)
     r = uq.queue_retry_for_job(fallida, conn=db_conn)
     assert _fila(db_conn, r["job"]["id"])["descripcion"] == TEXTO
+    assert _fila(db_conn, r["job"]["id"])["personal_signature"] == 1
 
 
 def test_subir_tambien_copia_la_de_emuwarez(db_conn, monkeypatch, tmp_path, sin_hilos):
     _clave(db_conn, "nobs")
     _clave(db_conn, "mnv")
-    _iid, emu, ruta = _emu_completada(db_conn, tmp_path, descripcion=TEXTO)
+    _iid, emu, ruta = _emu_completada(db_conn, tmp_path, descripcion=TEXTO, personal_signature=1)
     _qbit(monkeypatch, db_conn, [_entero(ruta)])
 
     r = st.also_upload(db_conn, [emu], ["nobs", "mnv"])
 
     assert r["encolados"] == 2
+    assert all(_fila(db_conn, x["nuevo_job_id"])["personal_signature"] for x in r["resultados"])
     assert [_fila(db_conn, x["nuevo_job_id"])["descripcion"] for x in r["resultados"]] == [TEXTO, TEXTO]
 
 
