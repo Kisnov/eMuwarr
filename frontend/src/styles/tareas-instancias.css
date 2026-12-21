@@ -1312,6 +1312,8 @@ p.tareas-error-linea { margin: 0; font-size: 12.5px; }
   overflow-wrap: anywhere;
 }
 
+.inst-status__action { display: block; margin: 6px 0 4px; }
+
 .inst-status__reason--error { color: var(--color-error-pale); }
 
 /* A phone: each label over its value. */

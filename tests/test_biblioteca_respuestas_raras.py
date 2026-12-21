@@ -9,6 +9,7 @@ import pytest
 from emuwarez_uploadrr.integrations import radarr, sonarr, tmdb
 from emuwarez_uploadrr.integrations.base import IntegrationError
 from emuwarez_uploadrr.services import library
+from emuwarez_uploadrr.services.instances import last_syncs
 from emuwarez_uploadrr.services.notification_center import list_notifications
 from emuwarez_uploadrr.services.settings import set_setting
 
@@ -393,3 +394,187 @@ def test_la_sincronizacion_web_de_una_instancia_con_una_serie_rota_cuenta_lo_dem
     assert resp.status_code == 200
     cuerpo = resp.json()
     assert cuerpo["imported"] > 0 and "Serie 30" in cuerpo["errors"][0]
+
+
+# --- A list that lost most of its titles isn't trusted to remove them ------------------------------------------------
+
+def _movies(n):
+    return [_peli(i, f"Film {i}", 1000 + i) for i in range(1, n + 1)]
+
+
+def _full_radarr(conn, arr, n=100):
+    arr["peliculas"] = _movies(n)
+    library.sync_instance_con_candado(conn, RADARR)
+
+
+def _held(conn):
+    return last_syncs(conn)[RADARR]["held"]
+
+
+def test_a_radarr_that_lists_1_of_100_removes_nothing_and_says_how_many(conn, arr):
+    _full_radarr(conn, arr)
+    item = conn.execute("SELECT id FROM library_items WHERE external_id = '7'").fetchone()[0]
+    request = conn.execute("INSERT INTO request_items (emu_id, title, tmdb_id) VALUES ('7', 'Film', '1007')").lastrowid
+    conn.execute("INSERT INTO request_matches (library_item_id, request_item_id, status) VALUES (?, ?, 'Compatible')",
+                 (item, request))
+    conn.commit()
+
+    arr["peliculas"] = _movies(1)
+    with pytest.raises(library.RemovalsHeld, match="99 de los 100"):
+        _sincroniza(conn, RADARR)
+    assert conn.execute("SELECT COUNT(*) FROM request_matches").fetchone()[0] == 1
+
+    with pytest.raises(library.RemovalsHeld):
+        library.sync_instance_con_candado(conn, RADARR)
+    assert len(_externos(conn, RADARR)) == 100
+    note = last_syncs(conn)[RADARR]
+    assert note["held"] == 99 and note["partial"] and note["imported"] == 1
+
+    # The whole list again: nothing to confirm any more.
+    arr["peliculas"] = _movies(100)
+    assert library.sync_instance_con_candado(conn, RADARR) == (100, 0)
+    assert _held(conn) == 0 and last_syncs(conn)[RADARR]["error"] is None
+
+
+def _others(n):
+    return [_peli(500 + i, f"Other {i}", 5000 + i) for i in range(n)]
+
+
+@pytest.mark.parametrize("kept, new, gone", [(0, 100, 100), (0, 150, 100), (40, 20, 60)])
+def test_the_titles_a_held_sync_adds_do_not_let_the_next_one_remove_the_rest(conn, arr, kept, new, gone):
+    _full_radarr(conn, arr)
+    arr["peliculas"] = _movies(kept) + _others(new)
+    for _ in range(3):
+        with pytest.raises(library.RemovalsHeld, match=f"{gone} de los 100"):
+            library.sync_instance_con_candado(conn, RADARR)
+    assert len(_externos(conn, RADARR)) == 100 + new
+
+    library.sync_instance_con_candado(conn, RADARR, accepted_removals=gone)
+    assert len(_externos(conn, RADARR)) == kept + new
+    # Settled: the next clean-up is measured against what it has now.
+    arr["peliculas"] = arr["peliculas"][:-5]
+    library.sync_instance_con_candado(conn, RADARR)
+    assert len(_externos(conn, RADARR)) == kept + new - 5
+
+
+def test_the_right_list_back_clears_the_warning_and_the_wrong_titles(conn, arr):
+    _full_radarr(conn, arr)
+    arr["peliculas"] = _others(100)
+    with pytest.raises(library.RemovalsHeld):
+        library.sync_instance_con_candado(conn, RADARR)
+
+    arr["peliculas"] = _movies(100)
+    assert library.sync_instance_con_candado(conn, RADARR) == (100, 0)
+    assert _externos(conn, RADARR) == {str(i) for i in range(1, 101)} and _held(conn) == 0
+
+
+def test_accepting_does_not_remove_more_than_the_count_shown(conn, arr):
+    _full_radarr(conn, arr)
+    arr["peliculas"] = _others(100)
+    with pytest.raises(library.RemovalsHeld):
+        library.sync_instance_con_candado(conn, RADARR)
+    # Half of the new ones are gone too by the time it is confirmed.
+    arr["peliculas"] = _others(50)
+    with pytest.raises(library.RemovalsHeld):
+        library.sync_instance_con_candado(conn, RADARR, accepted_removals=100)
+    assert _held(conn) == 150 and len(_externos(conn, RADARR)) == 200
+    library.sync_instance_con_candado(conn, RADARR, accepted_removals=150)
+    assert len(_externos(conn, RADARR)) == 50
+
+
+def test_a_first_import_cut_twice_does_not_hold_an_ordinary_removal(conn, arr):
+    def cut_at(n):
+        def progress(done):
+            if done == n:
+                raise IntegrationError("cut")
+        return progress
+    arr["peliculas"] = _movies(100)
+    for n in (5, 90):
+        with pytest.raises(IntegrationError, match="cut"):
+            _sincroniza(conn, RADARR, on_progress=cut_at(n))
+        conn.commit()
+    arr["peliculas"] = arr["peliculas"][12:]
+    assert _sincroniza(conn, RADARR) == (88, 0)
+    assert len(_externos(conn, RADARR)) == 88
+
+
+def test_a_walk_cut_halfway_does_not_open_the_door_either(conn, arr):
+    _full_radarr(conn, arr)
+    arr["peliculas"] = _others(100)
+
+    def cut(done):
+        if done == 90:
+            raise IntegrationError("cut")
+    with pytest.raises(IntegrationError, match="cut"):
+        _sincroniza(conn, RADARR, on_progress=cut)
+    conn.commit()  # what it had written stays
+
+    with pytest.raises(library.RemovalsHeld, match="100 de los 100"):
+        _sincroniza(conn, RADARR)
+
+
+def test_the_global_sync_holds_them_too_and_counts_the_instance_as_partial(conn, arr):
+    _full_radarr(conn, arr)
+    arr["peliculas"] = _movies(10)
+
+    result = library.sync_all(conn, include_episodes=True)
+
+    assert result["partial"] == 1 and result["failed"] == 0
+    assert _held(conn) == 90 and len(_externos(conn, RADARR)) == 100
+
+
+@pytest.mark.parametrize("before, after", [
+    (100, 99),  # one removed in Radarr
+    (100, 50),  # half: still an ordinary clean-up
+    (9, 1),     # a small library: below the minimum
+])
+def test_an_ordinary_removal_goes_ahead(conn, arr, before, after):
+    _full_radarr(conn, arr, before)
+    arr["peliculas"] = _movies(after)
+    assert library.sync_instance_con_candado(conn, RADARR) == (after, 0)
+    assert len(_externos(conn, RADARR)) == after
+
+
+def test_what_the_user_accepted_is_removed_but_not_more(conn, arr):
+    _full_radarr(conn, arr)
+    arr["peliculas"] = _movies(20)
+    with pytest.raises(library.RemovalsHeld):
+        library.sync_instance_con_candado(conn, RADARR)
+
+    # It lists fewer still than when the user saw the count: that wasn't what they accepted.
+    arr["peliculas"] = _movies(5)
+    with pytest.raises(library.RemovalsHeld):
+        library.sync_instance_con_candado(conn, RADARR, accepted_removals=80)
+    assert _held(conn) == 95 and len(_externos(conn, RADARR)) == 100
+
+    assert library.sync_instance_con_candado(conn, RADARR, accepted_removals=95) == (5, 0)
+    assert len(_externos(conn, RADARR)) == 5 and _held(conn) == 0
+
+
+@pytest.mark.parametrize("episodes", [True, False])
+def test_a_sonarr_that_lists_1_of_12_series_keeps_them_and_their_episodes(conn, arr, episodes):
+    for i in range(1, 13):
+        _con_serie(arr, i, [1])
+    _sincroniza(conn, SONARR, include_episodes=True)
+    before = _externos(conn, SONARR)
+
+    arr["series"] = arr["series"][:1]
+    with pytest.raises(library.RemovalsHeld, match="11 de los 12"):
+        _sincroniza(conn, SONARR, include_episodes=episodes)
+
+    assert _externos(conn, SONARR) == before
+
+
+def test_the_api_offers_the_held_count_and_removes_them_once_accepted(conn, arr, client, auth_headers):
+    _full_radarr(conn, arr)
+    arr["peliculas"] = _movies(1)
+
+    held = client.post(f"/api/instances/{RADARR}/sync", headers=auth_headers).json()
+    assert "no se ha quitado ninguno" in held["errors"][0]
+    listed = client.get("/api/instances", headers=auth_headers).json()
+    assert next(i for i in listed if i["id"] == RADARR)["last_sync"]["held"] == 99
+
+    done = client.post(f"/api/instances/{RADARR}/sync?accepted_removals=99", headers=auth_headers).json()
+    assert done["imported"] == 1 and not done["errors"]
+    assert _externos(conn, RADARR) == {"1"}
+    assert client.post(f"/api/instances/{RADARR}/sync?accepted_removals=-1", headers=auth_headers).status_code == 422
