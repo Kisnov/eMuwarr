@@ -66,11 +66,22 @@ describe('validateSummary', () => {
       validateSummary({ ...tracker, capturas, capturas_por_capitulo, validation: { min_screens: 3, max_screens: 6 } }, '', text, type, '')
     expect(screens(3)).toEqual({ problems: [], checks: [], passed: ['Capturas previstas: 3.'] })
     expect(screens(2).problems).toEqual(['Capturas: 2 de 3 como mínimo.'])
-    expect(screens(2, '[img=300]https://a.test/1.png[/img][IMG]https://a.test/1.png[/IMG]').passed).toEqual(['Capturas previstas: 3.'])
+    const unknown = { problems: [], checks: ['Comprueba las capturas al subir (entre 3 y 6).'], passed: [] }
+    const image = '[img=300]https://a.test/1.png[/img]'
+    const duplicate = '[IMG]https://a.test/1.png[/IMG]'
+    expect(screens(2, image + duplicate)).toEqual(unknown)
+    expect(screens(1, image + duplicate).problems).toEqual(['Capturas: 2 de 3 como mínimo.'])
     expect(screens(8).problems).toEqual(['Capturas: 8, más del máximo de 6.'])
+    expect(screens(7, image)).toEqual(unknown)
+    expect(screens(8, image).problems).toEqual(['Capturas: 7, más del máximo de 6.'])
+    const sharedPreview = '[img]https://a.test/preview.png[/img]'
+    const linked = `[url=https://a.test/a.png]${sharedPreview}[/url][url=https://a.test/b.png]${sharedPreview}[/url]`
+    expect(screens(8, linked)).toEqual(unknown)
     // The bare addresses of a comparison become images when the description is written.
-    expect(screens(1, '[comparison=A,B]\nhttps://a.test/1.png https://a.test/2.png\n[/comparison]').passed).toEqual(['Capturas previstas: 3.'])
+    expect(screens(1, '[comparison=A,B]\nhttps://a.test/1.png https://a.test/2.png\n[/comparison]')).toEqual(unknown)
     expect(screens(0, '[comparison=A,B]https://a.test/1.png,https://a.test/2.png,https://a.test/3.png[/comparison]').problems)
+      .toEqual(['Capturas: 2 de 3 como mínimo.'])
+    expect(screens(0, '[comparison=A,B]https://a.test/still.png?id=1,https://a.test/still.png?id=2#full[/comparison]').problems)
       .toEqual(['Capturas: 2 de 3 como mínimo.'])
     expect(screens(1, 'https://a.test/1.png https://a.test/2.png').problems).toEqual(['Capturas: 1 de 3 como mínimo.'])
     // An image in the text may be a logo.
@@ -78,15 +89,39 @@ describe('validateSummary', () => {
     // A pack has its main ones, plus those of every episode only with the setting on.
     expect(screens(4, '', 'season').passed).toEqual(['Capturas previstas: 4.'])
     expect(screens(2, '', 'season').problems).toEqual(['Capturas: 2 de 3 como mínimo.'])
-    const unknown = { problems: [], checks: ['Comprueba las capturas al subir (entre 3 y 6).'], passed: [] }
     expect(screens(2, '', 'season', true)).toEqual(unknown)
     expect(screens(4, '', 'season', true)).toEqual(unknown)
     expect(screens(8, '', 'season', true).problems).toEqual(['Capturas: 8, más del máximo de 6.'])
     expect(screens(2, '', 'episode', true).problems).toEqual(['Capturas: 2 de 3 como mínimo.'])
   })
 
+  it('only counts images rendered outside literal blocks', () => {
+    const target = { ...tracker, capturas: 3, validation: { min_screens: 4 } }
+    const image = '[img]https://a.test/still.png[/img]'
+    const comparison = '[comparison=A,B]https://a.test/a.png https://a.test/b.jpg[/comparison]'
+    for (const body of [
+      `[code]\n${image}\n[/code]`, `[pre]${comparison}[/pre]`, `[NoParse=text]${image}`,
+      '[img]relative.png[/img]',
+    ]) {
+      expect(validateSummary(target, '', body, 'movie', '')).toEqual({
+        problems: ['Capturas: 3 de 4 como mínimo.'], checks: [], passed: [],
+      })
+    }
+    expect(validateSummary(target, '', `[CODE]example[/CODE]${image}`, 'movie', '')).toEqual({
+      problems: [], checks: ['Comprueba las capturas al subir (mínimo 4).'], passed: [],
+    })
+  })
+
+  it('counts complete comparison URLs when the filename is in a query', () => {
+    const target = { ...tracker, capturas: 0, validation: { min_screens: 3 } }
+    const first = 'https://a.test/render?file=frame.png'
+    const second = 'https://a.test/render?file=https://b.test/frame.png'
+    const body = `[comparison=A,B]${first} ${second}[/comparison][img]${second}[/img]`
+    expect(validateSummary(target, '', body, 'movie', '').problems).toEqual(['Capturas: 2 de 3 como mínimo.'])
+  })
+
   it.each(['as-is', 'signature-only', 'logo+disc'])('honours the last marker %s even with a trailer link', marker => {
-    const text = '# USE: full\n[img]a[/img]\n# USE: ' + marker
+    const text = '# USE: full\n[img]https://a.test/a.png[/img]\n# USE: ' + marker
     expect(validateSummary({ ...movie, capturas: 4 }, '', text, 'movie', trailer).problems).toEqual([
       'El marcador desactiva las capturas automáticas.', 'Capturas: 1 de 2 como mínimo.',
       'El marcador desactiva el tráiler automático.',
@@ -94,7 +129,7 @@ describe('validateSummary', () => {
   })
 
   it('recognises manual embeds but cannot tell screenshots from other images', () => {
-    const text = '# USE: as-is\n[img]a[/img][url=b][IMG=400]b[/IMG][/url]\n[youtube]abcdefghijk[/youtube]'
+    const text = '# USE: as-is\n[img]https://a.test/a.png[/img][url=https://a.test/b.png][IMG=400]https://a.test/thumb.png[/IMG][/url]\n[youtube]abcdefghijk[/youtube]'
     expect(validateSummary(movie, '', text, 'movie', '')).toEqual({
       problems: [], passed: ['Tráiler indicado.'],
       checks: ['El marcador desactiva las capturas automáticas.', 'Comprueba las capturas al subir (entre 2 y 6).'],

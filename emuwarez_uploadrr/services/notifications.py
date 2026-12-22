@@ -68,7 +68,9 @@ def send_discord(webhook_url: Optional[str], message: str, *, poster_url: Option
     # The webhook's token, masked in the log even when an answer repeats it without its URL.
     webhook_token = url.split("?", 1)[0].rstrip("/").rsplit("/", 1)[-1]
     try:
-        resp = http_cliente.pedir("POST", url, cabeceras=_CABECERAS_JSON, contenido=payload, timeout=_TIMEOUT)
+        # The webhook token is in the URL: a redirect is only followed over https to the same server.
+        resp = http_cliente.pedir("POST", url, cabeceras=_CABECERAS_JSON, contenido=payload, timeout=_TIMEOUT,
+                                  solo_seguras=True)
         if resp.status_code in (200, 204):
             return _ok("discord")
         return _fail("discord", "connection_error", t("Discord respondió HTTP {status}", status=resp.status_code))
@@ -103,7 +105,9 @@ def send_telegram(bot_token: Optional[str], chat_id: Optional[str], message: str
         url = f"https://api.telegram.org/bot{token}/sendMessage"
         payload = json.dumps({"chat_id": chat_id.strip(), "text": message}).encode("utf-8")
     try:
-        resp = http_cliente.pedir("POST", url, cabeceras=_CABECERAS_JSON, contenido=payload, timeout=_TIMEOUT)
+        # The bot token is in the URL: a redirect is only followed over https to the same server.
+        resp = http_cliente.pedir("POST", url, cabeceras=_CABECERAS_JSON, contenido=payload, timeout=_TIMEOUT,
+                                  solo_seguras=True)
         body = json.loads(resp.content.decode("utf-8"))
         if body.get("ok"):
             return _ok("telegram")

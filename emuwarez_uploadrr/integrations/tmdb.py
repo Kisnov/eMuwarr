@@ -1,6 +1,7 @@
 """TMDb integration — watch providers and metadata helpers (Phase 10A).
 
-Uses the HTTP helper from base.py (request_json, over httpx).
+Uses the HTTP helper from base.py (request_json, over httpx). The key goes in the URL, so every call is
+`solo_seguras`: a redirect to plain http or to another host is refused instead of followed.
 """
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ def get_movie_watch_providers(tmdb_id: int, *, region: str = "ES", api_key: str 
     if not _key:
         raise IntegrationError(t("TMDb API key no configurada"))
     url = f"{_TMDB_BASE}/movie/{tmdb_id}/watch/providers?api_key={_key}"
-    return request_json("GET", url)
+    return request_json("GET", url, solo_seguras=True)
 
 
 def get_tv_watch_providers(tmdb_id: int, *, region: str = "ES", api_key: str | None = None, conn=None) -> dict:
@@ -40,7 +41,7 @@ def get_tv_watch_providers(tmdb_id: int, *, region: str = "ES", api_key: str | N
     if not _key:
         raise IntegrationError(t("TMDb API key no configurada"))
     url = f"{_TMDB_BASE}/tv/{tmdb_id}/watch/providers?api_key={_key}"
-    return request_json("GET", url)
+    return request_json("GET", url, solo_seguras=True)
 
 
 def get_tv_title(tmdb_id: int, *, language: str = "es-ES", api_key: str | None = None, conn=None) -> str | None:
@@ -50,7 +51,7 @@ def get_tv_title(tmdb_id: int, *, language: str = "es-ES", api_key: str | None =
     if not _key:
         raise IntegrationError(t("TMDb API key no configurada"))
     url = f"{_TMDB_BASE}/tv/{tmdb_id}?api_key={_key}&language={language}"
-    data = request_json("GET", url)
+    data = request_json("GET", url, solo_seguras=True)
     if not isinstance(data, dict):
         return None
     name = (data.get("name") or "").strip()
@@ -64,7 +65,7 @@ def get_movie_title(tmdb_id: int, *, language: str = "es-ES", api_key: str | Non
     if not _key:
         raise IntegrationError(t("TMDb API key no configurada"))
     url = f"{_TMDB_BASE}/movie/{tmdb_id}?api_key={_key}&language={language}"
-    data = request_json("GET", url)
+    data = request_json("GET", url, solo_seguras=True)
     if not isinstance(data, dict):
         return None
     title = (data.get("title") or "").strip()
@@ -78,7 +79,8 @@ def get_images(kind: str, tmdb_id: str, *, language: str = "es-ES", api_key: str
     _key = api_key or _get_tmdb_api_key(conn)
     if not _key:
         raise IntegrationError(t("TMDb API key no configurada"))
-    data = request_json("GET", f"{_TMDB_BASE}/{kind}/{tmdb_id}?api_key={_key}&language={language}")
+    data = request_json("GET", f"{_TMDB_BASE}/{kind}/{tmdb_id}?api_key={_key}&language={language}",
+                        solo_seguras=True)
     if not isinstance(data, dict):
         return None, None
     return data.get("poster_path") or None, data.get("backdrop_path") or None
@@ -92,7 +94,8 @@ def find_images_by_imdb(imdb_id: str, *, language: str = "es-ES", api_key: str |
     if not _key:
         raise IntegrationError(t("TMDb API key no configurada"))
     data = request_json(
-        "GET", f"{_TMDB_BASE}/find/{imdb_id}?api_key={_key}&external_source=imdb_id&language={language}")
+        "GET", f"{_TMDB_BASE}/find/{imdb_id}?api_key={_key}&external_source=imdb_id&language={language}",
+        solo_seguras=True)
     for key in ("movie_results", "tv_results"):
         resultados = data.get(key) if isinstance(data, dict) else None
         if resultados:
@@ -110,7 +113,7 @@ def search(kind: str, query: str, *, year: int | None = None, language: str = "e
     anio = "year" if kind == "movie" else "first_air_date_year"
     data = request_json("GET", build_url(_TMDB_BASE, f"search/{kind}",
                                          {"api_key": _key, "query": query, "language": language, anio: year}),
-                        timeout=timeout)
+                        timeout=timeout, solo_seguras=True)
     resultados = data.get("results") if isinstance(data, dict) else None
     return [r for r in resultados if isinstance(r, dict) and r.get("id")] if isinstance(resultados, list) else []
 
@@ -122,7 +125,8 @@ def get_details(kind: str, tmdb_id: int | str, *, language: str = "es-ES", api_k
     if not _key:
         raise IntegrationError(t("TMDb API key no configurada"))
     data = request_json("GET", build_url(_TMDB_BASE, f"{kind}/{tmdb_id}",
-                                         {"api_key": _key, "language": language, "append_to_response": "external_ids"}))
+                                         {"api_key": _key, "language": language, "append_to_response": "external_ids"}),
+                        solo_seguras=True)
     if not isinstance(data, dict) or not data.get("id"):
         raise IntegrationError(t("TMDb no tiene la ficha {kind}/{id}", kind=kind, id=tmdb_id), status=404)
     return data
@@ -135,7 +139,8 @@ def find(external_id: str, source: str, *, language: str = "es-ES", api_key: str
     if not _key:
         raise IntegrationError(t("TMDb API key no configurada"))
     data = request_json("GET", build_url(_TMDB_BASE, f"find/{external_id}",
-                                         {"api_key": _key, "external_source": source, "language": language}))
+                                         {"api_key": _key, "external_source": source, "language": language}),
+                        solo_seguras=True)
     return data if isinstance(data, dict) else {}
 
 

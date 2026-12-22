@@ -182,11 +182,25 @@ AVISO_SIN_RESPUESTA = N_(
 )
 
 
+CLAVE_DE_OTRA_URL = N_("Escribe la API key: la guardada es de otra URL")
+
+
+def clave_para_el_destino(instance: InstanceConfig, *, url: Optional[str], api_key: Optional[str]) -> None:
+    """Raises ValueError when a Radarr/Sonarr edit points the instance at another URL without a new API key: the
+    stored key only goes to the server it was typed for (the edit form always sends the URL, so they are compared
+    normalised). A folder has no key."""
+    if url is None or (api_key or "").strip() or instance.type == InstanceType.CARPETA.value:
+        return
+    if _destino(instance.type, url) != instance.url:
+        raise ValueError(t(CLAVE_DE_OTRA_URL))
+
+
 def aviso_si_cambia_el_destino(instance: InstanceConfig, *, url: Optional[str], api_key: Optional[str]) -> Optional[str]:
     """Con otra URL o clave, prueba la nueva: si no responde devuelve el aviso (se guarda igual, hay instancias apagadas
     días). Las fichas se casan por su id de Radarr/Sonarr, así que si apunta a otro servidor la sincronización las mezcla."""
     nueva_url = _destino(instance.type, url) if url is not None else instance.url
-    nueva_clave = api_key.strip() if api_key is not None else instance.api_key
+    # The stored key never goes to another URL (`clave_para_el_destino` refuses that edit first).
+    nueva_clave = api_key.strip() if api_key is not None else (instance.api_key if nueva_url == instance.url else "")
     if (nueva_url, nueva_clave) == (instance.url, instance.api_key):
         return None
     if instance.type == InstanceType.CARPETA.value:

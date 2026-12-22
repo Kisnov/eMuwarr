@@ -17,7 +17,7 @@ from typing import Any, Sequence
 
 from . import http_cliente
 from .base import tapar_claves, texto_de_error
-from .error_messages import connection_failure_message, http_error_message, one_line
+from .error_messages import connection_error_message, connection_failure_message, http_error_message, one_line
 from ..i18n import N_, t
 
 logger = logging.getLogger(__name__)
@@ -35,7 +35,8 @@ def qbit_configurado(url: str | None, qui_proxy_url: str | None) -> bool:
 
 def build_base_url(url: str, port: str | int | None) -> str:
     """Combine a host URL and port into a WebUI base like http://host:8080.
-    Accepts a url that already includes a scheme and/or a port."""
+    Accepts a url that already includes a scheme and/or a port. A `port` that isn't a number from 1 to 65535 raises
+    ValueError: appended as it comes, «443@otro.example» would turn the host into userinfo and name another one."""
     url = (url or "").strip().rstrip("/")
     if not url:
         return ""
@@ -44,8 +45,39 @@ def build_base_url(url: str, port: str | int | None) -> str:
     # If the host part already has an explicit :port, keep it; else append.
     parsed = urllib.parse.urlparse(url)
     if parsed.port is None and port:
-        url = f"{url}:{str(port).strip()}"
+        url = f"{url}:{puerto_valido(port)}"
     return url
+
+
+def puerto_valido(port: str | int) -> int:
+    """`port` as a TCP port number (ASCII digits only, 1 to 65535); ValueError otherwise."""
+    texto = str(port).strip()
+    if not (texto.isascii() and texto.isdigit()) or not 1 <= int(texto) <= 65535:
+        raise ValueError("invalid port")
+    return int(texto)
+
+
+def misma_webui(url: str | None, guardada: str | None, port: str | int | None = None) -> bool:
+    """Whether `url` (with `port`, as `build_base_url` joins them) is the stored WebUI `guardada`. The stored username
+    and password only go to that one: a test or a save that points elsewhere must bring its own. False when either
+    is empty or not a valid URL."""
+    try:
+        nueva, vieja = _webui_comparable(build_base_url(url or "", port)), _webui_comparable(build_base_url(guardada or "", None))
+    except ValueError:  # a port that isn't a number
+        return False
+    return bool(nueva) and nueva == vieja
+
+
+def _webui_comparable(base: str) -> str:
+    """`base` lowercased and with the scheme's default port spelled out, so http://NAS/ and http://nas:80 are one WebUI."""
+    if not base:
+        return ""
+    parsed = urllib.parse.urlsplit(base)
+    port = parsed.port or {"http": 80, "https": 443}.get(parsed.scheme.lower())
+    host = (parsed.hostname or "").lower()
+    if ":" in host:
+        host = f"[{host}]"
+    return f"{parsed.scheme.lower()}://{host}:{port}{parsed.path.rstrip('/').lower()}"
 
 
 def split_base_url(url: str) -> tuple[str, str]:
@@ -84,6 +116,12 @@ def _sin_clave_qui(texto: str) -> str:
     return _RUTA_PROXY_QUI.sub(r"\1***", texto)
 
 
+def _pedir(metodo: str, url: str, *, timeout: int, **opciones: Any) -> Any:
+    """`http_cliente.pedir` with a clock limit on the whole call, DNS included: httpx's `timeout` doesn't cover a
+    stuck resolver (`http_cliente.con_plazo`). Raises `http_cliente.PlazoAgotado` past `timeout` + 5 s."""
+    return http_cliente.con_plazo(lambda: http_cliente.pedir(metodo, url, timeout=timeout, **opciones), timeout + 5)
+
+
 def _iniciar_sesion(base: str, sesion: Any, username: str, password: str, timeout: int) -> dict[str, Any]:
     """Inicia sesión en la WebUI con `sesion`, que se queda con la cookie. Devuelve {ok} o {ok: False, error}."""
     login_url = f"{base}/api/v2/auth/login"
@@ -96,8 +134,10 @@ def _iniciar_sesion(base: str, sesion: Any, username: str, password: str, timeou
     proxy_key = re.search(r"/proxy/([^/?#]+)", base)
     secretos = (password, base, urllib.parse.urlsplit(base).hostname, proxy_key.group(1) if proxy_key else None)
     try:
-        resp = http_cliente.pedir("POST", login_url, cabeceras=cabeceras, contenido=data, timeout=timeout,
-                                  en_sesion=sesion)
+        resp = _pedir("POST", login_url, cabeceras=cabeceras, contenido=data, timeout=timeout, en_sesion=sesion)
+    except http_cliente.PlazoAgotado:
+        logger.warning("qBittorrent: plazo de %s s agotado", timeout + 5)
+        return {"ok": False, "error": connection_error_message("qBittorrent", timed_out=True, public=False)}
     except http_cliente.ErrorHTTP as exc:
         if exc.status == 401:
             # qBittorrent 5.x answers 401 both for wrong credentials and for a
@@ -133,7 +173,10 @@ def qbit_test_connection(url: str, port: str | int | None, username: str, passwo
     """Log into the qBittorrent WebUI to validate host + credentials.
     Returns {ok, version?, error?}, and with `folders` also {folders: {path: True | False | None}}, whether qBittorrent
     finds each one at that same path (`_sees_folder`). Never raises."""
-    base = build_base_url(url, port)
+    try:
+        base = build_base_url(url, port)
+    except ValueError:  # a port that isn't a number
+        return {"ok": False, "error": t("La URL de qBittorrent no es válida")}
     if not base:
         return {"ok": False, "error": t("URL de qBittorrent vacía")}
 
@@ -197,8 +240,8 @@ def _has_session_cookie(cookie: str) -> bool:
 def _get_version(base: str, sesion: Any, *, timeout: int) -> str | None:
     """La versión de la WebUI, con la cookie que dejó el inicio de sesión en `sesion`."""
     try:
-        resp = http_cliente.pedir("GET", f"{base}/api/v2/app/version", cabeceras={"Referer": base},
-                                  timeout=timeout, en_sesion=sesion)
+        resp = _pedir("GET", f"{base}/api/v2/app/version", cabeceras={"Referer": base},
+                      timeout=timeout, en_sesion=sesion)
         return http_cliente.texto(resp.content).strip() or None
     except Exception:  # noqa: BLE001
         return None
@@ -215,8 +258,8 @@ def _list_folder(base: str, sesion: Any, path: str, *, timeout: int) -> int | No
     answered with a list. None when there is no usable answer (no connection, or a page of something else)."""
     query = urllib.parse.urlencode({"dirPath": path, "mode": "dirs"})
     try:
-        resp = http_cliente.pedir("GET", f"{base}/api/v2/app/getDirectoryContent?{query}", cabeceras={"Referer": base},
-                                  timeout=timeout, en_sesion=sesion, limite=_MAX_BYTES_LISTING)
+        resp = _pedir("GET", f"{base}/api/v2/app/getDirectoryContent?{query}", cabeceras={"Referer": base},
+                      timeout=timeout, en_sesion=sesion, limite=_MAX_BYTES_LISTING)
         return 200 if isinstance(json.loads(http_cliente.texto(resp.content)), list) else None
     except http_cliente.ErrorHTTP as exc:
         return exc.status

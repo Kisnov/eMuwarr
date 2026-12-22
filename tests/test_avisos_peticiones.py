@@ -232,7 +232,7 @@ def test_discord_recorta_un_mensaje_demasiado_largo(monkeypatch):
         status_code = 204
 
     monkeypatch.setattr(notifications.http_cliente, "pedir",
-                        lambda metodo, url, cabeceras, contenido, timeout: enviado.update(json.loads(contenido)) or Respuesta())
+                        lambda metodo, url, cabeceras, contenido, timeout, **_: enviado.update(json.loads(contenido)) or Respuesta())
     assert notifications.send_discord("https://discord.com/api/webhooks/1/x", "a" * 2500)["ok"]
     assert len(enviado["content"]) == 2000
 

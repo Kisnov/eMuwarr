@@ -124,4 +124,6 @@ errors: dict[str, str] = {
     'La URL no puede estar vacía': "L'URL no pot estar buida",
     'El tráiler tiene que ser un enlace de YouTube.': 'El tràiler ha de ser un enllaç de YouTube.',
     'La URL debe empezar por http:// o https:// e incluir un host válido': "L'URL ha de començar per http:// o https:// i incloure un host vàlid",
+    'Escribe la contraseña de qBittorrent: la guardada es de otra URL': "Escriu la contrasenya de qBittorrent: la desada és d'una altra URL",
+    'Escribe la API key: la guardada es de otra URL': "Escriu l'API key: la desada és d'una altra URL",
 }
