@@ -232,9 +232,22 @@ def uploads_with_same_file(job: dict, conn) -> list[dict]:
     ).fetchall())
 
 
+def nombre_en_tmp(prepared_path: str) -> str:
+    """The `<nombre>` of Uploadrr's `tmp/<nombre>` for an upload of `prepared_path`. Uploadrr resolves the path it is
+    given (src/args.py), so a file linked into the uploads folder with a symlink (uploads folder on another disk) is
+    keyed by the library file's name, not the link's. Anything else, or a link whose target is gone, keeps its name."""
+    ruta = Path(prepared_path)
+    try:
+        if ruta.is_symlink() and ruta.exists():
+            return ruta.resolve().name
+    except (OSError, RuntimeError):  # unreadable or a link loop: Uploadrr would not get past it either
+        pass
+    return ruta.name
+
+
 def base_torrent_de(uploadrr_path: str, prepared_path: str) -> Path:
-    """El BASE.torrent que Uploadrr deja en su `tmp/<nombre>` (nombre = el del fichero o carpeta que sube)."""
-    return Path(uploadrr_path) / "tmp" / Path(prepared_path).name / "BASE.torrent"
+    """El BASE.torrent que Uploadrr deja en su `tmp/<nombre>` (nombre = el del fichero o carpeta que sube, resuelto)."""
+    return Path(uploadrr_path) / "tmp" / nombre_en_tmp(prepared_path) / "BASE.torrent"
 
 
 def base_reutilizable(uploadrr_path: str, prepared_path: str) -> bool:

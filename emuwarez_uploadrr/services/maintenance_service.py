@@ -260,9 +260,11 @@ def podar_tmp_de_uploadrr(conn: sqlite3.Connection, dias: int, ahora: Optional[d
     """Borra de la carpeta tmp de Uploadrr lo que dejó cada subida (capturas, BASE.torrent, descripción) cuando
     nada de ello se toca desde hace `dias` y no es de una subida en marcha. Nadie más lo borraba. Un reintento o un
     reenvío a qBittorrent posterior lo vuelve a generar. Solo carpetas reales dentro de tmp: un enlace no se sigue."""
+    from .upload_execution.consultas import nombre_en_tmp
     carpeta = get_runtime_settings(conn)["uploadrr_path"]  # sin el ajuste, el Uploadrr de la imagen
     corte = (ahora or datetime.now(timezone.utc)).timestamp() - dias * 86400
-    en_marcha = {Path(ruta).name for fila in conn.execute(
+    # Con el nombre que usa Uploadrr: el de un enlace simbólico es el del fichero de la biblioteca.
+    en_marcha = {nombre_en_tmp(ruta) for fila in conn.execute(
         f"""SELECT path, prepared_path FROM upload_jobs
             WHERE status IN ({",".join("?" * len(ACTIVE_JOB_STATUSES))}) OR reenvio_qbit_estado = 'en_curso'""",
         tuple(ACTIVE_JOB_STATUSES)) for ruta in fila if ruta}

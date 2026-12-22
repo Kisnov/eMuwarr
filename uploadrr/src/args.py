@@ -1,6 +1,5 @@
 import argparse
 import datetime
-import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -501,8 +500,7 @@ def group_args_by_path(argv: List[str]) -> Tuple[List[Tuple[List[str], str]], Li
             while i < n:
                 p = Path(argv[i])
                 if p.exists():
-                    # abspath, not resolve: a symlink in the uploads folder keeps its own name and folder.
-                    items.append((current_block.copy(), os.path.abspath(p)))
+                    items.append((current_block.copy(), str(p.resolve())))
                     current_block.clear()
                 else:
                     console.print(f"[yellow]⚠️ Non-existent path after '--': {argv[i]}[/yellow]")
@@ -526,8 +524,7 @@ def group_args_by_path(argv: List[str]) -> Tuple[List[Tuple[List[str], str]], Li
         # Non-flag: likely a path
         p = Path(arg)
         if p.exists() or (i == 0 and not items):  # first non-flag is likely main path
-            # abspath, not resolve: a symlink in the uploads folder keeps its own name and folder.
-            items.append((current_block.copy(), os.path.abspath(p) if p.exists() else str(p)))
+            items.append((current_block.copy(), str(p.resolve() if p.exists() else p)))
             current_block.clear()
         else:
             # Unknown — keep in block (e.g., bare words like "skip" in edit)

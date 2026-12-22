@@ -578,9 +578,9 @@ def test_base_desde_salta_un_tracker_sin_clave_y_sigue_con_el_siguiente(flujo, m
     assert base["pieces"] == _info(firmado)["pieces"]
 
 
-def test_un_enlace_simbolico_en_subidas_se_sube_con_su_nombre_y_su_carpeta(flujo):
-    """The app links into the uploads folder with a symlink across disks: the torrent, tmp/<name> and qBittorrent's
-    save path are the link's, never the library file's."""
+def test_un_enlace_simbolico_en_subidas_se_resuelve_al_fichero_de_la_biblioteca(flujo):
+    """By design (docs/DEPLOYMENT_DOCKER.md) a symlink across disks is resolved: a loose file is uploaded with the library
+    name, tmp/<name> is the library file's and qBittorrent seeds the original from the library folder."""
     original = flujo.crear_video(PELICULA).rename(flujo.contenido / "Original.mkv")
     subidas = flujo.raiz / "subidas"
     subidas.mkdir()
@@ -591,12 +591,12 @@ def test_un_enlace_simbolico_en_subidas_se_sube_con_su_nombre_y_su_carpeta(flujo
     codigo, salida = _correr(flujo, enlace, ARGV_PELICULA)
 
     assert codigo == 0, salida
-    assert (flujo.base / "tmp" / f"{PELICULA}.mkv" / "meta.json").is_file()
-    assert not (flujo.base / "tmp" / "Original.mkv").exists()
+    assert (flujo.base / "tmp" / "Original.mkv" / "meta.json").is_file()
+    assert not (flujo.base / "tmp" / f"{PELICULA}.mkv").exists()
     (_emu, cuerpo), = flujo.tracker.bodies
-    assert _info(cuerpo["torrent"])["name"] == f"{PELICULA}.mkv"
+    assert _info(cuerpo["torrent"])["name"] == "Original.mkv"
     anadido, = Qbit.anadidos
-    assert anadido["save_path"].rstrip("/") == str(subidas)
+    assert anadido["save_path"].rstrip("/") == str(flujo.contenido.resolve())
 
 
 # --solo-cliente de punta a punta

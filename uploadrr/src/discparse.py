@@ -25,7 +25,7 @@ class DiscParse:
         save_dir = Path(base_dir) / "tmp" / folder_id
 
         for i, disc in enumerate(discs):
-            path = Path(os.path.abspath(disc["path"]))
+            path = Path(disc["path"]).resolve()
             summary_file = save_dir / f"BD_SUMMARY_{str(i).zfill(2)}.txt"
             full_file = save_dir / f"BD_FULL_{str(i).zfill(2)}.txt"
             ext_file = save_dir / "BD_SUMMARY_EXT.txt"

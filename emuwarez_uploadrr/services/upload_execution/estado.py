@@ -8,7 +8,7 @@ from ...i18n import t
 from .. import seeding_qbit
 from ..uploadrr_contract import get_runtime_settings
 from .comun import _get_db_conn, logger
-from .consultas import get_upload_job, tracker_del_trabajo
+from .consultas import get_upload_job, nombre_en_tmp, tracker_del_trabajo
 from .registro import append_upload_log, create_upload_artifact, get_upload_job_artifacts
 
 
@@ -93,7 +93,10 @@ def _check_trailer_and_log(job_id: int) -> None:
                 snapshot = json.loads(job.get("nomenclature_snapshot_json") or "{}") or {}
             except (TypeError, ValueError):
                 pass
-            candidate_names = [n for n in (snapshot.get("proposed_torrent_name"), snapshot.get("proposed_filename"), snapshot.get("proposed_title")) if n]
+            # Uploadrr's own tmp/<nombre> first: for a file linked with a symlink it is the library file's name.
+            candidate_names = [n for n in (nombre_en_tmp(job["prepared_path"]) if job.get("prepared_path") else None,
+                                           snapshot.get("proposed_torrent_name"), snapshot.get("proposed_filename"),
+                                           snapshot.get("proposed_title")) if n]
 
             result = check_trailer_for_job(uploadrr_path, candidate_names, desde=job.get("started_at"),
                                            tracker=tracker_del_trabajo(job).uploadrr)

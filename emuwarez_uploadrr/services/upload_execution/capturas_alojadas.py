@@ -21,7 +21,7 @@ from ...i18n import t
 from ..trackers import Tracker
 from .comun import _now
 from .config import ConfigNoPreparada
-from .consultas import tracker_del_trabajo
+from .consultas import nombre_en_tmp, tracker_del_trabajo
 
 # Copia de IMGHOST_DOMAINS de Uploadrr (uploadrr/src/screenshots/rehoster.py): el dominio de las imágenes de cada id.
 IMGHOST_DOMAINS = {
@@ -40,7 +40,7 @@ _SUYOS = "artifact_type IN ('captura', 'huella_capturas')"
 
 
 def _meta_json(uploadrr_path: str, prepared_path: str) -> Path:
-    return Path(uploadrr_path) / "tmp" / Path(prepared_path).name / "meta.json"
+    return Path(uploadrr_path) / "tmp" / nombre_en_tmp(prepared_path) / "meta.json"
 
 
 def huellas(prepared_path: str) -> dict | None:

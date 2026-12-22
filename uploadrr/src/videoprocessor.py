@@ -252,7 +252,7 @@ class VideoProcessor:
 
         # Fallback to scanning videoloc if no video files
         if not video_files:
-            videoloc = Path(os.path.abspath(videoloc))
+            videoloc = Path(videoloc).resolve()
             if videoloc.is_dir():
                 video_files = [
                     f

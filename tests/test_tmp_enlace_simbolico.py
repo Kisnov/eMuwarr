@@ -1,0 +1,127 @@
+"""A file linked into the uploads folder with a symlink (uploads folder on another disk than the library).
+
+Uploadrr resolves the path it gets (uploadrr/src/args.py), so it keys its `tmp/<nombre>` by the library file's name
+and qBittorrent seeds the library file (docs/DEPLOYMENT_DOCKER.md). The app has to look for that `tmp/<nombre>`
+(BASE.torrent, meta.json, the description) and that qBittorrent content, not the link's."""
+from __future__ import annotations
+
+import json
+import os
+import time
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from emuwarez_uploadrr.database import connect, db_path, init_db
+from emuwarez_uploadrr.services import maintenance_service as mant
+from emuwarez_uploadrr.services import seeding_qbit
+from emuwarez_uploadrr.services.settings import set_setting
+from emuwarez_uploadrr.services.upload_execution import capturas_alojadas as ca
+from emuwarez_uploadrr.services.upload_execution.consultas import base_reutilizable, base_torrent_de, nombre_en_tmp
+from tests.test_subida_por_tracker import db_conn  # noqa: F401
+
+_FIXTURES_COMPARTIDAS = (db_conn,)
+
+HASH = "a" * 40
+
+
+@pytest.fixture
+def enlace(tmp_path):
+    """(library file, symlink to it in the uploads folder with the release name)."""
+    biblioteca = tmp_path / "biblioteca"
+    subidas = tmp_path / "subidas"
+    biblioteca.mkdir()
+    subidas.mkdir()
+    original = biblioteca / "Original.mkv"
+    original.write_bytes(b"x")
+    ruta = subidas / "Peli 2020 1080p-GRUPO.mkv"
+    ruta.symlink_to(original)
+    return original, ruta
+
+
+def test_el_nombre_en_tmp_de_un_enlace_simbolico_es_el_del_fichero_de_la_biblioteca(enlace, tmp_path):
+    original, ruta = enlace
+    assert nombre_en_tmp(str(ruta)) == "Original.mkv"
+
+    duro = tmp_path / "subidas" / "Duro.mkv"
+    duro.hardlink_to(original)
+    assert nombre_en_tmp(str(duro)) == "Duro.mkv"  # a hard link is its own name, as for Uploadrr
+    pack = tmp_path / "subidas" / "Serie.S01"
+    pack.mkdir()
+    assert nombre_en_tmp(str(pack)) == "Serie.S01"
+    roto = tmp_path / "subidas" / "Roto.mkv"
+    roto.symlink_to(tmp_path / "no-esta.mkv")
+    assert nombre_en_tmp(str(roto)) == "Roto.mkv"
+    assert nombre_en_tmp(str(tmp_path / "no-existe.mkv")) == "no-existe.mkv"
+
+
+def test_el_base_torrent_de_un_enlace_simbolico_se_busca_con_el_nombre_de_la_biblioteca(enlace, tmp_path):
+    _original, ruta = enlace
+    uploadrr = tmp_path / "Uploadrr"
+    carpeta = uploadrr / "tmp" / "Original.mkv"
+    carpeta.mkdir(parents=True)
+    (carpeta / "BASE.torrent").write_bytes(b"d4:infod4:name1:xee")
+    (carpeta / "meta.json").write_text(json.dumps({"pasos_hechos": ["torrent"]}), encoding="utf-8")
+
+    assert base_torrent_de(str(uploadrr), str(ruta)) == carpeta / "BASE.torrent"
+    assert base_reutilizable(str(uploadrr), str(ruta))
+
+
+def test_las_capturas_alojadas_de_un_enlace_simbolico_van_al_meta_json_de_la_biblioteca(enlace, tmp_path):
+    _original, ruta = enlace
+    uploadrr = tmp_path / "Uploadrr"
+    assert ca._meta_json(str(uploadrr), str(ruta)) == uploadrr / "tmp" / "Original.mkv" / "meta.json"
+
+
+def test_el_mantenimiento_no_borra_el_tmp_de_un_enlace_simbolico_en_marcha(enlace, isolated_db, tmp_path):
+    _original, ruta = enlace
+    conn = connect(db_path())
+    init_db(conn)
+    try:
+        uploadrr = tmp_path / "Uploadrr"
+        carpeta = uploadrr / "tmp" / "Original.mkv"
+        carpeta.mkdir(parents=True)
+        ahora = datetime(2026, 11, 1, 4, 0, tzinfo=timezone.utc)
+        viejo = (ahora - timedelta(days=30)).timestamp()
+        os.utime(carpeta, (viejo, viejo))
+        set_setting(conn, "uploadrr.path", str(uploadrr))
+        # The library path as Radarr reports it may have another name: the running upload's tmp is still protected.
+        conn.execute("INSERT INTO upload_jobs(title, path, status, prepared_path) VALUES ('t', ?, 'running', ?)",
+                     ("/media/Otro nombre.mkv", str(ruta)))
+        conn.commit()
+
+        assert mant.podar_tmp_de_uploadrr(conn, 7, ahora) == 0
+        assert carpeta.exists()
+    finally:
+        conn.close()
+
+
+def _qbit(monkeypatch, conn, torrents):
+    set_setting(conn, "qbit.url", "http://qbit.local:8080")
+    conn.commit()
+    lista = [{"hash": HASH, "name": "", "save_path": "", "tags": "", "ratio": 0.0, "uploaded": 0,
+              "num_complete": None, "num_incomplete": None, "state": "stalledUP", "progress": 1.0, **t}
+             for t in torrents]
+    monkeypatch.setattr(seeding_qbit, "_torrents", lambda *a, **k: (lista, "", time.time()))
+
+
+def test_subir_tambien_ve_entero_en_qbittorrent_el_fichero_de_la_biblioteca_de_un_enlace_simbolico(
+        db_conn, monkeypatch, enlace):
+    """qBittorrent seeds the library file (content_path), not the link: «Subir también a…» and `--base-desde QBIT:`
+    take it as that upload's torrent."""
+    original, ruta = enlace
+    _qbit(monkeypatch, db_conn, [{"content_path": str(original.resolve())}])
+
+    assert seeding_qbit.completo_en_qbit(db_conn, {str(ruta): "eMuwarez"}) == {str(ruta): None}
+    assert seeding_qbit.content_infohashes(db_conn, str(ruta)) == [HASH]
+
+
+def test_sin_enlace_simbolico_el_fichero_de_la_biblioteca_no_cuenta(db_conn, monkeypatch, enlace, tmp_path):
+    """Only a symlink is followed: a regular file in the uploads folder still needs a torrent with it as content."""
+    original, _ruta = enlace
+    copia = tmp_path / "subidas" / "Copia.mkv"
+    copia.write_bytes(b"x")
+    _qbit(monkeypatch, db_conn, [{"content_path": str(original.resolve())}])
+
+    assert "no tiene ningún torrent" in seeding_qbit.completo_en_qbit(db_conn, {str(copia): "eMuwarez"})[str(copia)]
+    assert seeding_qbit.content_infohashes(db_conn, str(copia)) == []
