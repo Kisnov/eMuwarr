@@ -33,7 +33,7 @@ nav a:hover { color: var(--acento); }
 .boton.principal { background: var(--acento); color: var(--bg); }
 .boton:hover { filter: brightness(1.15); }
 .captura { margin: 2.5rem auto 0; max-width: 1000px; }
-.captura img, .galeria img { width: 100%; height: auto; display: block; border-radius: 12px; border: 1px solid var(--borde); }
+.captura img, .galeria img, .galeria video { width: 100%; height: auto; display: block; border-radius: 12px; border: 1px solid var(--borde); }
 section { padding: 2.5rem 0; }
 h2 { font-size: 1.7rem; margin: 0 0 1rem; }
 .rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; }
