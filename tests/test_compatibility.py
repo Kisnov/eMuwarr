@@ -633,3 +633,27 @@ def test_la_reclamada_por_ti_se_clasifica_por_lo_que_trae_y_las_demas_son_reclam
     sin_perfil = classify_request_match(_reclamada("Gabriel", **pide), item)
     assert [r["status"] for r in (por_ti, por_otro, sin_saber, sin_perfil)] == [
         "Compatible", "Reclamado", "Reclamado", "Reclamado"]
+
+
+# ---------------------------------------------------------------------------
+# Resolutions and sources the trackers use that the ranks didn't know
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("value, expected", [("540p", 540), ("576i", 576), ("1440p", 1440)])
+def test_parse_resolution_tracker_heights(value, expected):
+    assert parse_resolution(value) == expected
+
+
+def test_compare_resolution_540p():
+    assert compare_resolution("480p", "540p") is True
+    assert compare_resolution("540p", "480p") is False
+    assert compare_resolution("540p", "720p") is True
+    assert compare_resolution("576p", "576i") is True
+
+
+def test_compare_source_mhd():
+    assert parse_source("MHD") == "mhd"
+    assert compare_source("MHD", "BluRay") is True
+    assert compare_source("MHD", "WEB-DL") is False
+    assert compare_source("BluRay", "MHD") is False
+    assert compare_source("WEB-DL", "MHD") is True

@@ -251,6 +251,12 @@ describe('detalle de una subida que no terminó bien', () => {
     expect(texto()).toContain('Reintentar')
     expect(texto()).toContain('Borrar')
   })
+
+  it.each(['failed', 'cancelled'] as const)('a %s one whose torrent is on the tracker offers no retry', async status => {
+    await montar(pagina({ ...fallida, id: 12, status, torrent_subido: true }))
+    expect(document.querySelector('.dsub-retry')).toBeNull()
+    expect(texto()).toContain('Borrar')
+  })
 })
 
 describe('una subida que falló por duplicado', () => {

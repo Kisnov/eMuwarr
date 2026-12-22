@@ -402,4 +402,11 @@ export const uploads: Record<string, string> = {
   'Sin otro tracker configurado': 'Sense cap altre tracker configurat',
   'Añade la clave de otro tracker en Configuración para poder llevarlas.': "Afegeix la clau d'un altre tracker a Configuració per poder-les portar.",
   'Cuando esté arreglado, vuelve a marcarla aquí.': 'Quan estigui arreglat, torna-la a marcar aquí.',
+  'Ya está en {tracker}': 'Ja és a {tracker}',
+  'El torrent de {title} ya se subió a {tracker}, aunque la subida no terminó.': 'El torrent de {title} ja es va pujar a {tracker}, tot i que la pujada no va acabar.',
+  'Usa «Reenviar a qBittorrent» en esa subida para sembrarlo. Vuelve a subirlo solo si el tracker lo ha borrado.': 'Fes servir «Reenvia a qBittorrent» en aquella pujada per sembrar-lo. Torna\'l a pujar només si el tracker l\'ha esborrat.',
+  'Comprueba en {tracker} que sigue ahí. Vuelve a subirlo solo si el tracker lo ha borrado.': 'Comprova a {tracker} que encara hi és. Torna\'l a pujar només si el tracker l\'ha esborrat.',
+  'Lo han borrado: subir otra vez': 'L\'han esborrat: torna\'l a pujar',
+  'Antes de volver a subirlo, quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de subidas, solo si ningún otro torrent los siembra) y borra esa subida de la lista: si no, la preparación falla.':
+    'Abans de tornar-lo a pujar, treu-ne el torrent de qBittorrent (amb les dades, o el fitxer de la carpeta de pujades, només si cap altre torrent no les sembra) i esborra aquella pujada de la llista: si no, la preparació falla.',
 }

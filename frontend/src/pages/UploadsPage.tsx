@@ -297,7 +297,8 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, o
   const canCancel = CANCELLABLE_STATUSES.has(job.status)
   const canDelete = DELETABLE_STATUSES.has(job.status)
   // Un intento anterior de una cadena ya se reintentó: el servidor solo acepta reintentar el último.
-  const canRetry = !indent && RETRYABLE_STATUSES.has(job.status)
+  // Nor one whose torrent is already on the tracker: it is resent to qBittorrent instead.
+  const canRetry = !indent && RETRYABLE_STATUSES.has(job.status) && !job.torrent_subido
   const deepLink = buildDeepLink(job, instances)
   const { triggerProps: emuTip, tooltipNode: emuTooltip } = useTooltip(job.result_url ? t('Ver en {tracker}', { tracker: job.tracker_nombre || 'eMuwarez' }) : null)
   const { triggerProps: originTip, tooltipNode: originTooltip } = useTooltip(deepLink ? t('Abrir en {name}', { name: job.instance_name ?? job.instance_type ?? '' }) : null)

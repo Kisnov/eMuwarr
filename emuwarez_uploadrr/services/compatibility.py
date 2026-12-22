@@ -23,9 +23,11 @@ from .trackers import EMU, TRACKERS
 # Pixel height ranks — higher is better
 _RESOLUTION_RANK: dict[str, int] = {
     "480p": 480, "480i": 480, "480": 480,
-    "576p": 576, "576": 576,
+    "540p": 540, "540": 540,
+    "576p": 576, "576i": 576, "576": 576,
     "720p": 720, "720i": 720, "720": 720,
     "1080p": 1080, "1080i": 1080, "1080": 1080,
+    "1440p": 1440, "1440": 1440,
     "2160p": 2160, "4k": 2160, "uhd": 2160, "2160": 2160,
     "8k": 4320, "4320p": 4320,
 }
@@ -34,6 +36,8 @@ _RESOLUTION_RANK: dict[str, int] = {
 _SOURCE_CANONICAL: dict[str, str] = {
     "bluray": "bluray", "blu-ray": "bluray", "blu ray": "bluray",
     "bdrip": "bdrip", "bd rip": "bdrip",
+    # MicroHD: a small Blu-ray encode, ranked with BDRip.
+    "mhd": "mhd", "microhd": "mhd",
     "bdremux": "bdremux", "bd remux": "bdremux",
     "webdl": "webdl", "web-dl": "webdl", "web dl": "webdl",
     "webrip": "webrip", "web rip": "webrip", "web-rip": "webrip",
@@ -53,6 +57,7 @@ _SOURCE_RANK: dict[str, int] = {
     "bdremux": 100,
     "bluray": 95,
     "bdrip": 85,
+    "mhd": 85,
     "webdl": 80,
     "web": 75,
     "webrip": 70,

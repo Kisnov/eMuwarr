@@ -45,7 +45,7 @@ Si una actualización migra la base de datos, volver a la imagen anterior requie
 <details open>
 <summary><strong>Panel</strong> · Peticiones listas para subir y actividad</summary>
 
-![Panel con las peticiones listas para subir, la actividad reciente y los contadores](docs/capturas/panel.webp)
+![Panel con las peticiones listas para subir, la actividad reciente y los contadores](docs/capturas/panel-animado.webp)
 
 </details>
 

@@ -698,3 +698,63 @@ def test_the_place_fallback_only_resolves_rows_named_like_the_entry(disks, db_co
     monkeypatch.setattr(upload_folder, "same_place", lambda p: resolved.append(p) or real(p))
     assert upload_queue._subida_que_lo_usa(db_conn, str(disks["uploads_b"] / "Show S01" / "E01.mkv"), 0) is None
     assert resolved == []
+
+
+# --- a Windows Radarr/Sonarr -------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("stored", ["D:\\Media\\Show\\E01.mkv", "d:\\Media\\Show\\E01.mkv", "D:/Media/Show/E01.mkv"])
+def test_a_windows_mapping_that_lands_inside_the_extra_folder_counts(disks, isolated_db, stored):
+    """Sonarr on Windows reports D:\\Media\\…, mapped onto the extra folder: as resolve_local_path reads it."""
+    import json
+    from emuwarez_uploadrr.services.settings import set_setting
+    conn = _library_item(stored)
+    set_setting(conn, "library.path_mappings", json.dumps([{"from": "D:\\Media", "to": str(disks["uploads_b"])}]))
+    conn.commit()
+    conn.close()
+    assert upload_folder.why_extra_root_is_ignored(str(disks["uploads_b"])) == (
+        f"contiene la biblioteca ({stored}): usa una carpeta propia, fuera de las de Radarr y Sonarr", stored)
+
+
+def test_a_windows_mapping_the_extra_folder_sits_inside_counts_only_its_part(disks, isolated_db):
+    import json
+    from emuwarez_uploadrr.services.settings import set_setting
+    conn = _library_item("D:\\Media\\uploads\\E01.mkv")
+    conn.execute("INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, "
+                 "path) VALUES ('episode', 'E', 'Disponible', 'Sin petición', 'N/A', 'D:\\Media\\uploadsX\\E.mkv')")
+    set_setting(conn, "library.path_mappings", json.dumps([{"from": "D:\\Media\\", "to": str(disks["b"])}]))
+    conn.commit()
+    conn.close()
+    assert upload_folder.ignored_extra_root(str(disks["uploads_b"])).startswith(
+        "contiene la biblioteca (D:\\Media\\uploads\\E01.mkv)")
+    sibling = disks["b"] / "uploadsX"
+    sibling.mkdir()
+    assert upload_folder.ignored_extra_root(str(sibling)).startswith("contiene la biblioteca (D:\\Media\\uploadsX\\")
+    other = disks["b"] / "other"
+    other.mkdir()
+    assert upload_folder.ignored_extra_root(str(other)) is None
+
+
+def test_a_windows_mapping_elsewhere_does_not_count(disks, isolated_db):
+    import json
+    from emuwarez_uploadrr.services.settings import set_setting
+    conn = _library_item("D:\\Media\\Show\\E01.mkv")
+    set_setting(conn, "library.path_mappings", json.dumps([{"from": "D:\\Media", "to": str(disks["b"] / "series")}]))
+    conn.commit()
+    conn.close()
+    assert upload_folder.ignored_extra_root(str(disks["uploads_b"])) is None
+
+
+def test_the_shared_report_hides_a_windows_library_path_with_spaces(disks, isolated_db):
+    import json
+    from emuwarez_uploadrr.services import failure_report
+    from emuwarez_uploadrr.services.settings import set_setting
+    disks["uploads_a"].mkdir()
+    library = "D:\\My Private Library\\Movie (2024).mkv"
+    conn = _library_item(library)
+    set_setting(conn, "library.path_mappings", json.dumps([{"from": "D:\\", "to": str(disks["uploads_b"])}]))
+    conn.commit()
+    shown = failure_report.diagnostics(conn, hide=False)
+    hidden = failure_report.diagnostics(conn, hide=True)
+    conn.close()
+    assert library in shown
+    assert "Private Library" not in hidden and "Movie (2024)" not in hidden

@@ -22,7 +22,7 @@ from ..upload_states import RETRYABLE_STATUSES
 from ..trackers import EMU
 from ..uploadrr_contract import RUNTIME_EMU, get_runtime_settings
 from ..uploadrr_events import (
-    EventState, EventFollower, delete_file, failure_message, prepare_file,
+    EventState, EventFollower, delete_file, failure_message, prepare_file, without_events,
 )
 from ..uploadrr_progress import parse_uploadrr_progress
 from ..structured_log import duration_ms, log_event
@@ -80,6 +80,13 @@ def _other_live_job_reason(conn, job_id: int) -> tuple[str, str] | None:
 
 def puede_reenviar_qbit(job: dict) -> bool:
     return _motivo_para_no_reenviar(job) is None
+
+
+def reenvio_posible(job: dict) -> bool:
+    """Whether «Reenviar a qBittorrent» can work for `job` at all: like puede_reenviar_qbit, but a resend already
+    running does not count against it (it is that same resend)."""
+    motivo = _motivo_para_no_reenviar(job)
+    return motivo is None or motivo[0] == "en_curso"
 
 
 def _escribir_estado(job_id: int, estado: str, *, solo_si_libre: bool = False, conn=None) -> bool:
@@ -212,9 +219,14 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
                 raise sin_config_por_subida(cwd)
             prepare_tracker_files(cwd, cmd.get("tracker_files"))
             preparar_config_de_la_subida(job_id, cwd, cmd["config"], solo_cliente=True)
+        args = cmd["args"]
         if eventos_ruta and not prepare_file(eventos_ruta):
-            estado = seguidor = None  # sin fichero limpio, por texto
-        proc = _lanzar_uploadrr(job_id, [cmd["executable"]] + cmd["args"], cwd)
+            # Sin fichero limpio, por texto; Uploadrr no escribe en la ruta rechazada y no se borra después.
+            estado = seguidor = eventos_ruta = None
+            args = without_events(args)
+            append_upload_log(job_id, "warning", t("No se puede preparar el fichero de eventos de Uploadrr; "
+                                                   "el resultado se decide por su texto."), stream="system")
+        proc = _lanzar_uploadrr(job_id, [cmd["executable"]] + args, cwd)
         codigo, sin_tiempo, _out, _err = _leer_y_esperar(
             job_id, proc, _TIMEOUT, secrets, _con_linea, seguidor=seguidor)
     finally:

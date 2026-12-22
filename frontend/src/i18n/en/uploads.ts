@@ -88,6 +88,13 @@ export const uploads: Record<string, string> = {
   'No subir': 'Do not upload',
   'Ya lo he comprobado: reintentar': 'I have checked: retry',
   'Ya lo he comprobado: subir': 'I have checked: upload',
+  'Ya está en {tracker}': 'Already on {tracker}',
+  'El torrent de {title} ya se subió a {tracker}, aunque la subida no terminó.': 'The torrent of {title} was already uploaded to {tracker}, even though the upload did not finish.',
+  'Usa «Reenviar a qBittorrent» en esa subida para sembrarlo. Vuelve a subirlo solo si el tracker lo ha borrado.': 'Use “Resend to qBittorrent” on that upload to seed it. Upload it again only if the tracker deleted it.',
+  'Comprueba en {tracker} que sigue ahí. Vuelve a subirlo solo si el tracker lo ha borrado.': 'Check on {tracker} that it is still there. Upload it again only if the tracker deleted it.',
+  'Lo han borrado: subir otra vez': 'It was deleted: upload again',
+  'Antes de volver a subirlo, quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de subidas, solo si ningún otro torrent los siembra) y borra esa subida de la lista: si no, la preparación falla.':
+    'Before uploading it again, remove its torrent from qBittorrent (with its data, or its file from the uploads folder, only if no other torrent seeds them) and delete that upload from the list: otherwise preparing it fails.',
   'Ya hay una subida en preparación': 'An upload is already being prepared',
   'Estás preparando «{current}». Si empiezas con «{next}» se pierde lo que hayas elegido y cambiado en ella.': 'You are preparing “{current}”. If you start with “{next}”, what you chose and changed in it is lost.',
   'Volver a la que estaba': 'Go back to the previous one',

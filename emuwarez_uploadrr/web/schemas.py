@@ -1300,6 +1300,9 @@ class UploadJobDetail(BaseModel):
     puede_reenviar_qbit: bool = False
     # Se cortó mientras se enviaba al tracker y no se sabe si entró: reintentarla pide confirmación.
     resultado_incierto: bool = False
+    # Its torrent reached the tracker though it failed or was cancelled afterwards: it is not retried (it would upload
+    # the same torrent again); «Reenviar a qBittorrent» seeds it instead.
+    torrent_subido: bool = False
     # «Subir también a…» (services/also_upload.py): los trackers a los que se puede subir también esta subida
     # completada con el mismo fichero. Solo lo rellena el detalle (GET /uploads/{id}); en la lista va vacío.
     subir_tambien_a: list[UploadTarget] = []
@@ -1530,6 +1533,11 @@ class UploadQueueBody(BaseModel):
     trailer: Optional[str] = Field(None, max_length=500)
     # Subir aunque la última subida a ese tracker sea de resultado incierto (sin él, `status` "incierta").
     confirmar_incierta: bool = False
+    # The attempt that confirmation is about (the warning's `incierta_job_id`): if another became the latest, it warns
+    # again.
+    confirmado_job_id: Optional[int] = None
+    # Whether the warning confirmed said its torrent IS on the tracker (`ya_subido`), not a send that may have arrived.
+    confirmado_ya_subido: bool = False
 
     @field_validator("trailer")
     @classmethod
@@ -1851,6 +1859,12 @@ class UploadQueueResponse(BaseModel):
     status: str
     job: Optional[UploadJobDetail] = None
     errors: list[str] = []
+    # With `status` "incierta": the last upload's torrent IS on the tracker (it failed or was cancelled afterwards),
+    # rather than a send cut off that may not have arrived; `puede_reenviar_qbit` whether its resend can seed it.
+    ya_subido: bool = False
+    puede_reenviar_qbit: bool = False
+    # With `status` "incierta": the attempt it is about; confirming sends it back as `confirmado_job_id`.
+    incierta_job_id: Optional[int] = None
 
 
 # ---------------------------------------------------------------------------

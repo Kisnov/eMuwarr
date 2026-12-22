@@ -153,7 +153,9 @@ def test_subir_de_nuevo_tras_una_incierta_pide_confirmacion(db_conn, tmp_path, s
     assert r["status"] == "incierta" and r["job"] is None and INCIERTO in r["errors"][0] and "eMuwarez" in r["errors"][0]
     assert _nuevas(db_conn, iid) == 0
 
-    assert uq.queue_upload_for_item(iid, conn=db_conn, confirmar_incierta=True)["status"] == "queued"
+    jid = r["incierta_job_id"]
+    assert uq.queue_upload_for_item(iid, conn=db_conn, confirmar_incierta=True,
+                                    confirmado_job_id=jid)["status"] == "queued"
     assert _nuevas(db_conn, iid) == 1
 
 
@@ -194,7 +196,9 @@ def test_la_api_de_subir_distingue_la_incierta(client, auth_headers, db_conn, tm
     assert r.status_code == 200 and r.json()["status"] == "incierta" and INCIERTO in r.json()["errors"][0]
     assert _nuevas(db_conn, iid) == 0
 
-    r = client.post(f"/api/library/{iid}/upload/queue", json={"confirmar_incierta": True}, headers=auth_headers)
+    jid = r.json()["incierta_job_id"]
+    r = client.post(f"/api/library/{iid}/upload/queue", json={"confirmar_incierta": True, "confirmado_job_id": jid},
+                    headers=auth_headers)
     assert r.json()["status"] == "queued", r.text
 
 
