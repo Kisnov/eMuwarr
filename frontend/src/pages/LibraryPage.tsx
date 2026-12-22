@@ -338,6 +338,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const [filterEmu, setFilterEmu] = useState<string[]>(NINGUNO)
   const [filterAporte, setFilterAporte] = useState('')
   const [filterSpanish, setFilterSpanish] = useState<string[]>(NINGUNO)
+  const [filterCatalanAudio, setFilterCatalanAudio] = useState(false)
   // Solo lo de las carpetas manuales que falta identificar (películas y series: la raíz, así que no aplana).
   const [porIdentificar, setPorIdentificar] = useState(false)
   const [sortBy, setSortBy] = useState(ORDEN_POR_DEFECTO)
@@ -356,7 +357,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const filtros = {
     search: debouncedSearch, filterType, filterStatus, filterInstanceId,
     filterRequest, filterSpanish, searchProvider, searchQuality, searchSource, searchGroup,
-    filterEmu, filterAporte,
+    filterEmu, filterAporte, filterCatalanAudio,
   }
   const flatFilter = necesitaTodosLosNiveles(filtros)
   const filtrando = hayAlgunFiltro(filtros) || porIdentificar
@@ -365,7 +366,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const filtrosDeAhora: FiltrosDeVista = {
     search, type: filterType, status: filterStatus, instanceId: filterInstanceId, request: filterRequest,
     provider: searchProvider, quality: searchQuality, source: searchSource, group: searchGroup,
-    emu: filterEmu, aporte: filterAporte, spanish: filterSpanish, sort: sortBy,
+    emu: filterEmu, aporte: filterAporte, spanish: filterSpanish, catalanAudio: filterCatalanAudio, sort: sortBy,
   }
   function aplicarVista({ id, filtros: f }: VistaGuardada) {
     setBaseViewId(id)
@@ -373,7 +374,8 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     setSearch(f.search); setDebouncedSearch(f.search)
     setFilterType(f.type); setFilterStatus(f.status); setFilterInstanceId(f.instanceId); setFilterRequest(f.request)
     setSearchProvider(f.provider); setSearchQuality(f.quality); setSearchSource(f.source); setSearchGroup(f.group)
-    setFilterEmu(f.emu); setFilterAporte(f.aporte); setFilterSpanish(f.spanish); setSortBy(f.sort)
+    setFilterEmu(f.emu); setFilterAporte(f.aporte); setFilterSpanish(f.spanish)
+    setFilterCatalanAudio(f.catalanAudio); setSortBy(f.sort)
     setPorIdentificar(false)
     setOffset(0)
   }
@@ -411,6 +413,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     instance_id: filterInstanceId.map(Number),
     request_status: filterRequest,
     spanish: filterSpanish as EstadoCastellano[],
+    catalan_audio: filterCatalanAudio || undefined,
     provider: searchProvider,
     resolution: searchQuality,
     source: searchSource,
@@ -422,7 +425,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     parent_id: flatFilter ? undefined : TOP_LEVEL_PARENT_FILTER,
     limit: LOAD_LIMIT,
     offset: desde,
-  }), [debouncedSearch, filterType, filterStatus, filterInstanceId, filterRequest, flatFilter, filterSpanish,
+  }), [debouncedSearch, filterType, filterStatus, filterInstanceId, filterRequest, flatFilter, filterSpanish, filterCatalanAudio,
     searchProvider, searchQuality, searchSource, searchGroup, filterEmu, filterAporte, porIdentificar, sortBy])
   const [cargandoMas, setCargandoMas] = useState(false)
   const [fallaMas, setFallaMas] = useState(false)
@@ -529,7 +532,8 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     setSearch(''); setDebouncedSearch('')
     setFilterType(NINGUNO); setFilterStatus(NINGUNO); setFilterInstanceId(NINGUNO); setFilterRequest(NINGUNO)
     setSearchProvider(NINGUNO); setSearchQuality(NINGUNO); setSearchSource(NINGUNO); setSearchGroup(NINGUNO)
-    setFilterEmu(NINGUNO); setFilterAporte(''); setFilterSpanish(NINGUNO); setPorIdentificar(false)
+    setFilterEmu(NINGUNO); setFilterAporte(''); setFilterSpanish(NINGUNO)
+    setFilterCatalanAudio(false); setPorIdentificar(false)
     setBaseViewId(null)
     setViewFiltersOpen(false)
     setOffset(0)
@@ -868,11 +872,16 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // What is filtering right now, in words, each with its own way out: the list's header only lights the column, and
   // the posters had no sign at all of a filter set in the list (or of «Aportes», set from a notification). Only what
   // the page already holds: no request of its own.
+  const catalanAudioLabel = t('Audio etiquetado en catalán')
+  const changeCatalanAudio = (active: boolean) => { setFilterCatalanAudio(active); setOffset(0) }
   const activeFilters: { id: string; name: string; value: string; full?: string; remove: () => void }[] = [
     ...Object.entries(filterColumns).filter(([, c]) => c.value.length > 0).map(([id, c]) => {
       const { text, full } = shortFilterSummary(c.value, c.options)
       return { id, name: c.label, value: text, full, remove: () => c.onChange(NINGUNO) }
     }),
+    ...(filterCatalanAudio ? [{
+      id: 'catalanAudio', name: catalanAudioLabel, value: t('Sí'), remove: () => changeCatalanAudio(false),
+    }] : []),
     ...(filterAporte ? [{
       id: 'aporte', name: t('Aportes'), value: filterAporte === 'yes' ? t('Aportas') : t('No aportas'),
       remove: () => { setFilterAporte(''); setOffset(0) },
@@ -1027,6 +1036,14 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
             {t('Seleccionar')}
           </button>
         </Tooltip>
+        <button
+          type="button"
+          className={`btn btn-secondary btn-sm${filterCatalanAudio ? ' lote-boton-activo' : ''}`}
+          onClick={() => changeCatalanAudio(!filterCatalanAudio)}
+          aria-pressed={filterCatalanAudio}
+        >
+          {catalanAudioLabel}
+        </button>
         {hayCarpeta && (totalPorIdentificar > 0 || porIdentificar) && (
           <Tooltip content={t('Lo de tus carpetas manuales que falta confirmar en TMDb: hasta entonces no se puede subir')}>
             <button

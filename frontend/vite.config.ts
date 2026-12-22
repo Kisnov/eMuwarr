@@ -63,7 +63,11 @@ export default defineConfig({
       output: {
         codeSplitting: {
           // React y su planificador en un chunk propio, que cambia mucho menos que la app.
-          groups: [{ name: 'react', test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
+          groups: [
+            { name: 'react', test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            // Keep the remaining static startup dependencies together and leave locale dictionaries lazy.
+            { name: 'app-startup', tags: ['$initial'] },
+          ],
         },
       },
     },

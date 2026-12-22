@@ -10,6 +10,7 @@ from typing import Callable, Iterable, Optional
 
 from ..database import get_setting_canonical
 from . import trackers
+from .path_mapping import is_windows_source
 from .runtime_diagnostics import get_runtime_diagnostics
 from .upload_execution.comun import _collect_secrets, redact_secrets
 from .upload_execution.consultas import get_upload_job
@@ -180,8 +181,9 @@ def diagnostics(conn: sqlite3.Connection, *, job_id: Optional[int] = None, hide:
         return None
     checks = get_runtime_diagnostics()["checks"]
     # Las rutas que nombran las comprobaciones (CONFIG_DIR, la base, las raíces…), enteras aunque lleven espacios.
+    # A library path from a Windows Radarr/Sonarr (`D:\\Media\\…`) too.
     paths = [r for c in checks for v in c["details"].values() for r in (v if isinstance(v, list) else [v])
-             if isinstance(r, str) and r.startswith("/")]
+             if isinstance(r, str) and (r.startswith("/") or is_windows_source(r))]
     redact = _redactor(conn, job, hide, paths)
     uploadrr = get_runtime_settings(conn)["uploadrr_path"]
     lines = [

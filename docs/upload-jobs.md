@@ -51,7 +51,8 @@ is only logged; the exit code must agree (no `resultado`, `ok:false`, or exit â‰
 `subido`, when present, is kept and authoritative). `fase` `envio` (`empieza` right before the upload POST, `hecha` once the
 tracker answered) sets and clears `upload_jobs.post_iniciado_at`: a job that ends with it and no `torrent_subido` has an
 uncertain result (`comun.resultado_incierto`), its retry and a new queued upload of that item to that tracker
-(`queue_upload_for_item` answers `status` "incierta"; a batch skips it) need `confirmar_incierta`, and Cancelar waits `ESPERA_ENVIO` s
+(`queue_upload_for_item` answers `status` "incierta" with its `incierta_job_id`; a batch skips it) need `confirmar_incierta`
+(for a new upload, with that attempt as `confirmado_job_id`: a newer latest attempt is warned about again), and Cancelar waits `ESPERA_ENVIO` s
 for the answer first. Without `inicio` (old Uploadrr, unwritable path) the text path runs
 unchanged. The schema copy is `tests/fixtures/contrato_eventos.json`, with the golden `.jsonl` beside the `.txt` ones;
 `test_transcripcion_dorada_uploadrr.py` compares both with the originals in `uploadrr/` (those rule). Uploadrr exits 0 only if something was uploaded (any other code is a failed job), and after

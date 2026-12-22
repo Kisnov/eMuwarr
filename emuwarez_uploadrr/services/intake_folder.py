@@ -6,7 +6,8 @@ the folder, and a notice says it is ready to upload, with a link to the wizard.
 
 With «Subir sola» (off by default, beta) it is also queued, but only when every check is green with no warning, the
 target tracker's catalog was read and has nothing of that title (a trump or a comparison that can't be made is for a
-person to judge), and the title was identified by an id or by the user, never by a name-based proposal. Uploadrr's own duplicate search still runs right before the upload.
+person to judge), and the title was identified by an id or by the user, never by a name-based proposal. The name
+carries a provider only if the file's does. Uploadrr's own duplicate search still runs right before the upload.
 
 What was done with each file is kept in its library row (raw_json «entrada»: state and the size:mtime it was done
 for), so a restart doesn't notify again; a file that changes is looked at again. The two observations of a file's size
@@ -922,13 +923,13 @@ def _in_folder_before(path: str, rules: dict) -> bool:
 
 def _sent_to(conn: sqlite3.Connection, item_id: int, tracker: str) -> bool:
     """Whether this file already went to that tracker: a completed upload, one whose result is uncertain (its POST
-    started), or one still running."""
+    started), one whose torrent reached the tracker before it failed or was cancelled, or one still running."""
     from .upload_queue import trabajo_activo
     if trabajo_activo(conn, item_id, tracker):
         return True
     return conn.execute(
         "SELECT 1 FROM upload_jobs WHERE library_item_id = ? AND tracker = ?"
-        " AND (status = 'completed' OR post_iniciado_at IS NOT NULL) LIMIT 1", (item_id, tracker)).fetchone() is not None
+        " AND (status = 'completed' OR post_iniciado_at IS NOT NULL OR torrent_subido = 1) LIMIT 1", (item_id, tracker)).fetchone() is not None
 
 
 def _settle(conn: sqlite3.Connection, row: dict, mark: dict) -> dict:
@@ -959,6 +960,7 @@ def auto_upload(conn: sqlite3.Connection, row: dict, rules: dict, result: dict,
     """Queues the file to the trackers that can take it unattended. (trackers queued, why not, when none). `left_out`
     gets why each tracker it could go to wasn't queued, when others were. RulesChanged when the rules it was checked
     with no longer stand."""
+    from .nomenclature import ORIGEN_NOMBRE, detectar_proveedor
     from .source_assistant import build_editable_nomenclature_fields
     from .upload_checks import run_upload_checks
 
@@ -980,6 +982,10 @@ def auto_upload(conn: sqlite3.Connection, row: dict, rules: dict, result: dict,
     if any(fields.get(k) for k in ("title_warning", "source_warning", "audio_warning", "audio_sin_idioma",
                                    "source_mismatch_warning")):
         return [], i18n.t("el nombre tiene avisos (título, fuente o audio)")
+    # The provider only when the file's own name says it: TMDb's (where the film can be watched) is a guess for a person
+    # to confirm in the wizard, and nobody reads this name before it is uploaded.
+    named, origin = detectar_proveedor(row, fields["fields"].get("source"))
+    fields = {**fields, "fields": {**fields["fields"], "provider": named if origin == ORIGEN_NOMBRE else None}}
     # Every tracker it goes to must pass its own environment check (its connection, image hosts, qBittorrent).
     environment = {t: run_upload_checks(conn, row["id"], scope="environment", tracker=t)
                    for t in rules["trackers"] if t in green}

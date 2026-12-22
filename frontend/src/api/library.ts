@@ -17,6 +17,7 @@ export interface LibraryQueryParams {
   nomenclature?: string
   search?: string
   spanish?: EstadoCastellano | EstadoCastellano[]
+  catalan_audio?: boolean
   // Filtran por lo que enseña la columna; el servidor devuelve el nivel más alto que cumple.
   provider?: string[]
   resolution?: string[]
@@ -45,6 +46,7 @@ export async function getLibrary(params: LibraryQueryParams = {}): Promise<Libra
   poner('nomenclature', params.nomenclature)
   if (params.search) qs.set('search', params.search)
   poner('spanish', params.spanish)
+  if (params.catalan_audio) qs.set('catalan_audio', 'true')
   poner('provider', params.provider)
   poner('resolution', params.resolution)
   poner('source', params.source)

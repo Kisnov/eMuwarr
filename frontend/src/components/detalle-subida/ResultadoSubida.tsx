@@ -152,7 +152,7 @@ export function ResultadoSubida({ job, seeding, retryError, pasos, poster, headi
         {job.status === 'ready' && (
           <button className="btn btn-primary btn-sm" onClick={() => onStart(job)}><UploadButtonIcon /> {t('Iniciar subida')}</button>
         )}
-        {['failed', 'cancelled'].includes(job.status) && opcionesDeReintento(job).map((o, i) => (
+        {['failed', 'cancelled'].includes(job.status) && !job.torrent_subido && opcionesDeReintento(job).map((o, i) => (
           <button key={o.etiqueta} className={`btn ${i === 0 ? 'btn-primary' : 'btn-secondary'} btn-sm dsub-retry`}
             onClick={() => onRetry(job, o.desdeElPrincipio)}
             title={o.desdeElPrincipio && i > 0

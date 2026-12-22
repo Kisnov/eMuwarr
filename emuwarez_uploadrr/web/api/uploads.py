@@ -226,6 +226,7 @@ def _job_to_detail(
         reenvio_qbit_at=j.get("reenvio_qbit_at"),
         puede_reenviar_qbit=puede_reenviar_qbit(j),
         resultado_incierto=resultado_incierto(j),
+        torrent_subido=bool(j.get("torrent_subido")),
         copia_de_job_id=j.get("copia_de_job_id"),
         descripcion=j.get("descripcion"),
         trailer=j.get("trailer"),
@@ -416,6 +417,7 @@ def queue_upload(
             title_override=body.title, idiomas_audio=body.idiomas, lote_id=body.lote_id,
             anonimo=body.anonimo, personal_release=body.personal_release, tracker=tracker,
             descripcion=body.descripcion, personal_signature=body.personal_signature, trailer=body.trailer, confirmar_incierta=body.confirmar_incierta,
+            confirmado_job_id=body.confirmado_job_id, confirmado_ya_subido=body.confirmado_ya_subido,
         )
 
     job = result.get("job")
@@ -423,6 +425,9 @@ def queue_upload(
         status=result.get("status", "blocked"),
         job=_job_to_detail(job) if job else None,
         errors=result.get("errors", []),
+        ya_subido=bool(result.get("ya_subido")),
+        puede_reenviar_qbit=bool(result.get("puede_reenviar_qbit")),
+        incierta_job_id=result.get("incierta_job_id"),
     )
 
 

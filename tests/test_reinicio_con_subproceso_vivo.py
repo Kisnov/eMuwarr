@@ -67,13 +67,15 @@ def test_cada_estado_activo_con_su_proceso_vivo_queda_fallido_y_reintentable(db_
     assert fila["etapa_parada"] == (FASES[estado] if estado != "queued" else None)
 
 
-def test_si_el_torrent_ya_estaba_en_emuwarez_el_aviso_manda_a_reenviar_a_qbittorrent(db_conn, uploadrr_vivo):
+def test_si_el_torrent_ya_estaba_en_emuwarez_el_aviso_no_manda_a_reintentar(db_conn, uploadrr_vivo):
+    # Without the prepared file a resend can't work either: it says to check the tracker (the resend case is in
+    # test_reintentar_subido.py).
     jid = _job(db_conn, "running", "running", uploadrr_vivo(), torrent_subido=1)
 
     uq.reconcile_interrupted_jobs(conn=db_conn)
 
     mensaje = _fila(db_conn, jid)["error_message"]
-    assert "Reenviar a qBittorrent" in mensaje and "Puedes reintentar" not in mensaje
+    assert "comprueba que sigue ahí" in mensaje and "Puedes reintentar" not in mensaje
 
 
 @pytest.mark.xfail(strict=True, reason=(

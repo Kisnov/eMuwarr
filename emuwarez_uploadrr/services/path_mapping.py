@@ -13,10 +13,25 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 from ..database import connect, db_path, get_setting_canonical
 
 _SETTING_KEY = "library.path_mappings"
+_DRIVE = re.compile(r"^[A-Za-z]:")
+
+
+def windows_form(path: str) -> str:
+    """A Windows path with `/` separators and an upper-case drive letter, so `D:\\Media` and `d:/Media/x` compare."""
+    path = path.replace("\\", "/")
+    return path[0].upper() + path[1:] if _DRIVE.match(path) else path
+
+
+def is_windows_source(source: str) -> bool:
+    """A mapping's `from` as a Radarr/Sonarr on Windows reports it (`D:\\Media`, `\\\\nas\\share`): its paths are compared
+    in windows_form. An absolute POSIX `from` (`/data/a\\b`) is not one, whatever its names hold: a backslash is a
+    valid character in a Linux file name."""
+    return not source.startswith("/") and (bool(_DRIVE.match(source)) or "\\" in source)
 
 
 def get_path_mappings(conn=None) -> list[dict]:
@@ -48,12 +63,16 @@ def resolve_local_path(path: str | None, conn=None, mappings: list[dict] | None 
     if mappings is None:
         mappings = get_path_mappings(conn)
     for m in sorted(mappings, key=lambda x: len(x["from"]), reverse=True):
-        frm = m["from"].rstrip("/")
+        source, candidate = m["from"], path
+        # A Radarr/Sonarr on Windows reports `D:\Media\…`: compared with `/` and the result built with `/`.
+        if is_windows_source(source):
+            source, candidate = windows_form(source), windows_form(path)
+        frm = source.rstrip("/")
         to = m["to"].rstrip("/")
-        if path == m["from"] or path == frm:
+        if candidate == source or candidate == frm:
             return to or "/"
-        if path.startswith(frm + "/"):
-            return to + path[len(frm):]
+        if candidate.startswith(frm + "/"):
+            return to + candidate[len(frm):]
     return path
 
 

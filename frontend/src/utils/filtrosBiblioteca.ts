@@ -47,6 +47,7 @@ export interface FiltrosActivos {
   filterInstanceId?: Valor
   filterRequest?: Valor
   filterSpanish?: Valor
+  filterCatalanAudio?: boolean
   searchProvider?: Valor
   searchQuality?: Valor
   searchSource?: Valor

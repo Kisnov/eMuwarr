@@ -462,6 +462,21 @@ describe('reintentar una de resultado incierto', () => {
   })
 })
 
+describe('one whose torrent is already on the tracker', () => {
+  it('offers no retry: the server refuses it, it is resent to qBittorrent instead', async () => {
+    vi.mocked(getUploads).mockResolvedValue([
+      trabajo({ id: 32, status: 'failed', title: 'Ya subida', media_type: 'movie', torrent_subido: true }),
+      trabajo({ id: 33, status: 'cancelled', title: 'Cancelada tras subir', media_type: 'movie', torrent_subido: true }),
+      trabajo({ id: 34, status: 'failed', title: 'Sin subir', media_type: 'movie' }),
+    ])
+    vi.mocked(countUploads).mockResolvedValue(3)
+    await pagina()
+    expect(filaDe('Ya subida').querySelector('button[aria-label="Reintentar"]')).toBeNull()
+    expect(filaDe('Cancelada tras subir').querySelector('button[aria-label="Reintentar"]')).toBeNull()
+    expect(filaDe('Sin subir').querySelector('button[aria-label="Reintentar"]')).not.toBeNull()
+  })
+})
+
 describe('el aviso de progreso', () => {
   const avisar = async (tipo: string) => {
     vi.useFakeTimers()

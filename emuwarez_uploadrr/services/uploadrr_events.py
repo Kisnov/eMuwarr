@@ -81,14 +81,43 @@ def events_path(launch: int | str) -> Path:
 
 
 def prepare_file(path: str | os.PathLike) -> bool:
-    """Lo deja vacío y creado: los eventos de un intento anterior nunca se leen. False si no se puede escribir."""
+    """Lo deja vacío y creado: los eventos de un intento anterior nunca se leen. False si no se puede escribir.
+    Private like the per-upload config: the folder 0700 and a new file 0600 (O_EXCL: never one that was there, nor
+    whatever a link left in its place points at)."""
     try:
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        Path(path).write_bytes(b"")
+        path = Path(path)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if path.parent.is_symlink():
+            # chmod would restrict whatever folder the link points at; its events would land there too.
+            logger.warning("La carpeta de eventos de Uploadrr es un enlace: no se usa")
+            return False
+        try:
+            os.chmod(path.parent, 0o700)  # mkdir leaves the mode of one that was there
+        except OSError as exc:
+            # A folder left by another user (PUID changed on a NAS): the file itself is still created 0600 below.
+            logger.warning("No se pudo restringir la carpeta de eventos de Uploadrr: %s", type(exc).__name__)
+        path.unlink(missing_ok=True)
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
         return True
     except OSError as exc:
         logger.warning("No se puede preparar el fichero de eventos de Uploadrr: %s", type(exc).__name__)
         return False
+
+
+def without_events(args: list[str]) -> list[str]:
+    """`args` without `--eventos <ruta>`: when prepare_file refused the path, Uploadrr must not write there either (it
+    would create the file with its own umask, outside the private folder)."""
+    out, i = [], 0
+    while i < len(args):
+        if args[i] == "--eventos":
+            i += 2
+            continue
+        if str(args[i]).startswith("--eventos="):
+            i += 1
+            continue
+        out.append(args[i])
+        i += 1
+    return out
 
 
 def delete_file(path: str | os.PathLike | None) -> None:
@@ -426,6 +455,6 @@ class EventFollower:
 
 
 __all__ = [
-    "supports_events", "reads_tracker_files", "TRACKER_FILES_READER", "events_path", "prepare_file", "delete_file", "EventState", "EventFollower",
+    "supports_events", "reads_tracker_files", "TRACKER_FILES_READER", "events_path", "prepare_file", "without_events", "delete_file", "EventState", "EventFollower",
     "classify_with_events", "state_record", "failure_message", "for_tracker", "CLIENT_REASONS", "RESULT_MESSAGES",
 ]
