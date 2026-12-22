@@ -31,7 +31,8 @@ def test_health_endpoint_works_without_frontend(tmp_path, monkeypatch):
 
 
 def test_api_docs_available_without_frontend(tmp_path, monkeypatch):
-    """Swagger docs must be available regardless of frontend presence."""
+    """Swagger docs, when enabled, must be available regardless of frontend presence."""
+    monkeypatch.setenv("EMUWARR_API_DOCS", "1")
     app = _fresh_app(tmp_path, monkeypatch)
     client = TestClient(app, raise_server_exceptions=False)
     resp = client.get("/api/docs")

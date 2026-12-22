@@ -21,7 +21,7 @@ from starlette.staticfiles import NotModifiedResponse
 from .api.router import api_router
 from .errors import db_busy_handler, generic_error_handler, validation_error_handler
 from .runtime import get_app_version
-from .security_headers import SecurityHeaders
+from .security_headers import API_DOCS_PATHS, SecurityHeaders
 
 # Phase 11D — automatic tasks scheduler tick interval (seconds). Checking
 # every 60s is cheap (a couple of SQLite reads) regardless of how long the
@@ -352,20 +352,23 @@ def create_app() -> FastAPI:
     setup_app_logging()
     _req_log = logging.getLogger("emuwarez.request")
 
+    # Swagger UI and ReDoc load third-party scripts on the app's origin, where the session token lives: off unless
+    # asked for. Nothing in the app reads the schema, so it goes with them.
+    api_docs = os.environ.get("EMUWARR_API_DOCS") == "1"
     app = FastAPI(
         title="eMuwarr",
         version=get_app_version(),
         description=_DESCRIPTION,
-        docs_url="/api/docs",
-        redoc_url="/api/redoc",
-        openapi_url="/api/openapi.json",
+        docs_url="/api/docs" if api_docs else None,
+        redoc_url="/api/redoc" if api_docs else None,
+        openapi_url="/api/openapi.json" if api_docs else None,
         lifespan=_lifespan,
     )
     # La lista de Biblioteca son decenas de MB de JSON. El canal de avisos
     # (text/event-stream) queda fuera: Starlette no lo comprime. Nivel 6 y no
     # el 9 por defecto: un 10 % más grande en la mitad de tiempo.
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
-    app.add_middleware(SecurityHeaders)
+    app.add_middleware(SecurityHeaders, no_csp=API_DOCS_PATHS if api_docs else ())
 
     # HTTP request logging. To keep the INFO stream meaningful (not drowned in
     # polling), we classify each request:

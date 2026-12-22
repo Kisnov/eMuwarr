@@ -129,6 +129,7 @@ no compila nada. Lo que hay que mirar:
 | `CONFIG_DIR` | `/config` | Dónde vive la configuración. No lo cambies. |
 | `UPLOADRR_UPLOADS_DIR` | `/data/uploads/emu` | Carpeta de subidas (sección 2). |
 | `UPLOADRR_EXTRA_UPLOADS_DIRS` | (vacía) | Una carpeta de subidas más por cada disco de media, separadas por `:` (sección 2). |
+| `EMUWARR_API_DOCS` | (no está) | Con `1`, la API publica su documentación interactiva en `/api/docs` y `/api/redoc` (y el esquema en `/api/openapi.json`). Apagada por defecto: cargan scripts de un CDN en el mismo origen que la sesión, así que actívala solo mientras la uses. |
 | `volumes` | `/srv/emuwarr/config:/config` y `/srv/data:/data` | Cambia la parte del host por tus rutas. |
 
 Si Radarr, Sonarr y qBittorrent corren en Docker, descomenta `networks` y pon el contenedor en su misma red: así
@@ -290,6 +291,9 @@ cualquier tracker, ni las configuraciones antiguas de Uploadrr (`config.py`, `co
 en la que lleva las claves, ni el estado de las subidas en marcha (`limitador/`, `plazas/`, `eventos_uploadrr/`).
 La contraseña de acceso a la app sí va, como hash. Al restaurarlo, las claves que tengas
 puestas y esos ficheros se quedan como están; en una instalación nueva, vuelve a poner las claves en Configuración.
+Restaurar una copia no recupera usuarios ni contraseñas antiguos: se mantienen los de ahora (en una instalación sin
+administrador se usan los de la copia) y se cierran todas las sesiones, la tuya también, así que hay que volver a
+iniciar sesión.
 
 Desde la línea de comandos se crea el mismo backup. Con `--include-secrets` lleva también las claves y esos
 ficheros, por ejemplo para pasar la instalación a otra máquina; al restaurarlo, sus claves sustituyen a las que

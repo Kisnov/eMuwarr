@@ -26,6 +26,9 @@ _ALGO = "sha256"
 _PREFIX = "pbkdf2_sha256"
 _HASH_LEN = 32
 _TOKEN_BYTES = 48
+# Checked against when the user does not exist, so that answer takes as long as a wrong password (same iterations).
+DUMMY_PASSWORD_HASH = f"{_PREFIX}${_ITERATIONS}${base64.b64encode(bytes(32)).decode('ascii')}$" \
+    f"{base64.b64encode(bytes(_HASH_LEN)).decode('ascii')}"
 
 _RE_LOWER = re.compile(r"[a-z]")
 _RE_UPPER = re.compile(r"[A-Z]")
