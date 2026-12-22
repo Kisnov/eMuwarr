@@ -4,7 +4,6 @@ import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List
-from urllib.parse import urlparse
 
 import aiofiles
 import requests
@@ -450,13 +449,15 @@ class DescGenerator:
             )
             return result
 
+        from src.screenshots.rehoster import RehostManager
+
         # Helper function to check if an image is valid for the whitelist
         def is_valid_image(image):
             if not all(image.get(k) for k in ("img_url", "raw_url", "web_url")):
                 return False
-            domain = urlparse(image["web_url"]).hostname or ""
-            domain_key = domain.split(".")[0] if domain else ""
-            return domain in whitelist or domain_key in normalized_whitelist
+            # Same host match as the rehoster (imgbb serves from ibb.co), so what it rehosted is accepted here. Both
+            # URLs the description embeds (the image and its preview) must be on an allowed host.
+            return RehostManager._en_hosts(image, set(whitelist))
 
         # Check image_list first
         for image in image_list["main"]:
@@ -477,8 +478,10 @@ class DescGenerator:
                     result["episodes"][ep_name] = valid_ep_images
 
         # Fall back to rehost_list if needed
+        # An episode none of whose images matched isn't in result yet: it counts as short too.
         if len(result["main"]) < num_screens or (
-            per_episode > 0 and any(len(ep_images) < per_episode for ep_images in result["episodes"].values())
+            per_episode > 0
+            and any(len(result["episodes"].get(ep_name, [])) < per_episode for ep_name in image_list["episodes"])
         ):
             for host_key in rehost_list:
                 if host_key not in normalized_whitelist:
@@ -534,7 +537,7 @@ class DescGenerator:
         main = [image for image in images["main"] if isinstance(image, dict)]
         episodes = {}
         if meta.get("tv_pack") and meta.get("per_episode_screens", True):
-            main_files = {image.get("local_file") for image in main} - {None}
+            main_files = {image.get("local_file") for image in main} - {None, ""}
             for name, group in images["episodes"].items():
                 group = [image for image in group if isinstance(image, dict)]
                 if not main_files.intersection(image.get("local_file") for image in group):

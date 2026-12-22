@@ -51,7 +51,8 @@ is only logged; the exit code must agree (no `resultado`, `ok:false`, or exit �
 `subido`, when present, is kept and authoritative). `fase` `envio` (`empieza` right before the upload POST, `hecha` once the
 tracker answered) sets and clears `upload_jobs.post_iniciado_at`: a job that ends with it and no `torrent_subido` has an
 uncertain result (`comun.resultado_incierto`), its retry and a new queued upload of that item to that tracker
-(`queue_upload_for_item` answers `status` "incierta"; a batch skips it) need `confirmar_incierta`, and Cancelar waits `ESPERA_ENVIO` s
+(`queue_upload_for_item` answers `status` "incierta" with its `incierta_job_id`; a batch skips it) need `confirmar_incierta`
+(for a new upload, with that attempt as `confirmado_job_id`: a newer latest attempt is warned about again), and Cancelar waits `ESPERA_ENVIO` s
 for the answer first. Without `inicio` (old Uploadrr, unwritable path) the text path runs
 unchanged. The schema copy is `tests/fixtures/contrato_eventos.json`, with the golden `.jsonl` beside the `.txt` ones;
 `test_transcripcion_dorada_uploadrr.py` compares both with the originals in `uploadrr/` (those rule). Uploadrr exits 0 only if something was uploaded (any other code is a failed job), and after
@@ -62,7 +63,9 @@ a successful upload prints `Torrent URL: …`.
 Resuming: Uploadrr prints `Step done: screenshots` / `Step done: torrent` (plain `print`) and
 the app stores them (`upload_jobs.pasos_uploadrr_json`, with `Torrent URL:` as `tracker`); a retry that reuses the
 previous job's prepared files, when that job itself launched Uploadrr, sets `reanuda_uploadrr` and launches with `--resume` (`upload_steps.py`). Without
-`--resume`, Uploadrr wipes its `tmp/<name>` first, so a re-prepared file never meets a stale `BASE.torrent`.
+`--resume`, Uploadrr wipes its `tmp/<name>` first, so a re-prepared file never meets a stale `BASE.torrent`. With it,
+it also wipes a `tmp/<name>` whose `meta.json` records another file's `path`, and the app trusts that directory's
+`BASE.torrent` and screenshots only when that `path` is the file's (a symlink's target; `tmp_es_del_fichero`).
 One job per tracker: `-tk` comes from `upload_jobs.tracker` (its file's `tracker`, the `uploadrr` field of `services/trackers.py`; `-avbc` only for EMU).
 A tracker with Uploadrr's naming gets the name's group as `-g <tag>` or `-g0` (`tracker_rules.uploadrr_group`: the stock
 `EMUWAREZ` tag on a file that doesn't carry it goes without one), stored as `tag` when the job gets ready.
@@ -85,11 +88,15 @@ its `allowed_imghosts`, empty = any); otherwise Uploadrr makes them again.
 with a key, never its own (`copia_de_job_id`: same file and name or fail, no fingerprints needed for old uploads; a copy
 to eMuwarez gets its language rule at enqueue, since it skips the wizard) after checking qBittorrent has that torrent
 at 100 % with the uploads-folder file as `content_path` (`seeding_qbit.completo_en_qbit`). An upload made outside eMuwarr
-enters it from the «Subidas hechas fuera» report (`external_uploads.also_upload`) as a completed row with
+enters it from the «Subidas hechas fuera» view (`external_uploads.also_upload`) as a completed row with
 `adoptada_qbit_hash` whose `prepared_path` is qBittorrent's content wherever it is (inside `allowed_roots`), used in place, with the library's
 fingerprints (`upload_queue.library_fingerprints`; a movie seeded as a folder of its own isn't offered yet); its copies take their
 base only from that torrent (`QBIT:<adoptada_qbit_hash>`) or the tracker .torrent of an upload of that file, and keep the report's duplicate checks
-(`external_uploads.already_yours_on`); a copy of it (or of a copy of it) to
+(`external_uploads.already_yours_on`). A folder torrent matched only by size and name is «to review» unless the library's
+files are hardlinks of the ones in it (then it counts as the library's own). Opening the view takes the last check's
+answer and starts another in the background (`subidas-externas` tells the view when one changed); sending looks at the
+files then. Each upload is sent with its trackers, the doubts shown for each (`doubts`) and what it was matched to (`match`): one
+matched to something else since, or with a doubt it didn't show, is skipped and has to be ticked again. A copy of an adopted upload (or of its copies) to
 eMuwarez takes eMuwarez's nomenclature instead of its name (`_titulo_de_la_copia`).
 
 ## qBittorrent and moderation

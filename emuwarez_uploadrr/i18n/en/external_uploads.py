@@ -15,13 +15,14 @@ external_uploads: dict[str, str] = {
         "qBittorrent seeds it from {path}, and eMuwarr can't see it at that path.",
     "qBittorrent no tiene ningún torrent que case con esta subida (por enlace, tamaño o nombre).":
         "qBittorrent has no torrent that matches this upload (by link, size or name).",
-    "Casado solo por tamaño con otro fichero que el de la biblioteca: comprueba que es el mismo release.":
-        "Matched only by size with a file other than the library's: check that it is the same release.",
-    "Casado solo por tamaño y nombre: comprueba que la carpeta es la de la biblioteca.":
-        "Matched only by size and name: check that the folder is the library's.",
+    "Reconocida solo por el tamaño: comprueba que es el mismo release que el de la biblioteca.":
+        "Recognised by its size only: check that it is the same release as the library's.",
+    "Reconocida solo por el tamaño y el nombre: comprueba que es el mismo release que el de la biblioteca.":
+        "Recognised by its size and name only: check that it is the same release as the library's.",
     "Varios elementos de la biblioteca casan con este fichero: no se adivina cuál es.":
         "Several library items match this file: none is guessed.",
-    "Sin catálogo de {tracker}: mira si ya lo tiene.": "No {tracker} catalog: check whether it has it already.",
+    "No se sabe si {tracker} ya la tiene: búscala antes de subirla.":
+        "It isn't known whether {tracker} has it already: look it up before uploading it.",
     "Subida hecha fuera de eMuwarr ({tracker}, torrent {id}): se añade para subirla también a otros trackers con el "
     "contenido que siembra qBittorrent ({path}), sin tocarlo.":
         "Upload made outside eMuwarr ({tracker}, torrent {id}): added to upload it to other trackers too with the content "
@@ -37,6 +38,8 @@ external_uploads: dict[str, str] = {
         "It is a movie in a folder: for now only single-file movies, full discs and seasons go to other trackers.",
     "Ya está en Subidas (#{id}): llévala a otros trackers desde allí, con «Subir también a…».":
         "It is already in Uploads (#{id}): take it to other trackers from there, with “Also upload to…”.",
+    "Ha cambiado desde que la marcaste: mírala otra vez en la lista y vuelve a marcarla.":
+        "It has changed since you ticked it: look at it again in the list and tick it again.",
     "La biblioteca ya no tiene lo que siembra qBittorrent ({files}): vuelve a abrir el informe.":
         "The library no longer has what qBittorrent seeds ({files}): open the report again.",
     "qBittorrent ya no siembra entero el torrent {hash}… de la subida hecha fuera de eMuwarr con «{name}»: "
@@ -48,4 +51,6 @@ external_uploads: dict[str, str] = {
     "arranca desde ahí.":
         "qBittorrent seeds it from a symbolic link ({path}) outside the uploads folder, and an upload doesn't start "
         "from there.",
+    "Hay una subida repetida: envía cada una una sola vez, con todos sus trackers.":
+        "An upload is repeated: send each one only once, with all its trackers.",
 }

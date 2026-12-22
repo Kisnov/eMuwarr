@@ -66,8 +66,18 @@ file and a logo), not revived from git history.
 
 - `--resume` (`-rs`, per item, `meta["resume"]`): without it, before each queue item `tmp/<uuid>` (`uuid` = name of
   the uploaded folder/file) is wiped entirely (`limpiar_tmp_item` in `src/utils/meta.py`; only a real directory
-  inside `tmp`, never followed if it is a symlink; a failure is logged and does not abort). With it, what is marked
-  as done is reused. `resume` is in `overwrite_keys` of `load_existing_meta`, so a saved `resume: true` is not inherited.
+  inside `tmp`, never followed if it is a symlink; it is first renamed to `tmp/.borrando-<uuid>-<hex>` in one step, so a
+  wipe cut halfway never leaves part of the old state under the item's name; a failure is logged and does not abort). With it, what is marked
+  as done is reused, unless `tmp/<uuid>/meta.json` records another `path` (`tmp_de_otro_fichero`: two files of the
+  same name, e.g. a symlinked library file): then it is wiped as without it. `resume` is in `overwrite_keys` of `load_existing_meta`, so a saved `resume: true` is not inherited.
+- Two processes never work on the same `tmp/<uuid>` at once: each item takes an exclusive `flock` on
+  `tmp/.cerrojos/<hash>.lock` (one of 4096 files picked by a hash of the name, `src/utils/cerrojo_tmp.py`) before it
+  touches `tmp/<uuid>` and keeps it until its state is saved. Another upload of a different file with the same name waits,
+  with a log line. Without `fcntl` (Windows) items run unlocked. The folder is left open to all users (sticky) and a
+  lock file another user made is opened read-only. The app's seeding of hosted screenshots (`capturas_alojadas.sembrar`)
+  skips while the lock is held (`consultas.tmp_libre`, which copies the lock path), writes nothing there then (if this file's own state
+  has screenshots found dead the job stops for a retry, so they are dropped under the lock), and its tmp cleanup skips `.cerrojos`. An item named `.cerrojos` or `.borrando-*` is skipped
+  (`tmp_sucio`).
 - `--aviso-baja-calidad` (`-avbc`, per item, `meta["aviso_baja_calidad"]`, in `overwrite_keys`): the app passes it
   when the video is below 720p, and `edit_desc` puts `AVISO_BAJA_CALIDAD` (`src/utils/descgen.py`) at the top of
   `[EMU]DESCRIPTION.txt`, also with `# USE: as-is`. The app keeps the threshold; this repo keeps the text.
@@ -113,7 +123,9 @@ file and a logo), not revived from git history.
   (also when the step is reused in a `--resume`; nothing is printed for a step that did not run, e.g. a skipped item).
   `screenshots` is marked only if no main screenshot is left without a URL (or none were needed); `torrent` when
   `BASE.torrent` exists and decodes, or with `nohash`. `BASE.torrent` is reused only if `torrent` is marked, it
-  decodes and its files and sizes are those of `PATH` (`fichero_distinto`); otherwise it is deleted and rebuilt.
+  decodes and its files and sizes are those of `PATH` (`fichero_distinto`); otherwise it is deleted and rebuilt. A torrent
+  the client finds by name (`find_existing_torrent`) becomes `BASE.torrent` only if its files and sizes match and its
+  first, middle and last pieces hash like `PATH` (`pieza_distinta`); otherwise a new one is made.
   `Torrent URL:` stays the only mark of "uploaded to the tracker".
 - Adding after an upload (not `--solo-cliente`): `add_to_client` first checks the tracker's `.torrent` against `PATH`
   (`fichero_distinto`; a mismatch is the `cliente` reason `no_coincide` and nothing is added). In qBittorrent a hash that

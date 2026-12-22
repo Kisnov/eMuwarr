@@ -786,10 +786,13 @@ async def handle_torrent_creation(config: Dict, meta: Dict) -> Dict:
                 reuse_torrent = await client.find_existing_torrent(meta)
                 if reuse_torrent:
                     await maketorrent.from_existing(reuse_torrent, Path(meta["base_dir"]), meta["uuid"])
-                    # El del cliente se busca por nombre: con otros tamaños, se hace uno nuevo.
+                    # El del cliente se busca por nombre: con otros tamaños, o con los mismos y otros bytes (otro
+                    # fichero del mismo nombre y peso), se hace uno nuevo.
                     if _base_torrent_valido(torrent_path) and not fichero_distinto(torrent_path, path, meta):
-                        await marcar_paso_hecho(meta, "torrent")
-                        return meta
+                        if not (distinta := pieza_distinta(torrent_path, path)):
+                            await marcar_paso_hecho(meta, "torrent")
+                            return meta
+                        log.warning(f"[yellow]El torrent del cliente no coincide con la subida en {distinta}: se hace uno nuevo[/yellow]")
                     # La importación no dejó un torrent válido: se crea uno nuevo como siempre.
             await maketorrent.create(meta, path, piece_size_max)
         if _base_torrent_valido(torrent_path):

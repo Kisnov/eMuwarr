@@ -242,6 +242,10 @@ queue: dict[str, str] = {
         "would break that torrent: it is not uploaded to another tracker.",
     "Puedes reintentar la subida.": "You can retry the upload.",
     "Interrumpido al pararse la aplicación. {next}": "Interrupted when the application stopped. {next}",
+    "La aplicación se detuvo mientras esta subida estaba en marcha, con su torrent ya en {tracker}. Marcada como "
+    "fallida; no se reintenta: usa «Reenviar a qBittorrent» para sembrarla.":
+        "The application stopped while this upload was in progress, with its torrent already on {tracker}. Marked as "
+        "failed; it is not retried: use “Resend to qBittorrent” to seed it.",
     "La aplicación se detuvo mientras esta subida estaba en marcha. Marcada como fallida para poder reintentarla. "
     "Revisa el archivo antes: pudo quedarse a medio renombrar.":
         "The application stopped while this upload was in progress. Marked as failed so it can be retried. Check the "
@@ -269,4 +273,8 @@ queue: dict[str, str] = {
     "error desconocido": "unknown error",
     "La subida #{job_id} cambió mientras se encolaba: vuelve a intentarlo.":
         "Upload #{job_id} changed while it was being queued: try again.",
+    'El torrent ya llegó a {tracker}: comprueba que sigue ahí; si lo han borrado, quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de subidas, solo si ningún otro torrent los siembra) y borra esta subida de la lista antes de volver a subirlo con «Subir».':
+        'The torrent already reached {tracker}: check it is still there; if it was deleted, remove its torrent from qBittorrent (with its data, or its file from the uploads folder, only if no other torrent seeds them) and delete this upload from the list before uploading it again with “Upload”.',
+    'La aplicación se detuvo mientras esta subida estaba en marcha, con su torrent ya en {tracker}. Marcada como fallida; no se reintenta: comprueba en {tracker} que el torrent sigue ahí; si lo han borrado, quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de subidas, solo si ningún otro torrent los siembra) y borra esta subida de la lista antes de volver a subirlo con «Subir».':
+        'The application stopped while this upload was in progress, with its torrent already on {tracker}. Marked as failed; it is not retried: check on {tracker} that the torrent is still there; if it was deleted, remove its torrent from qBittorrent (with its data, or its file from the uploads folder, only if no other torrent seeds them) and delete this upload from the list before uploading it again with “Upload”.',
 }

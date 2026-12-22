@@ -101,6 +101,37 @@ def mensaje_incierto(nombre: str = "eMuwarez", volver_a_subir: bool = False) -> 
              "(una subida pendiente de moderación no sale en la búsqueda).", name=nombre)
 
 
+def torrent_ya_subido(job: dict) -> bool:
+    """Whether a finished (failed or cancelled) upload already got its torrent onto the tracker: retrying it would
+    upload it again; «Reenviar a qBittorrent» seeds it instead."""
+    return job.get("status") in ("failed", "cancelled") and bool(job.get("torrent_subido"))
+
+
+def mensaje_ya_subido(job: dict, nombre: str = "eMuwarez", volver_a_subir: bool = False) -> str:
+    """Why `job` (torrent_ya_subido) is not uploaded again. It points to «Reenviar a qBittorrent» only when that can
+    work: without the torrent's id (a flag set by the qBittorrent line, an unparsed `Torrent URL:`, an old migrated
+    job) or without its files, the resend is refused, so it asks to check the tracker instead."""
+    from .reenvio_qbit import reenvio_posible
+    if not reenvio_posible(job):
+        if volver_a_subir:
+            # Its row keeps owning the prepared file and qBittorrent may still hold it: both go before «Subir»
+            # can prepare that file again (_subida_que_lo_usa, _destino_sin_dueno).
+            return t("La última subida a {name} ya subió su torrent aunque no terminó. Comprueba en {name} que el "
+                     "torrent está; si lo han borrado, quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de "
+                     "subidas, solo si ningún otro torrent los siembra) y borra esa subida de la lista"
+                     " antes de volver a subirlo con «Subir».",
+                     name=nombre)
+        return t("El torrent de esta subida ya llegó a {name}: no se reintenta. Comprueba en {name} que el torrent "
+                 "está; si lo han borrado, quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de "
+                 "subidas, solo si ningún otro torrent los siembra) y borra esta subida de la lista"
+                 " antes de volver a subirlo con «Subir».", name=nombre)
+    if volver_a_subir:
+        return t("La última subida a {name} ya subió su torrent aunque no terminó: usa «Reenviar a qBittorrent» en "
+                 "ella en vez de volver a subirlo.", name=nombre)
+    return t("El torrent de esta subida ya está en {name}: no se reintenta. Usa «Reenviar a qBittorrent» para "
+             "sembrarlo.", name=nombre)
+
+
 # Phase 10F: approximate progress phases surfaced to the UI (string label
 # only). Numeric per-phase percentages are tracked separately in
 # upload_jobs.progress_json — see mark_phase_done/update_phase_progress below

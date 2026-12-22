@@ -1300,6 +1300,9 @@ class UploadJobDetail(BaseModel):
     puede_reenviar_qbit: bool = False
     # Se cortó mientras se enviaba al tracker y no se sabe si entró: reintentarla pide confirmación.
     resultado_incierto: bool = False
+    # Its torrent reached the tracker though it failed or was cancelled afterwards: it is not retried (it would upload
+    # the same torrent again); «Reenviar a qBittorrent» seeds it instead.
+    torrent_subido: bool = False
     # «Subir también a…» (services/also_upload.py): los trackers a los que se puede subir también esta subida
     # completada con el mismo fichero. Solo lo rellena el detalle (GET /uploads/{id}); en la lista va vacío.
     subir_tambien_a: list[UploadTarget] = []
@@ -1530,6 +1533,11 @@ class UploadQueueBody(BaseModel):
     trailer: Optional[str] = Field(None, max_length=500)
     # Subir aunque la última subida a ese tracker sea de resultado incierto (sin él, `status` "incierta").
     confirmar_incierta: bool = False
+    # The attempt that confirmation is about (the warning's `incierta_job_id`): if another became the latest, it warns
+    # again.
+    confirmado_job_id: Optional[int] = None
+    # Whether the warning confirmed said its torrent IS on the tracker (`ya_subido`), not a send that may have arrived.
+    confirmado_ya_subido: bool = False
 
     @field_validator("trailer")
     @classmethod
@@ -1766,6 +1774,10 @@ class ExternalUploadDestination(BaseModel):
     # same or better) or "refused" (its rules).
     state: str
     text: Optional[str] = None
+    # For one to review: the tracker's own search for the title.
+    search_url: Optional[str] = None
+    # What there is to review, as codes: they go back with what is ticked.
+    doubts: list[str] = []
 
 
 class ExternalUploadRow(BaseModel):
@@ -1782,6 +1794,11 @@ class ExternalUploadRow(BaseModel):
     item_id: Optional[int] = None
     item_title: Optional[str] = None
     item_type: Optional[str] = None
+    item_year: Optional[int] = None
+    poster_url: Optional[str] = None
+    # Where the library has it, when it was only matched by size (and name).
+    library_path: Optional[str] = None
+    match: Optional[str] = None  # what it was matched to, to send back with what is ticked
     destinations: list[ExternalUploadDestination] = []
 
 
@@ -1810,14 +1827,22 @@ class ExternalUploadsReport(BaseModel):
 class ExternalUploadPick(BaseModel):
     source: str = Field(max_length=16)  # the tracker it is on
     torrent_id: int = Field(ge=1)
+    trackers: dict[str, list[str]] = Field(min_length=1, max_length=len(TRACKERS))  # tracker → doubts shown
+    match: str = Field(max_length=64)  # the row's
 
 
 class ExternalAlsoUploadBody(BaseModel):
-    """«Subir también a…» for uploads made outside eMuwarr, chosen in the report, and the trackers to send them to."""
+    """«Subir también a…» for uploads made outside eMuwarr, chosen in the report, each with its trackers."""
     uploads: list[ExternalUploadPick] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
-    trackers: list[str] = Field(min_length=1, max_length=len(TRACKERS))
     # The batch of an earlier request, to stay in it: the window sends a long selection in several requests.
     lote_id: Optional[str] = Field(None, pattern=BATCH_ID_PATTERN)
+
+    @field_validator("uploads")
+    @classmethod
+    def each_upload_once(cls, v: list[ExternalUploadPick]) -> list[ExternalUploadPick]:
+        if len({(u.source, u.torrent_id) for u in v}) != len(v):
+            raise ValueError(t("Hay una subida repetida: envía cada una una sola vez, con todos sus trackers."))
+        return v
 
 
 class ExternalAlsoUploadResult(BaseModel):
@@ -1841,6 +1866,12 @@ class UploadQueueResponse(BaseModel):
     status: str
     job: Optional[UploadJobDetail] = None
     errors: list[str] = []
+    # With `status` "incierta": the last upload's torrent IS on the tracker (it failed or was cancelled afterwards),
+    # rather than a send cut off that may not have arrived; `puede_reenviar_qbit` whether its resend can seed it.
+    ya_subido: bool = False
+    puede_reenviar_qbit: bool = False
+    # With `status` "incierta": the attempt it is about; confirming sends it back as `confirmado_job_id`.
+    incierta_job_id: Optional[int] = None
 
 
 # ---------------------------------------------------------------------------

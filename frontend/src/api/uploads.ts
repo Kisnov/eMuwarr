@@ -18,6 +18,12 @@ export interface UploadQueueResult {
   status: string
   job: UploadJob | null
   errors: string[]
+  // With status 'incierta': the last upload's torrent IS on the tracker (it failed or was cancelled afterwards), not a
+  // send cut off that may not have arrived; `puede_reenviar_qbit`, whether «Reenviar a qBittorrent» can seed it.
+  ya_subido?: boolean
+  puede_reenviar_qbit?: boolean
+  // With status 'incierta': the attempt it is about; confirming sends it back (`confirmadoJobId`).
+  incierta_job_id?: number | null
 }
 
 // Queues "Subir a eMuwarez": the job appears immediately in Subidas as
@@ -67,9 +73,15 @@ export async function queueUpload(
   confirmarIncierta = false,
   // The YouTube trailer pasted in the Resumen (its id); without it, TMDb's (or AniList's for an anime).
   trailer?: string,
+  // The attempt `confirmarIncierta` is about (the warning's `incierta_job_id`): a newer one is warned about again.
+  confirmadoJobId?: number | null,
+  // Whether the warning confirmed said its torrent IS on the tracker; one that turned out so since is warned about again.
+  confirmadoYaSubido = false,
 ): Promise<UploadQueueResult> {
   return api.post<UploadQueueResult>(`/library/${itemId}/upload/queue`, {
-    ...(confirmarIncierta ? { confirmar_incierta: true } : {}),
+    ...(confirmarIncierta
+      ? { confirmar_incierta: true, confirmado_job_id: confirmadoJobId ?? null, confirmado_ya_subido: confirmadoYaSubido }
+      : {}),
     ...(tracker ? { tracker } : {}),
     ...(descripcion?.trim() ? { descripcion } : {}),
     ...(descripcion?.trim() && opciones?.personalSignature ? { personal_signature: true } : {}),
@@ -498,6 +510,10 @@ export interface ExternalDestination {
   tracker: string
   state: DestinationState
   text: string | null
+  // For one to review: the tracker's own search for the title.
+  search_url?: string | null
+  // What there is to review, as codes: sent back with what is ticked.
+  doubts?: string[]
 }
 
 export interface ExternalUpload {
@@ -513,6 +529,12 @@ export interface ExternalUpload {
   item_id: number | null
   item_title: string | null
   item_type: string | null
+  item_year?: number | null
+  poster_url?: string | null
+  // Where the library has it, when it was only matched by size (and name).
+  library_path?: string | null
+  // What it was matched to (torrent, content and library files): sent back with what is ticked.
+  match: string | null
   destinations: ExternalDestination[]
 }
 
@@ -542,11 +564,14 @@ export async function getExternalUploads(): Promise<ExternalUploadsReport> {
 }
 
 // «Subir también a…» for uploads made outside eMuwarr chosen in that report: each one still ready is recorded as a
-// completed upload of its tracker and goes to each chosen tracker its row offers. `loteId`: the batch of an earlier
-// request, to stay in it (a long selection goes in several).
-export interface ExternalPick { source: string; torrent_id: number }
+// completed upload of its tracker and goes to each of its `trackers` its row offers, while it is still what was on
+// screen: `match`, the row's, and the doubts shown for each tracker. `loteId`: the batch of an earlier request, to stay
+// in it (a long selection goes in several).
+export interface ExternalPick { source: string; torrent_id: number; trackers: Record<string, string[]>; match: string }
 
-export interface ExternalAlsoUploadResult extends ExternalPick {
+export interface ExternalAlsoUploadResult {
+  source: string
+  torrent_id: number
   tracker: string
   status: 'queued' | 'blocked'
   job_id: number | null
@@ -561,8 +586,8 @@ export interface ExternalAlsoUploadResponse {
   resultados: ExternalAlsoUploadResult[]
 }
 
-export async function alsoUploadExternal(uploads: ExternalPick[], trackers: string[], loteId?: string | null): Promise<ExternalAlsoUploadResponse> {
+export async function alsoUploadExternal(uploads: ExternalPick[], loteId?: string | null): Promise<ExternalAlsoUploadResponse> {
   return api.post<ExternalAlsoUploadResponse>('/uploads/externas/subir-tambien', {
-    uploads, trackers, ...(loteId ? { lote_id: loteId } : {}),
+    uploads, ...(loteId ? { lote_id: loteId } : {}),
   })
 }

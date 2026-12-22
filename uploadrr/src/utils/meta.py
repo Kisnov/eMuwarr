@@ -1,6 +1,7 @@
 import itertools
 import json
 import os
+import secrets
 import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -12,6 +13,8 @@ from src.args import apply_special_logic, build_parser, enforce_global_only, sup
 from src.name import NameGenerator
 from src.utils import eventos
 from src.utils.console import console, log
+
+_BORRANDO = ".borrando-"  # prefix of an item's tmp folder being wiped
 
 
 async def save_meta(meta: Dict, base_dir: Path, uuid: str) -> bool:
@@ -32,6 +35,13 @@ async def save_meta(meta: Dict, base_dir: Path, uuid: str) -> bool:
         return False
 
 
+def nombre_reservado(path: str) -> bool:
+    """`tmp/.cerrojos` holds the locks (cerrojo_tmp.py) and `tmp/.borrando-*` is a wipe in progress: an item with
+    one of those names would share them."""
+    nombre = Path(path).name
+    return nombre == ".cerrojos" or nombre.startswith(_BORRANDO)
+
+
 def limpiar_tmp_item(base_dir: Path, path: str) -> bool:
     """Borra por completo ``<base_dir>/tmp/<uuid>`` (uuid = nombre de ``path``), el estado de una subida anterior.
 
@@ -41,7 +51,7 @@ def limpiar_tmp_item(base_dir: Path, path: str) -> bool:
     no se sigue si lo fuera. Un fallo se avisa y no aborta. Devuelve True si se borró.
     """
     uuid = Path(path).name
-    if uuid in ("", ".", ".."):
+    if uuid in ("", ".", "..") or nombre_reservado(path):
         return False
     tmp_dir = base_dir / "tmp"
     item_dir = tmp_dir / uuid
@@ -54,11 +64,33 @@ def limpiar_tmp_item(base_dir: Path, path: str) -> bool:
         if item_dir.resolve().parent != tmp_dir.resolve():
             log.warning(f"[yellow]Not wiping {item_dir}: it resolves outside tmp[/yellow]")
             return False
-        shutil.rmtree(item_dir)
-        log.debug(f"Wiped {item_dir}")
-        return True
+        # Renamed away first, in one step: a wipe cut halfway (killed process) never leaves this name with some of
+        # the old files (screenshots without the meta.json that says whose they are) for a later run to take.
+        apartado = tmp_dir / f"{_BORRANDO}{uuid}-{secrets.token_hex(4)}"
+        os.rename(item_dir, apartado)
     except OSError as e:
         log.warning(f"[yellow]Could not wipe {item_dir}: {e}[/yellow]")
+        return False
+    try:
+        shutil.rmtree(apartado)
+    except OSError as e:  # the name is free; eMuwarr's tmp cleanup removes what is left
+        log.warning(f"[yellow]Could not finish deleting {apartado}: {e}[/yellow]")
+    log.debug(f"Wiped {item_dir}")
+    return True
+
+
+def tmp_de_otro_fichero(base_dir: Path, path: str) -> bool:
+    """True si ``tmp/<uuid>/meta.json`` se guardó para otra ruta: dos ficheros con el mismo nombre comparten
+    ``tmp/<uuid>`` (un fichero de la biblioteca enlazado con un symlink se sube con su propio nombre), y un
+    ``--resume`` no debe tomar las capturas ni el BASE.torrent del otro. Un meta.json sin ``path`` o que no se puede leer
+    no se juzga aquí (eMuwarr siembra las capturas alojadas con la ruta de su fichero)."""
+    meta_file = base_dir / "tmp" / Path(path).name / "meta.json"
+    try:
+        guardada = json.loads(meta_file.read_text(encoding="utf-8")).get("path")
+        if not isinstance(guardada, str) or not guardada:
+            return False
+        return os.path.realpath(guardada) != os.path.realpath(path)
+    except (OSError, ValueError, AttributeError):  # ValueError: also a path with a NUL in it
         return False
 
 

@@ -91,7 +91,7 @@ class ScreenshotManager:
 
             def non_compliant(section):
                 return any(
-                    not RehostManager._extract_host(img.get("img_url", ""), whitelist_hosts)
+                    not RehostManager._en_hosts(img, whitelist_hosts)
                     for img in section
                     if isinstance(img, dict) and img.get("img_url")
                 )
@@ -241,7 +241,7 @@ class ScreenshotManager:
 
             def non_compliant_section(section):
                 return any(
-                    not RehostManager._extract_host(img.get("img_url", ""), whitelist_hosts)
+                    not RehostManager._en_hosts(img, whitelist_hosts)
                     for img in (section if isinstance(section, list) else section.values())
                     if isinstance(img, dict) and img.get("img_url")
                 )

@@ -346,3 +346,24 @@ def test_base_desde_por_item_en_cola_se_acumula_y_no_pisa_el_global(tmp_path):
     assert supplied_args(["-bd", "QBIT:" + "ab" * 20, "-bd", "MNV:7"], parser)["base_desde"] == [
         "QBIT:" + "ab" * 20, "MNV:7"]
     assert "base_desde" not in supplied_args(["-tk", "NOBS"], parser)
+
+
+
+def test_un_enlace_simbolico_se_resuelve_al_fichero_de_la_biblioteca(tmp_path):
+    """With the uploads folder on another disk the app links with a symlink, and by design Uploadrr resolves it: the
+    library file names the torrent and tmp/<name>, and its folder is qBittorrent's save path."""
+    from src.utils.queue import expand_auto_queue
+
+    biblioteca = tmp_path / "biblioteca"
+    subidas = tmp_path / "subidas"
+    biblioteca.mkdir()
+    subidas.mkdir()
+    original = biblioteca / "Original.mkv"
+    original.write_bytes(b"x")
+    enlace = subidas / "Peli 2020 1080p-GRP.mkv"
+    enlace.symlink_to(original)
+    resuelto = str(original.resolve())
+
+    assert group_args_by_path([str(enlace), "-tk", "EMU"])[0] == [([], resuelto)]
+    assert group_args_by_path(["-tk", "EMU", "--", str(enlace)])[0] == [(["-tk", "EMU"], resuelto)]
+    assert expand_auto_queue(["--auto-queue", str(subidas)]) == [resuelto]

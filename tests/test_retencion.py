@@ -140,6 +140,17 @@ def test_un_enlace_dentro_de_tmp_no_se_sigue(conn, tmp_uploadrr, tmp_path):
     assert (fuera / "pelicula.mkv").exists()
 
 
+def test_la_carpeta_de_cerrojos_de_uploadrr_no_se_borra(conn, tmp_uploadrr):
+    cerrojos = _temporal(tmp_uploadrr, ".cerrojos", 400)
+    (cerrojos / "abc.lock").write_bytes(b"")
+    _envejecer(cerrojos / "abc.lock", 400)
+    _envejecer(cerrojos, 400)
+
+    assert mant.podar_tmp_de_uploadrr(conn, 7, AHORA) == 0
+
+    assert (cerrojos / "abc.lock").exists()
+
+
 def test_sin_carpeta_de_uploadrr_no_hay_nada_que_borrar(conn, tmp_path):
     assert mant.podar_tmp_de_uploadrr(conn, 7, AHORA) == 0
     set_setting(conn, "uploadrr.path", str(tmp_path / "no-existe"))

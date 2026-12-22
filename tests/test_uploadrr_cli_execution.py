@@ -251,3 +251,24 @@ def test_upload_retry_preview_says_why_it_is_blocked(db_conn, tmp_path, capsys):
     assert _run(["upload", "retry", str(job_id)]) == 1
     salida = capsys.readouterr().out
     assert "✗ " in salida and "simulado" not in salida
+    assert "No se pudo verificar el archivo aprobado en la carpeta de entrada" in salida
+
+
+def test_upload_retry_refuses_another_database(db_conn, tmp_path, capsys):
+    """The retry runs against the install's database, so another --db is refused instead of reading the wrong one."""
+    otra = tmp_path / "otra.db"
+
+    assert _run(["--db", str(otra), "upload", "retry", "1"]) == 2
+    assert "CONFIG_DIR" in capsys.readouterr().out
+    # Refused before opening it: a missing file is not created.
+    assert not otra.exists()
+
+
+def test_upload_retry_leaves_a_refused_database_untouched(db_conn, tmp_path, capsys):
+    """An existing database passed with --db is neither migrated nor rewritten when the retry refuses it."""
+    otra = tmp_path / "otra.db"
+    otra.write_bytes(b"")
+    antes = otra.stat().st_mtime_ns
+
+    assert _run(["--db", str(otra), "upload", "retry", "1"]) == 2
+    assert otra.read_bytes() == b"" and otra.stat().st_mtime_ns == antes

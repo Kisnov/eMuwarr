@@ -253,8 +253,8 @@
 
 /* Fixed columns once the table fits (870 px of section, the threshold the actions column unpins at): the widths no
    longer follow the rows loaded, so choosing a state chip doesn't move Estado, Seeding, Fecha and Acciones sideways.
-   The title takes what is left. A hidden column (Grupo and Petición when narrow, Seeding below 1000 px) takes its
-   width with it, since the widths sit on the header cells. */
+   The title takes what is left. A hidden column (Grupo and Petición below 1550 px, Seeding below 1000 px) takes
+   its width with it, since the widths sit on the header cells. */
 @container (min-width: 870px) {
   .sub-scroll .data-table {
     table-layout: fixed;
@@ -277,16 +277,24 @@
   }
 }
 
-/* With room to spare (Grupo and Petición showing), Estado keeps «Completado en 20m 36s» and its moderation chip on
-   one line. */
+/* Grupo and Petición, the least needed, only show once the title keeps some 440 px beside them: measured on the
+   section, not the window, so the sidebar and the interface size count. */
+@container (max-width: 1549px) {
+  .sub-scroll .col-prioridad-baja {
+    display: none;
+  }
+}
+
+/* With room to spare, Estado keeps «Completado en 20m 36s» and its moderation chip on one line. */
 @container (min-width: 1300px) {
   .sub-scroll .data-table th.sub-th-estado { width: 400px; }
 }
 
 /* On a wide screen (a 2460 px monitor) the title would take every spare pixel and leave a band between the title and
-   Grupo: Estado, where failure messages wrap, takes a share of it instead. */
+   Grupo: Estado, where failure messages wrap, grows from its 400 px up to 36 % instead, slower than the section so
+   that the title never shrinks. */
 @container (min-width: 1700px) {
-  .sub-scroll .data-table th.sub-th-estado { width: 36%; }
+  .sub-scroll .data-table th.sub-th-estado { width: min(36cqi, 80cqi - 960px); }
   .sub-scroll .data-table th.sub-col-seeding { width: 200px; }
 }
 
@@ -1368,12 +1376,6 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
 .st-pie { justify-content: flex-end; }
 .st-aviso { flex-shrink: 0; margin: 0 0 10px; padding: 8px 14px; }
 .st-aviso > div { flex: 1 1 220px; min-width: 0; }
-/* «Subidas que podrías llevar a otros trackers»: the counts per tracker, and each row's destinations. */
-.ext-resumen { margin: 0 0 8px; padding-left: 18px; font-size: 13px; }
-.ext-resumen li + li { margin-top: 2px; }
-.data-table.ext-tabla td.ext-celda-subida { min-width: 280px; max-width: 520px; }
-.data-table.ext-tabla .st-titulo { word-break: break-word; }
-.ext-va { font-size: 12px; color: var(--color-available-soft); }
 /* Con contador: las que se pueden subir también a otro tracker. */
 .btn .st-contador {
   margin-left: 8px;
@@ -1388,13 +1390,9 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
   .data-table.st-tabla th:nth-child(4), .data-table.st-tabla td:nth-child(4),
   .data-table.st-tabla .st-celda-fecha { display: none; }
   .data-table.st-tabla td.st-celda-titulo { min-width: 0; }
-  /* The rule above for .st-tabla hides the 4th column (here the library item, which goes) and the 3rd header: here
-     the 3rd column is the state, which stays. */
-  .data-table.ext-tabla th:nth-child(3) { display: table-cell; }
-  .data-table.ext-tabla td.ext-celda-subida { min-width: 0; }
 }
 
-/* Native cross-posting view; the external uploads dialog keeps its compact table. */
+/* Native cross-posting views: «Subir también a otros trackers» and «Subidas hechas fuera». */
 .st-view { display: flex; flex-direction: column; min-height: 0; height: 100%; gap: 8px; overflow-y: auto; }
 .st-view > .page-header { flex-wrap: wrap; gap: 10px 16px; }
 .st-view > .page-header > div { flex: 1 1 320px; min-width: 0; }
@@ -1420,4 +1418,123 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
   .st-view .data-table.st-tabla th:nth-child(5), .st-view .data-table.st-tabla td:nth-child(5) { display: none; }
   .st-view .data-table.st-tabla tr.st-de-serie > td.st-celda-titulo { padding-left: 10px; }
   .st-mobile-meta { display: flex; flex-wrap: wrap; gap: 3px 8px; margin-top: 3px; }
+}
+
+/* «Subidas hechas fuera»: each row's destinations are its checkboxes. */
+.ext-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; flex-shrink: 0; margin: 4px 0; }
+.ext-barra .form-input.st-filtro { width: auto; max-width: 100%; }
+.ext-barra .form-input.st-buscar { width: 240px; margin-left: auto; }
+.ext-cuenta { margin: 0 4px 0 2px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.st-view .data-table.ext-tabla td.ext-celda-contenido { width: 50%; min-width: 280px; }
+@media (min-width: 1800px) { .st-view .data-table.ext-tabla td.ext-celda-contenido { width: 700px; } }
+.ext-view .st-tabla-caja { background: color-mix(in srgb, var(--bg-surface) 82%, transparent); }
+.ext-salida:focus:not(:focus-visible) { outline: none; }
+.ext-bien { color: var(--color-available-soft); }
+.ext-resultado > div > * + * { margin-top: 6px; }
+.ext-mal ul { max-height: calc(var(--vh100) * 0.3); margin: 4px 0; padding-left: 18px; overflow-y: auto; font-size: 13px; }
+.data-table.ext-tabla .ext-seccion > td { padding: 12px 10px 8px; background: var(--bg-surface); }
+.data-table.ext-tabla .ext-seccion strong { color: var(--text-primary); }
+.ext-toque { display: block; }
+.data-table.ext-tabla .ext-marcada { background: color-mix(in srgb, var(--text-accent) 6%, transparent); }
+.ext-consejo { flex-shrink: 0; margin: 0; }
+.ext-resultado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+}
+.ext-resultado > div { flex: 1 1 260px; min-width: 0; }
+.ext-resultado p { margin: 0; }
+.ext-origen { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 4px; font-size: 12px; color: var(--text-secondary); }
+.ext-origen a { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); }
+.ext-origen a:hover { color: var(--text-accent); }
+.ext-destinos { display: flex; flex-wrap: wrap; gap: 6px; }
+.ext-destino {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-small);
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.ext-destino:hover { border-color: var(--text-accent); }
+.ext-destino:has(input:checked) {
+  border-color: var(--text-accent);
+  background: color-mix(in srgb, var(--text-accent) 14%, transparent);
+}
+.ext-destino:has(input:disabled) { cursor: default; opacity: 0.6; }
+.ext-destino input { margin: 0; }
+.ext-destino-dudoso { border-style: dashed; }
+.ext-duda { font-weight: 700; color: var(--color-warning-soft); }
+.ext-destinos .ext-mas { align-self: center; margin: 0 0 0 4px; white-space: nowrap; }
+.ext-por-duda + .ext-por-duda { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.ext-por-duda .ext-destinos { margin-top: 6px; }
+.ext-por-duda .ext-duda { display: none; }
+.ext-view .st-nota, .ext-view .st-notas-boton { color: var(--text-secondary); }
+.ext-view .st-revisar { margin-top: 0; font-size: 13px; }
+.ext-destinos ~ .st-revisar, .ext-celda-destinos > .st-revisar, .ext-celda-destinos > .st-nota { margin-top: 4px; }
+.ext-ayuda { font-size: 12.5px; color: var(--text-secondary); }
+.ext-arreglo { flex-shrink: 0; font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--color-available-soft); }
+.ext-como {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ext-con-dudas { margin-left: 8px; color: var(--color-warning-soft); }
+.ext-enlace { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--text-accent); }
+.ext-rutas { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; margin: 4px 0 0; font-size: 12px; color: var(--text-secondary); }
+.ext-rutas dt { color: var(--text-muted); }
+.ext-rutas dd { margin: 0; overflow-wrap: anywhere; }
+.ext-detalles { flex-shrink: 0; max-width: 1100px; font-size: 12.5px; color: var(--text-secondary); }
+.ext-detalles p, .ext-detalles ul { margin: 0 0 6px; }
+.ext-pie .ext-resumen { flex: 1 1 200px; min-width: 0; margin: 0; font-size: 13px; color: var(--text-secondary); }
+@media (pointer: coarse) { .ext-destino, .ext-view .ext-mas, .ext-view .st-serie-boton { min-height: var(--tap-min); } .ext-view .ext-mas { align-items: center; } }
+@media (max-width: 760px) {
+  /* The title and the way back in one line, the sentence under both. */
+  .st-view > .page-header > div { display: contents; }
+  .st-view > .page-header .page-title { flex: 1 1 0; }
+  .st-view > .page-header .page-subtitle { order: 1; flex: 1 1 100%; margin: 0; }
+  .ext-barra .segmented { width: 100%; }
+  .ext-barra .segmented-option { flex: 1; padding: 0 8px; }
+  .ext-barra .form-input.st-filtro, .ext-barra .form-input.st-buscar { flex: 1 1 130px; width: auto; min-width: 0; margin-left: 0; }
+  .ext-barra .form-input.st-filtro { flex-grow: 1.35; padding-left: 10px; padding-right: 4px; }
+  /* The whole view scrolls, with what is ticked and the button always at the bottom. */
+  .ext-view { display: block; }
+  .ext-view > * + * { margin-top: 10px; }
+  .st-view.ext-view .st-tabla-caja { overflow: visible; margin-bottom: 0; }
+  .ext-tabla thead { display: none; }
+  .ext-pie {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+    background: var(--bg-surface);
+  }
+  .ext-pie-vacio { display: none; }
+  .ext-pie .ext-resumen { display: flex; flex: 1 1 100%; }
+  .ext-iran { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .ext-con-dudas { flex-shrink: 0; }
+  .ext-pie .btn-primary { flex: 1 1 auto; justify-content: center; }
+  .ext-toque { margin: -8px -4px; padding: 8px 4px; min-height: var(--tap-min); }
+  .ext-origen a { min-height: 32px; }
+  .ext-barra .ext-todas { order: 1; }
+  /* Each upload with its trackers under it, in the full width. */
+  .st-view .data-table.ext-tabla tr.ext-fila { display: grid; grid-template-columns: 32px minmax(0, 1fr); }
+  .st-view .data-table.ext-tabla td.ext-celda-contenido { width: auto; min-width: 0; border-bottom: 0; }
+  .st-view .data-table.ext-tabla tr.ext-fila > .ext-celda-destinos { grid-column: 2; padding-top: 0; }
+  .st-view .data-table.ext-tabla tr.ext-fila > .st-celda-casilla { grid-row: span 2; }
 }

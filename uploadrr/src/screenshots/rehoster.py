@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 from src.utils.console import log
 
 from .generator import ScreenshotGenerator
-from .up2host import ScreenshotUploader
+from .up2host import AllHostsFailedError, ScreenshotUploader
 
 # The domain an image host id serves its images from (imgbb's are on ibb.co); any other whitelist entry is a domain.
 # The app keeps a copy (services/upload_execution/capturas_alojadas.py).
@@ -54,7 +54,8 @@ class RehostManager:
                         meta, base_images["main"], compliant_main, screens_count - len(compliant_main), target_host
                     )
                     meta["rehost_list"].setdefault(target_host, {"main": [], "episodes": {}})
-                    meta["rehost_list"][target_host]["main"] = rehosted[-screens_count:]  # Replace to avoid duplicates
+                    alojadas = meta["rehost_list"][target_host]
+                    alojadas["main"] = self._sumar(alojadas.get("main", []), rehosted)[-screens_count:]
                     log.debug(f"Stored {len(rehosted)} rehosted main images in rehost_list[{target_host}]")
                 else:
                     log.warning(
@@ -65,7 +66,9 @@ class RehostManager:
 
             if meta.get("tv_pack") == 1:
                 for ep_name, ep_images in base_images.get("episodes", {}).items():
-                    compliant_ep = self._get_compliant_images(ep_images, meta["rehost_list"], whitelist_hosts, per_episode)
+                    compliant_ep = self._get_compliant_images(
+                        ep_images, meta["rehost_list"], whitelist_hosts, per_episode, episode=ep_name
+                    )
                     if len(compliant_ep) < per_episode:
                         log.debug(
                             f"Need to rehost {per_episode - len(compliant_ep)} images for episode {ep_name} and tracker {tracker}"
@@ -80,11 +83,18 @@ class RehostManager:
                         if viable_hosts:
                             target_host = viable_hosts[0]
                             log.debug(f"Rehosting episode {ep_name} to {target_host} for tracker {tracker}")
-                            rehosted = await self._rehost_images(
-                                meta, ep_images, compliant_ep, per_episode - len(compliant_ep), target_host
-                            )
+                            try:
+                                rehosted = await self._rehost_images(
+                                    meta, ep_images, compliant_ep, per_episode - len(compliant_ep), target_host,
+                                    episode=ep_name,
+                                )
+                            except AllHostsFailedError as e:
+                                # The episode keeps the screenshots it has: its own failure doesn't stop the upload.
+                                log.warning(f"No se pudieron realojar las capturas del capítulo {ep_name} en {target_host}: {e}")
+                                continue
                             meta["rehost_list"].setdefault(target_host, {"main": [], "episodes": {}})
-                            meta["rehost_list"][target_host]["episodes"].setdefault(ep_name, [])[:] = rehosted[-per_episode:]
+                            del_capitulo = meta["rehost_list"][target_host].setdefault("episodes", {}).setdefault(ep_name, [])
+                            del_capitulo[:] = self._sumar(del_capitulo, rehosted)[-per_episode:]
                             log.debug(f"Stored {len(rehosted)} rehosted images for episode {ep_name} in rehost_list[{target_host}]")
                         else:
                             log.warning(
@@ -96,7 +106,10 @@ class RehostManager:
                         )
         return meta
 
-    def _get_compliant_images(self, images: List, rehost_images: Dict[str, Dict], whitelist_hosts: Set[str], count: int) -> List:
+    def _get_compliant_images(
+        self, images: List, rehost_images: Dict[str, Dict], whitelist_hosts: Set[str], count: int, episode: str = None
+    ) -> List:
+        """`episode`: count that episode's rehosted images, not the main ones (which aren't in its description)."""
         compliant = []
 
         # Check image_list images
@@ -104,21 +117,21 @@ class RehostManager:
             if not all(img.get(k) for k in ("img_url", "raw_url", "web_url")):
                 log.debug(f"Skipping image_list image due to missing keys: {img}")
                 continue
-            host = self._extract_host(img.get("img_url", ""), whitelist_hosts)
-            if host in whitelist_hosts:
+            if self._en_hosts(img, whitelist_hosts):
                 compliant.append(img)
             if len(compliant) >= count:
                 break
 
         # Check rehost_list images for each whitelisted host
         for host in whitelist_hosts:
-            rehost_main = rehost_images.get(host, {}).get("main", [])
+            alojadas = rehost_images.get(host, {})
+            rehost_main = (alojadas.get("episodes", {}).get(episode, []) if episode is not None
+                           else alojadas.get("main", []))
             for img in rehost_main:
                 if not all(img.get(k) for k in ("img_url", "raw_url", "web_url")):
                     log.debug(f"Skipping rehost_list[{host}] image due to missing keys: {img}")
                     continue
-                img_host = self._extract_host(img.get("img_url", ""), {host})
-                if img_host == host:
+                if self._en_hosts(img, {host}):
                     compliant.append(img)
                 else:
                     log.debug(f"Image in rehost_list[{host}] does not match host {host}: {img.get('img_url', '')}")
@@ -130,19 +143,54 @@ class RehostManager:
         )
         return compliant[:count]
 
-    async def _rehost_images(self, meta, base_images, compliant, shortfall, target_host):
+    @staticmethod
+    def _sumar(guardadas: List, nuevas: List) -> List:
+        """The images already rehosted to a host followed by the new ones: a rehost only asks for the shortfall, so
+        replacing the list would drop the ones that already counted. A stored image missing a URL (not usable) or
+        uploaded again (same local file, else same URL) gives way to the new upload."""
+        def clave(img):
+            return img.get("local_file") or img.get("img_url") or img.get("raw_url") or img.get("web_url")
+
+        nuevas = [img for img in nuevas if isinstance(img, dict)]
+        repetidas = {clave(img) for img in nuevas} - {None, ""}
+        juntas = [img for img in guardadas if isinstance(img, dict) and all(img.get(k) for k in ("img_url", "raw_url", "web_url"))
+                  and clave(img) not in repetidas]
+        vistas = set()
+        salida = []
+        for img in [*juntas, *nuevas]:
+            k = clave(img)
+            if k and k in vistas:
+                continue
+            if k:
+                vistas.add(k)
+            salida.append(img)
+        return salida
+
+    async def _rehost_images(self, meta, base_images, compliant, shortfall, target_host, episode=None):
+        """`episode`: make up a shortfall with that episode's regenerated screenshots, not the main ones."""
         tmp_dir = self.base_dir / "tmp" / meta["uuid"]
-        to_rehost = [img for img in base_images if img not in compliant and Path(tmp_dir / img["local_file"]).exists()][:shortfall]
+        # A screenshot already rehosted to an allowed host (same local file) is not uploaded again.
+        ya = {img.get("local_file") for img in compliant if img.get("local_file")}
+        to_rehost = [img for img in base_images if img not in compliant and img.get("local_file") not in ya
+                     and Path(tmp_dir / img["local_file"]).exists()][:shortfall]
         log.debug(f"Selected {len(to_rehost)} images to rehost to {target_host}: {[img['local_file'] for img in to_rehost]}")
         if len(to_rehost) < shortfall:
             log.debug(f"Generating {shortfall - len(to_rehost)} additional screenshots to meet shortfall")
             generator = ScreenshotGenerator(self.config, self.base_dir)
             new_screens = await generator.generate_screenshots(meta, meta["filename"], meta["uuid"])
-            to_rehost.extend(new_screens["main"][: shortfall - len(to_rehost)])
+            nuevas = new_screens.get("episodes", {}).get(episode, []) if episode is not None else new_screens["main"]
+            elegidas = ya | {img.get("local_file") for img in to_rehost}  # already hosted or already picked
+            nuevas = [img for img in nuevas if img.get("local_file") not in elegidas]
+            to_rehost.extend(nuevas[: shortfall - len(to_rehost)])
             log.debug(f"After generation, {len(to_rehost)} images to rehost: {[img['local_file'] for img in to_rehost]}")
         rehosted = await self.uploader.upload_screenshots(meta, {"main": to_rehost}, [target_host], meta.get("tracker_whitelists", {}))
         log.debug(f"Rehosted {len(rehosted['main'])} images to {target_host}: {[img.get('img_url', '') for img in rehosted['main']]}")
         return rehosted["main"]
+
+    @staticmethod
+    def _en_hosts(img: Dict, whitelist: Set[str]) -> bool:
+        """Both URLs a description embeds (the full image and its preview) are on one of `whitelist`'s hosts."""
+        return all(RehostManager._extract_host(img.get(k) or "", whitelist) for k in ("raw_url", "img_url"))
 
     @staticmethod
     def _extract_host(url: str, whitelist: Set[str]) -> str:

@@ -411,6 +411,27 @@ def test_reenvio_con_eventos_bien(db_conn, tmp_path, uploadrr, avisos, monkeypat
     assert QBIT_AÑADIDO in mensajes and mensajes[-1].startswith("Reenvío a qBittorrent hecho")
 
 
+def test_reenvio_sin_fichero_de_eventos_no_le_pasa_la_ruta_rechazada(db_conn, tmp_path, uploadrr, avisos, monkeypatch):
+    """If its events file can't be prepared (a linked folder), Uploadrr doesn't get `--eventos` either: it would write
+    there with its own umask. The text decides, and the refused path is not deleted afterwards."""
+    shutil.copy(CONTRATO, uploadrr / "contrato_eventos.json")
+    jid = _job(db_conn, tmp_path)
+    _qbit_fallido(jid)
+    monkeypatch.setattr(seeding_qbit, "_cache", ("huella", 0.0, [], ""))
+    monkeypatch.setattr(reenvio_qbit, "prepare_file", lambda _ruta: False)
+    borrados = []
+    monkeypatch.setattr(reenvio_qbit, "delete_file", borrados.append)
+
+    with patch(POPEN, side_effect=lambda argv, **_kw: _proc(0, ["Added to: /d"])) as popen:
+        assert reenviar_a_qbittorrent(jid, wait=True)["ok"] is True
+
+    argv = popen.call_args.args[0]
+    assert "--eventos" not in argv and not any(str(a).startswith("--eventos=") for a in argv)
+    assert "--config" in argv and "--tracker-files" in argv
+    assert borrados == [None]
+    assert any("fichero de eventos" in m for m in _mensajes(jid))
+
+
 @pytest.mark.parametrize("returncode, texto", [(1, ""), (0, "Added to: /d")])
 def test_reenvio_con_eventos_fallido(db_conn, tmp_path, uploadrr, avisos, returncode, texto):
     """`cliente_fallido` manda aunque el texto dijera «Added to:» o el exit fuera 0."""

@@ -226,6 +226,7 @@ def _job_to_detail(
         reenvio_qbit_at=j.get("reenvio_qbit_at"),
         puede_reenviar_qbit=puede_reenviar_qbit(j),
         resultado_incierto=resultado_incierto(j),
+        torrent_subido=bool(j.get("torrent_subido")),
         copia_de_job_id=j.get("copia_de_job_id"),
         descripcion=j.get("descripcion"),
         trailer=j.get("trailer"),
@@ -416,6 +417,7 @@ def queue_upload(
             title_override=body.title, idiomas_audio=body.idiomas, lote_id=body.lote_id,
             anonimo=body.anonimo, personal_release=body.personal_release, tracker=tracker,
             descripcion=body.descripcion, personal_signature=body.personal_signature, trailer=body.trailer, confirmar_incierta=body.confirmar_incierta,
+            confirmado_job_id=body.confirmado_job_id, confirmado_ya_subido=body.confirmado_ya_subido,
         )
 
     job = result.get("job")
@@ -423,6 +425,9 @@ def queue_upload(
         status=result.get("status", "blocked"),
         job=_job_to_detail(job) if job else None,
         errors=result.get("errors", []),
+        ya_subido=bool(result.get("ya_subido")),
+        puede_reenviar_qbit=bool(result.get("puede_reenviar_qbit")),
+        incierta_job_id=result.get("incierta_job_id"),
     )
 
 
@@ -570,12 +575,14 @@ def external_uploads_report(current_user: dict = Depends(require_auth)):
 @router.post("/uploads/externas/subir-tambien", response_model=ExternalAlsoUploadResponse)
 def enqueue_external_also_upload(body: ExternalAlsoUploadBody, current_user: dict = Depends(require_auth)):
     """«Subir también a…» for uploads made outside eMuwarr chosen in the report: each one still ready is recorded as a
-    completed upload of its tracker and goes, with the same pieces, to each chosen tracker its row offers; the rest is
-    skipped with its reason. 422 and nothing recorded when something would fail them all (a tracker's key)."""
+    completed upload of its tracker and goes, with the same pieces, to each of its chosen trackers its row offers; the
+    rest is skipped with its reason, and so is what changed since it was on screen (`match`, `doubts`). 422 and nothing
+    recorded when something would fail them all (a tracker's key)."""
     with db(_db_path()) as conn:
         try:
+            picks = {(u.source, u.torrent_id): external_uploads.Pick(u.trackers, u.match) for u in body.uploads}
             return ExternalAlsoUploadResponse(**external_uploads.also_upload(
-                conn, [(u.source, u.torrent_id) for u in body.uploads], body.trackers, body.lote_id))
+                conn, list(picks), [t for p in picks.values() for t in p.trackers], body.lote_id, picks=picks))
         except also_upload.AlsoUploadRejected as e:
             raise HTTPException(status_code=422, detail=" ".join(e.args[0])) from e
 

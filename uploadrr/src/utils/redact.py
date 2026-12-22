@@ -9,7 +9,7 @@ from rich.traceback import Traceback
 class Redactrr:
     def __init__(self, unredact: bool = False):
         self.unredact = unredact
-        self._compiled: List[Tuple[re.Pattern, str]] = []
+        self._compiled: List[Tuple[re.Pattern, str, int]] = []
 
     def load_from_config(self, config: Dict[str, Any]) -> None:
         """Inspect config dict and register sensitive keys or entire sections automatically."""
@@ -54,13 +54,18 @@ class Redactrr:
         if not value or not isinstance(value, str) or not value.strip():
             return
         ph = f"<{placeholder or 'REDACTED'}>"
-        self._compiled.append((re.compile(r"\b" + re.escape(value) + r"\b", re.IGNORECASE), ph))
+        # Word boundaries only on alphanumeric ends: a "\b" next to punctuation ("s3cr3t!") never matches.
+        start = r"(?<!\w)" if re.match(r"\w", value[0]) else ""
+        end = r"(?!\w)" if re.match(r"\w", value[-1]) else ""
+        self._compiled.append((re.compile(start + re.escape(value) + end, re.IGNORECASE), ph, len(value)))
+        # Longest secrets first: a shorter one inside a longer one ("abc!" in "abc!-suffix") must not leave the rest.
+        self._compiled.sort(key=lambda regla: -regla[2])
 
     def redact(self, text: str) -> str:
         """Apply redaction to text if needed."""
         if self.unredact or not self._compiled or not isinstance(text, str):
             return text
-        for pattern, placeholder in self._compiled:
+        for pattern, placeholder, _largo in self._compiled:
             text = pattern.sub(placeholder, text)
         return text
 

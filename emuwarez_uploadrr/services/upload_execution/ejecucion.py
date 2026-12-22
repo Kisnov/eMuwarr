@@ -28,6 +28,7 @@ from ..uploadrr_events import (
     for_tracker,
     state_record,
     prepare_file,
+    without_events,
 )
 from ..uploadrr_progress import parse_uploadrr_progress
 from ..structured_log import duration_ms, log_event
@@ -150,6 +151,33 @@ def _intake_ready(job: dict, cmd: dict, log=None) -> bool:
     return False
 
 
+def _record_qbit_phase(job_id: int, progress_state: dict, hay_qbit: bool, nombre: str) -> None:
+    """After the tracker accepted the upload: the tracker phase done and how the qBittorrent add went."""
+    mark_phase_done(job_id, "uploading_emu")
+    # Safety net: if qBittorrent isn't configured in Uploadrr, it
+    # never prints anything for this step (not even to stderr) and
+    # "qbittorrent_add" would otherwise stay stuck "pending" forever
+    # on an otherwise-successful job — mark it done here regardless
+    # of whether the real add_to_client() output was actually seen.
+    # But NOT if we actually saw it fail (bad qBittorrent login) —
+    # that's a real, detected failure, not silence, and force-marking
+    # it "done" would hide it behind a fully green Fases table.
+    # Y si falló se guarda como fallida: si no, se quedaba «En curso» con la duración contando.
+    if progress_state.get("qbittorrent_add_failed"):
+        mark_phase_failed(job_id, "qbittorrent_add")
+    elif hay_qbit and not progress_state["qbittorrent_added"]:
+        # Con qBittorrent configurado y sin `Added to:` no se añadió nada: sigue disponible «Reenviar».
+        mark_phase_failed(job_id, "qbittorrent_add")
+        append_upload_log(
+            job_id, "error",
+            t("qBittorrent: Uploadrr terminó sin confirmar que el torrent se añadiera. Revisa qBittorrent. "
+              "{done}", done=subida_completada(nombre)),
+            stream="system",
+        )
+    else:
+        mark_phase_done(job_id, "qbittorrent_add")
+
+
 def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) -> None:
     executable = cmd["executable"]
     args = cmd["args"]
@@ -246,6 +274,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
 
         if eventos_ruta and not prepare_file(eventos_ruta):
             eventos_ruta = None  # ni se sigue ni se lee: podría quedar el de un intento anterior
+            args = without_events(args)  # ni Uploadrr escribe en la ruta rechazada
             append_upload_log(job_id, "warning", t("No se puede preparar el fichero de eventos de Uploadrr; "
                                                    "el resultado se decide por su texto."), stream="system")
         huellas_al_lanzar = None
@@ -482,7 +511,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             if result["torrent_id"]:
                 create_upload_artifact(job_id, "torrent_id", name="torrent_id", value=result["torrent_id"])
 
-            _finalize_job_status(
+            if not _finalize_job_status(
                 job_id, "completed",
                 stage="finished",
                 exit_code=0,
@@ -492,30 +521,12 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 result_torrent_id=result["torrent_id"],
                 last_log_at=_now(),
                 last_success_at=finished_at,
-            )
-            mark_phase_done(job_id, "uploading_emu")
-            # Safety net: if qBittorrent isn't configured in Uploadrr, it
-            # never prints anything for this step (not even to stderr) and
-            # "qbittorrent_add" would otherwise stay stuck "pending" forever
-            # on an otherwise-successful job — mark it done here regardless
-            # of whether the real add_to_client() output was actually seen.
-            # But NOT if we actually saw it fail (bad qBittorrent login) —
-            # that's a real, detected failure, not silence, and force-marking
-            # it "done" would hide it behind a fully green Fases table.
-            # Y si falló se guarda como fallida: si no, se quedaba «En curso» con la duración contando.
-            if progress_state.get("qbittorrent_add_failed"):
-                mark_phase_failed(job_id, "qbittorrent_add")
-            elif hay_qbit and not progress_state["qbittorrent_added"]:
-                # Con qBittorrent configurado y sin `Added to:` no se añadió nada: sigue disponible «Reenviar».
-                mark_phase_failed(job_id, "qbittorrent_add")
-                append_upload_log(
-                    job_id, "error",
-                    t("qBittorrent: Uploadrr terminó sin confirmar que el torrent se añadiera. Revisa qBittorrent. "
-                      "{done}", done=subida_completada(destino.nombre)),
-                    stream="system",
-                )
-            else:
-                mark_phase_done(job_id, "qbittorrent_add")
+            ):
+                # Cancelled by the user: neither «completed» nor its notice, but its torrent did reach the tracker and
+                # the qBittorrent step still says whether «Reenviar a qBittorrent» is needed.
+                _record_qbit_phase(job_id, progress_state, hay_qbit, destino.nombre)
+                return
+            _record_qbit_phase(job_id, progress_state, hay_qbit, destino.nombre)
             append_upload_log(
                 job_id, "info",
                 t("Proceso finalizado correctamente (exit code 0). Duración: {seconds}s", seconds=duration_seconds),

@@ -166,3 +166,23 @@ def test_la_config_sin_dir_sirve_para_anadir_el_torrent_despues_de_subir(meta, t
     salida = capsys.readouterr().out
     assert "Adding and rechecking torrent" in salida and "Added to:" in salida
     assert len(Qbit.anadidos) == 1
+
+
+@pytest.mark.parametrize("donde", ["auth_log_in", "torrents_info"])
+def test_qbittorrent_caido_al_buscar_un_torrent_que_reutilizar_no_tumba_la_subida(meta, capsys, monkeypatch, tmp_path,
+                                                                                 donde):
+    """Reusing a .torrent is optional: qBittorrent unreachable during that search means making a new one."""
+    import qbittorrentapi
+
+    class QbitCaido(Qbit):
+        def auth_log_in(self):
+            if donde == "auth_log_in":
+                raise qbittorrentapi.APIConnectionError("Failed to connect to qBittorrent")
+
+        def torrents_info(self, torrent_hashes=None):
+            raise qbittorrentapi.APIConnectionError("Failed to connect to qBittorrent")
+
+    monkeypatch.setattr(clients.qbittorrentapi, "Client", QbitCaido)
+
+    assert _buscar(_config(torrent_storage_dir=str(tmp_path), enable_search=True), meta) is None
+    assert "qBittorrent no responde" in capsys.readouterr().out
