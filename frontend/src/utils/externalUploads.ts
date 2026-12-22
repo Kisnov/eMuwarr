@@ -14,8 +14,7 @@ export const copyKey = (r: { source: string; torrent_id: number }, tracker: stri
 export const offersOf = (r: ExternalUpload, target = ''): ExternalDestination[] => (
   r.state === 'ready' ? r.destinations.filter(d => canGo(d.state) && (!target || d.tracker === target)) : [])
 
-// What a row's own checkbox ticks: the destinations without doubts or, when every one needs a look, those (the row is
-// looked at one by one then: «Marcar todas» never ticks them).
+// What a row's own checkbox ticks: the destinations without doubts or, when there are none, those to review.
 export function rowCopies(r: ExternalUpload, target = ''): string[] {
   const offers = offersOf(r, target)
   const clear = offers.filter(d => d.state === 'possible')
@@ -34,8 +33,7 @@ export function searchRows(rows: readonly ExternalUpload[], search: string): Ext
   })
 }
 
-// The ticks that still hold with a new reading: the upload is still matched to the same thing and the copy still
-// offered, without any doubt that wasn't on screen when it was ticked.
+// The ticks that still hold with a new reading: same match, copy still offered and no doubt that wasn't on screen.
 export function keepTicks(ticked: ReadonlySet<string>, before: readonly ExternalUpload[], now: readonly ExternalUpload[]): Set<string> {
   const states = (rows: readonly ExternalUpload[]) => new Map(rows.flatMap(r => (
     offersOf(r).map(d => [copyKey(r, d.tracker), { ...d, match: r.match }]))))

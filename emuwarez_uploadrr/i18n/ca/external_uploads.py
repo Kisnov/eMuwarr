@@ -26,4 +26,5 @@ external_uploads: dict[str, str] = {
     'qBittorrent ya no siembra entero el torrent {hash}… de la subida hecha fuera de eMuwarr con «{name}»: la copia necesita sus mismas piezas.': "qBittorrent ja no sembra sencer el torrent {hash}… de la pujada feta fora d'eMuwarr amb «{name}»: la còpia necessita les seves mateixes peces.",
     'No se pudo encolar por un error inesperado: {error}': "No s'ha pogut posar a la cua per un error inesperat: {error}",
     'qBittorrent lo siembra desde un enlace simbólico ({path}) fuera de la carpeta de subidas, y una subida no arranca desde ahí.': "qBittorrent el sembra des d'un enllaç simbòlic ({path}) fora de la carpeta de pujades, i una pujada no s'inicia des d'allà.",
+    'Hay una subida repetida: envía cada una una sola vez, con todos sus trackers.': 'Hi ha una pujada repetida: envia cadascuna una sola vegada, amb tots els seus trackers.',
 }

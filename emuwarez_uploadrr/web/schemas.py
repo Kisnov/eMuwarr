@@ -1837,6 +1837,13 @@ class ExternalAlsoUploadBody(BaseModel):
     # The batch of an earlier request, to stay in it: the window sends a long selection in several requests.
     lote_id: Optional[str] = Field(None, pattern=BATCH_ID_PATTERN)
 
+    @field_validator("uploads")
+    @classmethod
+    def each_upload_once(cls, v: list[ExternalUploadPick]) -> list[ExternalUploadPick]:
+        if len({(u.source, u.torrent_id) for u in v}) != len(v):
+            raise ValueError(t("Hay una subida repetida: envía cada una una sola vez, con todos sus trackers."))
+        return v
+
 
 class ExternalAlsoUploadResult(BaseModel):
     source: str
