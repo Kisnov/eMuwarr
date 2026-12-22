@@ -482,7 +482,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             if result["torrent_id"]:
                 create_upload_artifact(job_id, "torrent_id", name="torrent_id", value=result["torrent_id"])
 
-            _finalize_job_status(
+            if not _finalize_job_status(
                 job_id, "completed",
                 stage="finished",
                 exit_code=0,
@@ -492,7 +492,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 result_torrent_id=result["torrent_id"],
                 last_log_at=_now(),
                 last_success_at=finished_at,
-            )
+            ):
+                return  # cancelled by the user: neither «completed» nor its notice
             mark_phase_done(job_id, "uploading_emu")
             # Safety net: if qBittorrent isn't configured in Uploadrr, it
             # never prints anything for this step (not even to stderr) and

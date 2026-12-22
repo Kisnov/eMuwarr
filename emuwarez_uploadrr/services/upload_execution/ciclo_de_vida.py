@@ -6,11 +6,10 @@ import signal
 import time
 
 from .comun import (CONFIRMATION_TOKEN, DELETE_CONFIRMATION_TOKEN, ETAPA_ESPERANDO_TURNO, _get_db_conn, _now,
-                    mensaje_incierto, resultado_incierto)
+                    mensaje_incierto, mensaje_ya_subido, resultado_incierto, torrent_ya_subido)
 from .concurrencia import _upload_concurrency_gate
 from .consultas import build_uploadrr_execution_command, get_upload_job, tracker_del_trabajo
 from .ejecucion import start_upload_job
-from .estado import _update_job_status
 from .procesos import _PROCESOS, _PROCESOS_LOCK, _detener_proceso, _pid_es_de_este_job
 from .registro import append_upload_log
 from ..events import EVENT_UPLOAD_STATUS, publish
@@ -59,6 +58,14 @@ def retry_upload_job(
                 "error": "invalid_status",
                 "message": t("Solo se puede reintentar un job en estado failed/cancelled. Estado actual: {status}",
                              status=status),
+                "job_id": job_id,
+            }
+        if torrent_ya_subido(original):
+            return {
+                "ok": False,
+                "action": "blocked",
+                "error": "blocked",
+                "message": mensaje_ya_subido(tracker_del_trabajo(original).nombre),
                 "job_id": job_id,
             }
 
@@ -113,78 +120,76 @@ def retry_upload_job(
                 "message": mensaje_incierto(tracker_del_trabajo(original).nombre),
             }
 
-        from ..upload_queue import other_live_job_for_content, resend_running_for_content, trabajo_activo
-        # A resend to qBittorrent of this or another upload of the same content uses the same file and tmp/<name>.
-        reenvio = resend_running_for_content(conn, job_id)
-        if reenvio:
-            return {
-                "ok": False,
-                "action": "blocked",
-                "dry_run": False,
-                "error": "blocked",
-                "job_id": job_id,
-                "message": t("La subida #{job_id} del mismo contenido se está reenviando a qBittorrent; "
-                             "reinténtala cuando termine.", job_id=reenvio["id"]),
-            }
-        activa = trabajo_activo(conn, original.get("library_item_id")) or other_live_job_for_content(conn, job_id)
-        if activa:
-            return {
-                "ok": False,
-                "action": "blocked",
-                "dry_run": False,
-                "error": "blocked",
-                "job_id": job_id,
-                "message": t("Ya hay una subida en curso para este contenido (job {job_id}).", job_id=activa["id"]),
-            }
-
-        # Sin huellas no se sabe si la biblioteca tiene aún el archivo con que se preparó, ni si la calidad es la suya.
-        if original.get("library_item_id") and not original.get("huellas_preparacion_json"):
-            return {
-                "ok": False,
-                "action": "blocked",
-                "error": "sin_huellas",
-                "message": t("No consta con qué archivo se preparó esta subida: vuelve a crearla."),
-                "dry_run": False,
-                "job_id": job_id,
-            }
-
-        # Create new job
+        # Check and insert in one write transaction, like the queue's retry: two retries at once could both pass the
+        # checks and start the same content twice, or open a second tip in the chain.
         now = _now()
         retry_count = (original.get("retry_count") or 0) + 1
-        cur = conn.execute(
-            """INSERT INTO upload_jobs
-               (library_item_id, request_item_id, request_title, request_url,
-                title, path,
-                source_path, prepared_path, uploadrr_command_json, nomenclature_snapshot_json,
-                status, stage, retry_of_job_id, retry_count, tracker, descripcion, personal_signature, trailer, huellas_preparacion_json,
-                created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 'preflight', ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (
-                original.get("library_item_id"),
-                original.get("request_item_id"),
-                original.get("request_title"),
-                original.get("request_url"),
-                original.get("title", ""),
-                original.get("path", ""),
-                original.get("source_path"),
-                original.get("prepared_path"),
-                original.get("uploadrr_command_json"),
-                # The name the prepared file carries: where an older command without `tag` gets its group from.
-                original.get("nomenclature_snapshot_json"),
-                job_id,
-                retry_count,
-                # El reintento va al mismo tracker que el original.
-                original.get("tracker") or POR_DEFECTO,
-                original.get("descripcion"),
-                original.get("personal_signature", 0),
-                original.get("trailer"),
-                # Con qué originales se preparó: validate_upload_job_start no arranca si la biblioteca ya tiene otros.
-                original.get("huellas_preparacion_json"),
-                now,
-                now,
-            ),
-        )
-        conn.commit()
+        prior_isolation = conn.isolation_level
+        conn.isolation_level = None
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            motivo = _retry_blocked_reason(conn, job_id, original)
+            if motivo:
+                conn.execute("ROLLBACK")
+                return {
+                    "ok": False,
+                    "action": "blocked",
+                    "dry_run": False,
+                    "error": "blocked",
+                    "job_id": job_id,
+                    "message": motivo,
+                }
+            # Sin huellas no se sabe si la biblioteca tiene aún el archivo con que se preparó, ni si la calidad es la suya.
+            if original.get("library_item_id") and not original.get("huellas_preparacion_json"):
+                conn.execute("ROLLBACK")
+                return {
+                    "ok": False,
+                    "action": "blocked",
+                    "error": "sin_huellas",
+                    "message": t("No consta con qué archivo se preparó esta subida: vuelve a crearla."),
+                    "dry_run": False,
+                    "job_id": job_id,
+                }
+            cur = conn.execute(
+                """INSERT INTO upload_jobs
+                   (library_item_id, request_item_id, request_title, request_url,
+                    title, path,
+                    source_path, prepared_path, uploadrr_command_json, nomenclature_snapshot_json,
+                    status, stage, retry_of_job_id, retry_count, tracker, descripcion, personal_signature, trailer, huellas_preparacion_json,
+                    created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 'preflight', ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    original.get("library_item_id"),
+                    original.get("request_item_id"),
+                    original.get("request_title"),
+                    original.get("request_url"),
+                    original.get("title", ""),
+                    original.get("path", ""),
+                    original.get("source_path"),
+                    original.get("prepared_path"),
+                    original.get("uploadrr_command_json"),
+                    # The name the prepared file carries: where an older command without `tag` gets its group from.
+                    original.get("nomenclature_snapshot_json"),
+                    job_id,
+                    retry_count,
+                    # El reintento va al mismo tracker que el original.
+                    original.get("tracker") or POR_DEFECTO,
+                    original.get("descripcion"),
+                    original.get("personal_signature", 0),
+                    original.get("trailer"),
+                    # Con qué originales se preparó: validate_upload_job_start no arranca si la biblioteca ya tiene otros.
+                    original.get("huellas_preparacion_json"),
+                    now,
+                    now,
+                ),
+            )
+            conn.execute("COMMIT")
+        except BaseException:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.isolation_level = prior_isolation
         new_job_id = cur.lastrowid
 
         append_upload_log(
@@ -194,20 +199,60 @@ def retry_upload_job(
         )
 
         # Start the new job
-        result = start_upload_job(
-            new_job_id,
-            dry_run=False,
-            start=True,
-            confirmation=CONFIRMATION_TOKEN,
-            conn=conn,
-            wait=wait,
-        )
+        try:
+            result = start_upload_job(
+                new_job_id,
+                dry_run=False,
+                start=True,
+                confirmation=CONFIRMATION_TOKEN,
+                conn=conn,
+                wait=wait,
+            )
+        except Exception:
+            _fail_unstarted_retry(new_job_id, t("No se pudo iniciar la subida."))
+            raise
+        if result.get("action") != "started":
+            # A 'ready' row that never starts could be neither cancelled nor deleted, and would block the next retry.
+            _fail_unstarted_retry(new_job_id, "; ".join(result.get("errors") or [])
+                                  or result.get("message") or t("No se pudo iniciar la subida."))
         result["retry_of_job_id"] = job_id
         result["retry_count"] = retry_count
         result["new_job_id"] = new_job_id
         return result
     finally:
         conn.close()
+
+
+def _retry_blocked_reason(conn, job_id: int, original: dict) -> str | None:
+    """Why `original` cannot be retried right now, checked inside the retry's write transaction; None if it can."""
+    from ..upload_queue import other_live_job_for_content, resend_running_for_content, trabajo_activo
+    # A resend to qBittorrent of this or another upload of the same content uses the same file and tmp/<name>.
+    reenvio = resend_running_for_content(conn, job_id)
+    if reenvio:
+        return t("La subida #{job_id} del mismo contenido se está reenviando a qBittorrent; "
+                 "reinténtala cuando termine.", job_id=reenvio["id"])
+    activa = trabajo_activo(conn, original.get("library_item_id")) or other_live_job_for_content(conn, job_id)
+    if activa:
+        return t("Ya hay una subida en curso para este contenido (job {job_id}).", job_id=activa["id"])
+    # Only the tip of the chain: retrying an earlier attempt opened a second tip for the same upload.
+    hijo = conn.execute("SELECT id FROM upload_jobs WHERE retry_of_job_id = ? ORDER BY id DESC LIMIT 1",
+                        (job_id,)).fetchone()
+    if hijo:
+        return t("Ya se reintentó (subida #{job_id}): reintenta el último intento de la cadena.", job_id=hijo[0])
+    return None
+
+
+def _fail_unstarted_retry(job_id: int, motivo: str) -> None:
+    """Marks a retry row that start_upload_job refused as failed, so it can be retried, cancelled or deleted."""
+    from ..upload_states import escribir_estado
+    try:
+        if escribir_estado(job_id, desde={"ready"}, status="failed", stage="failed", finished_at=_now(),
+                           error_message=motivo[:2000]):
+            append_upload_log(job_id, "error", motivo, stream="system")
+    except Exception:
+        # The original error matters more than this bookkeeping.
+        from .comun import logger
+        logger.exception("Reintento %s: no se pudo marcar como fallido", job_id)
 
 
 def cancel_upload_job(job_id: int, conn=None) -> dict:
@@ -222,6 +267,7 @@ def cancel_upload_job(job_id: int, conn=None) -> dict:
 
 def _cancelar(job_id: int, conn=None) -> dict:
     """cancel_upload_job sin el aviso del lote."""
+    from ..upload_states import escribir_estado
     own = conn is None
     conn = conn or _get_db_conn()
     try:
@@ -264,7 +310,10 @@ def _cancelar(job_id: int, conn=None) -> dict:
             # la fila. Ya no se crean jobs en 'staging' (era del modo
             # Automático, retirado), pero una base anterior puede tener alguno
             # atascado ahí y tiene que poder cancelarse.
-            _update_job_status(job_id, "cancelled", stage="cancelled", finished_at=_now())
+            # Only while still staging: one that moved on meanwhile is cancelled as what it is now.
+            if not escribir_estado(job_id, desde={"staging"}, status="cancelled", stage="cancelled",
+                                   finished_at=_now(), conn=conn):
+                return _cancelar(job_id, conn=conn)
             append_upload_log(job_id, "info", t("Subida automática cancelada mientras se preparaba."), stream="system")
             return {"ok": True, "message": t("Subida cancelada."), "job_id": job_id}
 
@@ -278,7 +327,10 @@ def _cancelar(job_id: int, conn=None) -> dict:
             # Y si el proceso YA no existe —la aplicación se paró a mitad—
             # esto es lo único que desatasca el job: antes se quedaba en
             # 'preparing' para siempre, sin botón que lo tocara.
-            _update_job_status(job_id, "cancelled", stage="cancelled", finished_at=_now())
+            # Only while still preparing: one that reached 'running' meanwhile needs its process signalled.
+            if not escribir_estado(job_id, desde={"preparing"}, status="cancelled", stage="cancelled",
+                                   finished_at=_now(), conn=conn):
+                return _cancelar(job_id, conn=conn)
             append_upload_log(
                 job_id, "info",
                 t("Cancelación solicitada durante la preparación. Si el proceso sigue vivo, "
@@ -309,12 +361,16 @@ def _cancelar(job_id: int, conn=None) -> dict:
         incierta = bool(job.get("post_iniciado_at")) and not job.get("torrent_subido")
 
         # La marca, antes de parar el proceso: si muere primero, su hilo da la subida por fallida y avisa.
-        _update_job_status(
-            job_id, "cancelled",
+        # Only while still running: one that finished meanwhile keeps its outcome.
+        if not escribir_estado(
+            job_id, desde={"running"},
+            status="cancelled",
             stage="cancelled",
             finished_at=_now(),
+            conn=conn,
             **({"error_message": mensaje_incierto(nombre)} if incierta else {}),
-        )
+        ):
+            return _cancelar(job_id, conn=conn)
         if incierta:
             append_upload_log(job_id, "warning", mensaje_incierto(nombre), stream="system", conn=conn)
         pid = job.get("process_id")

@@ -922,13 +922,13 @@ def _in_folder_before(path: str, rules: dict) -> bool:
 
 def _sent_to(conn: sqlite3.Connection, item_id: int, tracker: str) -> bool:
     """Whether this file already went to that tracker: a completed upload, one whose result is uncertain (its POST
-    started), or one still running."""
+    started), one whose torrent reached the tracker before it failed or was cancelled, or one still running."""
     from .upload_queue import trabajo_activo
     if trabajo_activo(conn, item_id, tracker):
         return True
     return conn.execute(
         "SELECT 1 FROM upload_jobs WHERE library_item_id = ? AND tracker = ?"
-        " AND (status = 'completed' OR post_iniciado_at IS NOT NULL) LIMIT 1", (item_id, tracker)).fetchone() is not None
+        " AND (status = 'completed' OR post_iniciado_at IS NOT NULL OR torrent_subido = 1) LIMIT 1", (item_id, tracker)).fetchone() is not None
 
 
 def _settle(conn: sqlite3.Connection, row: dict, mark: dict) -> dict:

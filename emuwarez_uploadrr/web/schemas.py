@@ -1299,6 +1299,9 @@ class UploadJobDetail(BaseModel):
     puede_reenviar_qbit: bool = False
     # Se cortó mientras se enviaba al tracker y no se sabe si entró: reintentarla pide confirmación.
     resultado_incierto: bool = False
+    # Its torrent reached the tracker though it failed or was cancelled afterwards: it is not retried (it would upload
+    # the same torrent again); «Reenviar a qBittorrent» seeds it instead.
+    torrent_subido: bool = False
     # «Subir también a…» (services/also_upload.py): los trackers a los que se puede subir también esta subida
     # completada con el mismo fichero. Solo lo rellena el detalle (GET /uploads/{id}); en la lista va vacío.
     subir_tambien_a: list[UploadTarget] = []

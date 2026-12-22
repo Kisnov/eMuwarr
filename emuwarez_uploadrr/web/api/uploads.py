@@ -226,6 +226,7 @@ def _job_to_detail(
         reenvio_qbit_at=j.get("reenvio_qbit_at"),
         puede_reenviar_qbit=puede_reenviar_qbit(j),
         resultado_incierto=resultado_incierto(j),
+        torrent_subido=bool(j.get("torrent_subido")),
         copia_de_job_id=j.get("copia_de_job_id"),
         descripcion=j.get("descripcion"),
         trailer=j.get("trailer"),

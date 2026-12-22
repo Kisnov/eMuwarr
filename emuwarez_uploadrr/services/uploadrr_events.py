@@ -80,10 +80,15 @@ def events_path(launch: int | str) -> Path:
 
 
 def prepare_file(path: str | os.PathLike) -> bool:
-    """Lo deja vacío y creado: los eventos de un intento anterior nunca se leen. False si no se puede escribir."""
+    """Lo deja vacío y creado: los eventos de un intento anterior nunca se leen. False si no se puede escribir.
+    Private like the per-upload config: the folder 0700 and a new file 0600 (O_EXCL: never one that was there, nor
+    whatever a link left in its place points at)."""
     try:
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        Path(path).write_bytes(b"")
+        path = Path(path)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(path.parent, 0o700)  # mkdir leaves the mode of one that was there
+        path.unlink(missing_ok=True)
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
         return True
     except OSError as exc:
         logger.warning("No se puede preparar el fichero de eventos de Uploadrr: %s", type(exc).__name__)

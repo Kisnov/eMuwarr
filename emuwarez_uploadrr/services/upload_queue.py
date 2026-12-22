@@ -112,10 +112,14 @@ def _find_latest_job_for_item(conn, item_id: int, tracker: str = trackers.POR_DE
 
 
 def _aviso_incierta(latest: dict | None, tracker: str) -> str | None:
-    """El aviso si `latest`, la última subida del elemento a `tracker`, quedó incierta: puede estar ya en el tracker."""
-    from .upload_execution.comun import mensaje_incierto, resultado_incierto
+    """El aviso si `latest`, la última subida del elemento a `tracker`, quedó incierta: puede estar ya en el tracker.
+    Also when its torrent already reached the tracker though it failed or was cancelled afterwards."""
+    from .upload_execution.comun import mensaje_incierto, mensaje_ya_subido, resultado_incierto, torrent_ya_subido
     if latest and resultado_incierto(latest):
         return mensaje_incierto(trackers.obtener(tracker).nombre, volver_a_subir=True)
+    # Its torrent is already on the tracker even though the upload did not finish: uploading again would duplicate it.
+    if latest and torrent_ya_subido(latest):
+        return mensaje_ya_subido(trackers.obtener(tracker).nombre, volver_a_subir=True)
     return None
 
 
@@ -852,7 +856,7 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
     conn = conn or connect()
     try:
         from .upload_execution import get_upload_job
-        from .upload_execution.comun import mensaje_incierto, resultado_incierto
+        from .upload_execution.comun import mensaje_incierto, mensaje_ya_subido, resultado_incierto, torrent_ya_subido
         from .upload_execution.consultas import tracker_del_trabajo
 
         original = get_upload_job(original_job_id, conn=conn)
@@ -860,6 +864,9 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
             return {"status": "blocked", "errors": [i18n.t("Job original no encontrado.")], "job": None}
         if original.get("status") not in ("failed", "cancelled"):
             return {"status": "blocked", "errors": [i18n.t("Solo se puede reintentar un job fallido o cancelado.")], "job": None}
+        if torrent_ya_subido(original):
+            return {"status": "blocked", "job": None,
+                    "errors": [mensaje_ya_subido(tracker_del_trabajo(original).nombre)]}
         if resultado_incierto(original) and not confirmar_incierta:
             return {"status": "blocked", "job": None, "errors": [mensaje_incierto(tracker_del_trabajo(original).nombre)]}
         if subir_igualmente and not original.get("duplicados_json"):
