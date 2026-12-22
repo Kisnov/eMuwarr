@@ -531,7 +531,7 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
             return {
                 "ok": False,
                 "error": "invalid_status",
-                "message": t("La subida cancelada aún está terminando el paso en curso; bórrala en un momento."),
+                "message": t("La subida aún está terminando el paso en curso; bórrala en un momento."),
                 "job_id": job_id,
             }
         # Un reenvío a qBittorrent en marcha escribe en su registro y en su fila.

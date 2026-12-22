@@ -86,6 +86,7 @@ def escribir_estado(
     *,
     desde: Optional[Iterable[str]] = None,
     salvo: Iterable[str] = (),
+    desde_etapa: Optional[str] = None,
     status: Optional[str] = None,
     stage: Optional[str] = None,
     conn=None,
@@ -136,9 +137,11 @@ def escribir_estado(
             estados = sorted(set(salvo))
             condicion = (f" AND status NOT IN ({','.join('?' * len(estados))})"
                          if estados else "")
+        if desde_etapa is not None:
+            condicion += " AND stage = ?"
         cur = conn.execute(
             f"UPDATE upload_jobs SET {asignaciones} WHERE id = ?{condicion}",
-            [*campos.values(), *parametros_parada, job_id, *estados],
+            [*campos.values(), *parametros_parada, job_id, *estados, *([desde_etapa] if desde_etapa is not None else [])],
         )
         conn.commit()
         escribio = cur.rowcount > 0
@@ -151,6 +154,9 @@ def escribir_estado(
     # exactamente lo mismo. Este es el único sitio desde el que se escribe el
     # estado de una subida, así que basta con ponerlo aquí.
     if escribio:
+        if status in TERMINAL_STATUSES:
+            from .upload_queue import wake_upload_dispatcher
+            wake_upload_dispatcher()
         publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": status, "stage": stage})
         if status in TERMINAL_STATUSES or stage == "queued" or "started_at" in extra:
             # A finished upload closes (or reopens) the requests it fills, and so does one that starts (waits for its

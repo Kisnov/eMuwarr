@@ -224,7 +224,7 @@ export function PasoResumenLote({
 
       {paralelo === 0 ? (
         <p className="lote-paralelo lote-paralelo-aviso">
-          {t('⚠ Sin límite: se lanzarán las {n} a la vez. Puedes ponerle un tope en Configuración → Otros, «Máximo de subidas en paralelo».', { n: incluidas })}
+          {t('⚠ Sin límite configurado: las subidas se preparan en cola. Puedes poner un tope en Configuración → Subida, «Máximo de subidas en paralelo».')}
         </p>
       ) : (
         <p className="lote-paralelo">

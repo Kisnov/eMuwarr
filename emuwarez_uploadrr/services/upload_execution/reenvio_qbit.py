@@ -66,10 +66,11 @@ def _motivo_para_no_reenviar(job: dict | None) -> tuple[str, str] | None:
 
 
 def _other_live_job_reason(conn, job_id: int) -> tuple[str, str] | None:
-    """Another live (or resending) upload of the same content uses the same file and Uploadrr `tmp/<name>`: a resend
+    """A live (or resending) upload of the same content uses the same file and Uploadrr `tmp/<name>`: a resend
     at the same time would run over it, like two uploads would (see upload_queue._anterior_en_curso)."""
-    from ..upload_queue import other_live_job_for_content
-    other = other_live_job_for_content(conn, job_id)
+    from ..upload_queue import _local_content_owners, other_live_job_for_content
+    other = (get_upload_job(job_id, conn=conn) if job_id in _local_content_owners()
+             else other_live_job_for_content(conn, job_id))
     if other is None:
         return None
     return "otra_en_marcha", t("La subida #{job_id} ({tracker}) del mismo contenido está en marcha y usa el mismo "
@@ -103,6 +104,9 @@ def _escribir_estado(job_id: int, estado: str, *, solo_si_libre: bool = False, c
         if propia:
             conn.close()
     if cur.rowcount:
+        if estado != EN_CURSO:
+            from ..upload_queue import wake_upload_dispatcher
+            wake_upload_dispatcher()
         publish(EVENT_UPLOAD_STATUS, {"job_id": job_id})
     return cur.rowcount > 0
 

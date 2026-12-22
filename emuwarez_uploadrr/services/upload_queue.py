@@ -3,12 +3,8 @@
 Clicking "Subir a eMuwarez" no longer runs rename/remux/preflight/start
 synchronously in the browser request — it creates an upload_jobs row in
 status='queued' and returns immediately, so the UI can jump straight to
-Subidas and watch it. Un hilo empieza en el acto: espera plaza en la puerta de
-"Subidas en paralelo" (solo ahí se queda «En cola», con su puesto) y luego hace
-el trabajo real — integrity check, nomenclature, tracks + link into the uploads
-folder, then handing off to upload_execution.start_upload_job() — all against
-that SAME job row, so what the user is watching in Subidas is the actual job,
-not a stand-in.
+Subidas and watch it. A bounded dispatcher starts preparation for queued work;
+the existing concurrency gate still limits preparation and Uploadrr together.
 
 SAFETY CONTRACT: same as nomenclature.py / mkv_remux.py / upload_execution.py
 — every real filesystem/subprocess step still goes through their own
@@ -59,17 +55,44 @@ _LOCK = threading.Lock()
 # hasta entonces no se puede lanzar otro sobre el mismo fichero.
 _EN_CURSO: set[int] = set()
 
+# Waiting jobs are durable in SQLite. This process only keeps their IDs, not
+# a thread or Future for each one, and only dispatches submissions it owns.
+_MAX_QUEUE_WORKERS = 16
+_DISPATCH_LOCK = threading.Lock()
+_DISPATCH_WAKE = threading.Event()
+_PENDING: set[int] = set()
+_DISPATCHER: threading.Thread | None = None
+_DISPATCH_STOP: threading.Event | None = None
+# One legacy source waiter for blockers owned by another process, separate from preparation capacity.
+_SHARED_WAITER_STOP: threading.Event | None = None
+_DISPATCH_OPEN = True
+
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
 def get_queue_positions() -> dict[int, tuple[int, int]]:
-    """Puesto (desde 1) y total de cada subida que espera plaza de verdad en la
-    puerta de "Subidas en paralelo", en el orden en que la puerta las admite
-    (por id). Una subida que no espera no sale: empezó en el acto."""
+    """Rank the registered gate waiters first, then runnable pending jobs by ID.
+    Work still waiting for its source has no slot rank yet.
+    """
     from .upload_execution import _upload_concurrency_gate
-    return _upload_concurrency_gate.posiciones()
+    with _DISPATCH_LOCK:
+        # A dispatcher admission cannot remove an ID between the two snapshots.
+        pending = sorted(_PENDING)
+        gate = _upload_concurrency_gate.posiciones()
+    if not pending:
+        return gate
+    conn = connect()
+    try:
+        # A wait for the same source has no honest slot number yet. This also filters
+        # cancellations made from another process, even with no free workers.
+        runnable, _, _ = _dispatch_plan(conn, pending, len(pending))
+    finally:
+        conn.close()
+    ordered = [*sorted(gate, key=gate.get), *(jid for jid in runnable if jid not in gate)]
+    return {jid: (i, len(ordered)) for i, jid in enumerate(ordered, 1)}
 
 
 def _find_latest_job_for_item(conn, item_id: int, tracker: str = trackers.POR_DEFECTO) -> dict | None:
@@ -97,11 +120,10 @@ def _aviso_incierta(latest: dict | None, tracker: str) -> str | None:
 
 
 def _condicion_activa() -> tuple[str, tuple]:
-    """La condición SQL de un trabajo vivo: en un estado activo, o cancelado con su hilo aún en marcha."""
-    with _LOCK:
-        vivos = sorted(_EN_CURSO)
+    """La condición SQL de un trabajo vivo: en un estado activo o con un dueño local."""
+    vivos = sorted(_local_content_owners())
     return (f"(status IN ({','.join('?' * len(ACTIVE_JOB_STATUSES))}) "
-            f"OR (status = 'cancelled' AND id IN ({','.join('?' * len(vivos))})))", (*ACTIVE_JOB_STATUSES, *vivos))
+            f"OR id IN ({','.join('?' * len(vivos))}))", (*ACTIVE_JOB_STATUSES, *vivos))
 
 
 def trabajo_activo(conn, item_id: int, tracker: str | None = None) -> dict | None:
@@ -119,6 +141,20 @@ def trabajo_activo(conn, item_id: int, tracker: str | None = None) -> dict | Non
 ESPERA_ENTRE_TRACKERS_S = 3.0
 
 
+def _local_content_owners() -> set[int]:
+    """Workers or supervised children that can still touch the prepared files."""
+    return _content_owner_snapshot()[0]
+
+
+def _content_owner_snapshot() -> tuple[set[int], set[int]]:
+    from .upload_execution.procesos import _content_process_owners
+
+    with _LOCK:
+        prep = set(_EN_CURSO)
+    owned, unobserved = _content_process_owners()
+    return prep | owned, unobserved
+
+
 def _anterior_en_curso(conn, job_id: int) -> dict | None:
     """La subida del mismo contenido, creada antes que esta, que sigue viva (normalmente la de otro tracker).
 
@@ -126,9 +162,8 @@ def _anterior_en_curso(conn, job_id: int) -> dict | None:
     a la vez se pisarían. Por eso una espera a la otra; la más antigua va primero.
     A running resend to qBittorrent of any upload of the same content counts too: it launches Uploadrr with
     `--resume` on the same `tmp/<name>`."""
-    # Con su hilo vivo cuenta en cualquier estado: entre 'ready' y 'running' (el arranque de Uploadrr) no es activa.
-    with _LOCK:
-        vivos = sorted(_EN_CURSO)
+    # The owner counts even while the job is 'ready' or a cancellation has been committed but cleanup is not done.
+    vivos = sorted(_local_content_owners())
     return row_to_dict(conn.execute(
         "SELECT o.* FROM upload_jobs o JOIN upload_jobs j ON j.id = ? "
         "WHERE o.id != j.id AND ((j.library_item_id IS NOT NULL AND o.library_item_id = j.library_item_id) "
@@ -140,14 +175,14 @@ def _anterior_en_curso(conn, job_id: int) -> dict | None:
     ).fetchone())
 
 
-def _busy_predicate(outer: str) -> tuple[str, tuple]:
+def _busy_predicate(outer: str, live: list[int] | None = None) -> tuple[str, tuple]:
     """SQL condition on alias `o`: another upload of the same content as row `outer` that is live or being resent to
     qBittorrent. Same content means the same library item or, for rows that lost theirs, the same prepared file.
     Live means an active status, a direct start waiting for its slot ('ready' at the queued stage) or a pipeline
     thread still running. They all share the uploads-folder file and Uploadrr's `tmp/<name>`."""
     from .upload_execution.comun import ETAPA_ESPERANDO_TURNO
-    with _LOCK:
-        live = sorted(_EN_CURSO)
+    if live is None:
+        live = sorted(_local_content_owners())
     sql = (f"o.id != {outer}.id "
            f"AND (({outer}.library_item_id IS NOT NULL AND o.library_item_id = {outer}.library_item_id) "
            f"OR ({outer}.prepared_path IS NOT NULL AND o.prepared_path = {outer}.prepared_path)) "
@@ -182,16 +217,18 @@ def resend_running_for_content(conn, job_id: int) -> dict | None:
 def content_busy_sql(outer: str = "upload_jobs") -> tuple[str, tuple]:
     """`NOT EXISTS` guard for an UPDATE that claims row `outer` for a resend: checking and claiming in one statement,
     so two resends (or a resend and a new upload) of the same content can't both pass the check."""
-    sql, params = _busy_predicate(outer)
-    return f"NOT EXISTS (SELECT 1 FROM upload_jobs o WHERE {sql})", params
+    owners = sorted(_local_content_owners())
+    sql, params = _busy_predicate(outer, owners)
+    return (f"{outer}.id NOT IN ({','.join('?' * len(owners))}) "
+            f"AND NOT EXISTS (SELECT 1 FROM upload_jobs o WHERE {sql})", (*owners, *params))
 
 
-def _esperar_a_la_anterior(job_id: int) -> bool:
+def _esperar_a_la_anterior(job_id: int, *, watcher_stop: threading.Event | None = None) -> bool:
     """Espera, sin ocupar plaza de «Subidas en paralelo», a que acabe la subida anterior del mismo contenido.
     Devuelve False si a esta la cancelaron (o ya no está en cola) mientras esperaba."""
     from .upload_execution import append_upload_log
     avisada = False
-    while True:
+    while watcher_stop is None or not watcher_stop.is_set():
         conn = connect()
         try:
             fila = conn.execute("SELECT status FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
@@ -200,7 +237,7 @@ def _esperar_a_la_anterior(job_id: int) -> bool:
             anterior = _anterior_en_curso(conn, job_id)
             if anterior is None:
                 return True
-            if not avisada:
+            if not avisada and watcher_stop is None:
                 nombre = trackers.obtener(anterior.get("tracker") or trackers.POR_DEFECTO).nombre
                 append_upload_log(job_id, "info", i18n.t("Espera a que termine la subida #{job_id} ({tracker}): las dos "
                                                          "usan el mismo fichero preparado.", job_id=anterior["id"],
@@ -208,7 +245,12 @@ def _esperar_a_la_anterior(job_id: int) -> bool:
                 avisada = True
         finally:
             conn.close()
-        time.sleep(ESPERA_ENTRE_TRACKERS_S)
+        if watcher_stop is None:
+            time.sleep(ESPERA_ENTRE_TRACKERS_S)
+        elif not watcher_stop.wait(ESPERA_ENTRE_TRACKERS_S):
+            # One legacy waiter also advances jobs whose different external predecessor finished first.
+            wake_upload_dispatcher()
+    return False
 
 
 # What external_uploads._adopt_row may rewrite on a source nothing copies yet: a copy is written only if these are
@@ -433,48 +475,257 @@ def _insert_and_start_queued_job(
     from .request_readiness import refresh_after_upload
     refresh_after_upload(job_id)
 
-    _lanzar_trabajo(job_id)
-    if written is not None:  # its thread started: whatever its status says later, it was queued
+    from .upload_execution import get_upload_job
+    try:
+        _lanzar_trabajo(job_id)
+    except _DispatchClosed as exc:
+        return {"status": "blocked", "job": get_upload_job(job_id, conn=conn), "errors": [texto_de_error(exc)]}
+    if written is not None:  # The dispatcher took ownership, whatever the job's status says later.
         written.append(True)
 
-    from .upload_execution import get_upload_job
     return {"status": "queued", "job": get_upload_job(job_id, conn=conn)}
 
 
-def _lanzar_trabajo(job_id: int) -> None:
-    """Arranca ya el hilo de una subida recién encolada. Sin espera fija: si
-    hay plaza libre empieza al momento; si no, espera turno en la puerta."""
-    with _LOCK:
-        _EN_CURSO.add(job_id)
+def _content_keys(item_id, path):
+    # Distinguish a numeric library ID from a file path; SQL NULL never matches.
+    if item_id is not None:
+        yield ("item", item_id)
+    if path is not None:
+        yield ("path", path)
+
+
+def _dispatch_plan(conn, pending: list[int], free: int, *,
+                   check_shared: bool = False) -> tuple[list[int], set[int], int | None]:
+    # Match _anterior_en_curso, but read shared state once for the queue instead of once per candidate.
+    # The worker rechecks after it is claimed. A waiting copy never needs its own waiting thread.
+    live, unobserved = _content_owner_snapshot()
+    states = ",".join("?" * len(ACTIVE_JOB_STATUSES))
+    alive = ",".join("?" * len(live))
+    first, resending = {}, {}
+    for job_id, item, path, status, resend in conn.execute(
+        "SELECT id, library_item_id, prepared_path, status, reenvio_qbit_estado FROM upload_jobs "
+        f"WHERE status IN ({states}) OR id IN ({alive}) OR reenvio_qbit_estado = 'en_curso' ORDER BY id",
+        (*ACTIVE_JOB_STATUSES, *live),
+    ):
+        for key in _content_keys(item, path):
+            if status in ACTIVE_JOB_STATUSES or job_id in live:
+                first.setdefault(key, job_id)
+            if resend == "en_curso":
+                resending.setdefault(key, set()).add(job_id)
+
+    notifying = live - unobserved
+    runnable, withdrawn, shared_waiter = [], set(), None
+    for start in range(0, len(pending), 256):
+        window = pending[start:start + 256]
+        marks = ",".join("?" * len(window))
+        rows = conn.execute(
+            "SELECT id, library_item_id, prepared_path FROM upload_jobs "
+            f"WHERE status = 'queued' AND id IN ({marks}) ORDER BY id", window,
+        ).fetchall()
+        withdrawn.update(set(window) - {row[0] for row in rows})
+        for job_id, item, path in rows:
+            blockers = set()
+            for key in _content_keys(item, path):
+                if (earlier := first.get(key, job_id)) < job_id:
+                    blockers.add(earlier)
+                blockers.update(resending.get(key, ()))
+            blockers.discard(job_id)
+            if blockers:
+                # Local owners normally wake us. The same shared observer also covers a child
+                # whose background exit waiter failed, only while a pending job needs its files.
+                if check_shared and shared_waiter is None and blockers.isdisjoint(notifying):
+                    shared_waiter = job_id
+            else:
+                runnable.append(job_id)
+                if len(runnable) >= free:
+                    return runnable, withdrawn, None  # local workers will occupy the available slots
+    return runnable, withdrawn, shared_waiter
+
+
+def wake_upload_dispatcher() -> None:
+    """Wake after a local change that may free an upload or its preparation slot."""
+    _DISPATCH_WAKE.set()
+
+
+def _watch_shared_predecessor(job_id: int, stop: threading.Event) -> None:
+    global _SHARED_WAITER_STOP
     try:
-        threading.Thread(target=_correr_trabajo, args=(job_id,), name=f"subida-{job_id}", daemon=True).start()
-    except RuntimeError:
-        # Sin hilo (el sistema no da más) nadie la recogería: no puede quedarse «En cola» ni contar como viva.
-        with _LOCK:
-            _EN_CURSO.discard(job_id)
-        _fail(job_id, i18n.t("No se pudo arrancar la subida: el sistema no admite más hilos. Reinténtala."))
+        _esperar_a_la_anterior(job_id, watcher_stop=stop)
+    except Exception:
+        logger.warning("No se pudo comprobar la subida anterior; se reintentará", exc_info=True)
+        stop.wait(ESPERA_ENTRE_TRACKERS_S)  # a transient DB failure must not spin
+    finally:
+        with _DISPATCH_LOCK:
+            _SHARED_WAITER_STOP = None
+        wake_upload_dispatcher()
+
+
+def _sync_shared_waiter(candidate: int | None) -> None:
+    # Called with _DISPATCH_LOCK held. The watcher only observes SQLite; it never prepares a job.
+    global _SHARED_WAITER_STOP
+    if _SHARED_WAITER_STOP is not None:
+        if candidate is None:
+            _SHARED_WAITER_STOP.set()
+        return
+    if candidate is None:
+        return
+    stop = threading.Event()
+    _SHARED_WAITER_STOP = stop
+    try:
+        threading.Thread(target=_watch_shared_predecessor, args=(candidate, stop),
+                         name="upload-shared-waiter", daemon=True).start()
+    except Exception:
+        _SHARED_WAITER_STOP = None
         raise
 
 
+def _dispatch(stop: threading.Event) -> None:
+    global _DISPATCHER, _DISPATCH_STOP
+    try:
+        while True:
+            with _DISPATCH_LOCK:
+                if stop.is_set() or not _PENDING:
+                    if _DISPATCH_STOP is stop:
+                        _sync_shared_waiter(None)
+                        _DISPATCHER = _DISPATCH_STOP = None
+                    return
+                # A wake during planning survives. A stopped dispatcher cannot clear a new lifecycle's event.
+                _DISPATCH_WAKE.clear()
+                pending = sorted(_PENDING)
+            with _LOCK:
+                free = _MAX_QUEUE_WORKERS - len(_EN_CURSO)
+            retry = False
+            if free > 0:
+                try:
+                    conn = connect()
+                    try:
+                        pick, withdrawn, shared_waiter = _dispatch_plan(conn, pending, free, check_shared=True)
+                    finally:
+                        conn.close()
+                    with _DISPATCH_LOCK:
+                        if stop.is_set():
+                            return
+                        _PENDING.difference_update(withdrawn)
+                        for job_id in pick:
+                            if stop.is_set():
+                                return
+                            if job_id not in _PENDING:
+                                continue
+                            with _LOCK:
+                                _EN_CURSO.add(job_id)
+                            try:
+                                threading.Thread(target=_correr_trabajo, args=(job_id,),
+                                                 name=f"subida-{job_id}", daemon=True).start()
+                            except Exception:
+                                with _LOCK:
+                                    _EN_CURSO.discard(job_id)
+                                # The DB row and its turn remain queued for when capacity returns.
+                                logger.warning("No se pudo iniciar un trabajador de subidas; los trabajos pendientes siguen en cola",
+                                               exc_info=True)
+                                retry = True
+                                break
+                            _PENDING.remove(job_id)
+                        if not _PENDING:
+                            continue  # exit or process new work without waiting for a worker to finish
+                        _sync_shared_waiter(shared_waiter if shared_waiter in _PENDING else None)
+                except Exception:
+                    retry = True
+                    logger.warning("No se pudieron iniciar las subidas pendientes; se reintentará", exc_info=True)
+            else:
+                with _DISPATCH_LOCK:
+                    if not stop.is_set():
+                        _sync_shared_waiter(None)
+            # Normal dispatch is event-driven. Only a failed DB/thread attempt retries here.
+            _DISPATCH_WAKE.wait(ESPERA_ENTRE_TRACKERS_S if retry else None)
+    finally:
+        with _DISPATCH_LOCK:
+            if _DISPATCH_STOP is stop:
+                _sync_shared_waiter(None)
+                _DISPATCHER = _DISPATCH_STOP = None
+
+
+class _DispatchClosed(Exception):
+    """The committed row was not admitted to this dispatcher's lifecycle."""
+
+
+def _lanzar_trabajo(job_id: int) -> None:
+    # Called after the row commits. Registering an ID does not start its own worker.
+    global _DISPATCHER, _DISPATCH_STOP
+    try:
+        with _DISPATCH_LOCK:
+            if not _DISPATCH_OPEN:
+                raise _DispatchClosed(i18n.t("El servidor se está apagando; no se encola la subida."))
+            with _LOCK:
+                if job_id in _EN_CURSO:
+                    return
+            _PENDING.add(job_id)
+            _DISPATCH_WAKE.set()
+            if _DISPATCHER is not None:
+                return
+            try:
+                stop = threading.Event()
+                thread = threading.Thread(target=_dispatch, args=(stop,), name="upload-dispatch", daemon=True)
+                thread.start()
+            except Exception:
+                _PENDING.discard(job_id)
+                raise
+            _DISPATCHER, _DISPATCH_STOP = thread, stop
+    except Exception as exc:
+        # This call owns only the still-queued row, never one claimed by another path.
+        if isinstance(exc, _DispatchClosed):
+            message = texto_de_error(exc)
+        elif isinstance(exc, RuntimeError):
+            message = i18n.t("No se pudo arrancar la subida: el sistema no admite más hilos. Reinténtala.")
+        else:
+            message = i18n.t("Error inesperado: {error}", error=texto_de_error(exc))
+        _fail(job_id, message, desde=("queued",))
+        raise
+
+
+def start_dispatching_uploads() -> None:
+    # Call only after startup reconciliation; don't re-admit IDs from an old lifecycle.
+    global _DISPATCH_OPEN, _DISPATCHER, _DISPATCH_STOP
+    with _DISPATCH_LOCK:
+        if _DISPATCH_STOP is not None and _DISPATCH_STOP.is_set():
+            _DISPATCHER = _DISPATCH_STOP = None
+        _DISPATCH_OPEN = True
+
+
+def stop_dispatching_uploads() -> None:
+    global _DISPATCH_OPEN
+    # Shutdown leaves pending rows untouched; the usual boot reconciliation guards against replay.
+    with _DISPATCH_LOCK:
+        _DISPATCH_OPEN = False
+        _sync_shared_waiter(None)
+        if _DISPATCH_STOP is not None:
+            _DISPATCH_STOP.set()
+            _DISPATCH_WAKE.set()
+        _PENDING.clear()
+
+
 def _correr_trabajo(job_id: int) -> None:
-    """Lo que ejecuta el hilo: _run_queued_job, contando el hilo como vivo."""
     from .upload_execution import _upload_concurrency_gate
     with _LOCK:
         _EN_CURSO.add(job_id)
     try:
         _run_queued_job(job_id)
+    except Exception:
+        # The pipeline owns failure before hand-off; after hand-off only Uploadrr owns the row.
+        logger.exception("El trabajador de la subida %s terminó inesperadamente", job_id)
     finally:
-        # Bajo el mismo candado que retirar_de_la_cola: una retirada no puede
-        # colarse entre olvidar y dar el hilo por terminado y quedarse apuntada.
         with _LOCK:
             _upload_concurrency_gate.olvidar(job_id)
             _EN_CURSO.discard(job_id)
+        wake_upload_dispatcher()
 
 
 def retirar_de_la_cola(job_id: int) -> None:
     """Cancelar en «En cola»: saca la subida de la puerta de "Subidas en
     paralelo" sin esperar a que se libere plaza. Solo si su hilo está vivo;
     sin hilo no hay nadie que vaya a recoger la retirada."""
+    with _DISPATCH_LOCK:
+        _PENDING.discard(job_id)
+        _DISPATCH_WAKE.set()
     from .upload_execution import _upload_concurrency_gate
     with _LOCK:
         if job_id in _EN_CURSO:
@@ -794,6 +1045,8 @@ def reconcile_interrupted_jobs(conn=None) -> int:
         conn.execute("UPDATE upload_jobs SET reenvio_qbit_estado = 'fallido', reenvio_qbit_at = ? "
                      "WHERE reenvio_qbit_estado = 'en_curso'", (_now_iso(),))
         conn.commit()
+        if rows or reenvios:
+            wake_upload_dispatcher()
         for row in reenvios:
             try:
                 from .upload_execution import append_upload_log
@@ -858,7 +1111,7 @@ def _write_snapshot(job_id: int, column: str, data, conn) -> None:
     conn.commit()
 
 
-def _fail(job_id: int, message: str) -> None:
+def _fail(job_id: int, message: str, *, desde: tuple[str, ...] | None = None, desde_etapa: str | None = None) -> None:
     """Marca el trabajo como fallido, salvo que el usuario ya lo hubiera
     cancelado.
 
@@ -868,18 +1121,20 @@ def _fail(job_id: int, message: str) -> None:
     justo después (un fichero que ya no está, mkvmerge que devuelve error)
     dejaba la fila en Fallido, así que el usuario no veía lo que había hecho.
 
-    Solo se excluye 'cancelled', no 'failed': volver a marcar como fallido algo
-    ya fallido no miente ni pierde nada, solo actualiza el mensaje al más
-    reciente."""
+    Sin una guardia más estricta, volver a marcar como fallido algo ya fallido
+    actualiza el mensaje al más reciente."""
     from .upload_execution import append_upload_log, _notify_upload_failed
     escrito = escribir_estado(
-        job_id, salvo=("cancelled",),
+        job_id, salvo=("cancelled",), desde=desde, desde_etapa=desde_etapa,
         status="failed", stage="failed",
         error_message=message, finished_at=_now_iso(),
     )
     conn = connect()
     try:
         if not escrito:
+            row = conn.execute("SELECT status FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+            if row is None or row["status"] != "cancelled":
+                return  # neither a missing row nor another owner's job gets a cancellation log
             # Ya estaba cancelado: se deja constancia en su registro, porque el
             # error ocurrió de verdad y explica por qué se paró donde se paró.
             append_upload_log(job_id, "warning",
@@ -1971,6 +2226,11 @@ class IntakeEditFailed(IntakeRejected):
     """The configured edits cannot safely be applied to a private copy."""
 
 
+def _intake_failure_message(exc: IntakeRejected) -> str:
+    from .intake_folder import approval_error, edit_error
+    return (texto_de_error(exc) or edit_error()) if isinstance(exc, IntakeEditFailed) else approval_error()
+
+
 def _verify_intake(t: _Trabajo, *, source: str | None = None, prepared: str | None = None) -> None:
     from .intake_folder import approval_valid
     if not approval_valid(t.conn, t.job, source=source, prepared=prepared):
@@ -2388,12 +2648,23 @@ def _paso_iniciar(t: _Trabajo) -> bool:
     append_upload_log(t.job_id, "info", i18n.t("Preparando la subida…"), stream="system", conn=t.conn)
     if not _populate_ready(t.job_id, t.item_id, conn=t.conn, season_overrides=t.season_overrides):
         return False  # _populate_ready ya apuntó el motivo
-    _verify_intake(t, prepared=t.destino_uploadrr)
-    result = start_upload_job(t.job_id, dry_run=False, start=True, confirmation=START_TOKEN, conn=t.conn,
-                              pre_gated=True)
+    try:
+        _verify_intake(t, prepared=t.destino_uploadrr)
+        result = start_upload_job(t.job_id, dry_run=False, start=True, confirmation=START_TOKEN, conn=t.conn,
+                                  pre_gated=True)
+    except IntakeRejected as exc:
+        _fail(t.job_id, _intake_failure_message(exc), desde=("ready",), desde_etapa="preflight")
+        return False
+    except Exception as exc:
+        # Only this step owns the freshly prepared row. A direct start that
+        # claimed its waiting stage, or a terminal row, must not be overwritten.
+        logger.exception("Falló la comprobación final o el inicio de Uploadrr para la subida %s", t.job_id)
+        _fail(t.job_id, i18n.t("Error inesperado: {error}", error=texto_de_error(exc)),
+              desde=("ready",), desde_etapa="preflight")
+        return False
     if result.get("error"):
         _fail(t.job_id, result.get("message") or "; ".join(result.get("errors") or [])
-              or i18n.t("No se pudo iniciar la subida."))
+              or i18n.t("No se pudo iniciar la subida."), desde=("ready",), desde_etapa="preflight")
         return False
     t.puerta_traspasada = True
     return True
@@ -2458,24 +2729,24 @@ def _run_queued_job(job_id: int) -> None:
     try:
         # Checked again after the wait: the library can replace the original while an earlier job runs.
         if _copy_no_longer_valid(job_id) or not _esperar_a_la_anterior(job_id) or _copy_no_longer_valid(job_id):
-            return  # cancelada mientras esperaba
+            return
+        # A CLI cancellation is visible through SQLite, even from another process.
+        if not _upload_concurrency_gate.acquire(job_id, cancelada=lambda: _esta_cancelado(job_id)):
+            return
     except Exception as exc:
-        # Fuera del try de abajo: sin esto la fila se quedaba en 'queued' sin hilo y las siguientes del mismo
-        # contenido la esperaban para siempre. Aún no tiene plaza, así que no hay nada que liberar.
-        logger.exception("Job %s: excepción esperando a la subida anterior", job_id)
-        _fail(job_id, i18n.t("Error inesperado: {error}", error=texto_de_error(exc)))
+        # Acquisition did not succeed: fail this queued job if it still belongs to us, but release no slot.
+        logger.exception("No se pudo iniciar la preparación de la subida %s", job_id)
+        _fail(job_id, i18n.t("Error inesperado: {error}", error=texto_de_error(exc)), desde=("queued", "preparing"))
         return
-    # `cancelada`: a cancel from the CLI only writes the row; its process can't withdraw the job from this gate.
-    if not _upload_concurrency_gate.acquire(job_id, cancelada=lambda: _esta_cancelado(job_id)):
-        return  # cancelada mientras esperaba turno: no ocupa plaza
 
-    conn = connect()
+    conn = None
     trabajo = None
-    empezada = time.monotonic()
-    log_event(logger, "upload_prep", "start", "Preparación de la subida", job=job_id)
     paso_actual = None
     lanzada = False
     try:
+        empezada = time.monotonic()
+        log_event(logger, "upload_prep", "start", "Preparación de la subida", job=job_id)
+        conn = connect()
         # And once more with the slot: waiting for it can take as long as the uploads ahead of it.
         if _copy_no_longer_valid(job_id):
             return
@@ -2500,8 +2771,7 @@ def _run_queued_job(job_id: int) -> None:
                 paso.despues(trabajo)
         lanzada = True
     except IntakeRejected as exc:
-        from .intake_folder import approval_error, edit_error
-        _fail(job_id, (texto_de_error(exc) or edit_error()) if isinstance(exc, IntakeEditFailed) else approval_error())
+        _fail(job_id, _intake_failure_message(exc))
     except Exception as exc:
         # Last-resort net: every step above already has its own try/except
         # that fails the job with a specific reason, but anything genuinely
@@ -2513,12 +2783,14 @@ def _run_queued_job(job_id: int) -> None:
         # safety net _run_uploadrr_subprocess() already has; this was the
         # one orchestrator missing it.
         logger.exception("Job %s: excepción inesperada en _run_queued_job", job_id)
-        _fail(job_id, i18n.t("Error inesperado: {error}", error=texto_de_error(exc)))
+        if not (trabajo and trabajo.puerta_traspasada):
+            _fail(job_id, i18n.t("Error inesperado: {error}", error=texto_de_error(exc)), desde=("queued", "preparing"))
     finally:
         if not (trabajo and trabajo.puerta_traspasada):
             _upload_concurrency_gate.release()  # before the log line, so a slow log never holds the slot
-        _log_fin_de_preparacion(conn, job_id, lanzada, paso_actual, empezada)
-        conn.close()
+        if conn is not None:
+            _log_fin_de_preparacion(conn, job_id, lanzada, paso_actual, empezada)
+            conn.close()
 
 
 def _log_fin_de_preparacion(conn, job_id: int, lanzada: bool, paso: str | None, empezada: float) -> None:
