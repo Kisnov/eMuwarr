@@ -17,6 +17,11 @@ from emuwarez_uploadrr.services.nomenclature import (
 @pytest.fixture
 def db_conn(tmp_path, monkeypatch):
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
+    # These items point at files that don't exist. With the mediainfo binary installed (CI) such a proposal is one
+    # built without MediaInfo and is rebuilt on every call (test_nomenclature_sin_mediainfo.py); here it runs as
+    # without the binary, as on a dev machine, so a saved proposal is reused.
+    from emuwarez_uploadrr.services import media_info_service
+    monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: False)
     db_file = tmp_path / "test.db"
     conn = connect(db_file)
     init_db(conn)

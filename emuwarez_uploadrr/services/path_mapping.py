@@ -13,10 +13,18 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 from ..database import connect, db_path, get_setting_canonical
 
 _SETTING_KEY = "library.path_mappings"
+_DRIVE = re.compile(r"^[A-Za-z]:")
+
+
+def _windows_form(path: str) -> str:
+    """A Windows path with `/` separators and an upper-case drive letter, so `D:\\Media` and `d:/Media/x` compare."""
+    path = path.replace("\\", "/")
+    return path[0].upper() + path[1:] if _DRIVE.match(path) else path
 
 
 def get_path_mappings(conn=None) -> list[dict]:
@@ -48,12 +56,16 @@ def resolve_local_path(path: str | None, conn=None, mappings: list[dict] | None 
     if mappings is None:
         mappings = get_path_mappings(conn)
     for m in sorted(mappings, key=lambda x: len(x["from"]), reverse=True):
-        frm = m["from"].rstrip("/")
+        source, candidate = m["from"], path
+        # A Radarr/Sonarr on Windows reports `D:\Media\…`: compared with `/` and the result built with `/`.
+        if _DRIVE.match(source) or "\\" in source:
+            source, candidate = _windows_form(source), _windows_form(path)
+        frm = source.rstrip("/")
         to = m["to"].rstrip("/")
-        if path == m["from"] or path == frm:
+        if candidate == source or candidate == frm:
             return to or "/"
-        if path.startswith(frm + "/"):
-            return to + path[len(frm):]
+        if candidate.startswith(frm + "/"):
+            return to + candidate[len(frm):]
     return path
 
 

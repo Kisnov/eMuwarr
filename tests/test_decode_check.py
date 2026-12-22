@@ -267,3 +267,68 @@ def test_busy_is_a_409(client, auth_headers, tmp_path, monkeypatch):
 
 def test_routes_need_a_session(client):
     assert client.get("/api/library/1/decode-check").status_code == 401
+
+
+# ---- ffmpeg builds whose out_time_us is N/A (the NAS's ffmpeg 7.1) ----------------------------------------------
+
+class _FakeProcess:
+    def __init__(self, progress: list[str]):
+        self.stdout = iter(line + "\n" for line in progress)
+        self.stderr: list = []
+
+    def wait(self):
+        return 0
+
+    def terminate(self):
+        pass
+
+
+def _run_with(monkeypatch, tmp_path, progress: list[str], duration_s=6000.0) -> dict:
+    monkeypatch.setattr(dc.subprocess, "Popen", lambda *a, **k: _FakeProcess(progress))
+    monkeypatch.setattr(dc, "publish", lambda *a: None)
+    dc._running["item_id"] = 21
+    dc._run(21, str(tmp_path / "a.mkv"), duration_s)
+    return dc.status(21)
+
+
+def test_na_out_time_us_falls_back_to_out_time(monkeypatch, tmp_path):
+    progress = ["out_time_us=N/A", "out_time_ms=N/A", "out_time=N/A", "progress=continue",
+                "out_time_us=-9223372036854775807", "out_time=00:50:00.000000", "progress=continue",
+                "out_time_us=N/A", "out_time=01:39:59.500000", "progress=end"]
+    state = _run_with(monkeypatch, tmp_path, progress)
+    assert state["status"] == "ok", state["message"]
+
+
+def test_out_time_ms_is_the_last_fallback():
+    seen: dict = {}
+    for line in ("out_time_us=N/A", "out_time=N/A", "out_time_ms=5000000"):
+        dc.read_progress(line, seen)
+    assert dc.decoded_seconds(seen) == 5.0
+    dc.read_progress("out_time=00:00:07.250000", seen)
+    assert dc.decoded_seconds(seen) == 7.25
+    dc.read_progress("out_time_us=8000000", seen)
+    assert dc.decoded_seconds(seen) == 8.0
+
+
+def test_a_cut_file_is_still_found_through_out_time(monkeypatch, tmp_path):
+    state = _run_with(monkeypatch, tmp_path, ["out_time_us=N/A", "out_time=00:50:00.000000", "progress=end"])
+    assert state["status"] == "errors" and "0:50:00 de 1:40:00" in state["message"]
+
+
+def test_no_measurable_progress_is_not_a_cut_file(monkeypatch, tmp_path):
+    state = _run_with(monkeypatch, tmp_path, ["out_time_us=N/A", "out_time_ms=N/A", "out_time=N/A",
+                                              "progress=end"])
+    assert state["status"] == "failed"
+    assert state["message"] == ("Se ha descodificado sin errores, pero ffmpeg no ha dicho hasta dónde: no se sabe "
+                                "si el archivo está cortado.")
+    assert "cortado en" not in state["message"] and "0:00:00" not in state["message"]
+
+
+def test_no_measurable_progress_english_text():
+    set_language("en")
+    try:
+        assert dc.verdict(0, [], None, 100.0)["message"] == (
+            "It decoded without errors, but ffmpeg did not say how far it got: whether the file is cut short is "
+            "unknown.")
+    finally:
+        set_language("es")

@@ -40,8 +40,9 @@ _CAMPOS_HUELLA = ("size_bytes", "resolution", "quality", "source", "release_grou
 # avisa en vez de bloquear y el nombre sale sin ella. 4: un capítulo lleva el
 # año de estreno de su temporada, no el de la serie (anio_de_temporada). 5: una pista zxx (sin diálogo) tiene idioma:
 # no avisa y, si es todo el audio, su códec entra en el nombre sin idioma. 6: un pack ya no guarda su Source y su
-# Tag en la propuesta de cada capítulo. 7: an interlaced 1080 is 1080i. 8: HE-AAC is AAC HE.
-_VERSION_REGLAS = 8
+# Tag en la propuesta de cada capítulo. 7: an interlaced 1080 is 1080i. 8: HE-AAC is AAC HE. 9: one built without
+# the file's MediaInfo is not reused (raw_json `mediainfo_ok`); older ones didn't say, so they are all rebuilt once.
+_VERSION_REGLAS = 9
 
 
 def _huella(item: dict, conn=None) -> list:
@@ -77,6 +78,18 @@ def _same_file(proposal: dict, item: dict, conn=None) -> bool:
         return True
     n = len(_CAMPOS_HUELLA)
     return guardada[1:1 + n] == actual[1:1 + n]
+
+
+def sin_mediainfo(proposal: dict) -> bool:
+    """Whether an automatic proposal was built without the file's MediaInfo (a timeout on a sleeping disk, a file
+    the app couldn't reach): its audio and subtitles came from Radarr/Sonarr's coarser columns. A hand-edited one is
+    what the user wrote, so it never counts."""
+    if not proposal or proposal.get("fields_json"):
+        return False
+    try:
+        return json.loads(proposal.get("raw_json") or "{}").get("mediainfo_ok") is False
+    except (TypeError, ValueError, AttributeError):
+        return False
 
 
 def _huella_guardada(proposal: dict):
@@ -480,7 +493,9 @@ def build_nomenclature_proposal(
             # La editada a mano se respeta; la automática, solo si el fichero
             # sigue siendo el mismo (Radarr/Sonarr no lo ha cambiado).
             # Hand-edited or not, only while the file is the same one (Radarr/Sonarr didn't replace it).
-            if existing and existing.get("status") not in (STATUS_EXPIRED,) and _same_file(existing, item, conn):
+            # An automatic one built without MediaInfo is rebuilt: the read may work this time.
+            if (existing and existing.get("status") not in (STATUS_EXPIRED,) and _same_file(existing, item, conn)
+                    and not sin_mediainfo(existing)):
                 return existing
 
         if not item:
@@ -569,12 +584,18 @@ def build_nomenclature_proposal(
         # size, so repeat calls for the same unchanged file are instant) —
         # same source build_editable_nomenclature_fields() uses. Best-effort:
         # any failure just keeps the Radarr/Sonarr-derived values above.
+        # None: no file or no MediaInfo binary. False: MediaInfo couldn't read the file (a timeout, a share that
+        # dropped).
+        mediainfo_ok = None
         if path:
             from .path_mapping import resolve_local_path
-            from .media_info_service import build_mediainfo_report
+            from .media_info_service import build_mediainfo_report, mediainfo_available
             local_path = resolve_local_path(path, conn=conn) or path
-            mi_report = build_mediainfo_report(local_path, idiomas_audio=idiomas_audio, conn=conn)
-            if mi_report.get("available"):
+            # The stored path: build_mediainfo_report applies the mappings itself.
+            mi_report = build_mediainfo_report(path, idiomas_audio=idiomas_audio, conn=conn)
+            # Without the binary (a dev machine) another try can't do better: that one is reused.
+            mediainfo_ok = True if mi_report.get("available") else (False if mediainfo_available() else None)
+            if mediainfo_ok:
                 emu_by_field = {
                     r["field"]: (None if r["emu"] in (None, "—", "") else r["emu"])
                     for r in mi_report.get("rows", [])
@@ -678,7 +699,8 @@ def build_nomenclature_proposal(
             "errors_json": json.dumps(errors, ensure_ascii=False),
             # dynamic_range no tiene columna y el pack lo necesita para su título.
             "raw_json": json.dumps({"item_id": item_id, "title": title, "huella": _huella(item, conn),
-                                    "dynamic_range": dynamic_range}, ensure_ascii=False),
+                                    "dynamic_range": dynamic_range, "mediainfo_ok": mediainfo_ok},
+                                   ensure_ascii=False),
         }
         return save_nomenclature_proposal(proposal, conn=conn) if guardar else proposal
     finally:
@@ -906,6 +928,9 @@ def build_nomenclature_apply_plan(
             # Phase 6A values in place, it never blocks the apply flow.
             _refresh_media_info_from_real_file(item, conn=conn)
             proposal = get_latest_nomenclature_proposal(item_id, conn=conn)
+            if sin_mediainfo(proposal):
+                # Built while MediaInfo couldn't read the file: try again rather than apply that name.
+                proposal = build_nomenclature_proposal(item_id, conn=conn)
 
         if not proposal:
             proposal = build_nomenclature_proposal(item_id, conn=conn)

@@ -39,7 +39,12 @@ _state: dict[int, dict[str, Any]] = {}
 # `stop` is set by a cancel or a shutdown that comes before ffmpeg has started: the worker checks it once it has.
 _running: dict[str, Any] = {"item_id": None, "process": None, "stop": False}
 
-_OUT_TIME = re.compile(r"^out_time_us=(\d+)$")
+# ffmpeg's progress keys for how far it has decoded, best first. Some builds (the NAS's ffmpeg 7.1) print
+# `out_time_us=N/A` or a negative value for the whole run while `out_time=` still moves. `out_time_ms` is in
+# microseconds too, despite its name.
+_PROGRESS = re.compile(r"^(out_time_us|out_time|out_time_ms)=(.*)$")
+_PROGRESS_KEYS = ("out_time_us", "out_time", "out_time_ms")
+_CLOCK_VALUE = re.compile(r"^(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)$")
 
 
 def ffmpeg_available() -> bool:
@@ -85,11 +90,35 @@ def _set(item_id: int, **changes: Any) -> dict[str, Any]:
     return snapshot
 
 
-def verdict(returncode: int, error_lines: list[str], decoded_s: float, duration_s: Optional[float]) -> dict:
-    """What a finished run means. Pure, for the tests."""
+def read_progress(line: str, seen: dict[str, float]) -> None:
+    """Note in `seen` how far one `-progress` line says ffmpeg has got. N/A, negative or unreadable values are left
+    out, so they never count as «decoded up to 0:00:00»."""
+    found = _PROGRESS.match(line.strip())
+    if not found:
+        return
+    key, value = found.group(1), found.group(2).strip()
+    if key == "out_time":
+        clock = _CLOCK_VALUE.match(value)
+        if clock:
+            seen[key] = int(clock.group(1)) * 3600 + int(clock.group(2)) * 60 + float(clock.group(3))
+    elif value.isdigit():
+        seen[key] = int(value) / 1_000_000
+
+
+def decoded_seconds(seen: dict[str, float]) -> Optional[float]:
+    """How far the run decoded, from the best progress key ffmpeg gave a number for; None when it gave none."""
+    return next((seen[key] for key in _PROGRESS_KEYS if key in seen), None)
+
+
+def verdict(returncode: int, error_lines: list[str], decoded_s: Optional[float],
+            duration_s: Optional[float]) -> dict:
+    """What a finished run means. Pure, for the tests. `decoded_s` None: ffmpeg never said how far it got."""
     if returncode != 0 or error_lines:
         return {"status": "errors", "message": t("El archivo tiene errores al descodificarse: puede verse o oírse mal "
                                                  "en algún punto. Conviene conseguir otra copia antes de subirlo.")}
+    if duration_s and decoded_s is None:
+        return {"status": "failed", "message": t("Se ha descodificado sin errores, pero ffmpeg no ha dicho hasta "
+                                                 "dónde: no se sabe si el archivo está cortado.")}
     if duration_s and decoded_s < duration_s * MIN_COVERED:
         return {"status": "errors", "message": t("La descodificación se paró en {at} de {total}: el archivo parece "
                                                  "cortado.", at=_clock(decoded_s), total=_clock(duration_s))}
@@ -152,7 +181,7 @@ def _terminate(process) -> None:
 def _run(item_id: int, path: str, duration_s: Optional[float]) -> None:
     errors: list[str] = []
     error_count = 0
-    decoded_s = 0.0
+    seen: dict[str, float] = {}
     process = None
     try:
         process = subprocess.Popen(command(path), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -177,10 +206,10 @@ def _run(item_id: int, path: str, duration_s: Optional[float]) -> None:
         reader.start()
         last = 0.0
         for line in process.stdout:  # type: ignore[union-attr]
-            found = _OUT_TIME.match(line.strip())
-            if not found:
+            read_progress(line, seen)
+            decoded_s = decoded_seconds(seen)
+            if decoded_s is None:
                 continue
-            decoded_s = int(found.group(1)) / 1_000_000
             now = time.monotonic()
             if duration_s and now - last >= PROGRESS_EVERY_S:
                 last = now
@@ -190,7 +219,7 @@ def _run(item_id: int, path: str, duration_s: Optional[float]) -> None:
         if status(item_id).get("cancelled"):
             _set(item_id, status="cancelled", message=t("Comprobación cancelada."), finished_at=time.time())
             return
-        result = verdict(returncode, errors, decoded_s, duration_s)
+        result = verdict(returncode, errors, decoded_seconds(seen), duration_s)
         _set(item_id, **result, percent=100 if result["status"] == "ok" else status(item_id).get("percent", 0),
              error_lines=errors, error_count=error_count, finished_at=time.time())
     except Exception as exc:  # never leave a run stuck as «running», nor an ffmpeg behind it

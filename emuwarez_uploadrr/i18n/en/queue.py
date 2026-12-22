@@ -123,6 +123,10 @@ queue: dict[str, str] = {
         "“{file}” is not renamed: an upload deleted from the list seeds from there. It is linked with the eMuwarez "
         "name.",
     "No se pudo aplicar la nomenclatura: {reason}": "Could not apply the naming: {reason}",
+    "No se pudo leer el MediaInfo del archivo y el nombre sacaría el audio y los subtítulos de Radarr/Sonarr: "
+    "reintenta la subida cuando el archivo responda, o edita el nombre a mano.":
+        "The file's MediaInfo could not be read and the name would take its audio and subtitles from Radarr/Sonarr: "
+        "retry the upload when the file responds, or edit the name by hand.",
     "«{file}»: {text}": "“{file}”: {text}",
     "Ninguno": "None",
     "no es MKV": "not an MKV",

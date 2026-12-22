@@ -160,6 +160,8 @@ library: dict[str, str] = {
     "La descodificación se paró en {at} de {total}: el archivo parece cortado.":
         "Decoding stopped at {at} of {total}: the file looks cut short.",
     "Se ha descodificado entero sin errores.": "It decoded all the way through without errors.",
+    "Se ha descodificado sin errores, pero ffmpeg no ha dicho hasta dónde: no se sabe si el archivo está cortado.":
+        "It decoded without errors, but ffmpeg did not say how far it got: whether the file is cut short is unknown.",
     "ffmpeg no está instalado.": "ffmpeg is not installed.",
     "No se encuentra el archivo en el disco.": "The file is not on the disk.",
     "Ya se está comprobando otro archivo. Espera a que acabe.": "Another file is being checked. Wait until it ends.",

@@ -2386,6 +2386,13 @@ def _paso_nombre(t: _Trabajo) -> bool:
         reason = "; ".join(plan_nombre.get("errors") or []) or i18n.t("estado desconocido")
         _fail(job_id, i18n.t("No se pudo aplicar la nomenclatura: {reason}", reason=reason))
         return False
+    from .nomenclature import sin_mediainfo
+    if sin_mediainfo(plan_nombre.get("proposal")):
+        # Its audio and subtitles would come from Radarr/Sonarr's single codec string, which can name the wrong track.
+        _fail(job_id, i18n.t("No se pudo leer el MediaInfo del archivo y el nombre sacaría el audio y los subtítulos "
+                             "de Radarr/Sonarr: reintenta la subida cuando el archivo responda, o edita el nombre "
+                             "a mano."))
+        return False
     from .upload_preflight import formato_de_subida
     if _sin_tipo_en_su_tracker(t, formato_de_subida(t.item, plan_nombre.get("proposal"))):
         return False
