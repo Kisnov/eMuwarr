@@ -510,6 +510,10 @@ export interface ExternalDestination {
   tracker: string
   state: DestinationState
   text: string | null
+  // For one to review: the tracker's own search for the title.
+  search_url?: string | null
+  // What there is to review, as codes: sent back with what is ticked.
+  doubts?: string[]
 }
 
 export interface ExternalUpload {
@@ -525,6 +529,12 @@ export interface ExternalUpload {
   item_id: number | null
   item_title: string | null
   item_type: string | null
+  item_year?: number | null
+  poster_url?: string | null
+  // Where the library has it, when it was only matched by size (and name).
+  library_path?: string | null
+  // What it was matched to (torrent, content and library files): sent back with what is ticked.
+  match: string | null
   destinations: ExternalDestination[]
 }
 
@@ -554,11 +564,14 @@ export async function getExternalUploads(): Promise<ExternalUploadsReport> {
 }
 
 // «Subir también a…» for uploads made outside eMuwarr chosen in that report: each one still ready is recorded as a
-// completed upload of its tracker and goes to each chosen tracker its row offers. `loteId`: the batch of an earlier
-// request, to stay in it (a long selection goes in several).
-export interface ExternalPick { source: string; torrent_id: number }
+// completed upload of its tracker and goes to each of its `trackers` its row offers, while it is still what was on
+// screen: `match`, the row's, and the doubts shown for each tracker. `loteId`: the batch of an earlier request, to stay
+// in it (a long selection goes in several).
+export interface ExternalPick { source: string; torrent_id: number; trackers: Record<string, string[]>; match: string }
 
-export interface ExternalAlsoUploadResult extends ExternalPick {
+export interface ExternalAlsoUploadResult {
+  source: string
+  torrent_id: number
   tracker: string
   status: 'queued' | 'blocked'
   job_id: number | null
@@ -573,8 +586,8 @@ export interface ExternalAlsoUploadResponse {
   resultados: ExternalAlsoUploadResult[]
 }
 
-export async function alsoUploadExternal(uploads: ExternalPick[], trackers: string[], loteId?: string | null): Promise<ExternalAlsoUploadResponse> {
+export async function alsoUploadExternal(uploads: ExternalPick[], loteId?: string | null): Promise<ExternalAlsoUploadResponse> {
   return api.post<ExternalAlsoUploadResponse>('/uploads/externas/subir-tambien', {
-    uploads, trackers, ...(loteId ? { lote_id: loteId } : {}),
+    uploads, ...(loteId ? { lote_id: loteId } : {}),
   })
 }

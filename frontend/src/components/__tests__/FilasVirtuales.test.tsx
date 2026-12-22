@@ -82,6 +82,35 @@ const huecoFinal = () => {
 }
 const claves = (n: number, desde = 0) => Array.from({ length: n }, (_, i) => desde + i)
 
+// A scroller with something else over the table: where the table starts in it isn't scroll of the list.
+function UnderSomething({ above }: { above: number }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const head = useRef<HTMLTableSectionElement>(null)
+  return (
+    <div ref={el => { scroller.current = el; if (el) Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 300 }) }} data-testid="scroller">
+      <table ref={el => { if (el) Object.defineProperty(el, 'offsetTop', { configurable: true, get: () => above }) }}>
+        <thead ref={head}><tr><th>x</th></tr></thead>
+        <FilasVirtuales items={ALL} clave={same} alturaEstimada={60} columnas={1} contenedor={scroller} cabecera={head} pintar={line} />
+      </table>
+    </div>
+  )
+}
+const ALL = Array.from({ length: 200 }, (_, i) => i)
+const same = (n: number) => n
+const line = (n: number) => <tr><td>{n}</td></tr>
+
+describe('FilasVirtuales under other content of its scroller', () => {
+  it.each([0, 2000])('paints the rows in sight with %i px over the table', async above => {
+    await montar(<UnderSomething above={above} />)
+    await act(async () => {
+      const el = document.querySelector<HTMLElement>('[data-testid="scroller"]')!
+      el.scrollTop = above + 6000  // row 100 at the top, and 600 px more painted over it
+      el.dispatchEvent(new Event('scroll'))
+    })
+    expect(document.querySelector<HTMLElement>('tbody[data-clave]')?.dataset.clave).toBe('90')
+  })
+})
+
 describe('FilasVirtuales: la estimación de alto', () => {
   it('una cadena desplegada (varias <tr>) no infla la media de las demás', async () => {
     alto = k => (k === 0 ? 300 : 60)

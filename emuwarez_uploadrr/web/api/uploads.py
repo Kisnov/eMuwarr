@@ -575,12 +575,14 @@ def external_uploads_report(current_user: dict = Depends(require_auth)):
 @router.post("/uploads/externas/subir-tambien", response_model=ExternalAlsoUploadResponse)
 def enqueue_external_also_upload(body: ExternalAlsoUploadBody, current_user: dict = Depends(require_auth)):
     """«Subir también a…» for uploads made outside eMuwarr chosen in the report: each one still ready is recorded as a
-    completed upload of its tracker and goes, with the same pieces, to each chosen tracker its row offers; the rest is
-    skipped with its reason. 422 and nothing recorded when something would fail them all (a tracker's key)."""
+    completed upload of its tracker and goes, with the same pieces, to each of its chosen trackers its row offers; the
+    rest is skipped with its reason, and so is what changed since it was on screen (`match`, `doubts`). 422 and nothing
+    recorded when something would fail them all (a tracker's key)."""
     with db(_db_path()) as conn:
         try:
+            picks = {(u.source, u.torrent_id): external_uploads.Pick(u.trackers, u.match) for u in body.uploads}
             return ExternalAlsoUploadResponse(**external_uploads.also_upload(
-                conn, [(u.source, u.torrent_id) for u in body.uploads], body.trackers, body.lote_id))
+                conn, list(picks), [t for p in picks.values() for t in p.trackers], body.lote_id, picks=picks))
         except also_upload.AlsoUploadRejected as e:
             raise HTTPException(status_code=422, detail=" ".join(e.args[0])) from e
 
