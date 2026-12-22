@@ -162,4 +162,5 @@ library: dict[str, str] = {
     '{n} no se han podido subir solos: {motivos}.': "{n} no s'han pogut pujar sols: {motivos}.",
     '{nuevos} nuevos ({listos} listos para subir, {encolados} encolados) en {carpetas} carpetas de entrada': "{nuevos} nous ({listos} a punt per pujar, {encolados} a la cua) en {carpetas} carpetes d'entrada",
     '{n} nuevos en «{carpeta}»': '{n} nous a «{carpeta}»',
+    'Se ha descodificado sin errores, pero ffmpeg no ha dicho hasta dónde: no se sabe si el archivo está cortado.': "S'ha descodificat sense errors, però ffmpeg no ha dit fins on: no se sap si el fitxer està tallat.",
 }
