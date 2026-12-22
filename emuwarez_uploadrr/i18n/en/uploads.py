@@ -211,6 +211,20 @@ uploads: dict[str, str] = {
     "(una subida pendiente de moderación no sale en la búsqueda).":
         "It was cut off while being sent to {name}: it may have been uploaded; check on {name} before uploading it "
         "again (an upload pending moderation does not show up in search).",
+    "La última subida a {name} ya subió su torrent aunque no terminó: usa «Reenviar a qBittorrent» en ella en vez "
+    "de volver a subirlo.":
+        "The last upload to {name} already uploaded its torrent even though it did not finish: use “Resend to "
+        "qBittorrent” on it instead of uploading it again.",
+    "El torrent de esta subida ya está en {name}: no se reintenta. Usa «Reenviar a qBittorrent» para sembrarlo.":
+        "This upload's torrent is already on {name}: it is not retried. Use “Resend to qBittorrent” to seed it.",
+    "La última subida a {name} ya subió su torrent aunque no terminó. Comprueba en {name} que el torrent está; si "
+    "lo han borrado, quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de subidas, solo si ningún otro torrent los siembra) y borra esa subida de la lista antes de volver a subirlo con «Subir».":
+        "The last upload to {name} already uploaded its torrent even though it did not finish. Check on {name} that "
+        "the torrent is there; if it was deleted, remove its torrent from qBittorrent (with its data, or its file from the uploads folder, only if no other torrent seeds them) and delete that upload from the list before uploading it again with “Upload”.",
+    "El torrent de esta subida ya llegó a {name}: no se reintenta. Comprueba en {name} que el torrent está; si lo "
+    "han borrado, quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de subidas, solo si ningún otro torrent los siembra) y borra esta subida de la lista antes de volver a subirlo con «Subir».":
+        "This upload's torrent already reached {name}: it is not retried. Check on {name} that the torrent is there; "
+        "if it was deleted, remove its torrent from qBittorrent (with its data, or its file from the uploads folder, only if no other torrent seeds them) and delete this upload from the list before uploading it again with “Upload”.",
     "motivo «{reason}»": "reason “{reason}”",
     " en «{path}»": " in “{path}”",
     "Esperando turno para empezar la subida real: {active} en curso, límite {limit}.":

@@ -359,4 +359,11 @@ export const uploads: Record<string, string> = {
   '{n} subidas · {app} hechas con eMuwarr · {qbit} en qBittorrent · {matched} con su elemento · {ready} pueden ir a otro tracker': '{n} pujades · {app} fetes amb eMuwarr · {qbit} a qBittorrent · {matched} amb el seu element · {ready} poden anar a un altre tracker',
   '✓ Puede ir a {tracker}': '✓ Pot anar a {tracker}',
   'Las normas de idioma se miran con los idiomas que da la biblioteca; al encolar se vuelven a mirar con el fichero.': "Les normes d'idioma es miren amb els idiomes que dona la biblioteca; en posar-les a la cua es tornen a mirar amb el fitxer.",
+  'Ya está en {tracker}': 'Ja és a {tracker}',
+  'El torrent de {title} ya se subió a {tracker}, aunque la subida no terminó.': 'El torrent de {title} ja es va pujar a {tracker}, tot i que la pujada no va acabar.',
+  'Usa «Reenviar a qBittorrent» en esa subida para sembrarlo. Vuelve a subirlo solo si el tracker lo ha borrado.': 'Fes servir «Reenvia a qBittorrent» en aquella pujada per sembrar-lo. Torna\'l a pujar només si el tracker l\'ha esborrat.',
+  'Comprueba en {tracker} que sigue ahí. Vuelve a subirlo solo si el tracker lo ha borrado.': 'Comprova a {tracker} que encara hi és. Torna\'l a pujar només si el tracker l\'ha esborrat.',
+  'Lo han borrado: subir otra vez': 'L\'han esborrat: torna\'l a pujar',
+  'Antes de volver a subirlo, quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de subidas, solo si ningún otro torrent los siembra) y borra esa subida de la lista: si no, la preparación falla.':
+    'Abans de tornar-lo a pujar, treu-ne el torrent de qBittorrent (amb les dades, o el fitxer de la carpeta de pujades, només si cap altre torrent no les sembra) i esborra aquella pujada de la llista: si no, la preparació falla.',
 }

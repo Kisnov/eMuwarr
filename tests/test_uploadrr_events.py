@@ -417,6 +417,31 @@ def test_normal_upload_is_decided_by_events_and_deletes_its_file(
     assert not events_path(jid).exists()
 
 
+def test_an_upload_whose_events_file_is_refused_launches_uploadrr_without_it(
+        db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
+    """With its events path refused (a linked folder), Uploadrr doesn't get `--eventos`: it would write there with its
+    own umask. The text decides, as without events."""
+    from emuwarez_uploadrr.services.upload_execution import ejecucion
+    monkeypatch.setattr(ejecucion, "prepare_file", lambda _ruta: False)
+    lanzados, lanzar = [], ejecucion._lanzar_uploadrr
+
+    def espiar(job_id, argv, cwd):
+        lanzados.append(list(argv))
+        return lanzar(job_id, argv, cwd)
+    monkeypatch.setattr(ejecucion, "_lanzar_uploadrr", espiar)
+
+    jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
+    job = _terminal(db_conn, jid)
+
+    assert len(lanzados) == 1 and "--eventos" not in lanzados[0]
+    # It had the flag: the builder still adds it, the launcher drops it. And the refused path is left alone.
+    assert "--eventos" in build_uploadrr_execution_command(job, conn=db_conn)["args"]
+    assert not events_path(jid).exists()
+    assert "--config" in lanzados[0]
+    assert (job["status"], job["exit_code"]) == ("completed", 0)
+    assert any("fichero de eventos" in m for m in _mensajes(db_conn, jid))
+
+
 def test_the_trackers_own_notices_go_to_the_log_and_the_notification(
         db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, guion_uploadrr):
     guion_uploadrr([*HASTA_EL_POST,

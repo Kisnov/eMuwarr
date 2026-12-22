@@ -112,11 +112,36 @@ def _find_latest_job_for_item(conn, item_id: int, tracker: str = trackers.POR_DE
 
 
 def _aviso_incierta(latest: dict | None, tracker: str) -> str | None:
-    """El aviso si `latest`, la última subida del elemento a `tracker`, quedó incierta: puede estar ya en el tracker."""
-    from .upload_execution.comun import mensaje_incierto, resultado_incierto
+    """El aviso si `latest`, la última subida del elemento a `tracker`, quedó incierta: puede estar ya en el tracker.
+    Also when its torrent already reached the tracker though it failed or was cancelled afterwards."""
+    from .upload_execution.comun import mensaje_incierto, mensaje_ya_subido, resultado_incierto, torrent_ya_subido
     if latest and resultado_incierto(latest):
         return mensaje_incierto(trackers.obtener(tracker).nombre, volver_a_subir=True)
+    # Its torrent is already on the tracker even though the upload did not finish: uploading again would duplicate it.
+    if latest and torrent_ya_subido(latest):
+        return mensaje_ya_subido(latest, trackers.obtener(tracker).nombre, volver_a_subir=True)
     return None
+
+
+def _motivo_reintento_ahora(previa: dict, incierta_confirmada: bool) -> str | None:
+    """queue_retry_for_job's refusal, against the row read inside the insert's transaction."""
+    from .upload_execution.comun import mensaje_incierto, mensaje_ya_subido, resultado_incierto, torrent_ya_subido
+    from .upload_execution.consultas import tracker_del_trabajo
+    if torrent_ya_subido(previa):
+        return mensaje_ya_subido(previa, tracker_del_trabajo(previa).nombre)
+    if resultado_incierto(previa) and not incierta_confirmada:
+        return mensaje_incierto(tracker_del_trabajo(previa).nombre)
+    return None
+
+
+def _marcas_ya_subido(latest: dict | None) -> dict:
+    """For an "incierta" answer: whether that last upload's torrent IS on the tracker (`ya_subido`, not a cut-off
+    send that may or may not have arrived) and whether «Reenviar a qBittorrent» can seed it; the dialog says which."""
+    from .upload_execution.comun import torrent_ya_subido
+    if not (latest and torrent_ya_subido(latest)):
+        return {}
+    from .upload_execution.reenvio_qbit import reenvio_posible
+    return {"ya_subido": True, "puede_reenviar_qbit": reenvio_posible(latest)}
 
 
 def _condicion_activa() -> tuple[str, tuple]:
@@ -282,6 +307,8 @@ def _insert_and_start_queued_job(
     personal_signature: bool = False,
     subir_igualmente: bool = False,
     comprobar_incierta: bool = False,
+    reintento_confirmado: bool | None = None,
+    avisar_si_ya_subido: bool = False,
     trailer: str | None = None,
     intake_approval: str = "manual",
     written: list | None = None,
@@ -341,6 +368,13 @@ def _insert_and_start_queued_job(
 
     `comprobar_incierta` — si `retry_of_job_id` quedó incierto, no se crea y devuelve `status` "incierta"
     (queue_upload_for_item). Se mira dentro de la transacción: pudo acabar así después de leerlo.
+
+    `reintento_confirmado` — queue_retry_for_job's own refusal, checked again here against the row as it is now: its
+    worker may have recorded the tracker's acceptance (or a send cut off) after the caller read it. Not None means
+    refuse a retry whose torrent reached the tracker, and one left uncertain unless this is True.
+
+    `avisar_si_ya_subido` — the user confirmed `retry_of_job_id` as an uncertain send: if its torrent is now known to be
+    on the tracker (its worker recorded it after the warning), that is warned about instead of queued.
     """
     motivo = trackers.motivo_para_no_subir(conn, tracker)
     if motivo:
@@ -388,10 +422,19 @@ def _insert_and_start_queued_job(
                 return {"status": "blocked", "job": None, "errors": [
                     i18n.t("Ya se reintentó (subida #{job_id}): reintenta el último intento de la cadena.",
                            job_id=hijo[0])]}
-            if comprobar_incierta and (aviso := _aviso_incierta(row_to_dict(conn.execute(
-                    "SELECT * FROM upload_jobs WHERE id = ?", (retry_of_job_id,)).fetchone()), tracker)):
+            previa = row_to_dict(conn.execute("SELECT * FROM upload_jobs WHERE id = ?", (retry_of_job_id,)).fetchone()) \
+                if comprobar_incierta or avisar_si_ya_subido or reintento_confirmado is not None else None
+            if previa and reintento_confirmado is not None and (
+                    motivo_reintento := _motivo_reintento_ahora(previa, reintento_confirmado)):
                 conn.execute("ROLLBACK")
-                return {"status": "incierta", "job": None, "errors": [aviso]}
+                return {"status": "blocked", "job": None, "errors": [motivo_reintento]}
+            from .upload_execution.comun import torrent_ya_subido
+            if previa and (comprobar_incierta or (avisar_si_ya_subido and torrent_ya_subido(previa))) and (
+                    aviso := _aviso_incierta(previa, tracker)):
+                conn.execute("ROLLBACK")
+                # `incierta_job_id`: the attempt the warning is about; confirming binds to it (queue_upload_for_item).
+                return {"status": "incierta", "job": None, "errors": [aviso], "incierta_job_id": previa["id"],
+                        **_marcas_ya_subido(previa)}
         # A copy's source can go meanwhile (an upload made outside whose own request queued nothing deletes its
         # record), or another request can adopt it again (another torrent, library item or fingerprints): checked where
         # the copy is written, so it never points at nothing nor at a source other than the one checked
@@ -773,12 +816,17 @@ def queue_upload_for_item(
     conn=None,
     trailer: str | None = None,
     intake_approval: str = "manual",
+    confirmado_job_id: int | None = None,
+    confirmado_ya_subido: bool = False,
 ) -> dict:
     """Encola la subida de un elemento. `lote_id`: la etiqueta de la tanda o lote al que pertenece (no se hereda
     del trabajo anterior del elemento: solo el reintento de un trabajo la conserva). `tracker`: a cuál (eMuwarez si
     no se dice); para subir a varios, una llamada por tracker, cada una con su `descripcion`. Si la última subida del
     elemento a ese tracker es de resultado incierto, devuelve `status` "incierta" sin encolar, salvo con
-    `confirmar_incierta`: puede que ya esté en el tracker."""
+    `confirmar_incierta`: puede que ya esté en el tracker. The confirmation counts only for the attempt the warning
+    named (`confirmado_job_id`, its `incierta_job_id`): if another attempt became the latest since, it warns again; and
+    one confirmed as an uncertain send whose torrent is now known to be on the tracker (`confirmado_ya_subido` False)
+    warns again with that."""
     own = conn is None
     conn = conn or connect()
     try:
@@ -830,7 +878,9 @@ def queue_upload_for_item(
             tracker=tracker,
             descripcion=descripcion, personal_signature=personal_signature,
             trailer=trailer, intake_approval=intake_approval,
-            comprobar_incierta=not confirmar_incierta,
+            comprobar_incierta=not (confirmada := confirmar_incierta and retry_of_job_id is not None
+                                    and confirmado_job_id == retry_of_job_id),
+            avisar_si_ya_subido=confirmada and not confirmado_ya_subido,
         )
     finally:
         if own:
@@ -852,7 +902,7 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
     conn = conn or connect()
     try:
         from .upload_execution import get_upload_job
-        from .upload_execution.comun import mensaje_incierto, resultado_incierto
+        from .upload_execution.comun import mensaje_incierto, mensaje_ya_subido, resultado_incierto, torrent_ya_subido
         from .upload_execution.consultas import tracker_del_trabajo
 
         original = get_upload_job(original_job_id, conn=conn)
@@ -860,6 +910,9 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
             return {"status": "blocked", "errors": [i18n.t("Job original no encontrado.")], "job": None}
         if original.get("status") not in ("failed", "cancelled"):
             return {"status": "blocked", "errors": [i18n.t("Solo se puede reintentar un job fallido o cancelado.")], "job": None}
+        if torrent_ya_subido(original):
+            return {"status": "blocked", "job": None,
+                    "errors": [mensaje_ya_subido(original, tracker_del_trabajo(original).nombre)]}
         if resultado_incierto(original) and not confirmar_incierta:
             return {"status": "blocked", "job": None, "errors": [mensaje_incierto(tracker_del_trabajo(original).nombre)]}
         if subir_igualmente and not original.get("duplicados_json"):
@@ -924,6 +977,9 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
             descripcion=original.get("descripcion"), personal_signature=bool(original.get("personal_signature")),
             trailer=original.get("trailer"), intake_approval=original["intake_approval"],
             subir_igualmente=subir_igualmente,
+            # The checks above read `original` before the insert's transaction: repeated there against the row as it
+            # is then, since its worker may record the tracker's acceptance in between.
+            reintento_confirmado=confirmar_incierta,
         )
     finally:
         if own:
@@ -999,16 +1055,27 @@ def reconcile_interrupted_jobs(conn=None) -> int:
     conn = conn or connect()
     try:
         rows = conn.execute(
-            "SELECT id, title, torrent_subido, tracker, post_iniciado_at FROM upload_jobs WHERE status IN ({})".format(
+            "SELECT id, title, torrent_subido, tracker, post_iniciado_at, result_torrent_id, prepared_path "
+            "FROM upload_jobs WHERE status IN ({})".format(
                 ",".join("?" * len(ACTIVE_JOB_STATUSES))),
             tuple(ACTIVE_JOB_STATUSES),
         ).fetchall()
         parada, parametros_parada = asignacion_etapa_parada()
         from .upload_execution.comun import mensaje_incierto
+        from .upload_execution.reenvio_qbit import reenvio_posible
         for row in rows:
             nombre = trackers.obtener(row["tracker"] or trackers.POR_DEFECTO).nombre
-            if row["torrent_subido"]:
+            # Once marked failed below; without the torrent's id or its files the resend is refused, so the next
+            # step is checking the tracker instead (reenvio_posible).
+            reenviable = bool(row["torrent_subido"]) and reenvio_posible({**dict(row), "status": "failed"})
+            if reenviable:
                 siguiente = i18n.t("El torrent ya está en {tracker}: usa «Reenviar a qBittorrent».", tracker=nombre)
+            elif row["torrent_subido"]:
+                siguiente = i18n.t("El torrent ya llegó a {tracker}: comprueba que sigue ahí; si lo han borrado, "
+                                   "quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de "
+                                   "subidas, solo si ningún otro torrent los siembra) y borra esta subida de la lista"
+                                   " antes de volver a subirlo con «Subir».",
+                                   tracker=nombre)
             elif row["post_iniciado_at"]:
                 siguiente = mensaje_incierto(nombre)
             else:
@@ -1025,6 +1092,16 @@ def reconcile_interrupted_jobs(conn=None) -> int:
                 from .upload_execution import append_upload_log
                 append_upload_log(
                     row["id"], "error",
+                    # Its torrent is on the tracker: retrying is refused (torrent_ya_subido), the resend seeds it.
+                    i18n.t("La aplicación se detuvo mientras esta subida estaba en marcha, con su torrent ya en "
+                           "{tracker}. Marcada como fallida; no se reintenta: usa «Reenviar a qBittorrent» para "
+                           "sembrarla.", tracker=nombre) if reenviable else
+                    i18n.t("La aplicación se detuvo mientras esta subida estaba en marcha, con su torrent ya en "
+                           "{tracker}. Marcada como fallida; no se reintenta: comprueba en {tracker} que el torrent "
+                           "sigue ahí; si lo han borrado, quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de "
+                           "subidas, solo si ningún otro torrent los siembra) y borra esta subida de la lista antes de volver a subirlo con "
+                           "«Subir».", tracker=nombre)
+                    if row["torrent_subido"] else
                     i18n.t("La aplicación se detuvo mientras esta subida estaba en marcha. "
                            "Marcada como fallida para poder reintentarla. Revisa el archivo antes: "
                            "pudo quedarse a medio renombrar."),

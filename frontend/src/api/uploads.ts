@@ -18,6 +18,12 @@ export interface UploadQueueResult {
   status: string
   job: UploadJob | null
   errors: string[]
+  // With status 'incierta': the last upload's torrent IS on the tracker (it failed or was cancelled afterwards), not a
+  // send cut off that may not have arrived; `puede_reenviar_qbit`, whether «Reenviar a qBittorrent» can seed it.
+  ya_subido?: boolean
+  puede_reenviar_qbit?: boolean
+  // With status 'incierta': the attempt it is about; confirming sends it back (`confirmadoJobId`).
+  incierta_job_id?: number | null
 }
 
 // Queues "Subir a eMuwarez": the job appears immediately in Subidas as
@@ -67,9 +73,15 @@ export async function queueUpload(
   confirmarIncierta = false,
   // The YouTube trailer pasted in the Resumen (its id); without it, TMDb's (or AniList's for an anime).
   trailer?: string,
+  // The attempt `confirmarIncierta` is about (the warning's `incierta_job_id`): a newer one is warned about again.
+  confirmadoJobId?: number | null,
+  // Whether the warning confirmed said its torrent IS on the tracker; one that turned out so since is warned about again.
+  confirmadoYaSubido = false,
 ): Promise<UploadQueueResult> {
   return api.post<UploadQueueResult>(`/library/${itemId}/upload/queue`, {
-    ...(confirmarIncierta ? { confirmar_incierta: true } : {}),
+    ...(confirmarIncierta
+      ? { confirmar_incierta: true, confirmado_job_id: confirmadoJobId ?? null, confirmado_ya_subido: confirmadoYaSubido }
+      : {}),
     ...(tracker ? { tracker } : {}),
     ...(descripcion?.trim() ? { descripcion } : {}),
     ...(descripcion?.trim() && opciones?.personalSignature ? { personal_signature: true } : {}),
