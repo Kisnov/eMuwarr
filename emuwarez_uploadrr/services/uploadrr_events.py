@@ -33,7 +33,8 @@ KNOWN_VERSIONS = (1,)
 # 3: group exceptions by upload type and a per-tracker request budget.
 # Raised on both sides, in the same change, whenever Uploadrr reads something else from a file or acts on it another way.
 # 4: accepts the optional validation rules shown in the upload summary.
-TRACKER_FILES_READER = 4
+# 5: the description keeps only screenshots on the file's `image_hosts` (rehosted ones included).
+TRACKER_FILES_READER = 5
 
 
 def _contract(uploadrr_dir: str | os.PathLike | None) -> dict:

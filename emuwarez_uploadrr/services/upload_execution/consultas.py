@@ -1,12 +1,20 @@
 """Lectura de trabajos de subida (get/list/count), validación previa al arranque y construcción del comando de Uploadrr."""
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
 import logging
+import os
 import secrets
 import sys
 from pathlib import Path
-from typing import Any
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None  # type: ignore[assignment]
+from typing import Any, Iterator
 
 from ...database import get_setting_canonical, row_to_dict, rows_to_dicts
 from ...i18n import t
@@ -232,21 +240,93 @@ def uploads_with_same_file(job: dict, conn) -> list[dict]:
     ).fetchall())
 
 
+def ruta_cerrojo_tmp(uploadrr_path: str, prepared_path: str) -> Path:
+    """The lock Uploadrr holds while it works on `tmp/<nombre>` (copy of `ruta_cerrojo` in
+    uploadrr/src/utils/cerrojo_tmp.py: one of 4096 files picked by a hash of the name)."""
+    cubo = hashlib.sha256(nombre_en_tmp(prepared_path).encode("utf-8", "surrogateescape")).hexdigest()[:3]
+    return Path(uploadrr_path) / "tmp" / ".cerrojos" / f"{cubo}.lock"
+
+
+@contextlib.contextmanager
+def tmp_libre(uploadrr_path: str, prepared_path: str) -> Iterator[bool]:
+    """False while an Uploadrr process works on this name's `tmp/<nombre>` (another file with the same name): the app
+    must not write there then. Otherwise True, holding the lock until the block ends. Without `fcntl` or a usable
+    lock file, True as before."""
+    fd = None
+    try:
+        if fcntl is not None:
+            ruta = ruta_cerrojo_tmp(uploadrr_path, prepared_path)
+            with contextlib.suppress(OSError):
+                if not ruta.parent.is_dir():
+                    ruta.parent.mkdir(parents=True, exist_ok=True)
+                    with contextlib.suppress(OSError):
+                        os.chmod(ruta.parent, 0o1777)  # as Uploadrr leaves it: the CLI may run as another user
+                try:
+                    fd = os.open(ruta, os.O_RDWR | os.O_CREAT, 0o666)
+                    with contextlib.suppress(OSError):
+                        os.fchmod(fd, 0o666)
+                except PermissionError:
+                    fd = os.open(ruta, os.O_RDONLY)  # flock takes a read-only descriptor just the same
+        if fd is not None:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                yield False
+                return
+            except OSError:
+                pass
+        yield True
+    finally:
+        if fd is not None:
+            with contextlib.suppress(OSError):
+                os.close(fd)  # also releases the lock
+
+
+def nombre_en_tmp(prepared_path: str) -> str:
+    """The `<nombre>` of Uploadrr's `tmp/<nombre>` for an upload of `prepared_path`. Uploadrr resolves the path it is
+    given (src/args.py), so a file linked into the uploads folder with a symlink (uploads folder on another disk) is
+    keyed by the library file's name, not the link's. Anything else, or a link whose target is gone, keeps its name."""
+    ruta = Path(prepared_path)
+    try:
+        if ruta.is_symlink() and ruta.exists():
+            return ruta.resolve().name
+    except (OSError, RuntimeError):  # unreadable or a link loop: Uploadrr would not get past it either
+        pass
+    return ruta.name
+
+
+def tmp_es_del_fichero(meta: object, prepared_path: str) -> bool:
+    """Whether a `tmp/<nombre>/meta.json` Uploadrr left belongs to `prepared_path`. Two files of the same name share
+    `tmp/<nombre>` (a symlink's is keyed by the library file's name), so when it records a `path` (the resolved path
+    Uploadrr was given) that path must be this file's; a `--resume` wipes it otherwise (`tmp_de_otro_fichero` in
+    uploadrr/src/utils/meta.py). One without `path` counts only for a path that isn't a symlink, as before."""
+    guardada = meta.get("path") if isinstance(meta, dict) else None
+    try:
+        if isinstance(guardada, str) and guardada:
+            return os.path.realpath(guardada) == os.path.realpath(prepared_path)
+        return not Path(prepared_path).is_symlink()
+    except (OSError, ValueError):
+        return False
+
+
 def base_torrent_de(uploadrr_path: str, prepared_path: str) -> Path:
-    """El BASE.torrent que Uploadrr deja en su `tmp/<nombre>` (nombre = el del fichero o carpeta que sube)."""
-    return Path(uploadrr_path) / "tmp" / Path(prepared_path).name / "BASE.torrent"
+    """El BASE.torrent que Uploadrr deja en su `tmp/<nombre>` (nombre = el del fichero o carpeta que sube, resuelto)."""
+    return Path(uploadrr_path) / "tmp" / nombre_en_tmp(prepared_path) / "BASE.torrent"
 
 
 def base_reutilizable(uploadrr_path: str, prepared_path: str) -> bool:
     """Si Uploadrr reutilizará con --resume el BASE.torrent de `tmp/<nombre>` (torrentman.handle_torrent_creation):
     solo si su meta.json tiene marcado el paso `torrent`, que se marca después de comprobar que el fichero es un .torrent
-    válido. Uno sin la marca (un `--base-desde` cortado entre escribirlo y marcarlo, un hash a medias) lo rehace."""
+    válido. Uno sin la marca (un `--base-desde` cortado entre escribirlo y marcarlo, un hash a medias) lo rehace.
+    Ni uno de otro fichero de la biblioteca con el mismo nombre (`tmp_es_del_fichero`): el de este no se sabe."""
     base = base_torrent_de(uploadrr_path, prepared_path)
     try:
-        pasos = json.loads((base.parent / "meta.json").read_text(encoding="utf-8")).get("pasos_hechos")
+        meta = json.loads((base.parent / "meta.json").read_text(encoding="utf-8"))
+        pasos = meta.get("pasos_hechos")
     except (OSError, ValueError, AttributeError):
         return False
-    return isinstance(pasos, list) and "torrent" in pasos and base.is_file()
+    return (isinstance(pasos, list) and "torrent" in pasos and tmp_es_del_fichero(meta, prepared_path)
+            and base.is_file())
 
 
 def base_desde_para(job: dict, conn, uploadrr_path: str) -> list[str] | None:

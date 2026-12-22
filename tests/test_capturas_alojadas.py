@@ -65,7 +65,8 @@ def test_sin_tmp_la_copia_a_otro_tracker_recibe_las_capturas_alojadas(db_conn, t
     assert f"las 4 que la subida #{emu}" in aviso
     # Solo las capturas: sin `pasos_hechos`, el BASE.torrent sale de --base-desde como hasta ahora.
     assert _sembrado(uploadrr, ruta) == {"image_list": {"main": [
-        {k: v for k, v in _img(f"Peli-{n}.png").items() if k != "ss_time"} for n in range(4)], "episodes": {}}}
+        {k: v for k, v in _img(f"Peli-{n}.png").items() if k != "ss_time"} for n in range(4)], "episodes": {}},
+        "path": os.path.realpath(ruta)}  # another file of the same name that runs first starts from scratch
 
 
 def test_lo_guardado_lleva_host_indice_y_capitulo(db_conn, tmp_path):

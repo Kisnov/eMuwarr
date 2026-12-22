@@ -215,13 +215,35 @@ def test_un_fallo_al_borrar_avisa_y_no_aborta(tmp_path, monkeypatch):
     def falla(*_a, **_k):
         raise PermissionError("sin permiso")
 
-    monkeypatch.setattr(shutil, "rmtree", falla)
+    monkeypatch.setattr(meta_mod.os, "rename", falla)
     monkeypatch.setattr(meta_mod.log, "warning", lambda msg, *a, **k: avisos.append(msg))
 
     assert limpiar_tmp_item(tmp_path, "/media/Peli") is False
 
     assert any("sin permiso" in a for a in avisos)
     assert (tmp_path / "tmp" / "Peli").exists()
+
+
+def test_un_borrado_cortado_no_deja_restos_con_el_nombre_del_item(tmp_path, monkeypatch):
+    """The folder is renamed away before it is deleted: whatever rmtree leaves is not under the item's name."""
+    estado = tmp_path / "tmp" / "Peli"
+    estado.mkdir(parents=True)
+    (estado / "captura.png").write_bytes(b"png")
+    (estado / "meta.json").write_text("{}")
+    monkeypatch.setattr(shutil, "rmtree", lambda *a, **k: (_ for _ in ()).throw(PermissionError("cortado")))
+
+    assert limpiar_tmp_item(tmp_path, "/media/Peli") is True
+
+    assert not estado.exists() and not queda_estado_viejo(tmp_path, "/media/Peli")
+    (apartado,) = (tmp_path / "tmp").iterdir()
+    assert apartado.name.startswith(".borrando-Peli-") and (apartado / "captura.png").exists()
+
+
+@pytest.mark.parametrize("nombre", [".cerrojos", ".borrando-Peli-1234"])
+def test_los_nombres_reservados_de_tmp_no_se_borran(tmp_path, nombre):
+    (tmp_path / "tmp" / nombre).mkdir(parents=True)
+    assert limpiar_tmp_item(tmp_path, f"/media/{nombre}") is False
+    assert (tmp_path / "tmp" / nombre).exists()
 
 
 # ---------------------------------------------------------------------------
@@ -661,7 +683,7 @@ def test_sin_resume_un_borrado_fallido_salta_el_item_y_no_hereda_las_marcas_viej
     base, lanzar = cola
     estado = _estado_viejo(base)
     antes = (estado / "meta.json").read_text()
-    monkeypatch.setattr(shutil, "rmtree", lambda *a, **k: (_ for _ in ()).throw(PermissionError("no")))
+    monkeypatch.setattr(meta_mod.os, "rename", lambda *a, **k: (_ for _ in ()).throw(PermissionError("no")))
 
     with pytest.raises(SystemExit) as salida:
         lanzar()
@@ -979,3 +1001,154 @@ def test_una_variante_guardada_no_se_hereda_al_reanudar(tmp_path):
 
     con = apply_special_logic({"base_dir": str(tmp_path), **normalize_args(parser.parse_args(["-rs", "--variante", "latino"]))})
     assert _run(load_existing_meta(tmp_path, str(item), con))["variante"] == "latino"
+
+
+def test_con_resume_el_estado_de_otro_fichero_con_el_mismo_nombre_se_borra(cola, capsys, tmp_path):
+    """Two files of the same name share tmp/<uuid>: a --resume doesn't take the other one's screenshots or BASE.torrent."""
+    base, lanzar = cola
+    estado = _estado_viejo(base)
+    meta = json.loads((estado / "meta.json").read_text())
+    (estado / "meta.json").write_text(json.dumps({**meta, "path": str(tmp_path / "otra" / "Peli")}))
+
+    lanzar(resume=True)
+
+    assert not (estado / "captura.png").exists() and not (estado / "BASE.torrent").exists()
+    assert Aplicacion.fases == ["capturas", "torrent"]
+    assert json.loads((estado / "meta.json").read_text())["path"] == str(tmp_path / "media" / "Peli")
+
+
+def test_con_resume_el_estado_del_mismo_fichero_se_conserva(cola, capsys, tmp_path):
+    base, lanzar = cola
+    estado = _estado_viejo(base)
+    meta = json.loads((estado / "meta.json").read_text())
+    (estado / "meta.json").write_text(json.dumps({**meta, "path": str(tmp_path / "media" / "Peli")}))
+
+    lanzar(resume=True)
+
+    assert (estado / "captura.png").exists()
+    assert _pasos(capsys) == ["Step done: screenshots", "Step done: torrent"]
+
+
+@pytest.mark.parametrize("contenido", [{"pasos_hechos": []}, {"path": ""}, "no es json"])
+def test_un_meta_json_sin_ruta_no_se_juzga_de_otro_fichero(tmp_path, contenido):
+    from src.utils.meta import tmp_de_otro_fichero
+    estado = tmp_path / "tmp" / "Peli"
+    estado.mkdir(parents=True)
+    (estado / "meta.json").write_text(contenido if isinstance(contenido, str) else json.dumps(contenido))
+    assert not tmp_de_otro_fichero(tmp_path, str(tmp_path / "media" / "Peli"))
+
+
+def test_una_ruta_guardada_con_nul_no_rompe_la_cola(tmp_path):
+    from src.utils.meta import tmp_de_otro_fichero
+    estado = tmp_path / "tmp" / "Peli"
+    estado.mkdir(parents=True)
+    (estado / "meta.json").write_text(json.dumps({"path": "a\u0000b"}))
+    assert not tmp_de_otro_fichero(tmp_path, str(tmp_path / "media" / "Peli"))
+
+
+def test_un_base_desde_fallido_tras_el_estado_de_otro_fichero_no_deja_su_torrent_al_reintento(cola, monkeypatch, tmp_path):
+    """The other file's BASE.torrent goes before --base-desde runs: a failed source and a retry can't reuse it."""
+    base, lanzar = cola
+    estado = _estado_viejo(base)
+    meta = json.loads((estado / "meta.json").read_text())
+    (estado / "meta.json").write_text(json.dumps({**meta, "path": str(tmp_path / "otra" / "Peli")}))
+
+    async def falla(self, meta):
+        return "base_sin_torrent", "--base-desde: sin torrent"
+    monkeypatch.setattr(upload.Uploadrr, "_base_desde", falla)
+
+    with pytest.raises(SystemExit):
+        lanzar(resume=True, base_desde=["EMU:1"])
+
+    assert not (estado / "BASE.torrent").exists() and not (estado / "captura.png").exists()
+    guardado = json.loads((estado / "meta.json").read_text())
+    assert guardado["path"] == str(tmp_path / "media" / "Peli") and guardado["pasos_hechos"] == []
+
+    async def sin_torrent(self, meta):  # the source answers now but leaves no BASE.torrent here
+        return None
+    monkeypatch.setattr(upload.Uploadrr, "_base_desde", sin_torrent)
+    Aplicacion.fases = []
+    lanzar(resume=True, base_desde=["EMU:1"])  # the retry makes its own torrent and screenshots
+
+    assert Aplicacion.fases == ["capturas", "torrent"]
+
+
+def test_una_subida_espera_a_otra_que_usa_el_mismo_tmp(cola, monkeypatch):
+    """Two different files with the same name: the second process waits before touching tmp/<uuid>."""
+    from src.utils import cerrojo_tmp
+    if cerrojo_tmp.fcntl is None:
+        pytest.skip("sin fcntl")
+    base, lanzar = cola
+    monkeypatch.setattr(cerrojo_tmp, "ESPERA_S", 0.01)
+    otro = cerrojo_tmp.CerrojoTmp()
+    _run(otro.tomar(base, "/otra/Peli", lambda: None))
+    esperas = []
+
+    async def dormir(segundos):
+        esperas.append(segundos)
+        assert not Aplicacion.fases  # nothing ran while the other one held the lock
+        otro.soltar()
+    monkeypatch.setattr(cerrojo_tmp, "_esperar", dormir)
+
+    lanzar()
+
+    assert esperas == [0.01]
+    assert Aplicacion.fases == ["capturas", "torrent"]
+
+
+def test_el_cerrojo_se_suelta_al_terminar_y_no_bloquea_otros_nombres(tmp_path):
+    from src.utils import cerrojo_tmp
+    if cerrojo_tmp.fcntl is None:
+        pytest.skip("sin fcntl")
+    nombres = ["A.mkv", "B.mkv", "C.mkv", "D.mkv"]
+    distinto = next(n for n in nombres if cerrojo_tmp.ruta_cerrojo(tmp_path, "/x/" + n)
+                    != cerrojo_tmp.ruta_cerrojo(tmp_path, "/x/Peli"))
+    uno, dos = cerrojo_tmp.CerrojoTmp(), cerrojo_tmp.CerrojoTmp()
+    _run(uno.tomar(tmp_path, "/x/Peli", lambda: pytest.fail("no debía esperar")))
+    _run(dos.tomar(tmp_path, "/y/" + distinto, lambda: pytest.fail("otro nombre no espera")))
+    dos.soltar()
+    uno.soltar()
+    _run(dos.tomar(tmp_path, "/y/Peli", lambda: pytest.fail("ya estaba libre")))
+    dos.soltar()
+    assert {p.name for p in (tmp_path / "tmp" / ".cerrojos").iterdir()} <= {
+        cerrojo_tmp.ruta_cerrojo(tmp_path, "/x/" + n).name for n in ["Peli", distinto]}
+
+
+def test_el_torrent_del_cliente_con_los_mismos_tamanos_y_otros_bytes_no_se_reutiliza(torrents, monkeypatch):
+    """Another file with the same name and size in qBittorrent: its pieces are checked before it becomes BASE.torrent."""
+    contenido, base, torrent = torrents
+
+    class ClientesConTorrent:
+        def __init__(self, config):
+            pass
+
+        async def find_existing_torrent(self, meta):
+            return "hash"
+
+    async def importa_el_de_otro(self, reuse, base_dir, uuid):
+        _torrent_valido(torrent, contenido)
+        (contenido / "Peli.mkv").write_bytes(b"y" * 4096)  # same name and size, other bytes
+
+    import src.clients
+
+    monkeypatch.setattr(src.clients, "Clients", ClientesConTorrent)
+    monkeypatch.setattr(TorrentMakerFalso, "from_existing", importa_el_de_otro, raising=False)
+
+    _run(torrentman.handle_torrent_creation({}, _meta(contenido, base)))
+
+    assert TorrentMakerFalso.creados == 1
+    assert torrentman.pieza_distinta(torrent, contenido) is None
+
+
+@pytest.mark.parametrize("resume", [False, True])
+def test_un_item_con_un_nombre_reservado_de_tmp_se_salta(cola, tmp_path, resume):
+    base, lanzar = cola
+    cerrojos = base / "tmp" / ".cerrojos"
+    cerrojos.mkdir(parents=True)
+    (cerrojos / "abc.lock").write_bytes(b"")
+
+    with pytest.raises(SystemExit):
+        lanzar(path=str(tmp_path / "media" / ".cerrojos"), resume=resume)
+
+    assert Aplicacion.fases == []
+    assert [p.name for p in cerrojos.iterdir()] == ["abc.lock"]

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import posixpath
 import re
 import sqlite3
@@ -305,6 +306,15 @@ def _indices(torrents: list[dict[str, Any]]) -> dict[str, dict[str, list[dict[st
     return {"contenido": por_contenido, "guardado": por_guardado, "nombre": por_nombre}
 
 
+def _como_contenido(ruta: str, por_contenido: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """The torrents with `ruta` as content. A file linked into the uploads folder with a symlink is seeded from the
+    library (Uploadrr resolves the link and gives qBittorrent the library folder): then its target's path counts."""
+    candidatos = por_contenido.get(_norm(ruta), [])
+    if not candidatos and os.path.islink(ruta):
+        candidatos = por_contenido.get(_norm(os.path.realpath(ruta)), [])
+    return candidatos
+
+
 def casar(ruta: Optional[str], indices: dict[str, dict[str, list[dict[str, Any]]]], etiqueta: str,
           raiz: str | Iterable[str] | None = None, *, tracker: str = POR_DEFECTO,
           result_url: Optional[str] = None) -> tuple[Optional[dict[str, Any]], str]:
@@ -407,7 +417,7 @@ def completo_en_qbit(conn: sqlite3.Connection, rutas: dict[str, str]) -> dict[st
     salida: dict[str, Optional[str]] = {}
     for ruta in rutas:
         nombre = posixpath.basename(_norm(ruta))
-        candidatos = por_contenido.get(_norm(ruta), [])
+        candidatos = _como_contenido(ruta, por_contenido)
         if not candidatos:
             salida[ruta] = i18n.t("qBittorrent no tiene ningún torrent con «{nombre}» de la carpeta de subidas como "
                                   "contenido.", nombre=nombre)
@@ -445,6 +455,6 @@ def content_infohashes_by_path(conn: sqlite3.Connection, rutas: Iterable[str]) -
     if torrents is None:
         return {}
     contenido = _indices(torrents)["contenido"]
-    return {r: [t["hash"].lower() for t in contenido.get(_norm(r), [])
+    return {r: [t["hash"].lower() for t in _como_contenido(r, contenido)
                 if (t["progress"] or 0) >= 1 and estado_de(t)[0] in ("sembrando", "en_cola", "pausado")
                 and _INFO_HASH.fullmatch(t["hash"].lower())] for r in rutas}
