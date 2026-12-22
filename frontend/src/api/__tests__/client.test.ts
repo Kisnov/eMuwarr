@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import {
-  api, ApiClientError, endSession, esSesionCaducada, extractErrorDetail, retainClosedSession, setToken,
+  api, ApiClientError, endSession, esSesionCaducada, extractErrorDetail, releaseClosedSession, retainClosedSession, setToken,
   setUnauthorizedHandler,
 } from '../client'
 
@@ -65,6 +65,23 @@ describe('a session closed by a restore', () => {
     endSession()
     expect(salir).toHaveBeenCalledTimes(1)
     // Afterwards a 401 leaves again, as always.
+    await expect(api.get('/x')).rejects.toThrow()
+    expect(salir).toHaveBeenCalledTimes(2)
+  })
+
+  it('a restore that closed nothing releases the hold and leaves for a 401 it held', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 401 }))
+    const salir = vi.fn()
+    setUnauthorizedHandler(salir)
+    retainClosedSession()
+    releaseClosedSession()
+    expect(salir).not.toHaveBeenCalled()  // nothing was held
+
+    retainClosedSession()
+    await expect(api.get('/x')).rejects.toThrow()
+    expect(salir).not.toHaveBeenCalled()
+    releaseClosedSession()
+    expect(salir).toHaveBeenCalledTimes(1)
     await expect(api.get('/x')).rejects.toThrow()
     expect(salir).toHaveBeenCalledTimes(2)
   })

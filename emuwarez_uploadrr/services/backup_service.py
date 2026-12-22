@@ -827,7 +827,10 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
         error = t("La restauración no se completó ({motivo})", motivo=texto_de_error(exc))
         if previa:
             error += t(". Lo que había antes está en {name}: restáurala para deshacerlo", name=previa["archive_name"])
-        return {"ok": False, "dry_run": False, "error": error}
+        if sesiones_cerradas:
+            error += t(". Se han cerrado todas las sesiones: vuelve a iniciar sesión")
+        # The copy's database may already be in place, its sessions all revoked: the UI must know it to keep this on screen.
+        return {"ok": False, "dry_run": False, "error": error, "sesiones_cerradas": sesiones_cerradas}
     finally:
         # Whichever database is live now, restored or not, may carry another language; set_setting didn't write it.
         if (config_dir / _DB_NAME).exists():

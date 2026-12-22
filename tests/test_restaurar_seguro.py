@@ -575,6 +575,9 @@ def test_una_restauracion_que_falla_a_medias_no_deja_subidas_en_marcha(cfg, tmp_
         r = _aplicar(archivo)
 
     assert r["ok"] is False and "no se completó" in r["error"]
+    # The copy's database was already in place, its sessions revoked: the UI keeps this answer on screen.
+    assert r["sesiones_cerradas"] is True
+    assert "Se han cerrado todas las sesiones" in r["error"]
     assert _estado(subida) == ("failed", None)
     previa = next(cfg.glob("backups/emuwarez_config_antes_de_restaurar_*"))
     assert _aplicar(str(previa))["ok"] is True
