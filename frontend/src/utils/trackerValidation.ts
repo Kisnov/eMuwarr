@@ -17,9 +17,16 @@ function descriptionParts(description: string) {
   return { body, automatic }
 }
 
-// The different images in the text, the ones descgen.py counts (_IMAGE).
-const imagesIn = (body: string) =>
-  new Set([...body.matchAll(/\[img\b[^\]]*\]\s*([^\s[\]]+)\s*\[\/img\]/gi)].map(match => match[1])).size
+// The different images in the text, the ones descgen.py counts (_images_in). Those of a comparison are bare
+// addresses, and only its complete rows are written.
+function imagesIn(body: string) {
+  const images = new Set([...body.matchAll(/\[img\b[^\]]*\]\s*([^\s[\]]+)\s*\[\/img\]/gi)].map(match => match[1]))
+  for (const [, sources, block] of body.matchAll(/\[comparison=([^\]]*)\]([\s\S]*?)\[\/comparison\]/g)) {
+    const found = block.match(/https?:\/\/[^\s,[\]]+\.(?:png|jpg)/gi) ?? []
+    found.slice(0, found.length - found.length % sources.split(',').length).forEach(url => images.add(url))
+  }
+  return images.size
+}
 
 const YEAR = /\b(?:18|19|20)\d{2}\b/
 const withSpaces = (text: string) => text.replace(/[\s._-]+/g, ' ').trim().toLowerCase()
@@ -72,7 +79,7 @@ export function validateSummary(target: TrackerParaSubir, name: string | null | 
     } else if (max && taken && taken > max) {
       problems.push(t('Capturas: {n}, más del máximo de {max}.', { n: taken, max }))
     } else if (screens && total != null) {
-      passed.push(t('Capturas: {n}.', { n: total }))
+      passed.push(t('Capturas previstas: {n}.', { n: total }))
     } else {
       if (!screens) checks.push(t('El marcador desactiva las capturas automáticas.'))
       checks.push(min && max ? t('Comprueba las capturas al subir (entre {min} y {max}).', { min, max })

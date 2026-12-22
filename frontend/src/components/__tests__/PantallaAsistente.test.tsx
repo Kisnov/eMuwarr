@@ -586,7 +586,7 @@ describe('película', () => {
     await escribirEn(area('Descripción para Milnueve'), '# USE: as-is')
     expect(trackerReport('Milnueve')).toBe('Milnueve · ⚠ El marcador desactiva las capturas automáticas. Capturas: 0 de 1 como mínimo.')
     await escribirEn(area('Descripción para Milnueve'), '')
-    expect(trackerReport('Milnueve')).toBe('Milnueve · ✓ Capturas: 4.')
+    expect(trackerReport('Milnueve')).toBe('Milnueve · ✓ Capturas previstas: 4.')
     await escribirEn(area('Descripción para Milnueve'), '[b]Solo Milnueve[/b]')
 
     await pulsar(boton('Subir a eMuwarez, N.O.B.S y Milnueve'))

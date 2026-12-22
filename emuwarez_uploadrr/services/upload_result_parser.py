@@ -139,7 +139,7 @@ def texto_aviso_capturas(data) -> str | None:
         return t("Capturas en la descripción: {n}, y el tracker pide {min} como mínimo. Añade las que faltan en su ficha.",
                  n=count, min=minimum)
     if maximum and count > maximum:
-        return t("Capturas en la descripción: {n}, y el tracker admite {max} como máximo. Quita las que sobran en su ficha.",
+        return t("Capturas añadidas por Uploadrr: {n}, y el tracker admite {max} como máximo. Quita las que sobran en su ficha.",
                  n=count, max=maximum)
     return None
 
