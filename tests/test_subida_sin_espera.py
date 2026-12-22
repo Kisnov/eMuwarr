@@ -1478,3 +1478,89 @@ def test_poll_failure_preserves_one_claim_without_blocking_a_different_source(db
     assert procesos._PROCESOS[previous] is child and procesos._UNOBSERVED[previous] is child
     assert uq._dispatch_plan(db_conn, [pending, other], 3, check_shared=True) == ([pending, other], set(), None)
     assert previous not in procesos._PROCESOS and previous not in procesos._UNOBSERVED
+
+
+@pytest.mark.parametrize("prep_first", [False, True])
+def test_direct_start_and_prepared_handoff_share_one_durable_claim(
+        db_conn, tmp_path, puerta, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch, prep_first):
+    from contextlib import closing
+
+    from emuwarez_uploadrr.database import connect
+
+    _ajustes_uploadrr(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
+    prepared = tmp_path / "prepared.mkv"
+    prepared.write_bytes(b"fixture")
+    job = _fila_lista(db_conn, prepared)
+    monkeypatch.setattr(concurrencia, "get_upload_max_concurrent", lambda conn=None: 0)
+    entered, finish = threading.Event(), threading.Event()
+    launches = []
+
+    def execute(job_id, _cmd, _secrets):
+        launches.append(job_id)
+        entered.set()
+        assert finish.wait(3)
+        assert uq.escribir_estado(job_id, desde=("ready",), status="completed", stage="completed")
+
+    def start(pre_gated, conn):
+        return ue.start_upload_job(job, dry_run=False, start=True, confirmation=ue.CONFIRMATION_TOKEN,
+                                   conn=conn, pre_gated=pre_gated)
+
+    monkeypatch.setattr(ejecucion, "_run_uploadrr_subprocess_body", execute)
+    assert puerta.acquire(job)  # preparation already holds one slot before exposing the ready row
+    prep_owns_slot = True
+    try:
+        # Keep the first worker before it writes 'running'. Give the other
+        # start a separate connection, as it would have from another process.
+        assert start(prep_first, db_conn)["error"] is None
+        prep_owns_slot = not prep_first
+        assert entered.wait(3)
+        assert _estado(db_conn, job)["stage"] == ue.ETAPA_ESPERANDO_TURNO
+        with closing(connect()) as competing:
+            assert start(not prep_first, competing)["error"] == "ya_en_espera"
+        if prep_owns_slot:
+            assert puerta._active == 2  # the refused handoff did not release its caller's slot
+            puerta.release()
+            prep_owns_slot = False
+        assert puerta._active == 1
+        assert launches == [job]
+    finally:
+        if prep_owns_slot:
+            puerta.release()
+        finish.set()
+        assert _esperar(lambda: puerta._active == 0 and job not in uq._local_content_owners())
+
+
+@pytest.mark.parametrize("pre_gated", [False, True])
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_failed_thread_launch_returns_only_its_durable_claim(
+        db_conn, tmp_path, puerta, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch,
+        pre_gated, cancelled):
+    _ajustes_uploadrr(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
+    prepared = tmp_path / "prepared.mkv"
+    prepared.write_bytes(b"fixture")
+    job = _fila_lista(db_conn, prepared)
+
+    real_start = threading.Thread.start
+
+    def fail(thread):
+        if thread._target not in (ejecucion._run_uploadrr_subprocess, ejecucion._run_handed_off_upload):
+            return real_start(thread)
+        assert _estado(db_conn, job)["stage"] == ue.ETAPA_ESPERANDO_TURNO
+        if cancelled:
+            assert ue.cancel_upload_job(job, conn=db_conn)["ok"]
+        raise RuntimeError("thread unavailable")
+
+    if pre_gated:
+        assert puerta.acquire(job)
+    monkeypatch.setattr(threading.Thread, "start", fail)
+    try:
+        with pytest.raises(RuntimeError, match="thread unavailable"):
+            ue.start_upload_job(job, dry_run=False, start=True, confirmation=ue.CONFIRMATION_TOKEN,
+                                conn=db_conn, pre_gated=pre_gated)
+        row = _estado(db_conn, job)
+        assert (row["status"], row["stage"]) == (("cancelled", "cancelled") if cancelled else ("ready", "preflight"))
+        assert puerta._active == int(pre_gated)
+        assert job not in uq._local_content_owners()
+    finally:
+        if pre_gated:
+            puerta.release()

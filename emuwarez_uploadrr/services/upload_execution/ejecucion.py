@@ -876,83 +876,87 @@ def start_upload_job(
             "error": None,
         }
 
-        if not pre_gated:
-            # Va a esperar plaza siguiendo en 'ready': la fase lo dice en la base
-            # antes de lanzar el hilo, para que Cancelar (también desde otro
-            # proceso) la encuentre desde el primer momento.
-            from ..upload_states import escribir_estado
-            # Only one start takes the row to the waiting stage; a later one is refused before it writes anything,
-            # so a block below gives back only what this call took, never a wait another start holds. The stage to
-            # give back is read from the row and the take only succeeds if it is still that one (compare-and-swap):
-            # the job read above may be stale, e.g. a wait another start held and has given back since.
-            tomada = False
-            etapa_antes = "preflight"
-            for _ in range(3):
-                fila = conn.execute("SELECT status, stage FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
-                if fila is None or fila["status"] != "ready" or fila["stage"] == ETAPA_ESPERANDO_TURNO:
-                    break
-                tomada = conn.execute(
-                    "UPDATE upload_jobs SET stage = ?, updated_at = ? WHERE id = ? AND status = 'ready' AND stage IS ?",
-                    (ETAPA_ESPERANDO_TURNO, _now(), job_id, fila["stage"])).rowcount > 0
-                if tomada:
-                    etapa_antes = fila["stage"] or "preflight"
-                    break
-            conn.commit()
-            if not tomada:
-                # Another start of this job already waits for its slot (or the row left 'ready'): a second thread would
-                # run the same job twice, and writing the stage here could undo the first start's own give-back.
-                mensaje = t("La subida #{job_id} ya está esperando plaza.", job_id=job_id)
-                return {
-                    "job_id": job_id,
-                    "action": "blocked",
-                    "status": "blocked",
-                    "stage": None,
-                    "dry_run": False,
-                    "errors": [mensaje],
-                    "warnings": [],
-                    "command_preview": None,
-                    "message": mensaje,
-                    "error": "ya_en_espera",
-                }
-            # Same value again, through the one writer that tells the UI.
-            escribir_estado(job_id, desde={"ready"}, stage=ETAPA_ESPERANDO_TURNO, conn=conn)
-            # A resend to qBittorrent of the same content shares the file and tmp/<name>. Checked after the row shows
-            # it waiting for a slot, which a resend's claim already counts, so the two can't both go ahead.
-            from ..upload_queue import resend_running_for_content
-            reenvio = resend_running_for_content(conn, job_id)
-            if reenvio is not None:
-                escribir_estado(job_id, desde={"ready"}, stage=etapa_antes, conn=conn)
-                mensaje = t("La subida #{job_id} del mismo contenido se está reenviando a qBittorrent; "
-                            "empieza cuando termine.", job_id=reenvio["id"])
-                return {
-                    "job_id": job_id,
-                    "action": "blocked",
-                    "status": "blocked",
-                    "stage": None,
-                    "dry_run": False,
-                    "errors": [mensaje],
-                    "warnings": [],
-                    "command_preview": None,
-                    "message": mensaje,
-                    "error": "reenvio_en_curso",
-                }
-        hilo = threading.Thread(
-            target=_run_handed_off_upload if pre_gated else _run_uploadrr_subprocess,
-            args=(job_id, cmd, secrets),
-            daemon=True,
-        )
-        # Before the thread starts, so its end or fail line can't come first.
-        log_event(logger, "upload", "start", "Subida iniciada", job=job_id, tracker=(job or {}).get("tracker"),
-                  titulo=(job or {}).get("title") or (job or {}).get("torrent_name") or "?")
-        if pre_gated:
-            # Claim before start: preparation may end before the execution thread's first instruction.
-            with _PROCESOS_LOCK:
-                _UPLOAD_HANDOFFS.add(job_id)
+        from ..upload_states import escribir_estado
+
+        # Direct starts and prepared handoffs take the same durable claim. A
+        # handoff already owns a concurrency slot, not the right to start this
+        # particular row; the direct caller can run in a different process.
+        tomada = False
+        etapa_antes = "preflight"
+        for _ in range(3):
+            fila = conn.execute("SELECT status, stage FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+            if fila is None or fila["status"] != "ready" or fila["stage"] == ETAPA_ESPERANDO_TURNO:
+                break
+            tomada = conn.execute(
+                "UPDATE upload_jobs SET stage = ?, updated_at = ? WHERE id = ? AND status = 'ready' AND stage IS ?",
+                (ETAPA_ESPERANDO_TURNO, _now(), job_id, fila["stage"])).rowcount > 0
+            if tomada:
+                etapa_antes = fila["stage"] or "preflight"
+                break
+        conn.commit()
+        if not tomada:
+            mensaje = t("La subida #{job_id} ya está esperando plaza.", job_id=job_id)
+            return {
+                "job_id": job_id,
+                "action": "blocked",
+                "status": "blocked",
+                "stage": None,
+                "dry_run": False,
+                "errors": [mensaje],
+                "warnings": [],
+                "command_preview": None,
+                "message": mensaje,
+                "error": "ya_en_espera",
+            }
+
+        def devolver_turno() -> None:
+            escribir_estado(job_id, desde={"ready"}, desde_etapa=ETAPA_ESPERANDO_TURNO,
+                            stage=etapa_antes, conn=conn)
+
+        registered = False
         try:
+            # Notify through the state writer, without undoing a cancellation.
+            escribir_estado(job_id, desde={"ready"}, desde_etapa=ETAPA_ESPERANDO_TURNO,
+                            stage=ETAPA_ESPERANDO_TURNO, conn=conn)
+            if not pre_gated:
+                # The durable claim already keeps new resends off these files.
+                from ..upload_queue import resend_running_for_content
+
+                reenvio = resend_running_for_content(conn, job_id)
+                if reenvio is not None:
+                    devolver_turno()
+                    mensaje = t("La subida #{job_id} del mismo contenido se está reenviando a qBittorrent; "
+                                "empieza cuando termine.", job_id=reenvio["id"])
+                    return {
+                        "job_id": job_id,
+                        "action": "blocked",
+                        "status": "blocked",
+                        "stage": None,
+                        "dry_run": False,
+                        "errors": [mensaje],
+                        "warnings": [],
+                        "command_preview": None,
+                        "message": mensaje,
+                        "error": "reenvio_en_curso",
+                    }
+            hilo = threading.Thread(
+                target=_run_handed_off_upload if pre_gated else _run_uploadrr_subprocess,
+                args=(job_id, cmd, secrets),
+                daemon=True,
+            )
+            # Before the thread starts, so its end or fail line can't come first.
+            log_event(logger, "upload", "start", "Subida iniciada", job=job_id, tracker=(job or {}).get("tracker"),
+                      titulo=(job or {}).get("title") or (job or {}).get("torrent_name") or "?")
+            if pre_gated:
+                # The preparation worker may finish before the execution thread's first instruction.
+                with _PROCESOS_LOCK:
+                    _UPLOAD_HANDOFFS.add(job_id)
+                    registered = True
             hilo.start()
         except Exception as exc:
-            if pre_gated:
+            if registered:
                 _finish_upload_handoff(job_id)
+            devolver_turno()
             log_event(logger, "upload", "fail", "Subida: no se pudo arrancar el hilo", level=logging.ERROR,
                       job=job_id, error=texto_de_error(exc))
             raise
