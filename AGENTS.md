@@ -35,8 +35,8 @@ the subprocess boundary, also read [Uploadrr instructions](uploadrr/AGENTS.md).
 - Bound queries and concurrency, avoid N+1 reads, virtualize lists and cache expensive media reads.
   Never scan files on page load. Long jobs need progress, start/end/failure logs and safe retries.
 - For UI text or backend messages read [translations](docs/development.md#languages-and-translations).
-  Spanish defaults need English entries via `t()`/`tj()` or backend `t()`/`N_()`. Match stored messages
-  in both languages. Use `calc(var(--vh100) * …)` instead of raw vh/dvh.
+  Spanish defaults need English and Catalan entries via `t()`/`tj()` or backend `t()`/`N_()`. Match stored
+  messages in every language. Use `calc(var(--vh100) * …)` instead of raw vh/dvh.
 - For [audio checks](docs/development.md#audio-and-push-events), missing language (empty, und, mis, mul)
   blocks MKV uploads, warns on other containers and passes ISO. `zxx` means no dialogue and stays valid.
 

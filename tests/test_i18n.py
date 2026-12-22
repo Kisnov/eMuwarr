@@ -1,4 +1,5 @@
-"""The backend's English dictionary (emuwarez_uploadrr/i18n): every key used has an entry and every entry is used."""
+"""The backend's English and Catalan dictionaries (emuwarez_uploadrr/i18n): every key used has an entry in each and
+every entry is used."""
 from __future__ import annotations
 
 import ast
@@ -7,6 +8,7 @@ from pathlib import Path
 
 from emuwarez_uploadrr import i18n
 from emuwarez_uploadrr.i18n import N_, set_language, t
+from emuwarez_uploadrr.i18n.ca import CA, CA_PARTS
 from emuwarez_uploadrr.i18n.en import EN, EN_PARTS
 
 PACKAGE = Path(i18n.__file__).parent.parent
@@ -75,6 +77,35 @@ def test_english_keeps_the_same_placeholders():
         return sorted(re.findall(r"\{\w+\}", s))
 
     assert [es for es, en in EN.items() if names(es) != names(en)] == []
+
+
+def test_catalan_mirrors_english_area_by_area():
+    """ca/ has the same modules as en/ with the same keys, so a new text needs both translations."""
+    assert sorted(CA_PARTS) == sorted(EN_PARTS)
+    diff = {area: sorted(EN_PARTS[area].keys() ^ CA_PARTS[area].keys()) for area in EN_PARTS}
+    assert {area: keys for area, keys in diff.items() if keys} == {}
+
+
+def test_catalan_keeps_the_same_placeholders_and_is_not_empty():
+    def names(s: str) -> list[str]:
+        return sorted(re.findall(r"\{\w+\}", s))
+
+    assert [es for es, ca in CA.items() if names(es) != names(ca) or not ca.strip()] == []
+
+
+def test_a_key_shared_by_two_areas_has_the_same_catalan():
+    first: dict[str, str] = {}
+    clashes = [es for part in CA_PARTS.values() for es, ca in part.items() if first.setdefault(es, ca) != ca]
+    assert clashes == []
+
+
+def test_catalan_from_the_setting(client, auth_headers):
+    es, ca = next(iter(CA.items()))
+    client.put("/api/settings", json={"ui_language": "ca"}, headers=auth_headers)
+    assert t(es) == ca
+    assert t("Sin traducir") == "Sin traducir"
+    client.put("/api/settings", json={"ui_language": "es"}, headers=auth_headers)
+    assert t(es) == _spanish(es)
 
 
 def test_spanish_by_default_with_placeholders_filled():
@@ -156,6 +187,23 @@ def test_the_english_qbittorrent_line_still_marks_the_torrent_as_sent():
     assert t(QBIT_AÑADIDO) == "qBittorrent: torrent added successfully."
 
 
+def test_the_catalan_qbittorrent_line_still_marks_the_torrent_as_sent():
+    from emuwarez_uploadrr.services.upload_execution.comun import QBIT_AÑADIDO
+    from emuwarez_uploadrr.services.upload_execution.registro import _marca_torrent_subido
+    set_language("ca")
+    added = t(QBIT_AÑADIDO)
+    assert added == CA[QBIT_AÑADIDO] and added != QBIT_AÑADIDO
+    assert _marca_torrent_subido(added)
+
+
+def test_a_catalan_per_item_failure_skips_the_brake():
+    from emuwarez_uploadrr.services.batches import failure_reason
+    set_language("ca")
+    gone = i18n.t("El elemento ya no existe en la biblioteca.")
+    assert gone == CA["El elemento ya no existe en la biblioteca."] and "biblioteca" in gone
+    assert failure_reason(gone) is None
+
+
 def test_the_upload_steps_in_english():
     from emuwarez_uploadrr.services.upload_steps import steps_for_upload
     set_language("en")
@@ -165,14 +213,15 @@ def test_the_upload_steps_in_english():
     assert [s["nombre"] for s in steps[-1]["subpasos"]] == ["Screenshots", "Torrent", "Upload to N.O.B.S"]
 
 
-def test_the_batch_brake_markers_match_the_english_messages():
-    """A per-item failure written in English must still skip the brake: wherever a Spanish key has the marker, its
-    English has the English marker."""
+def test_the_batch_brake_markers_match_the_translated_messages():
+    """A per-item failure written in English or Catalan must still skip the brake: wherever a Spanish key has the
+    marker, its English and Catalan have their markers."""
     from emuwarez_uploadrr.services.batches import _APP_MARKERS
-    for es, en in _APP_MARKERS:
+    for es, en, ca in _APP_MARKERS:
         for key, english in EN.items():
             if es.casefold() in key.casefold():
                 assert en.casefold() in english.casefold(), f"«{key}» → «{english}» lacks «{en}»"
+                assert ca.casefold() in CA[key].casefold(), f"«{key}» → «{CA[key]}» lacks «{ca}»"
 
 
 def test_an_english_preparation_failure_still_counts_per_item():
