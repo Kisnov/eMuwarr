@@ -97,8 +97,27 @@ describe('LoadedView', () => {
     })
     await montar(<LoadedView onClose={() => {}} onEncolado={() => {}} />)
     await esperar(() => texto().includes('Peli A'))
-    for (const dato of ['1080p BluRay', 'Ya hay uno igual o mejor en N.O.B.S', 'No va a eMuwarez: sin castellano.', 'Sin catálogo local de Milnueve'])
-      expect(texto()).toContain(dato)
+    for (const dato of ['1080p BluRay', 'Sin catálogo local de Milnueve']) expect(texto()).toContain(dato)
+    // With several reasons, one line that unfolds.
+    const reasons = ['Ya hay uno igual o mejor en N.O.B.S', 'No va a eMuwarez: sin castellano.']
+    for (const reason of reasons) expect(texto()).not.toContain(reason)
+    await pulsar(boton('No se ofrece en N.O.B.S, eMuwarez'))
+    for (const reason of reasons) expect(texto()).toContain(reason)
+    expect(boton('No se ofrece en N.O.B.S, eMuwarez')?.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('un solo motivo se dice sin desplegar, y lo que revisar siempre se ve', async () => {
+    vi.mocked(getSubirTambien).mockResolvedValue({
+      trackers: [EMU, NOBS, MNV],
+      subidas: [subida(1, 'Peli A', { trackers: [MNV], notas: [
+        { tracker: 'nobs', tipo: 'ya_lo_tiene', texto: 'Ya hay uno igual en N.O.B.S.' },
+        { tracker: 'mnv', tipo: 'revisar', texto: 'En Milnueve: no es un trump claro.' }] })],
+    })
+    await montar(<LoadedView onClose={() => {}} onEncolado={() => {}} />)
+    await esperar(() => texto().includes('Peli A'))
+    expect(texto()).toContain('Ya hay uno igual en N.O.B.S.')
+    expect(texto()).toContain('En Milnueve: no es un trump claro.')
+    expect(texto()).not.toContain('No se ofrece en')
   })
 
   it('solo lo elegido a mano: una petición con las subidas y los trackers marcados', async () => {
@@ -115,7 +134,8 @@ describe('LoadedView', () => {
 
     await pulsar(casillaDe('Peli A'))
     await pulsar(casillaDe('Peli B'))
-    await pulsar(boton('Subir 2 subidas'))
+    // Two uploads, each to two trackers.
+    await pulsar(boton('Subir 2 subidas · 4 copias'))
 
     expect(subirTambien).toHaveBeenCalledWith([1, 2], ['emu', 'nobs', 'mnv'])
     await esperar(() => encolado.mock.calls.length > 0)
@@ -386,7 +406,7 @@ describe('LoadedView', () => {
     await esperar(() => casillaDe('Partial copy'))
     expect(texto()).toContain('Old review note.')
     await pulsar(casillaDe('Partial copy'))
-    await pulsar(boton('Subir 1 subida'))
+    await pulsar(boton('Subir 1 subida · 2 copias'))
     await esperar(() => texto().includes('1 en cola'))
     const row = casillaDe('Partial copy').closest('tr')
     expect(row?.textContent).not.toContain('Old review note.')

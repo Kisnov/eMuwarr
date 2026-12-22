@@ -237,6 +237,7 @@ export function SubirTambienView({ inicial, onClose, onVerLote, candidates, send
   const [busca, setBusca] = useState('')
   const [faltaEn, setFaltaEn] = useState('')
   const [plegadas, setPlegadas] = useState<Set<number>>(new Set())
+  const [conMotivos, setConMotivos] = useState<Set<number>>(new Set())
   const [appliedData, setAppliedData] = useState<SubirTambienCandidatas | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
@@ -279,6 +280,7 @@ export function SubirTambienView({ inicial, onClose, onVerLote, candidates, send
     return nuevo
   }
   const subidas = datos?.subidas ?? []
+  const nombres = useMemo(() => new Map(datos?.trackers.map(x => [x.id, x.nombre])), [datos])
   // Al cambiar los trackers, lo marcado que pasa a ser de revisar se desmarca: se confirma otra vez a mano.
   const cambiarTracker = (id: string) => {
     const nuevos = alternar(trackers, id)
@@ -305,6 +307,8 @@ export function SubirTambienView({ inicial, onClose, onVerLote, candidates, send
   }
   // Solo se manda lo que le falta a algún tracker marcado.
   const chosen = subidas.filter(s => elegidas.has(s.job_id) && leFaltaEn(s, trackers))
+  // Each one goes to every ticked tracker it is missing from: that is what the queue gets.
+  const copies = chosen.reduce((n, s) => n + s.trackers.filter(x => trackers.has(x.id)).length, 0)
   const porRevisar = visibles.filter(s => leFaltaEn(s, trackers) && hayQueRevisar(s, trackers)).length
   // The list the view opened with may be old: it can be read and picked from, but sending waits for one read since then,
   // which says what needs a review now. Later refreshes don't hold it back; a failed one does.
@@ -319,6 +323,10 @@ export function SubirTambienView({ inicial, onClose, onVerLote, candidates, send
   const fila = (s: SubirTambienCandidata, deSerie: boolean) => {
     const falta = leFaltaEn(s, trackers)
     const revisar = falta && hayQueRevisar(s, trackers)
+    const reviews = (s.notas ?? []).filter(n => n.tipo === 'revisar')
+    // Why it isn't offered on the others: with several, in one line that unfolds.
+    const reasons = (s.notas ?? []).filter(n => n.tipo !== 'revisar')
+    const folded = reasons.length > 1 && !conMotivos.has(s.job_id)
     return (
       <tr key={s.job_id} className={[deSerie && 'st-de-serie', !falta && 'st-apagada'].filter(Boolean).join(' ') || undefined}>
         <td className="st-celda-casilla">
@@ -340,12 +348,17 @@ export function SubirTambienView({ inicial, onClose, onVerLote, candidates, send
                 <span>{t('Falta en')}: {s.trackers.map(x => x.nombre).join(', ')}</span>
                 {s.finished_at && <span>{t('Subida')}: {formatDate(s.finished_at)}</span>}
               </div>
+              {revisar && <div className="st-revisar">{t('⚠ Revísala antes de marcarla: no está claro que mejore lo que ya hay.')}</div>}
+              {reviews.map(n => <div key={n.tracker} className="st-revisar">{n.texto}</div>)}
+              {reasons.length > 1 && (
+                <button type="button" className="st-notas-boton" aria-expanded={!folded} onClick={() => setConMotivos(c => alternar(c, s.job_id))}>
+                  <IconoDesplegar abierto={!folded} size={10} />
+                  {t('No se ofrece en {trackers}', { trackers: reasons.map(n => nombres.get(n.tracker) ?? n.tracker).join(', ') })}
+                </button>
+              )}
+              {!folded && reasons.map(n => <div key={n.tracker} className="st-nota">{n.texto}</div>)}
             </div>
           </div>
-          {revisar && <div className="st-revisar">{t('⚠ Revísala antes de marcarla: no está claro que mejore lo que ya hay.')}</div>}
-          {(s.notas ?? []).map(n => (
-            <div key={`${n.tracker}:${n.tipo}`} className={n.tipo === 'revisar' ? 'st-revisar' : 'st-nota'}>{n.texto}</div>
-          ))}
         </td>
         <td className="st-celda-fecha">{s.calidad ?? '—'}</td>
         <td>{s.origen.nombre}</td>
@@ -481,7 +494,7 @@ export function SubirTambienView({ inicial, onClose, onVerLote, candidates, send
           <button type="button" className="btn btn-secondary" onClick={() => onVerLote(resultado.lote_id!)}>{t('Ver el lote')}</button>
         )}
         <button type="button" className="btn btn-primary" aria-disabled={!puede} onClick={enviar}>
-          {enviando ? t('Encolando…') : chosen.length ? (chosen.length === 1 ? t('Subir {n} subida', { n: chosen.length }) : t('Subir {n} subidas', { n: chosen.length })) : t('Subir')}
+          {enviando ? t('Encolando…') : chosen.length ? (chosen.length === 1 ? t('Subir {n} subida', { n: chosen.length }) : t('Subir {n} subidas', { n: chosen.length })) + (copies > chosen.length ? t(' · {n} copias', { n: copies }) : '') : t('Subir')}
         </button>
       </div>
     </section>

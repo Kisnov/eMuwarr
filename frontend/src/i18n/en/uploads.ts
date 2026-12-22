@@ -173,6 +173,8 @@ export const uploads: Record<string, string> = {
   'Cerrar': 'Close',
   'Subir {n} subida': 'Upload {n} item',
   'Subir {n} subidas': 'Upload {n} items',
+  ' · {n} copias': ' · {n} copies',
+  'No se ofrece en {trackers}': 'Not offered on {trackers}',
   'Subir': 'Upload',
   '(en directo)': '(live)',
   'Título propuesto': 'Proposed title',

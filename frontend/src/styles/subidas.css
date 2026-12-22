@@ -372,6 +372,7 @@
 .sub-titulo-fila-dos > .sub-chips {
   grid-column: 2;
   justify-self: start;
+  max-width: 100%;
   margin-left: 0;
 }
 
@@ -764,6 +765,19 @@ button.sub-reintentos-chip {
 button.sub-reintentos-chip:hover {
   border-color: var(--border-hover);
   color: var(--text-primary);
+}
+
+/* Never wider than the title cell: with many trackers the names are cut off (the tooltip has them all). */
+.sub-toggle-trackers {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sub-otros-trackers {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Los otros trackers del grupo, plegados: en rojo si alguna de esas subidas falló o se canceló. */
@@ -1320,6 +1334,21 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
 .st-nombre { margin-top: 2px; font-size: 12px; color: var(--text-secondary); word-break: break-word; }
 .st-nota { margin-top: 2px; font-size: 12px; color: var(--text-muted); }
 .st-revisar { margin-top: 2px; font-size: 12px; color: var(--color-warning-soft); }
+.st-notas-boton {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.st-notas-boton:hover { color: var(--text-secondary); }
 .st-serie-boton {
   display: flex;
   gap: 8px;
@@ -1369,6 +1398,11 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
 .st-view { display: flex; flex-direction: column; min-height: 0; height: 100%; gap: 8px; overflow-y: auto; }
 .st-view > .page-header { flex-wrap: wrap; gap: 10px 16px; }
 .st-view > .page-header > div { flex: 1 1 320px; min-width: 0; }
+/* Not a control (tabIndex -1): the view gives it the focus when it opens and when «Reintentar» goes away. A ring for
+   the keyboard only, inside the box so that the view doesn't clip it. */
+.st-view .page-title:focus:not(:focus-visible) { outline: none; }
+.st-view .page-title:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+:root[data-theme="high-contrast"] .st-view .page-title:focus-visible { outline-offset: -3px !important; }
 .st-view .page-subtitle { margin: 4px 0 0; }
 .st-view .st-tabla-caja { flex: 1 1 auto; min-height: 80px; max-height: none; }
 .st-view .st-barra { flex-shrink: 0; }

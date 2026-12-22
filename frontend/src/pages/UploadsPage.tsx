@@ -308,7 +308,8 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, o
   const loteId = !indent && job.lote_id && (job.lote_total ?? 0) > 1 ? job.lote_id : null
   const loteTip = useTooltip(loteId ? t('Ver solo las subidas de este lote') : null)
   const otra = enGrupo === 'otra'
-  const trackersTip = useTooltip(otrosTrackers ? (trackersAbiertos ? t('Ocultar las subidas a los otros trackers') : t('Ver las subidas a los otros trackers')) : null)
+  // With the names: the chip cuts them off when they don't fit.
+  const trackersTip = useTooltip(otrosTrackers ? `${trackersAbiertos ? t('Ocultar las subidas a los otros trackers') : t('Ver las subidas a los otros trackers')}: ${otrosTrackers}` : null)
   const onRowClick = (e: React.MouseEvent<HTMLTableRowElement>) => {
     const kind = rowClickKind(e)
     if (kind === 'new-tab') window.open(`/uploads/${job.id}`, '_blank', 'noopener')
@@ -373,7 +374,7 @@ const JobRow = memo(function JobRow({ job, instances, seeding, onOpen, indent, o
                 onClick={() => onToggleTrackers(job.library_item_id!, !!trackersAbiertos)}
                 {...trackersTip.triggerProps}
               >
-                + {otrosTrackers}
+                + <span className="sub-otros-trackers">{otrosTrackers}</span>
                 <IconoDesplegar abierto={!!trackersAbiertos} size={10} />
                 {trackersTip.tooltipNode}
               </button>
