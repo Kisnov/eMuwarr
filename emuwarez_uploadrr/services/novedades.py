@@ -21,6 +21,18 @@ MAX_VERSIONES = 4
 
 # Newest first. Each entry: (version, [(title, one-line detail), ...]).
 CATALOGO: list[tuple[str, list[tuple[str, str]]]] = [
+    ("2.11.0", [
+        (N_("Interfaz en catalán"),
+         N_("Elige el idioma en Ajustes: castellano, inglés o catalán.")),
+        (N_("Subir también a otros trackers"),
+         N_("En Subidas, una vista para llevar cada subida a otros trackers con el mismo fichero.")),
+        (N_("Avisos de tus subidas"),
+         N_("Te avisa cuando el tracker aprueba una subida o la quita, y si qBittorrent no ve la carpeta de subidas.")),
+        (N_("Resumen más claro"),
+         N_("Antes de subir ves qué incumple cada tracker y puedes revisar el nombre y la descripción de cada uno.")),
+        (N_("Menos fallos"),
+         N_("Nombres rehechos sin MediaInfo y una subida ya publicada no se reintenta.")),
+    ]),
     ("2.10.0", [
         (N_("Carpeta de entrada"),
          N_("Prepara lo nuevo y avisa cuando está listo para subir.")),
