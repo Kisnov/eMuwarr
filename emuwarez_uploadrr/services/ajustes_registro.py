@@ -90,7 +90,7 @@ AVISO_PETICIONES_RESUMEN = "resumen"
 MODOS_AVISO_PETICIONES = (AVISO_PETICIONES_AL_MOMENTO, AVISO_PETICIONES_RESUMEN)
 
 # Interface languages; Spanish is the default. Copy in frontend/src/i18n/index.ts.
-UI_LANGUAGES = ("es", "en")
+UI_LANGUAGES = ("es", "en", "ca")
 
 
 _REGISTRO: tuple[Ajuste, ...] = (
