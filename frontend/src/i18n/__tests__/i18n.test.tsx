@@ -87,6 +87,11 @@ describe('Catalan dictionary', () => {
     expect(clashes).toEqual([])
   })
 
+  it('Catalan has no stray backslash the Spanish lacks', () => {
+    const wrong = Object.values(CA_PARTS).flatMap(Object.entries).filter(([es, ca]) => ca.includes('\\') && !es.includes('\\'))
+    expect(wrong).toEqual([])
+  })
+
   it('Catalan keeps the same placeholders and is never empty', () => {
     const names = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join()
     const wrong = Object.values(CA_PARTS).flatMap(Object.entries).filter(([es, ca]) => names(es) !== names(ca) || !ca.trim())
