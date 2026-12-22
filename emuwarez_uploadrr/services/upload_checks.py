@@ -341,7 +341,8 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         msg = "; ".join(plan["errors"]) if not ok else (
             t("Pack listo: {n} episodio(s) → {folder}", n=len(plan["episodes"]), folder=plan.get("pack_folder"))
         )
-        formato = plan.get("source")  # el `-t` del pack (upload_queue._populate_ready)
+        # el `-t` del pack (upload_queue._populate_ready); an empty Source in the wizard is none, not the plan's.
+        formato = None if aj.get("source") == "" else plan.get("source")
         if not add("season_pack", t("Se puede preparar el pack de temporada"),
                    t("No se puede preparar el pack de temporada"), ok, msg, fix=plan.get("fix")):
             return done()
@@ -497,8 +498,10 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         from .nomenclature import _infer_source_from_item, get_latest_nomenclature_proposal
         from .upload_preflight import formato_de_subida
         propuesta = get_latest_nomenclature_proposal(item_id, conn=conn)
-        formato = (ajustes or {}).get("source") or (
-            formato_de_subida(item, propuesta) if propuesta else _infer_source_from_item(item))
+        if "source" in (ajustes or {}):
+            formato = ajustes["source"] or None  # an empty Source in the wizard is none: the name goes without it
+        else:
+            formato = formato_de_subida(item, propuesta) if propuesta else _infer_source_from_item(item)
 
         # A BDRemux whose video carries a hand encoder's parameters is an encode: said with the reason and «Ir a Source»,
         # never blocking. Only for the sources that promise an untouched video, so most files never read MediaInfo here.

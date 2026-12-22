@@ -929,6 +929,17 @@ describe('película', () => {
     expect(nom.saveNomenclatureFields).toHaveBeenLastCalledWith(10, expect.objectContaining({ source: 'BluRay' }))
   })
 
+  it('with the Source left empty, the checks are told there is none', async () => {
+    m(subidas.runUploadChecks).mockResolvedValueOnce(SIN_TIPO as never)
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await elegir(campo('Source'), '')
+    await pulsar(boton('Continuar'))
+    await esperar(selectorDeTipo)
+    expect(m(subidas.runUploadChecks).mock.calls).toEqual([[10, undefined, undefined, { source: '' }]])
+    expect(boton('Subir a eMuwarez')!.disabled).toBe(true)
+  })
+
   it('si eMuwarez se encola y N.O.B.S no, reintentar le sube la descripción que tenía para él', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
     m(subidas.queueUpload)
@@ -1320,6 +1331,18 @@ describe('pack de temporada', () => {
     await elegir(campo('Tag'), 'GRP')
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
     expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, undefined, undefined, 'GRP')
+  })
+
+  it('a pack with its Source emptied tells the checks so, instead of keeping the plan\'s', async () => {
+    m(temporada.previewSeasonPack).mockResolvedValue(plan({ pistas_sin_idioma: [] }))
+    m(subidas.runUploadChecks).mockResolvedValueOnce(SIN_TIPO as never)
+    await abrir(TEMPORADA, { preselect: { season: 1 } })
+    await pulsar(await esperar(() => boton('Continuar')))
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+    await elegir(campo('Source'), '')
+    await pulsar(boton('Continuar'))
+    await esperar(selectorDeTipo)
+    expect(m(subidas.runUploadChecks).mock.calls[0]).toEqual([20, undefined, undefined, { source: '' }])
   })
 
   it('sin tipo conocido, el Source elegido en el Resumen va a las comprobaciones y a la cola', async () => {
@@ -1759,6 +1782,17 @@ describe('fallos de red y respuestas tardías', () => {
       expect(m(nom.getNomenclatureFields).mock.calls.filter(c => c[0] === 22)).toHaveLength(1)
     })
 
+    it('an episode left without a Source tells the checks so; the other one, nothing', async () => {
+      await elegirDosCapitulos()
+      await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
+      await elegir(campo('Source'), '')
+      await pulsar(boton('Continuar'))
+      const source = (id: number) => m(subidas.runUploadChecks).mock.calls.find(c => c[0] === id && c[1] === 'content')
+      await esperar(() => source(21) && source(22))
+      expect(source(21)![3]?.source).toBe('')
+      expect(source(22)![3]?.source).toBeUndefined()
+    })
+
     it('un capítulo sin nomenclatura se salta aunque sus comprobaciones pasen', async () => {
       m(nom.getNomenclatureFields).mockImplementation(async id => (id === 22
         ? { fields: {}, torrent_name: '', internal_mkv_title: '', blocked: true, error: 'Sin audio detectado' }
@@ -1768,6 +1802,8 @@ describe('fallos de red y respuestas tardías', () => {
       await pulsar(boton('Continuar'))
       // Its checks pass, but without a name it won't go up: the verdict says so.
       await esperar(() => texto().includes('✗ 1 de 2 no se puede subir'))
+      // Its fields never came, so it has no Source to call empty: the checks are asked as usual.
+      expect(m(subidas.runUploadChecks).mock.calls.find(c => c[0] === 22 && c[1] === 'content')?.[3]?.source).toBeUndefined()
       await pulsar(boton('Subir todos'))
       await esperar(() => texto().includes('1 de 2 capítulo(s) encolado(s)'))
       expect(texto()).toContain('Sin audio detectado')

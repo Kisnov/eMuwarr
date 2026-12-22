@@ -136,6 +136,11 @@ describe('las comprobaciones previas', () => {
     expect(post).toHaveBeenCalledWith('/library/31/upload/checks?scope=content', {})
   })
 
+  it('an empty Source does travel: the server must not deduce one the name won\'t carry', async () => {
+    await runUploadChecks(31, 'content', undefined, { source: '' })
+    expect(post).toHaveBeenCalledWith('/library/31/upload/checks?scope=content&source=', {})
+  })
+
   it('el Tag vacío sí viaja: es «Sin Tag» elegido a mano', async () => {
     await runUploadChecks(31, 'content', undefined, { tag: '' })
     expect(post).toHaveBeenCalledWith('/library/31/upload/checks?scope=content&tag=', {})

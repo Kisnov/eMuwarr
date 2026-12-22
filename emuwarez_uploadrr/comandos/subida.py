@@ -178,6 +178,10 @@ def cmd_upload_modern(args) -> int:
                 wait=do_apply,
                 confirmar_incierta=getattr(args, "up_confirmar_incierta", False),
             )
+            if result.get("action") == "blocked":
+                for e in result.get("errors") or [result.get("message") or "Bloqueado."]:
+                    print(f"✗ {e}")
+                return 1
             if dry_run or result.get("action") == "dry_run":
                 print("\n── Retry dry-run ────────────────────")
                 original = get_upload_job(args.id, conn=conn)
@@ -189,10 +193,6 @@ def cmd_upload_modern(args) -> int:
                     print(f"Comando previsto: {result['command_preview']}")
                 print("No se ha ejecutado Uploadrr.")
                 return 0
-            if result.get("action") == "blocked":
-                for e in result.get("errors") or [result.get("message") or "Bloqueado."]:
-                    print(f"✗ {e}")
-                return 1
             print("\n── Retry iniciado ────────────────────")
             new_job_id = result.get("new_job_id", "–")
             print(f"Job nuevo: {new_job_id}")
