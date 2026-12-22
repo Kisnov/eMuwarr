@@ -17,13 +17,24 @@ function descriptionParts(description: string) {
   return { body, automatic }
 }
 
-// The different images in the text, the ones descgen.py counts (_images_in). Those of a comparison are bare
-// addresses, and only its complete rows are written.
+// Match the rendered markup in Uploadrr's descgen.py. Comparisons only render complete rows.
 function imagesIn(body: string) {
-  const images = new Set([...body.matchAll(/\[img\b[^\]]*\]\s*([^\s[\]]+)\s*\[\/img\]/gi)].map(match => match[1]))
-  for (const [, sources, block] of body.matchAll(/\[comparison=([^\]]*)\]([\s\S]*?)\[\/comparison\]/g)) {
-    const found = block.match(/https?:\/\/[^\s,[\]]+\.(?:png|jpg)/gi) ?? []
-    found.slice(0, found.length - found.length % sources.split(',').length).forEach(url => images.add(url))
+  const images = new Set<string>()
+  // Split at literal blocks, including one left open at the end. Odd entries are the captured tag names.
+  const sections = body.split(/\[(code|pre|noparse)(?:=[^\]\r\n]*)?\][\s\S]*?(?:\[\/\1\]|(?![\s\S]))/gi)
+  const markup = /\[comparison=([^\]]*)\]([\s\S]*?)\[\/comparison\]|(?:\[url=(https?:\/\/[^\s[\]<>]+)\]\s*)?\[img(?:=\d+(?:x\d+)?|[ \t]+[^\]\r\n]+)?\]\s*(https?:\/\/[^\s[\]<>]+)\s*\[\/img\](\s*\[\/url\])?/gi
+  for (let i = 0; i < sections.length; i += 2) {
+    for (const [, sources, block, link, image, closingLink] of sections[i].matchAll(markup)) {
+      if (image) {
+        // Distinct links can identify different captures even when their preview URL is shared.
+        images.add(link && closingLink && link !== image ? `${link} ${image}` : image)
+      } else {
+        const urls = block.match(/https?:\/\/[^\s,[\]<>]+/gi) ?? []
+        const imageUrls = urls.filter(url => /\.(?:png|jpg)(?=$|[?&#;])/i.test(url))
+        const columns = sources.split(',').length
+        imageUrls.slice(0, imageUrls.length - imageUrls.length % columns).forEach(url => images.add(url))
+      }
+    }
   }
   return images.size
 }
@@ -71,15 +82,18 @@ export function validateSummary(target: TrackerParaSubir, name: string | null | 
     const taken = screens ? target.capturas : 0
     // A pack may also get screenshots of every episode, as many as its episodes: its total isn't known.
     const unknown = taken == null || (taken > 0 && type === 'season' && !!target.capturas_por_capitulo)
-    const total = unknown ? null : taken + imagesIn(body)
+    const manual = imagesIn(body)
+    const possibleTotal = unknown ? null : taken + manual
+    // Each distinct manual embed can replace at most one automatic capture.
+    const guaranteedAutomatic = Math.max(0, (taken ?? 0) - manual)
     // An image in the text may be a logo: it counts towards the minimum, not the maximum.
-    if (total != null && total < min) {
+    if (possibleTotal != null && possibleTotal < min) {
       if (!screens) problems.push(t('El marcador desactiva las capturas automáticas.'))
-      problems.push(t('Capturas: {n} de {min} como mínimo.', { n: total, min }))
-    } else if (max && taken && taken > max) {
-      problems.push(t('Capturas: {n}, más del máximo de {max}.', { n: taken, max }))
-    } else if (screens && total != null) {
-      passed.push(t('Capturas previstas: {n}.', { n: total }))
+      problems.push(t('Capturas: {n} de {min} como mínimo.', { n: possibleTotal, min }))
+    } else if (max && guaranteedAutomatic > max) {
+      problems.push(t('Capturas: {n}, más del máximo de {max}.', { n: guaranteedAutomatic, max }))
+    } else if (screens && possibleTotal != null && !manual) {
+      passed.push(t('Capturas previstas: {n}.', { n: possibleTotal }))
     } else {
       if (!screens) checks.push(t('El marcador desactiva las capturas automáticas.'))
       checks.push(min && max ? t('Comprueba las capturas al subir (entre {min} y {max}).', { min, max })
