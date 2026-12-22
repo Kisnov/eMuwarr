@@ -65,7 +65,9 @@ class RehostManager:
 
             if meta.get("tv_pack") == 1:
                 for ep_name, ep_images in base_images.get("episodes", {}).items():
-                    compliant_ep = self._get_compliant_images(ep_images, meta["rehost_list"], whitelist_hosts, per_episode)
+                    compliant_ep = self._get_compliant_images(
+                        ep_images, meta["rehost_list"], whitelist_hosts, per_episode, episode=ep_name
+                    )
                     if len(compliant_ep) < per_episode:
                         log.debug(
                             f"Need to rehost {per_episode - len(compliant_ep)} images for episode {ep_name} and tracker {tracker}"
@@ -96,7 +98,10 @@ class RehostManager:
                         )
         return meta
 
-    def _get_compliant_images(self, images: List, rehost_images: Dict[str, Dict], whitelist_hosts: Set[str], count: int) -> List:
+    def _get_compliant_images(
+        self, images: List, rehost_images: Dict[str, Dict], whitelist_hosts: Set[str], count: int, episode: str = None
+    ) -> List:
+        """`episode`: count that episode's rehosted images, not the main ones (which aren't in its description)."""
         compliant = []
 
         # Check image_list images
@@ -112,7 +117,9 @@ class RehostManager:
 
         # Check rehost_list images for each whitelisted host
         for host in whitelist_hosts:
-            rehost_main = rehost_images.get(host, {}).get("main", [])
+            alojadas = rehost_images.get(host, {})
+            rehost_main = (alojadas.get("episodes", {}).get(episode, []) if episode is not None
+                           else alojadas.get("main", []))
             for img in rehost_main:
                 if not all(img.get(k) for k in ("img_url", "raw_url", "web_url")):
                     log.debug(f"Skipping rehost_list[{host}] image due to missing keys: {img}")

@@ -248,3 +248,25 @@ def test_con_hosts_del_tracker_van_las_capturas_realojadas_y_no_las_de_otro_host
     texto = (carpeta / "[OE]DESCRIPTION.txt").read_text(encoding="utf-8")
     assert "i.ibb.co/abc/1.png" in texto
     assert "pixhost" not in texto
+
+
+def test_un_capitulo_sin_ninguna_captura_valida_toma_las_realojadas(tmp_path):
+    """A pack whose main screenshots already match the whitelist still fills an episode whose own images are all on
+    a disallowed host from the rehost list: an episode with none of its images valid counts as short too."""
+    def imgbb(n):
+        return {"web_url": f"https://ibb.co/{n}", "raw_url": f"https://i.ibb.co/{n}/1.png",
+                "img_url": f"https://i.ibb.co/{n}/1.png"}
+    pix = [{**CAPTURA, "img_url": f"https://t.pixhost.to/e{i}.png", "raw_url": f"https://img.pixhost.to/e{i}.png"}
+           for i in range(3)]
+    carpeta = tmp_path / "tmp" / "Peli"
+    carpeta.mkdir(parents=True)
+    (carpeta / "DESCRIPTION.txt").write_text("", encoding="utf-8")
+    meta = {"base_dir": str(tmp_path), "uuid": "Peli", "category": "TV", "tv_pack": 1, "screens": 1,
+            "image_list": {"main": [imgbb("m")], "episodes": {"S01E02": pix}},
+            "rehost_list": {"imgbb": {"main": [], "episodes": {"S01E02": [imgbb("a"), imgbb("b"), imgbb("c")]}}}}
+
+    asyncio.run(DescGenerator(CONFIG, tmp_path).edit_desc(meta, "OE", whitelist=["imgbox", "imgbb"]))
+
+    texto = (carpeta / "[OE]DESCRIPTION.txt").read_text(encoding="utf-8")
+    assert "[spoiler=S01E02]" in texto and "i.ibb.co/c/1.png" in texto
+    assert "pixhost" not in texto

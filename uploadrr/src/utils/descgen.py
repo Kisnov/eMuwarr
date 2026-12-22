@@ -422,8 +422,10 @@ class DescGenerator:
                     result["episodes"][ep_name] = valid_ep_images
 
         # Fall back to rehost_list if needed
+        # An episode none of whose images matched isn't in result yet: it counts as short too.
         if len(result["main"]) < num_screens or (
-            per_episode > 0 and any(len(ep_images) < per_episode for ep_images in result["episodes"].values())
+            per_episode > 0
+            and any(len(result["episodes"].get(ep_name, [])) < per_episode for ep_name in image_list["episodes"])
         ):
             for host_key in rehost_list:
                 if host_key not in normalized_whitelist:
@@ -508,7 +510,8 @@ class DescGenerator:
         # Write episode images
         if meta.get("tv_pack") and meta.get("per_episode_screens", True) and images["episodes"]:
             await descfile.write("\n[center][spoiler=Episode Screens]")
-            main_files = {image.get("local_file") for image in images["main"]}
+            # An image without a local file (an old resume) proves nothing: only a shared file skips the episode.
+            main_files = {image.get("local_file") for image in images["main"]} - {None, ""}
             for ep_name, ep_images in images["episodes"].items():
                 if main_files & {image.get("local_file") for image in ep_images}:
                     continue  # el primer capítulo ya va en las principales
