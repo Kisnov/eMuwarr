@@ -19,7 +19,8 @@ from typing import Any, Callable, Optional
 from . import http_cliente
 from .base import IntegrationError, tapar_claves, url_sin_claves
 from .error_messages import (
-    bad_response_message, connection_failure_message, http_error_message, one_line, site_of,
+    bad_response_message, connection_error_message, connection_failure_message, http_error_message, one_line,
+    site_of,
 )
 from ..i18n import t
 
@@ -92,9 +93,16 @@ def arr_request(
     # Estos mensajes llegan a la interfaz, al log y a la base: sin usuario:clave@ de la URL ni la API key repetida.
     url_segura = tapar_claves(url_sin_claves(url), api_key)
     try:
-        resp = http_cliente.pedir(method, url, cabeceras=headers, contenido=body, timeout=timeout)
+        # No redirects: httpx would forward X-Api-Key to another host. `con_plazo` bounds the whole call, DNS included
+        # (httpx's timeout doesn't cover a stuck resolver; see request_json).
+        resp = http_cliente.con_plazo(lambda: http_cliente.pedir(
+            method, url, cabeceras=headers, contenido=body, timeout=timeout, sin_redirecciones=True), timeout + 5)
         raw = http_cliente.texto(resp.content)
         return json.loads(raw) if raw else {}
+    except http_cliente.PlazoAgotado:
+        logger.warning("%s %s: plazo de %s s agotado", method, url_segura, timeout + 5)
+        raise ArrConnectionError(connection_error_message(site_of(url_segura), timed_out=True),
+                                 tiempo_agotado=True) from None
     except http_cliente.ErrorHTTP as exc:
         raw = exc.texto()
         # The UI gets a short sentence; the detail (URL without keys and the body) goes to the log.

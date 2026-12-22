@@ -204,7 +204,8 @@ def cliente(api_key: str, base_url: str | None = None, enviar=None, *, tracker: 
         emu_limitador.sincronizar(api_key, cabeceras, tracker)
 
     def por_defecto(metodo: str, url: str, cabeceras: dict[str, str]) -> Any:
-        return request_json(metodo, url, headers=cabeceras, al_responder=cuota)
+        # The api_token retry puts the key in the URL: a redirect must not carry it to plain http or another host.
+        return request_json(metodo, url, headers=cabeceras, al_responder=cuota, solo_seguras=True)
 
     return cliente_unit3d.Cliente(
         cliente_unit3d.Tracker(normalize_base_url(base_url or EMU_BASE_URL), api_key, USER_AGENT),

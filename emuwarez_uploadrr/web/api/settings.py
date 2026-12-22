@@ -33,6 +33,7 @@ from ...services.tracker_options import (
 from ...services.trackers import EMU, TRACKERS
 from ...services.integration_tests import test_tmdb_connection, test_emuwarez_connection
 from ...database import get_setting_canonical
+from ...integrations.qbittorrent import misma_webui
 
 router = APIRouter(tags=["settings"])
 
@@ -488,6 +489,12 @@ def update_settings(
                 detail="; ".join(key_errors),
             )
 
+        # The stored qBittorrent password only goes to the WebUI it was typed for: pointing qbit_url elsewhere without a
+        # new one forgets it, so the uploads and «Probar conexión» can't post it to the new host.
+        qbit_antes = leer_ajuste(conn, "qbit_url") or ""
+        qbit_movido = (body.qbit_url is not None and bool(body.qbit_url.strip() or qbit_antes.strip())
+                       and not misma_webui(body.qbit_url, qbit_antes))
+
         # Antes que las escrituras: si llega a la vez un valor nuevo, gana ese.
         for name in body.clear or []:
             set_setting(conn, _setting_to_clear(name), "")
@@ -499,6 +506,8 @@ def update_settings(
             if setting_value is None or (setting.tipo == SECRET and not setting_value.strip()):
                 continue
             escribir_ajuste(conn, field, setting_value)
+        if qbit_movido and not (body.qbit_password or "").strip():
+            set_setting(conn, "qbit.password", "")
 
         # Después de escribir el proxy de qui: si llegan los dos, gana quitarlo.
         if body.qbit_qui_proxy_clear:

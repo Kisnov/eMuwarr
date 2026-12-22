@@ -171,14 +171,19 @@ def request_json(
     verify_ssl: bool = True,
     al_responder: Optional[Callable[[Any], Any]] = None,
     sin_redirecciones: bool = False,
+    solo_seguras: bool = False,
 ) -> Any:
     """The JSON of the response; IntegrationError (without the URL's keys) on any failure. `al_responder`, if given,
-    gets the response headers of every answer, an HTTP error too (the tracker clients read their rate limit there)."""
+    gets the response headers of every answer, an HTTP error too (the tracker clients read their rate limit there).
+    `sin_redirecciones` and `solo_seguras` go to `http_cliente.pedir`: the first for a key in a header of its own
+    (X-Api-Key), the second for a key in the URL (it only follows https redirects to the same server)."""
     req_headers = {"Accept": "application/json", "User-Agent": "emuwarr-cli/2"}
     if headers:
         req_headers.update(headers)
     if api_key:
         req_headers["X-Api-Key"] = api_key
+        # httpx forwards a custom header like this one on a redirect to another host (it only drops Authorization).
+        sin_redirecciones = True
     body: bytes | None = None
     if data is not None:
         body = json.dumps(data).encode("utf-8")
@@ -195,7 +200,7 @@ def request_json(
         try:
             respuesta = http_cliente.pedir(
                 method, url, cabeceras=req_headers, contenido=body, timeout=timeout, verify=verify_ssl,
-                sin_redirecciones=sin_redirecciones,
+                sin_redirecciones=sin_redirecciones, solo_seguras=solo_seguras,
             )
         except http_cliente.ErrorHTTP as exc:
             _al_responder(exc.headers)
