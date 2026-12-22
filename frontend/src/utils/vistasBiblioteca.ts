@@ -17,6 +17,7 @@ export interface FiltrosDeVista {
   emu: string[]
   aporte: string
   spanish: string[]
+  catalanAudio: boolean
   sort: string
 }
 
@@ -32,7 +33,7 @@ export const ORDENES_ADMITIDOS = ['title_asc', 'title_desc', 'updated_desc', 'ye
 
 export const SIN_FILTROS: FiltrosDeVista = {
   search: '', type: [], status: [], instanceId: [], request: [], provider: [], quality: [], source: [], group: [],
-  emu: [], aporte: '', spanish: [], sort: ORDEN_POR_DEFECTO,
+  emu: [], aporte: '', spanish: [], catalanAudio: false, sort: ORDEN_POR_DEFECTO,
 }
 
 const LISTAS = ['type', 'status', 'instanceId', 'request', 'provider', 'quality', 'source', 'group', 'emu', 'spanish'] as const
@@ -47,6 +48,7 @@ function normalizar(crudo: unknown): FiltrosDeVista {
   }
   if (typeof o.search === 'string') f.search = o.search
   if (typeof o.aporte === 'string') f.aporte = o.aporte
+  f.catalanAudio = o.catalanAudio === true
   if (typeof o.sort === 'string' && ORDENES_ADMITIDOS.includes(o.sort)) f.sort = o.sort
   return f
 }
@@ -57,7 +59,8 @@ export function mismosFiltros(a: FiltrosDeVista, b: FiltrosDeVista): boolean {
     const ys = [...y].sort()
     return xs.length === ys.length && xs.every((v, i) => v === ys[i])
   }
-  return a.search === b.search && a.aporte === b.aporte && a.sort === b.sort && LISTAS.every(k => mismaLista(a[k], b[k]))
+  return a.search === b.search && a.aporte === b.aporte && a.catalanAudio === b.catalanAudio
+    && a.sort === b.sort && LISTAS.every(k => mismaLista(a[k], b[k]))
 }
 
 /** Hay algo que guardar: algún filtro, una búsqueda o un orden que no es el de partida. */

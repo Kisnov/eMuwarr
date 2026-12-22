@@ -22,6 +22,7 @@
       <nav aria-label="Secciones">
         <a href="#como-funciona">Cómo funciona</a>
         <a href="#trackers">Trackers</a>
+        <a href="#videos">Vídeos</a>
         <a href="#pantallas">Pantallas</a>
         <a href="#instalar">Instalar</a>
         <a href="#docs">Documentación</a>
@@ -41,7 +42,10 @@
           <a class="boton" href="https://github.com/Kisnov/eMuwarr">Ver en GitHub</a>
         </div>
         <div class="captura">
-          <img src="capturas/panel.webp?v=2" width="1920" height="1000" alt="Panel de eMuwarr con datos de ejemplo: peticiones listas para subir y subidas recientes">
+          <picture>
+            <source media="(prefers-reduced-motion: reduce)" srcset="capturas/panel.webp?v=2">
+            <img src="capturas/panel-animado.webp?v=1" width="1280" height="667" alt="Panel de eMuwarr con datos de ejemplo: peticiones listas para subir y subidas recientes">
+          </picture>
         </div>
       </div>
 
@@ -66,6 +70,44 @@
           <div class="tarjeta"><h3>Las normas de cada uno</h3><p>Idiomas, categorías y calidades de cada tracker. Lo que uno no admite no se le sube, y el Resumen dice por qué.</p></div>
           <div class="tarjeta"><h3>Lo que ya hay</h3><p>Antes de subir ves lo que ya tiene cada tracker del mismo título y si lo tuyo lo mejora.</p></div>
           <div class="tarjeta"><h3>Subir también a…</h3><p>Una subida completada se reenvía a otro tracker sin preparar ni hashear nada otra vez.</p></div>
+        </div>
+      </section>
+
+      <section id="videos">
+        <h2>Vídeos</h2>
+        <div class="galeria">
+          <figure>
+            <video controls preload="none" playsinline width="1280" height="720" poster="videos/instalar.webp" aria-label="Instalar eMuwarr con Docker Compose y abrir el asistente de configuración inicial">
+              <source src="videos/instalar.mp4" type="video/mp4">
+            </video>
+            <figcaption>Instalar (1 min): un <code>docker-compose.yml</code>, <code>docker compose up -d</code> y el asistente de configuración inicial, hasta la cuenta de administrador. Grabado en una carpeta de prueba, sin claves reales.</figcaption>
+            <p class="nota"><a href="videos/instalar.mp4">Descargar el vídeo (MP4)</a></p>
+            <details class="nota"><summary>Pasos del vídeo, en texto</summary><ol><li>Se muestra el <code>docker-compose.yml</code> y se ejecuta <code>docker compose up -d</code>.</li><li>Con <code>docker compose ps</code> se comprueba que el contenedor aparece como «healthy».</li><li>Se abre <code>http://localhost:9595</code> y el asistente de configuración inicial se abre solo.</li><li>Se crea la cuenta de administrador; la contraseña se valida mientras se escribe.</li><li>El siguiente paso pide la API key de eMuwarez, TMDb, qBittorrent y las rutas de la media.</li></ol></details>
+          </figure>
+          <figure>
+            <video controls preload="none" playsinline width="1280" height="720" poster="videos/primera-subida.webp" aria-label="Primera subida con eMuwarr, de la biblioteca al seguimiento en directo">
+              <source src="videos/primera-subida.mp4" type="video/mp4">
+            </video>
+            <figcaption>Primera subida (1 min): eliges la película en la biblioteca, el asistente prepara el nombre y las pistas, revisas el resumen y sigues la subida en directo. Grabado con datos de ejemplo y trackers simulados.</figcaption>
+            <p class="nota"><a href="videos/primera-subida.mp4">Descargar el vídeo (MP4)</a></p>
+            <details class="nota"><summary>Pasos del vídeo, en texto</summary><ol><li>Desde la biblioteca se busca la película y se abre su ficha.</li><li>Con «Subir» se abre el asistente: eMuwarr propone el nombre del torrent según la nomenclatura de eMuwarez.</li><li>En «Pistas» se revisa cómo se renombran el audio y los subtítulos.</li><li>En el resumen se eligen los trackers y se ve si todo está listo.</li><li>Con «Subir a eMuwarez» la subida aparece en Subidas con su progreso en directo hasta completarse.</li></ol></details>
+          </figure>
+          <figure>
+            <video controls preload="none" playsinline width="1280" height="720" poster="videos/subida-por-lotes.webp" aria-label="Subida por lotes con eMuwarr: varios títulos de una vez">
+              <source src="videos/subida-por-lotes.mp4" type="video/mp4">
+            </video>
+            <figcaption>Subida por lotes (1 min): marcas varias películas y series en la biblioteca, ves en qué trackers encaja cada una y se suben una tras otra. Grabado con datos de ejemplo y trackers simulados.</figcaption>
+            <p class="nota"><a href="videos/subida-por-lotes.mp4">Descargar el vídeo (MP4)</a></p>
+            <details class="nota"><summary>Pasos del vídeo, en texto</summary><ol><li>En la biblioteca se activa «Seleccionar» y se marcan varios títulos.</li><li>«Subir por lotes» muestra, para cada título, en qué trackers encaja (✓) y en cuáles no (✗).</li><li>Se continúa al resumen y se lanza el lote; los títulos se encolan.</li><li>En Subidas cada título queda con su estado y la etiqueta del lote.</li></ol></details>
+          </figure>
+          <figure>
+            <video controls preload="none" playsinline width="1280" height="720" poster="videos/peticiones.webp" aria-label="Peticiones de los trackers y cómo cubrir una con eMuwarr">
+              <source src="videos/peticiones.mp4" type="video/mp4">
+            </video>
+            <figcaption>Peticiones (1 min): lo que piden los trackers frente a lo que tienes, y cómo subir una petición con su tracker ya marcado. Grabado con datos de ejemplo y trackers simulados.</figcaption>
+            <p class="nota"><a href="videos/peticiones.mp4">Descargar el vídeo (MP4)</a></p>
+            <details class="nota"><summary>Pasos del vídeo, en texto</summary><ol><li>En Peticiones se ven las de los trackers, ordenadas por estado y recompensa.</li><li>Se busca un título y se pulsa «Subir» en la petición que se quiere cubrir.</li><li>El asistente abre la película con el tracker de la petición ya marcado en el resumen.</li><li>Con «Subir a Torrenteros» la subida se registra en Subidas.</li></ol></details>
+          </figure>
         </div>
       </section>
 

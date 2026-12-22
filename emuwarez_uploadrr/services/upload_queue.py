@@ -1389,11 +1389,15 @@ def _no_se_lee(fichero: str) -> str:
                   file=os.path.basename(fichero), error=read_tracks_json(fichero).get("error"))
 
 
-def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | None = None) -> bool:
+def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | None = None,
+                    applied: dict | None = None) -> bool:
     """Recompute preconditions + command preview NOW (after rename/remux, so
     prepared_path reflects the final file) and, if ok, flip the SAME job row
     to 'ready' — mirrors upload_preflight.build_upload_preflight() but UPDATEs
-    in place instead of inserting a second row."""
+    in place instead of inserting a second row.
+
+    `applied`: the proposal _paso_nombre named the file with. Another saved since then must not name the torrent
+    differently from its file. Without it, the job's pinned hand-edited one, else the latest."""
     from .upload_preflight import validate_upload_preconditions, build_uploadrr_command_preview
 
     row = conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone()
@@ -1463,7 +1467,7 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
         "ORDER BY created_at DESC LIMIT 1",
         (item_id,),
     ).fetchone()
-    proposal = row_to_dict(proposal_row)
+    proposal = applied or _propuesta_manual_fijada(job_id, conn) or row_to_dict(proposal_row)
 
     preconditions = validate_upload_preconditions(item, proposal=proposal, conn=conn, tracker=tracker)
     if not preconditions["ok"]:
@@ -1485,17 +1489,14 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
             item = {**item, "audio_languages": " / ".join(dict.fromkeys(pistas))}
         rules_item = {**item, "audio_languages": item["audio_languages"] if pistas else leido.get("audio_languages"),
                       "subtitle_languages": leido.get("subtitle_languages")}
-        reglas = rules_for_upload(conn, rules_item, tracker, proposal=_propuesta_manual_fijada(job_id, conn),
-                                  read_file=False)
+        reglas = rules_for_upload(conn, rules_item, tracker, proposal=proposal, read_file=False)
         if not reglas.permitido:
             _fail(job_id, reglas.motivo)
             return False
         variante = reglas.variante
     command_preview = build_uploadrr_command_preview(item, proposal, None, conn=conn, tracker=tracker,
                                                      variante=variante)
-    # The group of the name _paso_nombre applied: the job's pinned proposal when it has one, else the latest.
-    aplicada = _propuesta_manual_fijada(job_id, conn) or proposal or {}
-    return _marcar_lista(job_id, command_preview, conn, grupo=aplicada.get("release_tag"), tracker=tracker)
+    return _marcar_lista(job_id, command_preview, conn, grupo=(proposal or {}).get("release_tag"), tracker=tracker)
 
 
 def _opciones_elegidas(job_id: int, conn) -> dict:
@@ -1664,7 +1665,8 @@ def _check_season_integrity(job_id: int, season_id: int, conn) -> bool:
             _fail(job_id, i18n.t("Capítulo {episode}: {reason}", episode=episodio, reason=motivo))
             return False
         if mediainfo_available():
-            info = read_media_info_summary(ep_path)
+            # The stored path: read_media_info_summary maps it itself, and mapping ep_path again would miss the file.
+            info = read_media_info_summary(ep.get("path"))
             if not info:
                 _fail(job_id, i18n.t("MediaInfo no pudo leer el archivo del capítulo {episode} (posible corrupción).",
                                      episode=episodio))
@@ -2374,7 +2376,8 @@ def _paso_comprobar(t: _Trabajo) -> bool:
             return False
         # MediaInfo can't see a Blu-ray ISO's tracks: BDInfo reads them at upload time and says so if it can't.
         if mediainfo_available() and not local_path.lower().endswith(DISC_IMAGE):
-            info = read_media_info_summary(local_path)
+            # The stored path: read_media_info_summary maps it itself, and mapping local_path again would miss the file.
+            info = read_media_info_summary(candidate_path)
             if not info:
                 _fail(job_id, i18n.t("MediaInfo no pudo leer el fichero (posible corrupción)."))
                 return False
@@ -2404,7 +2407,7 @@ def _paso_nombre(t: _Trabajo) -> bool:
     biblioteca no se renombra (lo lleva su enlace en la carpeta de subidas);
     uno que ya está en ella, sí, en su sitio."""
     from .upload_execution import append_upload_log
-    from .nomenclature import build_nomenclature_apply_plan
+    from .nomenclature import build_nomenclature_apply_plan, destino_arr
 
     job_id, conn = t.job_id, t.conn
     append_upload_log(job_id, "info", i18n.t("Aplicando nomenclatura…"), stream="system", conn=conn)
@@ -2447,21 +2450,34 @@ def _paso_nombre(t: _Trabajo) -> bool:
             raw = ep.get("raw_source_path")
             origen = _renombrar_si_esta_en_subidas(
                 job_id, ep["episode_id"], origen, nombre, conn, t.renombrados,
-                raw_destino=os.path.join(os.path.dirname(raw), nombre) if raw else None)
+                raw_destino=destino_arr(raw, nombre) if raw else None)
             if origen is None:
                 return False
             t.ficheros.append((ep["episode_id"], origen, nombre))
         return True
 
+    # Read again: the preconditions step may have pinned a rebuilt proposal (one redone once MediaInfo answered)
+    # after this job was loaded, and the one in t.job would apply the old name or refuse a name that is fine now.
+    fila = conn.execute("SELECT nomenclature_proposal_id FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+    if fila is not None:
+        t.job["nomenclature_proposal_id"] = fila[0]
     try:
-        plan_nombre = build_nomenclature_apply_plan(
-            t.item_id, proposal_id=t.job.get("nomenclature_proposal_id"), conn=conn)
+        # Read again: the checks may have pinned the proposal that replaced the one the job was queued with.
+        pinned = conn.execute("SELECT nomenclature_proposal_id FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+        plan_nombre = build_nomenclature_apply_plan(t.item_id, proposal_id=pinned[0] if pinned else None, conn=conn)
     except Exception as exc:
         _fail(job_id, i18n.t("Error aplicando la nomenclatura: {error}", error=texto_de_error(exc)))
         return False
     if plan_nombre.get("status") != "ready":
         reason = "; ".join(plan_nombre.get("errors") or []) or i18n.t("estado desconocido")
         _fail(job_id, i18n.t("No se pudo aplicar la nomenclatura: {reason}", reason=reason))
+        return False
+    from .nomenclature import sin_mediainfo
+    if sin_mediainfo(plan_nombre.get("proposal")):
+        # Its audio and subtitles would come from Radarr/Sonarr's single codec string, which can name the wrong track.
+        _fail(job_id, i18n.t("No se pudo leer el MediaInfo del archivo y el nombre sacaría el audio y los subtítulos "
+                             "de Radarr/Sonarr: reintenta la subida cuando el archivo responda, o edita el nombre "
+                             "a mano."))
         return False
     from .upload_preflight import formato_de_subida
     if _sin_tipo_en_su_tracker(t, formato_de_subida(t.item, plan_nombre.get("proposal"))):
@@ -2723,7 +2739,8 @@ def _paso_iniciar(t: _Trabajo) -> bool:
     from .upload_execution import CONFIRMATION_TOKEN as START_TOKEN
 
     append_upload_log(t.job_id, "info", i18n.t("Preparando la subida…"), stream="system", conn=t.conn)
-    if not _populate_ready(t.job_id, t.item_id, conn=t.conn, season_overrides=t.season_overrides):
+    if not _populate_ready(t.job_id, t.item_id, conn=t.conn, season_overrides=t.season_overrides,
+                           applied=(t.plan_nombre or {}).get("proposal")):
         return False  # _populate_ready ya apuntó el motivo
     try:
         _verify_intake(t, prepared=t.destino_uploadrr)

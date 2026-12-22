@@ -7,6 +7,11 @@ casos raros: sin sellar, sin manifiesto, con la red caída o con un JSON roto.
 """
 from __future__ import annotations
 
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -15,15 +20,16 @@ from tests.http_falso import falla_conexion, respuesta
 
 
 @pytest.fixture(autouse=True)
-def _sin_cache():
+def _sin_cache(monkeypatch, tmp_path):
+    monkeypatch.setattr(vi, "BUILD_INFO_FILE", tmp_path / "build_info.json")
     vi._cache.update({"cuando": 0.0, "datos": None, "error": None})
     yield
     vi._cache.update({"cuando": 0.0, "datos": None, "error": None})
 
 
 def _sellar(monkeypatch, commit=None, fecha=None):
-    monkeypatch.setenv("APP_COMMIT", commit or "")
-    monkeypatch.setenv("APP_BUILD_DATE", fecha or "")
+    vi.BUILD_INFO_FILE.write_text(json.dumps({"commit": commit or "unknown", "build_date": fecha or "unknown"}),
+                                  encoding="utf-8")
 
 
 def _manifiesto(monkeypatch, datos=None, error=None):
@@ -141,3 +147,39 @@ def test_un_manifiesto_sin_novedades_o_roto_da_lista_vacia(monkeypatch):
         vi._cache.update({"cuando": 0.0})
         _manifiesto(monkeypatch, {"commit": "nuevo111", "novedades": malo})
         assert vi.estado_de_version()["ultima"]["novedades"] == []
+
+
+def test_the_environment_of_the_old_container_is_ignored(monkeypatch):
+    """Recreating a container can copy the old one's variables: the image's own file is what counts."""
+    monkeypatch.setenv("APP_COMMIT", "viejo000")
+    monkeypatch.setenv("APP_BUILD_DATE", "2026-01-01T00:00:00Z")
+    _sellar(monkeypatch, "nuevo1112222", "2026-02-02T00:00:00Z")
+    local = vi.version_local()
+    assert (local["commit"], local["commit_corto"]) == ("nuevo1112222", "nuevo11")
+    assert local["construida"] == "2026-02-02T00:00:00Z"
+
+
+@pytest.mark.parametrize("contenido", [None, "", "{roto", "[]", '{"commit": "unknown"}'])
+def test_a_missing_or_broken_stamp_counts_as_unstamped(monkeypatch, contenido):
+    monkeypatch.setenv("APP_COMMIT", "viejo000")
+    if contenido is not None:
+        vi.BUILD_INFO_FILE.write_text(contenido, encoding="utf-8")
+    local = vi.version_local()
+    assert local["commit"] is None and local["construida"] is None
+
+
+def test_the_dockerfile_writes_the_stamp_the_app_reads(monkeypatch, tmp_path):
+    """Runs the Dockerfile's own line, so the file name and keys can't drift apart."""
+    raiz = Path(__file__).resolve().parents[1]
+    dockerfile = (raiz / "Dockerfile").read_text(encoding="utf-8")
+    orden = re.search(r"^RUN (printf .*) > /app/build_info\.json$", dockerfile, re.M)
+    assert orden, "the Dockerfile must write /app/build_info.json"
+    assert not re.search(r"^ENV APP_(COMMIT|BUILD_DATE)", dockerfile, re.M)
+    if not shutil.which("sh"):
+        pytest.skip("needs sh")
+    salida = subprocess.run(["sh", "-c", orden[1]], capture_output=True, check=True,
+                            env={"PATH": "/usr/bin:/bin", "APP_COMMIT": "abc123def456",
+                                 "APP_BUILD_DATE": "2026-02-02T00:00:00Z"}).stdout
+    vi.BUILD_INFO_FILE.write_bytes(salida)
+    local = vi.version_local()
+    assert local["commit"] == "abc123def456" and local["construida"] == "2026-02-02T00:00:00Z"

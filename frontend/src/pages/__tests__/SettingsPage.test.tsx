@@ -1106,6 +1106,8 @@ describe('Configuración: search and save bar', () => {
     expect(areasFound()).toEqual(expect.arrayContaining(['eMuwarez', 'TMDb', 'Widget para Homepage']))
     await buscar('imgbox')
     expect(areasFound()).toEqual(['Proveedores de imágenes'])
+    await buscar('codex')
+    expect(areasFound()).toContain('Integración MCP')
     // una ayuda de campo: «Usada para leer el catálogo y las peticiones de eMuwarez»
     await buscar('catalogo')
     expect(areasFound()).toContain('eMuwarez')

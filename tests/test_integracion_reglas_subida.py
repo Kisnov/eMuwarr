@@ -518,3 +518,56 @@ def test_antes_de_lanzar_a_otro_tracker_mira_los_idiomas_del_fichero_preparado(d
     db_conn.execute("UPDATE upload_jobs SET prepared_path = ? WHERE id = ?", (str(preparado), job2))
     db_conn.commit()
     assert not uq._populate_ready(job2, iid, db_conn)
+
+
+def _proposal(conn, iid, name, *, edited=False):
+    """A saved proposal, the only one in force (the earlier ones expire)."""
+    conn.execute("UPDATE nomenclature_proposals SET status = 'expired' WHERE library_item_id = ?", (iid,))
+    at = f"2026-01-01 00:0{conn.execute('SELECT COUNT(*) FROM nomenclature_proposals').fetchone()[0]}:00"
+    cur = conn.execute(
+        "INSERT INTO nomenclature_proposals (library_item_id, status, proposed_torrent_name, proposed_filename,"
+        " release_tag, fields_json, created_at, updated_at) VALUES (?, 'valid', ?, ?, ?, ?, ?, ?)",
+        (iid, f"{name} 2024 1080p WEB-DL", f"{name}.2024.1080p.WEB-DL", name,
+         '{"provider": null}' if edited else None, at, at))
+    conn.commit()
+    return cur.lastrowid
+
+
+@pytest.mark.parametrize("pinned_is_edited", [True, False])
+@pytest.mark.parametrize("saved, tracker", [("waiting", "emu"), ("preparing", "emu"), ("preparing", "nobs")])
+def test_the_torrent_and_its_file_go_by_the_same_proposal(db_conn, tmp_path, monkeypatch, saved, tracker,
+                                                          pinned_is_edited):
+    """Another proposal saved while the job waits in the queue, or while its file is prepared, must not name only one."""
+    from emuwarez_uploadrr.services import nomenclature, tracker_rules, upload_execution, upload_preflight
+    # Rebuilding an automatic proposal of older rules isn't what's under test: the latest saved is in force.
+    monkeypatch.setattr(uq, "_propuesta_vigente",
+                        lambda item_id, conn: nomenclature.get_latest_nomenclature_proposal(item_id, conn=conn))
+    monkeypatch.setattr(upload_preflight, "validate_upload_preconditions", lambda *a, **k: {"ok": True, "errors": []})
+    monkeypatch.setattr(uq, "_season_upload_preconditions", lambda *a, **k: [])
+    monkeypatch.setattr(upload_execution, "start_upload_job", lambda *a, **k: {"ok": True})
+    seen = {}
+    rules, ready = tracker_rules.rules_for_upload, uq._marcar_lista
+    monkeypatch.setattr(tracker_rules, "rules_for_upload",
+                        lambda *a, **k: seen.update(judged=k["proposal"]["release_tag"]) or rules(*a, **k))
+    monkeypatch.setattr(uq, "_marcar_lista", lambda *a, **k: seen.update(group=k["grupo"]) or ready(*a, **k))
+    iid = _peli(db_conn, tmp_path, "spa")
+    pinned = _proposal(db_conn, iid, "Pinned", edited=pinned_is_edited)
+    job_id = _trabajo(db_conn, iid, tracker)
+    db_conn.execute("UPDATE upload_jobs SET nomenclature_proposal_id = ?, status = 'queued' WHERE id = ?", (pinned, job_id))
+    db_conn.commit()
+    work = uq._cargar_trabajo(job_id, db_conn)
+    db_conn.execute("UPDATE upload_jobs SET status = 'preparing' WHERE id = ?", (job_id,))
+    if saved == "waiting":
+        _proposal(db_conn, iid, "Later", edited=True)
+    assert uq._check_generic_upload_preconditions(job_id, iid, False, db_conn)
+    assert uq._paso_nombre(work)
+    if saved == "preparing":
+        _proposal(db_conn, iid, "Later", edited=True)
+    assert uq._paso_iniciar(work)
+    # What the user wrote wins over a later one; an automatic name gives way until the file has it.
+    name = "Later" if saved == "waiting" and not pinned_is_edited else "Pinned"
+    assert work.ficheros[0][2] == f"{name}.2024.1080p.WEB-DL.mkv"
+    assert seen == {"group": name} | ({"judged": name} if tracker != "emu" else {})
+    if tracker == "emu":  # the others name the torrent themselves
+        _fila, argv = _argv_del_trabajo(db_conn, job_id)
+        assert argv[argv.index("-mt") + 1] == f"{name} 2024 1080p WEB-DL"

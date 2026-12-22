@@ -27,7 +27,7 @@ export function hostAllowed(host: string, allowed: string[]): boolean {
 
 interface Snippet { id: string; title: string; how: string; code: string }
 
-/** The copy-paste configuration of each kind of client, with the endpoint and (once created) the token filled in. */
+/** The copy-paste configuration of each kind of client, with the endpoint and, where needed, the new token. */
 export function snippets(url: string, token: string): Snippet[] {
   const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/)/.test(url)
   const allowHttp = url.startsWith('http://') && !isLocal ? ', "--allow-http"' : ''
@@ -36,6 +36,11 @@ export function snippets(url: string, token: string): Snippet[] {
       id: 'claude-code', title: 'Claude Code',
       how: t('Ejecuta esto en un terminal:'),
       code: `claude mcp add --transport http emuwarr ${url} --header "Authorization: Bearer ${token}"`,
+    },
+    {
+      id: 'codex', title: 'Codex',
+      how: t('Guarda el token en la variable de entorno EMUWARR_MCP_TOKEN del terminal desde el que abres Codex y ejecuta:'),
+      code: `codex mcp add emuwarr --url "${url}" --bearer-token-env-var EMUWARR_MCP_TOKEN`,
     },
     {
       id: 'claude-desktop', title: 'Claude Desktop',
@@ -88,7 +93,7 @@ function scopeLabel(scope: string): string {
 type Confirmation = { kind: 'one'; id: number; name: string } | { kind: 'all' }
 
 // ---------- Integración MCP ----------
-// Lets an AI client (Claude, a local model in LM Studio or Open WebUI…) read the library, requests and uploads
+// Lets an AI client read the library, requests and uploads
 // through /mcp. Off by default; each client gets its own token, shown once.
 export function McpCard({ open = true }: { open?: boolean }) {
   const [status, setStatus] = useState<McpStatus | null>(null)
@@ -170,7 +175,7 @@ export function McpCard({ open = true }: { open?: boolean }) {
       <CabeceraTarjeta
         icono={<McpIcon size={18} />}
         titulo={t('Integración MCP')}
-        descripcion={t('Deja que un asistente de IA (Claude, o un modelo local en LM Studio u Open WebUI) consulte tu biblioteca, lo que ya hay en cada tracker, tus peticiones, subidas y registros. Con un token de solo lectura no cambia nada; uno de «Lectura y sincronizar» también puede lanzar las sincronizaciones. Ninguno sube ni borra.')}
+        descripcion={t('Deja que un asistente de IA (Codex, Claude o un modelo local en LM Studio u Open WebUI) consulte tu biblioteca, lo que ya hay en cada tracker, tus peticiones, subidas y registros. Con un token de solo lectura no cambia nada; uno de «Lectura y sincronizar» también puede lanzar las sincronizaciones. Ninguno sube ni borra.')}
         lateral={status === null ? undefined : (
           <span className={`aj-estado aj-estado--${status.enabled ? 'ok' : 'neutro'}`}>
             {status.enabled && <span className="aj-estado__punto" aria-hidden />}
@@ -251,7 +256,7 @@ export function McpCard({ open = true }: { open?: boolean }) {
                 <input className="form-input widget-clave__valor" readOnly value={created.secret}
                   aria-label={t('Token de {name}', { name: created.name })} onFocus={e => e.currentTarget.select()} />
                 <button className="btn btn-secondary btn-sm" type="button" onClick={() => { void copy(created.secret) }}>{t('Copiar')}</button>
-                <p className="form-hint">{t('Guárdalo ahora: no se vuelve a mostrar. Las configuraciones de abajo ya lo llevan.')}</p>
+                <p className="form-hint">{t('Guárdalo ahora: no se vuelve a mostrar.')}</p>
               </div>
             )}
             <form className="mcp__fila" onSubmit={e => { e.preventDefault(); if (clientName.trim()) void create() }}>
