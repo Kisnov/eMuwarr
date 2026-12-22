@@ -388,6 +388,14 @@ def test_an_events_folder_that_is_a_link_is_not_used(tmp_path):
     assert stat.S_IMODE(destino.stat().st_mode) == 0o755 and not list(destino.iterdir())
 
 
+def test_a_refused_events_path_is_not_passed_to_uploadrr():
+    """Both spellings of the flag go, and nothing else."""
+    from emuwarez_uploadrr.services.uploadrr_events import without_events
+    assert without_events(["-tk", "EMU", "--eventos", "/x/1.jsonl", "--config", "/c.yaml"]) == [
+        "-tk", "EMU", "--config", "/c.yaml"]
+    assert without_events(["--eventos=/x/1.jsonl", "--youtube=abc"]) == ["--youtube=abc"]
+
+
 @pytest.mark.skipif(os.name == "nt", reason="POSIX modes")
 def test_a_folder_of_another_user_does_not_stop_the_upload(tmp_path, monkeypatch, caplog):
     """After a PUID change on a NAS the folder can belong to someone else: chmod fails, the private file is made anyway."""

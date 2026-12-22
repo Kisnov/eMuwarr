@@ -117,12 +117,14 @@ def mensaje_ya_subido(job: dict, nombre: str = "eMuwarez", volver_a_subir: bool 
             # Its row keeps owning the prepared file and qBittorrent may still hold it: both go before «Subir»
             # can prepare that file again (_subida_que_lo_usa, _destino_sin_dueno).
             return t("La última subida a {name} ya subió su torrent aunque no terminó. Comprueba en {name} que el "
-                     "torrent está; si lo han borrado, quita su torrent de qBittorrent con los datos (o su archivo de "
-                     "la carpeta de subidas) y borra esa subida de la lista antes de volver a subirlo con «Subir».",
+                     "torrent está; si lo han borrado, quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de "
+                     "subidas, solo si ningún otro torrent los siembra) y borra esa subida de la lista"
+                     " antes de volver a subirlo con «Subir».",
                      name=nombre)
         return t("El torrent de esta subida ya llegó a {name}: no se reintenta. Comprueba en {name} que el torrent "
-                 "está; si lo han borrado, quita su torrent de qBittorrent con los datos (o su archivo de la carpeta "
-                 "de subidas) y borra esta subida de la lista antes de volver a subirlo con «Subir».", name=nombre)
+                 "está; si lo han borrado, quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de "
+                 "subidas, solo si ningún otro torrent los siembra) y borra esta subida de la lista"
+                 " antes de volver a subirlo con «Subir».", name=nombre)
     if volver_a_subir:
         return t("La última subida a {name} ya subió su torrent aunque no terminó: usa «Reenviar a qBittorrent» en "
                  "ella en vez de volver a subirlo.", name=nombre)

@@ -1072,8 +1072,9 @@ def reconcile_interrupted_jobs(conn=None) -> int:
                 siguiente = i18n.t("El torrent ya está en {tracker}: usa «Reenviar a qBittorrent».", tracker=nombre)
             elif row["torrent_subido"]:
                 siguiente = i18n.t("El torrent ya llegó a {tracker}: comprueba que sigue ahí; si lo han borrado, "
-                                   "quita su torrent de qBittorrent con los datos (o su archivo de la carpeta de "
-                                   "subidas) y borra esta subida de la lista antes de volver a subirlo con «Subir».",
+                                   "quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de "
+                                   "subidas, solo si ningún otro torrent los siembra) y borra esta subida de la lista"
+                                   " antes de volver a subirlo con «Subir».",
                                    tracker=nombre)
             elif row["post_iniciado_at"]:
                 siguiente = mensaje_incierto(nombre)
@@ -1097,8 +1098,8 @@ def reconcile_interrupted_jobs(conn=None) -> int:
                            "sembrarla.", tracker=nombre) if reenviable else
                     i18n.t("La aplicación se detuvo mientras esta subida estaba en marcha, con su torrent ya en "
                            "{tracker}. Marcada como fallida; no se reintenta: comprueba en {tracker} que el torrent "
-                           "sigue ahí; si lo han borrado, quita su torrent de qBittorrent con los datos (o su archivo "
-                           "de la carpeta de subidas) y borra esta subida de la lista antes de volver a subirlo con "
+                           "sigue ahí; si lo han borrado, quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de "
+                           "subidas, solo si ningún otro torrent los siembra) y borra esta subida de la lista antes de volver a subirlo con "
                            "«Subir».", tracker=nombre)
                     if row["torrent_subido"] else
                     i18n.t("La aplicación se detuvo mientras esta subida estaba en marcha. "

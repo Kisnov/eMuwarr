@@ -28,6 +28,7 @@ from ..uploadrr_events import (
     for_tracker,
     state_record,
     prepare_file,
+    without_events,
 )
 from ..uploadrr_progress import parse_uploadrr_progress
 from ..structured_log import duration_ms, log_event
@@ -273,6 +274,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
 
         if eventos_ruta and not prepare_file(eventos_ruta):
             eventos_ruta = None  # ni se sigue ni se lee: podría quedar el de un intento anterior
+            args = without_events(args)  # ni Uploadrr escribe en la ruta rechazada
             append_upload_log(job_id, "warning", t("No se puede preparar el fichero de eventos de Uploadrr; "
                                                    "el resultado se decide por su texto."), stream="system")
         huellas_al_lanzar = None

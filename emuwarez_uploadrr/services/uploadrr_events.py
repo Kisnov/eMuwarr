@@ -103,6 +103,22 @@ def prepare_file(path: str | os.PathLike) -> bool:
         return False
 
 
+def without_events(args: list[str]) -> list[str]:
+    """`args` without `--eventos <ruta>`: when prepare_file refused the path, Uploadrr must not write there either (it
+    would create the file with its own umask, outside the private folder)."""
+    out, i = [], 0
+    while i < len(args):
+        if args[i] == "--eventos":
+            i += 2
+            continue
+        if str(args[i]).startswith("--eventos="):
+            i += 1
+            continue
+        out.append(args[i])
+        i += 1
+    return out
+
+
 def delete_file(path: str | os.PathLike | None) -> None:
     if path:
         try:
@@ -438,6 +454,6 @@ class EventFollower:
 
 
 __all__ = [
-    "supports_events", "reads_tracker_files", "TRACKER_FILES_READER", "events_path", "prepare_file", "delete_file", "EventState", "EventFollower",
+    "supports_events", "reads_tracker_files", "TRACKER_FILES_READER", "events_path", "prepare_file", "without_events", "delete_file", "EventState", "EventFollower",
     "classify_with_events", "state_record", "failure_message", "for_tracker", "CLIENT_REASONS", "RESULT_MESSAGES",
 ]

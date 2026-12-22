@@ -25,7 +25,7 @@ export function ConfirmarIncierta({ titulo, tracker, verbo, esperando = false, y
           </p>
           {/* The old upload keeps owning the prepared file (and qBittorrent may still hold it): both go first. */}
           <p className="sub-muted sub-t13">
-            {t('Antes de volver a subirlo, quita su torrent de qBittorrent con los datos (o su archivo de la carpeta de subidas) y borra esa subida de la lista: si no, la preparación falla.')}
+            {t('Antes de volver a subirlo, quita su torrent de qBittorrent (con sus datos, o su archivo de la carpeta de subidas, solo si ningún otro torrent los siembra) y borra esa subida de la lista: si no, la preparación falla.')}
           </p>
           <div className="sub-modal-pie">
             <button className="btn btn-secondary" type="button" autoFocus onClick={onNo}>{retry ? t('No reintentar') : t('No subir')}</button>
