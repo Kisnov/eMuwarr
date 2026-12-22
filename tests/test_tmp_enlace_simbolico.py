@@ -18,7 +18,7 @@ from emuwarez_uploadrr.services import seeding_qbit
 from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.upload_execution import capturas_alojadas as ca
 from emuwarez_uploadrr.services.upload_execution.consultas import base_reutilizable, base_torrent_de, nombre_en_tmp
-from tests.test_subida_por_tracker import db_conn  # noqa: F401
+from tests.test_subida_por_tracker import _peli, _trabajo, db_conn  # noqa: F401
 
 _FIXTURES_COMPARTIDAS = (db_conn,)
 
@@ -61,16 +61,58 @@ def test_el_base_torrent_de_un_enlace_simbolico_se_busca_con_el_nombre_de_la_bib
     carpeta = uploadrr / "tmp" / "Original.mkv"
     carpeta.mkdir(parents=True)
     (carpeta / "BASE.torrent").write_bytes(b"d4:infod4:name1:xee")
-    (carpeta / "meta.json").write_text(json.dumps({"pasos_hechos": ["torrent"]}), encoding="utf-8")
+    (carpeta / "meta.json").write_text(json.dumps({"pasos_hechos": ["torrent"], "path": str(_original.resolve())}),
+                                       encoding="utf-8")
 
     assert base_torrent_de(str(uploadrr), str(ruta)) == carpeta / "BASE.torrent"
     assert base_reutilizable(str(uploadrr), str(ruta))
+
+
+@pytest.mark.parametrize("ruta_guardada", ["otra", None])
+def test_el_base_torrent_de_otro_fichero_con_el_mismo_nombre_no_se_reutiliza(enlace, tmp_path, ruta_guardada):
+    """Two library files of the same name share a symlink's `tmp/<nombre>`: the BASE.torrent there is this file's only
+    when the meta.json Uploadrr left records this link's target. Otherwise `--base-desde` keeps its sources."""
+    _original, ruta = enlace
+    otra = tmp_path / "otra" / "Original.mkv"
+    otra.parent.mkdir()
+    otra.write_bytes(b"x")
+    uploadrr = tmp_path / "Uploadrr"
+    carpeta = uploadrr / "tmp" / "Original.mkv"
+    carpeta.mkdir(parents=True)
+    (carpeta / "BASE.torrent").write_bytes(b"d4:infod4:name1:xee")
+    meta = {"pasos_hechos": ["torrent"]}
+    if ruta_guardada:
+        meta["path"] = str(otra.resolve())
+    (carpeta / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+    assert not base_reutilizable(str(uploadrr), str(ruta))
 
 
 def test_las_capturas_alojadas_de_un_enlace_simbolico_van_al_meta_json_de_la_biblioteca(enlace, tmp_path):
     _original, ruta = enlace
     uploadrr = tmp_path / "Uploadrr"
     assert ca._meta_json(str(uploadrr), str(ruta)) == uploadrr / "tmp" / "Original.mkv" / "meta.json"
+
+
+@pytest.mark.parametrize("de_este", [True, False])
+def test_solo_se_guardan_las_capturas_del_tmp_compartido_que_son_de_este_fichero(db_conn, enlace, tmp_path, de_este):
+    """Another library file of the same name can leave its screenshots in a symlink's `tmp/<nombre>`: they are stored
+    for this upload only when Uploadrr's meta.json there records this link's target."""
+    original, ruta = enlace
+    otra = tmp_path / "otra" / "Original.mkv"
+    otra.parent.mkdir()
+    otra.write_bytes(b"y")
+    uploadrr = tmp_path / "Uploadrr"
+    meta = uploadrr / "tmp" / "Original.mkv" / "meta.json"
+    meta.parent.mkdir(parents=True)
+    img = {"img_url": "https://i.ibb.co/t/1.png", "raw_url": "https://i.ibb.co/1.png", "web_url": "https://ibb.co/1",
+           "local_file": "1.png"}
+    meta.write_text(json.dumps({"image_list": {"main": [img], "episodes": {}}, "pasos_hechos": ["screenshots"],
+                                "path": str((original if de_este else otra).resolve())}), encoding="utf-8")
+    iid = _peli(db_conn, str(original))
+    job_id = _trabajo(db_conn, iid, status="completed", prepared_path=str(ruta))
+
+    assert ca.guardar(job_id, str(uploadrr), str(ruta), ca.huellas(str(ruta))) == (1 if de_este else 0)
 
 
 def test_el_mantenimiento_no_borra_el_tmp_de_un_enlace_simbolico_en_marcha(enlace, isolated_db, tmp_path):

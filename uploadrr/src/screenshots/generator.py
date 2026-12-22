@@ -453,7 +453,11 @@ class ScreenshotGenerator:
                         stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=FFMPEG_TIMEOUT)
                     except asyncio.TimeoutError:
                         process.kill()
-                        await process.wait()
+                        # Drain the pipes, not just wait(): a full stderr pipe would keep wait() blocked.
+                        try:
+                            await asyncio.wait_for(process.communicate(), timeout=10)
+                        except asyncio.TimeoutError:
+                            pass
                         raise RuntimeError(f"ffmpeg tardó más de {FFMPEG_TIMEOUT}s") from None
                 stderr_text = stderr.decode("utf-8", errors="ignore")
                 if ffdebug:

@@ -21,7 +21,7 @@ from ...i18n import t
 from ..trackers import Tracker
 from .comun import _now
 from .config import ConfigNoPreparada
-from .consultas import nombre_en_tmp, tracker_del_trabajo
+from .consultas import nombre_en_tmp, tmp_es_del_fichero, tracker_del_trabajo
 
 # Copia de IMGHOST_DOMAINS de Uploadrr (uploadrr/src/screenshots/rehoster.py): el dominio de las imágenes de cada id.
 IMGHOST_DOMAINS = {
@@ -68,8 +68,13 @@ def guardar(job_id: int, uploadrr_path: str, prepared_path: str, al_lanzar: dict
         meta = json.loads(_meta_json(uploadrr_path, prepared_path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return 0
+    if not isinstance(meta, dict):
+        return 0
     lista = meta.get("image_list")
     if "screenshots" not in (meta.get("pasos_hechos") or []) or not isinstance(lista, dict):
+        return 0
+    # Another library file of the same name shares a symlink's tmp/<nombre>: only this file's screenshots are kept.
+    if not tmp_es_del_fichero(meta, prepared_path):
         return 0
     # Las principales sin capítulo; las de un pack, con el suyo (SxxEyy).
     secciones = [(None, lista.get("main") or []), *(lista.get("episodes") or {}).items()]
