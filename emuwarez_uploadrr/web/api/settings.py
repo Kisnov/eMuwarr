@@ -33,6 +33,7 @@ from ...services.tracker_options import (
 from ...services.trackers import EMU, TRACKERS
 from ...services.integration_tests import test_tmdb_connection, test_emuwarez_connection
 from ...database import get_setting_canonical
+from ...integrations.qbittorrent import misma_webui
 
 router = APIRouter(tags=["settings"])
 
@@ -468,6 +469,18 @@ def update_settings(
         # an invalid key must abort the whole save, not just that field.
         key_errors: list[str] = []
 
+        # The stored qBittorrent password only goes to the WebUI it was typed for: pointing qbit_url elsewhere needs a
+        # new one, or an explicit «Quitar», so the uploads and «Probar conexión» never post it to the new host and the
+        # user is told instead of losing it silently. Emptying the URL (qBittorrent removed) just forgets it. Checked
+        # first, so a refused save doesn't spend the TMDb/eMuwarez key tests.
+        qbit_antes = leer_ajuste(conn, "qbit_url") or ""
+        qbit_movido = (body.qbit_url is not None and bool(body.qbit_url.strip() or qbit_antes.strip())
+                       and not misma_webui(body.qbit_url, qbit_antes))
+        if (qbit_movido and body.qbit_url.strip() and not (body.qbit_password or "").strip()
+                and "qbit_password" not in (body.clear or []) and get_setting_canonical(conn, "qbit.password")):
+            raise HTTPException(status_code=422,
+                                detail=i18n.t("Escribe la contraseña de qBittorrent: la guardada es de otra URL"))
+
         tmdb_candidate = body.tmdb_api_key.strip() if body.tmdb_api_key else None
         if tmdb_candidate:
             result = test_tmdb_connection(api_key=tmdb_candidate, conn=conn)
@@ -499,6 +512,8 @@ def update_settings(
             if setting_value is None or (setting.tipo == SECRET and not setting_value.strip()):
                 continue
             escribir_ajuste(conn, field, setting_value)
+        if qbit_movido and not (body.qbit_password or "").strip():
+            set_setting(conn, "qbit.password", "")
 
         # Después de escribir el proxy de qui: si llegan los dos, gana quitarlo.
         if body.qbit_qui_proxy_clear:

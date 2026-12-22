@@ -107,6 +107,9 @@ errors: dict[str, str] = {
         "It connects, but qBittorrent can't find the uploads folder {rutas}: whatever it should seed from there won't "
         "seed. Both containers must see it at the same path (UPLOADRR_UPLOADS_DIR) and be allowed to read it.",
     "qBittorrent no configurado": "qBittorrent is not configured",
+    "Escribe la contraseña de qBittorrent: la guardada es de otra URL":
+        "Type the qBittorrent password: the saved one is for another URL",
+    "Escribe la API key: la guardada es de otra URL": "Type the API key: the saved one is for another URL",
     "No se pudo conectar": "Could not connect",
     "{label} responde, pero no se ha podido comprobar la API key":
         "{label} is responding, but the API key could not be checked",

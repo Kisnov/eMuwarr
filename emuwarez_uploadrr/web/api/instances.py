@@ -88,13 +88,15 @@ def update_instance_endpoint(
 ) -> InstanceSafeResponse:
     """Phase 11B — edit an existing instance in place (keeps its ID/history).
     Leaving api_key blank keeps the currently stored key, same convention
-    as the Settings API keys."""
-    from emuwarez_uploadrr.services.instances import get_instance, update_instance
+    as the Settings API keys, but only while the URL stays the same."""
+    from emuwarez_uploadrr.services.instances import clave_para_el_destino, get_instance, update_instance
     with _get_conn() as conn:
         inst = get_instance(conn, instance_id)
         if not inst:
             raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
         try:
+            # Another URL needs its own key: nothing is saved or sent with the stored one.
+            clave_para_el_destino(inst, url=body.url, api_key=body.api_key)
             update_instance(
                 conn,
                 instance_id,

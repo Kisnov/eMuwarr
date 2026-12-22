@@ -96,8 +96,9 @@ def get_queue(url: str, api_key: str) -> list[dict[str, Any]]:
 # New instance-dict style API (for web layer and Phase 4+)
 # ---------------------------------------------------------------------------
 
-def _get(instance: dict, path: str, params: Optional[dict] = None) -> Any:
-    return arr_request("GET", join_api_path(instance["url"], path, params), instance["api_key"])
+def _get(instance: dict, path: str, params: Optional[dict] = None, *, larga: bool = False) -> Any:
+    """`larga`: a read that can be big (the whole library, a queue or history page) gets a longer clock limit."""
+    return arr_request("GET", join_api_path(instance["url"], path, params), instance["api_key"], lectura_larga=larga)
 
 
 def sonarr_test_connection(instance: dict) -> dict:
@@ -123,19 +124,20 @@ def sonarr_get_system_status(instance: dict) -> dict:
 
 
 def sonarr_get_series(instance: dict) -> list[dict]:
-    data = _get(instance, "series")
+    data = _get(instance, "series", larga=True)
     return data if isinstance(data, list) else []
 
 
 def sonarr_get_queue(instance: dict) -> list[dict]:
     return todas_las_paginas(
-        lambda pagina, tamano: _get(instance, "queue", {"page": pagina, "pageSize": tamano, "includeSeries": "false"}),
+        lambda pagina, tamano: _get(instance, "queue", {"page": pagina, "pageSize": tamano, "includeSeries": "false"},
+                                    larga=True),
         t("La cola de Sonarr"),
     )
 
 
 def sonarr_get_history(instance: dict, page_size: int = 50) -> list[dict]:
-    return registros_de(_get(instance, "history", {"pageSize": page_size}), t("El historial de Sonarr"))
+    return registros_de(_get(instance, "history", {"pageSize": page_size}, larga=True), t("El historial de Sonarr"))
 
 
 def sonarr_get_quality_profiles(instance: dict) -> list[dict]:

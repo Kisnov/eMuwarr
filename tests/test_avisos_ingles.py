@@ -116,7 +116,7 @@ def test_library_and_catalogue_notices_in_english(conn):
 def test_discord_results_and_test_message_in_english(monkeypatch):
     sent = {}
 
-    def fake_request(method, url, *, cabeceras, contenido, timeout):
+    def fake_request(method, url, *, cabeceras, contenido, timeout, **_):
         sent["text"] = contenido.decode()
 
         class Response:
