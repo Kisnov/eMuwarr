@@ -10,7 +10,7 @@ tracker, tus peticiones, tus subidas y el registro, y contestarte con tus datos 
 - «¿Qué tengo en 2160p con audio castellano que no esté en eMuwarez?»
 - «¿Cómo va mi ratio en cada tracker?»
 
-Funciona con cualquier cliente MCP: Claude (Desktop y Code), un modelo local en
+Funciona con cualquier cliente MCP: Codex, Claude (Desktop y Code), un modelo local en
 [LM Studio](https://lmstudio.ai) o en [Open WebUI](https://openwebui.com) con Ollama, Cursor y los demás.
 
 **Solo lee, salvo que tú lo permitas.** Un token de «Solo lectura» no cambia nada. Un token de «Lectura y
@@ -25,7 +25,7 @@ Viene apagado: mientras lo está, `/mcp` responde como si no existiera.
 2. Crea un token para cada cliente (pon el nombre del cliente: «Claude Desktop», «LM Studio»…) y elige su permiso:
    «Solo lectura» o «Lectura y sincronizar». El token se enseña
    entero **una sola vez**: guárdalo en el cliente. La app solo guarda su huella, como con las sesiones.
-3. Copia la configuración de tu cliente desde la misma tarjeta: ya lleva la dirección y el token recién creado.
+3. Copia la configuración de tu cliente desde la misma tarjeta. Si usas Codex, configura el token como variable de entorno.
 
 Cada token se puede revocar por separado («Revocar») o todos a la vez. Cambiar la contraseña del administrador o
 restaurar una copia de seguridad los revoca todos (una copia antigua podría traer de vuelta uno ya revocado).
@@ -59,6 +59,18 @@ Cambia `http://nas.lan:9494/mcp` por tu dirección y `<TOKEN>` por tu token.
 ```sh
 claude mcp add --transport http emuwarr http://nas.lan:9494/mcp --header "Authorization: Bearer <TOKEN>"
 ```
+
+### Codex
+
+En el terminal desde el que arrancas Codex, guarda el token en la variable de entorno `EMUWARR_MCP_TOKEN` y registra el
+servidor con el comando de la tarjeta:
+
+```sh
+codex mcp add emuwarr --url "http://nas.lan:9494/mcp" --bearer-token-env-var EMUWARR_MCP_TOKEN
+```
+
+El comando guarda el nombre de la variable, no el token. Codex tiene que recibirla cada vez que se inicia. Si ya tenías
+una sesión abierta, abre otra desde ese terminal. Dentro de Codex, `/mcp` muestra los servidores conectados.
 
 ### Claude Desktop
 

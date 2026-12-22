@@ -87,7 +87,7 @@ const AREAS: AreaDef[] = [
   { id: 'interfaz', title: t('Interfaz'), group: 'instalacion', words: t('tema idioma tamaño colores'), icon: s => <ScreenIcon size={s} /> },
   { id: 'cuenta', title: t('Cuenta'), group: 'instalacion', words: t('usuario contrasena password sesiones'), icon: s => <IconoUsuario size={s} /> },
   { id: 'widget', title: t('Widget para Homepage'), group: 'instalacion', words: t('clave token'), icon: s => <WidgetIcon size={s} /> },
-  { id: 'mcp', title: t('Integración MCP'), group: 'instalacion', words: t('ia claude ollama lm studio open webui asistente token'), icon: s => <McpIcon size={s} /> },
+  { id: 'mcp', title: t('Integración MCP'), group: 'instalacion', words: t('ia codex claude ollama lm studio open webui asistente token'), icon: s => <McpIcon size={s} /> },
   { id: 'diagnostico', title: t('Diagnóstico'), group: 'mantenimiento', words: t('version comprobaciones base de datos informe de fallo rutas'), icon: s => <IconoComprobar size={s} /> },
   { id: 'backup', title: 'Backup', group: 'mantenimiento', words: t('copia de seguridad restaurar'), icon: s => <IconoGuardar size={s} /> },
 ]
