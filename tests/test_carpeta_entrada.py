@@ -1572,6 +1572,36 @@ def test_un_trabajo_que_no_pudo_arrancar_no_cuenta_como_encolado(conn, raiz, ins
     assert [a["title"] for a in _avisos(conn)] == ["Listo para subir"]
 
 
+
+def test_la_carpeta_no_cuenta_como_encolado_si_el_despachador_se_ha_cerrado(
+        conn, raiz, instancia, falsos, subidas_reales, monkeypatch):
+    from emuwarez_uploadrr.services import nomenclature, trackers, upload_queue
+
+    monkeypatch.setattr(batches, "enqueue_batch", _REAL_BATCH)
+    monkeypatch.setattr(trackers, "motivo_para_no_subir", lambda *a: None)
+    monkeypatch.setattr(source_assistant, "update_nomenclature_fields_preview", lambda *a, **kw: {})
+    monkeypatch.setattr(nomenclature, "save_manual_nomenclature_fields", lambda *a, **kw: None)
+    monkeypatch.setattr(upload_queue, "_sin_tipo_en_su_tracker", lambda *a: False)
+    monkeypatch.setattr(upload_queue, "_season_upload_preconditions", lambda *a: [])
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    upload_queue.stop_dispatching_uploads()
+    try:
+        outcome = _vigilar(conn)
+    finally:
+        upload_queue.start_dispatching_uploads()
+
+    job = conn.execute("SELECT status, started_at, error_message FROM upload_jobs").fetchone()
+    assert job is not None, outcome
+    assert job["status"] == "failed" and job["started_at"] is None
+    assert "apagando" in job["error_message"]
+    marca = _marca(conn, "Oppenheimer")
+    assert marca["estado"] == "listo" and not marca.get("encolado")
+    assert "apagando" in marca["sin_subir_solo"]
+    assert [a["title"] for a in _avisos(conn)] == ["Listo para subir"]
+
+
 def test_la_lista_al_activar_conserva_un_video_que_no_se_puede_medir(raiz, monkeypatch):
     f = _dejar(raiz, CON_ID)
     monkeypatch.setattr(intake_folder, "_identity", lambda path: None)   # its stat fails right then
@@ -2557,6 +2587,9 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
             conn.commit()
         if case in ("before_start", "cancelled"):
             intake_folder.save_rules(conn, instancia.id, {**rules, "auto_upload": False})
+        # The real preflight commits ready/preflight before the last intake recheck.
+        if case != "cancelled":
+            queue.escribir_estado(job_id, desde=("preparing",), status="ready", stage="preflight", conn=conn)
         return True
 
     def start(job_id, **kw):

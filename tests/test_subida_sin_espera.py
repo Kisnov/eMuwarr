@@ -677,15 +677,16 @@ def test_pending_work_is_not_started_during_shutdown_or_replayed_on_restart(
         uq._lanzar_trabajo(waiting)
         uq.stop_dispatching_uploads()
         late = _fila_en_cola(db_conn, _peli(db_conn, tmp_path, "Late.mkv"))
-        uq._lanzar_trabajo(late)
+        with pytest.raises(uq._DispatchClosed):
+            uq._lanzar_trabajo(late)
         assert uq.get_queue_positions() == {}
     finally:
         release.set()
     assert _esperar(lambda: uq._DISPATCHER is None and _hilo_terminado(first))
     assert ran == [first]
     assert _estado(db_conn, waiting)["status"] == "queued"
-    assert _estado(db_conn, late)["status"] == "queued"
-    assert uq.reconcile_interrupted_jobs(conn=db_conn) == 2
+    assert _estado(db_conn, late)["status"] == "failed"
+    assert uq.reconcile_interrupted_jobs(conn=db_conn) == 1
     uq.start_dispatching_uploads()
     fresh = _fila_en_cola(db_conn, _peli(db_conn, tmp_path, "Next lifecycle.mkv"))
     uq._lanzar_trabajo(fresh)
@@ -1309,3 +1310,171 @@ def test_launch_failure_withdraws_handoff_without_releasing_preparation_slot(
         assert puerta._active == 1  # preparation still owns this release
     finally:
         puerta.release()
+
+
+@pytest.mark.parametrize("outcome", ["db", "rejected", "claimed", "cancelled"])
+def test_failed_final_intake_validation_only_changes_the_preparations_ready_row(
+        db_conn, tmp_path, puerta, monkeypatch, outcome):
+    import sqlite3
+    from types import SimpleNamespace
+
+    from emuwarez_uploadrr.services import intake_folder
+
+    prepared = tmp_path / "prepared.mkv"
+    prepared.write_bytes(b"fixture")
+    job = _fila_en_cola(db_conn, _peli(db_conn, tmp_path))
+    row = _estado(db_conn, job)
+    work = SimpleNamespace(job_id=job, item_id=row["library_item_id"], conn=db_conn, job=row,
+                           season_overrides=None, destino_uploadrr="", ficheros=[],
+                           puerta_traspasada=False)
+
+    def ready(*_args, **_kwargs):
+        work.destino_uploadrr = str(prepared)
+        return uq.escribir_estado(job, status="ready", stage="preflight", conn=db_conn)
+
+    def approval(_conn, _job, *, source=None, prepared=None):
+        if prepared is None:
+            return True  # the step gate passed; only the final check fails
+        if outcome == "rejected":
+            return False
+        if outcome == "claimed":
+            assert uq.escribir_estado(job, desde=("ready",), stage=ue.ETAPA_ESPERANDO_TURNO, conn=db_conn)
+        if outcome == "cancelled":
+            assert uq.escribir_estado(job, desde=("ready",), status="cancelled", stage="cancelled", conn=db_conn)
+        raise sqlite3.OperationalError("temporary storage failure")
+
+    def unexpected_start(*args, **kwargs):
+        pytest.fail("A failed intake check must not launch Uploadrr")
+
+    monkeypatch.setattr(uq, "PASOS", [uq.PASOS[-1]])
+    monkeypatch.setattr(uq, "_cargar_trabajo", lambda *_: work)
+    monkeypatch.setattr(uq, "_populate_ready", ready)
+    monkeypatch.setattr(intake_folder, "approval_valid", approval)
+    monkeypatch.setattr(ue, "start_upload_job", unexpected_start)
+    uq._run_queued_job(job)
+
+    assert puerta._active == 0
+    final = _estado(db_conn, job)
+    assert final["status"] == {"claimed": "ready", "cancelled": "cancelled"}.get(outcome, "failed")
+    if outcome == "claimed":
+        assert final["stage"] == ue.ETAPA_ESPERANDO_TURNO and final["error_message"] is None
+    if outcome == "rejected":
+        assert final["error_message"] == intake_folder.approval_error()
+    if outcome == "db":
+        assert "temporary storage failure" in final["error_message"]
+    errors = db_conn.execute("SELECT level FROM upload_job_logs WHERE upload_job_id = ? AND level IN ('error','warning')",
+                             (job,)).fetchall()
+    assert [r["level"] for r in errors] == {"claimed": [], "cancelled": ["warning"]}.get(outcome, ["error"])
+
+
+@pytest.mark.parametrize("failure", ["start", "wait"])
+@pytest.mark.parametrize("replace", [False, True])
+def test_failed_reaper_keeps_live_child_then_rechecks_its_exact_identity(monkeypatch, failure, replace):
+    from types import SimpleNamespace
+
+    from emuwarez_uploadrr.services.upload_execution import procesos
+
+    job = 776
+    exited = threading.Event()
+    real_thread = threading.Thread
+
+    def broken_wait():
+        raise OSError("Temporary subprocess wait failure")
+
+    def thread(*args, **kwargs):
+        if kwargs["name"] == f"upload-reap-{job}":
+            raise RuntimeError("Temporary worker allocation failure")
+        return real_thread(*args, **kwargs)
+
+    proc = SimpleNamespace(poll=lambda: 0 if exited.is_set() else None, wait=broken_wait)
+    monkeypatch.setattr(procesos, "_UNOBSERVED", {})
+    monkeypatch.setitem(procesos._PROCESOS, job, proc)
+    if failure == "start":
+        monkeypatch.setattr(ejecucion, "_senalar_grupo", lambda *_: False)
+        monkeypatch.setattr(threading, "Thread", thread)
+        ejecucion._soltar_proceso(job, proc)
+    else:
+        ejecucion._reap_process(job, proc)
+    assert job in uq._local_content_owners()
+    assert procesos._UNOBSERVED[job] is proc
+
+    if replace:
+        newer = SimpleNamespace()
+        monkeypatch.setitem(procesos._PROCESOS, job, newer)
+    exited.set()
+    assert (job in uq._local_content_owners()) == replace
+    assert procesos._PROCESOS.get(job) is (newer if replace else None)
+    assert job not in procesos._UNOBSERVED
+
+
+def test_pending_same_source_advances_after_a_failed_reaper(db_conn, tmp_path, subidas_reales, monkeypatch):
+    from types import SimpleNamespace
+
+    from emuwarez_uploadrr.services.upload_execution import procesos
+
+    path = tmp_path / "shared.mkv"
+    path.write_bytes(b"fixture")
+    previous, pending = _fila_lista(db_conn, path), _fila_lista(db_conn, path)
+    db_conn.execute("UPDATE upload_jobs SET status='failed' WHERE id = ?", (previous,))
+    db_conn.execute("UPDATE upload_jobs SET status='queued', stage='queued' WHERE id = ?", (pending,))
+    db_conn.commit()
+    observed, exited, ran = (threading.Event() for _ in range(3))
+    proc = SimpleNamespace(poll=lambda: 0 if exited.is_set() else None)
+
+    def observe(job_id, *, watcher_stop):
+        observed.set()
+        return observe_real(job_id, watcher_stop=watcher_stop)
+
+    def prepare(job_id):
+        assert job_id == pending
+        assert exited.is_set()
+        ran.set()
+
+    observe_real = uq._esperar_a_la_anterior
+    monkeypatch.setattr(procesos, "_UNOBSERVED", {})
+    monkeypatch.setitem(procesos._PROCESOS, previous, proc)
+    monkeypatch.setattr(uq, "ESPERA_ENTRE_TRACKERS_S", 0.02)
+    monkeypatch.setattr(uq, "_esperar_a_la_anterior", observe)
+    monkeypatch.setattr(uq, "_run_queued_job", prepare)
+
+    try:
+        procesos._mark_unobserved(previous, proc)
+        uq._lanzar_trabajo(pending)
+        assert observed.wait(3)
+        assert _hilo_terminado(pending) and not ran.is_set()
+        exited.set()
+        assert ran.wait(3)
+        assert _esperar(lambda: uq._DISPATCHER is None and _hilo_terminado(pending))
+        assert previous not in procesos._PROCESOS
+    finally:
+        exited.set()
+        uq.stop_dispatching_uploads()
+
+
+def test_poll_failure_preserves_one_claim_without_blocking_a_different_source(db_conn, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from emuwarez_uploadrr.services.upload_execution import procesos
+
+    path = tmp_path / "shared.mkv"
+    path.write_bytes(b"fixture")
+    previous, pending = _fila_lista(db_conn, path), _fila_lista(db_conn, path)
+    other = _fila_en_cola(db_conn, _peli(db_conn, tmp_path))
+    db_conn.execute("UPDATE upload_jobs SET status='failed' WHERE id = ?", (previous,))
+    db_conn.execute("UPDATE upload_jobs SET status='queued', stage='queued' WHERE id = ?", (pending,))
+    db_conn.commit()
+    exits = iter([OSError("Temporary poll failure"), 0])
+
+    def poll():
+        next_result = next(exits)
+        if isinstance(next_result, OSError):
+            raise next_result
+        return next_result
+
+    child = SimpleNamespace(poll=poll)
+    monkeypatch.setitem(procesos._PROCESOS, previous, child)
+    monkeypatch.setattr(procesos, "_UNOBSERVED", {previous: child})
+    assert uq._dispatch_plan(db_conn, [pending, other], 3, check_shared=True) == ([other], set(), pending)
+    assert procesos._PROCESOS[previous] is child and procesos._UNOBSERVED[previous] is child
+    assert uq._dispatch_plan(db_conn, [pending, other], 3, check_shared=True) == ([pending, other], set(), None)
+    assert previous not in procesos._PROCESOS and previous not in procesos._UNOBSERVED

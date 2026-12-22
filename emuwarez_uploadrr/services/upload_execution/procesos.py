@@ -12,11 +12,41 @@ import threading
 _PROCESOS: dict[int, subprocess.Popen] = {}
 # Queued uploads already handed to the execution thread, including before it registers a child.
 _UPLOAD_HANDOFFS: set[int] = set()
+# Only children whose blocking exit waiter failed; normal children notify on exit.
+_UNOBSERVED: dict[int, subprocess.Popen] = {}
 _PROCESOS_LOCK = threading.Lock()
 # True una vez que la aplicación se apaga: no se admiten procesos nuevos. Otros módulos la leen como procesos._apagando.
 _apagando = False
 # Segundos entre SIGTERM y SIGKILL.
 _GRACIA_SIGKILL = 10
+
+
+def _content_process_owners() -> tuple[set[int], set[int]]:
+    """Read ownership, dropping only exact failed-waiter children confirmed exited."""
+    with _PROCESOS_LOCK:
+        for job_id, proc in list(_UNOBSERVED.items()):
+            if _PROCESOS.get(job_id) is not proc:
+                del _UNOBSERVED[job_id]
+                continue
+            try:
+                exited = proc.poll() is not None
+            except OSError:
+                continue  # Still owned; this child's failed check must not block other jobs.
+            if exited:
+                del _PROCESOS[job_id]
+                del _UNOBSERVED[job_id]
+        owners = _UPLOAD_HANDOFFS | set(_PROCESOS)
+        return owners, set(_UNOBSERVED) - _UPLOAD_HANDOFFS
+
+
+def _mark_unobserved(job_id: int, proc: subprocess.Popen) -> None:
+    with _PROCESOS_LOCK:
+        if _PROCESOS.get(job_id) is not proc:
+            return
+        _UNOBSERVED[job_id] = proc
+    # Dispatch may have previously counted this child as guaranteed to notify when it exits.
+    from ..upload_queue import wake_upload_dispatcher
+    wake_upload_dispatcher()
 
 
 def _senalar_grupo(proc: subprocess.Popen, sig: int) -> bool:

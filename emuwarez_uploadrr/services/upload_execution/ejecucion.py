@@ -712,6 +712,7 @@ def _forget_process(job_id: int, proc: subprocess.Popen) -> None:
         if _PROCESOS.get(job_id) is not proc:
             return  # a late cleanup must not unregister a replacement
         del _PROCESOS[job_id]
+        procesos._UNOBSERVED.pop(job_id, None)
     from ..upload_queue import wake_upload_dispatcher
     wake_upload_dispatcher()
 
@@ -720,7 +721,8 @@ def _reap_process(job_id: int, proc: subprocess.Popen) -> None:
     try:
         proc.wait()
     except Exception:
-        logger.exception("Upload %s: could not confirm exit; keeping its content claimed", job_id)
+        logger.exception("Subida %s: no se pudo confirmar la salida; conserva la reserva del contenido", job_id)
+        procesos._mark_unobserved(job_id, proc)
     else:
         _forget_process(job_id, proc)
 
@@ -741,11 +743,12 @@ def _soltar_proceso(job_id: int, proc: subprocess.Popen | None) -> None:
         _forget_process(job_id, proc)
         return
     # Keep only this content claimed. A stuck child must not keep the upload slot or delay unrelated work.
-    logger.warning("Upload %s: child still running after cleanup; waiting in the background", job_id)
+    logger.warning("Subida %s: el proceso sigue activo tras la limpieza; se espera en segundo plano", job_id)
     try:
         threading.Thread(target=_reap_process, args=(job_id, proc), name=f"upload-reap-{job_id}", daemon=True).start()
     except Exception:
-        logger.exception("Upload %s: could not start the reaper; keeping its content claimed", job_id)
+        logger.exception("Subida %s: no se pudo iniciar la espera; conserva la reserva del contenido", job_id)
+        procesos._mark_unobserved(job_id, proc)
 
 
 def start_upload_job(
