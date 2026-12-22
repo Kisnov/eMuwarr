@@ -1312,11 +1312,15 @@ def _no_se_lee(fichero: str) -> str:
                   file=os.path.basename(fichero), error=read_tracks_json(fichero).get("error"))
 
 
-def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | None = None) -> bool:
+def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | None = None,
+                    applied: dict | None = None) -> bool:
     """Recompute preconditions + command preview NOW (after rename/remux, so
     prepared_path reflects the final file) and, if ok, flip the SAME job row
     to 'ready' — mirrors upload_preflight.build_upload_preflight() but UPDATEs
-    in place instead of inserting a second row."""
+    in place instead of inserting a second row.
+
+    `applied`: the proposal _paso_nombre named the file with. Another saved since then must not name the torrent
+    differently from its file. Without it, the job's pinned hand-edited one, else the latest."""
     from .upload_preflight import validate_upload_preconditions, build_uploadrr_command_preview
 
     row = conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone()
@@ -1386,7 +1390,7 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
         "ORDER BY created_at DESC LIMIT 1",
         (item_id,),
     ).fetchone()
-    proposal = row_to_dict(proposal_row)
+    proposal = applied or _propuesta_manual_fijada(job_id, conn) or row_to_dict(proposal_row)
 
     preconditions = validate_upload_preconditions(item, proposal=proposal, conn=conn, tracker=tracker)
     if not preconditions["ok"]:
@@ -1408,17 +1412,14 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
             item = {**item, "audio_languages": " / ".join(dict.fromkeys(pistas))}
         rules_item = {**item, "audio_languages": item["audio_languages"] if pistas else leido.get("audio_languages"),
                       "subtitle_languages": leido.get("subtitle_languages")}
-        reglas = rules_for_upload(conn, rules_item, tracker, proposal=_propuesta_manual_fijada(job_id, conn),
-                                  read_file=False)
+        reglas = rules_for_upload(conn, rules_item, tracker, proposal=proposal, read_file=False)
         if not reglas.permitido:
             _fail(job_id, reglas.motivo)
             return False
         variante = reglas.variante
     command_preview = build_uploadrr_command_preview(item, proposal, None, conn=conn, tracker=tracker,
                                                      variante=variante)
-    # The group of the name _paso_nombre applied: the job's pinned proposal when it has one, else the latest.
-    aplicada = _propuesta_manual_fijada(job_id, conn) or proposal or {}
-    return _marcar_lista(job_id, command_preview, conn, grupo=aplicada.get("release_tag"), tracker=tracker)
+    return _marcar_lista(job_id, command_preview, conn, grupo=(proposal or {}).get("release_tag"), tracker=tracker)
 
 
 def _opciones_elegidas(job_id: int, conn) -> dict:
@@ -2384,8 +2385,9 @@ def _paso_nombre(t: _Trabajo) -> bool:
     if fila is not None:
         t.job["nomenclature_proposal_id"] = fila[0]
     try:
-        plan_nombre = build_nomenclature_apply_plan(
-            t.item_id, proposal_id=t.job.get("nomenclature_proposal_id"), conn=conn)
+        # Read again: the checks may have pinned the proposal that replaced the one the job was queued with.
+        pinned = conn.execute("SELECT nomenclature_proposal_id FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+        plan_nombre = build_nomenclature_apply_plan(t.item_id, proposal_id=pinned[0] if pinned else None, conn=conn)
     except Exception as exc:
         _fail(job_id, i18n.t("Error aplicando la nomenclatura: {error}", error=texto_de_error(exc)))
         return False
@@ -2660,7 +2662,8 @@ def _paso_iniciar(t: _Trabajo) -> bool:
     from .upload_execution import CONFIRMATION_TOKEN as START_TOKEN
 
     append_upload_log(t.job_id, "info", i18n.t("Preparando la subida…"), stream="system", conn=t.conn)
-    if not _populate_ready(t.job_id, t.item_id, conn=t.conn, season_overrides=t.season_overrides):
+    if not _populate_ready(t.job_id, t.item_id, conn=t.conn, season_overrides=t.season_overrides,
+                           applied=(t.plan_nombre or {}).get("proposal")):
         return False  # _populate_ready ya apuntó el motivo
     try:
         _verify_intake(t, prepared=t.destino_uploadrr)

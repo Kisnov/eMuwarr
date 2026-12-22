@@ -251,13 +251,31 @@ def test_sube_sola_solo_si_todo_esta_verde(conn, raiz, instancia, falsos):
     _vigilar(conn)
     ((entradas, trackers_, kw),) = falsos["encolados"]
     assert trackers_ == ["emu"] and kw["anonymous"] is True and kw["maximum"] == 1
-    assert entradas[0]["campos"] == {"tag": "GRUPO"} and entradas[0]["checks"]["ready"]
+    assert entradas[0]["campos"] == {"tag": "GRUPO", "provider": None} and entradas[0]["checks"]["ready"]
     (aviso,) = _avisos(conn)
     assert aviso["title"] == "Subida encolada" and "(beta)" in aviso["body"]
     ((lote,),) = conn.execute("SELECT lote_id FROM upload_jobs").fetchall()
     assert _marca(conn, "Oppenheimer") | {"firma": None} == {"estado": "encolado", "firma": None, "encolado": ["emu"],
                                                              "trackers": {"emu": {"estado": "listo"}},
                                                              "generacion": 1, "lote": lote, "trabajos": [1]}
+
+
+@pytest.mark.parametrize("fichero, source, provider", [
+    ("Oppenheimer (2023) {tmdb-872585}/Oppenheimer.2023.1080p.WEB-DL.DDP5.1.H.264-GRUPO.mkv", "WEB-DL", None),
+    ("AMZN/Oppenheimer (2023) {tmdb-872585}/Oppenheimer.2023.1080p.WEB-DL.DDP5.1.H.264-GRUPO.mkv", "WEB-DL", None),
+    ("Oppenheimer (2023) {tmdb-872585}/Oppenheimer.2023.1080p.NF.WEB-DL.DDP5.1.H.264-GRUPO.mkv", "WEB-DL", "NF"),
+    ("Oppenheimer (2023) {tmdb-872585}/Oppenheimer.2023.1080p.NF.BluRay.DDP5.1.H.264-GRUPO.mkv", "BluRay", None),
+])
+def test_subir_sola_no_pone_el_proveedor_que_solo_sugiere_tmdb(conn, raiz, instancia, falsos, fichero, source,
+                                                               provider):
+    """Nobody reads the name before it goes: TMDb's guess (AMZN here) stays out unless the file's name says it."""
+    falsos["campos"] = {"fields": {"tag": "GRUPO", "source": source, "provider": "AMZN"}}
+    _activar(conn, instancia, auto_upload=True)
+    _dejar(raiz, fichero)
+    _vigilar(conn)
+    _vigilar(conn)
+    ((entradas, _, _),) = falsos["encolados"]
+    assert entradas[0]["campos"] == {"tag": "GRUPO", "source": source, "provider": provider}
 
 
 def test_anonima_sin_marcar_deja_decidir_a_las_marcas_del_grupo(conn, raiz, instancia, falsos):
