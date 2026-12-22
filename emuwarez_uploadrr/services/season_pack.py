@@ -357,12 +357,11 @@ def _episode_audio_by_language(ep: dict, conn, idiomas_audio: dict[int, str] | N
     lo leyó la nomenclatura de este mismo capítulo. `idiomas_audio`: el idioma
     elegido para las pistas sin idioma, por posición (solo cuenta en esas)."""
     from .media_info_service import build_mediainfo_report
-    from .path_mapping import resolve_local_path
     from .emu_format import _split_languages
     path = ep.get("path")
     if path:
-        report = build_mediainfo_report(resolve_local_path(path, conn=conn) or path,
-                                        idiomas_audio=idiomas_audio, conn=conn)
+        # The stored path: build_mediainfo_report applies the mappings itself.
+        report = build_mediainfo_report(path, idiomas_audio=idiomas_audio, conn=conn)
         por_idioma = report.get("audio_by_language") or {}
         if por_idioma:
             return {lang: f"{v['codec']} {v['channels'] or ''}".strip()
@@ -1360,7 +1359,7 @@ def get_season_episode_mediainfo(season_id: int, conn=None) -> dict:
     conn = conn or connect()
     try:
         from .media_info_service import build_mediainfo_report
-        from .path_mapping import resolve_local_path, ruta_de_lectura
+        from .path_mapping import ruta_de_lectura
         from .source_assistant import build_editable_nomenclature_fields
 
         all_episodes = _get_season_episodes(season_id, conn=conn)
@@ -1386,7 +1385,6 @@ def get_season_episode_mediainfo(season_id: int, conn=None) -> dict:
             # ("WEBRIP", del nombre original) que no cuadraba con el nombre ya
             # aplicado ("BluRay") que se veía en todos los demás sitios.
             candidate_path = ruta_de_lectura(ep, conn=conn)
-            local_path = resolve_local_path(candidate_path, conn=conn) or candidate_path
             # radarr_source: without it, the Source row's "eMuwarez" column
             # skips straight from "nombre del archivo" to the bitrate tool's
             # own estimate, silently disagreeing with the actually-applied
@@ -1394,7 +1392,8 @@ def get_season_episode_mediainfo(season_id: int, conn=None) -> dict:
             # DOES fall back to Radarr/Sonarr before the bitrate tool) —
             # confirmed with real data (Los Tudor S02, 2026-07-30): showed
             # "WEBRip" here while the real season title said "BluRay".
-            report = build_mediainfo_report(local_path or "", radarr_source=ep.get("source"), conn=conn)
+            # The stored path: build_mediainfo_report applies the mappings itself.
+            report = build_mediainfo_report(candidate_path or "", radarr_source=ep.get("source"), conn=conn)
             out.append({
                 "episode_id": ep["id"],
                 "episode_number": ep.get("episode_number"),

@@ -171,4 +171,5 @@ queue: dict[str, str] = {
     ' y ': ' i ',
     'error desconocido': 'error desconegut',
     'La subida #{job_id} cambió mientras se encolaba: vuelve a intentarlo.': 'La pujada #{job_id} ha canviat mentre es posava a la cua: torna-ho a provar.',
+    'No se pudo leer el MediaInfo del archivo y el nombre sacaría el audio y los subtítulos de Radarr/Sonarr: reintenta la subida cuando el archivo responda, o edita el nombre a mano.': "No s'ha pogut llegir el MediaInfo del fitxer i el nom trauria l'àudio i els subtítols de Radarr/Sonarr: torna a provar la pujada quan el fitxer respongui, o edita el nom a mà.",
 }

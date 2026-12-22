@@ -1587,7 +1587,8 @@ def _check_season_integrity(job_id: int, season_id: int, conn) -> bool:
             _fail(job_id, i18n.t("Capítulo {episode}: {reason}", episode=episodio, reason=motivo))
             return False
         if mediainfo_available():
-            info = read_media_info_summary(ep_path)
+            # The stored path: read_media_info_summary maps it itself, and mapping ep_path again would miss the file.
+            info = read_media_info_summary(ep.get("path"))
             if not info:
                 _fail(job_id, i18n.t("MediaInfo no pudo leer el archivo del capítulo {episode} (posible corrupción).",
                                      episode=episodio))
@@ -2297,7 +2298,8 @@ def _paso_comprobar(t: _Trabajo) -> bool:
             return False
         # MediaInfo can't see a Blu-ray ISO's tracks: BDInfo reads them at upload time and says so if it can't.
         if mediainfo_available() and not local_path.lower().endswith(DISC_IMAGE):
-            info = read_media_info_summary(local_path)
+            # The stored path: read_media_info_summary maps it itself, and mapping local_path again would miss the file.
+            info = read_media_info_summary(candidate_path)
             if not info:
                 _fail(job_id, i18n.t("MediaInfo no pudo leer el fichero (posible corrupción)."))
                 return False
@@ -2327,7 +2329,7 @@ def _paso_nombre(t: _Trabajo) -> bool:
     biblioteca no se renombra (lo lleva su enlace en la carpeta de subidas);
     uno que ya está en ella, sí, en su sitio."""
     from .upload_execution import append_upload_log
-    from .nomenclature import build_nomenclature_apply_plan
+    from .nomenclature import build_nomenclature_apply_plan, destino_arr
 
     job_id, conn = t.job_id, t.conn
     append_upload_log(job_id, "info", i18n.t("Aplicando nomenclatura…"), stream="system", conn=conn)
@@ -2370,12 +2372,17 @@ def _paso_nombre(t: _Trabajo) -> bool:
             raw = ep.get("raw_source_path")
             origen = _renombrar_si_esta_en_subidas(
                 job_id, ep["episode_id"], origen, nombre, conn, t.renombrados,
-                raw_destino=os.path.join(os.path.dirname(raw), nombre) if raw else None)
+                raw_destino=destino_arr(raw, nombre) if raw else None)
             if origen is None:
                 return False
             t.ficheros.append((ep["episode_id"], origen, nombre))
         return True
 
+    # Read again: the preconditions step may have pinned a rebuilt proposal (one redone once MediaInfo answered)
+    # after this job was loaded, and the one in t.job would apply the old name or refuse a name that is fine now.
+    fila = conn.execute("SELECT nomenclature_proposal_id FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+    if fila is not None:
+        t.job["nomenclature_proposal_id"] = fila[0]
     try:
         plan_nombre = build_nomenclature_apply_plan(
             t.item_id, proposal_id=t.job.get("nomenclature_proposal_id"), conn=conn)
@@ -2385,6 +2392,13 @@ def _paso_nombre(t: _Trabajo) -> bool:
     if plan_nombre.get("status") != "ready":
         reason = "; ".join(plan_nombre.get("errors") or []) or i18n.t("estado desconocido")
         _fail(job_id, i18n.t("No se pudo aplicar la nomenclatura: {reason}", reason=reason))
+        return False
+    from .nomenclature import sin_mediainfo
+    if sin_mediainfo(plan_nombre.get("proposal")):
+        # Its audio and subtitles would come from Radarr/Sonarr's single codec string, which can name the wrong track.
+        _fail(job_id, i18n.t("No se pudo leer el MediaInfo del archivo y el nombre sacaría el audio y los subtítulos "
+                             "de Radarr/Sonarr: reintenta la subida cuando el archivo responda, o edita el nombre "
+                             "a mano."))
         return False
     from .upload_preflight import formato_de_subida
     if _sin_tipo_en_su_tracker(t, formato_de_subida(t.item, plan_nombre.get("proposal"))):
