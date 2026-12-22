@@ -15,7 +15,7 @@ export const wizardSummary: Record<string, string> = {
   'El marcador desactiva las capturas automáticas.': 'The marker disables automatic screenshots.',
   'Capturas: {n} de {min} como mínimo.': 'Screenshots: {n} of at least {min}.',
   'Capturas: {n}, más del máximo de {max}.': 'Screenshots: {n}, over the maximum of {max}.',
-  'Capturas: {n}.': 'Screenshots: {n}.',
+  'Capturas previstas: {n}.': 'Planned screenshots: {n}.',
   'Comprueba las capturas al subir (entre {min} y {max}).': 'Check the screenshots at upload time ({min} to {max}).',
   'Comprueba las capturas al subir (mínimo {min}).': 'Check the screenshots at upload time (minimum {min}).',
   'Comprueba las capturas al subir (máximo {max}).': 'Check the screenshots at upload time (maximum {max}).',

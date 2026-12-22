@@ -58,18 +58,22 @@ def read_config_lines(config_path: Path) -> list[str]:
     return config_path.read_text(encoding="utf-8", errors="ignore").splitlines()
 
 
-def automatic_screenshots(conn) -> Optional[int]:
+def automatic_screenshots(conn) -> tuple[Optional[int], bool]:
     """How many screenshots Uploadrr takes for a file (a pack's main ones), from the user's config.yaml (3 without the
-    key, as in its args.py); None when that file can't be read. The app never sends `-s` nor changes the key."""
+    key, as in its args.py), None when that file can't be read; and whether a pack also gets some of every episode (the
+    app's setting, unless that file asks for 0). The app never sends `-s` nor changes the first key."""
+    from .settings import leer_ajuste
     from .uploadrr_contract import get_runtime_settings
+    every_episode = bool(leer_ajuste(conn, "emu_per_episode_screens"))
     try:
         lines = read_config_lines(default_uploadrr_config_path(get_runtime_settings(conn)["uploadrr_path"]))
+        every_episode = every_episode and get_block_key(lines, "SCREENS", "per_episode") != "0"
         value = get_block_key(lines, "SCREENS", "screen_count")
         if not lines or (value is None and any("screen_count" in line.partition("#")[0] for line in lines)):
-            return None  # no file, or written in a way the line reader doesn't follow
-        return max(0, int(value or 3))
+            return None, every_episode  # no file, or written in a way the line reader doesn't follow
+        return max(0, int(value or 3)), every_episode
     except (OSError, TypeError, ValueError):
-        return None
+        return None, every_episode
 
 
 def staged_config_text(lines: list[str]) -> str:

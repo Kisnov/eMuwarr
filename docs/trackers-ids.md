@@ -52,9 +52,9 @@ El bloque opcional `validation` de cada fichero define qué revisar. Por ejemplo
 El asistente busca el año, la resolución y, cuando corresponde, la temporada o el capítulo en el nombre.
 
 - **Capturas** (`min_screens`, `max_screens`; cero, sin límite): las que hará Uploadrr (`SCREENS.screen_count` de su
-  `config.yaml`) más las imágenes distintas del BBCode. Una imagen puede ser un logotipo, así que las del texto cuentan
-  para el mínimo pero no para el máximo. Con las capturas de todos los capítulos activadas, las de un pack no se saben
-  hasta subir.
+  `config.yaml`) más las imágenes distintas del BBCode, también las de las filas completas de un `[comparison]`. Una
+  imagen puede ser un logotipo, así que las del texto cuentan para el mínimo pero no para el máximo. Con las capturas de
+  todos los capítulos activadas (y `SCREENS.per_episode` distinto de 0), las de un pack no se saben hasta subir.
 - **Tráiler** (`movie_trailer`): un enlace de YouTube solo se añade si la configuración de Uploadrr lo permite, y el de
   TMDb aún no se conoce en el Resumen.
 - **Sinopsis** (`synopsis`): avisa si la descripción no tiene texto. Si lo tiene, se revisa a mano, igual que el idioma

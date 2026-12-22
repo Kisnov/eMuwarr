@@ -213,15 +213,16 @@ def test_la_api_dice_a_que_trackers_se_puede_subir(client, auth_headers, db_conn
     assert propios["dark"] is True and propios["emu"] is False and propios["mnv"] is False
 
 
-@pytest.mark.parametrize(("config", "capturas"), [
-    ("SCREENS:\n  screen_count: 6  # each\n", 6),
-    ("SCREENS:\n  per_episode: 2\n", 3),  # Uploadrr's own default
-    ("SCREENS:\n  screen_count: 0\n", 0),
-    ("SCREENS: {screen_count: 5}\n", None),
-    ("SCREENS:\n  screen_count: many\n", None),
-    ("", None),
+@pytest.mark.parametrize(("config", "capturas", "por_capitulo"), [
+    ("SCREENS:\n  screen_count: 6  # each\n", 6, True),
+    ("SCREENS:\n  per_episode: 2\n", 3, True),  # Uploadrr's own default
+    ("SCREENS:\n  screen_count: 4\n  per_episode: 0\n", 4, False),  # with 0 only the first episode is captured
+    ("SCREENS:\n  screen_count: 0\n", 0, True),
+    ("SCREENS: {screen_count: 5}\n", None, True),
+    ("SCREENS:\n  screen_count: many\n", None, True),
+    ("", None, True),
 ])
-def test_la_api_dice_cuantas_capturas_hace_uploadrr(client, auth_headers, db_conn, tmp_path, config, capturas):
+def test_la_api_dice_cuantas_capturas_hace_uploadrr(client, auth_headers, db_conn, tmp_path, config, capturas, por_capitulo):
     from emuwarez_uploadrr.services.settings import set_setting
     (tmp_path / "data").mkdir()
     (tmp_path / "data" / "config.yaml").write_text(config, encoding="utf-8")
@@ -229,7 +230,7 @@ def test_la_api_dice_cuantas_capturas_hace_uploadrr(client, auth_headers, db_con
     set_setting(db_conn, "emu.per_episode_screens", "true")
     db_conn.commit()
     (emu,) = client.get("/api/upload/trackers", headers=auth_headers).json()
-    assert (emu["capturas"], emu["capturas_por_capitulo"]) == (capturas, True)
+    assert (emu["capturas"], emu["capturas_por_capitulo"]) == (capturas, por_capitulo)
 
 
 # ---------------------------------------------------------------------------
