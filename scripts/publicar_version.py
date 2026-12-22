@@ -39,6 +39,8 @@ _PALABRAS_DELICADAS = (
     "secret", "credencial", "enmascar", "vulnerab", "exploit", "inyec",
     "systemexit", "expone", "expuesto", "fuga", "leak", "auth", "sesión",
     "permiso", "traversal", "rce", "xss", "csrf",
+    # Catalan (the manifest carries the highlights in Catalan too)
+    "clau", "contrasenya", "injecc", "exposa", "exposat", "filtraci", "fuita", "sessió", "permís",
 )
 
 

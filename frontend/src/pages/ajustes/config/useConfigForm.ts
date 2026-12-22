@@ -6,7 +6,7 @@ import { isValidHttpUrl, isValidPublicUrl } from '../../../utils/validation'
 import { MODO_PISTAS_POR_DEFECTO, normalizarModo, type ModoPistas } from '../../../utils/modoPistas'
 import { useSettingsMessageAdapter } from '../mensajes'
 import { enfocarPrimerError } from '../Campo'
-import { adoptLanguage, language, t, type Language } from '../../../i18n'
+import { adoptLanguage, asLanguage, language, t, type Language } from '../../../i18n'
 
 // El estado del formulario de la pestaña Configuración, compartido por todas sus tarjetas: se carga, se
 // compara con lo cargado para saber cuántos campos han cambiado y se guarda de una vez desde la barra de
@@ -189,7 +189,7 @@ export function useConfigForm() {
         setSinCopiasReflink(s.remux_no_reflink_copies ?? false)
         setSincronizarAlVolver(s.sincronizar_al_volver_instancia ?? true)
         setRecentLimit(s.recent_activity_limit ?? 100)
-        setUiLanguage(s.ui_language === 'en' ? 'en' : 'es')
+        setUiLanguage(asLanguage(s.ui_language) ?? 'es')
         setUploadMaxConcurrent(s.upload_max_concurrent ?? 1)
         setQbitUrl(s.qbit_url ?? '')
         setQbitPublicUrl(s.qbit_public_url ?? '')
@@ -205,7 +205,7 @@ export function useConfigForm() {
           emuUsername: s.emu_username ?? '',
           ignoreSpecials: s.series_ignore_specials ?? true, sourceEngine: s.source_engine_enabled ?? false, addLogo: s.emu_add_logo ?? true, sinGrupo: s.upload_sin_grupo ?? false, excludeGroups: s.requests_exclude_groups ?? true, excludedGroups: s.requests_excluded_groups ?? '', capturasPorCapitulo: s.emu_per_episode_screens ?? false, templateSignature: s.template_personal_signature ?? false, plantillaDescripcion: s.descripcion_plantilla ?? '', modoDePistas: normalizarModo(s.remux_track_mode), sinCopiasReflink: s.remux_no_reflink_copies ?? false, sincronizarAlVolver: s.sincronizar_al_volver_instancia ?? true,
           recentLimit: s.recent_activity_limit ?? 100,
-          uiLanguage: s.ui_language === 'en' ? 'en' : 'es',
+          uiLanguage: asLanguage(s.ui_language) ?? 'es',
           uploadMaxConcurrent: s.upload_max_concurrent ?? 1,
           qbitUrl: s.qbit_url ?? '', qbitPublicUrl: s.qbit_public_url ?? '', qbitTag: s.qbit_tag ?? '', qbitUser: s.qbit_username ?? '',
           imgEnabled: s.image_hosts_enabled ?? [],
@@ -336,7 +336,7 @@ export function useConfigForm() {
       setEmuUsername(updated.emu_username ?? '')
       setIgnoreSpecials(updated.series_ignore_specials ?? true)
       setRecentLimit(updated.recent_activity_limit ?? 100)
-      setUiLanguage(updated.ui_language === 'en' ? 'en' : 'es')
+      setUiLanguage(asLanguage(updated.ui_language) ?? 'es')
       setUploadMaxConcurrent(updated.upload_max_concurrent ?? 1)
       setQbitUrl(updated.qbit_url ?? '')
       setQbitPublicUrl(updated.qbit_public_url ?? '')
@@ -362,7 +362,7 @@ export function useConfigForm() {
         emuUsername: updated.emu_username ?? '',
         ignoreSpecials: updated.series_ignore_specials ?? true, sourceEngine: updated.source_engine_enabled ?? false, addLogo: updated.emu_add_logo ?? true, sinGrupo: updated.upload_sin_grupo ?? false, excludeGroups: updated.requests_exclude_groups ?? true, excludedGroups: updated.requests_excluded_groups ?? '', capturasPorCapitulo: updated.emu_per_episode_screens ?? false, templateSignature: updated.template_personal_signature ?? false, plantillaDescripcion: updated.descripcion_plantilla ?? '', modoDePistas: normalizarModo(updated.remux_track_mode), sinCopiasReflink: updated.remux_no_reflink_copies ?? false, sincronizarAlVolver: updated.sincronizar_al_volver_instancia ?? true,
         recentLimit: updated.recent_activity_limit ?? 100,
-        uiLanguage: updated.ui_language === 'en' ? 'en' : 'es',
+        uiLanguage: asLanguage(updated.ui_language) ?? 'es',
         uploadMaxConcurrent: updated.upload_max_concurrent ?? 1,
         qbitUrl: updated.qbit_url ?? '', qbitPublicUrl: updated.qbit_public_url ?? '', qbitTag: updated.qbit_tag ?? '', qbitUser: updated.qbit_username ?? '',
         imgEnabled: updated.image_hosts_enabled ?? [],
