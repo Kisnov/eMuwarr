@@ -65,8 +65,8 @@ def limpiar_tmp_item(base_dir: Path, path: str) -> bool:
 def tmp_de_otro_fichero(base_dir: Path, path: str) -> bool:
     """True si ``tmp/<uuid>/meta.json`` se guardó para otra ruta: dos ficheros con el mismo nombre comparten
     ``tmp/<uuid>`` (un fichero de la biblioteca enlazado con un symlink se sube con su propio nombre), y un
-    ``--resume`` no debe tomar las capturas ni el BASE.torrent del otro. Un meta.json sin ``path`` (el que eMuwarr
-    siembra con capturas alojadas) o que no se puede leer no se juzga aquí."""
+    ``--resume`` no debe tomar las capturas ni el BASE.torrent del otro. Un meta.json sin ``path`` o que no se puede leer
+    no se juzga aquí (eMuwarr siembra las capturas alojadas con la ruta de su fichero)."""
     meta_file = base_dir / "tmp" / Path(path).name / "meta.json"
     try:
         guardada = json.loads(meta_file.read_text(encoding="utf-8")).get("path")

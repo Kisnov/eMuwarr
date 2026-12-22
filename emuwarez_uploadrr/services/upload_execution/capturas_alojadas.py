@@ -148,7 +148,10 @@ def _sembrar(job: dict, uploadrr_path: str, prepared: str) -> str | None:
     meta = _meta_json(uploadrr_path, prepared)
     try:
         meta.parent.mkdir(parents=True)  # falla si sigue ahí: Uploadrr reutiliza lo suyo, como siempre
-        meta.write_text(json.dumps({"image_list": lista}, ensure_ascii=False), encoding="utf-8")
+        # With the file it belongs to: another file of the same name that runs first with --resume starts from
+        # scratch instead of taking these screenshots (Uploadrr's tmp_de_otro_fichero).
+        meta.write_text(json.dumps({"image_list": lista, "path": os.path.realpath(prepared)}, ensure_ascii=False),
+                        encoding="utf-8")
     except OSError:
         return None
     return t("Capturas: se pasan a Uploadrr las {n} que la subida #{job_id} dejó alojadas (su carpeta temporal ya no "
