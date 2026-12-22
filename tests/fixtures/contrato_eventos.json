@@ -19,7 +19,8 @@
       "no_visible", "sin_cliente", "solo_cliente_no_qbit", "cliente_no_soportado", "sin_emu", "no_coincide", "error",
       "faltan_ficheros", "error_ficheros"
     ],
-    "codigo_aviso": ["pack_incompleto"],
+    "codigo_aviso": ["pack_incompleto", "nombre_incompleto", "capturas_fuera_de_rango"],
+    "campo_nombre": ["año", "resolucion", "temporada", "capitulo"],
     "codigo_resultado": [
       "subido", "cliente_ok", "duplicado", "busqueda_caida", "rechazado", "tmdb", "sin_video", "cliente_fallido", "excepcion",
       "grupo_prohibido", "contenido_prohibido", "tracker_invalido", "checks_fallidos", "cancelado", "torrent_viejo", "tmp_sucio",
@@ -67,6 +68,14 @@
         "pack_incompleto": {
           "temporada": {"tipo": ["integer", "null"]},
           "faltan": {"tipo": "array", "items": "integer"}
+        },
+        "nombre_incompleto": {
+          "faltan": {"tipo": "array", "items": "string", "valores": "campo_nombre"}
+        },
+        "capturas_fuera_de_rango": {
+          "capturas": {"tipo": "integer"},
+          "minimo": {"tipo": "integer"},
+          "maximo": {"tipo": "integer"}
         }
       }
     },

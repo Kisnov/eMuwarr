@@ -103,6 +103,10 @@ export interface TrackerParaSubir {
     english_description?: boolean
     synopsis?: boolean
   }
+  // Screenshots Uploadrr takes by itself; null when the app can't tell (web/schemas.py::SummaryTarget).
+  capturas?: number | null
+  // A pack also gets screenshots of each episode, so its total isn't known.
+  capturas_por_capitulo?: boolean
 }
 
 export async function fetchTrackersParaSubir(): Promise<TrackerParaSubir[]> {

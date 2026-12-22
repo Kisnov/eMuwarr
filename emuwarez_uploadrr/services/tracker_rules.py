@@ -388,7 +388,12 @@ def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, o
         tag = chosen.get("release_tag")
         if tag is None:
             tag = _tag_del_pack([e["episode"].get("release_group") for e in episodes])
-        source = (chosen.get("source") if pinned else None) or source_override or _fuente_del_pack(episodes)[0]
+        source = (chosen.get("source") if pinned else None) or source_override
+        if not source:
+            # An episode without a saved proposal counts with the Source its proposal would start from.
+            from .nomenclature import _infer_source_from_item
+            source = _fuente_del_pack([{"episode": e["episode"], "proposal": {
+                "source": e["proposal"].get("source") or _infer_source_from_item(e["episode"])}} for e in episodes])[0]
         if errors := _limites_del_tracker(episodes, tracker_id, tag):
             return Rules(False, " ".join(errors), None)
         if reason := _upload_group_reason(conn, item, tracker_id, tag, source):

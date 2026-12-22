@@ -20,7 +20,7 @@ from ..database import db_path
 from ..i18n import N_, t
 from ..integrations.base import url_sin_claves
 from .trackers import EMU
-from .upload_result_parser import texto_aviso_pack
+from .upload_result_parser import texto_aviso_capturas, texto_aviso_nombre, texto_aviso_pack
 
 logger = logging.getLogger("emuwarez.upload")
 
@@ -141,6 +141,8 @@ _PHASES: dict[tuple[str, str], tuple[str, int]] = {
 # `avance` con pct: solo estas dos fases lo emiten (el hash del torrent y las capturas subidas).
 _PROGRESS_STAGES = {"subida_capturas": "screenshots_upload", "torrent": "hashing"}
 _STEPS = ("screenshots", "torrent")
+# The `aviso` codes about the tracker's own rules, with the function that writes each one's text from its `datos`.
+_TRACKER_NOTICES = {"nombre_incompleto": texto_aviso_nombre, "capturas_fuera_de_rango": texto_aviso_capturas}
 
 # Por qué no entró en qBittorrent (`cliente ok:false motivo:`), en una frase para el usuario.
 CLIENT_REASONS: dict[str, str] = {
@@ -207,6 +209,7 @@ class EventState:
         self.torrent_id: Optional[str] = None
         self.client: Optional[dict] = None
         self.pack_notice: Optional[str] = None
+        self.tracker_notices: dict[str, str] = {}  # by code: what the tracker's own rules miss in the name or description
         self.result: Optional[dict] = None
         self.sending = False  # between `envio empieza` and its `hecha`: the torrent may be on the tracker without us knowing
         self._warned: set[str] = set()
@@ -260,6 +263,11 @@ class EventState:
                 missing = [str(n) for n in data.get("faltan") or [] if isinstance(n, int)]
                 season = data.get("temporada")
                 self.pack_notice = texto_aviso_pack("?" if season is None else season, missing)
+            elif ev.get("codigo") in _TRACKER_NOTICES:
+                if text := _TRACKER_NOTICES[ev["codigo"]](ev.get("datos")):
+                    self.tracker_notices[ev["codigo"]] = text
+                else:
+                    _once(self._warned, f"aviso:{ev['codigo']}", f"aviso «{ev['codigo']}» sin datos válidos, se ignora")
             else:
                 _once(self._warned, f"aviso:{ev.get('codigo')}", f"aviso desconocido {ev.get('codigo')!r}, se ignora")
             return []
@@ -351,6 +359,7 @@ def classify_with_events(state: EventState, returncode: int | None, name: str = 
         "error_summary": error,
         "exit_code": returncode,
         "season_pack_warning": state.pack_notice,
+        "tracker_warnings": list(state.tracker_notices.values()),
         "duplicados": duplicate_candidates(r),
     }
 
