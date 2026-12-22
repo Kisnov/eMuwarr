@@ -934,7 +934,7 @@ def test_the_reconciliation_actually_runs_when_the_app_boots(db_conn, isolated_d
 # Lo que recibe Uploadrr: el enlace de la carpeta de subidas
 # ---------------------------------------------------------------------------
 
-def _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch, *, enlace_duro=True, origen=None):
+def _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch, *, enlace_duro=True, origen=None, estado_al_fallar=None):
     """Pasa un trabajo por toda la cola (con los pasos pesados simulados) y
     devuelve lo que hay en la fila justo cuando se arranca Uploadrr."""
     import errno
@@ -971,12 +971,23 @@ def _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch, *, enlace_duro=
         fila = db_conn.execute("SELECT prepared_path, status FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
         visto.update(dict(fila))
         visto["errores"] = validate_upload_job_start(job_id, conn=db_conn)["errors"]
+        if estado_al_fallar:
+            status, stage = estado_al_fallar
+            db_conn.execute("UPDATE upload_jobs SET status = ?, stage = ? WHERE id = ?", (status, stage, job_id))
+            db_conn.commit()
+            raise RuntimeError("mock launch failure")
         return {"error": None}
 
     with patch("emuwarez_uploadrr.services.upload_execution.start_upload_job", arrancar), \
          patch("emuwarez_uploadrr.services.nomenclature.build_nomenclature_apply_plan", lambda *a, **k: plan), \
          patch("emuwarez_uploadrr.services.mkv_remux.modo_pistas", lambda c: "ninguno"):
-        uq._run_queued_job(jid)
+        from emuwarez_uploadrr.services.upload_execution import _upload_concurrency_gate
+        with patch.object(_upload_concurrency_gate, "release", wraps=_upload_concurrency_gate.release) as release:
+            uq._run_queued_job(jid)
+            if estado_al_fallar:
+                release.assert_called_once_with()
+    if estado_al_fallar:
+        return visto, db_conn.execute("SELECT status, error_message FROM upload_jobs WHERE id = ?", (jid,)).fetchone()
     # La cola cede su plaza al hilo de Uploadrr, que aquí no existe.
     from emuwarez_uploadrr.services.upload_execution import _upload_concurrency_gate
     _upload_concurrency_gate.release()
@@ -984,6 +995,25 @@ def _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch, *, enlace_duro=
     visto["biblioteca"] = str(f)
     assert os.path.exists(str(f))
     return visto
+
+
+@pytest.mark.usefixtures("ficheros_de_mentira")
+@pytest.mark.parametrize(("status", "stage", "expected"), [
+    ("ready", "preflight", "failed"),
+    ("ready", "queued", "ready"),
+    ("running", "running", "running"),
+    ("cancelled", "cancelled", "cancelled"),
+    ("completed", "completed", "completed"),
+])
+def test_launch_exception_only_fails_owned_ready_job(db_conn, tmp_path, monkeypatch, status, stage, expected):
+    visto, fila = _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch, estado_al_fallar=(status, stage))
+    assert visto["status"] == "ready"
+    assert fila["status"] == expected
+    assert ("mock launch failure" in (fila["error_message"] or "")) == (expected == "failed")
+    logs = db_conn.execute("SELECT level, message FROM upload_job_logs WHERE message LIKE '%mock launch failure%'").fetchall()
+    assert [row["level"] for row in logs] == {"failed": ["error"], "cancelled": ["warning"]}.get(expected, [])
+    if expected == "cancelled":
+        assert "Error posterior a la cancelación:" in logs[0]["message"]
 
 
 @pytest.mark.usefixtures("ficheros_de_mentira")

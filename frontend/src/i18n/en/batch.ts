@@ -62,7 +62,7 @@ export const batch: Record<string, string> = {
   'Comprobando {n} de {total}…': 'Checking {n} of {total}…',
   '✗ No queda nada marcado para subir': '✗ Nothing is left selected to upload',
   '✓ Se subirán {n} de {total}': '✓ {n} of {total} will be uploaded',
-  '⚠ Sin límite: se lanzarán las {n} a la vez. Puedes ponerle un tope en Configuración → Otros, «Máximo de subidas en paralelo».': '⚠ No limit: all {n} will be launched at once. You can set a cap in Settings → Other, “Maximum parallel uploads”.',
+  '⚠ Sin límite configurado: las subidas se preparan en cola. Puedes poner un tope en Configuración → Subida, «Máximo de subidas en paralelo».': '⚠ No configured limit: uploads are still queued for preparation. You can set a cap in Settings → Upload, “Maximum parallel uploads”.',
   'Se subirán en el orden de la lista, según «Máximo de subidas en paralelo».': 'They will be uploaded in list order, according to “Maximum parallel uploads”.',
   '✗ No se ha encolado nada:': '✗ Nothing was queued:',
   '✗ No se pudo encolar el lote: {error}': '✗ Could not queue the batch: {error}',

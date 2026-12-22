@@ -140,8 +140,8 @@ uploads: dict[str, str] = {
     "Confirmación requerida: {token}": "Confirmation required: {token}",
     "Solo se pueden borrar subidas terminadas: completadas, canceladas o fallidas (status={status}).":
         "Only finished uploads can be deleted: completed, cancelled or failed (status={status}).",
-    "La subida cancelada aún está terminando el paso en curso; bórrala en un momento.":
-        "The cancelled upload is still finishing the current step; delete it in a moment.",
+    "La subida aún está terminando el paso en curso; bórrala en un momento.":
+        "The upload is still finishing the current step; delete it in a moment.",
     "Se está reenviando a qBittorrent; espera a que termine para borrarla.":
         "It is being resent to qBittorrent; wait for it to finish before deleting it.",
     " Se conserva la subida #{job_id}, que llegó a su tracker.": " Upload #{job_id} is kept, as it reached its tracker.",
@@ -340,6 +340,7 @@ uploads: dict[str, str] = {
     "Esta subida no tiene ningún aviso de tráiler que marcar.": "This upload has no trailer warning to mark.",
     "No se pudo borrar la subida.": "Could not delete the upload.",
     "El servidor se está apagando; no se lanza Uploadrr.": "The server is shutting down; Uploadrr is not launched.",
+    "El servidor se está apagando; no se encola la subida.": "The server is shutting down; the upload was not queued.",
     "La subida #{copy_id} es una copia de esta a otro tracker y sale de una subida hecha fuera de eMuwarr, que se "
     "comprueba con este registro: bórrala antes.":
         "Upload #{copy_id} is a copy of this one to another tracker and comes from an upload made outside eMuwarr, "
