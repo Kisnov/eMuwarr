@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
@@ -74,7 +75,7 @@ def test_image_host_checks_in_english(english):
 def test_the_version_check_in_english(english, monkeypatch):
     from emuwarez_uploadrr.services import version_info
 
-    monkeypatch.delenv("APP_COMMIT", raising=False)
+    monkeypatch.setattr(version_info, "BUILD_INFO_FILE", Path("/nonexistent/build_info.json"))
     monkeypatch.setattr(version_info, "manifiesto", lambda forzar=False: ({"commit": "abc"}, None))
     assert version_info.estado_de_version()["motivo"] == (
         "This build does not have its commit stamped, so there is nothing to compare against "

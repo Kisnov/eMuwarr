@@ -6,8 +6,9 @@ token anónimo de GHCR no se emitía y el manifest devolvía 403). Lee un
 y una nota del cambio. Es lo único que hace falta saber ("qué versión es la
 última") y se lee sin clave ni cuenta.
 
-Lo propio se sella en la imagen al construirla (ver Dockerfile: APP_COMMIT y
-APP_BUILD_DATE). Sin sellar -por ejemplo ejecutando desde el código fuente-
+Lo propio se sella en la imagen al construirla, en build_info.json (ver Dockerfile).
+No se lee del entorno: al recrear un contenedor, algunos gestores le copian las
+variables del anterior y la imagen nueva diría ser la vieja. Sin sellar -por ejemplo ejecutando desde el código fuente-
 la comparación se desactiva sola y lo dice, en vez de inventarse un estado.
 
 Nada de esto puede tumbar la pestaña de Diagnóstico: si el manifiesto no se
@@ -19,6 +20,7 @@ import json
 import os
 import threading
 import time
+from pathlib import Path
 from typing import Any, Optional
 
 from .. import __version__
@@ -33,6 +35,9 @@ URL_MANIFIESTO = os.environ.get(
     "https://raw.githubusercontent.com/Kisnov/eMuwarr/version/latest.json",
 )
 
+# Written by the Dockerfile at the repo root of the image; absent when running from source.
+BUILD_INFO_FILE = Path(__file__).resolve().parents[2] / "build_info.json"
+
 # Una consulta por hora basta: publicar una versión no es algo que pase cada
 # minuto, y el usuario puede forzarla desde el botón de la tarjeta.
 _SEGUNDOS_CACHE = 3600
@@ -44,16 +49,23 @@ _candado = threading.Lock()
 
 def version_local() -> dict[str, Optional[str]]:
     """Lo que sé de mí mismo: versión, commit y fecha de construcción."""
+    try:
+        sello = json.loads(BUILD_INFO_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        sello = None
+    if not isinstance(sello, dict):
+        sello = {}
+
     def _limpio(nombre: str) -> Optional[str]:
-        valor = (os.environ.get(nombre) or "").strip()
+        valor = str(sello.get(nombre) or "").strip()
         # El Dockerfile pone "unknown" cuando se construye sin el build-arg.
         return valor if valor and valor != "unknown" else None
 
     return {
         "version": __version__,
-        "commit": _limpio("APP_COMMIT"),
-        "commit_corto": (_limpio("APP_COMMIT") or "")[:7] or None,
-        "construida": _limpio("APP_BUILD_DATE"),
+        "commit": _limpio("commit"),
+        "commit_corto": (_limpio("commit") or "")[:7] or None,
+        "construida": _limpio("build_date"),
     }
 
 
