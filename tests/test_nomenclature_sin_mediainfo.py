@@ -111,3 +111,28 @@ def test_nomenclature_queue_step_refuses_a_name_without_mediainfo(monkeypatch):
     assert failed == ["No se pudo leer el MediaInfo del archivo y el nombre sacaría el audio y los subtítulos de "
                       "Radarr/Sonarr: reintenta la subida cuando el archivo responda, o edita el nombre a mano."]
     assert trabajo.ficheros == []
+
+
+def test_nomenclature_of_a_disc_image_is_not_judged_by_mediainfo(isolated_db, monkeypatch):
+    """BDInfo reads an ISO's tracks at upload time: MediaInfo not reading the image must not block its upload."""
+    iso = isolated_db / "Peli.2020.1080p.BluRay.iso"
+    iso.write_bytes(b"\x00" * 4096)
+    conn = connect(isolated_db / "emuwarez_uploadrr.db")
+    init_db(conn)
+    item_id = conn.execute(
+        "INSERT INTO library_items (item_type, title, year, local_status, request_status, path, audio_codec, "
+        "audio_languages, audio_channels, video_codec) VALUES ('movie', 'Peli', 2020, 'Disponible', 'Sin petición', "
+        "?, 'DTS-HD MA', 'spa', '5.1', 'AVC')", (str(iso),)).lastrowid
+    conn.commit()
+
+    def run_mediainfo_json(path):
+        raise TimeoutError("timed out after 120 s")
+
+    monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: True)
+    monkeypatch.setattr(media_info_service.media_probe, "run_mediainfo_json", run_mediainfo_json)
+    try:
+        proposal = nom.build_nomenclature_proposal(item_id, conn=conn)
+        assert json.loads(proposal["raw_json"])["mediainfo_ok"] is None
+        assert not nom.sin_mediainfo(proposal)
+    finally:
+        conn.close()

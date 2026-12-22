@@ -595,6 +595,11 @@ def build_nomenclature_proposal(
             mi_report = build_mediainfo_report(path, idiomas_audio=idiomas_audio, conn=conn)
             # Without the binary (a dev machine) another try can't do better: that one is reused.
             mediainfo_ok = True if mi_report.get("available") else (False if mediainfo_available() else None)
+            from .full_disc import is_full_disc
+            if mediainfo_ok is False and is_full_disc(path):
+                # A disc's tracks are read by BDInfo at upload time, which says so if it can't: MediaInfo not reading
+                # the image or the folder says nothing about the name.
+                mediainfo_ok = None
             if mediainfo_ok:
                 emu_by_field = {
                     r["field"]: (None if r["emu"] in (None, "—", "") else r["emu"])
