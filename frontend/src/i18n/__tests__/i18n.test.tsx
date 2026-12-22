@@ -102,6 +102,8 @@ describe('Catalan dictionary', () => {
 describe('t()', () => {
   afterEach(() => {
     localStorage.clear()
+    vi.doUnmock('../en')
+    vi.doUnmock('../ca')
     vi.resetModules()
   })
 
@@ -148,5 +150,35 @@ describe('t()', () => {
     expect(localStorage.getItem('emuwarr.language')).toBe('en')
     expect(adoptLanguage('ca')).toBe(true)
     expect(localStorage.getItem('emuwarr.language')).toBe('ca')
+  })
+
+  it.each([
+    ['es', 'Guardar'],
+    ['en', 'Save'],
+    ['ca', 'Desa'],
+  ] as const)('loads only the dictionary needed for %s', async (preferred, label) => {
+    localStorage.setItem('emuwarr.language', preferred)
+    const english = vi.fn(() => ({ EN: { Guardar: 'Save' } }))
+    const catalan = vi.fn(() => ({ CA: { Guardar: 'Desa' } }))
+    vi.doMock('../en', english)
+    vi.doMock('../ca', catalan)
+
+    const { t } = await import('..')
+    expect(t('Guardar')).toBe(label)
+    expect(english).toHaveBeenCalledTimes(preferred === 'en' ? 1 : 0)
+    expect(catalan).toHaveBeenCalledTimes(preferred === 'ca' ? 1 : 0)
+  })
+
+  it('uses Spanish if the selected dictionary fails without reloading in a loop', async () => {
+    localStorage.setItem('emuwarr.language', 'ca')
+    vi.doMock('../ca', () => { throw new Error('chunk unavailable') })
+
+    const { adoptLanguage, language, locale, t } = await import('..')
+    expect(language()).toBe('es')
+    expect(locale()).toBe('es-ES')
+    expect(t('Guardar')).toBe('Guardar')
+    expect(adoptLanguage('ca')).toBe(false)
+    expect(adoptLanguage('en')).toBe(true)
+    expect(localStorage.getItem('emuwarr.language')).toBe('en')
   })
 })

@@ -8,8 +8,6 @@
  * already uses it; `/api/setup/status` brings the server's value at every start.
  */
 import { createElement, Fragment, type ReactNode } from 'react'
-import { CA } from './ca'
-import { EN } from './en'
 
 export type Language = 'es' | 'en' | 'ca'
 
@@ -18,8 +16,6 @@ export const LANGUAGES: { value: Language; label: string }[] = [
   { value: 'en', label: 'English' },
   { value: 'ca', label: 'Català' },
 ]
-
-const DICTIONARIES: Record<Language, Record<string, string> | null> = { es: null, en: EN, ca: CA }
 
 /** Narrows a stored or received value to a known language; null when it is unknown. */
 export function asLanguage(value: unknown): Language | null {
@@ -36,8 +32,17 @@ function stored(): Language {
   }
 }
 
-// Read when the module loads, before any other module's top-level `t()` runs.
-const current: Language = stored()
+// Wait here so importing modules can translate their top-level constants before the first render.
+const preferred = stored()
+let dictionary: Record<string, string> | undefined
+if (preferred !== 'es') {
+  try {
+    dictionary = preferred === 'en' ? (await import('./en')).EN : (await import('./ca')).CA
+  } catch (error) {
+    console.warn('No se pudo cargar el idioma de la interfaz.', error)
+  }
+}
+const current = dictionary ? preferred : 'es'
 
 export function language(): Language {
   return current
@@ -52,7 +57,7 @@ export function locale(): string {
 const CONTEXT = /\|[a-z]+$/
 
 export function t(es: string, vars?: Record<string, string | number>): string {
-  const text = DICTIONARIES[current]?.[es] || es.replace(CONTEXT, '')
+  const text = dictionary?.[es] || es.replace(CONTEXT, '')
   if (!vars) return text
   return text.replace(/\{(\w+)\}/g, (m, name: string) => (name in vars ? String(vars[name]) : m))
 }
@@ -70,7 +75,8 @@ export function adoptLanguage(value: string | null | undefined): boolean {
   // A missing or unknown value says nothing about the setting: keep the cached one.
   const next = asLanguage(value)
   if (!next) return false
-  if (next === current) return false
+  // Keep the stored preference even if its dictionary failed during this startup.
+  if (next === preferred) return false
   try {
     localStorage.setItem(STORAGE_KEY, next)
   } catch {
