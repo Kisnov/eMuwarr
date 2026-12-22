@@ -21,7 +21,7 @@ from ...i18n import t
 from ..trackers import Tracker
 from .comun import _now
 from .config import ConfigNoPreparada
-from .consultas import nombre_en_tmp, tmp_es_del_fichero, tracker_del_trabajo
+from .consultas import nombre_en_tmp, tmp_es_del_fichero, tmp_libre, tracker_del_trabajo
 
 # Copia de IMGHOST_DOMAINS de Uploadrr (uploadrr/src/screenshots/rehoster.py): el dominio de las imágenes de cada id.
 IMGHOST_DOMAINS = {
@@ -105,6 +105,13 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
     prepared = job.get("prepared_path")
     if not job.get("reanuda_uploadrr") or not uploadrr_path or not prepared:
         return None
+    # Another upload of a different file with the same name is using tmp/<nombre>: leave it alone. This upload's
+    # Uploadrr waits for it and then finds that state isn't its own, so it starts from scratch.
+    with tmp_libre(uploadrr_path, prepared) as libre:
+        return _sembrar(job, uploadrr_path, prepared) if libre else None
+
+
+def _sembrar(job: dict, uploadrr_path: str, prepared: str) -> str | None:
     meta_previo = _meta_json(uploadrr_path, prepared)
     if meta_previo.exists():
         return _quitar_caidas(meta_previo)

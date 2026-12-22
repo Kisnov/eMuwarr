@@ -69,6 +69,12 @@ file and a logo), not revived from git history.
   inside `tmp`, never followed if it is a symlink; a failure is logged and does not abort). With it, what is marked
   as done is reused, unless `tmp/<uuid>/meta.json` records another `path` (`tmp_de_otro_fichero`: two files of the
   same name, e.g. a symlinked library file): then it is wiped as without it. `resume` is in `overwrite_keys` of `load_existing_meta`, so a saved `resume: true` is not inherited.
+- Two processes never work on the same `tmp/<uuid>` at once: each item takes an exclusive `flock` on
+  `tmp/.cerrojos/<hash>.lock` (one of 4096 files picked by a hash of the name, `src/utils/cerrojo_tmp.py`) before it
+  touches `tmp/<uuid>` and keeps it until its state is saved. Another upload of a different file with the same name waits,
+  with a log line. Without `fcntl` (Windows) items run unlocked. The folder is left open to all users (sticky) and a
+  lock file another user made is opened read-only. The app's seeding of hosted screenshots (`capturas_alojadas.sembrar`)
+  skips while the lock is held (`consultas.tmp_libre`, which copies the lock path), and its tmp cleanup skips `.cerrojos`.
 - `--aviso-baja-calidad` (`-avbc`, per item, `meta["aviso_baja_calidad"]`, in `overwrite_keys`): the app passes it
   when the video is below 720p, and `edit_desc` puts `AVISO_BAJA_CALIDAD` (`src/utils/descgen.py`) at the top of
   `[EMU]DESCRIPTION.txt`, also with `# USE: as-is`. The app keeps the threshold; this repo keeps the text.

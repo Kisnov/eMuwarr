@@ -20,6 +20,7 @@ from src.screenshots.manager import ScreenshotManager
 from src.utils.checks import pre_upload_checks
 from src.utils.config import check_python_version, load_yaml_config
 from src.utils import eventos
+from src.utils.cerrojo_tmp import CerrojoTmp
 from src.utils.console import console, log, redactor, set_log_level
 from src.trackers import unit3d_tabla
 from src.utils.loads import load_trackers
@@ -196,6 +197,7 @@ class Uploadrr:
         successful = skipped = 0
         skipped_details = []
         skipped_tmdb = []
+        cerrojo = CerrojoTmp()
 
         try:
             for idx, item_meta in enumerate(queue, 1):
@@ -203,6 +205,9 @@ class Uploadrr:
                 item_name = Path(path).name
                 progress.update(f"Processing {item_name} ({idx}/{total})")
                 eventos.inicio(item_name, "solo_cliente" if item_meta.get("solo_cliente") is not None else "subida", item_meta.get("resume"))
+                # Another upload of a different file with the same name uses the same tmp/<uuid>: wait for it.
+                await cerrojo.tomar(base_dir, path, lambda: log.warning(
+                    f"[yellow]{item_name}: otra subida usa tmp/ con el mismo nombre; esperando a que termine[/yellow]"))
 
                 # Sin --resume cada ítem parte de cero: lo que dejó una ejecución anterior en tmp/<uuid> (BASE.torrent,
                 # capturas, meta.json) puede no corresponder ya a los ficheros. Con --resume también, si ese estado
@@ -382,8 +387,9 @@ class Uploadrr:
             progress.update("Cancelling...")
             raise
         finally:
-            if "item_meta" in locals():
+            if "item_meta" in locals() and item_meta.get("uuid"):  # not an item stopped before its prep
                 await save_meta(item_meta, base_dir, item_meta.get("uuid"))
+            cerrojo.soltar()  # only once its state is saved
             progress.stop()
 
         print_summary(total, successful, skipped, skipped_details, skipped_tmdb)

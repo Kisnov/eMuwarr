@@ -274,7 +274,8 @@ def podar_tmp_de_uploadrr(conn: sqlite3.Connection, dias: int, ahora: Optional[d
         return 0
     borradas = 0
     for entrada in entradas:
-        if entrada.name in en_marcha or not entrada.is_dir(follow_symlinks=False):
+        # `.cerrojos` holds Uploadrr's per-name locks: deleting it under a running upload would let a second one in.
+        if entrada.name in en_marcha or entrada.name == ".cerrojos" or not entrada.is_dir(follow_symlinks=False):
             continue
         try:
             ultimo = max([entrada.stat(follow_symlinks=False).st_mtime,

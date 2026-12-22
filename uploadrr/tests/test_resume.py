@@ -1022,3 +1022,71 @@ def test_una_ruta_guardada_con_nul_no_rompe_la_cola(tmp_path):
     estado.mkdir(parents=True)
     (estado / "meta.json").write_text(json.dumps({"path": "a\u0000b"}))
     assert not tmp_de_otro_fichero(tmp_path, str(tmp_path / "media" / "Peli"))
+
+
+def test_un_base_desde_fallido_tras_el_estado_de_otro_fichero_no_deja_su_torrent_al_reintento(cola, monkeypatch, tmp_path):
+    """The other file's BASE.torrent goes before --base-desde runs: a failed source and a retry can't reuse it."""
+    base, lanzar = cola
+    estado = _estado_viejo(base)
+    meta = json.loads((estado / "meta.json").read_text())
+    (estado / "meta.json").write_text(json.dumps({**meta, "path": str(tmp_path / "otra" / "Peli")}))
+
+    async def falla(self, meta):
+        return "base_sin_torrent", "--base-desde: sin torrent"
+    monkeypatch.setattr(upload.Uploadrr, "_base_desde", falla)
+
+    with pytest.raises(SystemExit):
+        lanzar(resume=True, base_desde=["EMU:1"])
+
+    assert not (estado / "BASE.torrent").exists() and not (estado / "captura.png").exists()
+    guardado = json.loads((estado / "meta.json").read_text())
+    assert guardado["path"] == str(tmp_path / "media" / "Peli") and guardado["pasos_hechos"] == []
+
+    async def sin_torrent(self, meta):  # the source answers now but leaves no BASE.torrent here
+        return None
+    monkeypatch.setattr(upload.Uploadrr, "_base_desde", sin_torrent)
+    Aplicacion.fases = []
+    lanzar(resume=True, base_desde=["EMU:1"])  # the retry makes its own torrent and screenshots
+
+    assert Aplicacion.fases == ["capturas", "torrent"]
+
+
+def test_una_subida_espera_a_otra_que_usa_el_mismo_tmp(cola, monkeypatch):
+    """Two different files with the same name: the second process waits before touching tmp/<uuid>."""
+    from src.utils import cerrojo_tmp
+    if cerrojo_tmp.fcntl is None:
+        pytest.skip("sin fcntl")
+    base, lanzar = cola
+    monkeypatch.setattr(cerrojo_tmp, "ESPERA_S", 0.01)
+    otro = cerrojo_tmp.CerrojoTmp()
+    _run(otro.tomar(base, "/otra/Peli", lambda: None))
+    esperas = []
+
+    async def dormir(segundos):
+        esperas.append(segundos)
+        assert not Aplicacion.fases  # nothing ran while the other one held the lock
+        otro.soltar()
+    monkeypatch.setattr(cerrojo_tmp, "_esperar", dormir)
+
+    lanzar()
+
+    assert esperas == [0.01]
+    assert Aplicacion.fases == ["capturas", "torrent"]
+
+
+def test_el_cerrojo_se_suelta_al_terminar_y_no_bloquea_otros_nombres(tmp_path):
+    from src.utils import cerrojo_tmp
+    if cerrojo_tmp.fcntl is None:
+        pytest.skip("sin fcntl")
+    nombres = ["A.mkv", "B.mkv", "C.mkv", "D.mkv"]
+    distinto = next(n for n in nombres if cerrojo_tmp.ruta_cerrojo(tmp_path, "/x/" + n)
+                    != cerrojo_tmp.ruta_cerrojo(tmp_path, "/x/Peli"))
+    uno, dos = cerrojo_tmp.CerrojoTmp(), cerrojo_tmp.CerrojoTmp()
+    _run(uno.tomar(tmp_path, "/x/Peli", lambda: pytest.fail("no debía esperar")))
+    _run(dos.tomar(tmp_path, "/y/" + distinto, lambda: pytest.fail("otro nombre no espera")))
+    dos.soltar()
+    uno.soltar()
+    _run(dos.tomar(tmp_path, "/y/Peli", lambda: pytest.fail("ya estaba libre")))
+    dos.soltar()
+    assert {p.name for p in (tmp_path / "tmp" / ".cerrojos").iterdir()} <= {
+        cerrojo_tmp.ruta_cerrojo(tmp_path, "/x/" + n).name for n in ["Peli", distinto]}

@@ -1,13 +1,20 @@
 """Lectura de trabajos de subida (get/list/count), validación previa al arranque y construcción del comando de Uploadrr."""
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
 import logging
 import os
 import secrets
 import sys
 from pathlib import Path
-from typing import Any
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None  # type: ignore[assignment]
+from typing import Any, Iterator
 
 from ...database import get_setting_canonical, row_to_dict, rows_to_dicts
 from ...i18n import t
@@ -231,6 +238,48 @@ def uploads_with_same_file(job: dict, conn) -> list[dict]:
         (job["library_item_id"], job["prepared_path"], job.get("tracker") or trackers.POR_DEFECTO, job.get("id") or 0,
          job.get("copia_de_job_id") or 0),
     ).fetchall())
+
+
+def ruta_cerrojo_tmp(uploadrr_path: str, prepared_path: str) -> Path:
+    """The lock Uploadrr holds while it works on `tmp/<nombre>` (copy of `ruta_cerrojo` in
+    uploadrr/src/utils/cerrojo_tmp.py: one of 4096 files picked by a hash of the name)."""
+    cubo = hashlib.sha256(nombre_en_tmp(prepared_path).encode("utf-8", "surrogateescape")).hexdigest()[:3]
+    return Path(uploadrr_path) / "tmp" / ".cerrojos" / f"{cubo}.lock"
+
+
+@contextlib.contextmanager
+def tmp_libre(uploadrr_path: str, prepared_path: str) -> Iterator[bool]:
+    """False while an Uploadrr process works on this name's `tmp/<nombre>` (another file with the same name): the app
+    must not write there then. Otherwise True, holding the lock until the block ends. Without `fcntl` or a usable
+    lock file, True as before."""
+    fd = None
+    try:
+        if fcntl is not None:
+            ruta = ruta_cerrojo_tmp(uploadrr_path, prepared_path)
+            with contextlib.suppress(OSError):
+                if not ruta.parent.is_dir():
+                    ruta.parent.mkdir(parents=True, exist_ok=True)
+                    with contextlib.suppress(OSError):
+                        os.chmod(ruta.parent, 0o1777)  # as Uploadrr leaves it: the CLI may run as another user
+                try:
+                    fd = os.open(ruta, os.O_RDWR | os.O_CREAT, 0o666)
+                    with contextlib.suppress(OSError):
+                        os.fchmod(fd, 0o666)
+                except PermissionError:
+                    fd = os.open(ruta, os.O_RDONLY)  # flock takes a read-only descriptor just the same
+        if fd is not None:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                yield False
+                return
+            except OSError:
+                pass
+        yield True
+    finally:
+        if fd is not None:
+            with contextlib.suppress(OSError):
+                os.close(fd)  # also releases the lock
 
 
 def nombre_en_tmp(prepared_path: str) -> str:

@@ -183,3 +183,36 @@ def test_un_fichero_normal_no_reutiliza_el_base_torrent_de_otro_con_el_mismo_nom
         meta = {"pasos_hechos": ["torrent"], **({"path": str(ruta)} if ruta else {})}
         (carpeta / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
         assert base_reutilizable(str(uploadrr), str(duro)) is esperado
+
+
+def test_el_cerrojo_de_tmp_de_la_app_es_el_mismo_que_el_de_uploadrr(tmp_path):
+    """The app's copy of Uploadrr's lock path (uploadrr/src/utils/cerrojo_tmp.py) stays the same."""
+    from pathlib import Path
+    from emuwarez_uploadrr.services.upload_execution.consultas import ruta_cerrojo_tmp
+    fuente = (Path(__file__).resolve().parents[1] / "uploadrr" / "src" / "utils" / "cerrojo_tmp.py").read_text()
+    assert 'CARPETA = ".cerrojos"' in fuente and "_CIFRAS = 3" in fuente
+    assert 'hashlib.sha256(nombre.encode("utf-8", "surrogateescape")).hexdigest()[:_CIFRAS]' in fuente
+    import hashlib
+    assert ruta_cerrojo_tmp(str(tmp_path), "/x/Peli.mkv") == (
+        tmp_path / "tmp" / ".cerrojos" / (hashlib.sha256(b"Peli.mkv").hexdigest()[:3] + ".lock"))
+
+
+def test_no_se_siembran_capturas_mientras_otro_fichero_del_mismo_nombre_usa_tmp(tmp_path, monkeypatch):
+    fcntl = pytest.importorskip("fcntl")
+    from emuwarez_uploadrr.services.upload_execution.consultas import ruta_cerrojo_tmp
+    uploadrr = tmp_path / "Uploadrr"
+    preparado = tmp_path / "uploads" / "Peli.mkv"
+    llamadas = []
+    monkeypatch.setattr(ca, "_sembrar", lambda job, up, prep: llamadas.append(prep) or "sembrado")
+    job = {"id": 2, "reanuda_uploadrr": True, "prepared_path": str(preparado)}
+
+    cerrojo = ruta_cerrojo_tmp(str(uploadrr), str(preparado))
+    cerrojo.parent.mkdir(parents=True)
+    fd = os.open(cerrojo, os.O_RDWR | os.O_CREAT, 0o666)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # an Uploadrr process of another Peli.mkv
+        assert ca.sembrar(job, str(uploadrr)) is None and llamadas == []
+    finally:
+        os.close(fd)
+
+    assert ca.sembrar(job, str(uploadrr)) == "sembrado" and llamadas == [str(preparado)]
