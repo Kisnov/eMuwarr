@@ -119,8 +119,18 @@ def _aviso_incierta(latest: dict | None, tracker: str) -> str | None:
         return mensaje_incierto(trackers.obtener(tracker).nombre, volver_a_subir=True)
     # Its torrent is already on the tracker even though the upload did not finish: uploading again would duplicate it.
     if latest and torrent_ya_subido(latest):
-        return mensaje_ya_subido(trackers.obtener(tracker).nombre, volver_a_subir=True)
+        return mensaje_ya_subido(latest, trackers.obtener(tracker).nombre, volver_a_subir=True)
     return None
+
+
+def _marcas_ya_subido(latest: dict | None) -> dict:
+    """For an "incierta" answer: whether that last upload's torrent IS on the tracker (`ya_subido`, not a cut-off
+    send that may or may not have arrived) and whether «Reenviar a qBittorrent» can seed it; the dialog says which."""
+    from .upload_execution.comun import torrent_ya_subido
+    if not (latest and torrent_ya_subido(latest)):
+        return {}
+    from .upload_execution.reenvio_qbit import reenvio_posible
+    return {"ya_subido": True, "puede_reenviar_qbit": reenvio_posible(latest)}
 
 
 def _condicion_activa() -> tuple[str, tuple]:
@@ -392,10 +402,11 @@ def _insert_and_start_queued_job(
                 return {"status": "blocked", "job": None, "errors": [
                     i18n.t("Ya se reintentó (subida #{job_id}): reintenta el último intento de la cadena.",
                            job_id=hijo[0])]}
-            if comprobar_incierta and (aviso := _aviso_incierta(row_to_dict(conn.execute(
-                    "SELECT * FROM upload_jobs WHERE id = ?", (retry_of_job_id,)).fetchone()), tracker)):
+            previa = row_to_dict(conn.execute("SELECT * FROM upload_jobs WHERE id = ?",
+                                              (retry_of_job_id,)).fetchone()) if comprobar_incierta else None
+            if previa and (aviso := _aviso_incierta(previa, tracker)):
                 conn.execute("ROLLBACK")
-                return {"status": "incierta", "job": None, "errors": [aviso]}
+                return {"status": "incierta", "job": None, "errors": [aviso], **_marcas_ya_subido(previa)}
         # A copy's source can go meanwhile (an upload made outside whose own request queued nothing deletes its
         # record), or another request can adopt it again (another torrent, library item or fingerprints): checked where
         # the copy is written, so it never points at nothing nor at a source other than the one checked
@@ -866,7 +877,7 @@ def queue_retry_for_job(original_job_id: int, conn=None, *, desde_el_principio: 
             return {"status": "blocked", "errors": [i18n.t("Solo se puede reintentar un job fallido o cancelado.")], "job": None}
         if torrent_ya_subido(original):
             return {"status": "blocked", "job": None,
-                    "errors": [mensaje_ya_subido(tracker_del_trabajo(original).nombre)]}
+                    "errors": [mensaje_ya_subido(original, tracker_del_trabajo(original).nombre)]}
         if resultado_incierto(original) and not confirmar_incierta:
             return {"status": "blocked", "job": None, "errors": [mensaje_incierto(tracker_del_trabajo(original).nombre)]}
         if subir_igualmente and not original.get("duplicados_json"):
@@ -1032,6 +1043,10 @@ def reconcile_interrupted_jobs(conn=None) -> int:
                 from .upload_execution import append_upload_log
                 append_upload_log(
                     row["id"], "error",
+                    # Its torrent is on the tracker: retrying is refused (torrent_ya_subido), the resend seeds it.
+                    i18n.t("La aplicación se detuvo mientras esta subida estaba en marcha, con su torrent ya en "
+                           "{tracker}. Marcada como fallida; no se reintenta: usa «Reenviar a qBittorrent» para "
+                           "sembrarla.", tracker=nombre) if row["torrent_subido"] else
                     i18n.t("La aplicación se detuvo mientras esta subida estaba en marcha. "
                            "Marcada como fallida para poder reintentarla. Revisa el archivo antes: "
                            "pudo quedarse a medio renombrar."),

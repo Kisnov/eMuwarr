@@ -82,6 +82,13 @@ def puede_reenviar_qbit(job: dict) -> bool:
     return _motivo_para_no_reenviar(job) is None
 
 
+def reenvio_posible(job: dict) -> bool:
+    """Whether «Reenviar a qBittorrent» can work for `job` at all: like puede_reenviar_qbit, but a resend already
+    running does not count against it (it is that same resend)."""
+    motivo = _motivo_para_no_reenviar(job)
+    return motivo is None or motivo[0] == "en_curso"
+
+
 def _escribir_estado(job_id: int, estado: str, *, solo_si_libre: bool = False, conn=None) -> bool:
     """El único sitio que escribe `reenvio_qbit_estado` (salvo el arranque, ver reconcile_interrupted_jobs).
     `solo_si_libre` lo toma solo si la subida sigue terminada y no hay otro reenvío en curso."""

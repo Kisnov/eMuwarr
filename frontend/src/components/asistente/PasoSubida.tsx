@@ -119,6 +119,7 @@ export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) =
 
       {incierta && (
         <ConfirmarIncierta titulo={incierta.titulo} tracker={incierta.nombre} verbo="subir"
+          yaSubido={incierta.yaSubido} reenviable={incierta.reenviable}
           esperando={!canUpload || uploading || checksLoading || recalculandoIdioma}
           onNo={() => setIncierta(null)} onSi={() => doUpload(incierta.id)} />
       )}

@@ -238,6 +238,10 @@ queue: dict[str, str] = {
         "would break that torrent: it is not uploaded to another tracker.",
     "Puedes reintentar la subida.": "You can retry the upload.",
     "Interrumpido al pararse la aplicación. {next}": "Interrupted when the application stopped. {next}",
+    "La aplicación se detuvo mientras esta subida estaba en marcha, con su torrent ya en {tracker}. Marcada como "
+    "fallida; no se reintenta: usa «Reenviar a qBittorrent» para sembrarla.":
+        "The application stopped while this upload was in progress, with its torrent already on {tracker}. Marked as "
+        "failed; it is not retried: use “Resend to qBittorrent” to seed it.",
     "La aplicación se detuvo mientras esta subida estaba en marcha. Marcada como fallida para poder reintentarla. "
     "Revisa el archivo antes: pudo quedarse a medio renombrar.":
         "The application stopped while this upload was in progress. Marked as failed so it can be retried. Check the "

@@ -65,7 +65,7 @@ def retry_upload_job(
                 "ok": False,
                 "action": "blocked",
                 "error": "blocked",
-                "message": mensaje_ya_subido(tracker_del_trabajo(original).nombre),
+                "message": mensaje_ya_subido(original, tracker_del_trabajo(original).nombre),
                 "job_id": job_id,
             }
 

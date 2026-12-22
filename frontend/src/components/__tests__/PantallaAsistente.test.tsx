@@ -560,6 +560,44 @@ describe('película', () => {
     })
   })
 
+  describe('si la última subida a un tracker ya subió su torrent aunque no terminó', () => {
+    const casilla = (nombre: string) => [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
+      .find(l => l.textContent?.includes(nombre))!.querySelector('input')!
+    const hastaElDialogo = async (reenviable: boolean) => {
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      m(subidas.queueUpload)
+        .mockResolvedValueOnce({ status: 'queued', job: { id: 99 } } as never)
+        .mockResolvedValueOnce({ status: 'incierta', job: null, errors: ['La última subida a N.O.B.S ya subió su torrent.'],
+          ya_subido: true, puede_reenviar_qbit: reenviable } as never)
+      await abrir(PELICULA)
+      await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('✓ Todo listo para subir'))
+      await pulsar(casilla('N.O.B.S'))
+      await pulsar(boton('Subir a eMuwarez y N.O.B.S'))
+      await esperar(() => dialogoDeArriba()?.textContent?.includes('Ya está en N.O.B.S') ?? false)
+      return dialogoDeArriba()!.textContent!
+    }
+
+    it('dice que está en el tracker, no que pudo cortarse, y manda a «Reenviar a qBittorrent»', async () => {
+      const dialogo = await hastaElDialogo(true)
+      expect(dialogo).toContain('El torrent de «Dune» ya se subió a N.O.B.S, aunque la subida no terminó.')
+      expect(dialogo).toContain('Usa «Reenviar a qBittorrent» en esa subida para sembrarlo.')
+      expect(dialogo).not.toContain('se cortó mientras se enviaba')
+      expect(boton('Ya lo he comprobado: subir')).toBeFalsy()
+      await pulsar(boton('Lo han borrado: subir otra vez'))
+      await esperar(() => onClose.mock.calls.length > 0)
+      expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[10]])).toEqual(
+        [[undefined, false], ['nobs', false], ['nobs', true]])
+    })
+
+    it('sin reenvío posible, pide comprobarlo en el tracker en vez de reenviar', async () => {
+      const dialogo = await hastaElDialogo(false)
+      expect(dialogo).toContain('Comprueba en N.O.B.S que sigue ahí.')
+      expect(dialogo).not.toContain('Reenviar a qBittorrent')
+    })
+  })
+
   it('la descripción del Resumen va a todos los trackers, salvo al que tenga la suya', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([
       { id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S', validation: { name_fields: ['year'] } },

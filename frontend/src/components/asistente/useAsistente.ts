@@ -431,7 +431,10 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const [uploading, setUploading] = useState(false)
   const [uploadMsg, setUploadMsg] = useState<string | null>(null)
   // El tracker cuya última subida de esto quedó incierta: se pregunta antes de volver a subir (ConfirmarIncierta).
-  const [incierta, setIncierta] = useState<{ id: string; nombre: string; titulo: string } | null>(null)
+  // `yaSubido`: its torrent is on the tracker for sure (the dialog says so); `reenviable`: its resend can seed it.
+  const [incierta, setIncierta] = useState<{
+    id: string; nombre: string; titulo: string; yaSubido?: boolean; reenviable?: boolean
+  } | null>(null)
   // Las comprobaciones van con las normas del primero de los elegidos (eMuwarez si está); las de los demás, en `reglas`.
   const trackerPrincipal = destinos[0]?.id ?? 'emu'
   // En una tanda, las de cada uno van con las del primero que lo admite (sin ninguno, del primero, que dicen por qué).
@@ -1400,7 +1403,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         )
         if (r.status === 'incierta') {
           setUploadMsg(`✗ ${r.errors.join(' ')}${yaEnCola()}`)
-          setIncierta({ id: tracker, nombre, titulo: fila?.title ?? item.title })
+          setIncierta({ id: tracker, nombre, titulo: fila?.title ?? item.title,
+            yaSubido: !!r.ya_subido, reenviable: !!r.puede_reenviar_qbit })
           return
         }
         if (r.status !== 'queued' || !r.job?.id) {

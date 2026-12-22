@@ -424,6 +424,8 @@ def queue_upload(
         status=result.get("status", "blocked"),
         job=_job_to_detail(job) if job else None,
         errors=result.get("errors", []),
+        ya_subido=bool(result.get("ya_subido")),
+        puede_reenviar_qbit=bool(result.get("puede_reenviar_qbit")),
     )
 
 

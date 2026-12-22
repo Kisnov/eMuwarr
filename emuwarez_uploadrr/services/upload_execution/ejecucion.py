@@ -493,7 +493,9 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 last_log_at=_now(),
                 last_success_at=finished_at,
             ):
-                return  # cancelled by the user: neither «completed» nor its notice
+                # Cancelled by the user: neither «completed» nor its notice, but its torrent did reach the tracker.
+                mark_phase_done(job_id, "uploading_emu")
+                return
             mark_phase_done(job_id, "uploading_emu")
             # Safety net: if qBittorrent isn't configured in Uploadrr, it
             # never prints anything for this step (not even to stderr) and

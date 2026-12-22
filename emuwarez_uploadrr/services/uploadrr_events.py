@@ -86,7 +86,11 @@ def prepare_file(path: str | os.PathLike) -> bool:
     try:
         path = Path(path)
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        os.chmod(path.parent, 0o700)  # mkdir leaves the mode of one that was there
+        try:
+            os.chmod(path.parent, 0o700)  # mkdir leaves the mode of one that was there
+        except OSError as exc:
+            # A folder left by another user (PUID changed on a NAS): the file itself is still created 0600 below.
+            logger.warning("No se pudo restringir la carpeta de eventos de Uploadrr: %s", type(exc).__name__)
         path.unlink(missing_ok=True)
         os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
         return True

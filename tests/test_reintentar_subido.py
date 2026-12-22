@@ -19,7 +19,7 @@ from emuwarez_uploadrr.services.upload_execution import (
 from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida, ejecucion
 from emuwarez_uploadrr.services.uploadrr_events import events_path, prepare_file
 from tests.test_uploadrr_events import (  # noqa: F401
-    CLIENTE_OK, HASTA_EL_POST, RESULTADO_OK, SUBIDO_G, _esperar, _lanzar, _mensajes, db_conn,
+    CLIENTE_OK, HASTA_EL_POST, RESULTADO_OK, SUBIDO_G, _esperar, _fase, _lanzar, _mensajes, db_conn,
 )
 from tests.test_subida_por_tracker import _fila, _peli, _trabajo
 from tests.test_also_upload import sin_hilos  # noqa: F401 (fixture)
@@ -31,9 +31,14 @@ URL = "https://fake-emu.invalid.test/torrents/7"
 
 
 def _subida_con_torrent(db_conn, tmp_path, status="failed", **datos):
-    """A finished upload whose torrent is on the tracker (Uploadrr died, timed out or was cancelled after `subido`)."""
+    """A finished upload whose torrent is on the tracker (Uploadrr died, timed out or was cancelled after `subido`),
+    with what «Reenviar a qBittorrent» needs: the torrent's id and the prepared file."""
+    preparado = tmp_path / "subidas" / "A.mkv"
+    preparado.parent.mkdir(exist_ok=True)
+    preparado.write_bytes(b"x")
+    datos = {"result_torrent_id": "7", "prepared_path": str(preparado), **datos}
     return _trabajo(db_conn, _peli(db_conn, str(tmp_path / "a.mkv")), status=status, stage=status, torrent_subido=1,
-                    result_url=URL, result_torrent_id="7", huellas_preparacion_json="{}", **datos)
+                    result_url=URL, huellas_preparacion_json="{}", **datos)
 
 
 def _reintentos(db_conn, jid):
@@ -86,6 +91,46 @@ def test_uploading_it_again_asks_first(db_conn, tmp_path, sin_hilos):
     r = uq.queue_upload_for_item(iid, conn=db_conn)
     assert r["status"] == "incierta" and r["job"] is None and "ya subió su torrent" in r["errors"][0]
     assert uq.queue_upload_for_item(iid, conn=db_conn, confirmar_incierta=True)["status"] == "queued"
+
+
+def test_uploading_it_again_says_it_is_on_the_tracker_not_that_it_may_be(
+        client, auth_headers, db_conn, tmp_path, sin_hilos):
+    """The wizard's dialog needs to tell «its torrent is there» from «a send was cut off and may have arrived»."""
+    iid = _fila(db_conn, _subida_con_torrent(db_conn, tmp_path))["library_item_id"]
+    r = client.post(f"/api/library/{iid}/upload/queue", headers=auth_headers, json={}).json()
+    assert r["status"] == "incierta" and r["ya_subido"] is True and r["puede_reenviar_qbit"] is True
+
+    cortada = _trabajo(db_conn, _peli(db_conn, str(tmp_path / "b.mkv")), status="failed", stage="failed",
+                       post_iniciado_at="2026-01-01T00:00:00+00:00", huellas_preparacion_json="{}")
+    r = client.post(f"/api/library/{_fila(db_conn, cortada)['library_item_id']}/upload/queue",
+                    headers=auth_headers, json={}).json()
+    assert r["status"] == "incierta" and r["ya_subido"] is False and r["puede_reenviar_qbit"] is False
+
+
+@pytest.mark.parametrize("sin", ["result_torrent_id", "prepared_path"])
+def test_without_what_the_resend_needs_it_asks_to_check_the_tracker(db_conn, tmp_path, sin_hilos, sin):
+    """The flag can be set by the qBittorrent line or an old migration without the torrent's id, or the files can be
+    gone: «Reenviar a qBittorrent» would be refused, so the messages do not send the user there."""
+    jid = _subida_con_torrent(db_conn, tmp_path, **{sin: None})
+    errores = uq.queue_retry_for_job(jid, conn=db_conn)["errors"]
+    aviso = uq._aviso_incierta(uq._find_latest_job_for_item(db_conn, _fila(db_conn, jid)["library_item_id"], "emu"),
+                               "emu")
+    legado = retry_upload_job(jid, dry_run=False, start=True, confirmation=CONFIRMATION_TOKEN)["message"]
+    for texto in (errores[0], aviso, legado):
+        assert "Reenviar a qBittorrent" not in texto and "Comprueba en eMuwarez que el torrent está" in texto
+    r = uq.queue_upload_for_item(_fila(db_conn, jid)["library_item_id"], conn=db_conn)
+    assert r["status"] == "incierta" and r["ya_subido"] is True and r["puede_reenviar_qbit"] is False
+    assert _reintentos(db_conn, jid) == 0
+
+
+def test_a_restart_with_the_torrent_uploaded_logs_the_resend_not_a_retry(db_conn, tmp_path):
+    jid = _trabajo(db_conn, _peli(db_conn, str(tmp_path / "a.mkv")), status="running", stage="running",
+                   torrent_subido=1, result_torrent_id="7")
+    otra = _trabajo(db_conn, _peli(db_conn, str(tmp_path / "b.mkv")), status="running", stage="running")
+    uq.reconcile_interrupted_jobs(db_conn)
+    linea = next(m for m in _mensajes(db_conn, jid) if m.startswith("La aplicación se detuvo"))
+    assert "Reenviar a qBittorrent" in linea and "para poder reintentarla" not in linea
+    assert any("para poder reintentarla" in m for m in _mensajes(db_conn, otra))
 
 
 def test_a_batch_skips_an_item_whose_last_upload_has_its_torrent(db_conn, tmp_path):
@@ -194,6 +239,7 @@ def test_a_cancelled_finish_neither_logs_success_nor_notifies(
                     and not ejecucion._PROCESOS.get(jid))
     job = get_upload_job(jid, conn=db_conn)
     assert job["status"] == "cancelled" and job["torrent_subido"] == 1
+    assert _fase(job, "uploading_emu") == "done"  # the torrent did reach the tracker
     assert not any(m.startswith("Proceso finalizado correctamente") for m in _mensajes(db_conn, jid))
     assert not db_conn.execute("SELECT 1 FROM notifications WHERE entity_type = 'upload_job' AND entity_id = ?",
                                (jid,)).fetchone()
@@ -218,3 +264,22 @@ def test_the_events_file_is_private_and_never_follows_a_link(tmp_path):
     assert stat.S_IMODE(ruta.stat().st_mode) == 0o600
     assert stat.S_IMODE(carpeta.stat().st_mode) == 0o700
     assert ajeno.read_text() == "no tocar"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX modes")
+def test_a_folder_of_another_user_does_not_stop_the_upload(tmp_path, monkeypatch, caplog):
+    """After a PUID change on a NAS the folder can belong to someone else: chmod fails, the private file is made anyway."""
+    carpeta = tmp_path / "eventos_uploadrr"
+    carpeta.mkdir()
+    ruta = carpeta / "1.jsonl"
+    chmod = os.chmod
+
+    def ajena(path, mode, *args, **kwargs):
+        if os.fspath(path) == os.fspath(carpeta):
+            raise PermissionError(1, "Operation not permitted")
+        return chmod(path, mode, *args, **kwargs)
+    monkeypatch.setattr(os, "chmod", ajena)
+
+    assert prepare_file(ruta) is True
+    assert ruta.read_bytes() == b"" and stat.S_IMODE(ruta.stat().st_mode) == 0o600
+    assert "No se pudo restringir la carpeta de eventos" in caplog.text

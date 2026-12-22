@@ -1843,6 +1843,10 @@ class UploadQueueResponse(BaseModel):
     status: str
     job: Optional[UploadJobDetail] = None
     errors: list[str] = []
+    # With `status` "incierta": the last upload's torrent IS on the tracker (it failed or was cancelled afterwards),
+    # rather than a send cut off that may not have arrived; `puede_reenviar_qbit` whether its resend can seed it.
+    ya_subido: bool = False
+    puede_reenviar_qbit: bool = False
 
 
 # ---------------------------------------------------------------------------

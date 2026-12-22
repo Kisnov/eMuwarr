@@ -18,6 +18,10 @@ export interface UploadQueueResult {
   status: string
   job: UploadJob | null
   errors: string[]
+  // With status 'incierta': the last upload's torrent IS on the tracker (it failed or was cancelled afterwards), not a
+  // send cut off that may not have arrived; `puede_reenviar_qbit`, whether «Reenviar a qBittorrent» can seed it.
+  ya_subido?: boolean
+  puede_reenviar_qbit?: boolean
 }
 
 // Queues "Subir a eMuwarez": the job appears immediately in Subidas as
