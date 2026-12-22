@@ -1152,8 +1152,25 @@ def test_queued_copies_are_returned_even_if_closing_their_record_fails(conn, mon
 
     out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
 
-    _source, copy = _jobs(conn)
+    source, copy = _jobs(conn)
     assert out["encolados"] == 1 and out["resultados"][0]["nuevo_job_id"] == copy["id"]
+    assert out["resultados"][0]["job_id"] == source["id"]
+
+
+def test_a_record_with_no_copy_is_not_named_if_closing_it_fails(conn, monkeypatch, tmp_path, enqueue):
+    """Another request that uses it can still delete it."""
+    from emuwarez_uploadrr.services import mkv_remux
+    _ready(conn, monkeypatch, tmp_path)
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
+        {"id": 0, "type": "audio", "properties": {"language": "und"}}]}})
+
+    def busy(*a, **k):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(eu, "_settle_adopted", busy)
+
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+
+    assert out["encolados"] == 0 and out["resultados"][0]["job_id"] is None
 
 
 def test_a_copy_whose_thread_never_started_keeps_its_id_but_is_not_counted_as_queued(

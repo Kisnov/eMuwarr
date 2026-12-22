@@ -939,7 +939,7 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
             logger.exception("Subida %s hecha fuera de eMuwarr: no se pudo cerrar su registro", job_id)
             if conn.in_transaction:
                 conn.rollback()
-            continue
+            stays = queued
         if not stays:  # the results don't point at it
             for r in results:
                 if r["job_id"] == job_id:

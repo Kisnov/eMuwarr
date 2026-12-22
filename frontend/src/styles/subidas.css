@@ -1402,6 +1402,7 @@ input.sub-confirmar.sub-confirmar-ok:not([type="checkbox"]):not([type="radio"]):
    the keyboard only, inside the box so that the view doesn't clip it. */
 .st-view .page-title:focus:not(:focus-visible) { outline: none; }
 .st-view .page-title:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+:root[data-theme="high-contrast"] .st-view .page-title:focus-visible { outline-offset: -3px !important; }
 .st-view .page-subtitle { margin: 4px 0 0; }
 .st-view .st-tabla-caja { flex: 1 1 auto; min-height: 80px; max-height: none; }
 .st-view .st-barra { flex-shrink: 0; }
