@@ -128,6 +128,7 @@ notifications: dict[str, str] = {
     "Restauración completada: {n} archivos": "Restore completed: {n} files",
     ". Se han conservado {n} claves de la instalación actual que el backup no llevaba":
         ". {n} keys from the current installation that the backup did not carry have been kept",
+    ". Se han cerrado todas las sesiones: vuelve a iniciar sesión": ". Every session has been closed: log in again",
     # services/screenshot_health.py
     "Capturas caídas en tus subidas": "Dead screenshots in your uploads",
     "Subida aprobada en el tracker": "Upload approved on the tracker",

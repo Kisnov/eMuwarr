@@ -33,7 +33,17 @@ def test_every_api_response_has_the_headers(client, auth_headers):
     _assert_secure(client.get("/api/no-existe"))      # un 404
 
 
-def test_swagger_and_redoc_skip_csp_but_keep_the_rest(client):
+def test_api_docs_are_off_by_default_and_the_paths_keep_the_csp(client):
+    """Swagger UI and ReDoc load CDN scripts on the origin that holds the session token."""
+    for ruta in ("/api/docs", "/api/redoc", "/api/openapi.json"):
+        resp = client.get(ruta)
+        assert resp.status_code == 404
+        _assert_secure(resp)
+
+
+def test_swagger_and_redoc_skip_csp_but_keep_the_rest_when_enabled(isolated_db, monkeypatch):
+    monkeypatch.setenv("EMUWARR_API_DOCS", "1")
+    client = TestClient(app_modulo.create_app())
     for ruta in ("/api/docs", "/api/redoc"):
         resp = client.get(ruta)
         assert resp.status_code == 200

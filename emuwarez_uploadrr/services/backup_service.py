@@ -671,6 +671,36 @@ def _revocar_tokens_mcp(db_file: Path, desde_id: int = 0) -> None:
         conn.commit()
 
 
+def _cerrar_sesiones(conn: sqlite3.Connection) -> int:
+    """Revokes every web session of a restored copy: one revoked after it was made (a leaked token) must not come back.
+    Everyone logs in again, the admin too. NO confirma."""
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'auth_sessions'").fetchone() is None:
+        return 0
+    return conn.execute("UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE revoked_at IS NULL").rowcount
+
+
+def _conservar_usuarios(copia: sqlite3.Connection, viva: Path) -> bool:
+    """Puts the live users (their current passwords) in the migrated copy instead of the copy's own, so a restore
+    never brings back a password changed since. On a fresh install, with no active admin yet, the copy's stay.
+    NO confirma."""
+    if not viva.exists() or not _es_sqlite(viva):
+        return False
+    with closing(sqlite3.connect(viva.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)) as conn:
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").fetchone() is None:
+            return False
+        if conn.execute("SELECT 1 FROM users WHERE role = 'admin' AND is_active = 1").fetchone() is None:
+            return False
+        en_la_copia = {r[1] for r in copia.execute("PRAGMA table_info(users)")}
+        columnas = [r[1] for r in conn.execute("PRAGMA table_info(users)") if r[1] in en_la_copia]
+        lista = ", ".join(f'"{c}"' for c in columnas)
+        filas = conn.execute(f"SELECT {lista} FROM users").fetchall()
+    copia.execute("DELETE FROM users")
+    copia.executemany(f"INSERT INTO users ({lista}) VALUES ({', '.join('?' * len(columnas))})", filas)
+    # The copy's sessions are already revoked: drop those whose user is gone, as the foreign key would.
+    copia.execute("DELETE FROM auth_sessions WHERE user_id NOT IN (SELECT id FROM users)")
+    return True
+
+
 def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> dict:
     """La parte de restore_config_backup que escribe: la copia de lo que hay, la base, los ficheros y la migración."""
     previa = None
@@ -699,7 +729,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
 
     # La de antes de restaurar va tal cual: también las claves vacías y los ficheros con claves que no estaban.
     exacta = path.name.startswith(PREFIJO_ANTES_DE_RESTAURAR)
-    base_colocada = False
+    base_colocada = sesiones_cerradas = False
     try:
         config_dir.mkdir(parents=True, exist_ok=True)
         ultimo_id_mcp = _secuencia_mcp_de(config_dir / _DB_NAME)
@@ -726,6 +756,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                         # Old tokens must not enter the pre-migration snapshot either.
                         with closing(sqlite3.connect(str(restaurada))) as copia:
                             _vaciar_tokens_mcp(copia, ultimo_id_mcp)
+                            _cerrar_sesiones(copia)
                             copia.commit()
                     conservadas, en_crudo = _preparar_base_restaurada(
                         restaurada, viva, es_sqlite, ajustes_previos if not exacta else None)
@@ -739,9 +770,12 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                         ultimo_id_mcp = max(ultimo_id_mcp, _secuencia_mcp_de(viva))
                         with closing(sqlite3.connect(str(restaurada))) as copia:
                             _vaciar_tokens_mcp(copia, ultimo_id_mcp)
+                            _cerrar_sesiones(copia)
+                            _conservar_usuarios(copia, viva)
                             copia.commit()
                     _colocar_base(restaurada, viva, en_crudo=en_crudo, ajustes_previos=ajustes_previos)
                     base_colocada = True
+                    sesiones_cerradas = es_sqlite
             tar.extractall(path=config_dir, members=resto, filter="data")
         if exacta:
             _quitar_claves_que_no_estaban(config_dir, set(members))
@@ -774,6 +808,8 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                      n=len(conservadas))
     if previa:
         message += t(". Lo que había antes está en {name}: restáurala para deshacerlo", name=previa["archive_name"])
+    if sesiones_cerradas:
+        message += t(". Se han cerrado todas las sesiones: vuelve a iniciar sesión")
     return {
         "ok": True,
         "dry_run": False,

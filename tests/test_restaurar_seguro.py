@@ -285,6 +285,45 @@ def test_la_api_restaura_una_copia_por_su_nombre(client, auth_headers):
     assert real["ok"] is True and real["action"] == "restored"
 
 
+def test_restaurar_cierra_las_sesiones_y_conserva_la_contrasena_actual(client, auth_headers):
+    """A token revoked by a password change, and the old password, must not come back with last night's copy."""
+    vieja, nueva = "TestPass1!secret", "OtraClave2!segura"
+    filtrado = client.post("/api/auth/login", json={"username": "testadmin", "password": vieja}).json()["token"]
+    nombre = _crear_copia_por_api(client, auth_headers)
+    cambio = client.post("/api/auth/change-credentials",
+                         json={"current_password": vieja, "new_password": nueva}, headers=auth_headers)
+    assert cambio.status_code == 200, cambio.text
+    filtrado_h = {"Authorization": f"Bearer {filtrado}"}
+    assert client.get("/api/auth/me", headers=filtrado_h).status_code == 401
+
+    real = client.post(
+        "/api/maintenance/restore",
+        json={"backup_name": nombre, "dry_run": False, "apply": True, "confirmation": RESTORE_CONFIRMATION},
+        headers=auth_headers,
+    ).json()
+
+    assert real["ok"] is True, real
+    assert "vuelve a iniciar sesión" in real["message"]
+    assert client.get("/api/auth/me", headers=filtrado_h).status_code == 401
+    assert client.get("/api/auth/me", headers=auth_headers).status_code == 401  # the admin logs in again too
+    assert client.post("/api/auth/login", json={"username": "testadmin", "password": vieja}).status_code == 401
+    assert client.post("/api/auth/login", json={"username": "testadmin", "password": nueva}).status_code == 200
+
+
+def test_en_una_instalacion_sin_admin_la_copia_trae_sus_usuarios(cfg, tmp_path):
+    from emuwarez_uploadrr.web.services.auth_service import authenticate, create_user
+    with db() as conn:
+        create_user(conn, "ana", "Clave1!claveclave")
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    with db() as conn:
+        conn.execute("DELETE FROM users")
+
+    assert _aplicar(archivo)["ok"] is True
+
+    with db() as conn:
+        assert authenticate(conn, "ana", "Clave1!claveclave")["username"] == "ana"
+
+
 def test_la_api_ya_no_acepta_una_ruta(client, auth_headers):
     resp = client.post("/api/maintenance/restore", json={"backup_path": "/tmp/x.tar.gz"}, headers=auth_headers)
     assert resp.status_code == 422
