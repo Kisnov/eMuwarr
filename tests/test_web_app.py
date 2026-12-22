@@ -96,11 +96,13 @@ def test_logs_endpoint_returns_captured_records(client, auth_headers):
 
 
 # ---------------------------------------------------------------------------
-# OpenAPI schema — public, no auth
+# OpenAPI schema — public, no auth, only with EMUWARR_API_DOCS=1
 # ---------------------------------------------------------------------------
 
-def test_openapi_schema(client):
-    response = client.get("/api/openapi.json")
+def test_openapi_schema(isolated_db, monkeypatch):
+    from emuwarez_uploadrr.web.app import create_app
+    monkeypatch.setenv("EMUWARR_API_DOCS", "1")
+    response = TestClient(create_app()).get("/api/openapi.json")
     assert response.status_code == 200
     schema = response.json()
     assert schema["info"]["title"] == "eMuwarr"

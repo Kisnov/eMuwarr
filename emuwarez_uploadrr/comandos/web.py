@@ -149,7 +149,7 @@ def cmd_web_info() -> int:
         "  GET  http://localhost:9494/api/dashboard/summary\n"
         "  GET  http://localhost:9494/api/dashboard/activity\n"
         "\n"
-        "── Documentación interactiva ────────────────────────\n"
+        "── Documentación interactiva (con EMUWARR_API_DOCS=1) ─\n"
         "  http://localhost:9494/api/docs\n"
         "  http://localhost:9494/api/openapi.json\n"
         "\n"
