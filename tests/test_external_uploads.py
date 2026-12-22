@@ -112,7 +112,8 @@ def test_upload_matched_by_size_and_tracker_goes_to_the_other_tracker(conn, monk
     row = _only(report)
     assert row["state"] == eu.READY and row["item_id"] == item and row["path"] == str(path)
     assert row["url"] == f"{obtener('emu').url}/torrents/101" and row["hash"] == f"{1:040x}"
-    assert row["destinations"] == [{"tracker": "nobs", "state": eu.POSSIBLE, "text": None, "search_url": None}]
+    assert row["destinations"] == [{"tracker": "nobs", "state": eu.POSSIBLE, "text": None, "search_url": None,
+                                    "doubts": []}]
     assert report["ready_by_target"] == {"nobs": 1}
     assert report["sources"][0] == {"tracker": "emu", "name": "eMuwarez", "read_at": "2026-12-18T10:00:00+00:00", "uploads": 1,
                                     "made_with_app": 0, "in_qbit": 1, "matched": 1, "ready": 1}
@@ -294,7 +295,7 @@ def test_catalog_and_rules_decide_the_destination(conn, monkeypatch, tmp_path):
     conn.commit()
     row = _only(eu.report(conn))
     assert row["state"] == eu.NOWHERE
-    assert row["destinations"][0] == {"tracker": "nobs", "state": eu.HAS_IT, "search_url": None,
+    assert row["destinations"][0] == {"tracker": "nobs", "state": eu.HAS_IT, "search_url": None, "doubts": [],
                                       "text": emu_catalog.motivo_ya_lo_tiene(obtener("nobs"))}
 
     conn.execute("DELETE FROM emu_catalog")
@@ -303,7 +304,7 @@ def test_catalog_and_rules_decide_the_destination(conn, monkeypatch, tmp_path):
     destination = _only(eu.report(conn))["destinations"][0]
     reason = rules_for_upload(conn, dict(conn.execute("SELECT * FROM library_items WHERE id = ?", (item,)).fetchone()),
                               "nobs", read_file=False).motivo
-    assert reason and destination == {"tracker": "nobs", "state": eu.REFUSED, "search_url": None,
+    assert reason and destination == {"tracker": "nobs", "state": eu.REFUSED, "search_url": None, "doubts": [],
                                        "text": reason if "N.O.B.S" in reason else f"No va a N.O.B.S: {reason}"}
 
 
@@ -331,7 +332,7 @@ def test_a_season_pack_folder_matches_its_season_with_small_extras(conn, monkeyp
     assert row["state"] == eu.READY and row["destinations"] == [{
         "tracker": "nobs", "state": eu.REVIEW,
         "text": "Reconocida solo por el tamaño y el nombre: comprueba que es el mismo release que el de la biblioteca.",
-        "search_url": None}]
+        "search_url": None, "doubts": ["guessed"]}]
     assert row["library_path"] == "/tv/Serie/Season 1"  # what to compare it with
 
 
@@ -372,16 +373,12 @@ def test_a_season_pack_of_the_librarys_own_files_is_not_to_review(conn, monkeypa
     second.write_bytes(b"x")  # a copy of its own
     row = _only(eu.report(conn, only={("emu", 3)}))
     assert not row["linked"] and looked[2:] == [threading.current_thread().name]  # a send, there and then
-    # It was offered as the library's own: it doesn't go with a doubt nobody has seen.
-    assert eu._adopt_row(conn, row) == (None, eu.CHANGED, "La biblioteca ya no tiene lo que siembra qBittorrent "
-                                        "(Serie.S01.1080p.WEB-DL): vuelve a abrir el informe.")
     assert _only(eu.report(conn))["linked"]  # the last look's answer…
     _packs_checked()
     assert told == ["subidas-externas"] * 2  # …until the one it started
     row = _only(eu.report(conn))
     assert not row["linked"] and [d["state"] for d in row["destinations"]] == [eu.REVIEW]
     assert row["library_path"] == str(library)
-    assert not _only(eu.report(conn, only={("emu", 3)}))["unlinked"]  # the view shows the doubt now: it can go
 
 
 def test_one_to_review_links_to_the_trackers_search_with_its_title(conn, monkeypatch, tmp_path):
@@ -395,7 +392,7 @@ def test_one_to_review_links_to_the_trackers_search_with_its_title(conn, monkeyp
     row = _only(eu.report(conn))
     assert row["destinations"] == [{
         "tracker": "nobs", "state": eu.REVIEW, "text": "No se sabe si N.O.B.S ya la tiene: búscala antes de subirla.",
-        "search_url": f"{obtener('nobs').url.rstrip('/')}/torrents?name=Peli+%26+m%C3%A1s"}]
+        "search_url": f"{obtener('nobs').url.rstrip('/')}/torrents?name=Peli+%26+m%C3%A1s", "doubts": ["no_catalog"]}]
     assert (row["item_year"], row["poster_url"]) == (2020, "/p.jpg")
 
 
@@ -605,7 +602,8 @@ def test_a_target_whose_catalog_was_never_read_is_to_review(conn, monkeypatch, t
     report = eu.report(conn)
     assert _only(report)["destinations"] == [{"tracker": "nobs", "state": eu.REVIEW,
                                              "text": "No se sabe si N.O.B.S ya la tiene: búscala antes de subirla.",
-                                             "search_url": f"{obtener('nobs').url.rstrip('/')}/torrents?name=Peli"}]
+                                             "search_url": f"{obtener('nobs').url.rstrip('/')}/torrents?name=Peli",
+                                             "doubts": ["no_catalog"]}]
     assert report["notices"] == ["Aún no se han leído tus subidas de N.O.B.S: lo hace la tarea «Leer tus subidas».",
                                  "Sin catálogo local de N.O.B.S: no se ha mirado si ya lo tiene."]
 
@@ -845,7 +843,6 @@ def test_endpoint_enqueues_the_chosen_ones(client, auth_headers, monkeypatch, tm
         set_setting(c, f"{prefix}.username", "GRUPO")
     set_setting(c, "qbit.url", "http://qbit.local:8080")
     set_setting(c, "uploadrr.allowed_roots", json.dumps([str(tmp_path)]))
-    _catalog_read(c, "nobs")
     c.commit()
     monkeypatch.setattr(upload_queue, "_lanzar_trabajo", lambda job_id: None)
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
@@ -853,13 +850,71 @@ def test_endpoint_enqueues_the_chosen_ones(client, auth_headers, monkeypatch, tm
     _ready(c, monkeypatch, tmp_path)
     c.close()
 
-    body = {"uploads": [{"source": "emu", "torrent_id": 101}], "trackers": ["nobs"]}
+    row, = client.get("/api/uploads/externas", headers=auth_headers).json()["rows"]
+    assert row["destinations"][0]["doubts"] == ["no_catalog"]
+    pick = {"source": "emu", "torrent_id": 101, "trackers": {"nobs": ["no_catalog"]}, "match": row["match"]}
+    body = {"uploads": [pick]}
     r = client.post("/api/uploads/externas/subir-tambien", json=body, headers=auth_headers)
     assert r.status_code == 200, r.text
     assert r.json()["encolados"] == 1 and r.json()["resultados"][0]["source"] == "emu"
     assert client.post("/api/uploads/externas/subir-tambien", json=body).status_code == 401
-    r = client.post("/api/uploads/externas/subir-tambien", json={**body, "trackers": ["mnv"]}, headers=auth_headers)
+    r = client.post("/api/uploads/externas/subir-tambien", json={"uploads": [{**pick, "trackers": {"mnv": []}}]},
+                    headers=auth_headers)
     assert r.status_code == 422
+
+
+def test_only_what_was_on_screen_goes(conn, monkeypatch, tmp_path, enqueue):
+    """An upload is sent with what the view showed: matched to something else since, or with a doubt it didn't show,
+    even when it showed another one, it is skipped and records nothing. With fewer doubts than shown it goes."""
+    item, path = _ready(conn, monkeypatch, tmp_path)
+    conn.execute("DELETE FROM app_state WHERE key = ?",
+                 (emu_catalog._clave(emu_catalog.SYNC_COMPLETED_STATE_KEY, obtener("nobs")),))  # a doubt on screen
+    library = path.with_name("Biblioteca.mkv")
+    os.link(path, library)  # the very file, at its own path
+    conn.execute("UPDATE library_items SET path = ? WHERE id = ?", (str(library), item))
+    conn.commit()
+    key, row = ("emu", 101), _only(eu.report(conn))
+    assert row["linked"] and row["destinations"][0]["doubts"] == ["no_catalog"]
+
+    def send(doubts, match=row["match"]):
+        pick = eu.Pick({"nobs": doubts}, match)
+        return eu.also_upload(conn, [key], ["nobs"], picks={key: pick})["resultados"][0]
+    said = "Ha cambiado desde que la marcaste: mírala otra vez en la lista y vuelve a marcarla."
+    assert send(["no_catalog"], match="otra")["motivo"] == said and send([])["motivo"] == said
+
+    library.unlink()
+    library.write_bytes(b"y")  # another file of that size: the match is only a guess now
+    assert _only(eu.report(conn))["match"] == row["match"]
+    assert send(["no_catalog"])["motivo"] == said and _jobs(conn) == []
+
+    library.unlink()
+    os.link(path, library)
+    assert send(["no_catalog", "guessed"])["status"] == "queued"
+
+
+def test_each_upload_goes_to_its_own_trackers_and_one_unusable_does_not_stop_the_rest(
+        conn, monkeypatch, tmp_path, enqueue):
+    set_setting(conn, "mnv.api_key", "clave")
+    set_setting(conn, "mnv.username", "GRUPO")
+    _catalog_read(conn, "mnv")
+    files = [_file(tmp_path, f"Peli{n}.2020.1080p.WEB-DL.mkv") for n in (1, 2)]
+    for n, path in enumerate(files, 1):
+        _movie(conn, path, n * GiB, tmdb=str(n))
+    _read(conn, "emu", *((n, f"Peli{n} 2020 1080p WEB-DL", n * GiB) for n in (1, 2)))
+    _qbit(monkeypatch, *(_torrent(path, n * GiB) for n, path in enumerate(files, 1)))
+    rows = {r["torrent_id"]: r for r in eu.report(conn)["rows"]}
+
+    def send(**trackers):
+        picks = {("emu", int(k[1:])): eu.Pick({t: [] for t in ids}, rows[int(k[1:])]["match"])
+                 for k, ids in trackers.items()}
+        out = eu.also_upload(conn, list(picks), [t for p in picks.values() for t in p.trackers], picks=picks)
+        return out, {(r["torrent_id"], r["tracker"], r["status"]) for r in out["resultados"]}
+    out, results = send(t1=["nobs"], t2=["ttr", "mnv"])  # T.T.R. has no key
+    assert results == {(1, "nobs", "queued"), (2, "mnv", "queued"), (2, "ttr", "blocked")}
+    assert out["lote_id"] and {j["lote_id"] for j in _jobs(conn) if j["copia_de_job_id"]} == {out["lote_id"]}
+    from emuwarez_uploadrr.services.also_upload import AlsoUploadRejected
+    with pytest.raises(AlsoUploadRejected):
+        send(t2=["ttr"])
 
 
 def test_migration_adds_the_adopted_hash_to_a_previous_database(isolated_db):
@@ -1019,7 +1074,7 @@ def test_a_movie_seeded_as_a_folder_goes_nowhere_yet(conn, monkeypatch, tmp_path
 
 
 def test_an_unknown_source_tracker_is_rejected(client, auth_headers):
-    body = {"uploads": [{"source": "nadie", "torrent_id": 1}], "trackers": ["nobs"]}
+    body = {"uploads": [{"source": "nadie", "torrent_id": 1, "trackers": {"nobs": []}, "match": "x"}]}
     r = client.post("/api/uploads/externas/subir-tambien", json=body, headers=auth_headers)
     assert r.status_code == 422 and r.json() == {"detail": "Tracker desconocido: 'nadie'."}
 
@@ -1068,7 +1123,7 @@ def test_a_file_matched_only_by_size_is_to_review_unless_it_is_the_librarys_own(
     seeded.unlink()
     seeded.write_bytes(b"x")  # a copy: same size, another file
     destination = _only(eu.report(conn))["destinations"][0]
-    assert destination == {"tracker": "nobs", "state": eu.REVIEW, "search_url": None, "text": (
+    assert destination == {"tracker": "nobs", "state": eu.REVIEW, "search_url": None, "doubts": ["guessed"], "text": (
         "Reconocida solo por el tamaño: comprueba que es el mismo release que el de la biblioteca.")}
 
 

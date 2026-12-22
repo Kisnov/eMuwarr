@@ -92,7 +92,8 @@ base only from that torrent (`QBIT:<adoptada_qbit_hash>`) or the tracker .torren
 (`external_uploads.already_yours_on`). A folder torrent matched only by size and name is «to review» unless the library's
 files are hardlinks of the ones in it (then it counts as the library's own). Opening the view takes the last check's
 answer and starts another in the background (`subidas-externas` tells the view when one changed); sending looks at the
-files then. A copy of it (or of a copy of it) to
+files then. Each upload is sent with its trackers, the doubts shown for each (`doubts`) and what it was matched to (`match`): one
+matched to something else since, or with a doubt it didn't show, is skipped and has to be ticked again. A copy of an adopted upload (or of its copies) to
 eMuwarez takes eMuwarez's nomenclature instead of its name (`_titulo_de_la_copia`).
 
 ## qBittorrent and moderation

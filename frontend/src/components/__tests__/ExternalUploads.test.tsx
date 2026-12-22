@@ -12,7 +12,7 @@ import { boton, desmontar, elegir, esperar, montar, pulsar, texto } from './dom'
 
 const row = (extra: Partial<ExternalUpload>): ExternalUpload => ({
   source: 'emu', torrent_id: 1, name: 'Peli 2020 1080p', size: 1024, url: 'https://emu/torrents/1', state: 'ready',
-  reason: null, hash: 'a'.repeat(40), path: '/data/seed/Peli.mkv', item_id: 3, item_title: 'Peli', item_type: 'movie',
+  reason: null, hash: 'a'.repeat(40), path: '/data/seed/Peli.mkv', item_id: 3, item_title: 'Peli', item_type: 'movie', match: 'm1',
   destinations: [{ tracker: 'nobs', state: 'possible', text: null }], ...extra,
 })
 
@@ -26,7 +26,7 @@ const report = (extra: Partial<ExternalUploadsReport> = {}): ExternalUploadsRepo
 })
 
 const NOBS = { tracker: 'nobs', state: 'possible' as const, text: null }
-const DOUBT = { tracker: 'mnv', state: 'review' as const, text: 'No se sabe si Milnueve ya la tiene.', search_url: 'https://mnv/torrents?name=Peli' }
+const DOUBT = { tracker: 'mnv', state: 'review' as const, text: 'No se sabe si Milnueve ya la tiene.', doubts: ['no_catalog'], search_url: 'https://mnv/torrents?name=Peli' }
 const TARGETS = [{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }, { id: 'mnv', nombre: 'Milnueve' }]
 const THREE = { targets: TARGETS, ready_by_target: { nobs: 1, mnv: 1 } }
 
@@ -105,11 +105,11 @@ describe('ExternalUploadsView', () => {
     await pulsar(chip('Milnueve', 'Otra'))
     expect(texto()).toContain('Irán a: N.O.B.S (1), Milnueve (2)')
     await pulsar(boton('Hacer 3 subidas'))
-    await esperar(() => texto().includes('2 subidas en cola'))
+    await esperar(() => texto().includes('1 subida en cola'))
     const calls = vi.mocked(alsoUploadExternal).mock.calls
-    expect(calls.map(c => [c[0].map(x => x.torrent_id), c[1]])).toEqual([[[1], ['nobs', 'mnv']], [[2], ['mnv']]])
-    expect(calls[0][2]).toMatch(/^[0-9a-f]{12}$/)
-    expect(calls[1][2]).toBe(calls[0][2])
+    expect(calls).toEqual([[[
+      { source: 'emu', torrent_id: 1, trackers: { nobs: [], mnv: [] }, match: 'm1' },
+      { source: 'emu', torrent_id: 2, trackers: { mnv: [] }, match: 'm1' }], undefined]])
     expect(onQueued).toHaveBeenCalledTimes(1)
   })
 
@@ -117,8 +117,8 @@ describe('ExternalUploadsView', () => {
     const rows = [row({ destinations: [NOBS, { ...NOBS, tracker: 'mnv' }] }), row({ torrent_id: 2, name: 'Otra', item_title: 'Otra', item_id: 4 })]
     vi.mocked(getExternalUploads).mockResolvedValueOnce(report({ ...THREE, rows })).mockResolvedValue(report({ ...THREE, rows: rows.slice(1) }))
     const blocked = { source: 'emu', status: 'blocked' as const, job_id: null, nuevo_job_id: null, motivo: 'La pista 2 no tiene idioma.' }
-    vi.mocked(alsoUploadExternal).mockResolvedValueOnce(queued({ lote_id: 'abc', saltados: 1, resultados: [...queued().resultados, { ...blocked, torrent_id: 1, tracker: 'mnv' }] }))
-      .mockResolvedValueOnce(queued({ encolados: 0, saltados: 1, resultados: [{ ...blocked, torrent_id: 2, tracker: 'nobs' }] }))
+    vi.mocked(alsoUploadExternal).mockResolvedValueOnce(queued({ lote_id: 'abc', saltados: 2, resultados: [
+      ...queued().resultados, { ...blocked, torrent_id: 1, tracker: 'mnv' }, { ...blocked, torrent_id: 2, tracker: 'nobs' }] }))
     const onVerLote = vi.fn()
     await montar(<View onVerLote={onVerLote} />)
     await esperar(() => box('Otra'))
@@ -202,8 +202,8 @@ describe('ExternalUploadsView', () => {
     await esperar(() => texto().includes('2 subidas en cola'))
     const calls = vi.mocked(alsoUploadExternal).mock.calls
     expect(calls.map(c => c[0].length)).toEqual([50, 1])
-    expect(calls[0][2]).toMatch(/^[0-9a-f]{12}$/)
-    expect(calls[1][2]).toBe(calls[0][2])
+    expect(calls[0][1]).toMatch(/^[0-9a-f]{12}$/)
+    expect(calls[1][1]).toBe(calls[0][1])
   })
 
   it('a skipped one that the new reading turns to review loses its tick; one still possible keeps it', async () => {

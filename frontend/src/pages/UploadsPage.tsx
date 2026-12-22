@@ -1240,8 +1240,9 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const clearExternalSend = externalSend.clear
   useEffect(() => {
     if (subirTambien) return
-    clearCrosspostSend()
-    clearExternalSend()
+    // Only the one just closed: the other's outcome may not have been seen yet.
+    if (crosspostFrom.current.external) clearExternalSend()
+    else clearCrosspostSend()
     if (!returnCrosspostFocus.current) return
     returnCrosspostFocus.current = false
     const { rowId, external: fromExternal, top } = crosspostFrom.current

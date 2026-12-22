@@ -38,6 +38,8 @@ external_uploads: dict[str, str] = {
         "It is a movie in a folder: for now only single-file movies, full discs and seasons go to other trackers.",
     "Ya está en Subidas (#{id}): llévala a otros trackers desde allí, con «Subir también a…».":
         "It is already in Uploads (#{id}): take it to other trackers from there, with “Also upload to…”.",
+    "Ha cambiado desde que la marcaste: mírala otra vez en la lista y vuelve a marcarla.":
+        "It has changed since you ticked it: look at it again in the list and tick it again.",
     "La biblioteca ya no tiene lo que siembra qBittorrent ({files}): vuelve a abrir el informe.":
         "The library no longer has what qBittorrent seeds ({files}): open the report again.",
     "qBittorrent ya no siembra entero el torrent {hash}… de la subida hecha fuera de eMuwarr con «{name}»: "

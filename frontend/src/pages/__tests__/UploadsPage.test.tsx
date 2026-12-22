@@ -921,7 +921,7 @@ describe('«Subir también a…»', () => {
   const EXTERNAL: Awaited<ReturnType<typeof getExternalUploads>> = {
     qbit_available: true, message: null, sources: [], targets: [NOBS], ready_by_target: { nobs: 1 }, notices: [],
     rows: [{ source: 'emu', torrent_id: 7, name: 'Fuera 2020', size: 1, url: 'https://emu/torrents/7', state: 'ready', reason: null,
-      hash: null, path: null, item_id: 3, item_title: 'Fuera', item_type: 'movie',
+      hash: null, path: null, item_id: 3, item_title: 'Fuera', item_type: 'movie', match: 'm1',
       destinations: [{ tracker: 'nobs', state: 'possible', text: null }] }],
   }
 
@@ -993,6 +993,25 @@ describe('«Subir también a…»', () => {
     expect(notice.textContent).toContain('1 en cola')
     // The view is closed: its list waits for the next opening.
     expect(vi.mocked(getExternalUploads)).toHaveBeenCalledTimes(1)
+  })
+
+  it('an outcome that arrives with the other cross-post view open is still said after closing that one', async () => {
+    window.history.replaceState(null, '', '/uploads?crosspost=external')
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    vi.mocked(getExternalUploads).mockResolvedValue(EXTERNAL)
+    vi.mocked(getSubirTambien).mockResolvedValue(report())
+    const posted = diferida<Awaited<ReturnType<typeof alsoUploadExternal>>>()
+    vi.mocked(alsoUploadExternal).mockReturnValue(posted.promesa)
+    await pagina(false)
+    await pulsar(await esperar(() => document.querySelector('input[aria-label="Subir también «Fuera 2020»"]')))
+    await pulsar(boton('Hacer 1 subida'))
+    await pulsar(boton('Volver a Subidas'))
+    await openView()
+    await act(async () => { posted.resolver({ lote_id: null, encolados: 0, saltados: 1,
+      resultados: [{ source: 'emu', torrent_id: 7, tracker: 'nobs', status: 'blocked', job_id: null, nuevo_job_id: null, motivo: 'No' }] }) })
+    await pulsar(boton('Volver a Subidas'))
+    const notice = await esperar(() => document.querySelector('[data-testid="also-upload-notice"]'))
+    expect(notice.textContent).toContain('Subidas hechas fuera')
   })
 
   it('loads a direct cross-post link without a cache, then shows an error and retry', async () => {

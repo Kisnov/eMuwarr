@@ -82,7 +82,7 @@ export function useExternalUploads() {
 type Report = ReturnType<typeof useExternalUploads>
 
 // Sending what is ticked. It belongs to Subidas and not to the view: leaving the view neither stops the remaining
-// requests nor loses what they answered. One request per set of trackers, one after another, all in one batch.
+// requests nor loses what they answered. A long selection goes in several, one after another, all in one batch.
 export function useExternalSend(refresh: () => void, onQueued: () => void) {
   const [sending, setSending] = useState<{ done: number; total: number } | null>(null)
   const [result, setResult] = useState<ExternalAlsoUploadResponse | null>(null)
@@ -100,18 +100,19 @@ export function useExternalSend(refresh: () => void, onQueued: () => void) {
     if (busy.current || !requests.length) return queued
     busy.current = true
     setResult(null); setFailure(null)
-    setSent(new Map(requests.flatMap(q => q.rows).map(r => [rowKey(r), r])))
+    const going = new Set(requests.flat().map(rowKey))
+    setSent(new Map(rows.filter(r => going.has(rowKey(r))).map(r => [rowKey(r), r])))
     // Several requests share one batch, reserved here: the first may queue too little to get one from the server.
     const lote = requests.length > 1 ? nuevoLoteId() : undefined
-    const total = requests.reduce((n, q) => n + q.rows.length, 0)
+    const total = going.size
     let sum: ExternalAlsoUploadResponse | null = null
     let done = 0
     try {
-      for (const q of requests) {
+      for (const picks of requests) {
         setSending({ done, total })
-        const answer = await alsoUploadExternal(q.rows.map(r => ({ source: r.source, torrent_id: r.torrent_id })), q.trackers, lote)
+        const answer = await alsoUploadExternal(picks, lote)
         sum = addUp(sum, answer)
-        done += q.rows.length
+        done += picks.length
         for (const x of answer.resultados) if (x.status === 'queued') queued.add(rowKey(x))
       }
     } catch (e) {

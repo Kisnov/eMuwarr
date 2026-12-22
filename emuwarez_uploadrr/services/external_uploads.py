@@ -61,6 +61,7 @@ Sonarr report a Latin American track as "spa" too. Enqueuing checks them again w
 from __future__ import annotations
 
 import bisect
+import hashlib
 import json
 import logging
 import os
@@ -69,7 +70,7 @@ import re
 import sqlite3
 import threading
 from collections import Counter
-from typing import Any, Optional
+from typing import Any, NamedTuple, Optional
 from urllib.parse import urlencode
 
 from .. import i18n
@@ -262,13 +263,11 @@ def _check_packs_later(packs: set[_Pack]) -> None:
 
 class _Library:
     """The library's files, read once: by path (as stored and mapped), by folder, and by size. `look`: whether a pack's
-    files are looked at now, or its last check answers (_PACKS_LINKED); `packs` gathers the ones asked about, `unlinked` the
-    folders looked at now that the last check, so the view too, still takes for the library's own."""
+    files are looked at now, or its last check answers (_PACKS_LINKED); `packs` gathers the ones asked about."""
 
     def __init__(self, conn: sqlite3.Connection, *, look: bool = True):
         self.look = look
         self.packs: set[_Pack] = set()
-        self.unlinked: set[str] = set()
         mappings = get_path_mappings(conn)
         self.by_path: dict[str, set[int]] = {}
         self.by_folder: dict[str, set[int]] = {}
@@ -315,6 +314,13 @@ class _Library:
         path = self.file_paths.get(item_id) or next((self.file_paths[i] for i in self.owner_files.get(item_id, ())), None)
         return posixpath.dirname(_norm(path)) if path and folder else path
 
+    def match_id(self, torrent: dict, item_id: int) -> str:
+        """What an upload was matched to, in short: that torrent, where its content is and the item with its files. The
+        view sends it back with what was ticked, so what goes is what was on screen."""
+        files = sorted(self.file_paths[i] for i in self.owner_files.get(item_id) or [item_id] if i in self.file_paths)
+        matched = json.dumps([torrent["hash"], _content(torrent), item_id, files])
+        return hashlib.sha256(matched.encode()).hexdigest()[:16]
+
     def _fits(self, item_id: int, size: Optional[int]) -> bool:
         """A folder torrent of `size` holds all of `item_id`'s files plus at most PACK_EXTRAS_MAX of extras: a pack
         with episodes missing (or more than the library has) is not that season."""
@@ -331,10 +337,7 @@ class _Library:
         """Whether the pack in `folder` is made of `item_id`'s own files (_is_linked)."""
         pack = (folder, tuple(self.file_paths[i] for i in self.owner_files.get(item_id, ())))
         if self.look:
-            linked = _is_linked(pack)
-            if not linked and _PACKS_LINKED.get(pack):
-                self.unlinked.add(folder)
-            return linked
+            return _is_linked(pack)
         self.packs.add(pack)
         return _PACKS_LINKED.get(pack, False)
 
@@ -451,8 +454,9 @@ class _Destinations:
 
     @staticmethod
     def _entry(target: trackers.Tracker, state: str, text: Optional[str] = None,
-               search_url: Optional[str] = None) -> dict:
-        return {"tracker": target.id, "state": state, "text": text, "search_url": search_url}
+               search_url: Optional[str] = None, doubt: Optional[str] = None) -> dict:
+        return {"tracker": target.id, "state": state, "text": text, "search_url": search_url,
+                "doubts": [doubt] if doubt else []}
 
     def _search_url(self, item: dict, target: trackers.Tracker) -> str:
         """That tracker's own search for the title (a season's or an episode's: its series'), to look by hand at what
@@ -479,10 +483,12 @@ class _Destinations:
                 "No va a {tracker}: {motivo}", tracker=target.nombre, motivo=rules.motivo))
         if not comparison.get("available"):  # no catalog of the target read yet: whether it has it is unknown
             return self._entry(target, REVIEW, i18n.t("No se sabe si {tracker} ya la tiene: búscala antes de subirla.",
-                                                      tracker=target.nombre), self._search_url(item, target))
+                                                      tracker=target.nombre), self._search_url(item, target),
+                               "no_catalog")
         if conclusion.get("nivel") in _UNSETTLED:
             return self._entry(target, REVIEW, i18n.t("En {tracker}: {texto}", tracker=target.nombre,
-                                                      texto=conclusion["texto"]), self._search_url(item, target))
+                                                      texto=conclusion["texto"]), self._search_url(item, target),
+                               conclusion["nivel"])
         return self._entry(target, POSSIBLE)
 
 
@@ -508,7 +514,7 @@ def _unverified(destination: dict, why: str) -> dict:
     thing. A refusal or «it has it» keeps its own sentence, which says what it was judged on."""
     if destination["state"] not in (POSSIBLE, REVIEW):
         return destination
-    return {**destination, "state": REVIEW, "text": " ".join(x for x in (destination["text"], i18n.t(why)) if x)}
+    return {**destination, "state": REVIEW, "doubts": [*destination["doubts"], "guessed"], "text": " ".join(x for x in (destination["text"], i18n.t(why)) if x)}
 
 
 def _row(source: trackers.Tracker, upload: dict, state: str, *, torrent: Optional[dict] = None,
@@ -648,7 +654,7 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
             if guessed and item is not None else None
         # Internal (the API leaves it out): the library's files were these very files, not just of their size.
         rows[-1]["linked"] = state in (READY, NOWHERE) and item is not None and not guessed
-        rows[-1]["unlinked"] = rows[-1]["path"] in library.unlinked  # (internal too)
+        rows[-1]["match"] = library.match_id(torrent, item["id"]) if item is not None else None
     rows.sort(key=lambda r: (_ORDER.index(r["state"]), r["source"], name_key(r["name"])))
     notices += [i18n.t("Sin catálogo local de {tracker}: no se ha mirado si ya lo tiene.", tracker=t.nombre)
                 for t in targets if ready_by_target.get(t.id) and not emu_catalog.catalogo_leido(conn, t)]
@@ -687,11 +693,6 @@ def _done_adopting(job_id: int) -> bool:
     return False
 
 
-def _changed(files: list[str]) -> str:
-    return i18n.t("La biblioteca ya no tiene lo que siembra qBittorrent ({files}): vuelve a abrir el informe.",
-                  files=", ".join(files[:3]) + ("…" if len(files) > 3 else ""))
-
-
 def _adopt_row(conn: sqlite3.Connection, row: dict, *,
                state: Optional[dict] = None) -> tuple[Optional[int], str, Optional[str]]:
     """Records `row` (a READY one of the report) as a completed upload to its tracker, so «Subir también a…» can start
@@ -710,12 +711,12 @@ def _adopt_row(conn: sqlite3.Connection, row: dict, *,
 
     from .upload_queue import library_fingerprints
     source = trackers.obtener(row["source"])
-    if row.get("unlinked"):  # chosen as the library's own files, and no longer: a doubt the view hasn't shown
-        return None, CHANGED, _changed([posixpath.basename(_norm(row["path"]))])
     prints, differs = library_fingerprints(conn, row["item_id"], row["path"], row["item_type"] == "season",
                                            linked=row.get("linked", False))
     if differs:
-        return None, CHANGED, _changed(differs)
+        return None, CHANGED, i18n.t(
+            "La biblioteca ya no tiene lo que siembra qBittorrent ({files}): vuelve a abrir el informe.",
+            files=", ".join(differs[:3]) + ("…" if len(differs) > 3 else ""))
     uploaded = conn.execute("SELECT subido_at FROM emu_mis_torrents WHERE tracker = ? AND torrent_id = ?",
                             (source.id, row["torrent_id"])).fetchone()
     now = datetime.now(timezone.utc).isoformat()
@@ -906,13 +907,25 @@ def _result(source: str, torrent_id: int, tracker_id: str, status: str = "blocke
             "nuevo_job_id": new_job_id, "motivo": reason}
 
 
+class Pick(NamedTuple):
+    """What the view had on screen for an upload when it was sent: its trackers, each with the doubts it showed (the
+    destination's `doubts`), and what it was matched to (the row's `match`)."""
+    trackers: dict[str, list[str]]
+    match: str
+
+
+CHANGED_SINCE = N_("Ha cambiado desde que la marcaste: mírala otra vez en la lista y vuelve a marcarla.")
+
+
 def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracker_ids: list[str],
-                batch_id: Optional[str] = None) -> dict:
+                batch_id: Optional[str] = None, *, picks: Optional[dict[tuple[str, int], Pick]] = None) -> dict:
     """«Subir también a…» for uploads made outside eMuwarr, chosen in the report: each (tracker, torrent id) of
     `uploads` that the report still finds ready is recorded as a completed upload (_adopt_row) and goes, with the same
     pieces, to each tracker of `tracker_ids` its row offers (possible or to review); every other pair is skipped with
     the report's reason. Nothing is recorded for one that goes nowhere. All go as one batch (also_upload.also_upload);
     with `batch_id`, the one of an earlier request (the window sends more than MAX_BATCH_ITEMS in several).
+    `picks`: what each upload was sent with. It goes only to its own trackers and only while it is still what was on
+    screen: matched to something else since, or with a doubt it didn't show, it is skipped and has to be ticked again.
     Returns {lote_id, encolados, saltados, resultados}, a result per (upload, tracker). Raises AlsoUploadRejected,
     with nothing recorded, when something would fail them all (a tracker without its key, an empty request)."""
     from . import also_upload as also
@@ -922,6 +935,8 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
 
     uploads = list(dict.fromkeys((str(s), int(i)) for s, i in uploads))
     tracker_ids = list(dict.fromkeys(tracker_ids))
+    # Where each upload is to go: never its own tracker.
+    wanted_by = {key: [t for t in (picks[key].trackers if picks else tracker_ids) if t != key[0]] for key in uploads}
     if not uploads or not tracker_ids:
         raise also.AlsoUploadRejected([i18n.t("Elige al menos una subida y un tracker.")])
     if len(uploads) > MAX_BATCH_ITEMS:
@@ -929,14 +944,15 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
     unknown = sorted({s for s, _i in uploads if s not in trackers.TRACKERS})
     if unknown:
         raise also.AlsoUploadRejected([i18n.t("Tracker desconocido: {tracker}.", tracker=repr(s)) for s in unknown])
-    unable = [m for t in tracker_ids if (m := also._tracker_reason(conn, t))]
-    if unable:
-        raise also.AlsoUploadRejected(unable)
+    unable = {t: m for t in tracker_ids if (m := also._tracker_reason(conn, t))}
+    if unable and all(t in unable for wanted in wanted_by.values() for t in wanted):
+        raise also.AlsoUploadRejected(list(unable.values()))
 
-    if all(t == source for source, _i in uploads for t in tracker_ids):
+    if not any(wanted_by.values()):
         raise also.AlsoUploadRejected([i18n.t("Elige un tracker distinto del de esas subidas.")])
 
-    results: list[dict] = []
+    results = [_result(*key, t, reason=unable[t]) for key, wanted in wanted_by.items() for t in wanted if t in unable]
+    wanted_by = {key: [t for t in wanted if t not in unable] for key, wanted in wanted_by.items()}
     # Source job → the trackers it goes to.
     plan: dict[int, tuple[tuple[str, int], list[str]]] = {}
     pending: set[tuple[str, int]] = set()
@@ -948,19 +964,23 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
         # The report no longer lists it, so it can't say where it may go: «Subir también a…» in Subidas does.
         reason = i18n.t("Ya está en Subidas (#{id}): llévala a otros trackers desde allí, con «Subir también a…».",
                         id=job_id)
-        results += [_result(source, torrent_id, t, job_id=job_id, reason=reason) for t in tracker_ids if t != source]
+        results += [_result(source, torrent_id, t, job_id=job_id, reason=reason)
+                    for t in wanted_by[(source, torrent_id)]]
     rows = {(r["source"], r["torrent_id"]): r for r in report(conn, only=pending)["rows"]} if pending else {}
     allowed_roots = get_allowed_roots(conn)
     to_adopt: list[tuple[dict, list[str]]] = []
     for key in sorted(pending):
         source, torrent_id = key
         row = rows.get(key)
-        wanted = [t for t in tracker_ids if t != source]
+        wanted = wanted_by[key]
         if row is None or row["state"] not in (READY, NOWHERE):  # NOWHERE: each tracker's own reason below
             reason = (row or {}).get("reason") or i18n.t(
                 "Ya no está entre tus subidas leídas de {tracker}, o qBittorrent no responde.",
                 tracker=trackers.obtener(source).nombre)
             results += [_result(source, torrent_id, t, reason=reason) for t in wanted]
+            continue
+        if picks and row["state"] == READY and picks[key].match != row["match"]:
+            results += [_result(source, torrent_id, t, reason=i18n.t(CHANGED_SINCE)) for t in wanted]
             continue
         if not path_within_allowed_roots(row["path"], allowed_roots):
             reason = i18n.t("Su contenido ({path}) está fuera de los allowed_roots configurados.", path=row["path"])
@@ -975,7 +995,9 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
         go = []
         for t in wanted:
             d = destinations.get(t)
-            if d and d["state"] in (POSSIBLE, REVIEW):
+            if d and picks and not set(d["doubts"]) <= set(picks[key].trackers[t]):
+                results.append(_result(source, torrent_id, t, reason=i18n.t(CHANGED_SINCE)))
+            elif d and d["state"] in (POSSIBLE, REVIEW):
                 go.append(t)
             else:  # a NOWHERE row without destinations (a movie folder) says why in its own reason
                 results.append(_result(source, torrent_id, t, reason=(d or {}).get("text") or (

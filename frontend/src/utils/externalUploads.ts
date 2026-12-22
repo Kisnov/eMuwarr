@@ -1,4 +1,4 @@
-import type { ExternalAlsoUploadResponse, ExternalDestination, ExternalUpload, ExternalUploadState } from '../api/uploads'
+import type { ExternalAlsoUploadResponse, ExternalDestination, ExternalPick, ExternalUpload, ExternalUploadState } from '../api/uploads'
 import { t } from '../i18n'
 
 // Whether a destination could take it: offered as is, or offered after a look (`review`).
@@ -34,15 +34,17 @@ export function searchRows(rows: readonly ExternalUpload[], search: string): Ext
   })
 }
 
-// The ticks that still hold with a new reading: the copy is still offered, without any doubt that wasn't on screen when
-// it was ticked.
+// The ticks that still hold with a new reading: the upload is still matched to the same thing and the copy still
+// offered, without any doubt that wasn't on screen when it was ticked.
 export function keepTicks(ticked: ReadonlySet<string>, before: readonly ExternalUpload[], now: readonly ExternalUpload[]): Set<string> {
-  const states = (rows: readonly ExternalUpload[]) => new Map(rows.flatMap(r => offersOf(r).map(d => [copyKey(r, d.tracker), d])))
+  const states = (rows: readonly ExternalUpload[]) => new Map(rows.flatMap(r => (
+    offersOf(r).map(d => [copyKey(r, d.tracker), { ...d, match: r.match }]))))
   const old = states(before)
   const current = states(now)
   return new Set([...ticked].filter(k => {
+    const was = old.get(k)
     const d = current.get(k)
-    return d && (d.state === 'possible' || (old.get(k)?.state === 'review' && old.get(k)?.text === d.text))
+    return d && was?.match === d.match && (d.doubts ?? []).every(x => was?.doubts?.includes(x))
   }))
 }
 
@@ -59,20 +61,16 @@ export function blockedGroup(r: ExternalUpload, targets: readonly { id: string }
   return r.destinations.some(d => d.state === 'refused') ? 'rules' : 'taken'
 }
 
-// The requests that send `ticked`: the server crosses each request's uploads with its trackers, so one per set of
-// trackers, of at most `size` uploads.
-export function planRequests(rows: readonly ExternalUpload[], ticked: ReadonlySet<string>, size: number): { rows: ExternalUpload[]; trackers: string[] }[] {
-  const bySet = new Map<string, { rows: ExternalUpload[]; trackers: string[] }>()
-  for (const r of rows) {
-    const trackers = offersOf(r).map(d => d.tracker).filter(id => ticked.has(copyKey(r, id)))
-    if (!trackers.length) continue
-    const key = [...trackers].sort().join(',')
-    const group = bySet.get(key) ?? { rows: [], trackers }
-    group.rows.push(r)
-    bySet.set(key, group)
-  }
-  return [...bySet.values()].flatMap(g => Array.from({ length: Math.ceil(g.rows.length / size) },
-    (_, i) => ({ rows: g.rows.slice(i * size, (i + 1) * size), trackers: g.trackers })))
+// The requests that send `ticked`, of at most `size` uploads: each upload with its own trackers and what was on screen.
+export function planRequests(rows: readonly ExternalUpload[], ticked: ReadonlySet<string>, size: number): ExternalPick[][] {
+  const picks = rows.flatMap((r): ExternalPick[] => {
+    const offers = offersOf(r).filter(d => ticked.has(copyKey(r, d.tracker)))
+    return offers.length ? [{
+      source: r.source, torrent_id: r.torrent_id, match: r.match ?? '',
+      trackers: Object.fromEntries(offers.map(d => [d.tracker, d.doubts ?? []])),
+    }] : []
+  })
+  return Array.from({ length: Math.ceil(picks.length / size) }, (_, i) => picks.slice(i * size, (i + 1) * size))
 }
 
 // The sum of several requests of one selection, all in the first one's batch.

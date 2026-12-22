@@ -4,7 +4,7 @@ import { addUp, blockedGroup, canGo, copyKey, isClear, keepTicks, planRequests, 
 
 const row = (extra: Partial<ExternalUpload>): ExternalUpload => ({
   source: 'emu', torrent_id: 1, name: 'Peli 2020 1080p', size: 1, url: 'https://x/torrents/1', state: 'ready',
-  reason: null, hash: null, path: null, item_id: 1, item_title: 'Peli', item_type: 'movie', destinations: [], ...extra,
+  reason: null, hash: null, path: null, item_id: 1, item_title: 'Peli', item_type: 'movie', match: 'm1', destinations: [], ...extra,
 })
 
 describe('external uploads', () => {
@@ -14,7 +14,7 @@ describe('external uploads', () => {
     expect(canGo('has_it')).toBe(false)
   })
 
-  const both = row({ destinations: [{ tracker: 'nobs', state: 'possible', text: null }, { tracker: 'mnv', state: 'review', text: 'y' },
+  const both = row({ destinations: [{ tracker: 'nobs', state: 'possible', text: null }, { tracker: 'mnv', state: 'review', text: 'y', doubts: ['mixto'] },
     { tracker: 'emu', state: 'has_it', text: 'z' }] })
 
   it('finds by words of the name or title', () => {
@@ -33,19 +33,26 @@ describe('external uploads', () => {
   })
 
   it('a tick is dropped when its tracker is no longer offered or now needs a look', () => {
-    const doubt = { ...both, destinations: both.destinations.map(d => ({ ...d, state: 'review' as const })) }
+    const doubt = { ...both, destinations: both.destinations.map(d => ({ ...d, state: 'review' as const, doubts: ['mixto'] })) }
     const ticks = new Set(['emu:1>nobs', 'emu:1>mnv'])
     expect([...keepTicks(ticks, [both], [doubt])]).toEqual(['emu:1>mnv'])
     expect([...keepTicks(ticks, [both], [{ ...both, destinations: both.destinations.slice(0, 1) }])]).toEqual(['emu:1>nobs'])
     // Another doubt than the one that was accepted.
-    expect([...keepTicks(ticks, [both], [{ ...both, destinations: both.destinations.map(d => ({ ...d, text: d.text && 'otra' })) }])]).toEqual(['emu:1>nobs'])
+    expect([...keepTicks(ticks, [both], [{ ...both, destinations: both.destinations.map(d => ({ ...d, doubts: d.doubts && [...d.doubts, 'guessed'] })) }])]).toEqual(['emu:1>nobs'])
+    // One doubt less.
+    const more = { ...both, destinations: both.destinations.map(d => ({ ...d, doubts: d.doubts && [...d.doubts, 'guessed'], text: 'y z' })) }
+    expect([...keepTicks(ticks, [more], [both])]).toEqual(['emu:1>nobs', 'emu:1>mnv'])
+    // Matched to something else than what was looked at.
+    expect([...keepTicks(ticks, [both], [both])]).toEqual(['emu:1>nobs', 'emu:1>mnv'])
+    expect([...keepTicks(ticks, [both], [{ ...both, match: 'm2' }])]).toEqual([])
   })
 
-  it('one request per set of trackers, of at most the given size, and never a tracker not ticked on that row', () => {
+  it('sends each upload with the trackers ticked on it and what was on screen, in requests of at most the given size', () => {
     const rows = [1, 2, 3, 4].map(n => ({ ...both, torrent_id: n }))
     const ticks = new Set([...rows.slice(0, 3).map(r => copyKey(r, 'nobs')), copyKey(rows[3], 'mnv'), copyKey(rows[3], 'nobs')])
-    expect(planRequests(rows, ticks, 2).map(q => [q.rows.map(r => r.torrent_id), q.trackers])).toEqual([
-      [[1, 2], ['nobs']], [[3], ['nobs']], [[4], ['nobs', 'mnv']]])
+    const pick = (n: number, trackers: Record<string, string[]> = { nobs: [] }) => ({ source: 'emu', torrent_id: n, trackers, match: 'm1' })
+    expect(planRequests([...rows, { ...both, torrent_id: 5 }], ticks, 3)).toEqual([
+      [pick(1), pick(2), pick(3)], [pick(4, { nobs: [], mnv: ['mixto'] })]])
   })
 
   it('says what stands in the way of the ones that go nowhere', () => {

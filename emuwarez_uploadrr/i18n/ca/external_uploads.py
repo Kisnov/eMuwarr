@@ -21,6 +21,7 @@ external_uploads: dict[str, str] = {
     'En la carpeta no se reconoce por su SxxEyy: {files}.': 'A la carpeta no es reconeixen pel seu SxxEyy: {files}.',
     'Es una película en una carpeta: de momento solo se llevan a otros trackers las de un fichero, los discos completos y las temporadas.': "És una pel·lícula en una carpeta: de moment només es porten a altres trackers les d'un sol fitxer, els discos complets i les temporades.",
     'Ya está en Subidas (#{id}): llévala a otros trackers desde allí, con «Subir también a…».': "Ja és a Pujades (#{id}): porta-la a altres trackers des d'allà, amb «Puja també a…».",
+    'Ha cambiado desde que la marcaste: mírala otra vez en la lista y vuelve a marcarla.': "Ha canviat des que la vas marcar: torna-la a mirar a la llista i torna-la a marcar.",
     'La biblioteca ya no tiene lo que siembra qBittorrent ({files}): vuelve a abrir el informe.': "La biblioteca ja no té el que sembra qBittorrent ({files}): torna a obrir l'informe.",
     'qBittorrent ya no siembra entero el torrent {hash}… de la subida hecha fuera de eMuwarr con «{name}»: la copia necesita sus mismas piezas.': "qBittorrent ja no sembra sencer el torrent {hash}… de la pujada feta fora d'eMuwarr amb «{name}»: la còpia necessita les seves mateixes peces.",
     'No se pudo encolar por un error inesperado: {error}': "No s'ha pogut posar a la cua per un error inesperat: {error}",

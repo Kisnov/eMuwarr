@@ -1768,6 +1768,8 @@ class ExternalUploadDestination(BaseModel):
     text: Optional[str] = None
     # For one to review: the tracker's own search for the title.
     search_url: Optional[str] = None
+    # What there is to review, as codes: they go back with what is ticked.
+    doubts: list[str] = []
 
 
 class ExternalUploadRow(BaseModel):
@@ -1788,6 +1790,7 @@ class ExternalUploadRow(BaseModel):
     poster_url: Optional[str] = None
     # Where the library has it, when it was only matched by size (and name).
     library_path: Optional[str] = None
+    match: Optional[str] = None  # what it was matched to, to send back with what is ticked
     destinations: list[ExternalUploadDestination] = []
 
 
@@ -1816,12 +1819,13 @@ class ExternalUploadsReport(BaseModel):
 class ExternalUploadPick(BaseModel):
     source: str = Field(max_length=16)  # the tracker it is on
     torrent_id: int = Field(ge=1)
+    trackers: dict[str, list[str]] = Field(min_length=1, max_length=len(TRACKERS))  # tracker → doubts shown
+    match: str = Field(max_length=64)  # the row's
 
 
 class ExternalAlsoUploadBody(BaseModel):
-    """«Subir también a…» for uploads made outside eMuwarr, chosen in the report, and the trackers to send them to."""
+    """«Subir también a…» for uploads made outside eMuwarr, chosen in the report, each with its trackers."""
     uploads: list[ExternalUploadPick] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
-    trackers: list[str] = Field(min_length=1, max_length=len(TRACKERS))
     # The batch of an earlier request, to stay in it: the window sends a long selection in several requests.
     lote_id: Optional[str] = Field(None, pattern=BATCH_ID_PATTERN)
 
