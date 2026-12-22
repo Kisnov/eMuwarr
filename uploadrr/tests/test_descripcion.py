@@ -157,6 +157,9 @@ def test_sin_capturas_no_hay_bloque_de_imagenes(tmp_path):
         ("[img=400]https://manual.test/captura.png[/img]", 2, None),
         ("# USE: as-is\n[IMG]https://manual.test/1.png[/IMG][img width=9]https://manual.test/2.png[/img]", 2, None),
         ("# USE: as-is\n[img]https://manual.test/1.png[/img] [img]https://manual.test/1.png[/img] [img][/img]", 2, 1),
+        ("[comparison=A,B]\nhttps://manual.test/1.png https://manual.test/2.png\n[/comparison]", 3, None),
+        ("[comparison=A,B]https://manual.test/1.png,https://manual.test/2.png,https://manual.test/3.png[/comparison]", 4, 3),
+        ("https://manual.test/1.png https://manual.test/2.png", 3, 1),
     ],
 )
 def test_el_minimo_cuenta_las_capturas_automaticas_y_las_del_texto(tmp_path, monkeypatch, base, minimum, expected):

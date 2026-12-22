@@ -86,6 +86,16 @@ def test_steps_sheet_and_qbittorrent_come_from_events(ruta):
         "completed", "https://emu-warez.com/torrents/42", "42", None)
 
 
+def test_a_whole_upload_with_notices_ends_well_and_keeps_them():
+    estado, _efectos = _reproducir(FIXTURES / "golden_uploadrr" / "subida_emu_avisos.jsonl")
+    veredicto = classify_with_events(estado, 0)
+    assert veredicto["status"] == "completed"
+    assert veredicto["tracker_warnings"] == [
+        "Capturas en la descripción: 1, y el tracker pide 4 como mínimo. Añade las que faltan en su ficha.",
+        "En el nombre subido no se reconoce: el año. Revísalo en el tracker.",
+    ]
+
+
 @pytest.mark.parametrize("ruta", GOLDEN_DUPLICADO, ids=lambda r: r.name)
 def test_duplicate_via_events_fails_as_duplicate_without_id(ruta):
     estado, efectos = _reproducir(ruta)
@@ -183,7 +193,7 @@ def test_incomplete_pack_notice_matches_the_text():
     ("capturas_fuera_de_rango", {"capturas": 1, "minimo": 3, "maximo": 6},
      "Capturas en la descripción: 1, y el tracker pide 3 como mínimo. Añade las que faltan en su ficha."),
     ("capturas_fuera_de_rango", {"capturas": 9, "minimo": 3, "maximo": 6},
-     "Capturas en la descripción: 9, y el tracker admite 6 como máximo. Quita las que sobran en su ficha."),
+     "Capturas añadidas por Uploadrr: 9, y el tracker admite 6 como máximo. Quita las que sobran en su ficha."),
     ("nombre_incompleto", {"faltan": ["otro"]}, None),
     ("nombre_incompleto", None, None),
     ("capturas_fuera_de_rango", {"capturas": True, "minimo": 3, "maximo": 6}, None),

@@ -29,6 +29,18 @@ AVISO_BAJA_CALIDAD = (
 # An image in the text someone wrote. It may be a logo, so it counts towards the minimum of screenshots, never the maximum.
 # The app counts the same ones in trackerValidation.ts.
 _IMAGE = re.compile(r"\[img\b[^\]]*\]\s*([^\s\[\]]+)\s*\[/img\]", re.IGNORECASE)
+# The images of a comparison are bare addresses. As in BBCODE.convert_comparison_to_collapse, only complete rows count.
+_COMPARISON = re.compile(r"\[comparison=([^\]]*)\](.*?)\[/comparison\]", re.DOTALL)
+_COMPARISON_IMAGE = re.compile(r"https?://[^\s,\[\]]+\.(?:png|jpg)", re.IGNORECASE)
+
+
+def _images_in(text: str) -> int:
+    """How many different images the text someone wrote holds."""
+    images = set(_IMAGE.findall(text))
+    for sources, block in _COMPARISON.findall(text):
+        found = _COMPARISON_IMAGE.findall(block)
+        images.update(found[:len(found) - len(found) % len(sources.split(","))])
+    return len(images)
 
 
 @dataclass
@@ -294,7 +306,7 @@ class DescGenerator:
         if validation:
             minimum = validation.get("min_screens", 0)
             maximum = validation.get("max_screens", 0)
-            total = screen_count + len(set(_IMAGE.findall(base)))
+            total = screen_count + _images_in(base)
             outside = None
             if total < minimum:
                 outside = total
