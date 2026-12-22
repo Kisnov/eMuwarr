@@ -251,3 +251,12 @@ def test_upload_retry_preview_says_why_it_is_blocked(db_conn, tmp_path, capsys):
     assert _run(["upload", "retry", str(job_id)]) == 1
     salida = capsys.readouterr().out
     assert "✗ " in salida and "simulado" not in salida
+    assert "No se pudo verificar el archivo aprobado en la carpeta de entrada" in salida
+
+
+def test_upload_retry_refuses_another_database(db_conn, tmp_path, capsys):
+    """The retry runs against the install's database, so another --db is refused instead of reading the wrong one."""
+    otra = tmp_path / "otra.db"
+
+    assert _run(["--db", str(otra), "upload", "retry", "1"]) == 2
+    assert "CONFIG_DIR" in capsys.readouterr().out

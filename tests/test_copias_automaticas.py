@@ -190,7 +190,8 @@ def test_una_copia_valida_se_guarda_con_su_nombre_y_en_0600(config_dir):
     (_tar_gz({**BUENA, "../fuera.txt": b"x"}), "no es segura"),
     (_tar_gz({**BUENA, "/etc/passwd": b"x"}), "no canónico"),
     (_tar_gz({**BUENA, "./emuwarez_uploadrr.db": b"x"}), "no canónico"),
-])
+], ids=["vacio", "texto", "cortado", "sin-base", "fuera", "absoluto", "punto"])  # bytes with a gzip mtime would
+# give each xdist worker a different id
 def test_lo_que_no_es_un_backup_se_rechaza_y_no_deja_nada(config_dir, datos, motivo):
     with pytest.raises(ValueError, match=motivo):
         _subir(datos)

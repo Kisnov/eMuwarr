@@ -171,4 +171,5 @@ queue: dict[str, str] = {
     ' y ': ' i ',
     'error desconocido': 'error desconegut',
     'La subida #{job_id} cambió mientras se encolaba: vuelve a intentarlo.': 'La pujada #{job_id} ha canviat mentre es posava a la cua: torna-ho a provar.',
+    'La aplicación se detuvo mientras esta subida estaba en marcha, con su torrent ya en {tracker}. Marcada como fallida; no se reintenta: usa «Reenviar a qBittorrent» para sembrarla.': "L'aplicació es va aturar mentre aquesta pujada estava en marxa, amb el torrent ja a {tracker}. Marcada com a fallida; no es torna a provar: fes servir «Reenvia a qBittorrent» per sembrar-la.",
 }

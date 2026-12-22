@@ -167,6 +167,13 @@ def cmd_upload_modern(args) -> int:
             return 1
 
         if args.upload_command == "retry":
+            from pathlib import Path
+
+            from ..database import db_path
+            if Path(args.db).resolve() != db_path().resolve():
+                # The retry service, its job log and the upload it starts all open the install's own database.
+                print("✗ «upload retry» usa la base de la instalación: para otra, cambia CONFIG_DIR en vez de --db.")
+                return 2
             do_apply = getattr(args, "up_apply", False)
             confirmation = getattr(args, "up_confirm", None)
             dry_run = not do_apply
