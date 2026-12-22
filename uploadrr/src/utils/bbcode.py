@@ -31,6 +31,15 @@ import urllib.parse
 # INDENT - Probably not an issue, but maybe just remove tags
 
 
+_COMPARISON_URL = re.compile(r"https?://[^\s,\[\]<>]+", re.IGNORECASE)
+_IMAGE_EXTENSION = re.compile(r"\.(?:png|jpg)(?=$|[?&#;])", re.IGNORECASE)
+
+
+def comparison_image_urls(body: str) -> list[str]:
+    """Read whole image URLs, including proxy URLs with the filename in the query."""
+    return [url for url in _COMPARISON_URL.findall(body) if _IMAGE_EXTENSION.search(url)]
+
+
 class BBCODE:
     def __init__(self):
         pass
@@ -318,8 +327,7 @@ class BBCODE:
             line = []
             output = []
             comp_sources = comp.split("]", 1)[0].replace("[comparison=", "").replace(" ", "").split(",")
-            comp_images = comp.split("]", 1)[1].replace("[/comparison]", "").replace(",", "\n").replace(" ", "\n")
-            comp_images = re.findall(r"(https?:\/\/.*\.(?:png|jpg))", comp_images, flags=re.IGNORECASE)
+            comp_images = comparison_image_urls(comp.split("]", 1)[1].removesuffix("[/comparison]"))
             screens_per_line = len(comp_sources)
             img_size = int(max_width / screens_per_line)
             if img_size > 350:
