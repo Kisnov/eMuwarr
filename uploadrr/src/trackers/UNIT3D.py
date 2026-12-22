@@ -164,7 +164,13 @@ class Unit3d:
         type_id = await self.get_type_id(meta)
         resolution_id = await self.get_res_id(meta)
 
-        await descgen.edit_desc(meta, self.tracker, validation=getattr(self, "definition", {}).get("validation"))
+        # The tracker's image hosts (empty: any) pick the screenshots, rehosted ones included.
+        await descgen.edit_desc(
+            meta,
+            self.tracker,
+            whitelist=list(getattr(self, "allowed_imghosts", None) or []),
+            validation=getattr(self, "definition", {}).get("validation"),
+        )
         # region_id = await common.unit3d_region_ids(meta.get("region")) # TODO TEST THIS
         anon = (
             1

@@ -562,6 +562,43 @@ def test_base_desde_sin_ninguna_fuente_falla_con_los_motivos_de_todas(flujo, mon
     assert flujo.tracker.bodies == []
 
 
+def test_base_desde_salta_un_tracker_sin_clave_y_sigue_con_el_siguiente(flujo, monkeypatch):
+    """A source tracker with no api_key in the config is skipped: the job neither aborts nor stops trying sources."""
+    ruta, firmado = _ya_en_emu(flujo, monkeypatch)
+    flujo.config["TRACKERS"].pop("MNV", None)
+    _sin_hashear(monkeypatch)
+
+    codigo, salida = _correr(flujo, ruta, ["-tk", "NOBS", *ARGV_PELICULA[2:], "--resume",
+                                           "--base-desde", "MNV:77", "--base-desde", "EMU:42"])
+
+    assert codigo == 0, salida
+    assert "MNV no tiene api_key" in salida
+    assert _resultado(_revisar(flujo)) == ("subido", True)
+    base = _info((flujo.base / "tmp" / f"{PELICULA}.mkv" / "BASE.torrent").read_bytes())
+    assert base["pieces"] == _info(firmado)["pieces"]
+
+
+def test_un_enlace_simbolico_en_subidas_se_sube_con_su_nombre_y_su_carpeta(flujo):
+    """The app links into the uploads folder with a symlink across disks: the torrent, tmp/<name> and qBittorrent's
+    save path are the link's, never the library file's."""
+    original = flujo.crear_video(PELICULA).rename(flujo.contenido / "Original.mkv")
+    subidas = flujo.raiz / "subidas"
+    subidas.mkdir()
+    enlace = subidas / f"{PELICULA}.mkv"
+    enlace.symlink_to(original)
+    flujo.tracker_que_acepta()
+
+    codigo, salida = _correr(flujo, enlace, ARGV_PELICULA)
+
+    assert codigo == 0, salida
+    assert (flujo.base / "tmp" / f"{PELICULA}.mkv" / "meta.json").is_file()
+    assert not (flujo.base / "tmp" / "Original.mkv").exists()
+    (_emu, cuerpo), = flujo.tracker.bodies
+    assert _info(cuerpo["torrent"])["name"] == f"{PELICULA}.mkv"
+    anadido, = Qbit.anadidos
+    assert anadido["save_path"].rstrip("/") == str(subidas)
+
+
 # --solo-cliente de punta a punta
 
 

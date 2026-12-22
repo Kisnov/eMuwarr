@@ -1,4 +1,5 @@
 import asyncio
+import os
 import sys
 from pathlib import Path
 from typing import Dict, List
@@ -36,7 +37,7 @@ def expand_auto_queue(argv: List[str]) -> List[str]:
                 sys.exit(1)
             for entry in dir_path.iterdir():
                 if not entry.name.startswith(".") and entry.exists():
-                    expanded.append(str(entry.resolve()))
+                    expanded.append(os.path.abspath(entry))
             i += 2
         else:
             expanded.append(arg)
@@ -46,7 +47,7 @@ def expand_auto_queue(argv: List[str]) -> List[str]:
 
 def list_directory(directory: str) -> List[str]:
     """List non-hidden files in directory."""
-    return [str(file.resolve()) for file in Path(directory).iterdir() if not file.name.startswith(".")]
+    return [os.path.abspath(file) for file in Path(directory).iterdir() if not file.name.startswith(".")]
 
 
 async def apply_delay(meta: Dict, config: Dict) -> None:

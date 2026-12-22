@@ -390,10 +390,15 @@ class DescGenerator:
             )
             return result
 
+        from src.screenshots.rehoster import RehostManager
+
         # Helper function to check if an image is valid for the whitelist
         def is_valid_image(image):
             if not all(image.get(k) for k in ("img_url", "raw_url", "web_url")):
                 return False
+            # Same host match as the rehoster (imgbb serves from ibb.co), so what it rehosted is accepted here.
+            if RehostManager._extract_host(image["img_url"], set(whitelist)):
+                return True
             domain = urlparse(image["web_url"]).hostname or ""
             domain_key = domain.split(".")[0] if domain else ""
             return domain in whitelist or domain_key in normalized_whitelist

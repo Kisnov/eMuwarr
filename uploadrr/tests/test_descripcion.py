@@ -231,3 +231,20 @@ def test_sin_la_bandera_no_hay_aviso(tmp_path):
 
 def test_el_aviso_solo_es_para_emu(tmp_path):
     assert "AVISO" not in _edit_desc(tmp_path, "Notas", tracker="BLU", aviso_baja_calidad=True)
+
+
+def test_con_hosts_del_tracker_van_las_capturas_realojadas_y_no_las_de_otro_host(tmp_path):
+    """OE takes no pixhost: with a shared tmp whose screenshots are on pixhost, the description carries the ones the
+    rehoster put on an allowed host (imgbb serves them from ibb.co), never the pixhost links."""
+    imgbb = {"web_url": "https://ibb.co/abc", "raw_url": "https://i.ibb.co/abc/1.png", "img_url": "https://i.ibb.co/abc/1.png"}
+    carpeta = tmp_path / "tmp" / "Peli"
+    carpeta.mkdir(parents=True)
+    (carpeta / "DESCRIPTION.txt").write_text("", encoding="utf-8")
+    meta = {"base_dir": str(tmp_path), "uuid": "Peli", "category": "MOVIE", "screens": 1, "image_list": [CAPTURA],
+            "rehost_list": {"imgbb": {"main": [imgbb], "episodes": {}}}}
+
+    asyncio.run(DescGenerator(CONFIG, tmp_path).edit_desc(meta, "OE", whitelist=["imgbox", "imgbb"]))
+
+    texto = (carpeta / "[OE]DESCRIPTION.txt").read_text(encoding="utf-8")
+    assert "i.ibb.co/abc/1.png" in texto
+    assert "pixhost" not in texto

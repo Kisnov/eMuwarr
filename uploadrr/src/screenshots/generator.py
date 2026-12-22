@@ -18,6 +18,8 @@ from src.progress import ProgressManager
 from src.utils.console import log
 
 OXIPNG = shutil.which("oxipng")
+# Seconds one screenshot's ffmpeg may run before it is killed, as for ffprobe and oxipng.
+FFMPEG_TIMEOUT = 300
 if not OXIPNG:
     log.warning("oxipng not found in PATH. PNG optimization will use ffmpeg only.")
 
@@ -447,7 +449,12 @@ class ScreenshotGenerator:
 
                 async with self._ffmpeg:
                     process = await asyncio.create_subprocess_exec(*args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-                    stdout, stderr = await process.communicate()
+                    try:
+                        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=FFMPEG_TIMEOUT)
+                    except asyncio.TimeoutError:
+                        process.kill()
+                        await process.wait()
+                        raise RuntimeError(f"ffmpeg tardó más de {FFMPEG_TIMEOUT}s") from None
                 stderr_text = stderr.decode("utf-8", errors="ignore")
                 if ffdebug:
                     log.info(f"ffmpeg stderr:\n{stderr_text}")

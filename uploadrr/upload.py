@@ -457,6 +457,9 @@ class Uploadrr:
             origen = datos["class"](config=self.config) if datos else None
             if not hasattr(origen, "descargar_subido"):
                 return "base_sin_torrent", f"--base-desde: {tracker_id} no es un tracker UNIT3D"
+            # Without its key the source can't be asked: skip it and try the next one instead of aborting the job.
+            if not (self.config.get("TRACKERS", {}).get(tracker_id) or {}).get("api_key"):
+                return "base_sin_torrent", f"--base-desde: {tracker_id} no tiene api_key en la configuración"
             torrent, motivo = await origen.descargar_subido(meta, int(torrent_id))
             if torrent is None:
                 if motivo == "no_visible":

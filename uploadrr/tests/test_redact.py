@@ -70,3 +70,18 @@ def test_el_handler_tapa_argumentos_que_no_son_str():
     handler = RedactingRichHandler(redactor=_redactor(), console=Console(file=salida, width=300))
     handler.emit(logging.LogRecord("qbittorrentapi", logging.DEBUG, __file__, 1, "Host: %s", (urlparse(QUI),), None))
     assert "Host" in salida.getvalue() and "clave0de0qui" not in salida.getvalue()
+
+
+@pytest.mark.parametrize("secreto", ["s3cr3t!", "!s3cr3t", "-clave-", "p@ss.w0rd"])
+def test_un_secreto_que_empieza_o_acaba_en_puntuacion_tambien_se_tapa(secreto):
+    redactor = Redactrr()
+    redactor.add_rule(secreto, "QBIT_PASS")
+    for texto in (f"pass={secreto}", f"pass={secreto} y más", f"«{secreto}»", secreto):
+        assert secreto not in redactor.redact(texto)
+
+
+def test_un_secreto_alfanumerico_solo_se_tapa_como_palabra_entera():
+    redactor = Redactrr()
+    redactor.add_rule("abc123", "API_KEY")
+    assert redactor.redact("key abc123.") == "key <API_KEY>."
+    assert redactor.redact("xabc123 abc1234") == "xabc123 abc1234"

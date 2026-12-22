@@ -282,8 +282,9 @@ class FakeDesc:
     def __init__(self, config, base_dir):
         pass
 
-    async def edit_desc(self, meta, tracker, *, validation=None):
+    async def edit_desc(self, meta, tracker, whitelist=None, *, validation=None):
         meta["desc_validation"] = validation
+        meta["desc_whitelist"] = whitelist
 
 
 @pytest.fixture
@@ -448,6 +449,17 @@ def test_the_description_is_checked_with_the_trackers_own_rules(tracker, emu, up
     meta = {**upload_meta}
     assert run(emu.upload(meta)) is True
     assert meta["desc_validation"] == rules
+
+
+@pytest.mark.parametrize("hosts", [[], ["imgbox", "imgbb"]])
+def test_the_description_only_takes_the_trackers_image_hosts(tracker, emu, upload_meta, signed_torrent, monkeypatch,
+                                                              hosts):
+    monkeypatch.setattr(emu, "allowed_imghosts", hosts)
+    tracker.routes[("POST", UPLOAD)] = lambda q: (200, {"success": True, "data": download_url(tracker)})
+    serve_download(tracker, signed_torrent)
+    meta = {**upload_meta}
+    assert run(emu.upload(meta)) is True
+    assert meta["desc_whitelist"] == hosts
 
 
 def test_upload_sends_the_form_fields_of_a_movie(tracker, emu, upload_meta, signed_torrent):

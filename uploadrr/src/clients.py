@@ -208,11 +208,14 @@ class Clients:
         qbt_client = self._qbit_client(client)
         try:
             qbt_client.auth_log_in()
+            torrents = qbt_client.torrents_info()
         except qbittorrentapi.LoginFailed:
             console.print("[bold red]INCORRECT QBIT LOGIN CREDENTIALS")
             return None
-
-        torrents = qbt_client.torrents_info()
+        except qbittorrentapi.APIConnectionError as e:
+            # Reusing a .torrent is optional: with qBittorrent unreachable the torrent is created as usual.
+            console.print(f"[yellow]qBittorrent no responde ({type(e).__name__}): se crea el torrent sin reutilizar ninguno")
+            return None
 
         # Try exact match first
         match = await self._search_torrents(
