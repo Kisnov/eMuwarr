@@ -32,13 +32,16 @@ describe('hostAllowed', () => {
 })
 
 describe('snippets', () => {
-  it('fills the address and token into every client, and lets mcp-remote use plain http off localhost', () => {
+  it('fills the address and token into HTTP clients that use a literal token', () => {
     const lan = snippets('http://nas.lan:9494/mcp', 'emwmcp_x')
-    expect(lan.map(s => s.id)).toEqual(['claude-code', 'claude-desktop', 'http', 'open-webui', 'stdio'])
-    for (const s of lan.filter(s => s.id !== 'stdio')) {
+    expect(lan.map(s => s.id)).toEqual(['claude-code', 'codex', 'claude-desktop', 'http', 'open-webui', 'stdio'])
+    for (const s of lan.filter(s => s.id !== 'stdio' && s.id !== 'codex')) {
       expect(s.code).toContain('http://nas.lan:9494/mcp')
       expect(s.code).toContain('emwmcp_x')
     }
+    const codex = lan.find(s => s.id === 'codex')!
+    expect(codex.code).toBe('codex mcp add emuwarr --url "http://nas.lan:9494/mcp" --bearer-token-env-var EMUWARR_MCP_TOKEN')
+    expect(codex.code).not.toContain('emwmcp_x')
     expect(lan.find(s => s.id === 'claude-desktop')!.code).toContain('--allow-http')
     expect(snippets('http://localhost:9494/mcp', 't').find(s => s.id === 'claude-desktop')!.code).not.toContain('--allow-http')
     for (const s of lan.filter(s => s.code.trim().startsWith('{'))) expect(() => JSON.parse(s.code)).not.toThrow()
@@ -46,6 +49,28 @@ describe('snippets', () => {
 })
 
 describe('McpCard', () => {
+  it('lets the user copy the Codex command for this server', async () => {
+    api.getMcp.mockResolvedValue({ ...estado, path: '/test/mcp' })
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    try {
+      await montar(<McpCard />)
+      const summary = await esperar(() => [...document.querySelectorAll('summary')].find(el => el.textContent === 'Codex'))
+      const details = summary.closest('details')!
+      expect(details.open).toBe(false)
+      await pulsar(summary)
+      expect(details.open).toBe(true)
+      const cmd = `codex mcp add emuwarr --url "${window.location.origin}/test/mcp" --bearer-token-env-var EMUWARR_MCP_TOKEN`
+      expect(details.querySelector('code')!.textContent).toBe(cmd)
+      await pulsar(details.querySelector('button')!)
+      expect(writeText).toHaveBeenCalledWith(cmd)
+    } finally {
+      if (previous) Object.defineProperty(navigator, 'clipboard', previous)
+      else Reflect.deleteProperty(navigator, 'clipboard')
+    }
+  })
+
   it('turns it on, offers to add the host it is viewed at, and shows a new token once', async () => {
     await montar(<McpCard />)
     await esperar(() => texto().includes('Desactivado'))
