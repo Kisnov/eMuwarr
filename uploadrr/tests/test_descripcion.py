@@ -341,6 +341,73 @@ def test_full_image_and_preview_count_once_with_automatic_screens_disabled(tmp_p
     assert warnings == ["EMU: Capturas en la descripción: 1, por debajo del mínimo de 2."]
 
 
+@pytest.mark.parametrize("tracker", ["EMU", "BLU"])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "https://images.test/frame.png?variant=sample.png&size=full#frame",
+        "https://images.test/render?file=frame.png&size=full",
+        "https://images.test/render?source=https://cdn.test/frame.jpg&size=full",
+    ],
+)
+def test_comparison_keeps_query_and_fragment_when_matching_a_capture(tmp_path, monkeypatch, tracker, raw):
+    warnings, events = [], []
+    monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+    monkeypatch.setattr("src.utils.descgen.eventos.emitir", lambda ev, **fields: events.append({"ev": ev, **fields}))
+    capture = {**CAPTURA, "raw_url": raw}
+    manual = f"[comparison=A,B]{raw},https://images.test/other.jpg[/comparison]"
+
+    output = _edit_desc(tmp_path, manual, tracker=tracker, image_list=[capture], validation={"min_screens": 3})
+
+    if tracker == "EMU":
+        assert f"[img=350]{raw}[/img]" in output
+    else:
+        assert manual in output
+    assert "[img=500]" not in output
+    assert warnings == [f"{tracker}: Capturas en la descripción: 2, por debajo del mínimo de 3."]
+    assert events == [{"ev": "aviso", "codigo": "capturas_fuera_de_rango",
+                       "datos": {"capturas": 2, "minimo": 3, "maximo": 0}}]
+
+
+@pytest.mark.parametrize(("marker", "screens"), [("# USE: as-is\n", 1), ("# USE: signature-only\n", 1), ("", 0)])
+@pytest.mark.parametrize("episode", [False, True])
+def test_rehosted_full_image_and_preview_count_once_with_automatic_screens_disabled(
+    tmp_path, monkeypatch, marker, screens, episode,
+):
+    warnings = []
+    monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+    manual = f"[img]{CAPTURA['raw_url']}[/img][img]{CAPTURA['img_url']}[/img]"
+    rehosted = {"main": [], "episodes": {"E01": [CAPTURA]}} if episode else {"main": [CAPTURA], "episodes": {}}
+
+    output = _edit_desc(tmp_path, marker + manual, screens=screens, image_list=[], rehost_list={"pixhost": rehosted},
+                        validation={"min_screens": 2})
+
+    assert manual in output
+    assert "[img=500]" not in output
+    assert warnings == ["EMU: Capturas en la descripción: 1, por debajo del mínimo de 2."]
+
+
+@pytest.mark.parametrize("episode", [False, True])
+def test_preview_stays_ambiguous_when_a_matching_capture_is_outside_the_limit(tmp_path, episode):
+    second = {**CAPTURA, "raw_url": "https://images.test/second.png"}
+    manual = f"[img]{CAPTURA['img_url']}[/img]"
+    if episode:
+        fillers = [
+            {**CAPTURA, "raw_url": f"https://images.test/{number}.png",
+             "img_url": f"https://images.test/{number}-thumb.png"}
+            for number in range(2)
+        ]
+        images = {"main": [], "episodes": {"E01": [CAPTURA, *fillers, second]}}
+    else:
+        images = [CAPTURA, second]
+
+    output = _edit_desc(tmp_path, manual, tv_pack=episode, image_list=images, screens=1)
+
+    assert manual in output
+    assert f"[img=500]{CAPTURA['raw_url']}[/img]" in output
+    assert second["raw_url"] not in output
+
+
 def test_as_is_suppresses_screens_independently_of_include_screens(tmp_path, monkeypatch):
     monkeypatch.setattr(DescControl, "from_markers", staticmethod(lambda _: DescControl(as_is=True)))
     second = {**CAPTURA, "raw_url": "https://images.test/second.png", "img_url": "https://images.test/thumb2.png"}

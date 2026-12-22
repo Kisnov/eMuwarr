@@ -11,7 +11,7 @@ import requests
 
 from src.progress import ProgressManager
 from src.utils import eventos
-from src.utils.bbcode import BBCODE
+from src.utils.bbcode import BBCODE, comparison_image_urls
 
 from .console import log
 
@@ -37,7 +37,6 @@ _DESCRIPTION_MARKUP = re.compile(
     r"(?P<image>https?://[^\s\[\]<>]+)\s*\[/img\](?(link)\s*\[/url\])",
     re.IGNORECASE | re.DOTALL,
 )
-_COMPARISON_IMAGE = re.compile(r"https?://[^\s,\[\]]+\.(?:png|jpg)", re.IGNORECASE)
 
 
 def _description_sections(description: str):
@@ -57,10 +56,21 @@ def _embedded_images(description: str) -> set[tuple[str, str]]:
             if match["image"]:
                 images.add((match["link"] or "", match["image"]))
             elif match["comparison_body"]:
-                urls = _COMPARISON_IMAGE.findall(match["comparison_body"])
+                urls = comparison_image_urls(match["comparison_body"])
                 columns = len(match["comparison_sources"].split(","))
                 images.update(("", url) for url in urls[:len(urls) - len(urls) % columns])
     return images
+
+
+def _known_image_groups(meta):
+    """Yield the original and rehosted captures before destination-specific selection."""
+    original = meta.get("image_list") or {}
+    if isinstance(original, list):
+        yield original
+        original = {}
+    for images in (original, *(meta.get("rehost_list") or {}).values()):
+        yield images.get("main", [])
+        yield from images.get("episodes", {}).values()
 
 
 def _manual_image_urls(embedded_images, groups) -> set[str]:
@@ -517,14 +527,9 @@ class DescGenerator:
         img_size: int = None, *, embedded_images: set[tuple[str, str]] = None,
     ) -> tuple[int, int]:
         """Return the counts of added screenshots and distinct images present."""
-        embedded_images = embedded_images or set()
+        manual = _manual_image_urls(embedded_images, _known_image_groups(meta))
         if meta.get("screens", 0) == 0 or (control and (control.as_is or not control.include_screens)):
-            known = meta.get("image_list") or []
-            if isinstance(known, dict):
-                groups = (known.get("main", []), *known.get("episodes", {}).values())
-            else:
-                groups = (known,)
-            return 0, len(_manual_image_urls(embedded_images, groups))
+            return 0, len(manual)
         images = await self._get_valid_images(meta, tracker, whitelist)
         main = [image for image in images["main"] if isinstance(image, dict)]
         episodes = {}
@@ -542,7 +547,6 @@ class DescGenerator:
 
         inline_imgs = int(self.config["DEFAULT"].get("inline_imgs", 0)) or 0
         img_tag = f"[img={img_size}]" if img_size else "[img]"
-        manual = _manual_image_urls(embedded_images, (main, *episodes.values()))
         added = set()
 
         def render(group, *, main_group=False):
