@@ -2329,7 +2329,7 @@ def _paso_nombre(t: _Trabajo) -> bool:
     biblioteca no se renombra (lo lleva su enlace en la carpeta de subidas);
     uno que ya está en ella, sí, en su sitio."""
     from .upload_execution import append_upload_log
-    from .nomenclature import build_nomenclature_apply_plan
+    from .nomenclature import build_nomenclature_apply_plan, destino_arr
 
     job_id, conn = t.job_id, t.conn
     append_upload_log(job_id, "info", i18n.t("Aplicando nomenclatura…"), stream="system", conn=conn)
@@ -2372,7 +2372,7 @@ def _paso_nombre(t: _Trabajo) -> bool:
             raw = ep.get("raw_source_path")
             origen = _renombrar_si_esta_en_subidas(
                 job_id, ep["episode_id"], origen, nombre, conn, t.renombrados,
-                raw_destino=os.path.join(os.path.dirname(raw), nombre) if raw else None)
+                raw_destino=destino_arr(raw, nombre) if raw else None)
             if origen is None:
                 return False
             t.ficheros.append((ep["episode_id"], origen, nombre))

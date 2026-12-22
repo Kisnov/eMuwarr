@@ -48,6 +48,26 @@ def test_path_mapping_posix_unchanged():
     assert resolve_local_path("/data/media/a\\b.mkv", mappings=posix) == "/mnt/emu/a\\b.mkv"
 
 
+def test_path_mapping_posix_source_with_a_backslash_keeps_it_literal():
+    """A POSIX `from` whose folder name holds a backslash is still POSIX: the rest of the path is not split on it."""
+    posix = [{"from": "/data/a\\b", "to": "/mnt/media"}]
+    assert resolve_local_path("/data/a\\b/c\\d.mkv", mappings=posix) == "/mnt/media/c\\d.mkv"
+    assert resolve_local_path("/data/a/b/c.mkv", mappings=posix) == "/data/a/b/c.mkv"
+
+
+@pytest.mark.parametrize("raw, expected", [
+    ("D:\\Media\\Movies\\F (2020)\\F.mkv", "D:\\Media\\Movies\\F (2020)\\Nuevo.mkv"),
+    ("\\\\nas\\pelis\\F.mkv", "\\\\nas\\pelis\\Nuevo.mkv"),
+    ("D:/Media/F.mkv", "D:/Media/Nuevo.mkv"),
+    ("/data/media/F (2020)/F.mkv", "/data/media/F (2020)/Nuevo.mkv"),
+    ("/data/a\\b/F.mkv", "/data/a\\b/Nuevo.mkv"),
+])
+def test_path_mapping_rename_keeps_the_arr_folder(raw, expected):
+    """After a rename in the uploads folder the stored path stays in Radarr/Sonarr's form, folder included."""
+    from emuwarez_uploadrr.services.nomenclature import destino_arr
+    assert destino_arr(raw, "Nuevo.mkv") == expected
+
+
 # ---- MediaInfo gets the stored path (it maps it itself) ------------------------------------------------------------
 
 _INFO = {"media": {"track": [

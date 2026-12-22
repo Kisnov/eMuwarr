@@ -3,6 +3,7 @@ Radarr/Sonarr's single codec string, which can name the wrong track. It is not r
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 
 import pytest
 
@@ -178,3 +179,64 @@ def test_nomenclature_of_a_disc_image_is_not_judged_by_mediainfo(isolated_db, mo
         assert not nom.sin_mediainfo(proposal)
     finally:
         conn.close()
+
+
+def test_nomenclature_of_a_disc_folder_on_a_windows_arr_is_not_judged_by_mediainfo(isolated_db, monkeypatch):
+    """A Windows Radarr's `D:\\…\\BDMV\\STREAM\\00000.m2ts` is a disc once mapped: BDInfo reads it at upload time."""
+    from emuwarez_uploadrr.services.settings import set_setting
+    stream = isolated_db / "media" / "Peli (2020)" / "BDMV" / "STREAM"
+    stream.mkdir(parents=True)
+    (stream / "00000.m2ts").write_bytes(b"\x00" * 4096)
+    conn = connect(isolated_db / "emuwarez_uploadrr.db")
+    init_db(conn)
+    set_setting(conn, "library.path_mappings", json.dumps([{"from": "D:\\Media", "to": str(isolated_db / "media")}]))
+    item_id = conn.execute(
+        "INSERT INTO library_items (item_type, title, year, local_status, request_status, path, audio_codec, "
+        "audio_languages, audio_channels, video_codec) VALUES ('movie', 'Peli', 2020, 'Disponible', 'Sin petición', "
+        "?, 'DTS-HD MA', 'spa', '5.1', 'AVC')", ("D:\\Media\\Peli (2020)\\BDMV\\STREAM\\00000.m2ts",)).lastrowid
+    conn.commit()
+
+    def run_mediainfo_json(path):
+        raise TimeoutError("timed out after 120 s")
+
+    monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: True)
+    monkeypatch.setattr(media_info_service.media_probe, "run_mediainfo_json", run_mediainfo_json)
+    try:
+        proposal = nom.build_nomenclature_proposal(item_id, conn=conn)
+        assert json.loads(proposal["raw_json"])["mediainfo_ok"] is None
+        assert not nom.sin_mediainfo(proposal)
+    finally:
+        conn.close()
+
+
+def test_nomenclature_saved_by_hand_while_mediainfo_reads_is_kept(movie, isolated_db, monkeypatch):
+    """The rebuild of a name made without MediaInfo can take minutes (a sleeping disk): a name the user saves by hand
+    meanwhile is the one that stays, not the rebuilt automatic one."""
+    conn, item_id, reads = movie
+    first = nom.build_nomenclature_proposal(item_id, conn=conn)
+    assert nom.sin_mediainfo(first)
+
+    manual_id = {}
+
+    def run_mediainfo_json(path):
+        # The editor saves a name, on its own connection, while the read is still running.
+        ahora = datetime.now(timezone.utc).isoformat()
+        editor = connect(isolated_db / "emuwarez_uploadrr.db")
+        manual_id["id"] = editor.execute(
+            "INSERT INTO nomenclature_proposals (library_item_id, status, proposed_torrent_name, proposed_filename, "
+            "fields_json, raw_json, created_at, updated_at) VALUES (?, 'valid', 'Mi nombre', 'Mi.nombre', ?, '{}', ?, ?)",
+            (item_id, json.dumps({"title": "Mi nombre"}), ahora, ahora)).lastrowid
+        editor.commit()
+        editor.close()
+        return _INFO
+
+    monkeypatch.setattr(media_info_service.media_probe, "run_mediainfo_json", run_mediainfo_json)
+    kept = nom.build_nomenclature_proposal(item_id, conn=conn)
+    assert kept["id"] == manual_id["id"]
+    latest = nom.get_latest_nomenclature_proposal(item_id, conn=conn)
+    assert latest["id"] == manual_id["id"] and latest["fields_json"]
+    assert latest["status"] != "expired"
+    # Nothing written for the rebuild: the first proposal and the manual one, nothing else.
+    assert conn.execute("SELECT COUNT(*) FROM nomenclature_proposals WHERE library_item_id = ?",
+                        (item_id,)).fetchone()[0] == 2
+    assert not conn.in_transaction

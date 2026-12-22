@@ -8,6 +8,7 @@ from __future__ import annotations
 import functools
 import json
 import logging
+import ntpath
 import os
 import re
 import unicodedata
@@ -488,6 +489,8 @@ def build_nomenclature_proposal(
                 or idiomas_audio):
             force_refresh = True
         item = get_library_item_for_nomenclature(item_id, conn=conn)
+        # The automatic proposal built without MediaInfo that this call rebuilds, if that is why it builds.
+        reconstruye = None
         if not force_refresh and item:
             existing = get_latest_nomenclature_proposal(item_id, conn=conn)
             # La editada a mano se respeta; la automática, solo si el fichero
@@ -497,6 +500,8 @@ def build_nomenclature_proposal(
             if (existing and existing.get("status") not in (STATUS_EXPIRED,) and _same_file(existing, item, conn)
                     and not sin_mediainfo(existing)):
                 return existing
+            if existing and sin_mediainfo(existing):
+                reconstruye = existing["id"]
 
         if not item:
             return {
@@ -596,7 +601,7 @@ def build_nomenclature_proposal(
             # Without the binary (a dev machine) another try can't do better: that one is reused.
             mediainfo_ok = True if mi_report.get("available") else (False if mediainfo_available() else None)
             from .full_disc import is_full_disc
-            if mediainfo_ok is False and is_full_disc(path):
+            if mediainfo_ok is False and is_full_disc(local_path):
                 # A disc's tracks are read by BDInfo at upload time, which says so if it can't: MediaInfo not reading
                 # the image or the folder says nothing about the name.
                 mediainfo_ok = None
@@ -707,70 +712,103 @@ def build_nomenclature_proposal(
                                     "dynamic_range": dynamic_range, "mediainfo_ok": mediainfo_ok},
                                    ensure_ascii=False),
         }
-        return save_nomenclature_proposal(proposal, conn=conn) if guardar else proposal
+        return save_nomenclature_proposal(proposal, conn=conn, reemplaza=reconstruye) if guardar else proposal
     finally:
         if own:
             conn.close()
 
 
-def save_nomenclature_proposal(proposal: dict, conn=None) -> dict:
+def save_nomenclature_proposal(proposal: dict, conn=None, *, reemplaza: int | None = None) -> dict:
+    """Save `proposal` as the item's current one. `reemplaza`: the id of the automatic proposal built without
+    MediaInfo that this one rebuilds. A name saved by hand after it (while MediaInfo was being read, which can take
+    minutes) is kept and returned instead: an automatic rebuild never replaces the user's choice."""
     own = conn is None
     conn = conn or connect()
     try:
         now = datetime.now(timezone.utc).isoformat()
-        conn.execute(
-            "UPDATE nomenclature_proposals SET status = 'expired', updated_at = ? "
-            "WHERE library_item_id = ? AND status NOT IN ('applied', 'expired')",
-            (now, proposal["library_item_id"]),
-        )
-        cursor = conn.execute(
-            """
-            INSERT INTO nomenclature_proposals (
-                library_item_id, status, current_name, current_path,
-                proposed_title, proposed_torrent_name, proposed_filename, proposed_folder, proposed_path,
-                media_type, tmdb_id, imdb_id, year, series_title, season_number,
-                resolution, source, provider_final,
-                video_codec, audio_summary, subtitle_summary, release_tag,
-                warnings_json, errors_json, raw_json, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                proposal["library_item_id"],
-                proposal["status"],
-                proposal.get("current_name"),
-                proposal.get("current_path"),
-                proposal.get("proposed_title"),
-                proposal.get("proposed_torrent_name"),
-                proposal.get("proposed_filename"),
-                proposal.get("proposed_folder"),
-                proposal.get("proposed_path"),
-                proposal.get("media_type"),
-                proposal.get("tmdb_id"),
-                proposal.get("imdb_id"),
-                proposal.get("year"),
-                proposal.get("series_title"),
-                proposal.get("season_number"),
-                proposal.get("resolution"),
-                proposal.get("source"),
-                proposal.get("provider_final"),
-                proposal.get("video_codec"),
-                proposal.get("audio_summary"),
-                proposal.get("subtitle_summary"),
-                proposal.get("release_tag"),
-                proposal.get("warnings_json", "[]"),
-                proposal.get("errors_json", "[]"),
-                proposal.get("raw_json"),
-                now, now,
-            ),
-        )
-        conn.commit()
-        proposal["id"] = cursor.lastrowid
-        proposal["created_at"] = now
-        proposal["updated_at"] = now
-        return proposal
+        propia = False
+        if reemplaza is not None:
+            # The check and the write in one transaction, so a manual save can't slip in between.
+            if not conn.in_transaction:
+                conn.execute("BEGIN IMMEDIATE")
+                propia = True
+            try:
+                manual = conn.execute(
+                    "SELECT * FROM nomenclature_proposals WHERE library_item_id = ? AND id > ? "
+                    "AND COALESCE(fields_json, '') != '' AND status != 'expired' ORDER BY id DESC LIMIT 1",
+                    (proposal["library_item_id"], reemplaza),
+                ).fetchone()
+            except Exception:
+                if propia:
+                    conn.rollback()
+                raise
+            if manual:
+                if propia:
+                    conn.rollback()
+                return row_to_dict(manual)
+        try:
+            return _guardar_propuesta(conn, proposal, now)
+        except Exception:
+            if propia:
+                conn.rollback()
+            raise
     finally:
         if own:
             conn.close()
+
+
+def _guardar_propuesta(conn, proposal: dict, now: str) -> dict:
+    """Expire the item's open proposals and insert `proposal` as its current one, then commit."""
+    conn.execute(
+        "UPDATE nomenclature_proposals SET status = 'expired', updated_at = ? "
+        "WHERE library_item_id = ? AND status NOT IN ('applied', 'expired')",
+        (now, proposal["library_item_id"]),
+    )
+    cursor = conn.execute(
+        """
+        INSERT INTO nomenclature_proposals (
+            library_item_id, status, current_name, current_path,
+            proposed_title, proposed_torrent_name, proposed_filename, proposed_folder, proposed_path,
+            media_type, tmdb_id, imdb_id, year, series_title, season_number,
+            resolution, source, provider_final,
+            video_codec, audio_summary, subtitle_summary, release_tag,
+            warnings_json, errors_json, raw_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            proposal["library_item_id"],
+            proposal["status"],
+            proposal.get("current_name"),
+            proposal.get("current_path"),
+            proposal.get("proposed_title"),
+            proposal.get("proposed_torrent_name"),
+            proposal.get("proposed_filename"),
+            proposal.get("proposed_folder"),
+            proposal.get("proposed_path"),
+            proposal.get("media_type"),
+            proposal.get("tmdb_id"),
+            proposal.get("imdb_id"),
+            proposal.get("year"),
+            proposal.get("series_title"),
+            proposal.get("season_number"),
+            proposal.get("resolution"),
+            proposal.get("source"),
+            proposal.get("provider_final"),
+            proposal.get("video_codec"),
+            proposal.get("audio_summary"),
+            proposal.get("subtitle_summary"),
+            proposal.get("release_tag"),
+            proposal.get("warnings_json", "[]"),
+            proposal.get("errors_json", "[]"),
+            proposal.get("raw_json"),
+            now, now,
+        ),
+    )
+    conn.commit()
+    proposal["id"] = cursor.lastrowid
+    proposal["created_at"] = now
+    proposal["updated_at"] = now
+    return proposal
 
 
 def get_latest_nomenclature_proposal(item_id: int, conn=None) -> dict | None:
@@ -999,12 +1037,22 @@ def build_nomenclature_apply_plan(
             "nombre": nombre,
             "renombrable": renombrable,
             "destination_path": _os.path.join(_os.path.dirname(source_path), nombre) if renombrable else None,
-            "raw_destination_path": (_os.path.join(_os.path.dirname(raw_source), nombre)
-                                     if renombrable and raw_source else None),
+            "raw_destination_path": destino_arr(raw_source, nombre) if renombrable and raw_source else None,
         }
     finally:
         if own:
             conn.close()
+
+
+def destino_arr(raw: str, nombre: str) -> str:
+    """`nombre` in the folder of `raw`, a path as Radarr/Sonarr stores it. A Windows one (`D:\\Media\\x.mkv`) keeps
+    its folder and separators: posixpath would leave a bare file name there, which no mapping can find again."""
+    from .path_mapping import is_windows_source
+    if is_windows_source(raw):
+        destino = ntpath.join(ntpath.dirname(raw), nombre)
+        # Stored with `/` (`D:/Media/x.mkv`): it stays that way.
+        return destino if "\\" in raw else destino.replace("\\", "/")
+    return os.path.join(os.path.dirname(raw), nombre)
 
 
 def renombrar_en_subidas(item_id: int, origen: str, destino: str, *, conn,

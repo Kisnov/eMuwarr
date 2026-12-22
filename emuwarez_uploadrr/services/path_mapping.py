@@ -29,8 +29,9 @@ def windows_form(path: str) -> str:
 
 def is_windows_source(source: str) -> bool:
     """A mapping's `from` as a Radarr/Sonarr on Windows reports it (`D:\\Media`, `\\\\nas\\share`): its paths are compared
-    in windows_form."""
-    return bool(_DRIVE.match(source)) or "\\" in source
+    in windows_form. An absolute POSIX `from` (`/data/a\\b`) is not one, whatever its names hold: a backslash is a
+    valid character in a Linux file name."""
+    return not source.startswith("/") and (bool(_DRIVE.match(source)) or "\\" in source)
 
 
 def get_path_mappings(conn=None) -> list[dict]:
