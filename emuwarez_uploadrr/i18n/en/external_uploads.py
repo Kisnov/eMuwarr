@@ -51,4 +51,6 @@ external_uploads: dict[str, str] = {
     "arranca desde ahí.":
         "qBittorrent seeds it from a symbolic link ({path}) outside the uploads folder, and an upload doesn't start "
         "from there.",
+    "Hay una subida repetida: envía cada una una sola vez, con todos sus trackers.":
+        "An upload is repeated: send each one only once, with all its trackers.",
 }

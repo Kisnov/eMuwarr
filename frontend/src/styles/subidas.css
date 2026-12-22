@@ -253,8 +253,8 @@
 
 /* Fixed columns once the table fits (870 px of section, the threshold the actions column unpins at): the widths no
    longer follow the rows loaded, so choosing a state chip doesn't move Estado, Seeding, Fecha and Acciones sideways.
-   The title takes what is left. A hidden column (Grupo and Petición when narrow, Seeding below 1000 px) takes its
-   width with it, since the widths sit on the header cells. */
+   The title takes what is left. A hidden column (Grupo and Petición below 1550 px, Seeding below 1000 px) takes
+   its width with it, since the widths sit on the header cells. */
 @container (min-width: 870px) {
   .sub-scroll .data-table {
     table-layout: fixed;
@@ -277,16 +277,24 @@
   }
 }
 
-/* With room to spare (Grupo and Petición showing), Estado keeps «Completado en 20m 36s» and its moderation chip on
-   one line. */
+/* Grupo and Petición, the least needed, only show once the title keeps some 440 px beside them: measured on the
+   section, not the window, so the sidebar and the interface size count. */
+@container (max-width: 1549px) {
+  .sub-scroll .col-prioridad-baja {
+    display: none;
+  }
+}
+
+/* With room to spare, Estado keeps «Completado en 20m 36s» and its moderation chip on one line. */
 @container (min-width: 1300px) {
   .sub-scroll .data-table th.sub-th-estado { width: 400px; }
 }
 
 /* On a wide screen (a 2460 px monitor) the title would take every spare pixel and leave a band between the title and
-   Grupo: Estado, where failure messages wrap, takes a share of it instead. */
+   Grupo: Estado, where failure messages wrap, grows from its 400 px up to 36 % instead, slower than the section so
+   that the title never shrinks. */
 @container (min-width: 1700px) {
-  .sub-scroll .data-table th.sub-th-estado { width: 36%; }
+  .sub-scroll .data-table th.sub-th-estado { width: min(36cqi, 80cqi - 960px); }
   .sub-scroll .data-table th.sub-col-seeding { width: 200px; }
 }
 

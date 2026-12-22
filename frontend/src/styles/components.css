@@ -469,12 +469,6 @@ optgroup {
   background: color-mix(in srgb, var(--overlay-light) 2.5%, var(--bg-surface));
 }
 
-/* Columnas de prioridad baja (Subidas): con poco ancho se esconden, no se
-   pierden — su dato sigue en el detalle de la subida (clic en el título). */
-.ui-tabla-estrecha .col-prioridad-baja {
-  display: none;
-}
-
 /* Service icons inline */
 .service-inline {
   display: inline-flex;

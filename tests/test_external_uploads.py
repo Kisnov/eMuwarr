@@ -861,6 +861,10 @@ def test_endpoint_enqueues_the_chosen_ones(client, auth_headers, monkeypatch, tm
     r = client.post("/api/uploads/externas/subir-tambien", json={"uploads": [{**pick, "trackers": {"mnv": []}}]},
                     headers=auth_headers)
     assert r.status_code == 422
+    # The same upload twice is refused, not cut down to its last trackers.
+    twice = {"uploads": [pick, {**pick, "trackers": {"mnv": []}}]}
+    r = client.post("/api/uploads/externas/subir-tambien", json=twice, headers=auth_headers)
+    assert r.status_code == 422 and "Hay una subida repetida" in r.text
 
 
 def test_only_what_was_on_screen_goes(conn, monkeypatch, tmp_path, enqueue):
