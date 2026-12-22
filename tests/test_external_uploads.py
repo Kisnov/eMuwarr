@@ -1518,6 +1518,7 @@ def test_two_requests_that_adopt_the_same_upload_do_not_delete_it_from_each_othe
 
     ((job_id, status, _why), row), = seen
     assert status == eu.REUSED and out["encolados"] == 0
+    assert out["resultados"][0]["job_id"] is None  # the other request may delete it: this answer doesn't name it
     assert [j["id"] for j in _jobs(conn)] == [job_id]  # the other request can still copy from it
     eu._settle_adopted(conn, job_id, row, queued=False)
     assert _jobs(conn) == [] and not eu._ADOPTING

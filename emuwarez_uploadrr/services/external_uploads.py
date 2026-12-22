@@ -720,7 +720,8 @@ def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bo
     checked in the same transaction) or another request that adopted it too hasn't finished (_ADOPTING): the last one
     settles it. `state`, _adopt_row's: the line is about what this request adopted, so it isn't written once another
     request put other content in the record. The line is only a note: failing to write it is logged, never raised (the
-    copies are queued already). Returns whether the record is still there."""
+    copies are queued already). Returns whether the record stays: with no copy, another request
+    that still uses it can delete it at any moment."""
     from .events import EVENT_UPLOAD_STATUS, publish
     from .upload_execution import append_upload_log
     from .upload_queue import _COPY_SOURCE_STATE
@@ -757,9 +758,9 @@ def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bo
             conn.isolation_level = prior
     if deleted:  # a page that read it meanwhile drops it
         publish(EVENT_UPLOAD_STATUS, {"job_id": job_id})
-    if now is None or deleted:
+    if now is None or not (queued or copied):  # deleted here, or by the last of the other requests
         return False
-    if not (queued or copied) or (state is not None and tuple(now) != tuple(state)):
+    if state is not None and tuple(now) != tuple(state):
         return True
     try:
         with _SETTLE_LOCK:  # one process (CLAUDE.md): two requests settling it at once write the line once
@@ -931,7 +932,7 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
     for job_id, row in created.items():
         queued = any(r["job_id"] == job_id and r["status"] == "queued" for r in results)
         try:
-            still_there = _settle_adopted(conn, job_id, row, queued, state=adopted.get(job_id))
+            stays = _settle_adopted(conn, job_id, row, queued, state=adopted.get(job_id))
         except Exception:
             # (the write lock held past busy_timeout, say) The copies are queued: the results still go back, and a
             # record left unsettled is offered again by the report or stands in Subidas with its copies.
@@ -939,8 +940,7 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
             if conn.in_transaction:
                 conn.rollback()
             continue
-        if not still_there:
-            # deleted: the results don't point at it
+        if not stays:  # the results don't point at it
             for r in results:
                 if r["job_id"] == job_id:
                     r["job_id"] = None
