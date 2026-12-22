@@ -1,0 +1,28 @@
+"""Catalan texts for this area, mirroring en/external_uploads.py, keyed by the Spanish text."""
+
+external_uploads: dict[str, str] = {
+    'Aún no se han leído tus subidas de {tracker}: lo hace la tarea «Leer tus subidas».': "Encara no s'han llegit les teves pujades de {tracker}: ho fa la tasca «Llegir les teves pujades».",
+    'Ningún elemento de la biblioteca tiene este fichero.': 'Cap element de la biblioteca no té aquest fitxer.',
+    'No va a ningún otro tracker.': 'No va a cap altre tracker.',
+    'Su torrent no está entero en qBittorrent ({status}, {pct} %).': 'El seu torrent no està sencer a qBittorrent ({status}, {pct} %).',
+    'Varios torrents de qBittorrent casan con esta subida: no se adivina cuál es.': "Diversos torrents de qBittorrent coincideixen amb aquesta pujada: no s'endevina quin és.",
+    'Ya hay una subida de esto a {tracker} (#{id}).': "Ja hi ha una pujada d'això a {tracker} (#{id}).",
+    'Ya lo tienes subido a {tracker}.': 'Ja el tens pujat a {tracker}.',
+    'qBittorrent lo siembra desde {path}, y eMuwarr no lo ve en esa ruta.': 'qBittorrent el sembra des de {path}, i eMuwarr no el veu en aquesta ruta.',
+    'qBittorrent no tiene ningún torrent que case con esta subida (por enlace, tamaño o nombre).': 'qBittorrent no té cap torrent que coincideixi amb aquesta pujada (per enllaç, mida o nom).',
+    'Casado solo por tamaño con otro fichero que el de la biblioteca: comprueba que es el mismo release.': 'Aparellat només per la mida amb un fitxer diferent del de la biblioteca: comprova que és el mateix release.',
+    'Casado solo por tamaño y nombre: comprueba que la carpeta es la de la biblioteca.': 'Aparellat només per la mida i el nom: comprova que la carpeta és la de la biblioteca.',
+    'Varios elementos de la biblioteca casan con este fichero: no se adivina cuál es.': "Diversos elements de la biblioteca coincideixen amb aquest fitxer: no s'endevina quin és.",
+    'Sin catálogo de {tracker}: mira si ya lo tiene.': 'Sense catàleg de {tracker}: mira si ja el té.',
+    'Subida hecha fuera de eMuwarr ({tracker}, torrent {id}): se añade para subirla también a otros trackers con el contenido que siembra qBittorrent ({path}), sin tocarlo.': "Pujada feta fora d'eMuwarr ({tracker}, torrent {id}): s'afegeix per pujar-la també a altres trackers amb el contingut que sembra qBittorrent ({path}), sense tocar-lo.",
+    'Ya no está entre tus subidas leídas de {tracker}, o qBittorrent no responde.': 'Ja no és entre les teves pujades llegides de {tracker}, o qBittorrent no respon.',
+    'Su contenido ({path}) está fuera de los allowed_roots configurados.': 'El seu contingut ({path}) és fora dels allowed_roots configurats.',
+    'No va a {tracker}.': 'No va a {tracker}.',
+    'En la carpeta no se reconoce por su SxxEyy: {files}.': 'A la carpeta no es reconeixen pel seu SxxEyy: {files}.',
+    'Es una película en una carpeta: de momento solo se llevan a otros trackers las de un fichero, los discos completos y las temporadas.': "És una pel·lícula en una carpeta: de moment només es porten a altres trackers les d'un sol fitxer, els discos complets i les temporades.",
+    'Ya está en Subidas (#{id}): llévala a otros trackers desde allí, con «Subir también a…».': "Ja és a Pujades (#{id}): porta-la a altres trackers des d'allà, amb «Puja també a…».",
+    'La biblioteca ya no tiene lo que siembra qBittorrent ({files}): vuelve a abrir el informe.': "La biblioteca ja no té el que sembra qBittorrent ({files}): torna a obrir l'informe.",
+    'qBittorrent ya no siembra entero el torrent {hash}… de la subida hecha fuera de eMuwarr con «{name}»: la copia necesita sus mismas piezas.': "qBittorrent ja no sembra sencer el torrent {hash}… de la pujada feta fora d'eMuwarr amb «{name}»: la còpia necessita les seves mateixes peces.",
+    'No se pudo encolar por un error inesperado: {error}': "No s'ha pogut posar a la cua per un error inesperat: {error}",
+    'qBittorrent lo siembra desde un enlace simbólico ({path}) fuera de la carpeta de subidas, y una subida no arranca desde ahí.': "qBittorrent el sembra des d'un enllaç simbòlic ({path}) fora de la carpeta de pujades, i una pujada no s'inicia des d'allà.",
+}

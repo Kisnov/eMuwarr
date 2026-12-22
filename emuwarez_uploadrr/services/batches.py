@@ -335,23 +335,23 @@ _MAX_REASON = 200
 # Los nuestros: los que escribe la preparación (upload_queue._fail, a veces con lo que devuelven upload_preflight y
 # season_pack). test_batch_brake.py comprueba que cada uno sigue apareciendo en el código: si cambias el mensaje,
 # cambia la marca.
-# Each with its English: the message is written in the interface language (test_i18n.py checks the English entries).
-_APP_MARKERS: tuple[tuple[str, str], ...] = (
-    ("no tiene un elemento de biblioteca asociado", "has no library item"),
-    ("ya no existe en la biblioteca", "is no longer in the library"),
-    ("El ítem no está disponible localmente", "The item is not available locally"),
-    ("El ítem no tiene ruta de archivo registrada", "The item has no file path recorded"),
-    ("La temporada no tiene ningún episodio disponible", "The season has no episode available"),
-    ("no es accesible", "is not accessible"),  # el archivo, o el de un capítulo del pack
-    ("MediaInfo no pudo leer", "MediaInfo could not read"),
-    ("mkvtoolnix no pudo leer", "mkvtoolnix could not read"),
-    ("Hay errores en la propuesta de nomenclatura", "There are errors in the naming proposal"),
-    ("Error aplicando la nomenclatura", "Error applying the naming"),
-    ("No se pudo aplicar la nomenclatura", "Could not apply the naming"),
-    (" es de la subida #", " belongs to upload #"),  # su carpeta en subidas es de otra subida que la siembra
-    (" no tiene el tipo «", " does not have the type “"),  # uploadrr_contract.motivo_sin_tipo: esa copia, no el lote
+# Each with its English and Catalan: the message is written in the interface language (test_i18n.py checks both).
+_APP_MARKERS: tuple[tuple[str, str, str], ...] = (
+    ("no tiene un elemento de biblioteca asociado", "has no library item", "no té cap element de biblioteca associat"),
+    ("ya no existe en la biblioteca", "is no longer in the library", "ja no existeix a la biblioteca"),
+    ("El ítem no está disponible localmente", "The item is not available locally", "L'element no està disponible localment"),
+    ("El ítem no tiene ruta de archivo registrada", "The item has no file path recorded", "L'element no té cap ruta de fitxer registrada"),
+    ("La temporada no tiene ningún episodio disponible", "The season has no episode available", "La temporada no té cap episodi disponible"),
+    ("no es accesible", "is not accessible", "no és accessible"),  # el archivo, o el de un capítulo del pack
+    ("MediaInfo no pudo leer", "MediaInfo could not read", "MediaInfo no ha pogut llegir"),
+    ("mkvtoolnix no pudo leer", "mkvtoolnix could not read", "mkvtoolnix no ha pogut llegir"),
+    ("Hay errores en la propuesta de nomenclatura", "There are errors in the naming proposal", "Hi ha errors en la proposta de nomenclatura"),
+    ("Error aplicando la nomenclatura", "Error applying the naming", "Error en aplicar la nomenclatura"),
+    ("No se pudo aplicar la nomenclatura", "Could not apply the naming", "No s'ha pogut aplicar la nomenclatura"),
+    (" es de la subida #", " belongs to upload #", " és de la pujada #"),  # su carpeta en subidas es de otra subida que la siembra
+    (" no tiene el tipo «", " does not have the type “", " no té el tipus «"),  # uploadrr_contract.motivo_sin_tipo: esa copia, no el lote
     # reconcile_interrupted_jobs: la aplicación se paró; no habla de eMuwarez ni del resto del lote.
-    ("Interrumpido al pararse la aplicación", "Interrupted when the application stopped"),
+    ("Interrumpido al pararse la aplicación", "Interrupted when the application stopped", "Interromput en aturar-se l'aplicació"),
 )
 # Los de Uploadrr, tal como los imprime (son la primera línea que deja upload_result_parser.build_error_summary):
 # los títulos de panel de sus comprobaciones previas (src/utils/checks.py) y lo que eMuwarez rechaza por el propio
@@ -366,7 +366,7 @@ _UPLOADRR_MARKERS: tuple[str, ...] = (
     "has already been taken",  # el nombre ya está en eMuwarez
     "trump",  # eMuwarez rechaza una copia peor que la que ya tiene
 )
-PER_ITEM_FAILURE_MARKERS: tuple[str, ...] = tuple(m for pair in _APP_MARKERS for m in pair) + _UPLOADRR_MARKERS
+PER_ITEM_FAILURE_MARKERS: tuple[str, ...] = tuple(m for markers in _APP_MARKERS for m in markers) + _UPLOADRR_MARKERS
 _FOLDED_MARKERS = tuple(m.casefold() for m in PER_ITEM_FAILURE_MARKERS)
 
 
