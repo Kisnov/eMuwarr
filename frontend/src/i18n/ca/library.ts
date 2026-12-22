@@ -16,6 +16,7 @@ export const library: Record<string, string> = {
   'Source': 'Source',
   'Grupo': 'Grup',
   'Español': 'Espanyol',
+  'Audio etiquetado en catalán': 'Àudio etiquetat en català',
   'Sí': 'Sí',
   'No': 'No',
   'Tamaño': 'Mida',

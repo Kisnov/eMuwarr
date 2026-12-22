@@ -83,3 +83,46 @@ def test_la_ficha_de_una_temporada_responde(con_datos):
     temporada = next(i for i in r.json()["items"] if i["item_type"] == "season")
     detalle = cliente.get(f"/api/library/{temporada['id']}", headers=cab)
     assert detalle.status_code == 200, detalle.text
+
+
+def test_filtro_de_audio_catalan_usa_solo_etiquetas_de_copias_locales(con_datos):
+    from emuwarez_uploadrr.database import db
+
+    cliente, cab = con_datos
+    with db() as conn:
+        conn.executemany("UPDATE library_items SET audio_languages = ?, subtitle_languages = ? WHERE title = ?", [
+            ("ca", None, "Dune"),
+            ("spa / CAT; eng", None, "Arcane S01E01"),
+            ("spa", "cat", "Arcane S01E02"),
+            ("cat", None, "Arcane"),
+            ("cat", None, "T1"),
+        ])
+        conn.executemany(
+            """INSERT INTO library_items (item_type, title, local_status, path, audio_languages,
+                                          instance_type, instance_name, external_id)
+               VALUES ('movie', ?, ?, ?, ?, 'radarr', 'Radarr', ?)""",
+            [
+                ("Audio por nombre", "Disponible", "/fake/named.mkv", "Catalan", "nombre"),
+                ("Etiqueta regional", "Subido", "/fake/region.mkv", "ca-ES", "regional"),
+                ("Etiqueta regional antigua", "Subiendo", "/fake/old.mkv", "ca_ES", "antigua"),
+                ("Prefijo", "Disponible", "/fake/prefix.mkv", "catalog / scan / catfish", "prefijo"),
+                ("Sin etiquetas", "Disponible", "/fake/blank.mkv", "  ", "vacio"),
+                ("Sin ruta", "Disponible", None, "ca", "sin_ruta"),
+                ("Sin copia", "Faltante", "/fake/missing.mkv", "cat", "sin_copia"),
+            ],
+        )
+
+    def consultar(**params):
+        response = cliente.get("/api/library", params={"catalan_audio": "true", **params}, headers=cab)
+        assert response.status_code == 200, response.text
+        data = response.json()
+        return [row["title"] for row in data["items"]], data["total"]
+
+    assert consultar() == (["Audio por nombre", "Dune", "Etiqueta regional", "Etiqueta regional antigua",
+                            "Arcane S01E01"], 5)
+    assert consultar(limit=1, offset=1) == (["Dune"], 5)
+    assert consultar(limit=1, offset=5) == ([], 5)
+    assert consultar(search="Arcane", status="Disponible", resolution="1080p") == (["Arcane S01E01"], 1)
+    assert consultar(search="S01E02") == ([], 0)
+    assert consultar(type="series") == ([], 0)
+    assert consultar(catalan_audio="false", search="Arcane") == (["Arcane"], 1)
