@@ -269,4 +269,8 @@ queue: dict[str, str] = {
     "error desconocido": "unknown error",
     "La subida #{job_id} cambió mientras se encolaba: vuelve a intentarlo.":
         "Upload #{job_id} changed while it was being queued: try again.",
+    'El torrent ya llegó a {tracker}: comprueba que sigue ahí; si lo han borrado, vuelve a subirlo con «Subir».':
+        'The torrent already reached {tracker}: check it is still there; if it was deleted, upload it again with “Upload”.',
+    'La aplicación se detuvo mientras esta subida estaba en marcha, con su torrent ya en {tracker}. Marcada como fallida; no se reintenta: comprueba en {tracker} que el torrent sigue ahí; si lo han borrado, vuelve a subirlo con «Subir».':
+        'The application stopped while this upload was in progress, with its torrent already on {tracker}. Marked as failed; it is not retried: check on {tracker} that the torrent is still there; if it was deleted, upload it again with “Upload”.',
 }

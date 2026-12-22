@@ -1017,16 +1017,24 @@ def reconcile_interrupted_jobs(conn=None) -> int:
     conn = conn or connect()
     try:
         rows = conn.execute(
-            "SELECT id, title, torrent_subido, tracker, post_iniciado_at FROM upload_jobs WHERE status IN ({})".format(
+            "SELECT id, title, torrent_subido, tracker, post_iniciado_at, result_torrent_id, prepared_path "
+            "FROM upload_jobs WHERE status IN ({})".format(
                 ",".join("?" * len(ACTIVE_JOB_STATUSES))),
             tuple(ACTIVE_JOB_STATUSES),
         ).fetchall()
         parada, parametros_parada = asignacion_etapa_parada()
         from .upload_execution.comun import mensaje_incierto
+        from .upload_execution.reenvio_qbit import reenvio_posible
         for row in rows:
             nombre = trackers.obtener(row["tracker"] or trackers.POR_DEFECTO).nombre
-            if row["torrent_subido"]:
+            # Once marked failed below; without the torrent's id or its files the resend is refused, so the next
+            # step is checking the tracker instead (reenvio_posible).
+            reenviable = bool(row["torrent_subido"]) and reenvio_posible({**dict(row), "status": "failed"})
+            if reenviable:
                 siguiente = i18n.t("El torrent ya está en {tracker}: usa «Reenviar a qBittorrent».", tracker=nombre)
+            elif row["torrent_subido"]:
+                siguiente = i18n.t("El torrent ya llegó a {tracker}: comprueba que sigue ahí; si lo han borrado, "
+                                   "vuelve a subirlo con «Subir».", tracker=nombre)
             elif row["post_iniciado_at"]:
                 siguiente = mensaje_incierto(nombre)
             else:
@@ -1046,7 +1054,11 @@ def reconcile_interrupted_jobs(conn=None) -> int:
                     # Its torrent is on the tracker: retrying is refused (torrent_ya_subido), the resend seeds it.
                     i18n.t("La aplicación se detuvo mientras esta subida estaba en marcha, con su torrent ya en "
                            "{tracker}. Marcada como fallida; no se reintenta: usa «Reenviar a qBittorrent» para "
-                           "sembrarla.", tracker=nombre) if row["torrent_subido"] else
+                           "sembrarla.", tracker=nombre) if reenviable else
+                    i18n.t("La aplicación se detuvo mientras esta subida estaba en marcha, con su torrent ya en "
+                           "{tracker}. Marcada como fallida; no se reintenta: comprueba en {tracker} que el torrent "
+                           "sigue ahí; si lo han borrado, vuelve a subirlo con «Subir».", tracker=nombre)
+                    if row["torrent_subido"] else
                     i18n.t("La aplicación se detuvo mientras esta subida estaba en marcha. "
                            "Marcada como fallida para poder reintentarla. Revisa el archivo antes: "
                            "pudo quedarse a medio renombrar."),

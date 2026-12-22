@@ -124,8 +124,7 @@ def test_without_what_the_resend_needs_it_asks_to_check_the_tracker(db_conn, tmp
 
 
 def test_a_restart_with_the_torrent_uploaded_logs_the_resend_not_a_retry(db_conn, tmp_path):
-    jid = _trabajo(db_conn, _peli(db_conn, str(tmp_path / "a.mkv")), status="running", stage="running",
-                   torrent_subido=1, result_torrent_id="7")
+    jid = _subida_con_torrent(db_conn, tmp_path, status="running")
     otra = _trabajo(db_conn, _peli(db_conn, str(tmp_path / "b.mkv")), status="running", stage="running")
     uq.reconcile_interrupted_jobs(db_conn)
     linea = next(m for m in _mensajes(db_conn, jid) if m.startswith("La aplicación se detuvo"))
@@ -283,3 +282,14 @@ def test_a_folder_of_another_user_does_not_stop_the_upload(tmp_path, monkeypatch
     assert prepare_file(ruta) is True
     assert ruta.read_bytes() == b"" and stat.S_IMODE(ruta.stat().st_mode) == 0o600
     assert "No se pudo restringir la carpeta de eventos" in caplog.text
+
+
+def test_a_restart_without_what_the_resend_needs_asks_to_check_the_tracker(db_conn, tmp_path):
+    """Without the torrent's id the resend is refused, so the restart's line and error don't point there."""
+    jid = _trabajo(db_conn, _peli(db_conn, str(tmp_path / "a.mkv")), status="running", stage="running",
+                   torrent_subido=1)
+    uq.reconcile_interrupted_jobs(db_conn)
+    linea = next(m for m in _mensajes(db_conn, jid) if m.startswith("La aplicación se detuvo"))
+    assert "Reenviar a qBittorrent" not in linea and "comprueba en eMuwarez" in linea
+    error = _fila(db_conn, jid)["error_message"]
+    assert "Reenviar a qBittorrent" not in error and "comprueba que sigue ahí" in error

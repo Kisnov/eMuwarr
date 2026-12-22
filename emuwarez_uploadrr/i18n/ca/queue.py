@@ -172,4 +172,8 @@ queue: dict[str, str] = {
     'error desconocido': 'error desconegut',
     'La subida #{job_id} cambió mientras se encolaba: vuelve a intentarlo.': 'La pujada #{job_id} ha canviat mentre es posava a la cua: torna-ho a provar.',
     'La aplicación se detuvo mientras esta subida estaba en marcha, con su torrent ya en {tracker}. Marcada como fallida; no se reintenta: usa «Reenviar a qBittorrent» para sembrarla.': "L'aplicació es va aturar mentre aquesta pujada estava en marxa, amb el torrent ja a {tracker}. Marcada com a fallida; no es torna a provar: fes servir «Reenvia a qBittorrent» per sembrar-la.",
+    'El torrent ya llegó a {tracker}: comprueba que sigue ahí; si lo han borrado, vuelve a subirlo con «Subir».':
+        "El torrent ja va arribar a {tracker}: comprova que encara hi és; si l'han esborrat, torna'l a pujar amb «Puja».",
+    'La aplicación se detuvo mientras esta subida estaba en marcha, con su torrent ya en {tracker}. Marcada como fallida; no se reintenta: comprueba en {tracker} que el torrent sigue ahí; si lo han borrado, vuelve a subirlo con «Subir».':
+        "L'aplicació es va aturar mentre aquesta pujada estava en marxa, amb el torrent ja a {tracker}. Marcada com a fallida; no es torna a provar: comprova a {tracker} que el torrent encara hi és; si l'han esborrat, torna'l a pujar amb «Puja».",
 }
