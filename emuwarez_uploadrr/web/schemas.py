@@ -1766,6 +1766,8 @@ class ExternalUploadDestination(BaseModel):
     # same or better) or "refused" (its rules).
     state: str
     text: Optional[str] = None
+    # For one to review: the tracker's own search for the title.
+    search_url: Optional[str] = None
 
 
 class ExternalUploadRow(BaseModel):
@@ -1782,6 +1784,10 @@ class ExternalUploadRow(BaseModel):
     item_id: Optional[int] = None
     item_title: Optional[str] = None
     item_type: Optional[str] = None
+    item_year: Optional[int] = None
+    poster_url: Optional[str] = None
+    # Where the library has it, when it was only matched by size (and name).
+    library_path: Optional[str] = None
     destinations: list[ExternalUploadDestination] = []
 
 

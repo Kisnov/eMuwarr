@@ -46,7 +46,8 @@ inside) is that movie; else the movie or season whose files are in it, if the to
 PACK_EXTRAS_MAX of extras (.nfo, subtitles), so a pack with episodes missing is not the season; else, for a folder the
 library doesn't know, the only item whose files add up to its size that way and whose year (a movie) or season number
 (a season, «S01») is in the torrent's name: a size window alone would take whatever title happens to fall in it. That
-last match may still be another copy than the library's, so where it could go is only something to review.
+last match may still be another copy than the library's, so where it could go is only something to review, unless the
+library's files are those very files (hardlinks inside the torrent's folder).
 
 ALREADY ON THE TARGET. An upload made with eMuwarr of that item to it (not a failed or cancelled one), a torrent of the
 same content qBittorrent announces to it, or one of your uploads there with the same size and name. Anything else is
@@ -67,6 +68,7 @@ import sqlite3
 import threading
 from collections import Counter
 from typing import Any, Optional
+from urllib.parse import urlencode
 
 from .. import i18n
 from ..i18n import N_
@@ -210,6 +212,7 @@ class _Library:
             "SELECT id, season_number FROM library_items WHERE item_type = 'season' AND season_number IS NOT NULL"))
         self.file_sizes: dict[int, list[int]] = {}
         self.file_paths: dict[int, str] = {}  # where each file is seen here (mapped)
+        self.owner_files: dict[int, list[int]] = {}  # movie or season → its files
         # A full disc's root (the folder holding BDMV or VIDEO_TS) is the torrent: it matches by path alone, since
         # the disc's other streams and menus are not in the library's size.
         self.disc_roots: dict[str, set[int]] = {}
@@ -225,6 +228,8 @@ class _Library:
                 if f["item_type"] == "movie" and (root := disc_folder_root(path)):
                     self.disc_roots.setdefault(_norm(root), set()).add(owner)
             self.file_paths[f["id"]] = resolve_local_path(f["path"], mappings=mappings) or f["path"]
+            if owner is not None:
+                self.owner_files.setdefault(owner, []).append(f["id"])
             if f["size_bytes"]:
                 self.file_sizes.setdefault(f["size_bytes"], []).append(f["id"])
                 if owner is not None:
@@ -232,6 +237,11 @@ class _Library:
         self.owner_sizes = sizes
         # A folder holds a movie or a whole season: (size of its files, item), sorted for a range search.
         self.folder_sizes = sorted((size, item_id) for item_id, size in sizes.items())
+
+    def place_of(self, item_id: int, *, folder: bool) -> Optional[str]:
+        """Where the library has `item_id`, as seen here: its file, or the folder of its first one."""
+        path = next((self.file_paths[i] for i in self.owner_files.get(item_id, ())), None)
+        return posixpath.dirname(_norm(path)) if path and folder else path
 
     def _fits(self, item_id: int, size: Optional[int]) -> bool:
         """A folder torrent of `size` holds all of `item_id`'s files plus at most PACK_EXTRAS_MAX of extras: a pack
@@ -244,6 +254,18 @@ class _Library:
             return os.path.samefile(content, self.file_paths[item_id])
         except (OSError, KeyError):
             return False
+
+    def _same_files(self, folder: str, item_id: int) -> bool:
+        """Whether every library file of `item_id` is, whatever its name there, one of the files right inside `folder`
+        (hardlinks): the pack was made from the library's own files, so it is no other copy. A reflink or a plain copy
+        is another file and says nothing."""
+        try:
+            with os.scandir(folder) as entries:
+                here = {(s.st_dev, s.st_ino) for s in (e.stat() for e in entries if e.is_file())}
+            mine = {(s.st_dev, s.st_ino) for s in (os.stat(self.file_paths[i]) for i in self.owner_files[item_id])}
+        except (OSError, KeyError):
+            return False
+        return bool(mine) and mine <= here
 
     def item_for(self, content: str, size: Optional[int], is_folder: bool) -> tuple[Optional[int], bool]:
         """(the item, or None; whether it was only guessed by a size window, so the files may be another copy)."""
@@ -265,7 +287,8 @@ class _Library:
         words = set(re.findall(r"[a-z0-9]+", posixpath.basename(content).casefold()))
         ids = {item_id for _s, item_id in self.folder_sizes[low:high]
                if self.name_marks.get(item_id) in words}
-        return _only(ids), True
+        item_id = _only(ids)
+        return item_id, item_id not in (None, SEVERAL_ITEMS) and not self._same_files(content, item_id)
 
 
 def _only(ids: set[int]) -> Optional[int]:
@@ -330,6 +353,9 @@ class _Destinations:
                  app_uploads: dict[tuple[int, str], int], your_sizes: dict[str, set[tuple[int, str]]],
                  by_content: dict[str, list[dict]]):
         self.conn, self.targets, self.items = conn, targets, items
+        # The title of each season's series.
+        self.series = {i: s["title"] for i, s in _items(
+            conn, sorted({i["parent_id"] for i in items.values() if i["item_type"] == "season" and i["parent_id"]})).items()}
         self.app_uploads, self.your_sizes, self.by_content = app_uploads, your_sizes, by_content
         self._cache: dict[tuple[int, str], dict] = {}
 
@@ -353,8 +379,14 @@ class _Destinations:
         return out
 
     @staticmethod
-    def _entry(target: trackers.Tracker, state: str, text: Optional[str] = None) -> dict:
-        return {"tracker": target.id, "state": state, "text": text}
+    def _entry(target: trackers.Tracker, state: str, text: Optional[str] = None,
+               search_url: Optional[str] = None) -> dict:
+        return {"tracker": target.id, "state": state, "text": text, "search_url": search_url}
+
+    def _search_url(self, item: dict, target: trackers.Tracker) -> str:
+        """That tracker's own search for the title (a season's: its series'), to look by hand at what it has."""
+        title = self.series.get(item.get("parent_id")) or item["title"]
+        return f"{target.url.rstrip('/')}/torrents?{urlencode({'name': title or ''})}"
 
     def _judged(self, item_id: int, target: trackers.Tracker) -> dict:
         key = (item_id, target.id)
@@ -369,14 +401,15 @@ class _Destinations:
             return self._entry(target, HAS_IT, emu_catalog.motivo_ya_lo_tiene(target))
         rules = _rules(self.conn, item, target)
         if not rules.permitido:
-            return self._entry(target, REFUSED, i18n.t("No va a {tracker}: {motivo}", tracker=target.nombre,
-                                                       motivo=rules.motivo))
+            # Most reasons name the tracker already.
+            return self._entry(target, REFUSED, rules.motivo if target.nombre in (rules.motivo or "") else i18n.t(
+                "No va a {tracker}: {motivo}", tracker=target.nombre, motivo=rules.motivo))
         if not comparison.get("available"):  # no catalog of the target read yet: whether it has it is unknown
-            return self._entry(target, REVIEW, i18n.t("Sin catálogo de {tracker}: mira si ya lo tiene.",
-                                                      tracker=target.nombre))
+            return self._entry(target, REVIEW, i18n.t("No se sabe si {tracker} ya la tiene: búscala antes de subirla.",
+                                                      tracker=target.nombre), self._search_url(item, target))
         if conclusion.get("nivel") in _UNSETTLED:
             return self._entry(target, REVIEW, i18n.t("En {tracker}: {texto}", tracker=target.nombre,
-                                                      texto=conclusion["texto"]))
+                                                      texto=conclusion["texto"]), self._search_url(item, target))
         return self._entry(target, POSSIBLE)
 
 
@@ -388,8 +421,8 @@ def _your_uploads(conn: sqlite3.Connection, tracker: trackers.Tracker) -> list[d
         (tracker.id,))]
 
 
-GUESSED_FOLDER = N_("Casado solo por tamaño y nombre: comprueba que la carpeta es la de la biblioteca.")
-GUESSED_FILE = N_("Casado solo por tamaño con otro fichero que el de la biblioteca: comprueba que es el mismo release.")
+GUESSED_FOLDER = N_("Reconocida solo por el tamaño y el nombre: comprueba que es el mismo release que el de la biblioteca.")
+GUESSED_FILE = N_("Reconocida solo por el tamaño: comprueba que es el mismo release que el de la biblioteca.")
 MOVIE_FOLDER = N_("Es una película en una carpeta: de momento solo se llevan a otros trackers las de un fichero, "
                   "los discos completos y las temporadas.")
 SYMLINK = N_("qBittorrent lo siembra desde un enlace simbólico ({path}) fuera de la carpeta de subidas, y una subida no "
@@ -415,7 +448,8 @@ def _row(source: trackers.Tracker, upload: dict, state: str, *, torrent: Optiona
         "state": state, "reason": i18n.t(reason, **values) if reason else None,
         "hash": torrent["hash"] if torrent else None, "path": _content(torrent) if torrent else None,
         "item_id": item["id"] if item else None, "item_title": item["title"] if item else None,
-        "item_type": item["item_type"] if item else None, "destinations": destinations or [],
+        "item_type": item["item_type"] if item else None, "item_year": item["year"] if item else None,
+        "poster_url": item["poster_url"] if item else None, "destinations": destinations or [],
     }
 
 
@@ -534,6 +568,9 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
             else:
                 state = NOWHERE
         rows.append(_row(tracker, upload, state, torrent=torrent, item=item, destinations=found, **values))
+        # What to compare it with by hand when the match was only a guess.
+        rows[-1]["library_path"] = library.place_of(item["id"], folder=item["item_type"] == "season") \
+            if guessed and item is not None else None
         # Internal (the API leaves it out): the library's files were these very files, not just of their size.
         rows[-1]["linked"] = state in (READY, NOWHERE) and item is not None and not guessed
     rows.sort(key=lambda r: (_ORDER.index(r["state"]), r["source"], name_key(r["name"])))

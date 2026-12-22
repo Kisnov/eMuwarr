@@ -195,17 +195,25 @@ export function useAlsoUploadSend({ removeQueued, refresh }: Pick<Candidates, 'r
 
 type Send = ReturnType<typeof useAlsoUploadSend>
 
-const queuedSummary = (r: SubirTambienRespuesta) =>
+const queuedSummary = (r: { encolados: number; saltados: number }) =>
   t('{n} en cola', { n: r.encolados }) + (r.saltados ? (r.saltados === 1 ? t(' · {n} saltada', { n: r.saltados }) : t(' · {n} saltadas', { n: r.saltados })) : '')
 
 // Over the Subidas table while a send started in the view goes on, or ended, with the view closed.
-export function AlsoUploadNotice({ send, onOpen, onVerLote }: { send: Send; onOpen: () => void; onVerLote: (loteId: string) => void }) {
+export function AlsoUploadNotice({ title, send, onOpen, onVerLote }: {
+  title: string
+  send: {
+    sending: Send['sending']; failure: string | null; clear: () => void
+    result: Pick<SubirTambienRespuesta, 'lote_id' | 'encolados' | 'saltados'> | null
+  }
+  onOpen: () => void
+  onVerLote: (loteId: string) => void
+}) {
   const { sending, result, failure, clear } = send
   if (!sending && !result && !failure) return null
   return (
     <div className="detail-card sub-fila st-aviso" data-testid="also-upload-notice">
       <div role="status">
-        <strong>{t('Subir también a otros trackers')}</strong>
+        <strong>{title}</strong>
         {sending && <div className="sub-t12">{t('Encolando… {done} de {total}', { done: sending.done, total: sending.total })}</div>}
         {failure && <div className="sub-t12 st-revisar">✗ {failure}</div>}
         {result && <div className="sub-t12">{queuedSummary(result)}</div>}

@@ -498,6 +498,8 @@ export interface ExternalDestination {
   tracker: string
   state: DestinationState
   text: string | null
+  // For one to review: the tracker's own search for the title.
+  search_url?: string | null
 }
 
 export interface ExternalUpload {
@@ -513,6 +515,10 @@ export interface ExternalUpload {
   item_id: number | null
   item_title: string | null
   item_type: string | null
+  item_year?: number | null
+  poster_url?: string | null
+  // Where the library has it, when it was only matched by size (and name).
+  library_path?: string | null
   destinations: ExternalDestination[]
 }
 

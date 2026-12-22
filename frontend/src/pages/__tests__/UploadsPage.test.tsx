@@ -14,6 +14,7 @@ vi.mock('../../api/uploads', () => ({
   getLote: vi.fn(), cancelarLote: vi.fn(), reintentarLote: vi.fn(), borrarLote: vi.fn(),
   contarSinTrailer: vi.fn(), marcarTrailerAMano: vi.fn(), fetchTrackersParaSubir: vi.fn(async () => []),
   getSubirTambien: vi.fn(async () => ({ trackers: [], subidas: [] })), subirTambien: vi.fn(),
+  getExternalUploads: vi.fn(), alsoUploadExternal: vi.fn(),
 }))
 vi.mock('../../api/instances', () => ({ getInstances: vi.fn(async () => []) }))
 vi.mock('../../api/seeding', () => ({ getSeeding: vi.fn(async () => null) }))
@@ -23,8 +24,8 @@ vi.mock('../../api/eventos', () => ({
 
 import { observarCanal, suscribirse } from '../../api/eventos'
 import {
-  borrarLote, cancelarLote, cancelUploadJob, contarSinTrailer, countUploads, deleteUploadJob, fetchTrackersParaSubir, getLote,
-  getSubirTambien, getUploadJob, getUploads, reintentarLote, retryUploadJobQueued, subirTambien,
+  alsoUploadExternal, borrarLote, cancelarLote, cancelUploadJob, contarSinTrailer, countUploads, deleteUploadJob,
+  fetchTrackersParaSubir, getExternalUploads, getLote, getSubirTambien, getUploadJob, getUploads, reintentarLote, retryUploadJobQueued, subirTambien,
 } from '../../api/uploads'
 import { ApiClientError } from '../../api/client'
 import { SeccionVisible } from '../../context/SeccionVisible'
@@ -915,6 +916,59 @@ describe('«Subir también a…»', () => {
     expect(document.querySelector('.st-view')).toBeNull()
     expect(window.location.pathname + window.location.search).toBe('/uploads')
     expect(vi.mocked(getUploads).mock.lastCall?.[0]).toMatchObject({ lote_id: LOTE })
+  })
+
+  const EXTERNAL: Awaited<ReturnType<typeof getExternalUploads>> = {
+    qbit_available: true, message: null, sources: [], targets: [NOBS], ready_by_target: { nobs: 1 }, notices: [],
+    rows: [{ source: 'emu', torrent_id: 7, name: 'Fuera 2020', size: 1, url: 'https://emu/torrents/7', state: 'ready', reason: null,
+      hash: null, path: null, item_id: 3, item_title: 'Fuera', item_type: 'movie',
+      destinations: [{ tracker: 'nobs', state: 'possible', text: null }] }],
+  }
+
+  it('«Subidas hechas fuera» is a view with its own address: Back returns to its button and nothing is read with the list', async () => {
+    window.history.replaceState(null, '', '/uploads?status=completed')
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    vi.mocked(getExternalUploads).mockResolvedValue(EXTERNAL)
+    await pagina()
+    await pulsar(await esperar(() => boton('Subidas hechas fuera')))
+    await esperar(() => texto().includes('Fuera 2020'))
+    expect(vi.mocked(getExternalUploads)).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(new URLSearchParams(window.location.search).get('crosspost')).toBe('external')
+    await act(async () => { window.history.back() })
+    await esperar(() => document.activeElement === boton('Subidas hechas fuera'))
+    expect(window.location.search).toBe('?status=completed')
+
+    // Again, with the last list on screen while it is read: nothing goes until that reading arrives.
+    const pending = diferida<typeof EXTERNAL>()
+    vi.mocked(getExternalUploads).mockReturnValue(pending.promesa)
+    await act(async () => { window.history.forward() })
+    await pulsar(await esperar(() => document.querySelector('input[aria-label="Subir también «Fuera 2020»"]')))
+    expect(boton('Hacer 1 subida')?.getAttribute('aria-disabled')).toBe('true')
+    await act(async () => { pending.resolver(EXTERNAL) })
+    expect(boton('Hacer 1 subida')?.getAttribute('aria-disabled')).toBe('false')
+  })
+
+  it('opened from a link, and left while it sends, says over the list how it ended', async () => {
+    window.history.replaceState(null, '', '/uploads?crosspost=external')
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    vi.mocked(getExternalUploads).mockResolvedValue(EXTERNAL)
+    const posted = diferida<Awaited<ReturnType<typeof alsoUploadExternal>>>()
+    vi.mocked(alsoUploadExternal).mockReturnValue(posted.promesa)
+    await pagina(false)
+    await pulsar(await esperar(() => document.querySelector('input[aria-label="Subir también «Fuera 2020»"]')))
+    await pulsar(boton('Hacer 1 subida'))
+    await pulsar(boton('Volver a Subidas'))
+    const notice = await esperar(() => document.querySelector('[data-testid="also-upload-notice"]'))
+    expect(notice.textContent).toContain('Subidas hechas fuera')
+    expect(notice.textContent).toContain('Encolando… 0 de 1')
+    const before = vi.mocked(getUploads).mock.calls.length
+    await act(async () => { posted.resolver({ lote_id: null, encolados: 1, saltados: 0,
+      resultados: [{ source: 'emu', torrent_id: 7, tracker: 'nobs', status: 'queued', job_id: 8, nuevo_job_id: 9, motivo: null }] }) })
+    await esperar(() => vi.mocked(getUploads).mock.calls.length > before)
+    expect(notice.textContent).toContain('1 en cola')
+    // The view is closed: its list waits for the next opening.
+    expect(vi.mocked(getExternalUploads)).toHaveBeenCalledTimes(1)
   })
 
   it('loads a direct cross-post link without a cache, then shows an error and retry', async () => {

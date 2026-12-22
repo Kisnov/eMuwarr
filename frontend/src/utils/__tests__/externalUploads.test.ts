@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ExternalUpload } from '../../api/uploads'
-import { addUp, canGo, countByState, filterRows, goesTo, rowKey, skippedByReason } from '../externalUploads'
+import { addUp, blockedGroup, canGo, copyKey, isClear, keepTicks, planRequests, rowCopies, rowKey, searchRows, skippedByReason } from '../externalUploads'
 
 const row = (extra: Partial<ExternalUpload>): ExternalUpload => ({
   source: 'emu', torrent_id: 1, name: 'Peli 2020 1080p', size: 1, url: 'https://x/torrents/1', state: 'ready',
@@ -8,39 +8,49 @@ const row = (extra: Partial<ExternalUpload>): ExternalUpload => ({
 })
 
 describe('external uploads', () => {
-  it('counts each state, zero included', () => {
-    const counts = countByState([row({}), row({ state: 'no_item' }), row({ state: 'no_item' })])
-    expect(counts.ready).toBe(1)
-    expect(counts.no_item).toBe(2)
-    expect(counts.ambiguous).toBe(0)
-  })
-
   it('a destination can take it when possible or to review', () => {
     expect(canGo('possible')).toBe(true)
     expect(canGo('review')).toBe(true)
     expect(canGo('has_it')).toBe(false)
   })
 
-  it('filters by words of the name or title, state and target', () => {
-    const a = row({ name: 'Uno 2020', item_title: 'Película uno', destinations: [{ tracker: 'nobs', state: 'possible', text: null }] })
-    const b = row({ name: 'Dos 2021', state: 'nowhere', destinations: [{ tracker: 'nobs', state: 'has_it', text: 'x' }] })
-    const c = row({ name: 'Tres', destinations: [{ tracker: 'mnv', state: 'review', text: 'y' }] })
-    expect(filterRows([a, b, c], 'película', '', '')).toEqual([a])
-    expect(filterRows([a, b, c], '2021 dos', '', '')).toEqual([b])
-    expect(filterRows([a, b, c], '', 'nowhere', '')).toEqual([b])
-    expect(filterRows([a, b, c], '', '', 'nobs')).toEqual([a])
-    expect(filterRows([a, b, c], '', '', 'mnv')).toEqual([c])
+  const both = row({ destinations: [{ tracker: 'nobs', state: 'possible', text: null }, { tracker: 'mnv', state: 'review', text: 'y' },
+    { tracker: 'emu', state: 'has_it', text: 'z' }] })
+
+  it('finds by words of the name or title', () => {
+    const a = row({ name: 'Uno 2020', item_title: 'Película uno' })
+    const b = row({ name: 'Dos 2021', item_title: null })
+    expect(searchRows([a, b], 'PELÍCULA')).toEqual([a])
+    expect(searchRows([a, b], '2021 dos')).toEqual([b])
+    expect(searchRows([a, b], ' ')).toEqual([a, b])
   })
 
-  it('goes to a marked tracker that offers it, to review when any of them needs a look', () => {
-    const r = row({ destinations: [{ tracker: 'nobs', state: 'possible', text: null }, { tracker: 'mnv', state: 'review', text: 'y' },
-      { tracker: 'emu', state: 'has_it', text: 'z' }] })
-    expect(goesTo(r, new Set(['nobs']))).toBe('yes')
-    // «Marcar todas» must not send it to Milnueve unchecked.
-    expect(goesTo(r, new Set(['nobs', 'mnv']))).toBe('review')
-    expect(goesTo(r, new Set(['mnv']))).toBe('review')
-    expect(goesTo(r, new Set(['emu']))).toBeNull()
-    expect(goesTo({ ...r, state: 'nowhere' }, new Set(['nobs']))).toBeNull()
+  it('a row ticks its trackers without doubts, and the ones to review only when there is nothing else', () => {
+    expect(rowCopies(both)).toEqual(['emu:1>nobs'])
+    expect(rowCopies(both, 'mnv')).toEqual(['emu:1>mnv'])
+    expect([isClear(both), isClear(both, 'mnv')]).toEqual([true, false])
+    expect(rowCopies({ ...both, state: 'nowhere' })).toEqual([])
+  })
+
+  it('a tick is dropped when its tracker is no longer offered or now needs a look', () => {
+    const doubt = { ...both, destinations: both.destinations.map(d => ({ ...d, state: 'review' as const })) }
+    const ticks = new Set(['emu:1>nobs', 'emu:1>mnv'])
+    expect([...keepTicks(ticks, [both], [doubt])]).toEqual(['emu:1>mnv'])
+    expect([...keepTicks(ticks, [both], [{ ...both, destinations: both.destinations.slice(0, 1) }])]).toEqual(['emu:1>nobs'])
+  })
+
+  it('one request per set of trackers, of at most the given size, and never a tracker not ticked on that row', () => {
+    const rows = [1, 2, 3, 4].map(n => ({ ...both, torrent_id: n }))
+    const ticks = new Set([...rows.slice(0, 3).map(r => copyKey(r, 'nobs')), copyKey(rows[3], 'mnv'), copyKey(rows[3], 'nobs')])
+    expect(planRequests(rows, ticks, 2).map(q => [q.rows.map(r => r.torrent_id), q.trackers])).toEqual([
+      [[1, 2], ['nobs']], [[3], ['nobs']], [[4], ['nobs', 'mnv']]])
+  })
+
+  it('says what stands in the way of the ones that go nowhere', () => {
+    const at = (state: 'has_it' | 'refused') => row({ state: 'nowhere', destinations: [{ tracker: 'nobs', state, text: 'x' }] })
+    expect(blockedGroup(row({}))).toBeNull()
+    expect(blockedGroup(row({ state: 'no_item' }))).toBe('no_item')
+    expect([blockedGroup(at('has_it')), blockedGroup(at('refused')), blockedGroup(row({ state: 'nowhere' }))]).toEqual(['taken', 'rules', 'movie_folder'])
   })
 
   it('adds up several requests and groups the skipped ones by reason', () => {
@@ -49,7 +59,7 @@ describe('external uploads', () => {
     const sum = addUp(addUp(null, { lote_id: 'a', encolados: 1, saltados: 1, resultados: [result(1, 'queued', null), result(2, 'blocked', 'X')] }),
       { lote_id: null, encolados: 0, saltados: 2, resultados: [result(3, 'blocked', 'X'), result(3, 'blocked', 'X')] })
     expect([sum.lote_id, sum.encolados, sum.saltados]).toEqual(['a', 1, 3])
-    expect(skippedByReason(sum)).toEqual([['X', ['emu:2', 'emu:3']]])
+    expect(skippedByReason(sum)).toEqual([['X', [['emu:2', 'nobs'], ['emu:3', 'nobs'], ['emu:3', 'nobs']]]])
     expect(rowKey({ source: 'nobs', torrent_id: 7 })).toBe('nobs:7')
   })
 })

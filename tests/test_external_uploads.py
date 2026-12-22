@@ -101,7 +101,7 @@ def test_upload_matched_by_size_and_tracker_goes_to_the_other_tracker(conn, monk
     row = _only(report)
     assert row["state"] == eu.READY and row["item_id"] == item and row["path"] == str(path)
     assert row["url"] == f"{obtener('emu').url}/torrents/101" and row["hash"] == f"{1:040x}"
-    assert row["destinations"] == [{"tracker": "nobs", "state": eu.POSSIBLE, "text": None}]
+    assert row["destinations"] == [{"tracker": "nobs", "state": eu.POSSIBLE, "text": None, "search_url": None}]
     assert report["ready_by_target"] == {"nobs": 1}
     assert report["sources"][0] == {"tracker": "emu", "name": "eMuwarez", "read_at": "2026-12-18T10:00:00+00:00", "uploads": 1,
                                     "made_with_app": 0, "in_qbit": 1, "matched": 1, "ready": 1}
@@ -283,7 +283,7 @@ def test_catalog_and_rules_decide_the_destination(conn, monkeypatch, tmp_path):
     conn.commit()
     row = _only(eu.report(conn))
     assert row["state"] == eu.NOWHERE
-    assert row["destinations"][0] == {"tracker": "nobs", "state": eu.HAS_IT,
+    assert row["destinations"][0] == {"tracker": "nobs", "state": eu.HAS_IT, "search_url": None,
                                       "text": emu_catalog.motivo_ya_lo_tiene(obtener("nobs"))}
 
     conn.execute("DELETE FROM emu_catalog")
@@ -292,7 +292,8 @@ def test_catalog_and_rules_decide_the_destination(conn, monkeypatch, tmp_path):
     destination = _only(eu.report(conn))["destinations"][0]
     reason = rules_for_upload(conn, dict(conn.execute("SELECT * FROM library_items WHERE id = ?", (item,)).fetchone()),
                               "nobs", read_file=False).motivo
-    assert reason and destination == {"tracker": "nobs", "state": eu.REFUSED, "text": f"No va a N.O.B.S: {reason}"}
+    assert reason and destination == {"tracker": "nobs", "state": eu.REFUSED, "search_url": None,
+                                       "text": reason if "N.O.B.S" in reason else f"No va a N.O.B.S: {reason}"}
 
 
 def test_a_season_pack_folder_matches_its_season_with_small_extras(conn, monkeypatch, tmp_path):
@@ -318,7 +319,49 @@ def test_a_season_pack_folder_matches_its_season_with_small_extras(conn, monkeyp
     # Matched only by size and name, the folder may hold another copy: the advice is to check it, not «possible».
     assert row["state"] == eu.READY and row["destinations"] == [{
         "tracker": "nobs", "state": eu.REVIEW,
-        "text": "Casado solo por tamaño y nombre: comprueba que la carpeta es la de la biblioteca."}]
+        "text": "Reconocida solo por el tamaño y el nombre: comprueba que es el mismo release que el de la biblioteca.",
+        "search_url": None}]
+    assert row["library_path"] == "/tv/Serie/Season 1"  # what to compare it with
+
+
+def test_a_season_pack_of_the_librarys_own_files_is_not_to_review(conn, monkeypatch, tmp_path):
+    """Another folder with hardlinks of every episode, under other names, is that season: nothing to check. With one
+    of them a copy (or missing), it may be another release."""
+    library, pack = tmp_path / "tv" / "Serie" / "Season 1", tmp_path / "seed" / "Serie.S01.1080p.WEB-DL"
+    library.mkdir(parents=True)
+    pack.mkdir(parents=True)
+    for n in (1, 2):
+        (library / f"Serie - S01E0{n}.mkv").write_bytes(b"x")
+        os.link(library / f"Serie - S01E0{n}.mkv", pack / f"Serie.S01E0{n}.1080p.WEB-DL-GRUPO.mkv")
+    (pack / "Serie.nfo").write_bytes(b"info")
+    season = _season(conn, *(str(library / f"Serie - S01E0{n}.mkv") for n in (1, 2)))
+    _read(conn, "emu", (3, "Serie S01 1080p WEB-DL", 2 * GiB + 4096))
+    _qbit(monkeypatch, _torrent(pack, 2 * GiB + 4096))
+    row = _only(eu.report(conn))
+    assert row["item_id"] == season and row["linked"] and row["library_path"] is None
+    assert [d["state"] for d in row["destinations"]] == [eu.POSSIBLE]
+
+    second = pack / "Serie.S01E02.1080p.WEB-DL-GRUPO.mkv"
+    second.unlink()
+    second.write_bytes(b"x")  # a copy of its own
+    row = _only(eu.report(conn))
+    assert not row["linked"] and [d["state"] for d in row["destinations"]] == [eu.REVIEW]
+    assert row["library_path"] == str(library)
+
+
+def test_one_to_review_links_to_the_trackers_search_with_its_title(conn, monkeypatch, tmp_path):
+    """No catalog read: the user looks by hand, by the title (a season's, its series'). The row has its poster too."""
+    conn.execute("DELETE FROM app_state")
+    path = _file(tmp_path)
+    item = _movie(conn, path, 3 * GiB)
+    conn.execute("UPDATE library_items SET title = 'Peli & más', year = 2020, poster_url = '/p.jpg' WHERE id = ?", (item,))
+    _read(conn, "emu", (101, "Peli (2020) 1080p WEB-DL", 3 * GiB))
+    _qbit(monkeypatch, _torrent(path, 3 * GiB))
+    row = _only(eu.report(conn))
+    assert row["destinations"] == [{
+        "tracker": "nobs", "state": eu.REVIEW, "text": "No se sabe si N.O.B.S ya la tiene: búscala antes de subirla.",
+        "search_url": f"{obtener('nobs').url.rstrip('/')}/torrents?name=Peli+%26+m%C3%A1s"}]
+    assert (row["item_year"], row["poster_url"]) == (2020, "/p.jpg")
 
 
 def test_without_qbittorrent_or_readings(conn, monkeypatch):
@@ -509,7 +552,8 @@ def test_a_target_whose_catalog_was_never_read_is_to_review(conn, monkeypatch, t
     _qbit(monkeypatch, _torrent(path, GiB))
     report = eu.report(conn)
     assert _only(report)["destinations"] == [{"tracker": "nobs", "state": eu.REVIEW,
-                                             "text": "Sin catálogo de N.O.B.S: mira si ya lo tiene."}]
+                                             "text": "No se sabe si N.O.B.S ya la tiene: búscala antes de subirla.",
+                                             "search_url": f"{obtener('nobs').url.rstrip('/')}/torrents?name=Peli"}]
     assert report["notices"] == ["Aún no se han leído tus subidas de N.O.B.S: lo hace la tarea «Leer tus subidas».",
                                  "Sin catálogo local de N.O.B.S: no se ha mirado si ya lo tiene."]
 
@@ -972,8 +1016,8 @@ def test_a_file_matched_only_by_size_is_to_review_unless_it_is_the_librarys_own(
     seeded.unlink()
     seeded.write_bytes(b"x")  # a copy: same size, another file
     destination = _only(eu.report(conn))["destinations"][0]
-    assert destination == {"tracker": "nobs", "state": eu.REVIEW, "text": (
-        "Casado solo por tamaño con otro fichero que el de la biblioteca: comprueba que es el mismo release.")}
+    assert destination == {"tracker": "nobs", "state": eu.REVIEW, "search_url": None, "text": (
+        "Reconocida solo por el tamaño: comprueba que es el mismo release que el de la biblioteca.")}
 
 
 def test_a_pack_whose_episodes_are_not_named_by_sxxeyy_is_not_sent(conn, monkeypatch, tmp_path, enqueue):

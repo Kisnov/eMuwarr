@@ -35,7 +35,7 @@ import { Modal } from '../components/Modal'
 import { ConfirmarIncierta } from '../components/ConfirmarIncierta'
 import { BannerLote } from '../components/BannerLote'
 import { AlsoUploadNotice, SubirTambienView, useAlsoUploadCandidates, useAlsoUploadSend } from '../components/SubirTambien'
-import { ExternalUploadsModal } from '../components/ExternalUploads'
+import { ExternalUploadsView, useExternalSend, useExternalUploads } from '../components/ExternalUploads'
 import { BannerSinTrailer, ChipSinTrailer, faltaTrailer } from '../components/AvisoTrailer'
 import { FilasVirtuales } from '../components/FilasVirtuales'
 import { UMBRAL_VIRTUAL } from '../utils/ventana'
@@ -591,10 +591,13 @@ const matchesSearchAndType = (j: UploadJob, q: string, type: string) =>
 
 const CROSSPOST_QUERY = 'crosspost'
 const CROSSPOST_HISTORY = 'uploadsCrosspostFromList'
-function crosspostFromUrl() {
+// The views over the list: «Subir también a otros trackers» (from a row, with its upload) or «Subidas hechas fuera».
+interface Crosspost { inicial?: number; external?: boolean }
+function crosspostFromUrl(): Crosspost | null {
   if (!esDeLaSeccion(window.location.pathname, 'uploads') || getDetailIdFromPath('uploads') != null) return null
   const mode = new URLSearchParams(window.location.search).get(CROSSPOST_QUERY)
   if (mode === 'all') return {}
+  if (mode === 'external') return { external: true }
   return mode && /^[1-9]\d*$/.test(mode) && Number.isSafeInteger(Number(mode)) ? { inicial: Number(mode) } : null
 }
 
@@ -625,11 +628,12 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // El lote que el servidor ya no conoce (404): se borraron todas sus subidas, por ejemplo con «Borrar lote».
   const [loteSinSubidas, setLoteSinSubidas] = useState<string | null>(null)
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null)
-  const [subirTambien, setSubirTambien] = useState<{ inicial?: number } | null>(crosspostFromUrl)
+  const [subirTambien, setSubirTambien] = useState<Crosspost | null>(crosspostFromUrl)
   const returnCrosspostFocus = useRef(subirTambien != null)
   // How far down the list was when the view opened, and the row it was opened from, if any.
-  const crosspostFrom = useRef<{ rowId?: number; top: number }>({ top: 0 })
+  const crosspostFrom = useRef<{ rowId?: number; external?: boolean; top: number }>({ top: 0, external: subirTambien?.external })
   const crosspostButton = useRef<HTMLButtonElement>(null)
+  const externalButton = useRef<HTMLButtonElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)  // the list's scroll box
   const afterCrosspostClose = useRef<(() => void) | null>(null)
   const resetCrosspost = useCallback(() => {
@@ -653,8 +657,11 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
       after?.()
     }
   }
-  // «Subidas hechas fuera» has its own qBittorrent report and adoption flow.
-  const [externalOpen, setExternalOpen] = useState(false)
+  // «Subidas hechas fuera»: its report is read each time the view opens, never with the list.
+  const external = useExternalUploads()
+  const { refresh: refreshExternal } = external
+  const externalOpen = !!subirTambien?.external
+  useEffect(() => { if (externalOpen) refreshExternal() }, [externalOpen, refreshExternal])
   // Solo se ofrece con la clave de otro tracker puesta: quien solo usa eMuwarez no ve nada nuevo.
   const [hayOtrosTrackers, setHayOtrosTrackers] = useState(false)
   // Si la sección se ve: la sección sigue montada al ir a Configuración, así que se pregunta otra vez al volver (una
@@ -672,23 +679,28 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const candidates = useAlsoUploadCandidates(subidasALaVista && (hayOtrosTrackers || subirTambien != null), crosspostVersion)
   const { data: crosspostData, refreshIfIdle } = candidates
   const paraSubirTambien = useMemo(() => new Set(crosspostData?.subidas.map(s => s.job_id)), [crosspostData])
-  const abrirSubirTambien = useCallback((jobId?: number, rowId?: number) => {
+  const openCrosspost = useCallback((view: Crosspost, rowId?: number) => {
     const url = new URL(window.location.href)
     url.pathname = '/uploads'
-    url.searchParams.set(CROSSPOST_QUERY, jobId != null ? String(jobId) : 'all')
+    url.searchParams.set(CROSSPOST_QUERY, view.external ? 'external' : view.inicial != null ? String(view.inicial) : 'all')
     window.history.pushState({ ...window.history.state, [CROSSPOST_HISTORY]: true }, '', url)
     returnCrosspostFocus.current = true
-    crosspostFrom.current = { rowId, top: scrollRef.current?.scrollTop ?? 0 }
-    setSubirTambien(jobId != null ? { inicial: jobId } : {})
+    crosspostFrom.current = { rowId, external: view.external, top: scrollRef.current?.scrollTop ?? 0 }
+    setSubirTambien(view)
+  }, [])
+  const abrirSubirTambien = useCallback((jobId?: number, rowId?: number) => {
+    openCrosspost(jobId != null ? { inicial: jobId } : {}, rowId)
     refreshIfIdle()
-  }, [refreshIfIdle])
+  }, [openCrosspost, refreshIfIdle])
+  const openExternal = () => openCrosspost({ external: true })
   useEffect(() => {
     const onPop = () => {
       const mode = crosspostFromUrl()
       setSubirTambien(mode)
       if (mode) {
         returnCrosspostFocus.current = true
-        refreshIfIdle()
+        crosspostFrom.current = { ...crosspostFrom.current, external: mode.external }
+        if (!mode.external) refreshIfIdle()
       } else {
         const after = afterCrosspostClose.current
         afterCrosspostClose.current = null
@@ -872,6 +884,8 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     }
   }, [statusFilter, limite, loteFiltro, soloSinTrailer])
   const crosspostSend = useAlsoUploadSend(candidates, () => load({ silent: true }))
+  // (read again only with the view open: closed, the next opening reads it)
+  const externalSend = useExternalSend(() => { if (externalOpen) refreshExternal() }, () => load({ silent: true }))
 
   // El aviso de progreso solo cambia cuánto llevan las vivas: se piden ellas (unos 1,5 kB cada una) y se funden en la
   // lista que hay, en vez de la lista entera y su recuento dos veces por segundo. Qué subidas hay lo trae la recarga
@@ -1216,17 +1230,19 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // Back from «Subir también a otros trackers»: where it was opened from. What it queued has been seen there, unless it
   // is still being sent (AlsoUploadNotice).
   const clearCrosspostSend = crosspostSend.clear
+  const clearExternalSend = externalSend.clear
   useEffect(() => {
     if (subirTambien) return
     clearCrosspostSend()
+    clearExternalSend()
     if (!returnCrosspostFocus.current) return
     returnCrosspostFocus.current = false
-    const { rowId, top } = crosspostFrom.current
+    const { rowId, external: fromExternal, top } = crosspostFrom.current
     if (scrollRef.current) scrollRef.current.scrollTop = top
-    if (rowId == null) { (crosspostButton.current ?? scrollRef.current)?.focus({ preventScroll: true }); return }
+    if (rowId == null) { ((fromExternal ? externalButton : crosspostButton).current ?? scrollRef.current)?.focus({ preventScroll: true }); return }
     const frame = requestAnimationFrame(() => focusRow(rowId))
     return () => cancelAnimationFrame(frame)
-  }, [subirTambien, clearCrosspostSend, focusRow])
+  }, [subirTambien, clearCrosspostSend, clearExternalSend, focusRow])
 
   // La de la lista o, si es más antigua que las cargadas (enlace /uploads/123, notificación, Panel), la pedida por su id.
   const [jobSuelto, setJobSuelto] = useState<UploadJob | null>(null)
@@ -1453,8 +1469,12 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   if (subirTambien) {
     return (
       <div data-tour="uploads-content" className="sub-pagina">
-        <SubirTambienView key={subirTambien.inicial ?? 'all'} inicial={subirTambien.inicial}
-          candidates={candidates} send={crosspostSend} onClose={() => closeCrosspost()} onVerLote={verLote} />
+        {subirTambien.external ? (
+          <ExternalUploadsView data={external} send={externalSend} onClose={() => closeCrosspost()} onVerLote={verLote} />
+        ) : (
+          <SubirTambienView key={subirTambien.inicial ?? 'all'} inicial={subirTambien.inicial}
+            candidates={candidates} send={crosspostSend} onClose={() => closeCrosspost()} onVerLote={verLote} />
+        )}
       </div>
     )
   }
@@ -1487,17 +1507,14 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
             </button>
           )}
           {hayOtrosTrackers && (
-            <button type="button" className="btn btn-secondary" onClick={() => setExternalOpen(true)}>
+            <button type="button" ref={externalButton} className="btn btn-secondary" onClick={openExternal}>
               {t('Subidas hechas fuera')}
             </button>
           )}
         </div>
       </div>
-      {externalOpen && (
-        <ExternalUploadsModal onClose={() => setExternalOpen(false)}
-          onQueued={loteId => { if (loteId) verLote(loteId); else load({ silent: true }) }} />
-      )}
-      <AlsoUploadNotice send={crosspostSend} onOpen={() => abrirSubirTambien()} onVerLote={verLote} />
+      <AlsoUploadNotice title={t('Subidas hechas fuera')} send={externalSend} onOpen={openExternal} onVerLote={verLote} />
+      <AlsoUploadNotice title={t('Subir también a otros trackers')} send={crosspostSend} onOpen={() => abrirSubirTambien()} onVerLote={verLote} />
       {/* With nothing uploaded yet there is nothing to search or filter: the empty state stands alone. The bar is there
           while the first list loads, so it doesn't push everything down when it arrives. */}
       {(jobs.length > 0 || filtrando || (!cargado && !error)) && (
