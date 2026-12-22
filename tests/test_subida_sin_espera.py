@@ -1325,7 +1325,7 @@ def test_failed_final_intake_validation_only_changes_the_preparations_ready_row(
     job = _fila_en_cola(db_conn, _peli(db_conn, tmp_path))
     row = _estado(db_conn, job)
     work = SimpleNamespace(job_id=job, item_id=row["library_item_id"], conn=db_conn, job=row,
-                           season_overrides=None, destino_uploadrr="", ficheros=[],
+                           season_overrides=None, plan_nombre=None, destino_uploadrr="", ficheros=[],
                            puerta_traspasada=False)
 
     def ready(*_args, **_kwargs):
