@@ -8,7 +8,7 @@ import threading
 import time
 from typing import Optional
 
-from ..security import hash_password, verify_password, create_token, hash_token
+from ..security import DUMMY_PASSWORD_HASH, hash_password, verify_password, create_token, hash_token
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +79,29 @@ def record_failure(ip: Optional[str], login_name: str) -> None:
             _failures[key] = (failures + 1, now)
 
 
+def forget_failures_older_than(ip: Optional[str], login_name: str, seconds: float) -> None:
+    """Forget this IP's failure count for this user when its last failure is more than *seconds* old: they were
+    against a password that has changed since (`web reset-password` runs in another process and cannot clear them).
+    The IP-wide count stays: a password change must not let an IP that sprays many names resume early."""
+    with _lock:
+        now = time.monotonic()
+        key = _keys(ip, login_name)[0][0]
+        entry = _failures.get(key)
+        if entry is not None and now - entry[1] > seconds:
+            del _failures[key]
+
+
+def seconds_since_password_change(conn: sqlite3.Connection, username: str) -> Optional[float]:
+    """Seconds since the active user's password last changed (`update_password` stamps `updated_at`); None when
+    there is no such user or the password is the one it was created with."""
+    row = conn.execute(
+        "SELECT (julianday('now') - julianday(updated_at)) * 86400 FROM users"
+        " WHERE username = ? AND is_active = 1 AND updated_at > created_at",
+        (username,),
+    ).fetchone()
+    return row[0] if row and row[0] is not None else None
+
+
 def record_success(ip: Optional[str], login_name: str) -> None:
     with _lock:
         _failures.pop(_keys(ip, login_name)[0][0], None)
@@ -115,7 +138,8 @@ def get_user_by_username(conn: sqlite3.Connection, username: str) -> Optional[di
 def authenticate(conn: sqlite3.Connection, username: str, password: str) -> dict:
     """Return user dict or raise AuthError."""
     user = get_user_by_username(conn, username)
-    if not user or not verify_password(password, user["password_hash"]):
+    # An unknown user still pays for one PBKDF2 run: the response time must not tell whether the name exists.
+    if not verify_password(password, user["password_hash"] if user else DUMMY_PASSWORD_HASH) or not user:
         raise AuthError("Credenciales incorrectas")
     conn.execute(
         "UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?",
@@ -231,7 +255,7 @@ def update_password(
     """Change the password and revoke every session of the user except *keep_token*, and every MCP token."""
     ph = hash_password(new_password)
     conn.execute(
-        "UPDATE users SET password_hash = ? WHERE id = ?",
+        "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
         (ph, user_id),
     )
     # Cambiar la contraseña tras una fuga tiene que echar al que tenga un token viejo.

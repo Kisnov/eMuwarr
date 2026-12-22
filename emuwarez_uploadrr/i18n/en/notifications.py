@@ -121,6 +121,9 @@ notifications: dict[str, str] = {
     "No se ha restaurado nada: no se pudo guardar antes la configuración actual ({motivo})":
         "Nothing has been restored: the current settings could not be saved first ({motivo})",
     "La restauración no se completó ({motivo})": "The restore did not complete ({motivo})",
+    "No se ha restaurado nada: un usuario cambió durante la restauración (por ejemplo, su contraseña). "
+    "Vuelve a intentarlo.":
+        "Nothing was restored: a user changed during the restore (for example, their password). Please try again.",
     "No se ha restaurado nada: los ajustes cambiaron durante la restauración. Vuelve a intentarlo.":
         "Nothing was restored: settings changed during the restore. Please try again.",
     ". Lo que había antes está en {name}: restáurala para deshacerlo":
@@ -128,6 +131,7 @@ notifications: dict[str, str] = {
     "Restauración completada: {n} archivos": "Restore completed: {n} files",
     ". Se han conservado {n} claves de la instalación actual que el backup no llevaba":
         ". {n} keys from the current installation that the backup did not carry have been kept",
+    ". Se han cerrado todas las sesiones: vuelve a iniciar sesión": ". Every session has been closed: log in again",
     # services/screenshot_health.py
     "Capturas caídas en tus subidas": "Dead screenshots in your uploads",
     "Subida aprobada en el tracker": "Upload approved on the tracker",
