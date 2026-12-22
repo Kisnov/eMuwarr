@@ -63,7 +63,8 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   arm64, so prefer `publicar.yml`, which builds amd64 and arm64 via QEMU) and pushes in the same order; `--solo-prueba` pushes only
   `:dev`. It refuses a commit that is not in GitHub's `dev` (`--fuera-de-dev` to do it on purpose). The image copies `uploadrr/` from the same commit (`.dockerignore` keeps out its tests and any local
   `config.yaml` or cookies), so a feat/fix PR there counts towards a release like any other.
-- Version manifest: the Diagnóstico card compares the image's `APP_COMMIT` with `latest.json` in this repo's
+- Version manifest: the Diagnóstico card compares the commit in the image's `/app/build_info.json` (build arg `APP_COMMIT`; not an env variable, since
+  recreating a container can copy the old ones) with `latest.json` in this repo's
   orphan branch `version` (never merge or delete it; until 1.4.0 it lived in `Kisnov/uploadrr-version`, now deleted, so those
   installs no longer see the notice); to test against another
   manifest, set `UPLOADRR_VERSION_MANIFEST_URL`. The app reads one

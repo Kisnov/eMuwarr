@@ -141,13 +141,14 @@ COPY --from=frontend-builder /build/frontend/dist ./frontend/dist
 
 # Runtime environment
 # Sello de versión: lo lee services/version_info.py para la tarjeta de
-# Diagnóstico y para saber si hay una imagen más nueva publicada. Se pasan con
+# Diagnóstico y para saber si hay una imagen más nueva publicada. Va en un fichero
+# y no en ENV: algunos gestores (el del NAS) recrean el contenedor copiando las
+# variables del anterior, y la imagen nueva decía ser la vieja. Se pasan con
 # --build-arg al construir; sin ellos vale "unknown" y la comprobación se
 # desactiva sola, diciéndolo, en vez de inventarse un estado.
 ARG APP_COMMIT=unknown
 ARG APP_BUILD_DATE=unknown
-ENV APP_COMMIT=${APP_COMMIT}
-ENV APP_BUILD_DATE=${APP_BUILD_DATE}
+RUN printf '{"commit": "%s", "build_date": "%s"}\n' "$APP_COMMIT" "$APP_BUILD_DATE" > /app/build_info.json
 LABEL org.opencontainers.image.revision=${APP_COMMIT}
 LABEL org.opencontainers.image.created=${APP_BUILD_DATE}
 
