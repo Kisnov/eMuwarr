@@ -53,7 +53,11 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   versión": only by hand, never on a schedule) runs
   the full CI and the Docker smoke test on the commit to publish, bumps `__version__` (`auto`: minor if any `feat/` PR, else patch), pushes that commit to `dev`, fast-forwards
   `main` to it and pushes `vX.Y.Z` (all atomic), builds `:X.Y.Z`, `:<sha>`, `:latest` and `:dev`, publishes the manifest
-  and creates the GitHub release with the PRs merged since the previous tag; after a failure, "Re-run failed jobs" (or a new run on the already tagged version commit) completes that same version. Release when Gabriel asks: `gh workflow run publicar.yml -f notas="…"`, with a
+  and creates the GitHub release with the PRs merged since the previous tag. After a failure, "Re-run failed jobs"
+  (or a new run on the already tagged version commit) completes that same version. Release builds use a temporary
+  tag: version, commit SHA, and other deployable tags move only after both platforms pass Trivy. A retry can reuse the
+  checked index for that release commit and version from the workflow's internal `checked-*` tag; a public alias alone
+  does not count as scan evidence. Release when Gabriel asks: `gh workflow run publicar.yml -f notas="…"`, with a
   neutral public note. Every push to `dev` (except docs/`.md`-only) and `solo_prueba=true` build `:dev` from dev's tip only (no tests). The long-lived branch `multitracker` (Gabriel's multi-tracker work, [the plan](PLAN.md); its PRs target it, `dev` is merged into it, never rebased) builds `:multitracker` the same way and can never publish a version; `auto` only sees the one merge of it into `dev`, not its PRs, so publish that merge with `escala=minor`. `ref=<commit|branch|tag>` publishes that commit's version instead (the version commit and tag go to `release/vX.Y.Z`, to merge into dev afterwards; neither `main` nor `:dev` moves). `scripts/desplegar.sh` is
   the local fallback (no Actions minutes, no tests, amd64 only: a version published with it leaves `:latest` without
   arm64, so prefer `publicar.yml`, which builds amd64 and arm64 via QEMU) and pushes in the same order; `--solo-prueba` pushes only

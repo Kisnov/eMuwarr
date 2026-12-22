@@ -244,12 +244,11 @@ jobs:
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "fecha=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
           echo "dia=$(date -u +%F)" >> "$GITHUB_OUTPUT"
-          # Una versión se construye solo con su sha; :X.Y.Z, :latest y :dev llegan cuando dev ya la tiene.
+          # Release and dev builds stay on a temporary tag until they pass validation.
           imagen=ghcr.io/kisnov/emuwarr
-          if [ "$ACCION" = publicar ]; then
-            echo "tags=$imagen:$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [ "$ACCION" = publicar ] || [ "$RAMA" = dev ]; then
+            echo "tags=$imagen:candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
           else
-            # Una prueba lleva el nombre de su rama: :dev o :multitracker.
             echo "tags=$imagen:$RAMA" >> "$GITHUB_OUTPUT"
           fi
 
@@ -269,8 +268,35 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - id: recuperar
+        name: Recuperar la imagen validada al reintentar
+        if: env.ACCION == 'publicar' && steps.version.outputs.subida == 'true' && steps.version.outputs.hecha != 'true'
+        shell: bash
+        env:
+          COMMIT: ${{ steps.sello.outputs.commit }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          imagen=ghcr.io/kisnov/emuwarr
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          # Only this workflow writes the checked tag, after both scans; deployable aliases are not proof.
+          checked="$imagen:checked-$COMMIT-$VERSION"
+          for attempt in 1 2 3; do
+            if result="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$checked" 2>&1)"; then
+              [[ "$result" =~ ^sha256:[0-9a-f]{64}$ ]]
+              echo "digest=$result" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            # A registry or permission failure cannot safely be treated as an absent tag.
+            case "$result" in
+              "ERROR: $checked: not found"|"ERROR: $checked: manifest unknown") ;;
+              *) echo "::error::No se pudo determinar si existe la imagen validada; no se reconstruirá."; exit 1 ;;
+            esac
+            # A freshly written tag may not be visible on every registry replica yet.
+            if [ "$attempt" -lt 3 ]; then sleep 2; fi
+          done
+
       - id: build
-        if: steps.version.outputs.hecha != 'true'
+        if: steps.version.outputs.hecha != 'true' && steps.recuperar.outputs.digest == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -283,6 +309,50 @@ jobs:
             APT_UPGRADE_DATE=${{ steps.sello.outputs.dia }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - id: validada
+        name: Validar las imágenes finales por arquitectura
+        if: steps.version.outputs.hecha != 'true' && (env.ACCION == 'publicar' || github.ref_name == 'dev')
+        shell: bash
+        env:
+          INDEX_DIGEST: ${{ steps.recuperar.outputs.digest || steps.build.outputs.digest }}
+          RECOVERED: ${{ steps.recuperar.outputs.digest != '' }}
+          COMMIT: ${{ steps.sello.outputs.commit }}
+        run: |
+          imagen=ghcr.io/kisnov/emuwarr
+          [[ "$INDEX_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          index="$(docker buildx imagetools inspect --raw "$imagen@$INDEX_DIGEST")"
+          failed=0
+          for arch in amd64 arm64; do
+            # Buildx can also attach attestations to the index. They aren't runnable images.
+            digest="$(jq -er --arg arch "$arch" '
+              [.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch)]
+              | if length == 1 then .[0].digest else error("Expected exactly one linux/" + $arch + " manifest") end
+              | select(test("^sha256:[0-9a-f]{64}$"))
+            ' <<< "$index")"
+            if [ "$ACCION" = publicar ]; then
+              revision="$(docker buildx imagetools inspect --format '{{json .Image}}' "$imagen@$digest" |
+                jq -er '.config.Labels["org.opencontainers.image.revision"]')"
+              [[ "$revision" = "$COMMIT" ]]
+            fi
+            if [ "$RECOVERED" != true ]; then
+              echo "Scanning linux/$arch: $digest"
+              docker run --rm \
+                aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
+                image --image-src remote --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 \
+                "$imagen@$digest" || failed=1
+            fi
+          done
+          [[ "$failed" = 0 ]]
+          echo "digest=$INDEX_DIGEST" >> "$GITHUB_OUTPUT"
+
+      - name: Promover la imagen de desarrollo
+        if: env.ACCION == 'prueba' && github.ref_name == 'dev'
+        env:
+          INDEX_DIGEST: ${{ steps.validada.outputs.digest }}
+        run: |
+          imagen=ghcr.io/kisnov/emuwarr
+          docker buildx imagetools create --tag "$imagen:dev" "$imagen@$INDEX_DIGEST"
 
       # Con la imagen ya subida, y todo a la vez: si dev ha avanzado durante los tests (o main no es un
       # antecesor de la versión) se rechaza todo y no queda ninguna versión a medias.
@@ -298,20 +368,27 @@ jobs:
 
       - id: etiquetas
         if: env.ACCION == 'publicar' && steps.version.outputs.hecha != 'true'
+        shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
           COMMIT: ${{ steps.sello.outputs.commit }}
+          INDEX_DIGEST: ${{ steps.validada.outputs.digest }}
+          RECOVERED: ${{ steps.recuperar.outputs.digest != '' }}
           NOTAS: ${{ inputs.notas || 'Correcciones y mejoras' }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Otra vez justo antes de mover las etiquetas: desde la primera comprobación pasó lo que tarda la imagen,
-          # y pudo salir una versión más nueva (p. ej. con desplegar.sh). Así :latest y :dev no vuelven atrás.
-          python3 scripts/publicar_version.py --solo-comprobar --notas "$NOTAS" --repo
           imagen=ghcr.io/kisnov/emuwarr
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$INDEX_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          # Persist scan evidence before any public alias moves, so an interrupted publish can resume.
+          if [ "$RECOVERED" != true ]; then
+            docker buildx imagetools create --tag "$imagen:checked-$COMMIT-$VERSION" "$imagen@$INDEX_DIGEST"
+          fi
           # Con ref no se mueve :dev: sigue siendo la punta de dev.
           dev=(--tag "$imagen:dev"); [ -z "$REF" ] || dev=()
-          docker buildx imagetools create --tag "$imagen:$VERSION" --tag "$imagen:latest" "${dev[@]}" "$imagen:$COMMIT"
-          echo "digest=$(docker buildx imagetools inspect "$imagen:latest" --format '{{json .Manifest}}' | jq -r .digest)" >> "$GITHUB_OUTPUT"
+          # Recheck after writing the marker; a newer release may have appeared meanwhile.
+          python3 scripts/publicar_version.py --solo-comprobar --notas "$NOTAS" --repo
+          docker buildx imagetools create --tag "$imagen:$COMMIT" --tag "$imagen:$VERSION" --tag "$imagen:latest" "${dev[@]}" "$imagen@$INDEX_DIGEST"
+          echo "digest=$INDEX_DIGEST" >> "$GITHUB_OUTPUT"
 
       - if: env.ACCION == 'publicar' && steps.version.outputs.hecha != 'true'
         env:
