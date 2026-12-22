@@ -145,18 +145,12 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   const tipoDesconocido = !esTanda && checks?.checks.some(c => c.id === 'tipo' && c.status === 'fail')
   const elegida = batchViewId ?? batchQueue[0]
   const targets = esTanda ? destinosQueAdmiten(destinos, reglasDe(elegida)) : destinos
-  const reports = targets.filter(d => d.validation).map(d => {
-    const report = validateSummary(d, esTanda ? nombreDeLaTanda(elegida) : nombre, a.descripcionDe(d.id),
+  const reports = targets.map(d => ({
+    tracker: d,
+    ...validateSummary(d, esTanda ? nombreDeLaTanda(elegida) : nombre, a.descripcionDe(d.id),
       esTanda ? (batchIsEpisodes ? 'episode' : 'season') : tipo, esTanda ? '' : trailer,
-      fields.title || seasonPlan?.series_title || item.title)
-    const notes = [...report.name]
-    if (!notes.length && d.validation?.name_fields?.length) notes.push(t('Nombre sin avisos.'))
-    if (report.trailerOk) {
-      notes.push(t('Tráiler indicado.'))
-    }
-    notes.push(...report.description)
-    return { tracker: d, notes }
-  })
+      fields.title || seasonPlan?.series_title || item.title),
+  })).filter(r => r.problems.length || r.checks.length || r.passed.length)
   const idTitulo = useId()
   const idDatos = useId()
   const datos = (
@@ -276,15 +270,18 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
           </dd>
         </>
       )}
-      {reports.some(report => report.notes.length) && (
+      {/* Only the trackers with something to look at; what is already wrong comes first and stands out. */}
+      {reports.length > 0 && (
         <>
           <dt>{t('Nombre y descripción')}</dt>
           <dd>
             {esTanda && <strong>{batchItemLabel(elegida)}</strong>}
             {reports.map(report => (
               <span className="asist-dato-nota" key={report.tracker.id}>
-                <strong>{report.tracker.nombre}</strong>{' · '}
-                {report.notes.join(' ') || t('Sin reglas para comprobar.')}
+                <strong>{report.tracker.nombre}</strong>{' ·'}
+                {report.problems.length > 0 && <span className="asist-aviso-dato"> ⚠ {report.problems.join(' ')}</span>}
+                {report.checks.length > 0 && ` ${report.checks.join(' ')}`}
+                {report.passed.length > 0 && ` ✓ ${report.passed.join(' ')}`}
               </span>
             ))}
           </dd>

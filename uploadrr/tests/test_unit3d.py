@@ -14,6 +14,7 @@ import torf
 
 import src.trackers.UNIT3D as unit3d
 import upload
+from contrato_eventos import validar
 from src.trackers.unit3d_tabla import class_for
 from src.trackers.UNIT3D import DupeSearchError
 from src.utils import limitador
@@ -282,7 +283,7 @@ class FakeDesc:
         pass
 
     async def edit_desc(self, meta, tracker, *, validation=None):
-        pass
+        meta["desc_validation"] = validation
 
 
 @pytest.fixture
@@ -421,15 +422,32 @@ def test_alternate_title_does_not_supply_the_year(emu, monkeypatch, capsys):
     ("Series S01 720p", "TV", 0, "capítulo (S01E01)"),
     ("Series S01E01 720p", "TV", 0, ""),
     ("Series S01E01 720p", "TV", 1, "temporada (S01)"),
+    ("Film_2021_1080p", "MOVIE", 0, ""),
+    ("Series S01E01E02 720p", "TV", 0, ""),
 ])
 def test_advisory_name_fields(emu, monkeypatch, capsys, name, category, tv_pack, missing):
+    events = []
+    monkeypatch.setattr("src.trackers.unit3d_tabla.eventos.emitir", lambda ev, **fields: events.append({"ev": ev, **fields}))
     monkeypatch.setitem(emu.definition, "validation", {"name_fields": ("resolution", "season")})
     emu.warn_about_name({"category": category, "tv_pack": tv_pack}, name)
     output = capsys.readouterr().out
     if missing:
         assert f"nombre final: {missing}." in output
+        (event,) = events
+        validar({"v": 1, "ts": "", **event})
+        assert event["codigo"] == "nombre_incompleto" and len(event["datos"]["faltan"]) == 1
     else:
-        assert not output
+        assert not output and not events
+
+
+def test_the_description_is_checked_with_the_trackers_own_rules(tracker, emu, upload_meta, signed_torrent, monkeypatch):
+    rules = {**emu.definition["validation"], "min_screens": 3}
+    monkeypatch.setitem(emu.definition, "validation", rules)
+    tracker.routes[("POST", UPLOAD)] = lambda q: (200, {"success": True, "data": download_url(tracker)})
+    serve_download(tracker, signed_torrent)
+    meta = {**upload_meta}
+    assert run(emu.upload(meta)) is True
+    assert meta["desc_validation"] == rules
 
 
 def test_upload_sends_the_form_fields_of_a_movie(tracker, emu, upload_meta, signed_torrent):

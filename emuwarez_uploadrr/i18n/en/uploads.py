@@ -73,6 +73,16 @@ uploads: dict[str, str] = {
     "Pack de temporada posiblemente incompleto (temporada {season})": "Season pack possibly incomplete (season {season})",
     ": falta el episodio {episode}": ": episode {episode} is missing",
     ": faltan los episodios {episodes} y {last}": ": episodes {episodes} and {last} are missing",
+    "el año": "the year",
+    "la resolución": "the resolution",
+    "la temporada (S01)": "the season (S01)",
+    "el capítulo (S01E01)": "the episode (S01E01)",
+    "En el nombre subido no se reconoce: {fields}. Revísalo en el tracker.":
+        "Not recognised in the uploaded name: {fields}. Check it on the tracker.",
+    "Capturas en la descripción: {n}, y el tracker pide {min} como mínimo. Añade las que faltan en su ficha.":
+        "Screenshots in the description: {n}, and the tracker asks for at least {min}. Add the missing ones on its page.",
+    "Capturas en la descripción: {n}, y el tracker admite {max} como máximo. Quita las que sobran en su ficha.":
+        "Screenshots in the description: {n}, and the tracker takes {max} at most. Remove the extra ones on its page.",
     # upload_steps
     "Comprobar y poner el nombre": "Check and set the name",
     "Preparar los ficheros": "Prepare the files",

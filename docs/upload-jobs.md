@@ -22,7 +22,7 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
 - The `config.yaml` keys set by `upload_execution/config.py` with `uploadrr_config.py` / `uploadrr_yaml.py` (among them the stock signature image, replaced by the current one, `AUTO.keep_quiet`, `SCREENS.use_oxipng`/`oxipng_level`, `DEFAULT.always_anon`
   and `TRACKERS.<X>.anon`, with quiet mode and anonymity flags set to `false`: only the `-a` flag makes an upload anonymous; NOBS/MNV also get `api_key`), on top of the user's
   `config.yaml`, go into the job's own file,
-  `config_uploadrr/<job>.yaml` next to the DB (`<job>-reenvio.yaml` for «Reenviar a qBittorrent»; dir 0700, file 0600 via `O_EXCL`,
+  `config_uploadrr/<job>.yaml` next to the DB (`<job>-reenvio-<random>.yaml` for «Reenviar a qBittorrent»; dir 0700, file 0600 via `O_EXCL`,
   deleted after the process, swept at startup, never in a backup), passed as `--config <absolute path>` (global, like `--eventos`),
   and the user's files are never written (`test_config_uploadrr_por_subida.py` has the golden files). The selected destination mode
   (`SIGNATURES.mode_<X>`) and the job's `personal_signature` determine the credit staged as `SIGNATURES._job_signature`.

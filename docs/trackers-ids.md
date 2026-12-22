@@ -42,25 +42,29 @@ Si el formulario cambia, estos ids dejan de valer: se vuelven a leer de las opci
 
 ## Revisar el nombre y la descripción en el Resumen
 
-Al elegir varios destinos, «Nombre y descripción» muestra los avisos de cada uno. En una tanda, selecciona una
-temporada o capítulo para ver su nombre y los destinos que lo admiten. La revisión es orientativa y no impide
+«Nombre y descripción» enseña lo que se sabe de cada tracker elegido que tenga algo que comprobar: `⚠` lo que ya
+incumple una norma suya, sin marca lo que no se puede saber hasta subir y `✓` lo que está bien. En una tanda, selecciona
+una temporada o capítulo para ver su nombre y los destinos que lo admiten. La revisión es orientativa y no impide
 encolar. Cuando Uploadrr pone el nombre, el asistente no evalúa el de eMuwarez en su lugar.
 
 El bloque opcional `validation` de cada fichero define qué revisar. Por ejemplo, N.O.B.S usa
 `"name_fields": ["year", "resolution", "season"]`, `"min_screens": 4` y `"movie_trailer": true`.
 El asistente busca el año, la resolución y, cuando corresponde, la temporada o el capítulo en el nombre.
-Un límite de capturas a cero significa que el fichero no fija ese mínimo o máximo.
 
-El Resumen revisa el BBCode introducido para cada tracker antes de que Uploadrr añada contenido automático.
-Revisa después la descripción final, ya que puede incluir, por ejemplo, un tráiler de TMDb que aún no
-aparecía en el Resumen. Si el último marcador `# USE:` desactiva
-las capturas automáticas, el asistente avisa cuando faltan imágenes en el BBCode. Una imagen también puede ser
-un logotipo. Un enlace de YouTube solo se añade automáticamente si la configuración de Uploadrr lo permite.
-La sinopsis (`synopsis`) y el idioma inglés (`english_description`) se revisan a mano.
+- **Capturas** (`min_screens`, `max_screens`; cero, sin límite): las que hará Uploadrr (`SCREENS.screen_count` de su
+  `config.yaml`) más las imágenes distintas del BBCode. Una imagen puede ser un logotipo, así que las del texto cuentan
+  para el mínimo pero no para el máximo. Con las capturas de todos los capítulos activadas, las de un pack no se saben
+  hasta subir.
+- **Tráiler** (`movie_trailer`): un enlace de YouTube solo se añade si la configuración de Uploadrr lo permite, y el de
+  TMDb aún no se conoce en el Resumen.
+- **Sinopsis** (`synopsis`): avisa si la descripción no tiene texto. Si lo tiene, se revisa a mano, igual que el idioma
+  inglés (`english_description`).
 
-Antes de enviar el formulario, Uploadrr comprueba los campos del nombre definitivo, aunque lo haya generado
-el propio Uploadrr. También cuenta las capturas distintas que añade a la descripción. Si faltan o sobran,
-lo indica en el registro. Las imágenes insertadas a mano no entran en ese recuento. Los avisos no bloquean la subida.
+Un marcador `# USE:` en el texto puede desactivar las capturas o el tráiler automáticos, y se tiene en cuenta.
+
+Antes de enviar el formulario, Uploadrr repasa el nombre definitivo, aunque lo haya puesto él, y las capturas de la
+descripción final. Si falta algo, sube igual, y el aviso queda en el registro de la subida y en su notificación (con
+«Una por lote», solo en el registro).
 
 ## Categorías
 
@@ -300,7 +304,7 @@ Qué hace eMuwarr: aplica la regla de idioma inglesa, rechaza los grupos prohibi
 y los formatos sin tipo, y nombra con el de Uploadrr. El grupo del nombre lo manda la app (`-g`, o `-g0` sin grupo):
 el tag por defecto `EMUWAREZ` en un fichero que no lo lleva sale sin grupo, porque ponérselo sería un retag
 (`tracker_rules.uploadrr_group`). Vale para todos los trackers con el nombre de Uploadrr. EVO solo se admite en WEB-DL.
-No se distinguen los remuxes automáticos de HDT. Tampoco se miran las capturas, el
+Avisa si las capturas no están entre 3 y 6. No se distinguen los remuxes automáticos de HDT. Tampoco se miran el
 nombre original del release ni los subtítulos incrustados. La guía de nombres (`wikis/13`) no se ha leído.
 
 ## OnlyEncodes+ (OE)
@@ -336,8 +340,8 @@ el contenido re-etiquetado está prohibido; grupos prohibidos en `wikis/1`.
 
 Qué hace eMuwarr: la regla de idioma inglesa, el tipo por códec, el rechazo de WEBRip y HDTV, el grupo obligatorio
 de los encodes (`group_required_types`: un encode sin grupo no se sube ahí) y la comprobación de alojadores, que solo
-cuenta los permitidos (`hosts_imagen`; Uploadrr vuelve a alojar las capturas en uno de ellos). Qué no: el mínimo de
-capturas. Los grupos
+cuenta los permitidos (`hosts_imagen`; Uploadrr vuelve a alojar las capturas en uno de ellos). Del mínimo de capturas
+solo avisa. Los grupos
 prohibidos (`banned_groups`) son los de su `wikis/1` (leída el 11/12/2026). EVO solo se admite en WEB-DL.
 Para iVy queda sin comprobar si ya hay otro encode.
 

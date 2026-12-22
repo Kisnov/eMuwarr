@@ -10,6 +10,7 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   `services/tracker_rules.py`; `banned_groups`, `movies_only` and `min_resolution`, checked first by `rules_for_upload`;
   `prefers_1080`/`prefers_1080_series`, read by the duplicate rule),
   `naming` (`emu`: eMuwarez's name as `-mt`; `uploadrr`: no `-mt`, so Uploadrr names it, the way `format`/`replace` say),
+  `validation` (advisory: what the Resumen and Uploadrr say about the name, screenshots, trailer and description),
   `image_hosts`, `upload` (`torrent_comment`), `type_by_codec` and its ids
   (read from its `/torrents/create` form, never guessed; a row in [the tracker ID table](trackers-ids.md)). `services/trackers.py` builds
   `TRACKERS` from those files at import (a bad file stops the app with the reason), and Uploadrr its class

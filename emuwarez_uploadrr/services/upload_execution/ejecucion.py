@@ -508,13 +508,14 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             _log_upload("end", "Subida completada", job=job_id, tracker=job.get("tracker"),
                         durationMs=duration_ms(empezada), url=result["result_url"] or None)
             _check_trailer_and_log(job_id)
-            if result["season_pack_warning"]:
+            avisos = [a for a in (result["season_pack_warning"], *result["tracker_warnings"]) if a]
+            for aviso in avisos:
                 # Un aviso que no se puede registrar no cambia una subida ya hecha.
                 try:
-                    append_upload_log(job_id, "warning", result["season_pack_warning"], stream="system")
+                    append_upload_log(job_id, "warning", aviso, stream="system")
                 except Exception:
-                    logger.exception("Subida %s: no se pudo registrar el aviso de pack incompleto", job_id)
-            _notify_upload_completed(job_id, result["result_url"], aviso=result["season_pack_warning"])
+                    logger.exception("Subida %s: no se pudo registrar un aviso de Uploadrr", job_id)
+            _notify_upload_completed(job_id, result["result_url"], aviso=" ".join(avisos) or None)
         else:
             safe_err = redact_secrets(result["error_summary"] or f"exit code {returncode}", secrets)
             if incierta:
