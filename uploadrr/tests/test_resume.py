@@ -979,3 +979,46 @@ def test_una_variante_guardada_no_se_hereda_al_reanudar(tmp_path):
 
     con = apply_special_logic({"base_dir": str(tmp_path), **normalize_args(parser.parse_args(["-rs", "--variante", "latino"]))})
     assert _run(load_existing_meta(tmp_path, str(item), con))["variante"] == "latino"
+
+
+def test_con_resume_el_estado_de_otro_fichero_con_el_mismo_nombre_se_borra(cola, capsys, tmp_path):
+    """Two files of the same name share tmp/<uuid>: a --resume doesn't take the other one's screenshots or BASE.torrent."""
+    base, lanzar = cola
+    estado = _estado_viejo(base)
+    meta = json.loads((estado / "meta.json").read_text())
+    (estado / "meta.json").write_text(json.dumps({**meta, "path": str(tmp_path / "otra" / "Peli")}))
+
+    lanzar(resume=True)
+
+    assert not (estado / "captura.png").exists() and not (estado / "BASE.torrent").exists()
+    assert Aplicacion.fases == ["capturas", "torrent"]
+    assert json.loads((estado / "meta.json").read_text())["path"] == str(tmp_path / "media" / "Peli")
+
+
+def test_con_resume_el_estado_del_mismo_fichero_se_conserva(cola, capsys, tmp_path):
+    base, lanzar = cola
+    estado = _estado_viejo(base)
+    meta = json.loads((estado / "meta.json").read_text())
+    (estado / "meta.json").write_text(json.dumps({**meta, "path": str(tmp_path / "media" / "Peli")}))
+
+    lanzar(resume=True)
+
+    assert (estado / "captura.png").exists()
+    assert _pasos(capsys) == ["Step done: screenshots", "Step done: torrent"]
+
+
+@pytest.mark.parametrize("contenido", [{"pasos_hechos": []}, {"path": ""}, "no es json"])
+def test_un_meta_json_sin_ruta_no_se_juzga_de_otro_fichero(tmp_path, contenido):
+    from src.utils.meta import tmp_de_otro_fichero
+    estado = tmp_path / "tmp" / "Peli"
+    estado.mkdir(parents=True)
+    (estado / "meta.json").write_text(contenido if isinstance(contenido, str) else json.dumps(contenido))
+    assert not tmp_de_otro_fichero(tmp_path, str(tmp_path / "media" / "Peli"))
+
+
+def test_una_ruta_guardada_con_nul_no_rompe_la_cola(tmp_path):
+    from src.utils.meta import tmp_de_otro_fichero
+    estado = tmp_path / "tmp" / "Peli"
+    estado.mkdir(parents=True)
+    (estado / "meta.json").write_text(json.dumps({"path": "a\u0000b"}))
+    assert not tmp_de_otro_fichero(tmp_path, str(tmp_path / "media" / "Peli"))

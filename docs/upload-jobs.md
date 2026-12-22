@@ -62,7 +62,9 @@ a successful upload prints `Torrent URL: …`.
 Resuming: Uploadrr prints `Step done: screenshots` / `Step done: torrent` (plain `print`) and
 the app stores them (`upload_jobs.pasos_uploadrr_json`, with `Torrent URL:` as `tracker`); a retry that reuses the
 previous job's prepared files, when that job itself launched Uploadrr, sets `reanuda_uploadrr` and launches with `--resume` (`upload_steps.py`). Without
-`--resume`, Uploadrr wipes its `tmp/<name>` first, so a re-prepared file never meets a stale `BASE.torrent`.
+`--resume`, Uploadrr wipes its `tmp/<name>` first, so a re-prepared file never meets a stale `BASE.torrent`. With it,
+it also wipes a `tmp/<name>` whose `meta.json` records another file's `path`, and the app trusts that directory's
+`BASE.torrent` and screenshots only when that `path` is the file's (a symlink's target; `tmp_es_del_fichero`).
 One job per tracker: `-tk` comes from `upload_jobs.tracker` (its file's `tracker`, the `uploadrr` field of `services/trackers.py`; `-avbc` only for EMU).
 A tracker with Uploadrr's naming gets the name's group as `-g <tag>` or `-g0` (`tracker_rules.uploadrr_group`: the stock
 `EMUWAREZ` tag on a file that doesn't carry it goes without one), stored as `tag` when the job gets ready.

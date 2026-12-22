@@ -247,19 +247,17 @@ def nombre_en_tmp(prepared_path: str) -> str:
 
 
 def tmp_es_del_fichero(meta: object, prepared_path: str) -> bool:
-    """Whether a `tmp/<nombre>/meta.json` Uploadrr left belongs to `prepared_path`. For a symlink, `tmp/<nombre>` is
-    keyed by the library file's name, which another library file of the same name shares: only a meta.json whose
-    `path` (the resolved path Uploadrr was given) is this link's target counts. Any other path keeps its own name in
-    the uploads folder, as before."""
-    ruta = Path(prepared_path)
-    try:
-        if not ruta.is_symlink():
-            return True
-        destino = os.path.realpath(ruta)
-    except OSError:
-        return False
+    """Whether a `tmp/<nombre>/meta.json` Uploadrr left belongs to `prepared_path`. Two files of the same name share
+    `tmp/<nombre>` (a symlink's is keyed by the library file's name), so when it records a `path` (the resolved path
+    Uploadrr was given) that path must be this file's; a `--resume` wipes it otherwise (`tmp_de_otro_fichero` in
+    uploadrr/src/utils/meta.py). One without `path` counts only for a path that isn't a symlink, as before."""
     guardada = meta.get("path") if isinstance(meta, dict) else None
-    return isinstance(guardada, str) and bool(guardada) and os.path.realpath(guardada) == destino
+    try:
+        if isinstance(guardada, str) and guardada:
+            return os.path.realpath(guardada) == os.path.realpath(prepared_path)
+        return not Path(prepared_path).is_symlink()
+    except (OSError, ValueError):
+        return False
 
 
 def base_torrent_de(uploadrr_path: str, prepared_path: str) -> Path:

@@ -67,7 +67,8 @@ file and a logo), not revived from git history.
 - `--resume` (`-rs`, per item, `meta["resume"]`): without it, before each queue item `tmp/<uuid>` (`uuid` = name of
   the uploaded folder/file) is wiped entirely (`limpiar_tmp_item` in `src/utils/meta.py`; only a real directory
   inside `tmp`, never followed if it is a symlink; a failure is logged and does not abort). With it, what is marked
-  as done is reused. `resume` is in `overwrite_keys` of `load_existing_meta`, so a saved `resume: true` is not inherited.
+  as done is reused, unless `tmp/<uuid>/meta.json` records another `path` (`tmp_de_otro_fichero`: two files of the
+  same name, e.g. a symlinked library file): then it is wiped as without it. `resume` is in `overwrite_keys` of `load_existing_meta`, so a saved `resume: true` is not inherited.
 - `--aviso-baja-calidad` (`-avbc`, per item, `meta["aviso_baja_calidad"]`, in `overwrite_keys`): the app passes it
   when the video is below 720p, and `edit_desc` puts `AVISO_BAJA_CALIDAD` (`src/utils/descgen.py`) at the top of
   `[EMU]DESCRIPTION.txt`, also with `# USE: as-is`. The app keeps the threshold; this repo keeps the text.

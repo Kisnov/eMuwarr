@@ -23,7 +23,8 @@ from src.utils import eventos
 from src.utils.console import console, log, redactor, set_log_level
 from src.trackers import unit3d_tabla
 from src.utils.loads import load_trackers
-from src.utils.meta import edit_meta, limpiar_tmp_item, load_existing_meta, marcar_paso_hecho, queda_estado_viejo, save_meta
+from src.utils.meta import (edit_meta, limpiar_tmp_item, load_existing_meta, marcar_paso_hecho, queda_estado_viejo,
+                             save_meta, tmp_de_otro_fichero)
 from src.utils.queue import apply_delay, expand_auto_queue, normalize_trackers
 from src.utils.torrentman import (TorrentMaker, _base_torrent_valido, fichero_distinto, handle_torrent_creation,
                                   pieza_distinta)
@@ -204,8 +205,13 @@ class Uploadrr:
                 eventos.inicio(item_name, "solo_cliente" if item_meta.get("solo_cliente") is not None else "subida", item_meta.get("resume"))
 
                 # Sin --resume cada ítem parte de cero: lo que dejó una ejecución anterior en tmp/<uuid> (BASE.torrent,
-                # capturas, meta.json) puede no corresponder ya a los ficheros.
-                if not item_meta.get("resume"):
+                # capturas, meta.json) puede no corresponder ya a los ficheros. Con --resume también, si ese estado
+                # es de otro fichero con el mismo nombre.
+                desde_cero = not item_meta.get("resume")
+                if not desde_cero and tmp_de_otro_fichero(base_dir, path):
+                    log.warning(f"[yellow]{item_name}: tmp/ holds another file's state (same name); starting from scratch[/yellow]")
+                    desde_cero = True
+                if desde_cero:
                     if not limpiar_tmp_item(base_dir, path) and queda_estado_viejo(base_dir, path):
                         # Si queda algo, las capturas viejas se contarían como de esta ejecución: mejor saltarlo.
                         log.warning(f"[yellow]Skipping {item_name}: its old temporary state could not be removed[/yellow]")
@@ -216,7 +222,7 @@ class Uploadrr:
                         del item_meta  # el finally de abajo no guarda el meta a través de un enlace rechazado
                         continue
                 item_meta = await load_existing_meta(base_dir, path, item_meta)
-                if not item_meta.get("resume"):
+                if desde_cero:
                     item_meta["pasos_hechos"] = []  # por si el borrado falló y se cargó un meta.json viejo
                 await apply_delay(item_meta, self.config)
 

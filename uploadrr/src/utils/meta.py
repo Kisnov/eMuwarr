@@ -62,6 +62,21 @@ def limpiar_tmp_item(base_dir: Path, path: str) -> bool:
         return False
 
 
+def tmp_de_otro_fichero(base_dir: Path, path: str) -> bool:
+    """True si ``tmp/<uuid>/meta.json`` se guardó para otra ruta: dos ficheros con el mismo nombre comparten
+    ``tmp/<uuid>`` (un fichero de la biblioteca enlazado con un symlink se sube con su propio nombre), y un
+    ``--resume`` no debe tomar las capturas ni el BASE.torrent del otro. Un meta.json sin ``path`` (el que eMuwarr
+    siembra con capturas alojadas) o que no se puede leer no se juzga aquí."""
+    meta_file = base_dir / "tmp" / Path(path).name / "meta.json"
+    try:
+        guardada = json.loads(meta_file.read_text(encoding="utf-8")).get("path")
+        if not isinstance(guardada, str) or not guardada:
+            return False
+        return os.path.realpath(guardada) != os.path.realpath(path)
+    except (OSError, ValueError, AttributeError):  # ValueError: also a path with a NUL in it
+        return False
+
+
 def queda_estado_viejo(base_dir: Path, path: str) -> bool:
     """True si ``tmp/<uuid>`` sigue ahí (un directorio, un enlace…) o no se puede comprobar si está: si no se sabe,
     se trata como que queda, para no seguir con restos de otra ejecución."""

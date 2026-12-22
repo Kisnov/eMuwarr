@@ -167,3 +167,19 @@ def test_sin_enlace_simbolico_el_fichero_de_la_biblioteca_no_cuenta(db_conn, mon
 
     assert "no tiene ningún torrent" in seeding_qbit.completo_en_qbit(db_conn, {str(copia): "eMuwarez"})[str(copia)]
     assert seeding_qbit.content_infohashes(db_conn, str(copia)) == []
+
+
+def test_un_fichero_normal_no_reutiliza_el_base_torrent_de_otro_con_el_mismo_nombre(tmp_path):
+    """Uploadrr wipes on --resume a tmp/<nombre> that records another path, for any file: the app doesn't count on
+    that BASE.torrent either, so `--base-desde` keeps its sources."""
+    duro = tmp_path / "subidas" / "Original.mkv"
+    duro.parent.mkdir()
+    duro.write_bytes(b"x")
+    uploadrr = tmp_path / "Uploadrr"
+    carpeta = uploadrr / "tmp" / "Original.mkv"
+    carpeta.mkdir(parents=True)
+    (carpeta / "BASE.torrent").write_bytes(b"d4:infod4:name1:xee")
+    for ruta, esperado in ((tmp_path / "biblioteca" / "Original.mkv", False), (duro, True), (None, True)):
+        meta = {"pasos_hechos": ["torrent"], **({"path": str(ruta)} if ruta else {})}
+        (carpeta / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        assert base_reutilizable(str(uploadrr), str(duro)) is esperado
