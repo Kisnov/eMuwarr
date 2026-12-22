@@ -26,14 +26,14 @@ novedades: dict[str, str] = {
     "Interfaz en catalán": "Interface in Catalan",
     "Elige el idioma en Ajustes: castellano, inglés o catalán.": "Pick the language in Settings: Spanish, English or Catalan.",
     "Subir también a otros trackers": "Upload also to other trackers",
-    "En Subidas, una vista para llevar cada subida a otros trackers con el mismo fichero.":
-        "In Uploads, a view to take each upload to other trackers with the same file.",
+    "En Subidas, la vista «Subidas hechas fuera» lleva cada subida a otros trackers con el mismo fichero.":
+        "In Uploads, the «Subidas hechas fuera» view takes each upload to other trackers with the same file.",
     "Avisos de tus subidas": "Notices about your uploads",
     "Te avisa cuando el tracker aprueba una subida o la quita, y si qBittorrent no ve la carpeta de subidas.":
         "Tells you when the tracker approves or removes an upload, and if qBittorrent cannot see the uploads folder.",
     "Resumen más claro": "Clearer summary",
     "Antes de subir ves qué incumple cada tracker y puedes revisar el nombre y la descripción de cada uno.":
         "Before uploading you see what each tracker's rules are broken by, and you can review the name and description for each one.",
-    "Nombres rehechos sin MediaInfo y una subida ya publicada no se reintenta.":
-        "Names rebuilt without MediaInfo, and an upload already published is not retried.",
+    "Nombres rehechos sin MediaInfo, capturas de archivos enlazados y una subida ya publicada no se reintenta.":
+        "Names rebuilt without MediaInfo, screenshots of linked files, and an upload already published is not retried.",
 }

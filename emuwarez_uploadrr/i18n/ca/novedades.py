@@ -20,10 +20,10 @@ novedades: dict[str, str] = {
     'Interfaz en catalán': 'Interfície en català',
     'Elige el idioma en Ajustes: castellano, inglés o catalán.': 'Tria la llengua a Configuració: castellà, anglès o català.',
     'Subir también a otros trackers': 'Puja també a altres trackers',
-    'En Subidas, una vista para llevar cada subida a otros trackers con el mismo fichero.': 'A Pujades, una vista per portar cada pujada a altres trackers amb el mateix fitxer.',
+    'En Subidas, la vista «Subidas hechas fuera» lleva cada subida a otros trackers con el mismo fichero.': 'A Pujades, la vista «Pujades fetes fora» porta cada pujada a altres trackers amb el mateix fitxer.',
     'Avisos de tus subidas': 'Avisos de les teves pujades',
     'Te avisa cuando el tracker aprueba una subida o la quita, y si qBittorrent no ve la carpeta de subidas.': "T'avisa quan el tracker aprova una pujada o la treu, i si qBittorrent no veu la carpeta de pujades.",
     'Resumen más claro': 'Resum més clar',
     'Antes de subir ves qué incumple cada tracker y puedes revisar el nombre y la descripción de cada uno.': 'Abans de pujar veus què incompleix cada tracker i pots revisar el nom i la descripció de cadascun.',
-    'Nombres rehechos sin MediaInfo y una subida ya publicada no se reintenta.': "Noms refets sense MediaInfo i una pujada ja publicada no es reintenta.",
+    'Nombres rehechos sin MediaInfo, capturas de archivos enlazados y una subida ya publicada no se reintenta.': "Noms refets sense MediaInfo, captures d'arxius enllaçats i una pujada ja publicada no es reintenta.",
 }
