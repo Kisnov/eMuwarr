@@ -306,14 +306,18 @@ def test_el_endpoint_de_prueba_de_qbit_no_manda_la_contrasena_guardada_a_otra_ur
 
 
 def _password_guardada() -> str:
+    return _ajuste_qbit("qbit.password")
+
+
+def _ajuste_qbit(clave: str) -> str:
     from emuwarez_uploadrr.database import connect
     from emuwarez_uploadrr.services.settings import get_setting_canonical
     from emuwarez_uploadrr.web.runtime import _db_path
     with connect(_db_path()) as conn:
-        return get_setting_canonical(conn, "qbit.password") or ""
+        return get_setting_canonical(conn, clave) or ""
 
 
-def test_guardar_otra_url_de_qbit_sin_contrasena_olvida_la_guardada(client, auth_headers):
+def test_guardar_otra_url_de_qbit_sin_contrasena_pide_escribirla_o_quitarla(client, auth_headers):
     def guardar(**cuerpo):
         resp = client.put("/api/settings", json=cuerpo, headers=auth_headers)
         assert resp.status_code == 200, resp.text
@@ -323,12 +327,30 @@ def test_guardar_otra_url_de_qbit_sin_contrasena_olvida_la_guardada(client, auth
     # What the settings page sends on every save: the same URL and no password. It stays.
     assert guardar(qbit_url="http://qbit:8080", qbit_password="")["qbit_password_configured"] is True
     assert guardar(qbit_url="http://qbit:8080/", qbit_tag="Subidas")["qbit_password_configured"] is True
+    # The same WebUI written another way (case, scheme's default port) keeps it too.
+    assert guardar(qbit_url="http://otro", qbit_password="CLAVEQBIT")["qbit_password_configured"] is True
+    assert guardar(qbit_url="http://Otro:80/")["qbit_password_configured"] is True
+    assert guardar(qbit_url="http://qbit:8080", qbit_password="CLAVEQBIT")["qbit_password_configured"] is True
     assert _password_guardada() == "CLAVEQBIT"
     # Another URL with its own password keeps that one.
     assert guardar(qbit_url="http://otro:8080", qbit_password="OTRACLAVE")["qbit_password_configured"] is True
     assert _password_guardada() == "OTRACLAVE"
-    # Another URL without one forgets it.
-    assert guardar(qbit_url="http://atacante.example:8080")["qbit_password_configured"] is False
+    # Another URL without one is refused with a clear message, and nothing is written.
+    resp = client.put("/api/settings", json={"qbit_url": "http://atacante.example:8080", "qbit_tag": "Nueva"},
+                      headers=auth_headers)
+    assert resp.status_code == 422
+    assert "la guardada es de otra URL" in resp.json()["detail"]
+    assert _password_guardada() == "OTRACLAVE"
+    assert _ajuste_qbit("qbit.url") == "http://otro:8080"
+    assert _ajuste_qbit("qbit.tag") != "Nueva"
+    # «Quitar» says so explicitly: then the new URL is saved without a password.
+    assert guardar(qbit_url="http://atacante.example:8080", clear=["qbit_password"])["qbit_password_configured"] is False
+    assert _password_guardada() == ""
+    # With no password stored there is nothing to lose.
+    assert guardar(qbit_url="http://tercero:8080")["qbit_password_configured"] is False
+    # Emptying the URL (qBittorrent removed) saves and forgets the password: there is no host to send it to.
+    assert guardar(qbit_url="http://qbit:8080", qbit_password="CLAVEQBIT")["qbit_password_configured"] is True
+    assert guardar(qbit_url="")["qbit_password_configured"] is False
     assert _password_guardada() == ""
 
 

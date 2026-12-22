@@ -62,10 +62,22 @@ def misma_webui(url: str | None, guardada: str | None, port: str | int | None = 
     and password only go to that one: a test or a save that points elsewhere must bring its own. False when either
     is empty or not a valid URL."""
     try:
-        nueva, vieja = build_base_url(url or "", port), build_base_url(guardada or "", None)
+        nueva, vieja = _webui_comparable(build_base_url(url or "", port)), _webui_comparable(build_base_url(guardada or "", None))
     except ValueError:  # a port that isn't a number
         return False
-    return bool(nueva) and nueva.lower() == vieja.lower()
+    return bool(nueva) and nueva == vieja
+
+
+def _webui_comparable(base: str) -> str:
+    """`base` lowercased and with the scheme's default port spelled out, so http://NAS/ and http://nas:80 are one WebUI."""
+    if not base:
+        return ""
+    parsed = urllib.parse.urlsplit(base)
+    port = parsed.port or {"http": 80, "https": 443}.get(parsed.scheme.lower())
+    host = (parsed.hostname or "").lower()
+    if ":" in host:
+        host = f"[{host}]"
+    return f"{parsed.scheme.lower()}://{host}:{port}{parsed.path.rstrip('/').lower()}"
 
 
 def split_base_url(url: str) -> tuple[str, str]:

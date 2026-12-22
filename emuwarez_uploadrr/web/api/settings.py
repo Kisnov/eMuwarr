@@ -469,6 +469,18 @@ def update_settings(
         # an invalid key must abort the whole save, not just that field.
         key_errors: list[str] = []
 
+        # The stored qBittorrent password only goes to the WebUI it was typed for: pointing qbit_url elsewhere needs a
+        # new one, or an explicit «Quitar», so the uploads and «Probar conexión» never post it to the new host and the
+        # user is told instead of losing it silently. Emptying the URL (qBittorrent removed) just forgets it. Checked
+        # first, so a refused save doesn't spend the TMDb/eMuwarez key tests.
+        qbit_antes = leer_ajuste(conn, "qbit_url") or ""
+        qbit_movido = (body.qbit_url is not None and bool(body.qbit_url.strip() or qbit_antes.strip())
+                       and not misma_webui(body.qbit_url, qbit_antes))
+        if (qbit_movido and body.qbit_url.strip() and not (body.qbit_password or "").strip()
+                and "qbit_password" not in (body.clear or []) and get_setting_canonical(conn, "qbit.password")):
+            raise HTTPException(status_code=422,
+                                detail=i18n.t("Escribe la contraseña de qBittorrent: la guardada es de otra URL"))
+
         tmdb_candidate = body.tmdb_api_key.strip() if body.tmdb_api_key else None
         if tmdb_candidate:
             result = test_tmdb_connection(api_key=tmdb_candidate, conn=conn)
@@ -488,12 +500,6 @@ def update_settings(
                 status_code=422,
                 detail="; ".join(key_errors),
             )
-
-        # The stored qBittorrent password only goes to the WebUI it was typed for: pointing qbit_url elsewhere without a
-        # new one forgets it, so the uploads and «Probar conexión» can't post it to the new host.
-        qbit_antes = leer_ajuste(conn, "qbit_url") or ""
-        qbit_movido = (body.qbit_url is not None and bool(body.qbit_url.strip() or qbit_antes.strip())
-                       and not misma_webui(body.qbit_url, qbit_antes))
 
         # Antes que las escrituras: si llega a la vez un valor nuevo, gana ese.
         for name in body.clear or []:
