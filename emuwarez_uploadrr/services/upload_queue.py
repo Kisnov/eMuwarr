@@ -2378,6 +2378,11 @@ def _paso_nombre(t: _Trabajo) -> bool:
             t.ficheros.append((ep["episode_id"], origen, nombre))
         return True
 
+    # Read again: the preconditions step may have pinned a rebuilt proposal (one redone once MediaInfo answered)
+    # after this job was loaded, and the one in t.job would apply the old name or refuse a name that is fine now.
+    fila = conn.execute("SELECT nomenclature_proposal_id FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+    if fila is not None:
+        t.job["nomenclature_proposal_id"] = fila[0]
     try:
         plan_nombre = build_nomenclature_apply_plan(
             t.item_id, proposal_id=t.job.get("nomenclature_proposal_id"), conn=conn)

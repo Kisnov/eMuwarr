@@ -96,7 +96,16 @@ def test_nomenclature_apply_plan_rebuilds_a_name_without_mediainfo(movie):
     assert not nom.sin_mediainfo(plan["proposal"])
 
 
-def test_nomenclature_queue_step_refuses_a_name_without_mediainfo(monkeypatch):
+def _trabajo_fijado(conn, item_id, proposal_id) -> int:
+    job_id = conn.execute(
+        "INSERT INTO upload_jobs (library_item_id, title, path, status, nomenclature_proposal_id, created_at, "
+        "updated_at) VALUES (?, 'Peli', '/m/F.mkv', 'running', ?, 'now', 'now')", (item_id, proposal_id)).lastrowid
+    conn.commit()
+    return job_id
+
+
+def test_nomenclature_queue_step_refuses_a_name_without_mediainfo(movie, monkeypatch):
+    conn, item_id, _reads = movie
     failed: list[str] = []
     proposal = {"id": 5, "raw_json": json.dumps({"mediainfo_ok": False}), "fields_json": None}
     monkeypatch.setattr(nom, "build_nomenclature_apply_plan", lambda *a, **k: {
@@ -104,13 +113,46 @@ def test_nomenclature_queue_step_refuses_a_name_without_mediainfo(monkeypatch):
     from emuwarez_uploadrr.services import upload_execution
     monkeypatch.setattr(upload_execution, "append_upload_log", lambda *a, **k: None)
     monkeypatch.setattr(uq, "_fail", lambda job_id, message, **k: failed.append(message))
-    trabajo = uq._Trabajo(job_id=1, conn=None, job={"nomenclature_proposal_id": 5, "tracker": "emu"},
+    job_id = _trabajo_fijado(conn, item_id, None)
+    trabajo = uq._Trabajo(job_id=job_id, conn=conn, job={"nomenclature_proposal_id": None, "tracker": "emu"},
                           item={"id": 2, "item_type": "movie"}, item_id=2, is_season=False, overrides=None,
                           season_overrides={})
     assert uq._paso_nombre(trabajo) is False
     assert failed == ["No se pudo leer el MediaInfo del archivo y el nombre sacaría el audio y los subtítulos de "
                       "Radarr/Sonarr: reintenta la subida cuando el archivo responda, o edita el nombre a mano."]
     assert trabajo.ficheros == []
+
+
+def test_nomenclature_queue_step_applies_the_proposal_pinned_after_the_job_was_loaded(movie, monkeypatch):
+    """The preconditions step pins the proposal rebuilt once MediaInfo answers; the name step must use that one, not
+    the degraded one the job held when it was loaded."""
+    conn, item_id, reads = movie
+    degraded = nom.build_nomenclature_proposal(item_id, conn=conn)
+    job_id = _trabajo_fijado(conn, item_id, degraded["id"])
+    reads["ok"] = True
+    rebuilt = nom.build_nomenclature_proposal(item_id, conn=conn)
+    conn.execute("UPDATE upload_jobs SET nomenclature_proposal_id = ? WHERE id = ?", (rebuilt["id"], job_id))
+    conn.commit()
+    pedidas: list = []
+    real = nom.build_nomenclature_apply_plan
+
+    def apply_plan(item, proposal_id=None, conn=None):
+        pedidas.append(proposal_id)
+        plan = real(item, proposal_id=proposal_id, conn=conn)
+        assert not nom.sin_mediainfo(plan["proposal"])
+        return {"status": "parada", "errors": ["parada aquí"]}  # stop before the files are touched
+
+    monkeypatch.setattr(nom, "build_nomenclature_apply_plan", apply_plan)
+    from emuwarez_uploadrr.services import upload_execution
+    monkeypatch.setattr(upload_execution, "append_upload_log", lambda *a, **k: None)
+    failed: list[str] = []
+    monkeypatch.setattr(uq, "_fail", lambda job_id, message, **k: failed.append(message))
+    trabajo = uq._Trabajo(job_id=job_id, conn=conn, job={"nomenclature_proposal_id": degraded["id"], "tracker": "emu"},
+                          item={"id": item_id, "item_type": "movie"}, item_id=item_id, is_season=False,
+                          overrides=None, season_overrides={})
+    assert uq._paso_nombre(trabajo) is False
+    assert pedidas == [rebuilt["id"]]
+    assert failed == ["No se pudo aplicar la nomenclatura: parada aquí"]
 
 
 def test_nomenclature_of_a_disc_image_is_not_judged_by_mediainfo(isolated_db, monkeypatch):
