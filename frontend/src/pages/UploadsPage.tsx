@@ -28,6 +28,7 @@ import {
 import { ChipEnTracker } from '../components/ChipEnTracker'
 import { useSeeding, type SeedingEstado } from '../hooks/useSeeding'
 import { SeedingCelda } from '../components/SaludSeeding'
+import { observarCanal } from '../api/eventos'
 import { useRefrescoPorAvisos, AVISOS_SUBIDA, AVISOS_SUBIDA_PROGRESO } from '../hooks/useRefrescoPorAvisos'
 import { useAlSalir, useSeccionVisible } from '../context/SeccionVisible'
 import { IconCheck, IconoDesplegar, IconoSubida, IconoTipo } from '../components/Iconos'
@@ -662,6 +663,12 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const { refresh: refreshExternal } = external
   const externalOpen = !!subirTambien?.external
   useEffect(() => { if (externalOpen) refreshExternal() }, [externalOpen, refreshExternal])
+  const readAgain = useRef(() => {})
+  readAgain.current = () => { if (externalOpen) refreshExternal() }
+  // The background check that reading starts moved some season between tabs. Only on the event: no polling.
+  useRefrescoPorAvisos(['subidas-externas'], () => readAgain.current(), { cadaSinCanal: 60_000, activo: false })
+  // Opened from a link, that check may end before the channel first connects, which the hook doesn't take as a comeback.
+  useEffect(() => observarCanal((alive, first) => { if (alive && first) readAgain.current() }), [])
   // Solo se ofrece con la clave de otro tracker puesta: quien solo usa eMuwarez no ve nada nuevo.
   const [hayOtrosTrackers, setHayOtrosTrackers] = useState(false)
   // Si la sección se ve: la sección sigue montada al ir a Configuración, así que se pregunta otra vez al volver (una

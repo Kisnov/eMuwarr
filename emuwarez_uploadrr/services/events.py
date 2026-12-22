@@ -73,6 +73,9 @@ EVENT_DECODE_CHECK = "comprobacion-descodificacion"
 # The weekly screenshot check (services/screenshot_health.py) marked or cleared dead screenshots of these uploads
 # (`job_ids`): an open upload detail asks for its counts again.
 EVENT_SCREENSHOTS = "capturas-comprobadas"
+# The check of which seeded season packs are the library's own files (services/external_uploads.py) found something new:
+# an open «Subidas hechas fuera» reads its list again.
+EVENT_EXTERNAL_UPLOADS = "subidas-externas"
 
 # Cuántos avisos se le guardan a un cliente que no lee. Al llenarse se tira el
 # más viejo: son órdenes de recargar, y la última vale por todas las anteriores.

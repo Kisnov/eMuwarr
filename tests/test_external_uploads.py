@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 import time
 
 import pytest
@@ -32,9 +33,19 @@ def conn(isolated_db):
     _catalog_read(c, "nobs")  # N.O.B.S's catalog was read (and has nothing): its conclusion decides
     c.commit()
     eu._ADOPTING.clear()  # as in a process just started: some tests record an upload without settling it
+    eu._PACKS_LINKED = {}
     yield c
+    _packs_checked()
     c.close()
     eu._ADOPTING.clear()
+
+
+def _packs_checked():
+    """Waits for the background look at the season packs, if one is running."""
+    for thread in threading.enumerate():
+        if thread.name == "external-packs":
+            thread.join(10)
+            assert not thread.is_alive()
 
 
 def _catalog_read(conn, tracker_id):
@@ -326,7 +337,15 @@ def test_a_season_pack_folder_matches_its_season_with_small_extras(conn, monkeyp
 
 def test_a_season_pack_of_the_librarys_own_files_is_not_to_review(conn, monkeypatch, tmp_path):
     """Another folder with hardlinks of every episode, under other names, is that season: nothing to check. With one
-    of them a copy (or missing), it may be another release."""
+    of them a copy (or missing), it may be another release. The report never lists the folder itself: it takes the last
+    look's answer and has another taken in the background, which tells the open view only when something changed. A
+    send looks for itself."""
+    from emuwarez_uploadrr.services import events
+    told, looked = [], []
+    is_linked = eu._is_linked
+    monkeypatch.setattr(events, "publish", lambda kind, data=None: told.append(kind))
+    monkeypatch.setattr(eu, "_is_linked",
+                        lambda pack: looked.append(threading.current_thread().name) or is_linked(pack))
     library, pack = tmp_path / "tv" / "Serie" / "Season 1", tmp_path / "seed" / "Serie.S01.1080p.WEB-DL"
     library.mkdir(parents=True)
     pack.mkdir(parents=True)
@@ -337,16 +356,32 @@ def test_a_season_pack_of_the_librarys_own_files_is_not_to_review(conn, monkeypa
     season = _season(conn, *(str(library / f"Serie - S01E0{n}.mkv") for n in (1, 2)))
     _read(conn, "emu", (3, "Serie S01 1080p WEB-DL", 2 * GiB + 4096))
     _qbit(monkeypatch, _torrent(pack, 2 * GiB + 4096))
+    row = _only(eu.report(conn))  # never looked at yet
+    assert not row["linked"] and [d["state"] for d in row["destinations"]] == [eu.REVIEW]
+    _packs_checked()
+    assert told == ["subidas-externas"]
     row = _only(eu.report(conn))
     assert row["item_id"] == season and row["linked"] and row["library_path"] is None
     assert [d["state"] for d in row["destinations"]] == [eu.POSSIBLE]
+    _packs_checked()
+    assert told == ["subidas-externas"]  # nothing new: the view isn't told, so it doesn't read again
+    assert looked == ["external-packs"] * 2
 
     second = pack / "Serie.S01E02.1080p.WEB-DL-GRUPO.mkv"
     second.unlink()
     second.write_bytes(b"x")  # a copy of its own
+    row = _only(eu.report(conn, only={("emu", 3)}))
+    assert not row["linked"] and looked[2:] == [threading.current_thread().name]  # a send, there and then
+    # It was offered as the library's own: it doesn't go with a doubt nobody has seen.
+    assert eu._adopt_row(conn, row) == (None, eu.CHANGED, "La biblioteca ya no tiene lo que siembra qBittorrent "
+                                        "(Serie.S01.1080p.WEB-DL): vuelve a abrir el informe.")
+    assert _only(eu.report(conn))["linked"]  # the last look's answer…
+    _packs_checked()
+    assert told == ["subidas-externas"] * 2  # …until the one it started
     row = _only(eu.report(conn))
     assert not row["linked"] and [d["state"] for d in row["destinations"]] == [eu.REVIEW]
     assert row["library_path"] == str(library)
+    assert not _only(eu.report(conn, only={("emu", 3)}))["unlinked"]  # the view shows the doubt now: it can go
 
 
 def test_one_to_review_links_to_the_trackers_search_with_its_title(conn, monkeypatch, tmp_path):

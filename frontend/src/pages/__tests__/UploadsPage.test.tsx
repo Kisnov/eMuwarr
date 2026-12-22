@@ -949,6 +949,30 @@ describe('«Subir también a…»', () => {
     expect(boton('Hacer 1 subida')?.getAttribute('aria-disabled')).toBe('false')
   })
 
+  it('reads the list again when the server finds out more about its seasons, only while it is open', async () => {
+    window.history.replaceState(null, '', '/uploads?status=completed')
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    vi.mocked(getExternalUploads).mockResolvedValue(EXTERNAL)
+    await pagina()
+    // The hook subscribes once and always calls the latest callback.
+    const subscriptions = vi.mocked(suscribirse).mock.calls.filter(([type]) => type === 'subidas-externas')
+    const listener = subscriptions[subscriptions.length - 1][1]
+    const push = async () => {
+      await act(async () => { listener({ tipo: 'subidas-externas' }) })
+      await act(async () => { await new Promise(r => setTimeout(r, 500)) })  // past the hook's grouping delay
+    }
+    await push()
+    expect(vi.mocked(getExternalUploads)).not.toHaveBeenCalled()
+    await pulsar(await esperar(() => boton('Subidas hechas fuera')))
+    await esperar(() => texto().includes('Fuera 2020'))
+    await push()
+    expect(vi.mocked(getExternalUploads)).toHaveBeenCalledTimes(2)
+    // The channel connects for the first time with the view open: the event may have gone before.
+    const channel = vi.mocked(observarCanal).mock.calls.map(([cb]) => cb)
+    await act(async () => { channel.forEach(cb => cb(true, true)) })
+    expect(vi.mocked(getExternalUploads)).toHaveBeenCalledTimes(3)
+  })
+
   it('opened from a link, and left while it sends, says over the list how it ended', async () => {
     window.history.replaceState(null, '', '/uploads?crosspost=external')
     vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])

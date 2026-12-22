@@ -47,7 +47,9 @@ PACK_EXTRAS_MAX of extras (.nfo, subtitles), so a pack with episodes missing is 
 library doesn't know, the only item whose files add up to its size that way and whose year (a movie) or season number
 (a season, «S01») is in the torrent's name: a size window alone would take whatever title happens to fall in it. That
 last match may still be another copy than the library's, so where it could go is only something to review, unless the
-library's files are those very files (hardlinks inside the torrent's folder).
+library's files are those very files (hardlinks inside the torrent's folder). Opening the view lists no folder for
+that: it takes what the last check saw, and starts another in the background (_check_packs_later); sending looks there
+and then.
 
 ALREADY ON THE TARGET. An upload made with eMuwarr of that item to it (not a failed or cancelled one), a torrent of the
 same content qBittorrent announces to it, or one of your uploads there with the same size and name. Anything else is
@@ -74,7 +76,7 @@ from .. import i18n
 from ..i18n import N_
 from ..integrations.base import texto_de_error
 from ..models import LocalStatus
-from . import emu_catalog, my_torrents, seeding_qbit, trackers
+from . import emu_catalog, events, my_torrents, seeding_qbit, trackers
 from .also_upload import targets as upload_targets
 from .full_disc import disc_folder_root
 from .path_mapping import get_path_mappings, resolve_local_path
@@ -193,10 +195,80 @@ def find_torrent(upload: dict, tracker_id: str, indexes: dict[str, dict], *, twi
 
 # --- Library side ----------------------------------------------------------------------------------------------------
 
-class _Library:
-    """The library's files, read once: by path (as stored and mapped), by folder, and by size."""
+# A pack: a folder qBittorrent seeds and the library's files it may be made of.
+_Pack = tuple[str, tuple[str, ...]]
+# Which packs of the last report were the library's own files when last looked at, in memory: opening the view
+# never lists a pack's folder, and each reading starts another look, so an answer that no longer holds corrects itself.
+_PACKS_LINKED: dict[_Pack, bool] = {}
+_PACKS_LOCK = threading.Lock()
+_packs_due: Optional[set[_Pack]] = None  # what the running check looks at next
+_packs_checking = False
 
-    def __init__(self, conn: sqlite3.Connection):
+
+def _is_linked(pack: _Pack) -> bool:
+    """Whether every library file of the pack is, whatever its name there, one of the files right inside its folder
+    (hardlinks): it was made from the library's own files, so it is no other copy. A reflink or a plain copy is another
+    file and says nothing."""
+    folder, files = pack
+    try:
+        with os.scandir(folder) as entries:
+            here = {(s.st_dev, s.st_ino) for s in (e.stat() for e in entries if e.is_file())}
+        mine = {(s.st_dev, s.st_ino) for s in map(os.stat, files)}
+    except OSError:
+        return False
+    return bool(mine) and mine <= here
+
+
+def _check_packs() -> None:
+    """Looks at the packs due until there are none, and tells the open views when an answer changed."""
+    global _PACKS_LINKED, _packs_due, _packs_checking
+    while True:
+        with _PACKS_LOCK:
+            packs, _packs_due = _packs_due, None
+            if packs is None:
+                _packs_checking = False
+                return
+        try:
+            seen = {pack: _is_linked(pack) for pack in packs}
+        except Exception:  # noqa: BLE001 - whatever happened, the next report has to be able to check again
+            logger.warning("No se pudo comprobar si las temporadas de qBittorrent son las de la biblioteca",
+                           exc_info=True)
+            continue
+        with _PACKS_LOCK:
+            changed = any(linked != _PACKS_LINKED.get(pack, False) for pack, linked in seen.items())
+            _PACKS_LINKED = seen
+        if changed:
+            events.publish(events.EVENT_EXTERNAL_UPLOADS)
+
+
+def _check_packs_later(packs: set[_Pack]) -> None:
+    """Has these packs looked at in the background, one check at a time. The view reads the report again only when an
+    answer changed, so the check that second report starts finds nothing new and it ends there."""
+    global _packs_due, _packs_checking
+    if not packs:
+        return
+    with _PACKS_LOCK:
+        _packs_due = packs
+        if _packs_checking:
+            return
+        _packs_checking = True
+    try:
+        threading.Thread(target=_check_packs, name="external-packs", daemon=True).start()
+    except RuntimeError:  # no thread to be had: they stay to review, and the next report tries again
+        logger.warning("No se pudo lanzar la comprobación de las temporadas de qBittorrent", exc_info=True)
+        with _PACKS_LOCK:
+            _packs_due, _packs_checking = None, False
+
+
+class _Library:
+    """The library's files, read once: by path (as stored and mapped), by folder, and by size. `look`: whether a pack's
+    files are looked at now, or its last check answers (_PACKS_LINKED); `packs` gathers the ones asked about, `unlinked` the
+    folders looked at now that the last check, so the view too, still takes for the library's own."""
+
+    def __init__(self, conn: sqlite3.Connection, *, look: bool = True):
+        self.look = look
+        self.packs: set[_Pack] = set()
+        self.unlinked: set[str] = set()
         mappings = get_path_mappings(conn)
         self.by_path: dict[str, set[int]] = {}
         self.by_folder: dict[str, set[int]] = {}
@@ -256,16 +328,15 @@ class _Library:
             return False
 
     def _same_files(self, folder: str, item_id: int) -> bool:
-        """Whether every library file of `item_id` is, whatever its name there, one of the files right inside `folder`
-        (hardlinks): the pack was made from the library's own files, so it is no other copy. A reflink or a plain copy
-        is another file and says nothing."""
-        try:
-            with os.scandir(folder) as entries:
-                here = {(s.st_dev, s.st_ino) for s in (e.stat() for e in entries if e.is_file())}
-            mine = {(s.st_dev, s.st_ino) for s in (os.stat(self.file_paths[i]) for i in self.owner_files[item_id])}
-        except (OSError, KeyError):
-            return False
-        return bool(mine) and mine <= here
+        """Whether the pack in `folder` is made of `item_id`'s own files (_is_linked)."""
+        pack = (folder, tuple(self.file_paths[i] for i in self.owner_files.get(item_id, ())))
+        if self.look:
+            linked = _is_linked(pack)
+            if not linked and _PACKS_LINKED.get(pack):
+                self.unlinked.add(folder)
+            return linked
+        self.packs.add(pack)
+        return _PACKS_LINKED.get(pack, False)
 
     def item_for(self, content: str, size: Optional[int], is_folder: bool) -> tuple[Optional[int], bool]:
         """(the item, or None; whether it was only guessed by a size window, so the files may be another copy)."""
@@ -458,7 +529,8 @@ def _row(source: trackers.Tracker, upload: dict, state: str, *, torrent: Optiona
 def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = None) -> dict[str, Any]:
     """Your uploads on each tracker made outside eMuwarr, matched to qBittorrent and the library, and where each could
     also go. {qbit_available, message, sources, targets, ready_by_target, notices, rows}; see the module docstring.
-    `only`: just these (tracker, torrent id), as `also_upload` asks; the counts then cover only them."""
+    `only`: just these (tracker, torrent id), as `also_upload` asks; the counts then cover only them, and a pack's files
+    are looked at now instead of in the background."""
     targets = upload_targets(conn)
     notices: list[str] = []
     sources = []
@@ -476,7 +548,7 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
         return empty
 
     indexes = _torrent_indexes(torrents)
-    library = _Library(conn)
+    library = _Library(conn, look=only is not None)
     app_by_item, app_made = _app_uploads(conn)
     uploads = {tracker.id: _your_uploads(conn, tracker) for tracker, _r in sources}
     your_sizes = {tracker_id: {(u["tamano"], name_key(u["nombre"])) for u in rows if u["tamano"]}
@@ -540,6 +612,7 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
                 "folder": is_folder and content not in library.disc_roots
                 and _norm(content) not in library.disc_roots}))
 
+    _check_packs_later(library.packs)
     items = _items(conn, sorted({m[4] for m in matched if m[4] is not None}))
     destinations = _Destinations(conn, targets, items, app_by_item, your_sizes, indexes["content"])
     by_source = {s["tracker"]: s for s in summaries}
@@ -575,6 +648,7 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
             if guessed and item is not None else None
         # Internal (the API leaves it out): the library's files were these very files, not just of their size.
         rows[-1]["linked"] = state in (READY, NOWHERE) and item is not None and not guessed
+        rows[-1]["unlinked"] = rows[-1]["path"] in library.unlinked  # (internal too)
     rows.sort(key=lambda r: (_ORDER.index(r["state"]), r["source"], name_key(r["name"])))
     notices += [i18n.t("Sin catálogo local de {tracker}: no se ha mirado si ya lo tiene.", tracker=t.nombre)
                 for t in targets if ready_by_target.get(t.id) and not emu_catalog.catalogo_leido(conn, t)]
@@ -613,6 +687,11 @@ def _done_adopting(job_id: int) -> bool:
     return False
 
 
+def _changed(files: list[str]) -> str:
+    return i18n.t("La biblioteca ya no tiene lo que siembra qBittorrent ({files}): vuelve a abrir el informe.",
+                  files=", ".join(files[:3]) + ("…" if len(files) > 3 else ""))
+
+
 def _adopt_row(conn: sqlite3.Connection, row: dict, *,
                state: Optional[dict] = None) -> tuple[Optional[int], str, Optional[str]]:
     """Records `row` (a READY one of the report) as a completed upload to its tracker, so «Subir también a…» can start
@@ -631,12 +710,12 @@ def _adopt_row(conn: sqlite3.Connection, row: dict, *,
 
     from .upload_queue import library_fingerprints
     source = trackers.obtener(row["source"])
+    if row.get("unlinked"):  # chosen as the library's own files, and no longer: a doubt the view hasn't shown
+        return None, CHANGED, _changed([posixpath.basename(_norm(row["path"]))])
     prints, differs = library_fingerprints(conn, row["item_id"], row["path"], row["item_type"] == "season",
                                            linked=row.get("linked", False))
     if differs:
-        return None, CHANGED, i18n.t(
-            "La biblioteca ya no tiene lo que siembra qBittorrent ({files}): vuelve a abrir el informe.",
-            files=", ".join(differs[:3]) + ("…" if len(differs) > 3 else ""))
+        return None, CHANGED, _changed(differs)
     uploaded = conn.execute("SELECT subido_at FROM emu_mis_torrents WHERE tracker = ? AND torrent_id = ?",
                             (source.id, row["torrent_id"])).fetchone()
     now = datetime.now(timezone.utc).isoformat()
