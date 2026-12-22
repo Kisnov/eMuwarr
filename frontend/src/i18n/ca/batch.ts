@@ -63,7 +63,7 @@ export const batch: Record<string, string> = {
   'Comprobando {n} de {total}…': "S'està comprovant {n} de {total}…",
   '✗ No queda nada marcado para subir': '✗ No queda res marcat per pujar',
   '✓ Se subirán {n} de {total}': "✓ Se'n pujaran {n} de {total}",
-  '⚠ Sin límite: se lanzarán las {n} a la vez. Puedes ponerle un tope en Configuración → Otros, «Máximo de subidas en paralelo».': '⚠ Sense límit: es llançaran les {n} alhora. Pots posar-hi un límit a Configuració → Altres, «Màxim de pujades en paral·lel».',
+  '⚠ Sin límite configurado: las subidas se preparan en cola. Puedes poner un tope en Configuración → Subida, «Máximo de subidas en paralelo».': '⚠ Sense límit configurat: les pujades es preparen en cua. Pots posar-hi un límit a Configuració → Pujada, «Màxim de pujades en paral·lel».',
   'Se subirán en el orden de la lista, según «Máximo de subidas en paralelo».': "Es pujaran en l'ordre de la llista, segons «Màxim de pujades en paral·lel».",
   '✗ No se ha encolado nada:': "✗ No s'ha posat res a la cua:",
   '✗ No se pudo encolar el lote: {error}': "✗ No s'ha pogut posar el lot a la cua: {error}",
