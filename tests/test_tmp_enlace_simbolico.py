@@ -216,3 +216,37 @@ def test_no_se_siembran_capturas_mientras_otro_fichero_del_mismo_nombre_usa_tmp(
         os.close(fd)
 
     assert ca.sembrar(job, str(uploadrr)) == "sembrado" and llamadas == [str(preparado)]
+
+
+def test_con_el_cerrojo_ocupado_no_se_escribe_y_las_capturas_caidas_de_este_fichero_paran_la_subida(tmp_path, monkeypatch):
+    """While the lock is held nothing is written in tmp/; this file's own dead screenshots stop the job for a retry."""
+    fcntl = pytest.importorskip("fcntl")
+    from emuwarez_uploadrr.services.upload_execution.consultas import ruta_cerrojo_tmp
+    uploadrr = tmp_path / "Uploadrr"
+    preparado = tmp_path / "uploads" / "Peli.mkv"
+    preparado.parent.mkdir()
+    preparado.write_bytes(b"x")
+    meta = uploadrr / "tmp" / "Peli.mkv" / "meta.json"
+    meta.parent.mkdir(parents=True)
+    quitadas = []
+    monkeypatch.setattr(ca, "_caidas_entre", lambda conn, urls: quitadas.append(urls) or set(urls))
+    job = {"id": 2, "reanuda_uploadrr": True, "prepared_path": str(preparado)}
+    url = "https://i.ibb.co/x/a.png"
+
+    cerrojo = ruta_cerrojo_tmp(str(uploadrr), str(preparado))
+    cerrojo.parent.mkdir(parents=True)
+    fd = os.open(cerrojo, os.O_RDWR | os.O_CREAT, 0o666)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        meta.write_text(json.dumps({"path": str(tmp_path / "otra" / "Peli.mkv"), "image_list": [{"img_url": url}]}))
+        assert ca.sembrar(job, str(uploadrr)) is None and quitadas == []  # another file's state is left alone
+
+        meta.write_text(json.dumps({"path": str(preparado), "image_list": [{"img_url": url}]}))
+        with pytest.raises(ca.CapturasSinQuitar):  # this file's dead screenshots: stop, nothing written
+            ca.sembrar(job, str(uploadrr))
+        assert json.loads(meta.read_text())["image_list"] == [{"img_url": url}]
+    finally:
+        os.close(fd)
+
+    assert ca.sembrar(job, str(uploadrr)) is not None  # free again: dropped under the lock
+    assert json.loads(meta.read_text())["image_list"] == [{}]

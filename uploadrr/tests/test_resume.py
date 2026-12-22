@@ -215,13 +215,35 @@ def test_un_fallo_al_borrar_avisa_y_no_aborta(tmp_path, monkeypatch):
     def falla(*_a, **_k):
         raise PermissionError("sin permiso")
 
-    monkeypatch.setattr(shutil, "rmtree", falla)
+    monkeypatch.setattr(meta_mod.os, "rename", falla)
     monkeypatch.setattr(meta_mod.log, "warning", lambda msg, *a, **k: avisos.append(msg))
 
     assert limpiar_tmp_item(tmp_path, "/media/Peli") is False
 
     assert any("sin permiso" in a for a in avisos)
     assert (tmp_path / "tmp" / "Peli").exists()
+
+
+def test_un_borrado_cortado_no_deja_restos_con_el_nombre_del_item(tmp_path, monkeypatch):
+    """The folder is renamed away before it is deleted: whatever rmtree leaves is not under the item's name."""
+    estado = tmp_path / "tmp" / "Peli"
+    estado.mkdir(parents=True)
+    (estado / "captura.png").write_bytes(b"png")
+    (estado / "meta.json").write_text("{}")
+    monkeypatch.setattr(shutil, "rmtree", lambda *a, **k: (_ for _ in ()).throw(PermissionError("cortado")))
+
+    assert limpiar_tmp_item(tmp_path, "/media/Peli") is True
+
+    assert not estado.exists() and not queda_estado_viejo(tmp_path, "/media/Peli")
+    (apartado,) = (tmp_path / "tmp").iterdir()
+    assert apartado.name.startswith(".borrando-Peli-") and (apartado / "captura.png").exists()
+
+
+@pytest.mark.parametrize("nombre", [".cerrojos", ".borrando-Peli-1234"])
+def test_los_nombres_reservados_de_tmp_no_se_borran(tmp_path, nombre):
+    (tmp_path / "tmp" / nombre).mkdir(parents=True)
+    assert limpiar_tmp_item(tmp_path, f"/media/{nombre}") is False
+    assert (tmp_path / "tmp" / nombre).exists()
 
 
 # ---------------------------------------------------------------------------
@@ -661,7 +683,7 @@ def test_sin_resume_un_borrado_fallido_salta_el_item_y_no_hereda_las_marcas_viej
     base, lanzar = cola
     estado = _estado_viejo(base)
     antes = (estado / "meta.json").read_text()
-    monkeypatch.setattr(shutil, "rmtree", lambda *a, **k: (_ for _ in ()).throw(PermissionError("no")))
+    monkeypatch.setattr(meta_mod.os, "rename", lambda *a, **k: (_ for _ in ()).throw(PermissionError("no")))
 
     with pytest.raises(SystemExit) as salida:
         lanzar()
@@ -1090,3 +1112,43 @@ def test_el_cerrojo_se_suelta_al_terminar_y_no_bloquea_otros_nombres(tmp_path):
     dos.soltar()
     assert {p.name for p in (tmp_path / "tmp" / ".cerrojos").iterdir()} <= {
         cerrojo_tmp.ruta_cerrojo(tmp_path, "/x/" + n).name for n in ["Peli", distinto]}
+
+
+def test_el_torrent_del_cliente_con_los_mismos_tamanos_y_otros_bytes_no_se_reutiliza(torrents, monkeypatch):
+    """Another file with the same name and size in qBittorrent: its pieces are checked before it becomes BASE.torrent."""
+    contenido, base, torrent = torrents
+
+    class ClientesConTorrent:
+        def __init__(self, config):
+            pass
+
+        async def find_existing_torrent(self, meta):
+            return "hash"
+
+    async def importa_el_de_otro(self, reuse, base_dir, uuid):
+        _torrent_valido(torrent, contenido)
+        (contenido / "Peli.mkv").write_bytes(b"y" * 4096)  # same name and size, other bytes
+
+    import src.clients
+
+    monkeypatch.setattr(src.clients, "Clients", ClientesConTorrent)
+    monkeypatch.setattr(TorrentMakerFalso, "from_existing", importa_el_de_otro, raising=False)
+
+    _run(torrentman.handle_torrent_creation({}, _meta(contenido, base)))
+
+    assert TorrentMakerFalso.creados == 1
+    assert torrentman.pieza_distinta(torrent, contenido) is None
+
+
+@pytest.mark.parametrize("resume", [False, True])
+def test_un_item_con_un_nombre_reservado_de_tmp_se_salta(cola, tmp_path, resume):
+    base, lanzar = cola
+    cerrojos = base / "tmp" / ".cerrojos"
+    cerrojos.mkdir(parents=True)
+    (cerrojos / "abc.lock").write_bytes(b"")
+
+    with pytest.raises(SystemExit):
+        lanzar(path=str(tmp_path / "media" / ".cerrojos"), resume=resume)
+
+    assert Aplicacion.fases == []
+    assert [p.name for p in cerrojos.iterdir()] == ["abc.lock"]

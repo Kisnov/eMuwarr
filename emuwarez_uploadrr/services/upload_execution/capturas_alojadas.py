@@ -105,16 +105,21 @@ def sembrar(job: dict, uploadrr_path: str) -> str | None:
     prepared = job.get("prepared_path")
     if not job.get("reanuda_uploadrr") or not uploadrr_path or not prepared:
         return None
-    # Another upload of a different file with the same name is using tmp/<nombre>: leave it alone. This upload's
-    # Uploadrr waits for it and then finds that state isn't its own, so it starts from scratch.
     with tmp_libre(uploadrr_path, prepared) as libre:
-        return _sembrar(job, uploadrr_path, prepared) if libre else None
+        if libre:
+            return _sembrar(job, uploadrr_path, prepared)
+    # Busy: another upload may be using tmp/<nombre> (a different file with the same name: this upload's Uploadrr waits
+    # for it and then starts from scratch), or just another name sharing the lock file. Nothing is written there then.
+    # If this file's own state there has screenshots found dead, its Uploadrr would publish them after the wait: the
+    # job stops and its retry drops them under the lock.
+    meta_previo = _meta_json(uploadrr_path, prepared)
+    return _quitar_caidas(meta_previo, prepared, escribir=False) if meta_previo.exists() else None
 
 
 def _sembrar(job: dict, uploadrr_path: str, prepared: str) -> str | None:
     meta_previo = _meta_json(uploadrr_path, prepared)
     if meta_previo.exists():
-        return _quitar_caidas(meta_previo)
+        return _quitar_caidas(meta_previo, prepared)
     with db() as conn:
         anteriores = [f["id"] for f in conn.execute(
             "SELECT DISTINCT j.id FROM upload_jobs j JOIN upload_artifacts h ON h.upload_job_id = j.id "
@@ -185,7 +190,7 @@ def _urls_de_la_fila(captura: dict) -> list[str]:
     return [u for u in [captura.get("url"), *urls] if isinstance(u, str) and u]
 
 
-def _quitar_caidas(meta_path: Path) -> str | None:
+def _quitar_caidas(meta_path: Path, prepared: str | None = None, escribir: bool = True) -> str | None:
     """The preparation's own meta.json is still there and Uploadrr will reuse its `image_list`: drop the hosted URLs
     of the screenshots the weekly check found dead (services/screenshot_health.py), so Uploadrr uploads those again
     from its local copy (or takes them again) and keeps the healthy ones. Returns the line for the log, or None."""
@@ -200,7 +205,9 @@ def _quitar_caidas(meta_path: Path) -> str | None:
         raise CapturasSinQuitar(t(
             "No se pudo comprobar qué capturas de la preparación anterior ya no cargan ({error}). No se lanza "
             "Uploadrr, para no publicar enlaces rotos: reinténtalo.", error=texto_de_error(exc))) from None
-    lista = meta.get("image_list") if isinstance(meta, dict) else None
+    if not isinstance(meta, dict) or (prepared is not None and not tmp_es_del_fichero(meta, prepared)):
+        return None  # not readable as Uploadrr's state, or another file's: Uploadrr starts from scratch
+    lista = meta.get("image_list")
     if isinstance(lista, list):  # the old shape: only main screenshots
         secciones = [lista]
     elif isinstance(lista, dict):
@@ -229,6 +236,10 @@ def _quitar_caidas(meta_path: Path) -> str | None:
                 quitadas += 1
     if not quitadas:
         return None
+    if not escribir:
+        raise CapturasSinQuitar(t(
+            "Otra subida está usando la carpeta temporal de este archivo y en ella hay capturas que ya no cargan. No "
+            "se lanza Uploadrr, para no publicar enlaces rotos: reinténtalo cuando termine."))
     # Into a file beside it, then renamed over it: a write cut halfway never leaves the preparation's meta.json
     # broken (Uploadrr would lose its resume state, BASE.torrent included).
     nuevo = meta_path.with_name(meta_path.name + ".nuevo")

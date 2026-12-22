@@ -4,7 +4,6 @@ import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List
-from urllib.parse import urlparse
 
 import aiofiles
 import requests
@@ -456,12 +455,9 @@ class DescGenerator:
         def is_valid_image(image):
             if not all(image.get(k) for k in ("img_url", "raw_url", "web_url")):
                 return False
-            # Same host match as the rehoster (imgbb serves from ibb.co), so what it rehosted is accepted here.
-            if RehostManager._extract_host(image["img_url"], set(whitelist)):
-                return True
-            domain = urlparse(image["web_url"]).hostname or ""
-            domain_key = domain.split(".")[0] if domain else ""
-            return domain in whitelist or domain_key in normalized_whitelist
+            # Same host match as the rehoster (imgbb serves from ibb.co), so what it rehosted is accepted here. Both
+            # URLs the description embeds (the image and its preview) must be on an allowed host.
+            return RehostManager._en_hosts(image, set(whitelist))
 
         # Check image_list first
         for image in image_list["main"]:

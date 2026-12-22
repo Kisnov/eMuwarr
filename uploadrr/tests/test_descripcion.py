@@ -490,6 +490,24 @@ def test_con_hosts_del_tracker_van_las_capturas_realojadas_y_no_las_de_otro_host
     assert "pixhost" not in texto
 
 
+def test_una_captura_con_la_imagen_en_otro_host_no_entra_aunque_su_miniatura_si(tmp_path):
+    """The description embeds the full image (raw_url) and its preview (img_url): both must be on an allowed host."""
+    mezclada = {"web_url": "https://ibb.co/abc", "raw_url": "https://img.pixhost.to/1.png",
+                "img_url": "https://i.ibb.co/abc/1.png"}
+    imgbb = {"web_url": "https://ibb.co/x", "raw_url": "https://i.ibb.co/x/1.png", "img_url": "https://i.ibb.co/x/1.png"}
+    carpeta = tmp_path / "tmp" / "Peli"
+    carpeta.mkdir(parents=True)
+    (carpeta / "DESCRIPTION.txt").write_text("", encoding="utf-8")
+    meta = {"base_dir": str(tmp_path), "uuid": "Peli", "category": "MOVIE", "screens": 1, "image_list": [mezclada],
+            "rehost_list": {"imgbb": {"main": [imgbb], "episodes": {}}}}
+
+    asyncio.run(DescGenerator(CONFIG, tmp_path).edit_desc(meta, "OE", whitelist=["imgbox", "imgbb"]))
+
+    texto = (carpeta / "[OE]DESCRIPTION.txt").read_text(encoding="utf-8")
+    assert "i.ibb.co/x/1.png" in texto
+    assert "pixhost" not in texto
+
+
 def test_un_capitulo_sin_ninguna_captura_valida_toma_las_realojadas(tmp_path):
     """A pack whose main screenshots already match the whitelist still fills an episode whose own images are all on
     a disallowed host from the rehost list: an episode with none of its images valid counts as short too."""

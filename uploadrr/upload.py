@@ -24,8 +24,8 @@ from src.utils.cerrojo_tmp import CerrojoTmp
 from src.utils.console import console, log, redactor, set_log_level
 from src.trackers import unit3d_tabla
 from src.utils.loads import load_trackers
-from src.utils.meta import (edit_meta, limpiar_tmp_item, load_existing_meta, marcar_paso_hecho, queda_estado_viejo,
-                             save_meta, tmp_de_otro_fichero)
+from src.utils.meta import (edit_meta, limpiar_tmp_item, load_existing_meta, marcar_paso_hecho, nombre_reservado,
+                             queda_estado_viejo, save_meta, tmp_de_otro_fichero)
 from src.utils.queue import apply_delay, expand_auto_queue, normalize_trackers
 from src.utils.torrentman import (TorrentMaker, _base_torrent_valido, fichero_distinto, handle_torrent_creation,
                                   pieza_distinta)
@@ -205,6 +205,14 @@ class Uploadrr:
                 item_name = Path(path).name
                 progress.update(f"Processing {item_name} ({idx}/{total})")
                 eventos.inicio(item_name, "solo_cliente" if item_meta.get("solo_cliente") is not None else "subida", item_meta.get("resume"))
+                if nombre_reservado(path):
+                    log.warning(f"[yellow]Se salta {item_name}: ese nombre lo usa Uploadrr en tmp/[/yellow]")
+                    progress.update(f"Processing {item_name}: Skipped (reserved name)")
+                    skipped += 1
+                    skipped_details.append((path, "Reserved name in tmp/"))
+                    eventos.resultado(False, "tmp_sucio")
+                    del item_meta  # nothing of it is saved under tmp/
+                    continue
                 # Another upload of a different file with the same name uses the same tmp/<uuid>: wait for it.
                 await cerrojo.tomar(base_dir, path, lambda: log.warning(
                     f"[yellow]{item_name}: otra subida usa tmp/ con el mismo nombre; esperando a que termine[/yellow]"))
@@ -214,7 +222,7 @@ class Uploadrr:
                 # es de otro fichero con el mismo nombre.
                 desde_cero = not item_meta.get("resume")
                 if not desde_cero and tmp_de_otro_fichero(base_dir, path):
-                    log.warning(f"[yellow]{item_name}: tmp/ holds another file's state (same name); starting from scratch[/yellow]")
+                    log.warning(f"[yellow]{item_name}: tmp/ guarda el estado de otro fichero con el mismo nombre; se empieza de cero[/yellow]")
                     desde_cero = True
                 if desde_cero:
                     if not limpiar_tmp_item(base_dir, path) and queda_estado_viejo(base_dir, path):

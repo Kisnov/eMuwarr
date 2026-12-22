@@ -103,6 +103,10 @@ uploads: dict[str, str] = {
     "Uploadrr, para no publicar enlaces rotos: reinténtalo.":
         "The screenshots that no longer load couldn't be removed from the earlier preparation ({error}). Uploadrr "
         "isn't launched, so no broken links get published: try again.",
+    "Otra subida está usando la carpeta temporal de este archivo y en ella hay capturas que ya no cargan. No "
+    "se lanza Uploadrr, para no publicar enlaces rotos: reinténtalo cuando termine.":
+        "Another upload is using this file's temporary folder, and it holds screenshots that no longer load. "
+        "Uploadrr isn't launched, so no broken links get published: try again once it finishes.",
     "No se pudo comprobar qué capturas de la preparación anterior ya no cargan ({error}). No se lanza "
     "Uploadrr, para no publicar enlaces rotos: reinténtalo.":
         "Couldn't check which screenshots of the earlier preparation no longer load ({error}). Uploadrr isn't "

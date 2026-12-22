@@ -58,7 +58,7 @@ def test_lo_ya_realojado_de_un_capitulo_se_conserva_al_completarlo(monkeypatch):
     rehoster, meta = _pack({"imgbb": {"main": [], "episodes": {"S01E02": [previa]}}})
     pedidas = []
 
-    async def realoja(_meta, _base, compliant, shortfall, _host):
+    async def realoja(_meta, _base, compliant, shortfall, _host, episode=None):
         pedidas.append(shortfall)
         return [{**_imagen("imgbb", f"e{i}"), "local_file": f"e{i}.png"} for i in (1, 2)][:shortfall]
 
@@ -97,3 +97,70 @@ def test_una_captura_guardada_sin_todas_sus_urls_deja_paso_a_la_nueva():
     juntas = RehostManager._sumar([vieja], nuevas)
     assert [i["local_file"] for i in juntas] == ["s-0.png", "s-1.png", "s-2.png"]
     assert all(i["web_url"] for i in juntas)
+
+
+def test_las_capturas_regeneradas_de_un_capitulo_son_las_suyas(tmp_path, monkeypatch):
+    """Without the episode's PNGs on disk, the shortfall is made up with that episode's new screenshots."""
+    import asyncio
+
+    from src.screenshots import rehoster as modulo
+
+    rehoster = RehostManager({"SCREENS": {}}, tmp_path, None)
+    (tmp_path / "tmp" / "u").mkdir(parents=True)
+
+    class Generador:
+        def __init__(self, *_a):
+            pass
+
+        async def generate_screenshots(self, *_a):
+            return {"main": [{"local_file": "S01E01-0.png"}],
+                    "episodes": {"S01E02": [{"local_file": "S01E02-0.png"}]}}
+
+    class Uploader:
+        async def upload_screenshots(self, _meta, lista, _hosts, _wl):
+            return {"main": lista["main"]}
+
+    monkeypatch.setattr(modulo, "ScreenshotGenerator", Generador)
+    rehoster.uploader = Uploader()
+    meta = {"uuid": "u", "filename": "Serie"}
+    capitulo = asyncio.run(rehoster._rehost_images(meta, [], [], 1, "imgbb", episode="S01E02"))
+    principal = asyncio.run(rehoster._rehost_images(meta, [], [], 1, "imgbb"))
+    assert [i["local_file"] for i in capitulo] == ["S01E02-0.png"]
+    assert [i["local_file"] for i in principal] == ["S01E01-0.png"]
+
+
+def test_las_regeneradas_ya_elegidas_o_realojadas_no_se_suben_otra_vez(tmp_path, monkeypatch):
+    import asyncio
+
+    from src.screenshots import rehoster as modulo
+
+    rehoster = RehostManager({"SCREENS": {}}, tmp_path, None)
+    (tmp_path / "tmp" / "u").mkdir(parents=True)
+    (tmp_path / "tmp" / "u" / "S01E02-1.png").write_bytes(b"x")
+    subidas = []
+
+    class Generador:
+        def __init__(self, *_a):
+            pass
+
+        async def generate_screenshots(self, *_a):
+            return {"main": [], "episodes": {"S01E02": [{"local_file": f"S01E02-{i}.png"} for i in range(4)]}}
+
+    class Uploader:
+        async def upload_screenshots(self, _meta, lista, _hosts, _wl):
+            subidas.extend(i["local_file"] for i in lista["main"])
+            return {"main": lista["main"]}
+
+    monkeypatch.setattr(modulo, "ScreenshotGenerator", Generador)
+    rehoster.uploader = Uploader()
+    ya = {**_imagen("imgbb", "x"), "local_file": "S01E02-0.png"}
+    base = [{**_imagen("pixhost", 1), "local_file": "S01E02-1.png"}]
+    asyncio.run(rehoster._rehost_images({"uuid": "u", "filename": "Serie"}, base, [ya], 3, "imgbb", episode="S01E02"))
+    assert subidas == ["S01E02-1.png", "S01E02-2.png", "S01E02-3.png"]
+
+
+def test_una_captura_con_la_imagen_completa_en_otro_host_no_cumple():
+    rehoster = RehostManager.__new__(RehostManager)
+    mezclada = {**_imagen("imgbb", 1), "raw_url": "https://img.pixhost.to/1.png"}
+    assert rehoster._get_compliant_images([mezclada], {}, {"imgbb"}, 1) == []
+    assert rehoster._get_compliant_images([_imagen("imgbb", 1)], {}, {"imgbb"}, 1) != []
