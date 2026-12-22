@@ -178,6 +178,179 @@ def test_el_minimo_cuenta_las_capturas_automaticas_y_las_del_texto(tmp_path, mon
     assert event["datos"] == {"capturas": expected, "minimo": minimum, "maximo": 0}
 
 
+@pytest.mark.parametrize("use_preview", [False, True])
+def test_existing_manual_capture_is_preserved_and_counts_once(tmp_path, monkeypatch, use_preview):
+    warnings = []
+    monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+    url = CAPTURA["img_url" if use_preview else "raw_url"]
+    embed = f"[url={CAPTURA['web_url']}][IMG=320]{url}[/IMG][/url]"
+    manual = f"Notes\n{embed}\n{embed}"
+
+    output = _edit_desc(tmp_path, manual, validation={"min_screens": 2})
+
+    assert manual in output
+    assert f"[img=500]{CAPTURA['raw_url']}[/img]" not in output
+    assert "[center][/center]" not in output
+    assert len(warnings) == 1
+    assert "Capturas en la descripción: 1, por debajo del mínimo de 2." in warnings[0]
+    warnings.clear()
+    _edit_desc(tmp_path, manual, validation={"min_screens": 1})
+    assert not warnings
+
+
+@pytest.mark.parametrize(
+    "manual",
+    [
+        "{raw}",
+        "[url={raw}]See screenshot[/url]",
+        "[url]{raw}[/url]",
+        "[code][img]{raw}[/img][/code]",
+        "[pre][img]{raw}[/img][/pre]",
+        "[noparse][img]{raw}[/img][/noparse]",
+        "[img=wide]{raw}[/img]",
+        "[img]{raw}?size=other[/img]",
+    ],
+)
+def test_plain_links_and_literal_markup_do_not_hide_a_capture(tmp_path, manual):
+    output = _edit_desc(tmp_path, manual.format(raw=CAPTURA["raw_url"]))
+
+    assert f"[img=500]{CAPTURA['raw_url']}[/img]" in output
+
+
+def test_a_link_to_the_capture_with_an_unrelated_embed_is_not_a_match(tmp_path):
+    manual = f"[url={CAPTURA['raw_url']}][img]https://images.test/other.png[/img][/url]"
+
+    output = _edit_desc(tmp_path, manual)
+
+    assert manual in output
+    assert f"[img=500]{CAPTURA['raw_url']}[/img]" in output
+
+
+def test_one_manual_preview_does_not_count_as_two_different_captures(tmp_path):
+    second = {**CAPTURA, "raw_url": "https://images.test/frame2.png"}
+    manual = f"[img]{CAPTURA['img_url']}[/img]"
+
+    output = _edit_desc(tmp_path, manual, image_list=[CAPTURA, second], screens=2)
+
+    assert manual in output
+    for image in (CAPTURA, second):
+        assert f"[img=500]{image['raw_url']}[/img]" in output
+
+
+def test_a_linked_shared_preview_identifies_its_own_capture(tmp_path, monkeypatch):
+    warnings = []
+    monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+    second = {**CAPTURA, "raw_url": "https://images.test/frame2.png"}
+    manual = f"[url={CAPTURA['raw_url']}][img]{CAPTURA['img_url']}[/img][/url]"
+
+    output = _edit_desc(tmp_path, manual, tracker="TL", image_list=[CAPTURA, second], screens=2,
+                        validation={"min_screens": 2, "max_screens": 2})
+
+    assert output.count(manual) == 1
+    assert f"[url={second['raw_url']}][img]{second['img_url']}[/img][/url]" in output
+    assert not warnings
+
+
+@pytest.mark.parametrize("extra_plain", [False, True])
+def test_exact_linked_preview_does_not_also_count_as_another_full_image(tmp_path, monkeypatch, extra_plain):
+    warnings = []
+    monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+    first = CAPTURA
+    second = {**first, "raw_url": "https://images.test/frame2.png", "img_url": first["raw_url"]}
+    linked = f"[url={second['raw_url']}][img]{second['img_url']}[/img][/url]"
+    manual = linked + (f"\n[img]{first['raw_url']}[/img]" if extra_plain else "")
+
+    output = _edit_desc(tmp_path, manual, tracker="TL", image_list=[first, second], screens=2,
+                        validation={"min_screens": 2, "max_screens": 2})
+
+    assert manual in output
+    assert output.count(linked) == 1
+    auto_first = f"[url={first['raw_url']}][img]{first['img_url']}[/img][/url]"
+    assert (auto_first in output) is not extra_plain
+    assert not warnings
+
+def test_manual_and_automatic_pack_captures_share_the_same_count(tmp_path, monkeypatch):
+    warnings = []
+    monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+    first = {**CAPTURA, "local_file": "ep1.png"}
+    overlap = {**CAPTURA, "local_file": "ep2.png"}
+    second = {**CAPTURA, "local_file": "ep3.png", "raw_url": "https://images.test/frame2.png",
+              "img_url": "https://images.test/thumb2.png"}
+    images = {"main": [first], "episodes": {"E01": [first], "E02": [overlap], "E03": [second, second]}}
+    manual = f"[img]{CAPTURA['raw_url']}[/img]"
+
+    output = _edit_desc(tmp_path, manual, tv_pack=True, image_list=images, validation={"min_screens": 2, "max_screens": 2})
+
+    assert output.count(manual) == 1
+    assert "[spoiler=E01]" not in output
+    assert "[spoiler=E02]" not in output
+    assert "[spoiler=E03]" in output
+    assert output.count(f"[img=500]{second['raw_url']}[/img]") == 1
+    assert not warnings
+
+@pytest.mark.parametrize("tracker", ["EMU", "BLU"])
+def test_complete_comparison_already_contains_the_automatic_capture(tmp_path, monkeypatch, tracker):
+    warnings = []
+    monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+    manual = f"[comparison=A,B]{CAPTURA['raw_url']},https://images.test/other.png[/comparison]"
+
+    output = _edit_desc(tmp_path, manual, tracker=tracker, validation={"min_screens": 3})
+
+    assert output.count(CAPTURA["raw_url"]) == (2 if tracker == "EMU" else 1)
+    assert "[img=500]" not in output
+    assert warnings == [f"{tracker}: Capturas en la descripción: 2, por debajo del mínimo de 3."]
+
+
+def test_a_full_image_and_its_preview_count_as_one_capture(tmp_path, monkeypatch):
+    warnings = []
+    monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+    manual = f"[img]{CAPTURA['raw_url']}[/img][img]{CAPTURA['img_url']}[/img]"
+
+    output = _edit_desc(tmp_path, manual, validation={"min_screens": 2})
+
+    assert manual in output
+    assert "[img=500]" not in output
+    assert warnings == ["EMU: Capturas en la descripción: 1, por debajo del mínimo de 2."]
+
+
+@pytest.mark.parametrize("tracker", ["EMU", "BLU"])
+def test_unclosed_comparison_in_literal_does_not_consume_visible_images(tmp_path, monkeypatch, tracker):
+    warnings = []
+    monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+    visible = f"[img]{CAPTURA['raw_url']}[/img]"
+    literal = "[code][comparison=A,B][/code]"
+    manual = f"{literal}\n{visible}\n[comparison=A,B]https://images.test/b.png,https://images.test/c.png[/comparison]"
+
+    output = _edit_desc(tmp_path, manual, tracker=tracker, validation={"min_screens": 4})
+
+    assert f"{literal}\n{visible}" in output
+    assert "[img=500]" not in output
+    assert warnings == [f"{tracker}: Capturas en la descripción: 3, por debajo del mínimo de 4."]
+
+
+@pytest.mark.parametrize(("marker", "screens"), [("# USE: as-is\n", 1), ("# USE: signature-only\n", 1), ("", 0)])
+def test_full_image_and_preview_count_once_with_automatic_screens_disabled(tmp_path, monkeypatch, marker, screens):
+    warnings = []
+    monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+    manual = f"[img]{CAPTURA['raw_url']}[/img][img]{CAPTURA['img_url']}[/img]"
+
+    output = _edit_desc(tmp_path, marker + manual, screens=screens, validation={"min_screens": 2})
+
+    assert manual in output
+    assert "[img=500]" not in output
+    assert warnings == ["EMU: Capturas en la descripción: 1, por debajo del mínimo de 2."]
+
+
+def test_as_is_suppresses_screens_independently_of_include_screens(tmp_path, monkeypatch):
+    monkeypatch.setattr(DescControl, "from_markers", staticmethod(lambda _: DescControl(as_is=True)))
+    second = {**CAPTURA, "raw_url": "https://images.test/second.png", "img_url": "https://images.test/thumb2.png"}
+    manual = f"[img]{CAPTURA['raw_url']}[/img]"
+
+    output = _edit_desc(tmp_path, f"# USE: as-is\n{manual}", screens=2, image_list=[CAPTURA, second])
+
+    assert output == manual
+
+
 def test_avisa_del_maximo_con_las_capturas_distintas_del_pack(tmp_path, monkeypatch):
     warnings, events = [], []
     monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))

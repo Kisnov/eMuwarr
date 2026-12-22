@@ -26,21 +26,70 @@ AVISO_BAJA_CALIDAD = (
     "[/center]\n\n"
 )
 
-# An image in the text someone wrote. It may be a logo, so it counts towards the minimum of screenshots, never the maximum.
-# The app counts the same ones in trackerValidation.ts.
-_IMAGE = re.compile(r"\[img\b[^\]]*\]\s*([^\s\[\]]+)\s*\[/img\]", re.IGNORECASE)
-# The images of a comparison are bare addresses. As in BBCODE.convert_comparison_to_collapse, only complete rows count.
-_COMPARISON = re.compile(r"\[comparison=([^\]]*)\](.*?)\[/comparison\]", re.DOTALL)
+_LITERAL_BLOCK = re.compile(
+    r"\[(?P<tag>code|pre|noparse)(?:=[^\]\r\n]*)?\].*?(?:\[/(?P=tag)\]|\Z)",
+    re.IGNORECASE | re.DOTALL,
+)
+_DESCRIPTION_MARKUP = re.compile(
+    r"\[comparison=(?P<comparison_sources>[^\]]*)\](?P<comparison_body>.*?)\[/comparison\]"
+    r"|(?:\[url=(?P<link>https?://[^\s\[\]<>]+)\]\s*)?"
+    r"\[img(?:=\d+(?:x\d+)?|[ \t]+[^\]\r\n]+)?\]\s*"
+    r"(?P<image>https?://[^\s\[\]<>]+)\s*\[/img\](?(link)\s*\[/url\])",
+    re.IGNORECASE | re.DOTALL,
+)
 _COMPARISON_IMAGE = re.compile(r"https?://[^\s,\[\]]+\.(?:png|jpg)", re.IGNORECASE)
 
 
-def _images_in(text: str) -> int:
-    """How many different images the text someone wrote holds."""
-    images = set(_IMAGE.findall(text))
-    for sources, block in _COMPARISON.findall(text):
-        found = _COMPARISON_IMAGE.findall(block)
-        images.update(found[:len(found) - len(found) % len(sources.split(","))])
-    return len(images)
+def _description_sections(description: str):
+    """Yield visible text followed by its next literal block, if any."""
+    offset = 0
+    for block in _LITERAL_BLOCK.finditer(description):
+        yield description[offset:block.start()], block[0]
+        offset = block.end()
+    yield description[offset:], ""
+
+
+def _embedded_images(description: str) -> set[tuple[str, str]]:
+    """Find rendered images, including complete comparison rows."""
+    images = set()
+    for visible, _ in _description_sections(description):
+        for match in _DESCRIPTION_MARKUP.finditer(visible):
+            if match["image"]:
+                images.add((match["link"] or "", match["image"]))
+            elif match["comparison_body"]:
+                urls = _COMPARISON_IMAGE.findall(match["comparison_body"])
+                columns = len(match["comparison_sources"].split(","))
+                images.update(("", url) for url in urls[:len(urls) - len(urls) % columns])
+    return images
+
+
+def _manual_image_urls(embedded_images, groups) -> set[str]:
+    """Resolve embedded previews to the full image when the match is unambiguous."""
+    if not embedded_images:
+        return set()
+
+    sources = {}
+    for group in groups:
+        for image in group:
+            if not isinstance(image, dict):
+                continue
+            raw_url = image.get("raw_url")
+            if isinstance(raw_url, str) and raw_url.strip():
+                sources.setdefault(raw_url, set()).add(raw_url)
+                if isinstance(preview := image.get("img_url"), str):
+                    sources.setdefault(preview, set()).add(raw_url)
+
+    manual = set()
+    for link, url in embedded_images:
+        candidates = sources.get(url, ())
+        if link in candidates:
+            manual.add(link)
+        elif not candidates or url in candidates:
+            manual.add(url)
+        elif len(candidates) == 1:
+            manual.update(candidates)
+        # A preview shared by several captures cannot identify an extra distinct image.
+    return manual
 
 
 @dataclass
@@ -278,16 +327,18 @@ class DescGenerator:
                 await self._write_disc_info(descfile, meta.get("discs", []))
 
             # Process base description
-            if control.as_is:
-                await descfile.write(base)
-            else:
-                desc = bbcode.convert_pre_to_code(base)
+            desc = base
+            if not control.as_is:
+                desc = bbcode.convert_pre_to_code(desc)
                 desc = bbcode.convert_hide_to_spoiler(desc)
                 if tracker in ("LDU", "BLU", "LST", "RHD", "RF", "AITHER"):
                     comparison = True
                 if not comparison:
-                    desc = bbcode.convert_comparison_to_collapse(desc, 1000)
-                await descfile.write(desc)
+                    desc = "".join(
+                        bbcode.convert_comparison_to_collapse(text, 1000) + literal
+                        for text, literal in _description_sections(desc)
+                    )
+            await descfile.write(desc)
 
             # Handle music Description
             if meta.get("is_music", False):
@@ -295,9 +346,9 @@ class DescGenerator:
                 return  # Music has its own flow, skip further processing
 
             # Write images
-            screen_count = 0
-            if control.include_screens and not control.as_is:
-                screen_count = await self._write_images(descfile, meta, tracker, whitelist, control)
+            screen_count, total = await self._write_images(
+                descfile, meta, tracker, whitelist, control, embedded_images=_embedded_images(desc),
+            )
 
             # Write signature
             if control.include_signature and not control.as_is:
@@ -306,7 +357,6 @@ class DescGenerator:
         if validation:
             minimum = validation.get("min_screens", 0)
             maximum = validation.get("max_screens", 0)
-            total = screen_count + _images_in(base)
             outside = None
             if total < minimum:
                 outside = total
@@ -463,14 +513,27 @@ class DescGenerator:
         return result
 
     async def _write_images(
-        self, descfile, meta: Dict, tracker: str, whitelist: List[str] = None, control: DescControl = None, img_size: int = None
-    ) -> int:
-        """Write the selected screenshots and count distinct images included."""
-        if meta.get("screens", 0) == 0:
-            return 0
+        self, descfile, meta: Dict, tracker: str, whitelist: List[str] = None, control: DescControl = None,
+        img_size: int = None, *, embedded_images: set[tuple[str, str]] = None,
+    ) -> tuple[int, int]:
+        """Return the counts of added screenshots and distinct images present."""
+        embedded_images = embedded_images or set()
+        if meta.get("screens", 0) == 0 or (control and (control.as_is or not control.include_screens)):
+            known = meta.get("image_list") or []
+            if isinstance(known, dict):
+                groups = (known.get("main", []), *known.get("episodes", {}).values())
+            else:
+                groups = (known,)
+            return 0, len(_manual_image_urls(embedded_images, groups))
         images = await self._get_valid_images(meta, tracker, whitelist)
-        if not images["main"] and not images["episodes"]:
-            return 0
+        main = [image for image in images["main"] if isinstance(image, dict)]
+        episodes = {}
+        if meta.get("tv_pack") and meta.get("per_episode_screens", True):
+            main_files = {image.get("local_file") for image in main} - {None}
+            for name, group in images["episodes"].items():
+                group = [image for image in group if isinstance(image, dict)]
+                if not main_files.intersection(image.get("local_file") for image in group):
+                    episodes[name] = group  # The first episode already supplies the main captures.
 
         if img_size is None:
             img_size = 350 if tracker in ("CBR", "TVC", "PTP") else self.config["DEFAULT"].get("img_size", 500)
@@ -478,51 +541,39 @@ class DescGenerator:
             img_size = ""
 
         inline_imgs = int(self.config["DEFAULT"].get("inline_imgs", 0)) or 0
-        included = set()
+        img_tag = f"[img={img_size}]" if img_size else "[img]"
+        manual = _manual_image_urls(embedded_images, (main, *episodes.values()))
+        added = set()
 
-        # Write main images
-        await descfile.write("\n[center]")
-        for i, image in enumerate(images["main"]):
-            try:
-                raw_url = image["raw_url"]
-                img_tag = f"[img={img_size}]" if img_size else "[img]"
-                if tracker in ("PTP", "TMG"):
-                    await descfile.write(f"[img]{raw_url}[/img]")
-                elif tracker == "TL":
-                    await descfile.write(f"[url={raw_url}][img]{image['img_url']}[/img][/url]")
-                else:
-                    await descfile.write(f"[url={raw_url}]{img_tag}{raw_url}[/img][/url] ")
-                if isinstance(raw_url, str) and raw_url.strip() and (tracker != "TL" or image["img_url"]):
-                    included.add(raw_url)
-                if inline_imgs and i % inline_imgs == inline_imgs - 1:
-                    await descfile.write("\n")
-            except (KeyError, TypeError):
-                continue
-        await descfile.write("[/center]")
-
-        # Write episode images
-        if meta.get("tv_pack") and meta.get("per_episode_screens", True) and images["episodes"]:
-            await descfile.write("\n[center][spoiler=Episode Screens]")
-            main_files = {image.get("local_file") for image in images["main"]}
-            for ep_name, ep_images in images["episodes"].items():
-                if main_files & {image.get("local_file") for image in ep_images}:
-                    continue  # el primer capítulo ya va en las principales
-                await descfile.write(f"\n[spoiler={ep_name}][center]")
-                for i, image in enumerate(ep_images):
-                    try:
-                        raw_url = image["raw_url"]
-                        img_tag = f"[img={img_size}]" if img_size else "[img]"
-                        await descfile.write(f"[url={raw_url}]{img_tag}{raw_url}[/img][/url] ")
-                        if isinstance(raw_url, str) and raw_url.strip():
-                            included.add(raw_url)
-                        if inline_imgs and i % inline_imgs == inline_imgs - 1:
-                            await descfile.write("\n")
-                    except (KeyError, TypeError):
+        def render(group, *, main_group=False):
+            parts = []
+            for image in group:
+                raw_url = image.get("raw_url")
+                if not isinstance(raw_url, str) or not raw_url.strip() or raw_url in manual or raw_url in added:
+                    continue
+                if main_group and tracker in ("PTP", "TMG"):
+                    tag = f"[img]{raw_url}[/img]"
+                elif main_group and tracker == "TL":
+                    preview = image.get("img_url")
+                    if not isinstance(preview, str) or not preview.strip():
                         continue
-                await descfile.write("[/center][/spoiler]")
-            await descfile.write("\n[/spoiler][/center]")
+                    tag = f"[url={raw_url}][img]{preview}[/img][/url]"
+                else:
+                    tag = f"[url={raw_url}]{img_tag}{raw_url}[/img][/url] "
+                added.add(raw_url)
+                parts.append(tag + ("\n" if inline_imgs and (len(parts) + 1) % inline_imgs == 0 else ""))
+            return "".join(parts)
 
-        return len(included)
+        if rendered := render(main, main_group=True):
+            await descfile.write(f"\n[center]{rendered}[/center]")
+        episode_blocks = []
+        for name, group in episodes.items():
+            if rendered := render(group):
+                episode_blocks.append(f"\n[spoiler={name}][center]{rendered}[/center][/spoiler]")
+        if episode_blocks:
+            await descfile.write("\n[center][spoiler=Episode Screens]" + "".join(episode_blocks) + "\n[/spoiler][/center]")
+
+        return len(added), len(manual | added)
 
     async def _write_signature(self, descfile, meta: Dict, tracker: str):
         """Helper method to write signature."""
