@@ -286,4 +286,5 @@ export const settingsTabs: Record<string, string> = {
   'Dirección de eMuwarr': "Adreça d'eMuwarr",
   'La que abres en el navegador, también desde el móvil. Con ella, cada aviso de una petición en Discord o Telegram lleva un enlace «Subir» que abre el asistente con esa petición. Vacía: sin enlace.': "La que obres al navegador, també des del mòbil. Amb aquesta, cada avís d'una petició a Discord o Telegram porta un enllaç «Puja» que obre l'assistent amb aquesta petició. Buida: sense enllaç.",
   'Usar la de esta pestaña': "Fes servir la d'aquesta pestanya",
+  'Esta sesión se ha cerrado con la restauración.': 'Aquesta sessió s\'ha tancat amb la restauració.',
 }
