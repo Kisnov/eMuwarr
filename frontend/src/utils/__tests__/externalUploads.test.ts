@@ -37,6 +37,8 @@ describe('external uploads', () => {
     const ticks = new Set(['emu:1>nobs', 'emu:1>mnv'])
     expect([...keepTicks(ticks, [both], [doubt])]).toEqual(['emu:1>mnv'])
     expect([...keepTicks(ticks, [both], [{ ...both, destinations: both.destinations.slice(0, 1) }])]).toEqual(['emu:1>nobs'])
+    // Another doubt than the one that was accepted.
+    expect([...keepTicks(ticks, [both], [{ ...both, destinations: both.destinations.map(d => ({ ...d, text: d.text && 'otra' })) }])]).toEqual(['emu:1>nobs'])
   })
 
   it('one request per set of trackers, of at most the given size, and never a tracker not ticked on that row', () => {
@@ -48,9 +50,13 @@ describe('external uploads', () => {
 
   it('says what stands in the way of the ones that go nowhere', () => {
     const at = (state: 'has_it' | 'refused') => row({ state: 'nowhere', destinations: [{ tracker: 'nobs', state, text: 'x' }] })
-    expect(blockedGroup(row({}))).toBeNull()
-    expect(blockedGroup(row({ state: 'no_item' }))).toBe('no_item')
-    expect([blockedGroup(at('has_it')), blockedGroup(at('refused')), blockedGroup(row({ state: 'nowhere' }))]).toEqual(['taken', 'rules', 'movie_folder'])
+    const targets = [{ id: 'emu' }, { id: 'nobs' }]
+    const group = (r: ExternalUpload) => blockedGroup(r, targets)
+    expect(group(row({}))).toBeNull()
+    expect(group(row({ state: 'no_item' }))).toBe('no_item')
+    expect([group(at('has_it')), group(at('refused')), group(row({ state: 'nowhere' }))]).toEqual(['taken', 'rules', 'movie_folder'])
+    // Only its own tracker has a key: nothing to do with folders.
+    expect(blockedGroup(row({ state: 'nowhere' }), [{ id: 'emu' }])).toBe('no_target')
   })
 
   it('adds up several requests and groups the skipped ones by reason', () => {

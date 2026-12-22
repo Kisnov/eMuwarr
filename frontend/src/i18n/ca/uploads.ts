@@ -399,4 +399,7 @@ export const uploads: Record<string, string> = {
   'Desmarcar todas': 'Desmarca-les totes',
   'Hacer {n} subida': 'Fes {n} pujada',
   'Hacer {n} subidas': 'Fes {n} pujades',
+  'Sin otro tracker configurado': 'Sense cap altre tracker configurat',
+  'Añade la clave de otro tracker en Configuración para poder llevarlas.': "Afegeix la clau d'un altre tracker a Configuració per poder-les portar.",
+  'Cuando esté arreglado, vuelve a marcarla aquí.': 'Quan estigui arreglat, torna-la a marcar aquí.',
 }

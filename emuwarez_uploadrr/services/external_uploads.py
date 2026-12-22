@@ -240,7 +240,7 @@ class _Library:
 
     def place_of(self, item_id: int, *, folder: bool) -> Optional[str]:
         """Where the library has `item_id`, as seen here: its file, or the folder of its first one."""
-        path = next((self.file_paths[i] for i in self.owner_files.get(item_id, ())), None)
+        path = self.file_paths.get(item_id) or next((self.file_paths[i] for i in self.owner_files.get(item_id, ())), None)
         return posixpath.dirname(_norm(path)) if path and folder else path
 
     def _fits(self, item_id: int, size: Optional[int]) -> bool:
@@ -353,9 +353,9 @@ class _Destinations:
                  app_uploads: dict[tuple[int, str], int], your_sizes: dict[str, set[tuple[int, str]]],
                  by_content: dict[str, list[dict]]):
         self.conn, self.targets, self.items = conn, targets, items
-        # The title of each season's series.
-        self.series = {i: s["title"] for i, s in _items(
-            conn, sorted({i["parent_id"] for i in items.values() if i["item_type"] == "season" and i["parent_id"]})).items()}
+        # What a season or an episode hangs from, up to its series.
+        self.parents = _items(conn, sorted({i["parent_id"] for i in items.values() if i["parent_id"]}))
+        self.parents.update(_items(conn, sorted({p["parent_id"] for p in self.parents.values() if p["parent_id"]})))
         self.app_uploads, self.your_sizes, self.by_content = app_uploads, your_sizes, by_content
         self._cache: dict[tuple[int, str], dict] = {}
 
@@ -384,9 +384,11 @@ class _Destinations:
         return {"tracker": target.id, "state": state, "text": text, "search_url": search_url}
 
     def _search_url(self, item: dict, target: trackers.Tracker) -> str:
-        """That tracker's own search for the title (a season's: its series'), to look by hand at what it has."""
-        title = self.series.get(item.get("parent_id")) or item["title"]
-        return f"{target.url.rstrip('/')}/torrents?{urlencode({'name': title or ''})}"
+        """That tracker's own search for the title (a season's or an episode's: its series'), to look by hand at what
+        it has."""
+        while item["parent_id"] in self.parents:
+            item = self.parents[item["parent_id"]]
+        return f"{target.url.rstrip('/')}/torrents?{urlencode({'name': item['title'] or ''})}"
 
     def _judged(self, item_id: int, target: trackers.Tracker) -> dict:
         key = (item_id, target.id)
@@ -431,11 +433,11 @@ SYMLINK = N_("qBittorrent lo siembra desde un enlace simbólico ({path}) fuera d
 
 def _unverified(destination: dict, why: str) -> dict:
     """A folder matched only by its size and name may hold another copy than the library's, whose languages and
-    quality the advice used: what looked possible becomes something to check. A refusal or «it has it» keeps its
-    own sentence, which says what it was judged on."""
-    if destination["state"] != POSSIBLE:
+    quality the advice used: what looked possible becomes something to check, and what was to check has one more
+    thing. A refusal or «it has it» keeps its own sentence, which says what it was judged on."""
+    if destination["state"] not in (POSSIBLE, REVIEW):
         return destination
-    return {**destination, "state": REVIEW, "text": i18n.t(why)}
+    return {**destination, "state": REVIEW, "text": " ".join(x for x in (destination["text"], i18n.t(why)) if x)}
 
 
 def _row(source: trackers.Tracker, upload: dict, state: str, *, torrent: Optional[dict] = None,

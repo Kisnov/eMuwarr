@@ -34,24 +34,28 @@ export function searchRows(rows: readonly ExternalUpload[], search: string): Ext
   })
 }
 
-// The ticks that still hold with a new reading: the copy is still offered, and it doesn't need a look it didn't need
-// when it was ticked.
+// The ticks that still hold with a new reading: the copy is still offered, without any doubt that wasn't on screen when
+// it was ticked.
 export function keepTicks(ticked: ReadonlySet<string>, before: readonly ExternalUpload[], now: readonly ExternalUpload[]): Set<string> {
-  const states = (rows: readonly ExternalUpload[]) => new Map(rows.flatMap(r => offersOf(r).map(d => [copyKey(r, d.tracker), d.state])))
+  const states = (rows: readonly ExternalUpload[]) => new Map(rows.flatMap(r => offersOf(r).map(d => [copyKey(r, d.tracker), d])))
   const old = states(before)
   const current = states(now)
-  return new Set([...ticked].filter(k => current.has(k) && !(current.get(k) === 'review' && old.get(k) !== 'review')))
+  return new Set([...ticked].filter(k => {
+    const d = current.get(k)
+    return d && (d.state === 'possible' || (old.get(k)?.state === 'review' && old.get(k)?.text === d.text))
+  }))
 }
 
 // Why the ones that can't go can't, in the order they are listed. `nowhere` splits by what stands in the way.
-export type BlockedGroup = 'rules' | 'movie_folder' | 'taken' | Exclude<ExternalUploadState, 'ready' | 'nowhere'>
+export type BlockedGroup = 'no_target' | 'rules' | 'movie_folder' | 'taken' | Exclude<ExternalUploadState, 'ready' | 'nowhere'>
 export const BLOCKED_GROUPS: readonly BlockedGroup[] = [
-  'no_torrent', 'incomplete', 'unreachable', 'no_item', 'ambiguous', 'movie_folder', 'rules', 'taken']
+  'no_target', 'no_torrent', 'incomplete', 'unreachable', 'no_item', 'ambiguous', 'movie_folder', 'rules', 'taken']
 
-export function blockedGroup(r: ExternalUpload): BlockedGroup | null {
+// `targets`: the trackers there is a key for.
+export function blockedGroup(r: ExternalUpload, targets: readonly { id: string }[]): BlockedGroup | null {
   if (r.state === 'ready') return null
   if (r.state !== 'nowhere') return r.state
-  if (r.destinations.length === 0) return 'movie_folder'
+  if (r.destinations.length === 0) return targets.some(x => x.id !== r.source) ? 'movie_folder' : 'no_target'
   return r.destinations.some(d => d.state === 'refused') ? 'rules' : 'taken'
 }
 

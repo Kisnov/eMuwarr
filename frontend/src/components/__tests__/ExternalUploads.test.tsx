@@ -161,6 +161,7 @@ describe('ExternalUploadsView', () => {
     expect(texto()).toContain('1 con dudas')
     expect(boton('Hacer 3 subidas')).toBeTruthy()
     await pulsar(boton('Desmarcar todas'))
+    expect(document.activeElement).toBe(sender())
     expect(boton('Subir')?.getAttribute('aria-disabled')).toBe('true')
   })
 
@@ -174,6 +175,7 @@ describe('ExternalUploadsView', () => {
     await pulsar(boton('Ver la marcada'))
     expect(box('Peli 2020 1080p')?.checked).toBe(true)
     expect(boton('Ver la marcada')).toBeUndefined()
+    expect(document.activeElement?.textContent).toBe('Subidas hechas fuera')
   })
 
   it('chosen a tracker, the list and the bulk button are about it alone', async () => {
@@ -217,6 +219,9 @@ describe('ExternalUploadsView', () => {
     await esperar(() => !box('Otra'))
     expect(box('Tercera')!.checked).toBe(true)
     expect(boton('Hacer 1 subida')).toBeTruthy()
+    // And its line says so.
+    expect([...document.querySelectorAll('.ext-mal li')].map(li => li.querySelector('.ext-ayuda')?.textContent)).toEqual([
+      'Cuando esté arreglado, vuelve a marcarla aquí.', 'Sigue marcada aquí, para volver a intentarlo cuando esté arreglado.'])
   })
 
   it('a failed first reading says why and can be retried', async () => {

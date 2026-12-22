@@ -34,6 +34,7 @@ const toggled = <T,>(set: ReadonlySet<T>, values: readonly T[], on: boolean) => 
 
 // What each group of uploads that can't go needs. `fix`: something can be done about it.
 const groupText = (g: BlockedGroup): { title: string; help: string; fix?: boolean } => ({
+  no_target: { title: t('Sin otro tracker configurado'), fix: true, help: t('Añade la clave de otro tracker en Configuración para poder llevarlas.') },
   no_torrent: { title: t('Sin torrent en qBittorrent'), fix: true, help: t('Si aún tienes el contenido, añade a qBittorrent el .torrent descargado de la página de esa subida.') },
   incomplete: { title: t('Incompletas en qBittorrent'), fix: true, help: t('Espera a que su torrent esté al 100 %.') },
   unreachable: { title: t('eMuwarr no ve el fichero'), fix: true, help: t('Revisa las carpetas montadas: eMuwarr tiene que ver el contenido en la misma ruta que qBittorrent.') },
@@ -172,6 +173,7 @@ export function ExternalUploadsView({ data, send, onClose, onVerLote }: {
   const [applied, setApplied] = useState<ExternalUploadsReport | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const page = useRef<HTMLElement>(null)
+  const sendButton = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
   // On a phone the whole view scrolls and the list has no box of its own (subidas.css).
   const narrow = useCoincide('(max-width: 760px)')
@@ -202,7 +204,7 @@ export function ExternalUploadsView({ data, send, onClose, onVerLote }: {
   ]), [report])
   const nameOf = (id: string) => trackerNames.get(id) ?? id
   const ready = useMemo(() => rows.filter(r => offersOf(r).length > 0), [rows])
-  const blocked = useMemo(() => rows.filter(r => blockedGroup(r) !== null), [rows])
+  const blocked = useMemo(() => rows.filter(r => blockedGroup(r, report?.targets ?? []) !== null), [rows, report])
   const targets = (report?.targets ?? []).filter(x => report?.ready_by_target[x.id])
 
   const inTarget = useMemo(() => ready.filter(r => offersOf(r, target).length > 0), [ready, target])
@@ -222,7 +224,7 @@ export function ExternalUploadsView({ data, send, onClose, onVerLote }: {
     const line = (row: ExternalUpload, reason: string | null = null): Line => ({ key: places.get(row) ?? -1, row, reason })
     if (tab !== 'blocked') return shown.map(r => line(r))
     return BLOCKED_GROUPS.flatMap((group, i) => {
-      const mine = shown.filter(r => blockedGroup(r) === group)
+      const mine = shown.filter(r => blockedGroup(r, report?.targets ?? []) === group)
       if (!mine.length) return []
       const open = openByDefault !== groupsToggled.has(group)
       // The same reason on every row is said once, in the title.
@@ -231,7 +233,7 @@ export function ExternalUploadsView({ data, send, onClose, onVerLote }: {
       return [{ key: -10 - i, group, count: mine.length, reason: shared },
         ...(open ? mine.map(r => line(r, shared || r.state === 'nowhere' ? null : r.reason)) : [])]
     })
-  }, [tab, shown, places, groupsToggled, openByDefault])
+  }, [tab, shown, places, groupsToggled, openByDefault, report])
 
   // What would go: the uploads with some copy ticked, and how many copies to each tracker.
   const chosen = useMemo(() => ready.filter(r => offersOf(r).some(d => ticked.has(copyKey(r, d.tracker)))), [ready, ticked])
@@ -247,11 +249,17 @@ export function ExternalUploadsView({ data, send, onClose, onVerLote }: {
   const showElsewhere = () => {
     setTarget(''); setSearch('')
     setTab(elsewhere.some(r => isClear(r)) ? 'clear' : 'review')
+    // Its button is gone: from the start of that list.
+    heading.current?.focus()
+  }
+  const clearAll = () => {
+    setTicked(new Set())
+    // This button goes away, and on a phone the send one too.
+    ;(narrow ? heading : sendButton).current?.focus({ preventScroll: true })
   }
   // The report the view opened with may be old: it can be picked from, but sending waits for one read since then.
   const canSend = chosen.length > 0 && !sending && loads > loadsAtOpening && !failure && applied === report
   const outcome = useRef<HTMLDivElement>(null)
-  const sendButton = useRef<HTMLButtonElement>(null)
   const submit = async () => {
     if (!canSend) return
     const queued = await send.send(chosen, ticked)
@@ -445,7 +453,9 @@ export function ExternalUploadsView({ data, send, onClose, onVerLote }: {
                           {row?.item_id != null && (
                             <> <a className="ext-enlace" href={`/library/${row.item_id}`} target="_blank" rel="noreferrer">{t('Ver en la biblioteca')} <ExternalLinkButtonIcon /></a></>
                           )}
-                          <div className="ext-ayuda">{someQueued.has(k) ? t('Cuando esté arreglado, inténtalo desde «Subir también a otros trackers».') : t('Sigue marcada aquí, para volver a intentarlo cuando esté arreglado.')}</div>
+                          <div className="ext-ayuda">{someQueued.has(k) ? t('Cuando esté arreglado, inténtalo desde «Subir también a otros trackers».')
+                            : ticked.has(`${k}>${id}`) ? t('Sigue marcada aquí, para volver a intentarlo cuando esté arreglado.')
+                              : t('Cuando esté arreglado, vuelve a marcarla aquí.')}</div>
                         </li>
                       )
                     }))}
@@ -547,7 +557,7 @@ export function ExternalUploadsView({ data, send, onClose, onVerLote }: {
               {elsewhere.length === 1 ? t('Ver la marcada') : t('Ver las {n} marcadas', { n: formatNumero(elsewhere.length) })}
             </button>
           )}
-          {copies > 0 && !elsewhere.length && !sending && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTicked(new Set())}>{t('Desmarcar todas')}</button>}
+          {copies > 0 && !elsewhere.length && !sending && <button type="button" className="btn btn-ghost btn-sm" onClick={clearAll}>{t('Desmarcar todas')}</button>}
           <button type="button" ref={sendButton} className="btn btn-primary" aria-disabled={!canSend} onClick={submit}>
             {sending ? t('Encolando…') : copies === 0 ? t('Subir') : copies === 1 ? t('Hacer {n} subida', { n: copies }) : t('Hacer {n} subidas', { n: formatNumero(copies) })}
           </button>

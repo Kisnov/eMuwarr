@@ -403,4 +403,7 @@ export const uploads: Record<string, string> = {
   'Desmarcar todas': 'Clear all',
   'Hacer {n} subida': 'Make {n} upload',
   'Hacer {n} subidas': 'Make {n} uploads',
+  'Sin otro tracker configurado': 'No other tracker set up',
+  'Añade la clave de otro tracker en Configuración para poder llevarlas.': "Add another tracker's key in Settings to be able to take them.",
+  'Cuando esté arreglado, vuelve a marcarla aquí.': 'Once it is fixed, select it here again.',
 }

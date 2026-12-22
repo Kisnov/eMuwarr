@@ -215,7 +215,15 @@ export function RejillaVirtual<T>({ items, clave, minimo, hueco, contenedor, pin
   )
 }
 
-// Dónde está el scroll del contenedor, descontada la cabecera fija si la hay.
+// Dónde empieza un elemento en la página, sin contar el scroll y en el mismo espacio sin escalar que offsetHeight.
+const inicioDe = (el: HTMLElement | null): number => {
+  let y = 0
+  for (let e = el; e; e = e.offsetParent as HTMLElement | null) y += e.offsetTop
+  return y
+}
+
+// Dónde está el scroll del contenedor, descontada la cabecera fija si la hay y lo que haya encima de la tabla dentro
+// del mismo contenedor (en el móvil, «Subidas hechas fuera» se desplaza entera).
 function useVista(contenedor: RefObject<HTMLElement | null>, cabecera?: RefObject<HTMLElement | null>) {
   const [vista, setVista] = useState({ desde: 0, alto: 0, ancho: 0 })
   // useEffect y no useLayoutEffect: el contenedor es un antepasado, y React
@@ -229,7 +237,8 @@ function useVista(contenedor: RefObject<HTMLElement | null>, cabecera?: RefObjec
     // vez por fotograma, y rAF se para en una pestaña en segundo plano, que
     // dejaba la ventana sin actualizar al volver a ella.
     const leer = () => {
-      const cab = cabecera?.current?.offsetHeight ?? 0
+      const cab = cabecera?.current
+        ? cabecera.current.offsetHeight + Math.max(0, inicioDe(cabecera.current.closest('table')) - inicioDe(el)) : 0
       setVista(v => {
         const desde = Math.floor(Math.max(0, el.scrollTop - cab) / PASO_PX) * PASO_PX
         const alto = el.clientHeight

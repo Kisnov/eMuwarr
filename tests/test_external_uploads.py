@@ -364,6 +364,23 @@ def test_one_to_review_links_to_the_trackers_search_with_its_title(conn, monkeyp
     assert (row["item_year"], row["poster_url"]) == (2020, "/p.jpg")
 
 
+def test_an_episode_matched_by_size_says_both_doubts_and_is_searched_by_its_series(conn, monkeypatch, tmp_path):
+    """An episode hangs from its season: the search goes up to the series, whose name the releases carry. No catalog
+    read and another file than the library's are two things to check, with the two paths to compare."""
+    conn.execute("DELETE FROM app_state")
+    library, seeded = _file(tmp_path, "Serie S01E01.mkv"), _file(tmp_path, "Serie.S01E01.1080p.mkv")
+    _season(conn, str(library))
+    conn.execute("UPDATE library_items SET title = 'Mi serie' WHERE item_type = 'series'")
+    conn.execute("UPDATE library_items SET title = 'Serie S01E01 - Piloto' WHERE item_type = 'episode'")
+    _read(conn, "emu", (101, "Serie S01E01 1080p WEB-DL", GiB))
+    _qbit(monkeypatch, _torrent(seeded, GiB))
+    row = _only(eu.report(conn))
+    destination = row["destinations"][0]
+    assert destination["state"] == eu.REVIEW and destination["search_url"].endswith("/torrents?name=Mi+serie")
+    assert destination["text"] == f"No se sabe si N.O.B.S ya la tiene: búscala antes de subirla. {eu.GUESSED_FILE}"
+    assert row["library_path"] == str(library)
+
+
 def test_without_qbittorrent_or_readings(conn, monkeypatch):
     monkeypatch.setattr(seeding_qbit, "_torrents", lambda *a, **k: (None, "sin conexión", time.time()))
     _read(conn, "emu", (1, "Peli", GiB))
