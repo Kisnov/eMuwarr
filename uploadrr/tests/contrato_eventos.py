@@ -48,6 +48,8 @@ def validar(evento: dict) -> None:
             assert _es(valor, datos[nombre]["tipo"])
             if datos[nombre]["tipo"] == "array":
                 assert all(_es(x, datos[nombre]["items"]) for x in valor)
+                if "valores" in datos[nombre]:
+                    assert valor and set(valor) <= set(CONTRATO["valores"][datos[nombre]["valores"]])
 
 
 def validar_linea_final(eventos: list) -> None:

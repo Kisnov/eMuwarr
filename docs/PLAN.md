@@ -41,12 +41,8 @@ fichero en el mismo PR que cierra un punto: bórralo.**
 ## Por hacer: subir a más trackers
 
 Ya se sube a eMuwarez, N.O.B.S, Milnueve, Torrenteros, Lat-Team, DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD (cómo
-se añade un UNIT3D: [guía de trackers](trackers.md#adding-a-unit3d-tracker) y `tests/test_complete_trackers.py`). Queda:
-
-- **Cada tracker, un solo fichero** (`uploadrr/data/trackers/<X>.json`, versión 2). La app saca de él su lista de
-  trackers y Uploadrr, la clase de cada uno. Véase [cómo escribir el fichero](trackers-ids.md#cómo-escribir-el-fichero-de-un-tracker).
-  - El Resumen revisa el nombre y la descripción por destino. Uploadrr comprueba el nombre definitivo y
-    el número de capturas automáticas que añade a la descripción antes de enviar el formulario.
+se añade un UNIT3D: [guía de trackers](trackers.md#adding-a-unit3d-tracker) y
+[su fichero](trackers-ids.md#cómo-escribir-el-fichero-de-un-tracker)). Queda:
 
 - **Por probar en el NAS:**
   - La primera lectura del catálogo de N.O.B.S y Milnueve: los nombres de sus categorías de series

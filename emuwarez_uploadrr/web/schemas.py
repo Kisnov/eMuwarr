@@ -1552,6 +1552,10 @@ class UploadTarget(BaseModel):
 
 class SummaryTarget(UploadTarget):
     validation: TrackerValidation
+    # The screenshots Uploadrr takes by itself (uploadrr_config.automatic_screenshots); None when it isn't known.
+    capturas: Optional[int] = None
+    # Whether a pack also gets screenshots of each of its episodes (the setting emu.per_episode_screens): then its total isn't known.
+    capturas_por_capitulo: bool = False
 
 
 class TrackerRulesResponse(BaseModel):

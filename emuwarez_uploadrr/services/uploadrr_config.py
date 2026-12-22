@@ -15,6 +15,7 @@ from typing import Optional
 from .uploadrr_yaml import (
     find_child_block,
     find_top_block,
+    get_block_key,
     get_child_inline_mapping,
     set_block_key,
     set_child_inline_mapping,
@@ -55,6 +56,20 @@ def read_config_lines(config_path: Path) -> list[str]:
     if not config_path.exists():
         return []
     return config_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+
+
+def automatic_screenshots(conn) -> Optional[int]:
+    """How many screenshots Uploadrr takes for a file (a pack's main ones), from the user's config.yaml (3 without the
+    key, as in its args.py); None when that file can't be read. The app never sends `-s` nor changes the key."""
+    from .uploadrr_contract import get_runtime_settings
+    try:
+        lines = read_config_lines(default_uploadrr_config_path(get_runtime_settings(conn)["uploadrr_path"]))
+        value = get_block_key(lines, "SCREENS", "screen_count")
+        if not lines or (value is None and any("screen_count" in line.partition("#")[0] for line in lines)):
+            return None  # no file, or written in a way the line reader doesn't follow
+        return max(0, int(value or 3))
+    except (OSError, TypeError, ValueError):
+        return None
 
 
 def staged_config_text(lines: list[str]) -> str:
@@ -396,6 +411,7 @@ def stage_tracker_config(lines: list[str], tracker: str, *, api_key: str) -> tup
 __all__ = [
     "default_uploadrr_config_path",
     "read_config_lines",
+    "automatic_screenshots",
     "staged_config_text",
     "stage_tmdb_key",
     "stage_emu_config",

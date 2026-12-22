@@ -128,7 +128,8 @@ file and a logo), not revived from git history.
   line) to `RUTA`, next to the text lines, which stay unchanged for at least one version. Without it nothing is written. A
   write failure is logged once and never aborts. Every event has `v` (1), `ts` (ISO UTC) and `ev`, and never a secret.
   Events: `inicio`, `fase` (`clave`, `estado`, `pct`), `paso_hecho`, `subido` (`torrent_id`, `url`), `cliente`, `aviso`
-  (`pack_incompleto`), `resultado`. Each item ends with exactly one `resultado` as its last line (`ok`, `codigo`, optional
+  (`pack_incompleto`, and, against the tracker file's `validation`, `nombre_incompleto` and `capturas_fuera_de_rango`:
+  they never stop the upload), `resultado`. Each item ends with exactly one `resultado` as its last line (`ok`, `codigo`, optional
   `detalle`; a `duplicado` adds `candidatos`, at most 5 `{nombre, tamaño, enlace}` that `dupe_check` counted, best name
   match first, `enlace` being the `/torrents/<id>` page: never `download_link`, which carries the rsskey); the exit code does not change. No `resultado` at the end means the process died mid-run (a signal, a kill), and
   an `ok: true` may come without a `subido` when the tracker gave no link: `subido`, when present, is authoritative. `subido` is also saved first as `meta["subido"] = {id, url}` (informative: a
