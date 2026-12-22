@@ -210,6 +210,11 @@ const elegirCapitulo = (id: 21 | 22) =>
 const trackerReport = (name: string) => [...document.querySelectorAll('.asist-dato-nota')]
   .find(el => el.querySelector('strong')?.textContent === name)?.textContent
 
+const escribirDescripcion = (area: HTMLTextAreaElement, value: string) => act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, value)
+  area.dispatchEvent(new Event('input', { bubbles: true }))
+})
+
 describe('película', () => {
   it('si el archivo no es accesible, el error se anuncia y dice qué comprobar', async () => {
     m(nom.getNomenclatureFields).mockRejectedValueOnce(new Error('Archivo no accesible desde la app: /data/peli.mkv'))
@@ -609,28 +614,39 @@ describe('película', () => {
     const casilla = (nombre: string) => [...document.querySelectorAll<HTMLLabelElement>('label.asist-casilla')]
       .find(l => l.textContent?.trim() === nombre)!.querySelector('input')!
     const area = (nombre: string) => document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${nombre}"]`)!
-    const escribirEn = async (el: HTMLTextAreaElement, valor: string) => {
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(el, valor)
-        el.dispatchEvent(new Event('input', { bubbles: true }))
-      })
-    }
     await pulsar(casilla('N.O.B.S'))
     await pulsar(casilla('Milnueve'))
-    await escribirEn(area('Descripción propia (BBCode)'), '[b]Común[/b]')
+    await escribirDescripcion(area('Descripción propia (BBCode)'), '[b]Común[/b]')
     await pulsar(casilla('Otra para Milnueve'))
     expect(area('Descripción para Milnueve').value).toBe('[b]Común[/b]')  // empieza con la común
     expect(trackerReport('N.O.B.S')).toBe('N.O.B.S · ⚠ No se reconoce el año.')
-    await escribirEn(area('Descripción para Milnueve'), '# USE: as-is')
+    await escribirDescripcion(area('Descripción para Milnueve'), '# USE: as-is')
     expect(trackerReport('Milnueve')).toBe('Milnueve · ⚠ El marcador desactiva las capturas automáticas. Capturas: 0 de 1 como mínimo.')
-    await escribirEn(area('Descripción para Milnueve'), '')
+    await escribirDescripcion(area('Descripción para Milnueve'), '')
     expect(trackerReport('Milnueve')).toBe('Milnueve · ✓ Capturas previstas: 4.')
-    await escribirEn(area('Descripción para Milnueve'), '[b]Solo Milnueve[/b]')
+    await escribirDescripcion(area('Descripción para Milnueve'), '[b]Solo Milnueve[/b]')
 
     await pulsar(boton('Subir a eMuwarez, N.O.B.S y Milnueve'))
     await esperar(() => onClose.mock.calls.length > 0)
     expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[9]])).toEqual([
       [undefined, '[b]Común[/b]'], ['nobs', '[b]Común[/b]'], ['mnv', '[b]Solo Milnueve[/b]']])
+  })
+
+  it('reports the screenshot minimum before queuing an upload with a manual description', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([
+      { id: 'emu', nombre: 'eMuwarez', capturas: 3, validation: { min_screens: 4 } },
+    ])
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    const description = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Descripción propia (BBCode)"]')!
+    const image = '[img]https://a.test/example.png[/img]'
+    await escribirDescripcion(description, `[code]\n${image}\n[/code]`)
+    expect(trackerReport('eMuwarez')).toBe('eMuwarez · ⚠ Capturas: 3 de 4 como mínimo.')
+    await escribirDescripcion(description, image)
+    expect(trackerReport('eMuwarez')).toBe('eMuwarez · Comprueba las capturas al subir (mínimo 4).')
+    expect(subidas.queueUpload).not.toHaveBeenCalled()
   })
 
   it('el tráiler pegado en el Resumen viaja como id, y uno que no es de YouTube no deja subir', async () => {

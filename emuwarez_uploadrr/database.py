@@ -1480,9 +1480,13 @@ def _migrate_qbit_port_into_url(conn: sqlite3.Connection) -> None:
         url = ((url_row["value"] if url_row else None) or "").strip()
         if url:
             from .integrations.qbittorrent import build_base_url
+            try:
+                migrada = build_base_url(url, port)
+            except ValueError:  # a stored port that isn't a number never reached a WebUI: the URL stays as it was
+                migrada = url
             conn.execute(
                 "UPDATE settings SET value = ? WHERE key = 'qbit.url'",
-                (build_base_url(url, port),),
+                (migrada,),
             )
     # Fuera en cualquier caso: una sola fuente de verdad, o el día de mañana
     # alguien lee el puerto viejo y no cuadra con el de la URL.

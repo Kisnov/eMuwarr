@@ -6,6 +6,7 @@ from typing import Any, Dict, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ..i18n import N_, t
+from ..integrations.qbittorrent import puerto_valido
 from ..services.trackers import TRACKERS, TrackerValidation
 from ..services.batches import MAX_BATCH_ITEMS, MAX_RUN_ITEMS, BATCH_ID_PATTERN
 
@@ -1883,6 +1884,16 @@ class TestQbitRequest(BaseModel):
     password: Optional[str] = None
     # "" prueba sin qui aunque esté guardado; sin el campo, se usa el guardado.
     qui_proxy_url: Optional[str] = None
+
+    @field_validator("port")
+    @classmethod
+    def valid_port(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return v
+        try:
+            return str(puerto_valido(v))
+        except ValueError:
+            raise ValueError(t("El puerto debe ser un número entre 1 y 65535")) from None
 
 
 class TestImghostRequest(BaseModel):

@@ -21,4 +21,5 @@ settings_api: dict[str, str] = {
     'API key de TMDb inválida: {motivo}': 'API key de TMDb no vàlida: {motivo}',
     'No se ha guardado la API key de eMuwarez: {motivo}': "No s'ha desat l'API key d'eMuwarez: {motivo}",
     'La dirección de eMuwarr debe empezar por http:// o https://, incluir un host válido y no llevar usuario, contraseña, «?» ni «#»': "L'adreça d'eMuwarr ha de començar per http:// o https://, incloure un host vàlid i no portar usuari, contrasenya, «?» ni «#»",
+    'El puerto debe ser un número entre 1 y 65535': 'El port ha de ser un nombre entre 1 i 65535',
 }

@@ -1,6 +1,7 @@
 """web/api/settings.py and services/ajustes_registro.py: the validation errors of PUT /api/settings."""
 
 settings_api: dict[str, str] = {
+    "El puerto debe ser un número entre 1 y 65535": "The port must be a number from 1 to 65535",
     "La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido":
         "The qBittorrent URL must start with http:// or https:// and include a valid host",
     "La URL pública de qBittorrent debe empezar por http:// o https://, incluir un host válido y no llevar usuario ni contraseña":
