@@ -8,7 +8,7 @@ import {
   type MaintenanceStatus,
   type BackupInfo,
 } from '../../api/maintenance'
-import { endSession } from '../../api/client'
+import { endSession, retainClosedSession } from '../../api/client'
 import { formatBytes, formatDate } from '../../utils/format'
 import { hasUnsavedChanges } from '../../utils/unsavedGuard'
 import { t, tj } from '../../i18n'
@@ -107,6 +107,7 @@ export function BackupTab({ status, onRefresh, onRestoring, onRestored, unsavedC
       })
       sesionesCerradas = r.ok && !dry && !!r.sesiones_cerradas
       if (sesionesCerradas) {
+        retainClosedSession()
         setSesionCerrada(`✓ ${r.message}`)
       } else {
         showMessage(r.ok, r.ok ? `✓ ${r.message}` : `✗ ${r.error}`)

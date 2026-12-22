@@ -1,10 +1,14 @@
+// @vitest-environment jsdom
 /**
  * Qué cuenta como «la sesión ya no vale». Solo un 401: un fallo de red, un 502
  * de un proxy o el 503 de una base ocupada no dicen nada del token, y tratarlos
  * como una sesión caducada cerraba la sesión de quien no había hecho nada.
  */
 import { afterEach, describe, it, expect, vi } from 'vitest'
-import { api, ApiClientError, esSesionCaducada, extractErrorDetail } from '../client'
+import {
+  api, ApiClientError, endSession, esSesionCaducada, extractErrorDetail, retainClosedSession, setToken,
+  setUnauthorizedHandler,
+} from '../client'
 
 describe('esSesionCaducada', () => {
   it('un 401 es una sesión caducada', () => {
@@ -43,5 +47,25 @@ describe('a request that takes too long', () => {
       signal!.addEventListener('abort', () => reject(signal!.reason))
     }))
     await expect(api.get('/x', { signal: AbortSignal.timeout(5), skipAuth: true })).rejects.toThrow('ha tardado demasiado')
+  })
+})
+
+describe('a session closed by a restore', () => {
+  afterEach(() => { vi.unstubAllGlobals(); setUnauthorizedHandler(null) })
+
+  it('stays on the page on a 401 until the user leaves with endSession', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 401 }))
+    const salir = vi.fn()
+    setUnauthorizedHandler(salir)
+    setToken('viejo')
+    retainClosedSession()
+    await expect(api.get('/x')).rejects.toThrow()
+    expect(salir).not.toHaveBeenCalled()
+
+    endSession()
+    expect(salir).toHaveBeenCalledTimes(1)
+    // Afterwards a 401 leaves again, as always.
+    await expect(api.get('/x')).rejects.toThrow()
+    expect(salir).toHaveBeenCalledTimes(2)
   })
 })

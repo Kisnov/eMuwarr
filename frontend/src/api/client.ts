@@ -39,8 +39,18 @@ export function setUnauthorizedHandler(fn: (() => void) | null): void {
   unauthorizedHandler = fn
 }
 
+// A restore that closed every session keeps its answer on screen (it names the copy that undoes it): until the user
+// leaves with endSession(), a 401 from any other request (the event stream, a list refreshed by an event) clears the
+// token without leaving the page.
+let salidaRetenida = false
+
+export function retainClosedSession(): void {
+  salidaRetenida = true
+}
+
 // Leaves for the login screen as a 401 would, for a page that knows its session has just been closed.
 export function endSession(): void {
+  salidaRetenida = false
   clearToken()
   unauthorizedHandler?.()
 }
@@ -144,7 +154,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   if (resp.status === 401) {
     clearToken()
-    unauthorizedHandler?.()
+    if (!salidaRetenida) unauthorizedHandler?.()
     throw new ApiClientError(t('No autorizado'), 401, null)
   }
 
