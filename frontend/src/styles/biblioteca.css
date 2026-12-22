@@ -861,11 +861,10 @@
   .data-table.bib-tabla thead th.bib-col-titulo .bib-cab-linea:first-child { display: none; }
 }
 
-/* On a phone the search takes its own full line, and the order select the rest of the next one beside «Seleccionar»
-   and the view switch, instead of leaving the switch alone on a third line. */
+/* On a phone the search takes a full line. Keep the sort label readable as the other controls wrap. */
 @media (max-width: 600px) {
   .filters-bar .form-input.bib-buscar { flex: 1 1 100%; width: auto; }
-  .filters-bar .form-select.bib-orden { flex: 1 1 0; min-width: 0; width: auto; }
+  .filters-bar .form-select.bib-orden { flex: 1 1 0; min-width: min(100%, 11.5rem); width: auto; }
 }
 
 /* The filters line (both views): each column filter that is on, as a chip with its value and its ✕, then «Quitar

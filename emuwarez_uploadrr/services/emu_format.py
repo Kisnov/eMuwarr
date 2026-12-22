@@ -341,11 +341,21 @@ def _codigos(raw: Optional[str]) -> list[str]:
     return list(_language_codes(str(raw or "")))
 
 
+_LANGUAGE_SEPARATOR = re.compile(r"[\s/,;]+")
+
+
 @lru_cache(maxsize=2048)
 def _language_codes(raw: str) -> tuple[str, ...]:
     """The few distinct language lists of a library, parsed once: a list of uploads asks for each several times per
     tracker."""
-    return tuple(dict.fromkeys(code for p in re.split(r"[\s/,;]+", raw) if (code := format_language(p))))
+    return tuple(dict.fromkeys(code for p in _LANGUAGE_SEPARATOR.split(raw) if (code := format_language(p))))
+
+
+@lru_cache(maxsize=2048)
+def has_catalan_tag(raw: Optional[str]) -> bool:
+    """Match imported Catalan labels without turning unknown prefixes into CAT."""
+    tokens = _LANGUAGE_SEPARATOR.split((raw or "").lower().replace("_", "-"))
+    return any(LANG_MAP.get(token.split("-", 1)[0]) == "CAT" and _codigo(token) == "CAT" for token in tokens)
 
 
 def audio_sin_idioma(languages: Optional[str]) -> bool:
