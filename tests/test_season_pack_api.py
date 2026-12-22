@@ -277,4 +277,4 @@ def test_a_pack_with_its_source_emptied_in_the_wizard_does_not_borrow_the_plans(
     emptied = client.post(f"{url}&source=", headers=auth_headers).json()
     check = next(c for c in emptied["checks"] if c["id"] == "tipo")
     assert (emptied["ready"], check["status"], check["message"]) == (
-        False, "fail", "No se sabe el tipo de esta copia (sin Source): elígelo en el resumen")
+        False, "fail", "No se sabe el tipo de esta copia (sin Source): elige su Source en el asistente de subida")
