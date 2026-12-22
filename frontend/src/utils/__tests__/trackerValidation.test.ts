@@ -64,14 +64,19 @@ describe('validateSummary', () => {
   it('compares the automatic captures plus the ones in the text with the limits', () => {
     const screens = (capturas: number, text = '', type = 'movie', capturas_por_capitulo = false) =>
       validateSummary({ ...tracker, capturas, capturas_por_capitulo, validation: { min_screens: 3, max_screens: 6 } }, '', text, type, '')
-    expect(screens(3)).toEqual({ problems: [], checks: [], passed: ['Capturas: 3.'] })
+    expect(screens(3)).toEqual({ problems: [], checks: [], passed: ['Capturas previstas: 3.'] })
     expect(screens(2).problems).toEqual(['Capturas: 2 de 3 como mínimo.'])
-    expect(screens(2, '[img=300]https://a.test/1.png[/img][IMG]https://a.test/1.png[/IMG]').passed).toEqual(['Capturas: 3.'])
+    expect(screens(2, '[img=300]https://a.test/1.png[/img][IMG]https://a.test/1.png[/IMG]').passed).toEqual(['Capturas previstas: 3.'])
     expect(screens(8).problems).toEqual(['Capturas: 8, más del máximo de 6.'])
+    // The bare addresses of a comparison become images when the description is written.
+    expect(screens(1, '[comparison=A,B]\nhttps://a.test/1.png https://a.test/2.png\n[/comparison]').passed).toEqual(['Capturas previstas: 3.'])
+    expect(screens(0, '[comparison=A,B]https://a.test/1.png,https://a.test/2.png,https://a.test/3.png[/comparison]').problems)
+      .toEqual(['Capturas: 2 de 3 como mínimo.'])
+    expect(screens(1, 'https://a.test/1.png https://a.test/2.png').problems).toEqual(['Capturas: 1 de 3 como mínimo.'])
     // An image in the text may be a logo.
     expect(screens(6, '[img]https://a.test/logo.png[/img]').problems).toEqual([])
     // A pack has its main ones, plus those of every episode only with the setting on.
-    expect(screens(4, '', 'season').passed).toEqual(['Capturas: 4.'])
+    expect(screens(4, '', 'season').passed).toEqual(['Capturas previstas: 4.'])
     expect(screens(2, '', 'season').problems).toEqual(['Capturas: 2 de 3 como mínimo.'])
     const unknown = { problems: [], checks: ['Comprueba las capturas al subir (entre 3 y 6).'], passed: [] }
     expect(screens(2, '', 'season', true)).toEqual(unknown)

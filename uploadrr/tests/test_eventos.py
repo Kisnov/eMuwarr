@@ -100,6 +100,21 @@ def test_subida_buena_con_eventos(flujo, video, argv, nombre):
     comparar_con_golden(nombre + ".jsonl", flujo.eventos_normalizados())
 
 
+def test_subida_con_avisos_del_tracker(flujo, monkeypatch):
+    """The notices of the screenshots and of the name go out in the middle of an upload that ends well."""
+    monkeypatch.setitem(EMU.definition, "validation", {
+        **EMU.definition["validation"], "name_fields": ["year", "resolution", "season"], "min_screens": 4})
+    flujo.tracker_que_acepta()
+
+    codigo, _ = _correr(flujo, flujo.crear_video(EPISODIO), ARGV_EPISODIO)
+
+    assert codigo == 0
+    eventos = _revisar(flujo)
+    assert _resultado(eventos) == ("subido", True)
+    assert [e["codigo"] for e in _codigos(eventos, "aviso")] == ["capturas_fuera_de_rango", "nombre_incompleto"]
+    comparar_con_golden("subida_emu_avisos.jsonl", flujo.eventos_normalizados())
+
+
 def test_duplicado_con_eventos(flujo):
     ruta = flujo.crear_video(PELICULA)
     flujo.tracker_que_acepta(duplicados=[(NOMBRE_PELICULA, ruta.stat().st_size)])
