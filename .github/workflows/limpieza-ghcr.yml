@@ -36,7 +36,7 @@ jobs:
           older-than: 2 days
           # Las imágenes parciales o fantasma pueden estar etiquetadas: estas no se borran nunca.
           use-regex: true
-          exclude-tags: '^(latest|dev|multitracker|\d+\.\d+\.\d+|[0-9a-f]{40})$'
+          exclude-tags: '^(latest|dev|multitracker|\d+\.\d+\.\d+|[0-9a-f]{40}|checked-[0-9a-f]{40}-\d+\.\d+\.\d+)$'
           delete-ghost-images: true
           delete-partial-images: true
           validate: true
@@ -45,8 +45,10 @@ jobs:
       - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           package: emuwarr
-          delete-tags: pr-*,candidate-*,edge,prova
-          exclude-tags: dev
+          use-regex: true
+          delete-tags: '^(pr-.*|candidate-.*|edge|prova)$'
+          # Deletion acts on the entire digest, not only on its candidate tag.
+          exclude-tags: '^(latest|dev|multitracker|\d+\.\d+\.\d+|[0-9a-f]{40}|checked-[0-9a-f]{40}-\d+\.\d+\.\d+)$'
           older-than: 14 days
           validate: true
           dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.prueba }}

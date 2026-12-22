@@ -207,7 +207,7 @@ def _lanzar(job_id: int, torrent_id: str, cmd: dict, secrets: list[str], destino
             if not cmd.get("config"):
                 raise sin_config_por_subida(cwd)
             prepare_tracker_files(cwd, cmd.get("tracker_files"))
-            preparar_config_de_la_subida(job_id, cwd, cmd["config"])
+            preparar_config_de_la_subida(job_id, cwd, cmd["config"], solo_cliente=True)
         if eventos_ruta and not prepare_file(eventos_ruta):
             estado = seguidor = None  # sin fichero limpio, por texto
         proc = _lanzar_uploadrr(job_id, [cmd["executable"]] + cmd["args"], cwd)

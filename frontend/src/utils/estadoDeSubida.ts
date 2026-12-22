@@ -4,11 +4,22 @@ import { claseSeeding, seedingDe } from './seeding'
 import { t } from '../i18n'
 import { currentPhaseInfo, phaseLabel, progressCounter, queuedWaitText, statusLabel } from './uploadStatus'
 
-// El chip de una subida que eMuwarez aún no enseña, con su ayuda (la marca sale de «Tus subidas», leída cada 6 h).
-export const PENDIENTE_MODERACION = {
-  texto: t('Pendiente de moderación'),
-  clase: 'badge status-partial',
-  ayuda: t('eMuwarez aún no enseña este torrent: está pendiente de moderación (hasta 24 h). Se deduce de «Tus subidas», que lee la tarea «Leer tus subidas»: una subida recién aprobada puede seguir marcada un rato, y una rechazada o borrada se ve igual.'),
+// El chip de una subida completada que su tracker no enseña, con su ayuda. Sale de comparar las lecturas de «Tus
+// subidas» (cada 6 h, services/upload_followup.py): el tracker no dice si está pendiente, rechazada o retirada.
+export type EstadoEnTracker = NonNullable<UploadJob['estado_en_tracker']>
+
+export function chipEnTracker(estado: EstadoEnTracker, tracker: string): { texto: string; clase: string; ayuda: string } {
+  switch (estado) {
+    case 'desaparecida':
+      return { texto: t('Ya no aparece en el tracker'), clase: 'badge status-error',
+        ayuda: t('Antes salía en tus subidas de {tracker} y ahora no la encuentra: la habrán retirado o sustituido. Mira tus mensajes allí.', { tracker }) }
+    case 'sin_aparecer':
+      return { texto: t('Sin aparecer en el tracker'), clase: 'badge status-partial',
+        ayuda: t('Han pasado más de 3 días y {tracker} no la enseña en tus subidas: puede seguir pendiente de moderación o haber sido rechazada. Mira tus mensajes allí.', { tracker }) }
+    case 'pendiente':
+      return { texto: t('Pendiente de moderación'), clase: 'badge status-partial',
+        ayuda: t('{tracker} aún no enseña este torrent: estará pendiente de moderación. Se deduce de «Tus subidas», que lee la tarea «Leer tus subidas»: una recién aprobada puede seguir marcada un rato.', { tracker }) }
+  }
 }
 
 // El estado de una subida tal como lo abre el detalle: una frase, su tono (el único color de la cabecera) y,
@@ -27,8 +38,8 @@ export interface EstadoVisible {
   transcurrido?: string
   // El estado en qBittorrent de una subida completada, con la clase de insignia de Seeding.
   seeding?: { texto: string; clase: string }
-  // Completada, pero eMuwarez aún no la enseña (ver PENDIENTE_MODERACION).
-  pendienteModeracion?: boolean
+  // Completada, pero su tracker no la enseña (ver chipEnTracker).
+  enTracker?: EstadoEnTracker
 }
 
 // Llegó a eMuwarez pero el añadido a qBittorrent falló (la fase queda «fallida» aunque la subida esté completada).
@@ -48,14 +59,14 @@ export function estadoVisible(job: UploadJob, seeding: SeedingResponse | null): 
       const enQbit = i ? { texto: t('{label} en qBittorrent', { label: i.etiqueta }), clase: claseSeeding(i.estado) } : undefined
       const sinQbit = noLlegoAQbit(job)
       const titulo = job.result_url ? t('Subido a {tracker}', { tracker }) : t('Subida completada')
-      const pendienteModeracion = job.pendiente_moderacion || undefined
+      const enTracker = job.estado_en_tracker ?? undefined
       if (sinQbit) {
-        return { tono: 'aviso', simbolo: '!', titulo, seeding: enQbit, pendienteModeracion,
+        return { tono: 'aviso', simbolo: '!', titulo, seeding: enQbit, enTracker,
           motivo: job.puede_reenviar_qbit
             ? t('El torrent está en {tracker}, pero no se pudo añadir a qBittorrent: usa «Reenviar a qBittorrent» o añádelo a mano.', { tracker })
             : t('El torrent está en {tracker}, pero no se pudo añadir a qBittorrent: añádelo a mano para sembrarlo.', { tracker }) }
       }
-      return { tono: 'ok', simbolo: '✓', titulo, seeding: enQbit, pendienteModeracion }
+      return { tono: 'ok', simbolo: '✓', titulo, seeding: enQbit, enTracker }
     }
     case 'failed': {
       const paso = pasoDe(job, 'fallido')

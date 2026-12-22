@@ -105,6 +105,25 @@ def test_all_green_when_everything_passes(db_conn, tmp_path, monkeypatch):
     assert r["ready"] is True
 
 
+def test_uploads_folder_qbittorrent_does_not_see_warns_without_blocking(db_conn, tmp_path, monkeypatch):
+    import emuwarez_uploadrr.services.integration_tests as it
+    iid = _entorno_listo(db_conn, tmp_path, monkeypatch, lambda **k: {"ok": True, "message": "ok"})
+    monkeypatch.setattr(it, "test_qbit_connection",
+                        lambda **k: {"ok": True, "status": it.UPLOADS_FOLDER_NOT_SEEN, "message": "no la encuentra"})
+    r = uc.run_upload_checks(db_conn, iid)
+    c = next(c for c in r["checks"] if c["id"] == "qbittorrent")
+    assert (c["status"], c["label"], c["message"]) == (
+        "skip", "qBittorrent no ve la carpeta de subidas", "no la encuentra")
+    assert r["ready"] is True
+
+    # A single file linked with a symlink is seeded from the library: nothing to warn about.
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "check_link",
+                        lambda file, **k: {"ok": True, "tipo": "simbólico", "error": None, "root": "/subidas"})
+    r = uc.run_upload_checks(db_conn, iid)
+    assert next(c for c in r["checks"] if c["id"] == "qbittorrent")["status"] == "ok"
+
+
 def _entorno_listo(db_conn, tmp_path, monkeypatch, probar):
     """A file and an environment where everything before the trackers passes; `probar` answers each tracker's probe."""
     from emuwarez_uploadrr.services.settings import set_setting
@@ -442,6 +461,17 @@ def test_el_source_elegido_en_el_asistente_desbloquea(db_conn, tmp_path):
     iid = _movie_with_path(db_conn, str(f), source=None)
     r = uc.run_upload_checks(db_conn, iid, scope="content", ajustes={"source": "BluRay"})
     assert (_tipo(r)["status"], _tipo(r)["message"], r["ready"]) == ("ok", "BluRay", True)
+
+
+def test_an_empty_source_in_the_wizard_is_not_replaced_by_a_deduced_one(db_conn, tmp_path):
+    """The release name goes without a Source: vouching for the type of the file or of a saved proposal would lie."""
+    f = tmp_path / "Peli.2020.1080p.BDRemux.mkv"; f.write_bytes(b"x")
+    iid = _movie_with_path(db_conn, str(f), source="BDRemux")
+    _propuesta(db_conn, iid, "BDRemux")
+    assert _tipo(uc.run_upload_checks(db_conn, iid, scope="content"))["status"] == "ok"
+    r = uc.run_upload_checks(db_conn, iid, ajustes={"source": ""})
+    assert r["ready"] is False
+    assert _tipo(r)["message"] == "No se sabe el tipo de esta copia (sin Source): elígelo en el resumen"
 
 
 @pytest.mark.parametrize("tracker, nombre", [("nobs", "N.O.B.S"), ("mnv", "Milnueve")])

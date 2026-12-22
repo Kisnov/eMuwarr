@@ -421,12 +421,8 @@ def bell_takes_the_note_once(conn: sqlite3.Connection) -> None:
     """A bell whose events were already chosen has a closed list without this new one: add it once, at startup
     before Settings can save anything (web/app.py), as the migrations do for the bell's other new events (the chats
     stay opt-in). Once only, so a user who later takes it out keeps it out."""
-    from ..database import activar_evento_en_la_campana, get_state, set_state
-    if get_state(conn, _BELL_KEY):
-        return
-    activar_evento_en_la_campana(conn, "capturas_caidas")
-    set_state(conn, _BELL_KEY, "1")
-    conn.commit()
+    from .notification_center import bell_takes_once
+    bell_takes_once(conn, _BELL_KEY, "capturas_caidas")
 
 
 def run_task(conn: sqlite3.Connection) -> tuple[str, str]:

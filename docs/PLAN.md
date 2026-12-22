@@ -21,24 +21,28 @@ fichero en el mismo PR que cierra un punto: bórralo.**
   `GET /api/requests/filter` y `/{id}`): enviarlas sin abrir el navegador pide al staff de eMuwarez una ruta
   `POST /api/requests` o permiso para usar la sesión web (cookie + CSRF), con un máximo por semana. Gabriel lo pregunta.
 
-## Por hacer: carpeta de entrada
+## Por probar en el NAS: carpeta de entrada
 
-- **«Subir sola» ligada al fichero que se comprobó.** Hoy el trabajo encolado lleva la ruta: si el fichero se cambia
-  por otro del mismo tamaño en el mismo segundo, o un enlace simbólico se cambia para apuntar fuera de la carpeta, entre
-  la comprobación y la subida, se sube lo nuevo. Lo mismo si se mueve la carpeta mientras un worker ya tomó el trabajo
-  (no se cancela) y una sincronización pasa su ficha a otro fichero de la ruta nueva. Guardar en el trabajo la huella aprobada (y que el destino real está
-  dentro de la carpeta) y que el worker la compruebe al abrir el fichero, antes de enlazarlo; la firma de la biblioteca
-  pasaría a usar `st_mtime_ns`. Toca la ruta de subida: con revisión de CodeRabbit.
+- Verificar «Subir sola» con un fichero real y con una edición MKV en la copia reflink. La aprobación comprueba la
+  identidad y los metadatos del fichero al preparar el trabajo, pero no congela el contenido de un enlace duro.
+  Si el original se modifica mientras Uploadrr lo lee, no hay una instantánea del contenido. Tampoco si lo que se sube
+  es un enlace simbólico (la carpeta de subidas en otro disco) y otro fichero sustituye al original tras lanzar Uploadrr.
+
+## Por hacer: descripciones y prevalidación
+
+- **Capturas duplicadas en la descripción manual.** Conservar el BBCode del usuario y no volver a insertar una captura
+  automática si esa misma imagen ya está incluida. Distinguir las imágenes incrustadas de los enlaces solos; mantener
+  el mínimo de capturas reales de cada destino sin contar ninguna dos veces.
+- **Subtítulos forzados: distinguir No de desconocido.** En los avisos previos, tratar como desconocido el indicador
+  ausente en MediaInfo sin cambiar las reglas de marcado ni la edición del fichero. Cubrir los tres estados en pruebas.
+- **Informe MediaInfo incompleto.** Detectar pistas ausentes o bitrates no disponibles en el informe respecto a los
+  datos disponibles, sin inventar valores, exigir campos no aplicables ni bloquear la subida.
 
 ## Por hacer: subir a más trackers
 
 Ya se sube a eMuwarez, N.O.B.S, Milnueve, Torrenteros, Lat-Team, DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD (cómo
-se añade un UNIT3D: `CLAUDE.md` y `tests/test_complete_trackers.py`). Queda:
-
-- **Cada tracker, un solo fichero** (`uploadrr/data/trackers/<X>.json`, versión 2). La app saca de él su lista de
-  trackers y Uploadrr, la clase de cada uno. Véase [cómo escribir el fichero](trackers-ids.md#cómo-escribir-el-fichero-de-un-tracker).
-  - El Resumen revisa el nombre y la descripción por destino. Uploadrr comprueba el nombre definitivo y
-    el número de capturas automáticas que añade a la descripción antes de enviar el formulario.
+se añade un UNIT3D: [guía de trackers](trackers.md#adding-a-unit3d-tracker) y
+[su fichero](trackers-ids.md#cómo-escribir-el-fichero-de-un-tracker)). Queda:
 
 - **Por probar en el NAS:**
   - La primera lectura del catálogo de N.O.B.S y Milnueve: los nombres de sus categorías de series

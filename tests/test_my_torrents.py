@@ -312,7 +312,8 @@ def test_upload_list_flags_the_pending_one(client, auth_headers, conn, tracker):
         cur = conn.execute(
             "INSERT INTO upload_jobs (title, path, status, result_tracker, result_torrent_id, finished_at, safe_command_json) "
             "VALUES ('Peli', '/x', 'completed', ?, ?, ?, '{}')",
-            (f"https://emu-warez.com/torrents/{torrent_id}", str(torrent_id), "2026-01-01T10:00:00+00:00"))
+            (f"https://emu-warez.com/torrents/{torrent_id}", str(torrent_id),
+             (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()))
         filas.append(cur.lastrowid)
     conn.commit()
     sync(conn)

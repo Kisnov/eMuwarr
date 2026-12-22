@@ -6,7 +6,7 @@ from typing import Any, Dict, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ..i18n import N_, t
-from ..services.trackers import TrackerValidation
+from ..services.trackers import TRACKERS, TrackerValidation
 from ..services.batches import MAX_BATCH_ITEMS, MAX_RUN_ITEMS, BATCH_ID_PATTERN
 
 
@@ -292,12 +292,14 @@ class SetupInstanceRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 class InstanceLastSync(BaseModel):
-    """How the instance's last library sync ended: `error` set means it failed, or with `partial` was read in part."""
+    """How the instance's last library sync ended: `error` set means it failed, or with `partial` was read in part.
+    `held`: titles it no longer lists, kept until the user confirms their removal."""
     at: str
     imported: int = 0
     missing: int = 0
     error: Optional[str] = None
     partial: bool = False
+    held: int = 0
 
 
 class InstanceSafeResponse(BaseModel):
@@ -473,6 +475,11 @@ class DownInstance(BaseModel):
     checked_at: Optional[str] = None  # when the watch saw it fail (UTC ISO)
 
 
+class LowSpace(BaseModel):
+    path: str
+    free_bytes: int
+
+
 class DashboardSummaryResponse(BaseModel):
     library_total: int = 0
     available: int = 0
@@ -492,6 +499,8 @@ class DashboardSummaryResponse(BaseModel):
     instancias_caidas: list[DownInstance] = []
     # Por qué falló la última prueba de TMDb (una por hora); None si respondió.
     tmdb_error: Optional[str] = None
+    # The disk of the database and the configuration when it is about to fill up, else None.
+    config_low_space: Optional[LowSpace] = None
     # Phase 5B — EMU request stats (optional, default 0 if not yet synced)
     requests_total: int = 0
     requests_compatible: int = 0
@@ -565,6 +574,7 @@ class DashboardRecommendationItem(BaseModel):
     rec_request_id: Optional[int] = None
     # El id del tracker de esa petición (services/trackers.py): al que el asistente propone subir.
     rec_request_tracker: Optional[str] = None
+    rec_request_tracker_name: Optional[str] = None
     # La recompensa (points) de la petición del grupo 1; None en los grupos 2 y 3 o si eMuwarez no la dice.
     rec_points: Optional[int] = None
     # Solo grupo 1: la fila de la biblioteca a la que se refiere la petición (la temporada o el capítulo, no la
@@ -1303,8 +1313,11 @@ class UploadJobDetail(BaseModel):
     # Si falló por duplicado: los torrents del tracker con los que chocó, el nombre más parecido primero (vacía si
     # Uploadrr no los dijo). None si no falló por duplicado.
     duplicados: Optional[list[DuplicateCandidate]] = None
-    # En eMuwarez, pendiente de que un moderador la apruebe (services/my_torrents.py, pending_moderation).
+    # En su tracker, pendiente de que un moderador la apruebe (services/my_torrents.py, pending_moderation).
     pendiente_moderacion: bool = False
+    # A completed upload its tracker doesn't list: `pendiente`, `sin_aparecer` (for days) or `desaparecida` (it was
+    # listed before). None: it is listed, or it isn't known (services/upload_followup.py).
+    estado_en_tracker: Optional[str] = None
     # Screenshots of this upload the weekly check found dead, out of all it left hosted (services/screenshot_health.py).
     capturas_caidas: int = 0
     capturas_total: int = 0
@@ -1511,6 +1524,7 @@ class UploadQueueBody(BaseModel):
     tracker: Optional[str] = None
     # Descripción propia (BBCode) del Resumen: Uploadrr la añade a la que genera. None o vacía: solo la generada.
     descripcion: Optional[str] = Field(None, max_length=30000)
+    personal_signature: bool = False
     # The trailer pasted in the Resumen: a YouTube link or id, stored as the id. None or empty: TMDb's (AniList's).
     trailer: Optional[str] = Field(None, max_length=500)
     # Subir aunque la última subida a ese tracker sea de resultado incierto (sin él, `status` "incierta").
@@ -1538,6 +1552,10 @@ class UploadTarget(BaseModel):
 
 class SummaryTarget(UploadTarget):
     validation: TrackerValidation
+    # The screenshots Uploadrr takes by itself (uploadrr_config.automatic_screenshots); None when it isn't known.
+    capturas: Optional[int] = None
+    # Whether a pack also gets screenshots of each of its episodes (same function): then its total isn't known.
+    capturas_por_capitulo: bool = False
 
 
 class TrackerRulesResponse(BaseModel):
@@ -1639,7 +1657,7 @@ class UploadBatchItem(BaseModel):
 class UploadBatchBody(BaseModel):
     elementos: list[UploadBatchItem] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
     # A qué trackers, en orden (eMuwarez primero): una subida por elemento y tracker. Las `checks` son las del primero.
-    trackers: list[str] = Field(default=["emu"], min_length=1, max_length=8)
+    trackers: list[str] = Field(default=["emu"], min_length=1, max_length=len(TRACKERS))
     # Las marcas del Resumen, para todas las subidas del lote. None = la del grupo de cada una.
     anonimo: Optional[bool] = None
     personal_release: Optional[bool] = None
@@ -1657,11 +1675,12 @@ class QuickBatchItem(UploadBatchItem):
 class QuickBatchBody(BaseModel):
     """«Subir todas» del asistente: la tanda entera en una petición, para que encolarla no dependa del navegador."""
     elementos: list[QuickBatchItem] = Field(min_length=1, max_length=MAX_RUN_ITEMS)
-    trackers: list[str] = Field(default=["emu"], min_length=1, max_length=8)
+    trackers: list[str] = Field(default=["emu"], min_length=1, max_length=len(TRACKERS))
     # Las marcas del Resumen y la descripción propia, para todas las subidas de la tanda (como en UploadQueueBody).
     anonimo: Optional[bool] = None
     personal_release: Optional[bool] = None
     descripcion: Optional[str] = Field(None, max_length=30000)
+    personal_signature: bool = False
 
 
 class UploadBatchResult(BaseModel):
@@ -1684,7 +1703,7 @@ class AlsoUploadBody(BaseModel):
     """«Subir también a…»: las subidas completadas y los trackers a los que subirlas (una subida por cada par, salvo
     a su propio tracker)."""
     job_ids: list[int] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
-    trackers: list[str] = Field(min_length=1, max_length=8)
+    trackers: list[str] = Field(min_length=1, max_length=len(TRACKERS))
     # El lote de una petición anterior, para seguir en él: la ventana manda más de un lote en varias peticiones.
     lote_id: Optional[str] = Field(None, pattern=BATCH_ID_PATTERN)
 
@@ -1722,8 +1741,9 @@ class AlsoUploadCandidate(BaseModel):
     origen: UploadTarget  # the tracker it is already on
     trackers: list[UploadTarget]
     notas: list[AlsoUploadNote] = []
-    # movie, season o episode, y la serie de una temporada o un capítulo: la ventana las agrupa bajo ella.
+    # A season or episode is grouped under its series.
     item_type: Optional[str] = None
+    poster_url: Optional[str] = None
     serie_id: Optional[int] = None
     serie_titulo: Optional[str] = None
     # «1080p BluRay»: la del nombre con que se subió.
@@ -1794,7 +1814,7 @@ class ExternalUploadPick(BaseModel):
 class ExternalAlsoUploadBody(BaseModel):
     """«Subir también a…» for uploads made outside eMuwarr, chosen in the report, and the trackers to send them to."""
     uploads: list[ExternalUploadPick] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
-    trackers: list[str] = Field(min_length=1, max_length=8)
+    trackers: list[str] = Field(min_length=1, max_length=len(TRACKERS))
     # The batch of an earlier request, to stay in it: the window sends a long selection in several requests.
     lote_id: Optional[str] = Field(None, pattern=BATCH_ID_PATTERN)
 

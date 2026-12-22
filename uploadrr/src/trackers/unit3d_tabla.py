@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, Tuple, Union
 
 from src.trackers.UNIT3D import COMENTARIO_TORRENT, Unit3d
-from src.utils import limitador, tracker_definition
+from src.utils import eventos, limitador, tracker_definition
 from rich.markup import escape
 
 from src.utils.console import console
@@ -82,12 +82,17 @@ def _codec(meta: Dict[str, Any]) -> str:
     return str(meta.get("video_codec") or "").lower().replace(".", "").replace("-", "")
 
 
-def _has_release_year(name: str, meta: Dict[str, Any], year: str) -> bool:
-    def normalized(text: str) -> str:
-        return re.sub(r"[\s._-]+", " ", text).strip()
+# What `warn_about_name` says is missing: the key in the event, and its words in the console.
+_NAME_FIELDS = {"año": "año", "resolucion": "resolución", "temporada": "temporada (S01)", "capitulo": "capítulo (S01E01)"}
 
-    name = normalized(name)
-    titles = [normalized(meta.get(key) or "") for key in ("title", "original_title")]
+
+def _with_spaces(text: str) -> str:
+    return re.sub(r"[\s._-]+", " ", text).strip()
+
+
+def _has_release_year(name: str, meta: Dict[str, Any], year: str) -> bool:
+    name = _with_spaces(name)
+    titles = [_with_spaces(meta.get(key) or "") for key in ("title", "original_title")]
     for title in sorted(filter(None, titles), key=len, reverse=True):
         prefix = re.match(rf"{re.escape(title)}(?!\w)", name, re.IGNORECASE)
         if prefix:
@@ -212,6 +217,7 @@ class Unit3dConTabla(Unit3d):
             return
 
         # Match the advisory checks in the app's trackerValidation.ts.
+        name = _with_spaces(name)
         year = r"(?:18|19|20)\d{2}"
         season = r"S\d{2,}"
         episode = r"E\d{2,}"
@@ -220,19 +226,21 @@ class Unit3dConTabla(Unit3d):
         if "year" in fields and not _has_release_year(name, meta, year):
             missing.append("año")
         if "resolution" in fields and not re.search(
-            rf"\b\d{{3,4}}[pi]\b|\b(?:{year}\)?|{season}(?:{episode})?)\s+Other\b", name, flags
+            rf"\b\d{{3,4}}[pi]\b|\b(?:{year}\)?|{season}(?:{episode})*)\s+Other\b", name, flags
         ):
-            missing.append("resolución")
+            missing.append("resolucion")
         if "season" in fields and meta.get("category") == "TV":
             if meta.get("tv_pack"):
                 if not re.search(rf"\b{season}\b", name, flags):
-                    missing.append("temporada (S01)")
-            elif not re.search(rf"\b{season}{episode}\b", name, flags):
-                missing.append("capítulo (S01E01)")
+                    missing.append("temporada")
+            elif not re.search(rf"\b{season}(?:{episode})+\b", name, flags):
+                missing.append("capitulo")
         if missing:
+            fields_text = ", ".join(_NAME_FIELDS[field] for field in missing)
             console.print(
-                f"[yellow]{escape(self.site_name)}: no se reconocen estos campos en el nombre final: {', '.join(missing)}."
+                f"[yellow]{escape(self.site_name)}: no se reconocen estos campos en el nombre final: {fields_text}."
             )
+            eventos.emitir("aviso", codigo="nombre_incompleto", datos={"faltan": missing})
 
     @staticmethod
     def _standard_name(meta: Dict[str, Any]) -> str:

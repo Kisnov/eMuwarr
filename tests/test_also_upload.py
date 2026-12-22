@@ -661,6 +661,75 @@ def test_candidates_are_completed_ones_missing_from_another(db_conn, tmp_path):
         (a[1], "emu", ["nobs"]), (d[1], "nobs", ["emu"])]
 
 
+def test_candidate_view_reuses_local_media_and_returns_the_poster(db_conn, tmp_path, monkeypatch, client, auth_headers):
+    from emuwarez_uploadrr.services import emu_catalog
+
+    for tracker in ("emu", "nobs", "mnv"):
+        _clave(db_conn, tracker)
+    item, job, _ = _emu_completada(db_conn, tmp_path, "Movie.mkv")
+    poster = "https://image.tmdb.org/t/p/original/poster.jpg"
+    db_conn.execute("UPDATE library_items SET poster_url = ? WHERE id = ?", (poster, item))
+    db_conn.commit()
+    calls = []
+    comparisons = []
+    media = emu_catalog._comparison_media
+
+    def counted(conn, item):
+        calls.append(item["id"])
+        return media(conn, item)
+
+    matching = emu_catalog.filas_del_catalogo
+
+    def compared(conn, item, tracker):
+        comparisons.append(tracker.id)
+        return matching(conn, item, tracker)
+
+    monkeypatch.setattr(emu_catalog, "_comparison_media", counted)
+    monkeypatch.setattr(emu_catalog, "filas_del_catalogo", compared)
+    monkeypatch.setattr(emu_catalog, "catalogo_leido", lambda *_: "2026-01-01")
+    response = client.get("/api/uploads/subir-tambien", headers=auth_headers)
+    assert response.status_code == 200
+    [candidate] = response.json()["subidas"]
+    assert candidate["job_id"] == job and candidate["poster_url"] == poster
+    assert comparisons == ["nobs", "mnv"]
+    assert calls == [item]
+
+
+def test_a_season_is_read_once_for_all_its_destinations(db_conn, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import season_pack, trackers
+    for tracker in trackers.TRACKERS.values():
+        _clave(db_conn, tracker.id)
+    item, _job, _ = _emu_completada(db_conn, tmp_path, "Serie")
+    db_conn.execute("UPDATE library_items SET item_type = 'season' WHERE id = ?", (item,))
+    db_conn.execute(
+        "INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, path, parent_id, "
+        "episode_number, resolution, source, audio_languages, updated_at) VALUES ('episode', 'E', 'Disponible', "
+        "'Sin petición', 'N/A', '/e1.mkv', ?, 1, '1080p', 'WEB-DL', 'eng', CURRENT_TIMESTAMP)", (item,))
+    db_conn.commit()
+    reads = []
+    episodes = season_pack._get_season_episodes
+    monkeypatch.setattr(season_pack, "_get_season_episodes",
+                        lambda season_id, conn: reads.append(season_id) or episodes(season_id, conn=conn))
+
+    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    free, notes = st._split(db_conn, get_upload_job(_job, conn=db_conn), st.targets(db_conn), {(item, "emu"): _job},
+                            unread=True)
+
+    assert reads == [item]
+    # Judged by its episode's audio: refused where Spanish is asked for, and the films-only ones say so.
+    refused = {n["tracker"]: n["texto"] for n in notes}
+    assert "Capítulo 1" in refused["nobs"]
+    assert "solo admite películas" in refused[next(t.id for t in trackers.TRACKERS.values() if t.movies_only and t.ids_checked)]
+    assert "nobs" not in {t.id for t in free}
+
+
+def test_every_tracker_can_be_chosen_at_once(client, auth_headers):
+    from emuwarez_uploadrr.services import trackers
+    everything = list(trackers.TRACKERS)
+    r = client.post("/api/uploads/subir-tambien", headers=auth_headers, json={"job_ids": [1], "trackers": everything})
+    assert r.status_code == 422 and isinstance(r.json()["detail"], str)  # refused for its keys, not for how many
+
+
 # ---------------------------------------------------------------------------
 # La preparación: el mismo fichero o nada
 # ---------------------------------------------------------------------------

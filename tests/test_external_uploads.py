@@ -31,8 +31,10 @@ def conn(isolated_db):
     set_setting(c, "qbit.url", "http://qbit.local:8080")
     _catalog_read(c, "nobs")  # N.O.B.S's catalog was read (and has nothing): its conclusion decides
     c.commit()
+    eu._ADOPTING.clear()  # as in a process just started: some tests record an upload without settling it
     yield c
     c.close()
+    eu._ADOPTING.clear()
 
 
 def _catalog_read(conn, tracker_id):
@@ -1102,8 +1104,7 @@ def test_a_record_adopted_again_by_another_request_before_the_copy_is_not_copied
 
     def then_another_request(c, row, **kw):
         out = adopt(c, row, **kw)
-        c.execute("UPDATE upload_jobs SET adoptada_qbit_hash = ? WHERE id = ?", ("d" * 40, out[0]))
-        c.commit()
+        assert adopt(c, {**row, "hash": "d" * 40})[:2] == (out[0], eu.REUSED)
         return out
     monkeypatch.setattr(eu, "_adopt_row", then_another_request)
 
@@ -1151,8 +1152,25 @@ def test_queued_copies_are_returned_even_if_closing_their_record_fails(conn, mon
 
     out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
 
-    _source, copy = _jobs(conn)
+    source, copy = _jobs(conn)
     assert out["encolados"] == 1 and out["resultados"][0]["nuevo_job_id"] == copy["id"]
+    assert out["resultados"][0]["job_id"] == source["id"]
+
+
+def test_a_record_with_no_copy_is_not_named_if_closing_it_fails(conn, monkeypatch, tmp_path, enqueue):
+    """Another request that uses it can still delete it."""
+    from emuwarez_uploadrr.services import mkv_remux
+    _ready(conn, monkeypatch, tmp_path)
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
+        {"id": 0, "type": "audio", "properties": {"language": "und"}}]}})
+
+    def busy(*a, **k):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(eu, "_settle_adopted", busy)
+
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+
+    assert out["encolados"] == 0 and out["resultados"][0]["job_id"] is None
 
 
 def test_a_copy_whose_thread_never_started_keeps_its_id_but_is_not_counted_as_queued(
@@ -1496,3 +1514,46 @@ def test_already_yours_on_reads_qbittorrent_once_per_request(conn, monkeypatch, 
     out = also.also_upload(conn, [source["id"], copy["id"]], ["ttr", "mnv"])
     assert [r["motivo"] for r in out["resultados"] if r["tracker"] == "mnv"] == ["Ya lo tienes subido a Milnueve."] * 2
     assert len(reads) == 1
+
+
+def test_two_requests_that_adopt_the_same_upload_do_not_delete_it_from_each_other(conn, monkeypatch, tmp_path, enqueue):
+    """The other request adopts the record with the very same values between this one's adoption and its end: this one
+    finishes first, queues nothing and must not delete it; the last to finish does."""
+    from emuwarez_uploadrr.services import mkv_remux
+    _ready(conn, monkeypatch, tmp_path)
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
+        {"id": 0, "type": "audio", "properties": {"language": "und"}}]}})
+    adopt, seen = eu._adopt_row, []
+
+    def then_another_request(c, row, **kw):
+        out = adopt(c, row, **kw)
+        seen.append((adopt(c, row), row))
+        return out
+    monkeypatch.setattr(eu, "_adopt_row", then_another_request)
+
+    out = eu.also_upload(conn, [("emu", 101)], ["nobs"])
+
+    ((job_id, status, _why), row), = seen
+    assert status == eu.REUSED and out["encolados"] == 0
+    assert out["resultados"][0]["job_id"] is None  # the other request may delete it: this answer doesn't name it
+    assert [j["id"] for j in _jobs(conn)] == [job_id]  # the other request can still copy from it
+    eu._settle_adopted(conn, job_id, row, queued=False)
+    assert _jobs(conn) == [] and not eu._ADOPTING
+
+
+def test_a_send_that_could_not_settle_its_record_stops_counting_as_using_it(conn, monkeypatch, tmp_path, enqueue):
+    """Settling fails at its first commit: the record stays, and the next send that uses it can still delete it."""
+    _ready(conn, monkeypatch, tmp_path)
+    row = _only(eu.report(conn))
+    job_id, _status, _why = eu._adopt_row(conn, row)
+
+    class Broken:
+        def commit(self):
+            raise sqlite3.OperationalError("disk I/O error")
+    with pytest.raises(sqlite3.OperationalError):
+        eu._settle_adopted(Broken(), job_id, row, queued=False)
+    assert not eu._ADOPTING and [j["id"] for j in _jobs(conn)] == [job_id]
+
+    assert eu._adopt_row(conn, row)[:2] == (job_id, eu.REUSED)
+    eu._settle_adopted(conn, job_id, row, queued=False)
+    assert _jobs(conn) == []

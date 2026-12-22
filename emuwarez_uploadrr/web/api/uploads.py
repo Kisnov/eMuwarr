@@ -29,7 +29,8 @@ from ...services.upload_execution import (
 )
 from ...services.upload_steps import NAMES, steps_for_upload, resume_from, substeps_it_would_reuse
 from ...services import batches, also_upload, external_uploads, trackers
-from ...services.my_torrents import reading_for_moderation, pending_moderation
+from ...services import upload_followup
+from ...services.my_torrents import reading_for_moderation
 from ...services.batches import BATCH_ID_PATTERN, count_by_batch
 from ...services.trailer_check import marcar_trailer_a_mano
 from ...services.upload_queue import get_queue_positions
@@ -152,7 +153,7 @@ def _job_to_detail(
     queue_total: int | None = None,
     release_groups: list[str] | None = None,
     batch_total: int | None = None,
-    moderation_pending: bool = False,
+    on_tracker: Optional[str] = None,
     series_id: int | None = None,
     series_title: str | None = None,
 ) -> UploadJobDetail:
@@ -229,7 +230,8 @@ def _job_to_detail(
         descripcion=j.get("descripcion"),
         trailer=j.get("trailer"),
         duplicados=json.loads(j["duplicados_json"]) if j.get("duplicados_json") else None,
-        pendiente_moderacion=moderation_pending,
+        pendiente_moderacion=on_tracker == upload_followup.PENDING,
+        estado_en_tracker=on_tracker,
         nomenclature_snapshot=_extract_json_dict(j, "nomenclature_snapshot_json"),
         remux_snapshot=_extract_json_dict(j, "remux_snapshot_json"),
         checks_snapshot=_extract_json_dict(j, "checks_snapshot_json"),
@@ -270,6 +272,9 @@ def upload_checks(
     `idiomas`, un JSON {"2": "spa"}): así el `nombre` que devuelve es el que saldrá. Sin ellos, todo igual. Un fichero
     suelto, solo `idiomas`: los elegidos en «Ver pistas», que cuentan para sus pistas sin idioma y sus normas.
 
+    An empty `source`, for any item, means the wizard has none chosen: the check on the copy's type then fails instead of
+    vouching for one the release name won't carry.
+
     `tracker` (emu, nobs…): de quién son las normas de idioma (la comprobación «spanish» y la de cada capítulo de
     un pack). Sin él, eMuwarez; uno desconocido es un 422.
 
@@ -279,7 +284,10 @@ def upload_checks(
     tracker = _valid_tracker(tracker)
     destinations = [_valid_tracker(d) for d in (destination_ids or "").split(",") if d.strip()] or None
     chosen = _languages(idiomas)
-    settings = {k: v.strip() for k, v in (("source", source), ("title", title)) if v and v.strip()}
+    settings = {"title": title.strip()} if title and title.strip() else {}
+    if source is not None:
+        # "" is the wizard's Source left at «— Seleccionar —»: the name goes without it, so no type may be deduced.
+        settings["source"] = source.strip()
     if tag is not None:
         # "" es «Sin Tag» elegido a mano.
         settings["tag"] = tag.strip()
@@ -318,6 +326,7 @@ def upload_rules(
     idiomas: str | None = Query(default=None),
     # The Tag chosen in the wizard ("" = «Sin Tag»), which a pack doesn't save before uploading; without it, the saved one.
     tag: str | None = Query(default=None),
+    source: str | None = Query(default=None),
     current_user: dict = Depends(require_auth),
 ):
     """Si las normas de idioma de `tracker` admiten el elemento, por qué, y la categoría que le toca allí
@@ -331,7 +340,8 @@ def upload_rules(
         item = get_library_item(conn, item_id)
         if not item:
             raise HTTPException(status_code=404, detail=t("Elemento no encontrado."))
-        r = reglas(conn, item, tracker, languages=_languages(idiomas), tag=tag)
+        r = reglas(conn, item, tracker, languages=_languages(idiomas), tag=tag,
+                   source_override=source if item.get("item_type") == "season" else None)
     return TrackerRulesResponse(tracker=tracker, permitido=r.permitido, motivo=r.motivo, variante=r.variante)
 
 
@@ -363,8 +373,11 @@ def upload_eligibility(item_id: int, current_user: dict = Depends(require_auth))
 @router.get("/upload/trackers", response_model=list[SummaryTarget])
 def upload_trackers(current_user: dict = Depends(require_auth)):
     """Los trackers que el Resumen ofrece: eMuwarez y los que tienen su clave puesta."""
+    from ...services.uploadrr_config import automatic_screenshots
     with _get_conn() as conn:
-        return [SummaryTarget(**_upload_tracker(t).model_dump(), validation=t.validation)
+        screenshots, every_episode = automatic_screenshots(conn)
+        return [SummaryTarget(**_upload_tracker(t).model_dump(), validation=t.validation, capturas=screenshots,
+                              capturas_por_capitulo=every_episode)
                 for t in trackers.para_subir(conn)]
 
 
@@ -402,7 +415,7 @@ def queue_upload(
             source_override=body.source, provider_override=body.provider, tag_override=body.tag,
             title_override=body.title, idiomas_audio=body.idiomas, lote_id=body.lote_id,
             anonimo=body.anonimo, personal_release=body.personal_release, tracker=tracker,
-            descripcion=body.descripcion, trailer=body.trailer, confirmar_incierta=body.confirmar_incierta,
+            descripcion=body.descripcion, personal_signature=body.personal_signature, trailer=body.trailer, confirmar_incierta=body.confirmar_incierta,
         )
 
     job = result.get("job")
@@ -447,14 +460,14 @@ def get_uploads(
         records = library_display_fields({j.get("library_item_id") for j in jobs}, conn)
         # El «Lote · N» de cada fila, en una sola consulta para toda la página.
         batches = count_by_batch(conn, (j.get("lote_id") for j in jobs))
-        moderation_reading = reading_for_moderation(conn)
+        moderation_reading, marks = reading_for_moderation(conn), upload_followup.marks(conn)
     return [
         _with_record(
             j, records.get(j.get("library_item_id")),
             queue_position=queue_positions.get(j.get("id"), (None, None))[0],
             queue_total=queue_positions.get(j.get("id"), (None, None))[1],
             batch_total=batches.get(j.get("lote_id")),
-            moderation_pending=pending_moderation(j, moderation_reading),
+            on_tracker=upload_followup.status(j, moderation_reading, marks),
         )
         for j in jobs
     ]
@@ -508,7 +521,8 @@ def enqueue_quick_batch(body: QuickBatchBody, current_user: dict = Depends(requi
         try:
             return UploadBatchResponse(**batches.enqueue_batch(
                 conn, [e.model_dump() for e in body.elementos], body.trackers, maximum=batches.MAX_RUN_ITEMS,
-                anonymous=body.anonimo, personal_release=body.personal_release, description=body.descripcion))
+                anonymous=body.anonimo, personal_release=body.personal_release, description=body.descripcion,
+                personal_signature=body.personal_signature))
         except batches.BatchRejected as e:
             raise HTTPException(status_code=409, detail=e.reasons) from e
 
@@ -539,7 +553,7 @@ def also_upload_candidates(current_user: dict = Depends(require_auth)):
             origen=_upload_tracker(f["origen"]),
             finished_at=f["job"].get("finished_at"), trackers=[_upload_tracker(t) for t in f["trackers"]],
             notas=f["notas"], calidad=f["calidad"], item_type=record(f).get("item_type"),
-            serie_id=record(f).get("serie_id"), serie_titulo=record(f).get("serie_titulo"),
+            poster_url=record(f).get("poster_url"), serie_id=record(f).get("serie_id"), serie_titulo=record(f).get("serie_titulo"),
         ) for f in batch_rows],
     )
 
@@ -651,12 +665,12 @@ def get_upload(job_id: int, current_user: dict = Depends(require_auth)):
         row = library_display_fields_one(job["library_item_id"], conn) if job.get("library_item_id") else None
         display_title = content_display_title(conn, row) if row else None
         batch_total = count_by_batch(conn, [job["lote_id"]]).get(job["lote_id"]) if job.get("lote_id") else None
-        pending = pending_moderation(job, reading_for_moderation(conn))
+        on_tracker = upload_followup.status(job, reading_for_moderation(conn), upload_followup.marks(conn))
         offered, notices = also_upload.offered(conn, job)
         from ...services.screenshot_health import counts as screenshot_counts
         dead_shots, total_shots = screenshot_counts(conn, job_id)
     detail = _with_record(job, row, display_title=display_title, queue_position=queue_position, queue_total=queue_total,
-                          batch_total=batch_total, moderation_pending=pending)
+                          batch_total=batch_total, on_tracker=on_tracker)
     detail.subir_tambien_a = [_upload_tracker(t) for t in offered]
     detail.subir_tambien_avisos = notices
     detail.capturas_caidas, detail.capturas_total = dead_shots, total_shots

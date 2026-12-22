@@ -198,7 +198,8 @@ def test_la_api_dice_a_que_trackers_se_puede_subir(client, auth_headers, db_conn
     defaults = {"name_fields": [], "min_screens": 0, "max_screens": 0, "movie_trailer": False,
                 "english_description": False, "synopsis": False}
     assert client.get("/api/upload/trackers", headers=auth_headers).json() == [
-        {"id": "emu", "nombre": "eMuwarez", "nombre_propio": False, "validation": defaults}]
+        {"id": "emu", "nombre": "eMuwarez", "nombre_propio": False, "validation": defaults, "capturas": None,
+         "capturas_por_capitulo": False}]
     _clave(db_conn, "mnv")
     assert [t["id"] for t in client.get("/api/upload/trackers", headers=auth_headers).json()] == ["emu", "mnv"]
     # A tracker whose name Uploadrr writes with its own rules says so.
@@ -210,6 +211,26 @@ def test_la_api_dice_a_que_trackers_se_puede_subir(client, auth_headers, db_conn
                                  "min_screens": 1, "synopsis": True}
     propios = {t["id"]: t["nombre_propio"] for t in targets}
     assert propios["dark"] is True and propios["emu"] is False and propios["mnv"] is False
+
+
+@pytest.mark.parametrize(("config", "capturas", "por_capitulo"), [
+    ("SCREENS:\n  screen_count: 6  # each\n", 6, True),
+    ("SCREENS:\n  per_episode: 2\n", 3, True),  # Uploadrr's own default
+    ("SCREENS:\n  screen_count: 4\n  per_episode: 0\n", 4, False),  # with 0 only the first episode is captured
+    ("SCREENS:\n  screen_count: 0\n", 0, True),
+    ("SCREENS: {screen_count: 5}\n", None, True),
+    ("SCREENS:\n  screen_count: many\n", None, True),
+    ("", None, True),
+])
+def test_la_api_dice_cuantas_capturas_hace_uploadrr(client, auth_headers, db_conn, tmp_path, config, capturas, por_capitulo):
+    from emuwarez_uploadrr.services.settings import set_setting
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "config.yaml").write_text(config, encoding="utf-8")
+    set_setting(db_conn, "uploadrr.path", str(tmp_path))
+    set_setting(db_conn, "emu.per_episode_screens", "true")
+    db_conn.commit()
+    (emu,) = client.get("/api/upload/trackers", headers=auth_headers).json()
+    assert (emu["capturas"], emu["capturas_por_capitulo"]) == (capturas, por_capitulo)
 
 
 # ---------------------------------------------------------------------------

@@ -248,8 +248,11 @@ def test_las_comprobaciones_reciben_lo_editado_a_mano(client, auth_headers, isol
         "&idiomas=%7B%222%22%3A%22spa%22%7D", headers=auth_headers)
     assert visto["ajustes"] == {"source": "BluRay", "tag": "MYTAG", "title": "Un título", "idiomas": {"2": "spa"}}
     # Vacíos o un JSON roto cuentan como nada elegido.
-    client.post("/api/library/1/upload/checks?source=&idiomas=%7Broto", headers=auth_headers)
+    client.post("/api/library/1/upload/checks?title=&idiomas=%7Broto", headers=auth_headers)
     assert visto["ajustes"] is None
+    # An empty Source is the wizard's select left without one: it travels, so that no type is deduced.
+    client.post("/api/library/1/upload/checks?source=", headers=auth_headers)
+    assert visto["ajustes"] == {"source": ""}
     # Salvo el Tag: vacío es «Sin Tag» elegido a mano.
     client.post("/api/library/1/upload/checks?tag=", headers=auth_headers)
     assert visto["ajustes"] == {"tag": ""}
@@ -264,3 +267,14 @@ def test_el_nombre_de_las_comprobaciones_lleva_lo_editado_a_mano(client, auth_he
     assert base["nombre"] and not base["nombre"].endswith("-MYTAG")
     assert editado["nombre"].endswith("-MYTAG")
     assert "BluRay" in editado["nombre"]
+
+
+def test_a_pack_with_its_source_emptied_in_the_wizard_does_not_borrow_the_plans(client, auth_headers, isolated_db, tmp_path):
+    season_id = _seed_season_with_episode(isolated_db, tmp_path)
+    url = f"/api/library/{season_id}/upload/checks?scope=content"
+    known = client.post(url, headers=auth_headers).json()
+    assert {c["id"]: c["status"] for c in known["checks"]}["tipo"] == "ok"
+    emptied = client.post(f"{url}&source=", headers=auth_headers).json()
+    check = next(c for c in emptied["checks"] if c["id"] == "tipo")
+    assert (emptied["ready"], check["status"], check["message"]) == (
+        False, "fail", "No se sabe el tipo de esta copia (sin Source): elige su Source en el asistente de subida")

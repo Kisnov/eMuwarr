@@ -5,6 +5,7 @@
 export interface BorradorSubida {
   descripcion: string
   descripcionPorTracker: Record<string, string>
+  signedDescriptions?: string[]
   trailer: string
   // null: not touched, the wizard picks its usual ones.
   trackers: string[] | null
@@ -26,6 +27,7 @@ export function leerBorrador(id: number): BorradorSubida | null {
     if (typeof d.descripcion !== 'string' || typeof d.trailer !== 'string' || !esTextos(d.descripcionPorTracker)) return null
     const trackers = Array.isArray(d.trackers) && d.trackers.every(x => typeof x === 'string') ? d.trackers as string[] : null
     return { descripcion: d.descripcion, descripcionPorTracker: d.descripcionPorTracker, trailer: d.trailer, trackers,
+             signedDescriptions: Array.isArray(d.signedDescriptions) ? d.signedDescriptions.filter(x => typeof x === 'string') : [],
              pendientes: d.pendientes === true }
   } catch {
     return null

@@ -24,11 +24,11 @@ vi.mock('../../api/eventos', () => ({
   seguirProgreso: vi.fn(() => () => {}),
 }))
 // La cuenta de eMuwarez: sin perfil no pinta nada (como el componente real); con perfil, un hueco reconocible.
-const cuenta = vi.hoisted(() => ({ hayPerfil: false, error: null as string | null }))
+const cuenta = vi.hoisted(() => ({ hayPerfil: false, error: null as string | null, otros: [] as { nombre: string; error: string | null }[] }))
 vi.mock('../../components/CuentaEmu', () => ({
   CuentaEmu: () => (cuenta.hayPerfil ? <section data-testid="cuenta">Ratio 17,31</section> : null),
 }))
-vi.mock('../../context/PerfilEmuContext', () => ({ usePerfilEmu: () => ({ perfil: { error: cuenta.error } }) }))
+vi.mock('../../context/PerfilEmuContext', () => ({ usePerfilEmu: () => ({ perfil: { error: cuenta.error, otros: cuenta.otros } }) }))
 vi.mock('../../components/SyncCard', () => ({ SyncCard: () => <button>↻ Sincronizar todo</button> }))
 // El asistente es otra pantalla: aquí solo importa con qué se abre. Lo pedido se deja escrito en el documento.
 vi.mock('../../utils/asistenteSesion', () => ({
@@ -102,6 +102,7 @@ const botonDe = (donde: Element, nombre: string) =>
 beforeEach(() => {
   cuenta.hayPerfil = false
   cuenta.error = null
+  cuenta.otros = []
   vi.mocked(getDashboardSummary).mockResolvedValue(resumen())
   vi.mocked(getDashboardRecommendations).mockResolvedValue({ items: [] })
   vi.mocked(getUploads).mockResolvedValue([])
@@ -428,9 +429,27 @@ describe('Panel', () => {
     expect(banda().querySelector('.panel-punto')!.className).toContain('panel-punto-mala')
 
     const revisar = [...banda().querySelectorAll('a[href]')].find(l => l.textContent === 'Revisar')!
-    expect(revisar.getAttribute('href')).toBe('/settings')
+    expect(revisar.getAttribute('href')).toBe('/settings/emuwarez')
     await pulsar(revisar)
     expect(navegar).toHaveBeenCalledWith('settings')
+  })
+
+  it('otro tracker con la clave rechazada también avisa y lleva a su sección; el que responde, no', async () => {
+    cuenta.otros = [{ nombre: 'N.O.B.S', error: 'N.O.B.S ha rechazado la API key' }, { nombre: 'Milnueve', error: null }]
+    await pagina()
+    await esperar(() => banda().querySelector('.panel-aviso'))
+    expect(banda().querySelectorAll('.panel-aviso')).toHaveLength(1)
+    expect(banda().textContent).toContain('N.O.B.S da error')
+    await pulsar([...banda().querySelectorAll('a[href]')].find(l => l.textContent === 'Revisar')!)
+    expect(sessionStorage.getItem('emuwarez_ajustes_seccion')).toBe('otros-trackers')
+    expect(navegar).toHaveBeenCalledWith('settings')
+  })
+
+  it('con poco espacio en /config avisa aunque todo lo demás vaya bien', async () => {
+    vi.mocked(getDashboardSummary).mockResolvedValue(resumen({ config_low_space: { path: '/config', free_bytes: 200 * 1024 ** 2 } }))
+    await pagina()
+    await esperar(() => banda().querySelector('.panel-aviso'))
+    expect(banda().textContent).toContain('Queda poco espacio para la configuración y la base de datos')
   })
 
   it('con más de dos avisos enseña dos y «y N más» despliega el resto', async () => {

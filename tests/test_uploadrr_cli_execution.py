@@ -236,3 +236,18 @@ def test_upload_retry_no_crea_otra_subida_si_ya_hay_una_en_curso(db_conn, tmp_pa
     assert rc == 1
     assert "en curso" in capsys.readouterr().out
     assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 2
+
+
+def test_upload_retry_preview_says_why_it_is_blocked(db_conn, tmp_path, capsys):
+    """An unattended upload can't be retried directly: the preview says so instead of «Job nuevo (simulado)»."""
+    prepared = tmp_path / "prepared.mkv"
+    prepared.write_bytes(b"\x00")
+    db_conn.execute(
+        "INSERT INTO upload_jobs (title, path, status, stage, intake_approval, created_at, updated_at)"
+        " VALUES ('X', ?, 'failed', 'failed', 'legacy', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", (str(prepared),))
+    db_conn.commit()
+    job_id = db_conn.execute("SELECT max(id) FROM upload_jobs").fetchone()[0]
+
+    assert _run(["upload", "retry", str(job_id)]) == 1
+    salida = capsys.readouterr().out
+    assert "✗ " in salida and "simulado" not in salida

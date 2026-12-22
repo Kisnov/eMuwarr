@@ -294,7 +294,7 @@ def huella_de_fichero(ruta: Optional[str]) -> Optional[dict]:
         estado = os.stat(ruta) if ruta else None
     except OSError:
         return None
-    return {"ino": estado.st_ino, "firma": f"{estado.st_size}:{int(estado.st_mtime)}"} if estado else None
+    return {"ino": estado.st_ino, "firma": f"{estado.st_size}:{estado.st_mtime_ns}"} if estado else None
 
 
 def otro_fichero(huella: Optional[dict], ahora: Optional[dict]) -> bool:
@@ -304,7 +304,11 @@ def otro_fichero(huella: Optional[dict], ahora: Optional[dict]) -> bool:
         return False
     if ahora is None or huella.get("ilegible"):
         return True
-    return huella.get("ino") != ahora["ino"] and huella.get("firma") != ahora["firma"]
+    if huella.get("ino") == ahora["ino"]:
+        return False
+    size, _, mtime = ahora["firma"].partition(":")
+    # A record from before nanoseconds were kept has whole seconds.
+    return huella.get("firma") not in (ahora["firma"], f"{size}:{int(mtime) // 10**9}")
 
 
 def _todos_los_ids(nombre: str) -> list[tuple[str, str]]:
@@ -429,7 +433,10 @@ def _titulo_capitulo(serie: str, temporada: int, episodios: list[int]) -> str:
 
 def _sin_cambios(guardada: dict, ruta: str, mtime: int, size: int) -> bool:
     """El fichero es el que leyó el último escaneo."""
-    return guardada.get("path") == ruta and guardada.get("size_bytes") == size and _raw(guardada).get("mtime") == mtime
+    raw = _raw(guardada)
+    # A row from before nanoseconds were kept has whole seconds: the first scan after updating doesn't read every file again.
+    igual = raw["mtime_ns"] == mtime if "mtime_ns" in raw else raw.get("mtime") == mtime // 10**9
+    return guardada.get("path") == ruta and guardada.get("size_bytes") == size and igual
 
 
 def _peso(ruta: str, size: int) -> int:
@@ -452,7 +459,7 @@ def _resolucion_medida(conn, instance_id: int, ruta: str, external_id: str) -> O
     """La resolución de MediaInfo de un capítulo sin ella en el nombre; la guardada si el fichero no ha cambiado."""
     guardada = _guardada(conn, instance_id, MediaKind.EPISODE.value, external_id)
     estado = os.stat(ruta)
-    if _sin_cambios(guardada, ruta, int(estado.st_mtime), int(estado.st_size)) and guardada.get("resolution"):
+    if _sin_cambios(guardada, ruta, estado.st_mtime_ns, int(estado.st_size)) and guardada.get("resolution"):
         return guardada["resolution"]
     from ..media_info_service import read_resolution
     return read_resolution(ruta)
@@ -524,16 +531,20 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
         nonlocal hechos
         guardada = _guardada(conn, instance.id, item_type, external_id)
         estado = os.stat(ruta)
-        mtime, size = int(estado.st_mtime), int(estado.st_size)
+        mtime, size = estado.st_mtime_ns, int(estado.st_size)
         size = _peso(ruta, size)
         if entrada := _raw(guardada).get("entrada"):
             # What the intake folder did with this file (services/intake_folder.py); it compares it with mtime and size.
+            if "mtime_ns" not in _raw(guardada) and entrada.get("firma") == f"{size}:{int(estado.st_mtime)}":
+                # Upgrading precision alone must never turn an announced file into a new arrival.
+                entrada = {**entrada, "firma": f"{size}:{mtime}"}
             raw = {**raw, "entrada": entrada}
         item = _item(
             instance, item_type, external_id, path=ruta, size_bytes=size, resolution=info["resolucion"],
             source=info["fuente"], release_group=info["grupo"], local_status=LocalStatus.AVAILABLE.value,
             nomenclature_status=NomenclatureStatus.UNCHECKED.value,
-            raw_json=json.dumps({**raw, "mtime": mtime}, ensure_ascii=False),
+            raw_json=json.dumps({**raw, "mtime": int(estado.st_mtime), "mtime_ns": mtime,
+                                 "file_id": [estado.st_dev, estado.st_ino]}, ensure_ascii=False),
             **_media(ruta, guardada, mtime, size), **ficha, **campos,
         )
         upsert_library_item(conn, item, notify_missing=False, seen_at=visto)
@@ -753,7 +764,7 @@ def identificar(conn, item_id: int, tmdb_id: str, tipo: str | None = None, *, re
             # A copy holding an AI suggestion waits for the user too, even when its twin's is confirmed in bulk.
             if origen == "sugerencia" and principal["id"] != actual["id"] and _raw(principal).get("sugerencia_ia"):
                 continue
-            raw = {k: v for k, v in _raw(principal).items() if k in ("guessit", "mtime", "entrada")}
+            raw = {k: v for k, v in _raw(principal).items() if k in ("guessit", "mtime", "mtime_ns", "file_id", "entrada")}
             # A copy matched only by title and year inherits the record, not how it was found: "copia" unless its own
             # ids agree (the intake folder only uploads alone what was identified directly).
             propia = principal["id"] == actual["id"] or bool(_raw(principal).get("ids")

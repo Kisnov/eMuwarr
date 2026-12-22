@@ -357,11 +357,51 @@ describe('película', () => {
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ Todo listo para subir'))
     await esperar(() => texto().includes('N.O.B.S: ✗ N.O.B.S no lo admite'))
-    expect(subidas.fetchReglasTracker).toHaveBeenCalledWith(10, 'nobs', undefined, undefined)
-    const casilla = [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
-      .find(l => l.textContent?.includes('N.O.B.S'))!.querySelector('input')!
-    await pulsar(casilla)
+    expect(subidas.fetchReglasTracker).toHaveBeenCalledWith(10, 'nobs', undefined, undefined, undefined)
+    const casilla = (nombre: string) => [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
+      .find(l => l.textContent?.includes(nombre))!.querySelector('input')!
+    const pie = () => document.querySelector('.asist-pie-estado')!
+    await pulsar(casilla('N.O.B.S'))
+    // The footer says why the button is off, not that everything is ready.
+    await esperar(() => pie().textContent === '✗ N.O.B.S no lo admite: el audio (cat) no está en castellano ni latino.')
+    expect(pie().className).toContain('asist-error')
     expect(boton('Subir a eMuwarez y N.O.B.S')!.disabled).toBe(true)
+    expect(texto()).not.toContain('Se iniciará la subida real.')
+    await pulsar(casilla('N.O.B.S'))
+    await esperar(() => pie().textContent === '✓ Todo listo para subir')
+    expect(boton('Subir a eMuwarez')!.disabled).toBe(false)
+    await pulsar(casilla('eMuwarez'))
+    await esperar(() => pie().textContent === '✗ Elige al menos un tracker.')
+  })
+
+  it('el pie no da por lista la subida mientras faltan las normas de un tracker elegido', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    m(subidas.fetchReglasTracker).mockReturnValue(new Promise(() => {}))
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    await pulsar([...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
+      .find(l => l.textContent?.includes('N.O.B.S'))!.querySelector('input')!)
+    const pie = () => document.querySelector('.asist-pie-estado')!
+    await esperar(() => pie().textContent === 'N.O.B.S: comprobando sus normas de idioma…')
+    expect(pie().className).not.toContain('asist-error')
+  })
+
+  it('si no se pueden leer las normas de un tracker, el pie lo dice y «Volver a comprobar» las pide otra vez', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    m(subidas.fetchReglasTracker).mockRejectedValueOnce(new Error('503'))
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    await pulsar([...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
+      .find(l => l.textContent?.includes('N.O.B.S'))!.querySelector('input')!)
+    const pie = () => document.querySelector('.asist-pie-estado')!.textContent
+    await esperar(() => pie() === '✗ N.O.B.S: No se pudieron leer sus normas: vuelve a comprobar.')
+    await pulsar(boton('↻ Volver a comprobar'))
+    await esperar(() => pie() === '✓ Todo listo para subir')
+    expect(boton('Subir a eMuwarez y N.O.B.S')!.disabled).toBe(false)
   })
 
   it('el Resumen dice qué tracker le pone su propio nombre al torrent', async () => {
@@ -523,7 +563,7 @@ describe('película', () => {
   it('la descripción del Resumen va a todos los trackers, salvo al que tenga la suya', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([
       { id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S', validation: { name_fields: ['year'] } },
-      { id: 'mnv', nombre: 'Milnueve', validation: { min_screens: 1 } }])
+      { id: 'mnv', nombre: 'Milnueve', validation: { min_screens: 1 }, capturas: 4 }])
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     await pulsar(boton('Continuar'))
@@ -542,11 +582,11 @@ describe('película', () => {
     await escribirEn(area('Descripción propia (BBCode)'), '[b]Común[/b]')
     await pulsar(casilla('Otra para Milnueve'))
     expect(area('Descripción para Milnueve').value).toBe('[b]Común[/b]')  // empieza con la común
-    expect(trackerReport('N.O.B.S')).toBe('N.O.B.S · No se reconoce el año.')
+    expect(trackerReport('N.O.B.S')).toBe('N.O.B.S · ⚠ No se reconoce el año.')
     await escribirEn(area('Descripción para Milnueve'), '# USE: as-is')
-    expect(trackerReport('Milnueve')).toBe('Milnueve · El marcador desactiva las capturas automáticas. No se ven suficientes capturas en el BBCode (mínimo 1).')
+    expect(trackerReport('Milnueve')).toBe('Milnueve · ⚠ El marcador desactiva las capturas automáticas. Capturas: 0 de 1 como mínimo.')
     await escribirEn(area('Descripción para Milnueve'), '')
-    expect(trackerReport('Milnueve')).toBe('Milnueve · Comprueba las capturas al subir (mínimo 1).')
+    expect(trackerReport('Milnueve')).toBe('Milnueve · ✓ Capturas previstas: 4.')
     await escribirEn(area('Descripción para Milnueve'), '[b]Solo Milnueve[/b]')
 
     await pulsar(boton('Subir a eMuwarez, N.O.B.S y Milnueve'))
@@ -570,7 +610,7 @@ describe('película', () => {
     }
     await escribir('https://vimeo.com/123')
     expect(trackerReport('eMuwarez')).toBe('eMuwarez · Comprueba las capturas al subir (mínimo 4). Tráiler de la película pendiente.')
-    expect(texto()).toContain('No es un enlace de YouTube')
+    expect(document.querySelector('.asist-pie-estado')!.textContent).toBe('✗ No es un enlace de YouTube: corrígelo o bórralo para subir.')
     expect(boton('Subir a eMuwarez')?.disabled).toBe(true)
     await escribir('https://youtu.be/dQw4w9WgXcQ?si=x')
     expect(trackerReport('eMuwarez')).toBe('eMuwarez · Comprueba las capturas al subir (mínimo 4). Enlace indicado. Comprueba que Uploadrr añada el tráiler.')
@@ -583,7 +623,7 @@ describe('película', () => {
 
   it('la plantilla de Configuración llena la descripción y se sube con lo que se le añada', async () => {
     m(fetchSettings).mockResolvedValue({
-      upload_tags: ['GRP'], descripcion_plantilla: '[i]firma[/i]',
+      upload_tags: ['GRP'], descripcion_plantilla: '[i]firma[/i]', template_personal_signature: true,
     } as unknown as Awaited<ReturnType<typeof fetchSettings>>)
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
@@ -591,6 +631,7 @@ describe('película', () => {
     await esperar(() => texto().includes('✓ Todo listo para subir'))
     const area = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Descripción propia (BBCode)"]')!
     expect(area.value).toBe('[i]firma[/i]')
+    expect(document.querySelector<HTMLInputElement>('.asist-descripcion + label input')?.checked).toBe(true)
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, 'Notas\n[i]firma[/i]')
       area.dispatchEvent(new Event('input', { bubbles: true }))
@@ -621,10 +662,12 @@ describe('película', () => {
       })
       await pulsar(casilla('N.O.B.S'))
       await pulsar(casilla('eMuwarez'))
+      await pulsar(casilla('Incluye mi firma personal'))
       await desmontar()
 
       await alResumen()
       expect(area().value).toBe('Mis notas')
+      expect(casilla('Incluye mi firma personal').checked).toBe(true)
       expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked]).toEqual([false, true])
       await pulsar(boton('Subir a N.O.B.S'))
       await esperar(() => onClose.mock.calls.length > 0)
@@ -886,6 +929,17 @@ describe('película', () => {
     expect(nom.saveNomenclatureFields).toHaveBeenLastCalledWith(10, expect.objectContaining({ source: 'BluRay' }))
   })
 
+  it('with the Source left empty, the checks are told there is none', async () => {
+    m(subidas.runUploadChecks).mockResolvedValueOnce(SIN_TIPO as never)
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await elegir(campo('Source'), '')
+    await pulsar(boton('Continuar'))
+    await esperar(selectorDeTipo)
+    expect(m(subidas.runUploadChecks).mock.calls).toEqual([[10, undefined, undefined, { source: '' }]])
+    expect(boton('Subir a eMuwarez')!.disabled).toBe(true)
+  })
+
   it('si eMuwarez se encola y N.O.B.S no, reintentar le sube la descripción que tenía para él', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
     m(subidas.queueUpload)
@@ -909,15 +963,18 @@ describe('película', () => {
     await escribirEn(area('Descripción propia (BBCode)'), 'Común')
     await pulsar(casilla('Otra para N.O.B.S'))
     await escribirEn(area('Descripción para N.O.B.S'), 'Solo N.O.B.S')
+    await pulsar(casilla('Incluye mi firma personal en N.O.B.S'))
     await pulsar(boton('Subir a eMuwarez y N.O.B.S'))
     await esperar(() => texto().includes('Ya en cola: eMuwarez'))
     // Con un solo destino el Resumen enseña solo la común: pasa a ser la de N.O.B.S.
     expect(area('Descripción propia (BBCode)').value).toBe('Solo N.O.B.S')
+    expect(casilla('Incluye mi firma personal').checked).toBe(true)
 
     await pulsar(boton('Subir a N.O.B.S'))
     await esperar(() => onClose.mock.calls.length > 0)
     expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[9]])).toEqual([
       [undefined, 'Común'], ['nobs', 'Solo N.O.B.S'], ['nobs', 'Solo N.O.B.S']])
+    expect(m(subidas.queueUpload).mock.calls.map(c => !!c[7]?.personalSignature)).toEqual([false, true, true])
   })
 
   it('la vista previa del nombre que responde tarde no pisa la de lo último editado', async () => {
@@ -1274,6 +1331,18 @@ describe('pack de temporada', () => {
     await elegir(campo('Tag'), 'GRP')
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
     expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, undefined, undefined, 'GRP')
+  })
+
+  it('a pack with its Source emptied tells the checks so, instead of keeping the plan\'s', async () => {
+    m(temporada.previewSeasonPack).mockResolvedValue(plan({ pistas_sin_idioma: [] }))
+    m(subidas.runUploadChecks).mockResolvedValueOnce(SIN_TIPO as never)
+    await abrir(TEMPORADA, { preselect: { season: 1 } })
+    await pulsar(await esperar(() => boton('Continuar')))
+    await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
+    await elegir(campo('Source'), '')
+    await pulsar(boton('Continuar'))
+    await esperar(selectorDeTipo)
+    expect(m(subidas.runUploadChecks).mock.calls[0]).toEqual([20, undefined, undefined, { source: '' }])
   })
 
   it('sin tipo conocido, el Source elegido en el Resumen va a las comprobaciones y a la cola', async () => {
@@ -1713,6 +1782,17 @@ describe('fallos de red y respuestas tardías', () => {
       expect(m(nom.getNomenclatureFields).mock.calls.filter(c => c[0] === 22)).toHaveLength(1)
     })
 
+    it('an episode left without a Source tells the checks so; the other one, nothing', async () => {
+      await elegirDosCapitulos()
+      await esperar(() => texto().includes('Serie WEB-DL AMZN [G21]'))
+      await elegir(campo('Source'), '')
+      await pulsar(boton('Continuar'))
+      const source = (id: number) => m(subidas.runUploadChecks).mock.calls.find(c => c[0] === id && c[1] === 'content')
+      await esperar(() => source(21) && source(22))
+      expect(source(21)![3]?.source).toBe('')
+      expect(source(22)![3]?.source).toBeUndefined()
+    })
+
     it('un capítulo sin nomenclatura se salta aunque sus comprobaciones pasen', async () => {
       m(nom.getNomenclatureFields).mockImplementation(async id => (id === 22
         ? { fields: {}, torrent_name: '', internal_mkv_title: '', blocked: true, error: 'Sin audio detectado' }
@@ -1722,6 +1802,8 @@ describe('fallos de red y respuestas tardías', () => {
       await pulsar(boton('Continuar'))
       // Its checks pass, but without a name it won't go up: the verdict says so.
       await esperar(() => texto().includes('✗ 1 de 2 no se puede subir'))
+      // Its fields never came, so it has no Source to call empty: the checks are asked as usual.
+      expect(m(subidas.runUploadChecks).mock.calls.find(c => c[0] === 22 && c[1] === 'content')?.[3]?.source).toBeUndefined()
       await pulsar(boton('Subir todos'))
       await esperar(() => texto().includes('1 de 2 capítulo(s) encolado(s)'))
       expect(texto()).toContain('Sin audio detectado')
@@ -2834,11 +2916,40 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
     expect(texto()).toContain('Milnueve: ✓ Audio en catalán, sin castellano.')
     expect(m(subidas.runUploadChecks).mock.calls.some(c => c[0] === 20 && c[4] === 'mnv')).toBe(true)
     // A pack doesn't save its Tag before uploading: the rules of each tracker get it along.
-    expect(subidas.fetchReglasTracker).toHaveBeenCalledWith(20, 'mnv', undefined, 'GRP')
+    expect(subidas.fetchReglasTracker).toHaveBeenCalledWith(20, 'mnv', undefined, 'GRP', 'WEB-DL')
 
     await pulsar(boton('Subir a Milnueve'))
     await esperar(() => onClose.mock.calls.length > 0)
     expect(m(subidas.queueUpload).mock.calls.map(c => c[8])).toEqual(['mnv'])
+  })
+
+  it('refreshes tracker rules when Source is chosen in the season summary', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'dark', nombre: 'DarkPeers' }])
+    m(subidas.fetchElegibilidad).mockResolvedValue({
+      trackers: [{ tracker: 'dark', nombre: 'DarkPeers', permitido: true, motivo: '', variante: null }], capitulos: [],
+    })
+    m(temporada.previewSeasonPack).mockResolvedValue(plan({ source: null }))
+    m(subidas.runUploadChecks).mockResolvedValueOnce(SIN_TIPO as never)
+    m(subidas.fetchReglasTracker).mockImplementation(async (_id, tracker, _languages, _tag, source) => ({
+      tracker, permitido: source === 'WEB-DL', motivo: '', variante: null,
+    }))
+
+    await abrir(TEMPORADA)
+    await pulsar(await esperar(() => tarjeta('Temporada entera')))
+    await esperar(() => !boton('Continuar')!.disabled)
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('S01'))
+    await pulsar(boton('Continuar'))
+    const selector = await esperar(() => document.querySelector<HTMLSelectElement>('[aria-label="Tipo de la copia"]'))
+    expect(boton('Subir a DarkPeers')?.disabled).toBe(true)
+    await elegir(selector, 'WEB-DL')
+    await esperar(() => boton('Subir a DarkPeers')?.disabled === false)
+    expect(subidas.fetchReglasTracker).toHaveBeenLastCalledWith(20, 'dark', undefined, 'GRP', 'WEB-DL')
+
+    await pulsar(boton('Subir a DarkPeers'))
+    await esperar(() => onClose.mock.calls.length > 0)
+    expect(m(subidas.queueUpload).mock.lastCall?.[4]?.source).toBe('WEB-DL')
+    expect(m(subidas.queueUpload).mock.lastCall?.[8]).toBe('dark')
   })
 
   it('si no lo admite ninguno, el pack no se puede elegir y no habla de eMuwarez', async () => {

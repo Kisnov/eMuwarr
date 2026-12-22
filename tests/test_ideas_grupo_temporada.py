@@ -89,6 +89,77 @@ def test_a_missing_season_shows_no_group(conn):
     assert all(r["release_groups"] == [] and r["release_group"] is None for r in missing)
 
 
+def test_capped_recommendations_only_decorate_selected_candidates(conn):
+    requested_series = _put(conn, "Requested series", "series")
+    requested_season = _put(conn, "Requested season", "season", parent_id=requested_series, season=1)
+    _put(conn, "Requested episode", "episode", parent_id=requested_season, season=1, episode=1, group="GRUPO")
+    requested_movie = _put(conn, "Requested movie")
+    for lib_id, scope, season in ((requested_series, "season", 1), (requested_movie, "movie", None)):
+        req_id = conn.execute(
+            "INSERT INTO request_items (emu_id, title, req_scope, req_season, points, created_at) "
+            "VALUES (?, 'Request', ?, ?, 10, '2020-01-01')", (str(lib_id), scope, season),
+        ).lastrowid
+        conn.execute("INSERT INTO request_matches (request_item_id, library_item_id, status, confidence) "
+                     "VALUES (?, ?, 'Compatible', 1)", (req_id, lib_id))
+
+    missing_episode = '{"episode":{"monitored":1,"airDateUtc":"2020-01-01T00:00:00Z","title":"Pilot"}}'
+    season_ids = {}
+    for group in (2, 3, 4):
+        for n in range(4):
+            title = f"Show {group}-{n}"
+            series_id = _put(conn, title, "series")
+            season_id = _put(conn, title, "season", parent_id=series_id, season=1,
+                             status="Parcial" if group == 3 else "Disponible")
+            season_ids[group, n] = season_id
+            # Same timestamp within each group: the capped result must keep the original tie order.
+            conn.execute("UPDATE library_items SET added_at = '2020-01-01' WHERE id = ?", (season_id,))
+            if group == 4:
+                conn.execute("UPDATE library_items SET emu_in_catalog = 1, video_codec = 'HEVC', emu_aportes = ? "
+                             "WHERE id = ?", ('[{"dim":"codec","detail":"HEVC"}]', season_id))
+            for episode in (1, 2):
+                missing = group == 3 and (episode == 1 or n == 1)
+                eid = _put(conn, title, "episode", parent_id=season_id, season=1, episode=episode,
+                           status="Faltante" if missing else "Disponible", group=None if missing else "GRUPO")
+                conn.execute("UPDATE library_items SET size_bytes = ?, raw_json = ? WHERE id = ?",
+                             (None if missing else 100 * episode, missing_episode if missing else None, eid))
+    conn.commit()
+
+    def recommendations(limit):
+        queries = []
+        totals = {}
+        conn.set_trace_callback(queries.append)
+        try:
+            rows = get_dashboard_recommendations(conn, limit=limit, totals=totals)
+        finally:
+            conn.set_trace_callback(None)
+        lookups = tuple(sum(query.lstrip().startswith(prefix) for query in queries) for prefix in (
+            "SELECT title, year, item_type, parent_id FROM library_items", "SELECT SUM(size_bytes) AS s",
+            "SELECT episode_number FROM library_items",
+        ))
+        assert totals == {2: 4, 3: 4, 4: 4}
+        return rows, lookups
+
+    full, full_lookups = recommendations(0)
+    assert full_lookups == (12, 12, 3)
+    assert [(r["id"], r["library_target_id"]) for r in full if r["rec_group"] == 1] == [
+        (requested_movie, requested_movie), (requested_series, requested_season),
+    ]
+    groups = {g: [r for r in full if r["rec_group"] == g] for g in (1, 2, 3, 4)}
+    by_id = {r["id"]: r for r in full}
+    one_missing = by_id[season_ids[3, 0]]
+    two_missing = by_id[season_ids[3, 1]]
+    assert one_missing["content_name"].endswith("S01E01") and one_missing["size_bytes"] == 200
+    assert not two_missing["content_name"].endswith("S01E01") and two_missing["size_bytes"] is None
+    assert by_id[season_ids[4, 0]]["rec_aportes"] == [{"dim": "codec", "detail": "HEVC"}]
+
+    capped, capped_lookups = recommendations(7)
+    assert capped == groups[1] + groups[2][:2] + groups[3][:2] + groups[4][:1]
+    one_missing_ids = {season_ids[3, n] for n in (0, 2, 3)}
+    assert capped_lookups == (5, 5, sum(r["id"] in one_missing_ids for r in capped))
+    requests_only, requests_only_lookups = recommendations(1)
+    assert requests_only == groups[1][:1] and requests_only_lookups == (0, 0, 0)
+
+
 def _request_for(conn, scope, special=None):
     from emuwarez_uploadrr.models import RequestItem
     from emuwarez_uploadrr.services.requests import match_all_requests, upsert_request

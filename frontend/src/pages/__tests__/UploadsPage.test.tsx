@@ -13,7 +13,7 @@ vi.mock('../../api/uploads', () => ({
   retryUploadJobQueued: vi.fn(), cancelUploadJob: vi.fn(), getUploadJobLogs: vi.fn(), deleteUploadJob: vi.fn(),
   getLote: vi.fn(), cancelarLote: vi.fn(), reintentarLote: vi.fn(), borrarLote: vi.fn(),
   contarSinTrailer: vi.fn(), marcarTrailerAMano: vi.fn(), fetchTrackersParaSubir: vi.fn(async () => []),
-  getSubirTambien: vi.fn(async () => ({ trackers: [], subidas: [] })),
+  getSubirTambien: vi.fn(async () => ({ trackers: [], subidas: [] })), subirTambien: vi.fn(),
 }))
 vi.mock('../../api/instances', () => ({ getInstances: vi.fn(async () => []) }))
 vi.mock('../../api/seeding', () => ({ getSeeding: vi.fn(async () => null) }))
@@ -24,13 +24,13 @@ vi.mock('../../api/eventos', () => ({
 import { observarCanal, suscribirse } from '../../api/eventos'
 import {
   borrarLote, cancelarLote, cancelUploadJob, contarSinTrailer, countUploads, deleteUploadJob, fetchTrackersParaSubir, getLote,
-  getSubirTambien, getUploadJob, getUploads, reintentarLote, retryUploadJobQueued,
+  getSubirTambien, getUploadJob, getUploads, reintentarLote, retryUploadJobQueued, subirTambien,
 } from '../../api/uploads'
 import { ApiClientError } from '../../api/client'
 import { SeccionVisible } from '../../context/SeccionVisible'
 import { SyncContext } from '../../context/SyncContext'
 import type { LoteAccionResult, LoteResumen, UploadJob } from '../../types/api'
-import { boton, desmontar, escribir, esperar, montar, pulsar, texto } from '../../components/__tests__/dom'
+import { boton, desmontar, diferida, escribir, esperar, montar, pulsar, texto } from '../../components/__tests__/dom'
 import { UploadsPage } from '../UploadsPage'
 
 // jsdom doesn't measure text: a tooltip that opens on focus fits its width with Range.getClientRects.
@@ -44,13 +44,13 @@ const TANDA = trabajo({ id: 1, title: 'Serie - S01E01', lote_id: LOTE, lote_tota
 const LOTE_DE_UNO = trabajo({ id: 2, title: 'Serie - S02E01', lote_id: 'ffffffffffff', lote_total: 1 })
 const SUELTA = trabajo({ id: 3, title: 'Película suelta', media_type: 'movie', lote_id: null, lote_total: null })
 
-async function pagina() {
+async function pagina(waitForList = true) {
   await montar(
     <SyncContext.Provider value={{ lastInvalidatedAt: 0, startAllSync: vi.fn(), isAnySyncing: false, todoPendiente: false } as never}>
       <SeccionVisible visible><UploadsPage onNavigate={vi.fn()} /></SeccionVisible>
     </SyncContext.Provider>,
   )
-  await esperar(() => document.querySelectorAll('tbody tr').length > 0)
+  if (waitForList) await esperar(() => document.querySelectorAll('tbody tr').length > 0)
 }
 
 const chips = () => [...document.querySelectorAll<HTMLButtonElement>('button.sub-lote-chip')]
@@ -719,6 +719,7 @@ describe('«Subir también a…»', () => {
   const NOBS = { id: 'nobs', nombre: 'N.O.B.S' }
   afterEach(() => {
     vi.mocked(fetchTrackersParaSubir).mockImplementation(async () => [])
+    vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [], subidas: [] })
     // Abrir la ficha deja /uploads/<id> en la URL, y la página siguiente la abriría al montarse.
     window.history.replaceState(null, '', '/')
   })
@@ -763,7 +764,179 @@ describe('«Subir también a…»', () => {
     expect(fetchTrackersParaSubir).toHaveBeenCalledTimes(2)
   })
 
-  it('la fila que se puede subir a otro tracker lleva su botón, que abre el modal con ella marcada', async () => {
+  it('opens the native view from the cached list and refreshes it without a dialog', async () => {
+    window.history.replaceState(null, '', '/uploads?status=completed')
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    const report = { trackers: [NOBS], subidas: [
+      { job_id: SUELTA.id!, title: 'Cached copy', nombre: 'P.mkv', result_url: null, finished_at: null,
+        poster_url: 'https://image.tmdb.org/t/p/original/poster.jpg', origen: { id: 'emu', nombre: 'eMuwarez' }, trackers: [NOBS] },
+    ] }
+    vi.mocked(getSubirTambien).mockResolvedValue(report)
+    await pagina()
+    const badge = await esperar(() => document.querySelector('.st-contador'))
+    const pending = diferida<typeof report>()
+    vi.mocked(getSubirTambien).mockReturnValue(pending.promesa)
+    await pulsar(badge.closest('button')!)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.activeElement?.textContent).toBe('Subir también a otros trackers')
+    expect(texto()).toContain('Cached copy')
+    expect(document.querySelector('.st-refresh-status[role="status"]')?.textContent).toBe('Actualizando…')
+    expect(document.querySelector('.st-poster img')?.getAttribute('src')).toContain('/w92/poster.jpg')
+
+    await act(async () => { pending.resolver({ trackers: [NOBS], subidas: [] }) })
+    expect(document.querySelector('.st-empty')?.textContent).toBe('No hay subidas completadas que falten en otro tracker.')
+    expect(texto()).not.toContain('Cached copy')
+    await pulsar(boton('Volver a Subidas'))
+    await esperar(() => boton('Subir también a otros trackers'))
+    expect(window.location.search).toBe('?status=completed')
+    expect(document.activeElement).toBe(boton('Subir también a otros trackers'))
+    window.history.forward()
+    await esperar(() => document.querySelector('#st-view-title'))
+    expect(new URLSearchParams(window.location.search).get('crosspost')).toBe('all')
+  })
+
+  it('opening the queued batch returns to the list history entry, not a duplicate', async () => {
+    window.history.replaceState(null, '', '/library')
+    window.history.pushState(null, '', '/uploads?status=completed')
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    const report = { trackers: [NOBS], subidas: [
+      { job_id: SUELTA.id!, title: 'Source copy', nombre: 'P.mkv', result_url: null, finished_at: null,
+        origen: { id: 'emu', nombre: 'eMuwarez' }, trackers: [NOBS] },
+    ] }
+    let posted = false
+    vi.mocked(getSubirTambien).mockImplementation(async () => posted ? { ...report, subidas: [] } : report)
+    vi.mocked(subirTambien).mockImplementation(async () => {
+      posted = true
+      return { lote_id: LOTE, encolados: 1, saltados: 0,
+        resultados: [{ job_id: SUELTA.id!, tracker: 'nobs', status: 'queued', nuevo_job_id: 50, motivo: null }] }
+    })
+    await pagina()
+    const badge = await esperar(() => document.querySelector('.st-contador'))
+    await pulsar(badge.closest('button')!)
+    await pulsar(await esperar(() => document.querySelector('input[aria-label="Subir también «Source copy»"]')))
+    await esperar(() => boton('Subir 1 subida')?.getAttribute('aria-disabled') === 'false')
+    await pulsar(boton('Subir 1 subida'))
+    await pulsar(await esperar(() => boton('Ver el lote')))
+    await esperar(() => vi.mocked(getUploads).mock.calls.some(([query]) => query?.lote_id === LOTE))
+    expect(window.location.pathname + window.location.search).toBe('/uploads')
+
+    window.history.back()
+    await esperar(() => window.location.pathname === '/library')
+  })
+
+  const report = (n = 1) => ({ trackers: [NOBS], subidas: Array.from({ length: n }, (_, i) => ({
+    job_id: 100 + i, title: `Copy ${i}`, nombre: `C${i}.mkv`, result_url: null, finished_at: null,
+    origen: { id: 'emu', nombre: 'eMuwarez' }, trackers: [NOBS] })) })
+  const openView = async () => {
+    const badge = await esperar(() => document.querySelector('.st-contador'))
+    await pulsar(badge.closest('button')!)
+  }
+
+  it('sends only once the list has been read again since the view opened', async () => {
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    vi.mocked(getSubirTambien).mockResolvedValue(report())
+    await pagina()
+    await esperar(() => document.querySelector('.st-contador'))
+    const pending = diferida<ReturnType<typeof report>>()
+    vi.mocked(getSubirTambien).mockReturnValue(pending.promesa)
+    await openView()
+    await pulsar(document.querySelector('input[aria-label="Subir también «Copy 0»"]')!)
+    expect(boton('Subir 1 subida')?.getAttribute('aria-disabled')).toBe('true')
+    await act(async () => { pending.resolver(report()) })
+    expect(boton('Subir 1 subida')?.getAttribute('aria-disabled')).toBe('false')
+  })
+
+  it('leaving the view while it sends keeps sending and says over the list what failed', async () => {
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    vi.mocked(getSubirTambien).mockResolvedValue(report(60))
+    const first = diferida<Awaited<ReturnType<typeof subirTambien>>>()
+    const second = diferida<Awaited<ReturnType<typeof subirTambien>>>()
+    vi.mocked(subirTambien).mockReset()
+    vi.mocked(subirTambien).mockReturnValueOnce(first.promesa).mockReturnValueOnce(second.promesa)
+    await pagina()
+    await openView()
+    await esperar(() => document.querySelector('.st-refresh-status') == null)
+    await pulsar(document.querySelector('input[aria-label="Marcar todas las que se ven"]')!)
+    await pulsar(boton('Subir 60 subidas'))
+    await act(async () => { window.history.back() })
+    const notice = await esperar(() => document.querySelector('[data-testid="also-upload-notice"]'))
+    expect(notice.textContent).toContain('Encolando… 0 de 60')
+
+    await act(async () => { first.resolver({ lote_id: LOTE, encolados: 50, saltados: 0, resultados: [] }) })
+    expect(notice.textContent).toContain('Encolando… 50 de 60')
+    expect(vi.mocked(subirTambien).mock.calls[1][2]).toBe(LOTE)
+    await act(async () => { second.rechazar(new Error('Sin conexión')) })
+    expect(notice.textContent).toContain('✗ Sin conexión')
+    expect(notice.textContent).toContain('50 en cola')
+
+    await pulsar(boton('Ver el resultado'))
+    expect(document.querySelector('.st-view')?.textContent).toContain('✗ Sin conexión')
+    await pulsar(boton('Volver a Subidas'))
+    await esperar(() => document.querySelector('table .sub-titulo'))
+    expect(document.querySelector('[data-testid="also-upload-notice"]')).toBeNull()
+  })
+
+  it('a send that ends after the filter changed reloads the list with that filter', async () => {
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    vi.mocked(getSubirTambien).mockResolvedValue(report())
+    const posted = diferida<Awaited<ReturnType<typeof subirTambien>>>()
+    vi.mocked(subirTambien).mockReset()
+    vi.mocked(subirTambien).mockReturnValue(posted.promesa)
+    await pagina()
+    await openView()
+    await esperar(() => document.querySelector('.st-refresh-status') == null)
+    await pulsar(document.querySelector('input[aria-label="Subir también «Copy 0»"]')!)
+    await pulsar(boton('Subir 1 subida'))
+    await pulsar(boton('Volver a Subidas'))
+    await esperar(() => document.querySelector('[data-testid="also-upload-notice"]'))
+    await act(async () => {  // Back/Forward to the list with another filter
+      window.history.pushState(null, '', '/uploads?status=failed')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await esperar(() => vi.mocked(getUploads).mock.lastCall?.[0]?.status === 'failed')
+    const before = vi.mocked(getUploads).mock.calls.length
+    await act(async () => { posted.resolver({ lote_id: null, encolados: 1, saltados: 0, resultados: [] }) })
+    await esperar(() => vi.mocked(getUploads).mock.calls.length > before)
+    expect(vi.mocked(getUploads).mock.calls.slice(before).some(([q]) => q?.status === 'failed')).toBe(true)
+  })
+
+  it('the bell opens a batch from the view without bringing back the filter of the list', async () => {
+    window.history.replaceState(null, '', '/uploads?status=completed')
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    vi.mocked(getSubirTambien).mockResolvedValue(report())
+    await pagina()
+    await openView()
+    await act(async () => {  // what NotificationBell does
+      window.dispatchEvent(new CustomEvent('emuwarez:open-lote', { detail: LOTE }))
+      window.history.pushState({}, '', '/uploads')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await act(async () => { await new Promise(r => setTimeout(r, 30)) })
+    expect(document.querySelector('.st-view')).toBeNull()
+    expect(window.location.pathname + window.location.search).toBe('/uploads')
+    expect(vi.mocked(getUploads).mock.lastCall?.[0]).toMatchObject({ lote_id: LOTE })
+  })
+
+  it('loads a direct cross-post link without a cache, then shows an error and retry', async () => {
+    window.history.replaceState(null, '', '/uploads?crosspost=all')
+    const pending = diferida<Awaited<ReturnType<typeof getSubirTambien>>>()
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
+    vi.mocked(getSubirTambien).mockReturnValue(pending.promesa)
+    await pagina(false)
+    expect(texto()).toContain('Cargando…')
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    await act(async () => { pending.rechazar(new Error('Sin conexión')) })
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Sin conexión')
+
+    vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [NOBS], subidas: [] })
+    await pulsar(boton('Reintentar'))
+    await esperar(() => texto().includes('No hay subidas completadas que falten en otro tracker.'))
+
+    await pulsar(boton('Volver a Subidas'))
+    await esperar(() => document.activeElement === boton('Subir también a otros trackers'))
+  })
+
+  it('la fila que se puede subir a otro tracker lleva un botón que abre la vista con ella marcada', async () => {
     vi.mocked(fetchTrackersParaSubir).mockImplementation(async () => [{ id: 'emu', nombre: 'eMuwarez' }, NOBS])
     vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [NOBS], subidas: [
       { job_id: SUELTA.id!, title: 'Película suelta', nombre: 'P.mkv', result_url: null, finished_at: null,
@@ -777,6 +950,10 @@ describe('«Subir también a…»', () => {
     await pulsar(enFila('Película suelta') as HTMLElement)
 
     await esperar(() => boton('Subir 1 subida'))
+
+    // Back to the row it was opened from, not to the top of the page.
+    await pulsar(boton('Volver a Subidas'))
+    await esperar(() => document.activeElement?.getAttribute('href') === `/uploads/${SUELTA.id}`)
   })
 })
 
@@ -989,6 +1166,20 @@ describe('back from a detail, the focus returns to its row', () => {
     await esperar(() => boton('Volver a Subidas'))
     window.history.replaceState(null, '', '/uploads')
     await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    await esperar(() => document.activeElement?.matches('a.sub-titulo[href="/uploads/3"]'))
+  })
+
+  it('the bell opens an upload with Subidas already mounted: by its address', async () => {
+    vi.mocked(getUploads).mockResolvedValue([TANDA, SUELTA])
+    vi.mocked(getUploadJob).mockResolvedValue({ ...SUELTA, display_title: 'Película suelta (2024)' })
+    await pagina()
+    await act(async () => {
+      window.history.pushState(null, '', '/uploads/3')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await esperar(() => boton('Volver a Subidas'))
+    expect(window.location.pathname).toBe('/uploads/3')
+    await pulsar(boton('Volver a Subidas'))
     await esperar(() => document.activeElement?.matches('a.sub-titulo[href="/uploads/3"]'))
   })
 })

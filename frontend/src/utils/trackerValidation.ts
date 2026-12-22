@@ -17,53 +17,87 @@ function descriptionParts(description: string) {
   return { body, automatic }
 }
 
-export function validateSummary(target: TrackerParaSubir, name: string | null | undefined, description: string, type: string, trailer: string, title?: string | null) {
-  const result = { name: [] as string[], description: [] as string[], trailerOk: false }
+// The different images in the text, the ones descgen.py counts (_images_in). Those of a comparison are bare
+// addresses, and only its complete rows are written.
+function imagesIn(body: string) {
+  const images = new Set([...body.matchAll(/\[img\b[^\]]*\]\s*([^\s[\]]+)\s*\[\/img\]/gi)].map(match => match[1]))
+  for (const [, sources, block] of body.matchAll(/\[comparison=([^\]]*)\]([\s\S]*?)\[\/comparison\]/g)) {
+    const found = block.match(/https?:\/\/[^\s,[\]]+\.(?:png|jpg)/gi) ?? []
+    found.slice(0, found.length - found.length % sources.split(',').length).forEach(url => images.add(url))
+  }
+  return images.size
+}
+
+const YEAR = /\b(?:18|19|20)\d{2}\b/
+const withSpaces = (text: string) => text.replace(/[\s._-]+/g, ' ').trim().toLowerCase()
+
+// The name after its title, which may hold a year itself, as in "Blade Runner 2049".
+function afterTitle(name: string, title?: string | null) {
+  const prefix = title && withSpaces(title)
+  if (prefix && name.startsWith(prefix) && !/^[\p{L}\p{N}_]/u.test(name.slice(prefix.length))) return name.slice(prefix.length)
+  return name.replace(/^\d{4}\b/, '')
+}
+
+export interface SummaryReport {
+  problems: string[]  // breaks a rule of the tracker as things stand
+  checks: string[]    // can't be known before uploading
+  passed: string[]
+}
+
+export function validateSummary(target: TrackerParaSubir, name: string | null | undefined, description: string, type: string, trailer: string, title?: string | null): SummaryReport {
+  const problems: string[] = []
+  const checks: string[] = []
+  const passed: string[] = []
   const { name_fields: fields = [], min_screens: min = 0, max_screens: max = 0, movie_trailer, english_description, synopsis } = target.validation ?? {}
-  if (target.nombre_propio) result.name.push(t('Uploadrr generará el nombre al subir.'))
-  else if (!name?.trim()) {
-    if (fields.length) result.name.push(t('Nombre pendiente.'))
-  } else {
-    // A year can be part of the title, as in "Blade Runner 2049".
-    const normalize = (text: string) => text.replace(/[\s._-]+/g, ' ').trim().toLowerCase()
-    const prefix = title && normalize(title)
-    const trimmed = normalize(name)
-    const afterTitle = prefix && (trimmed === prefix || trimmed.startsWith(prefix + ' ') || trimmed.startsWith(prefix + '('))
-      ? trimmed.slice(prefix.length) : trimmed.replace(/^\d{4}\b/, '')
-    if (fields.includes('year') && !/\b(?:18|19|20)\d{2}\b/.test(afterTitle)) result.name.push(t('No se reconoce el año.'))
+
+  if (fields.length && target.nombre_propio) checks.push(t('Uploadrr generará el nombre al subir.'))
+  else if (fields.length && !name?.trim()) checks.push(t('Nombre pendiente.'))
+  else if (fields.length && name) {
+    const text = withSpaces(name)
+    if (fields.includes('year') && !YEAR.test(afterTitle(text, title))) problems.push(t('No se reconoce el año.'))
     // "Other" can be part of the title. In generated names the resolution follows the year or episode.
-    const hasResolution = /\b\d{3,4}[pi]\b/i.test(name)
-      || /\b(?:(?:18|19|20)\d{2}\)?|S\d{2,}(?:E\d{2,})?)\s+Other\b/i.test(name)
-    if (fields.includes('resolution') && !hasResolution) result.name.push(t('No se reconoce la resolución.'))
+    const hasResolution = /\b\d{3,4}[pi]\b/.test(text) || /\b(?:(?:18|19|20)\d{2}\)?|s\d{2,}(?:e\d{2,})*)\s+other\b/.test(text)
+    if (fields.includes('resolution') && !hasResolution) problems.push(t('No se reconoce la resolución.'))
     if (fields.includes('season')) {
-      if (type === 'season' && !/\bS\d{2,}\b/i.test(name)) result.name.push(t('No se reconoce la temporada (S01).'))
-      if (type === 'episode' && !/\bS\d{2,}E\d{2,}\b/i.test(name)) result.name.push(t('No se reconoce el capítulo (S01E01).'))
+      if (type === 'season' && !/\bs\d{2,}\b/.test(text)) problems.push(t('No se reconoce la temporada (S01).'))
+      if (type === 'episode' && !/\bs\d{2,}(?:e\d{2,})+\b/.test(text)) problems.push(t('No se reconoce el capítulo (S01E01).'))
     }
+    if (!problems.length) passed.push(t('Nombre sin avisos.'))
   }
 
   const { body, automatic } = descriptionParts(description)
-  const notes = result.description
   if (min || max) {
     const screens = automatic('screens')
-    if (!screens) notes.push(t('El marcador desactiva las capturas automáticas.'))
-    // Images can be logos or covers, so even enough tags cannot prove the screenshots meet the rules.
-    if (!screens && (body.match(/\[img(?:=[^\]]+)?\]\s*[^\s[][^[]*\[\/img\]/gi) ?? []).length < min) {
-      notes.push(t('No se ven suficientes capturas en el BBCode (mínimo {min}).', { min }))
-    } else if (min && max) {
-      notes.push(t('Comprueba las capturas al subir (entre {min} y {max}).', { min, max }))
-    } else if (min) {
-      notes.push(t('Comprueba las capturas al subir (mínimo {min}).', { min }))
+    const taken = screens ? target.capturas : 0
+    // A pack may also get screenshots of every episode, as many as its episodes: its total isn't known.
+    const unknown = taken == null || (taken > 0 && type === 'season' && !!target.capturas_por_capitulo)
+    const total = unknown ? null : taken + imagesIn(body)
+    // An image in the text may be a logo: it counts towards the minimum, not the maximum.
+    if (total != null && total < min) {
+      if (!screens) problems.push(t('El marcador desactiva las capturas automáticas.'))
+      problems.push(t('Capturas: {n} de {min} como mínimo.', { n: total, min }))
+    } else if (max && taken && taken > max) {
+      problems.push(t('Capturas: {n}, más del máximo de {max}.', { n: taken, max }))
+    } else if (screens && total != null) {
+      passed.push(t('Capturas previstas: {n}.', { n: total }))
     } else {
-      notes.push(t('Comprueba las capturas al subir (máximo {max}).', { max }))
+      if (!screens) checks.push(t('El marcador desactiva las capturas automáticas.'))
+      checks.push(min && max ? t('Comprueba las capturas al subir (entre {min} y {max}).', { min, max })
+        : min ? t('Comprueba las capturas al subir (mínimo {min}).', { min })
+          : t('Comprueba las capturas al subir (máximo {max}).', { max }))
     }
   }
   if (movie_trailer && type === 'movie') {
-    if (/\[youtube\]\s*[\w-]{11}\s*\[\/youtube\]/i.test(body)) result.trailerOk = true
-    else if (!automatic('trailer')) notes.push(t('El marcador desactiva el tráiler automático.'))
-    else if (youtubeId(trailer)) notes.push(t('Enlace indicado. Comprueba que Uploadrr añada el tráiler.'))
-    else notes.push(t('Tráiler de la película pendiente.'))
+    if (/\[youtube\]\s*[\w-]{11}\s*\[\/youtube\]/i.test(body)) passed.push(t('Tráiler indicado.'))
+    else if (!automatic('trailer')) problems.push(t('El marcador desactiva el tráiler automático.'))
+    else if (youtubeId(trailer)) checks.push(t('Enlace indicado. Comprueba que Uploadrr añada el tráiler.'))
+    else checks.push(t('Tráiler de la película pendiente.'))
   }
-  if (english_description) notes.push(t('Comprueba que la descripción esté en inglés.'))
-  if (synopsis) notes.push(t('Comprueba que la descripción incluya una sinopsis.'))
-  return result
+  if (english_description) checks.push(t('Comprueba que la descripción esté en inglés.'))
+  if (synopsis) {
+    const text = body.replace(/\[(img|youtube)\b[^\]]*\][\s\S]*?\[\/\1\]/gi, '').replace(/\[[^\]]*\]/g, '').trim()
+    if (text) checks.push(t('Comprueba que la descripción incluya una sinopsis.'))
+    else problems.push(t('Falta la sinopsis en la descripción.'))
+  }
+  return { problems, checks, passed }
 }

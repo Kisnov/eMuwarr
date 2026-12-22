@@ -342,6 +342,22 @@ def test_endpoint_con_qbittorrent_caido_es_200_y_no_filtra_url_ni_claves(client,
     assert r.json()["disponible"] is False
 
 
+def test_an_outage_is_warned_once_in_the_log(http_falso, caplog):
+    def warnings():
+        return [r for r in caplog.records if r.levelno == logging.WARNING and "leer qBittorrent" in r.getMessage()]
+    _config()
+    http_falso.responde(falla_conexion("off"))
+    with caplog.at_level(logging.DEBUG), db() as conn:
+        sq.salud_del_seeding(conn, refrescar=True)
+        sq.salud_del_seeding(conn, refrescar=True)
+        assert len(warnings()) == 1
+        _servidor(http_falso, [])
+        assert sq.salud_del_seeding(conn, refrescar=True)["disponible"]
+        http_falso.responde(falla_conexion("off"))
+        sq.salud_del_seeding(conn, refrescar=True)
+        assert len(warnings()) == 2
+
+
 def test_endpoint_devuelve_el_estado_de_cada_subida(client, auth_headers, http_falso):
     _config(tag="uploadrr")
     sid = _subida(ruta=f"{RAIZ}/A")

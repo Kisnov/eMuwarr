@@ -157,7 +157,7 @@ def _english_rules(tracker, item: dict, anime: bool) -> Rules:
     if format_language(original) != "ENG":
         return Rules(False, i18n.t(
             "{tracker} solo admite contenido con el audio original en inglés, y el idioma original es {original}.",
-            tracker=tracker.nombre, original=original), None)
+            tracker=tracker.nombre, original=format_language(original)), None)
     if solo_sin_dialogo(audio_langs):
         return Rules(True, i18n.t("Sin diálogo (zxx), y el idioma original es el inglés."), "anime" if anime else None)
     if "ENG" not in _split_languages(audio_langs):
@@ -198,7 +198,7 @@ def _latin_rules(tracker, item: dict, anime: bool) -> Rules:
     if code not in audio:
         return Rules(False, i18n.t(
             "{tracker} pide el audio original ({original}), y el audio ({audio}) no lo lleva.",
-            tracker=tracker.nombre, original=original, audio=_short_langs(audio_langs)), None)
+            tracker=tracker.nombre, original=code, audio=_short_langs(audio_langs)), None)
     if "LAT" in audio:
         return Rules(True, i18n.t("Audio original y doblaje latino."), variant)
     # A Castilian dub is [CAST] even with Spanish subtitles: [SUBS] means no Spanish dub at all.
@@ -351,16 +351,26 @@ def is_anime(conn: sqlite3.Connection, item: dict) -> bool:
     return bool(row and row[0])
 
 
+def season_entries(conn: sqlite3.Connection, season: dict) -> list[dict]:
+    """A season's available episodes, each with its saved proposal: what rules_for_upload judges a pack by. Read once
+    by a caller that asks about several trackers (`entries`)."""
+    from .season_pack import _get_season_episodes
+    return [{"episode": ep, "proposal": _proposal(conn, ep)}
+            for ep in _get_season_episodes(season["id"], conn=conn)
+            if ep.get("local_status") == LocalStatus.AVAILABLE.value]
+
+
 def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, overrides: dict | None = None,
                      languages: dict | None = None, tag: str | None = None, source_override: str | None = None,
-                     proposal: dict | None = None, read_file: bool = True) -> Rules:
+                     proposal: dict | None = None, read_file: bool = True, entries: list[dict] | None = None) -> Rules:
     """`rules_for` para una subida de verdad: dice si es anime, y una temporada se mira capítulo a capítulo
     (season_pack.reglas_del_pack), con la variante del pack entero. Con los idiomas elegidos en «Ver pistas»
     (with_chosen_languages; un pack, por posición en `languages`). `proposal`: the one the job will apply (a retry's pinned
     proposal), instead of the latest. `tag`: one chosen but not saved yet (a pack's in the wizard or a batch, a file's
     pending `campos` in a batch). `source_override`: the pending Source, with a pinned Source taking precedence.
     `read_file=False`: `item` already carries the languages to judge (the prepared file's,
-    right before launch), so the library file is not read again over them; a season's episodes go with Sonarr's."""
+    right before launch), so the library file is not read again over them; a season's episodes go with Sonarr's.
+    `entries`: a season's `season_entries`, already read by a caller that asks about several trackers."""
     pinned = proposal is not None
     proposal = proposal if pinned else _proposal(conn, item)
     if tag is not None:
@@ -368,25 +378,28 @@ def rules_for_upload(conn: sqlite3.Connection, item: dict, tracker_id: str, *, o
     if item.get("item_type") == "season":
         if reason := tracker_reason(obtener(tracker_id), {"item_type": "season"}):  # films only
             return Rules(False, reason, None)
-        from .season_pack import (_fuente_del_pack, _get_season_episodes, _limites_del_tracker, _tag_del_pack,
-                                  reglas_del_pack)
+        from .season_pack import _fuente_del_pack, _limites_del_tracker, _tag_del_pack, reglas_del_pack
         # The pack plan's own check: each available episode with its saved proposal (the resolution read from its
         # file) and the pack's tag when one is chosen (the whole pack goes out with it), every episode it refuses.
-        episodes = [{"episode": ep, "proposal": _proposal(conn, ep)}
-                    for ep in _get_season_episodes(item["id"], conn=conn)
-                    if ep.get("local_status") == LocalStatus.AVAILABLE.value]
+        episodes = entries if entries is not None else season_entries(conn, item)
         # Like build_season_pack_plan: the chosen tag and Source (`tag`, a retry's pinned proposal), else the
         # episodes' main group and Source. A season proposal saved by a plain preview is not a choice.
         chosen = proposal if (pinned or tag is not None) else {}
         tag = chosen.get("release_tag")
         if tag is None:
             tag = _tag_del_pack([e["episode"].get("release_group") for e in episodes])
-        source = (chosen.get("source") if pinned else None) or source_override or _fuente_del_pack(episodes)[0]
+        source = (chosen.get("source") if pinned else None) or source_override
+        if not source:
+            # An episode without a saved proposal counts with the Source its proposal would start from.
+            from .nomenclature import _infer_source_from_item
+            source = _fuente_del_pack([{"episode": e["episode"], "proposal": {
+                "source": e["proposal"].get("source") or _infer_source_from_item(e["episode"])}} for e in episodes])[0]
         if errors := _limites_del_tracker(episodes, tracker_id, tag):
             return Rules(False, " ".join(errors), None)
         if reason := _upload_group_reason(conn, item, tracker_id, tag, source):
             return Rules(False, reason, None)
-        return reglas_del_pack(item, tracker_id, conn, idiomas=languages, read_file=read_file)
+        return reglas_del_pack(item, tracker_id, conn, idiomas=languages, read_file=read_file,
+                               episodes=[e["episode"] for e in episodes])
     if source_override and not (pinned and proposal.get("source")):
         proposal = {**proposal, "source": source_override}
     if reason := tracker_reason(obtener(tracker_id), _as_uploaded(item, proposal)):

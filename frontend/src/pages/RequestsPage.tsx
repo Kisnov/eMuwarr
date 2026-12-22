@@ -1514,21 +1514,6 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     }
   }
 
-  // Same hand-off, but live — the sessionStorage read above only fires on
-  // mount, so clicking a notification while Peticiones is ALREADY the open
-  // page (no remount happens) would otherwise do nothing.
-  useEffect(() => {
-    const onOpenRequest = (e: Event) => {
-      const id = (e as CustomEvent<number>).detail
-      if (id == null) return
-      try { sessionStorage.removeItem('emuwarez_open_request') } catch { /* ignore */ }
-      handleRowClick(id)
-    }
-    window.addEventListener('emuwarez:open-request', onOpenRequest)
-    return () => window.removeEventListener('emuwarez:open-request', onOpenRequest)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- un solo oyente; handleRowClick se recrea en cada pintado
-  }, [])
-
   // Deep link: /requests/:id. On mount this only OPENS (never force-closes on
   // a bare /requests) — the sessionStorage/CustomEvent hand-offs above land
   // on a bare /requests path themselves and may resolve the same tick, so

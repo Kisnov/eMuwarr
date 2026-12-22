@@ -3,8 +3,8 @@
  * de un proxy o el 503 de una base ocupada no dicen nada del token, y tratarlos
  * como una sesión caducada cerraba la sesión de quien no había hecho nada.
  */
-import { describe, it, expect } from 'vitest'
-import { ApiClientError, esSesionCaducada, extractErrorDetail } from '../client'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { api, ApiClientError, esSesionCaducada, extractErrorDetail } from '../client'
 
 describe('esSesionCaducada', () => {
   it('un 401 es una sesión caducada', () => {
@@ -32,5 +32,16 @@ describe('extractErrorDetail', () => {
 
   it('cae al texto por defecto si el objeto no trae message', () => {
     expect(extractErrorDetail({ detail: { code: 1 } }, 'Bad Request')).toBe('Bad Request')
+  })
+})
+
+describe('a request that takes too long', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('says so instead of a connection failure', async () => {
+    vi.stubGlobal('fetch', (_url: string, { signal }: RequestInit) => new Promise((_, reject) => {
+      signal!.addEventListener('abort', () => reject(signal!.reason))
+    }))
+    await expect(api.get('/x', { signal: AbortSignal.timeout(5), skipAuth: true })).rejects.toThrow('ha tardado demasiado')
   })
 })

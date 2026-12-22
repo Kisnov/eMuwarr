@@ -155,6 +155,9 @@ export const operations: Record<string, string> = {
   'Eliminar «{name}»': 'Delete “{name}”',
   'Su contenido sincronizado se quitará de la biblioteca. Las subidas se quedan en el historial.': 'Its synced content will be removed from the library. Uploads stay in the history.',
   'Cancelar': 'Cancel',
+  'Quitar {n} títulos de «{name}»': 'Remove {n} titles from “{name}”',
+  'Quitar {n} títulos': 'Remove {n} titles',
+  'Se vuelve a sincronizar y los títulos que ya no liste salen de la biblioteca, con sus cruces con peticiones. Las subidas se quedan en el historial y tus archivos no se tocan.': 'It syncs again, and the titles it no longer lists leave the library along with their request matches. Uploads stay in the history and your files are not touched.',
   'Eliminando…': 'Deleting…',
   'Eliminar instancia': 'Delete instance',
   'Error al cargar las instancias': 'Error loading the instances',
@@ -246,6 +249,7 @@ export const operations: Record<string, string> = {
   'Proveedor: {provider} ({detail})': 'Provider: {provider} ({detail})',
   // api/client.ts, api/maintenance.ts
   'No se pudo conectar con el servidor: la petición no llegó a completarse.': 'Could not connect to the server: the request did not complete.',
+  'El servidor ha tardado demasiado en responder.': 'The server took too long to answer.',
   'No autorizado': 'Unauthorized',
   'El servidor respondió con algo que no se pudo leer (HTTP {status}).': 'The server replied with something that could not be read (HTTP {status}).',
 }

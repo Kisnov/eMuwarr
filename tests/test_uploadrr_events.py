@@ -86,6 +86,16 @@ def test_steps_sheet_and_qbittorrent_come_from_events(ruta):
         "completed", "https://emu-warez.com/torrents/42", "42", None)
 
 
+def test_a_whole_upload_with_notices_ends_well_and_keeps_them():
+    estado, _efectos = _reproducir(FIXTURES / "golden_uploadrr" / "subida_emu_avisos.jsonl")
+    veredicto = classify_with_events(estado, 0)
+    assert veredicto["status"] == "completed"
+    assert veredicto["tracker_warnings"] == [
+        "Capturas en la descripción: 1, y el tracker pide 4 como mínimo. Añade las que faltan en su ficha.",
+        "En el nombre subido no se reconoce: el año. Revísalo en el tracker.",
+    ]
+
+
 @pytest.mark.parametrize("ruta", GOLDEN_DUPLICADO, ids=lambda r: r.name)
 def test_duplicate_via_events_fails_as_duplicate_without_id(ruta):
     estado, efectos = _reproducir(ruta)
@@ -175,6 +185,32 @@ def test_incomplete_pack_notice_matches_the_text():
     assert estado.pack_notice == season_pack_warning("Incomplete season pack: season 2, missing episodes 3, 5")
     sin_temporada = _estado({"ev": "aviso", "codigo": "pack_incompleto", "datos": {"temporada": None, "faltan": []}})
     assert sin_temporada.pack_notice == season_pack_warning("Incomplete season pack: season ?")
+
+
+@pytest.mark.parametrize(("codigo", "datos", "texto"), [
+    ("nombre_incompleto", {"faltan": ["año", "capitulo"]},
+     "En el nombre subido no se reconoce: el año, el capítulo (S01E01). Revísalo en el tracker."),
+    ("capturas_fuera_de_rango", {"capturas": 1, "minimo": 3, "maximo": 6},
+     "Capturas en la descripción: 1, y el tracker pide 3 como mínimo. Añade las que faltan en su ficha."),
+    ("capturas_fuera_de_rango", {"capturas": 9, "minimo": 3, "maximo": 6},
+     "Capturas añadidas por Uploadrr: 9, y el tracker admite 6 como máximo. Quita las que sobran en su ficha."),
+    ("nombre_incompleto", {"faltan": ["otro"]}, None),
+    ("nombre_incompleto", None, None),
+    ("capturas_fuera_de_rango", {"capturas": True, "minimo": 3, "maximo": 6}, None),
+    ("capturas_fuera_de_rango", {"capturas": 4, "minimo": 3, "maximo": 6}, None),
+])
+def test_the_trackers_own_notices_reach_the_verdict(codigo, datos, texto):
+    aviso = {"ev": "aviso", "codigo": codigo, "datos": datos}
+    veredicto = classify_with_events(_estado(INICIO, aviso, aviso, {"ev": "resultado", "ok": True, "codigo": "subido"}), 0)
+    assert veredicto["status"] == "completed" and veredicto["season_pack_warning"] is None
+    assert veredicto["tracker_warnings"] == ([texto] if texto else [])
+
+
+def test_every_contract_notice_is_known():
+    from emuwarez_uploadrr.services import upload_result_parser, uploadrr_events
+    valores = json.loads(CONTRATO.read_text(encoding="utf-8"))["valores"]
+    assert set(valores["codigo_aviso"]) == {"pack_incompleto", *uploadrr_events._TRACKER_NOTICES}
+    assert set(valores["campo_nombre"]) == set(upload_result_parser.NAME_FIELDS)
 
 
 def test_client_with_no_client_configured_is_not_a_qbittorrent_failure():
@@ -379,6 +415,25 @@ def test_normal_upload_is_decided_by_events_and_deletes_its_file(
     assert sp.read_substeps(job["pasos_uploadrr_json"]) == ["screenshots", "torrent", "tracker"]
     assert _fase(job, "uploading_emu") == "done" and _fase(job, "qbittorrent_add") == "done"
     assert not events_path(jid).exists()
+
+
+def test_the_trackers_own_notices_go_to_the_log_and_the_notification(
+        db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, guion_uploadrr):
+    guion_uploadrr([*HASTA_EL_POST,
+                    ev("aviso", codigo="pack_incompleto", datos={"temporada": 1, "faltan": [2]}),
+                    ev("aviso", codigo="capturas_fuera_de_rango", datos={"capturas": 2, "minimo": 3, "maximo": 0}),
+                    ev("aviso", codigo="nombre_incompleto", datos={"faltan": ["resolucion"]}),
+                    SUBIDO_G, *CLIENTE_OK, RESULTADO_OK])
+    jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
+    assert _terminal(db_conn, jid)["status"] == "completed"
+    avisos = ["Pack de temporada posiblemente incompleto (temporada 1): falta el episodio 2.",
+              "Capturas en la descripción: 2, y el tracker pide 3 como mínimo. Añade las que faltan en su ficha.",
+              "En el nombre subido no se reconoce: la resolución. Revísalo en el tracker."]
+    assert _esperar(lambda: set(avisos) <= set(_mensajes(db_conn, jid)))
+    def cuerpos():
+        return [r["body"] for r in db_conn.execute(
+            "SELECT body FROM notifications WHERE entity_type = 'upload_job' AND entity_id = ?", (jid,))]
+    assert _esperar(cuerpos) and cuerpos()[0].endswith(" ".join(avisos))
 
 
 def test_events_win_when_the_text_says_otherwise(

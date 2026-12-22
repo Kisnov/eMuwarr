@@ -20,7 +20,7 @@ The interface is in Spanish by default, since its users come from Spanish tracke
 **English** in Configuración → Otros → Idioma (Settings → Other → Language) and save. The screenshots below show the
 Spanish interface.
 
-![Dashboard](docs/capturas/panel.webp)
+![Dashboard with sample data](docs/capturas/panel.webp)
 
 **On this page:** [How it works](#how-it-works) · [Trackers](#trackers) ·
 [Your library](#what-it-touches-in-your-library) · [What you need](#what-you-need) ·
@@ -379,7 +379,7 @@ major version in its own. Security updates don't wait those 7 days: they arrive 
 version. *Fusionar Dependabot* merges only patch and minor PRs (except for 0.x packages) when all their checks pass;
 majors and base-image updates wait for a manual review.
 
-`CLAUDE.md` holds the architecture rules and the contract with Uploadrr (arguments, `config.yaml` keys and the output
+[`AGENTS.md`](AGENTS.md) holds the architecture rules and the contract with Uploadrr (arguments, `config.yaml` keys and the output
 lines that are parsed): if you change one side, change the other in the same PR.
 
 ## Documentation

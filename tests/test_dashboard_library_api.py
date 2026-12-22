@@ -274,6 +274,9 @@ def test_dashboard_recommendations_expose_request_reward(client, auth_headers):
     assert resp.status_code == 200
     filas = [(i["title"], i["rec_group"], i["rec_request_id"], i["rec_points"]) for i in resp.json()["items"]]
     assert filas == [("Pedida", 1, req_id, 2500), ("Unica", 2, None, None)]
+    # The request's tracker, by its name: the Panel says it when the list has requests from several.
+    assert [(i["rec_request_tracker"], i["rec_request_tracker_name"]) for i in resp.json()["items"]] == [
+        ("emu", "eMuwarez"), (None, None)]
 
 
 def test_dashboard_recommendations_point_a_season_request_at_its_season(client, auth_headers):

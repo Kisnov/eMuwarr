@@ -8,6 +8,7 @@ import { login } from '../api/auth'
 import { startLibrarySync } from '../api/library'
 import { fetchSettings, updateSettings } from '../api/settings'
 import { testTmdbConnection, testEmuwarezConnection, testArrConnection, testQbitConnection, testImghostConnection, type IntegrationTestResult } from '../api/integrationTests'
+import { AppLogo } from '../components/AppLogo'
 import { ServiceIcon } from '../components/ServiceIcon'
 import { Favicon, domainOf } from '../components/Favicon'
 import { ProviderPriorityPicker } from '../components/ProviderPriorityPicker'
@@ -291,9 +292,15 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
   // overwrite their in-progress reorder (visually: the item jumps, then
   // "snaps back" to the fetched order). nomOrderTouchedRef blocks that.
   const nomOrderTouchedRef = useRef(false)
+  // Until the saved order arrives (or a drag), Continue leaves it as it is: the one on screen is the built-in default.
+  const nomOrderReadRef = useRef(false)
   useEffect(() => {
-    fetchSettings().then(s => { if (!nomOrderTouchedRef.current && s.provider_priority_order?.length) setNomProviderOrder(s.provider_priority_order) }).catch(() => { /* keep the built-in default */ })
-  }, [])
+    if (step !== 'providers') return  // by then there is a session: asked at mount, the first run got a 401
+    fetchSettings().then(s => {
+      nomOrderReadRef.current = true
+      if (!nomOrderTouchedRef.current && s.provider_priority_order?.length) setNomProviderOrder(s.provider_priority_order)
+    }).catch(() => { /* keep the built-in default */ })
+  }, [step])
   function handleNomProviderOrderChange(next: string[]) {
     nomOrderTouchedRef.current = true
     setNomProviderOrder(next)
@@ -497,7 +504,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
   })
 
   const handleProviders = wrap(async () => {
-    await updateSettings({ provider_priority_order: nomProviderOrder })
+    if (nomOrderReadRef.current || nomOrderTouchedRef.current) await updateSettings({ provider_priority_order: nomProviderOrder })
     // El servidor apunta que este paso está hecho: sin ello, recargar en el de imágenes volvía a este.
     await setupProviders()
     setStep('imagehosts')
@@ -550,7 +557,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
     <div className="setup-wizard-wrap hud-app">
       <div className="setup-wizard">
         <div className="wizard-logo">
-          <ServiceIcon type="emu" size={40} />
+          <AppLogo size={40} />
           <h1 className="wizard-logo-title setup-mt-8" translate="no">eMuwarr</h1>
           <div className="wizard-logo-sub">{t('Asistente de configuración inicial')}</div>
         </div>

@@ -170,7 +170,7 @@ function navigateTo(link: string, alLlegar?: () => void) {
 }
 
 // Where a notification click should actually go: the specific item's own
-// dedicated page whenever we know which one. Two handoffs fire together:
+// dedicated page whenever we know which one. For a library item, a batch or a filter two handoffs fire together:
 // - sessionStorage (same one Dashboard already uses to deep-link into
 //   Biblioteca/Subidas/Peticiones) for when the target page isn't mounted
 //   yet — its own mount effect reads + clears it.
@@ -188,11 +188,10 @@ function goToNotification(n: NotificationItem) {
     })
     return
   }
+  // An upload or a request has an address of its own, which the section follows whether or not it is already mounted.
+  // An event sent before moving would lose: the popstate for the bare /uploads closed what it had just opened.
   if (n.entity_type === 'upload_job' && n.entity_id != null) {
-    navigateTo('/uploads', () => {
-      try { sessionStorage.setItem('emuwarez_open_upload', String(n.entity_id)) } catch { /* ignore */ }
-      window.dispatchEvent(new CustomEvent('emuwarez:open-upload', { detail: n.entity_id }))
-    })
+    navigateTo(`/uploads/${n.entity_id}`)
     return
   }
   // El aviso de un lote: Subidas, filtrada por ese lote.
@@ -205,10 +204,7 @@ function goToNotification(n: NotificationItem) {
     return
   }
   if (n.entity_type === 'request_item' && n.entity_id != null) {
-    navigateTo('/requests', () => {
-      try { sessionStorage.setItem('emuwarez_open_request', String(n.entity_id)) } catch { /* ignore */ }
-      window.dispatchEvent(new CustomEvent('emuwarez:open-request', { detail: n.entity_id }))
-    })
+    navigateTo(`/requests/${n.entity_id}`)
     return
   }
   if (n.event_type === 'content_unique_changed') {
@@ -254,7 +250,8 @@ export function NotificationBell() {
   const [confirmandoBorrado, setConfirmandoBorrado] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const botonRef = useRef<HTMLButtonElement>(null)
-  const bellTip = useTooltip(t('Notificaciones'))
+  // With the panel open the tip would cover the panel's own buttons, and says nothing its title doesn't.
+  const bellTip = useTooltip(open ? null : t('Notificaciones'))
 
   // Marcar y borrar se ven al momento y la lista se reconcilia con el servidor
   // después; las reglas (qué consulta vale, el tope de 15 s por acción) están en

@@ -38,6 +38,13 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
     descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
     trailer, editTrailer, trailerInvalid,
   } = a
+  const signatureOption = (id = '', name = '') => (
+    <label className="asist-casilla">
+      <input type="checkbox" checked={a.signedDescriptions.includes(id)} disabled={uploading}
+        onChange={e => a.markSigned(id, e.target.checked)} />
+      {id ? t('Incluye mi firma personal en {tracker}', { tracker: name }) : t('Incluye mi firma personal')}
+    </label>
+  )
   const esTanda = batchQueue.length > 1
   const destinosElegidos = trackersParaSubir.filter(d => trackersElegidos.includes(d.id))
   // «Cargar archivo» and dropping a .txt/.md on the box: its text goes after what the box already has (the template).
@@ -138,18 +145,12 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   const tipoDesconocido = !esTanda && checks?.checks.some(c => c.id === 'tipo' && c.status === 'fail')
   const elegida = batchViewId ?? batchQueue[0]
   const targets = esTanda ? destinosQueAdmiten(destinos, reglasDe(elegida)) : destinos
-  const reports = targets.filter(d => d.validation).map(d => {
-    const report = validateSummary(d, esTanda ? nombreDeLaTanda(elegida) : nombre, a.descripcionDe(d.id),
+  const reports = targets.map(d => ({
+    tracker: d,
+    ...validateSummary(d, esTanda ? nombreDeLaTanda(elegida) : nombre, a.descripcionDe(d.id),
       esTanda ? (batchIsEpisodes ? 'episode' : 'season') : tipo, esTanda ? '' : trailer,
-      fields.title || seasonPlan?.series_title || item.title)
-    const notes = [...report.name]
-    if (!notes.length && d.validation?.name_fields?.length) notes.push(t('Nombre sin avisos.'))
-    if (report.trailerOk) {
-      notes.push(t('Tráiler indicado.'))
-    }
-    notes.push(...report.description)
-    return { tracker: d, notes }
-  })
+      fields.title || seasonPlan?.series_title || item.title),
+  })).filter(r => r.problems.length || r.checks.length || r.passed.length)
   const idTitulo = useId()
   const idDatos = useId()
   const datos = (
@@ -224,6 +225,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
                 e.preventDefault()
                 void cargarArchivo(e.dataTransfer.files[0])
               }} />
+            {signatureOption()}
             <span className="asist-descripcion-archivo">
               <input ref={archivoRef} type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" hidden
                 onChange={e => { void cargarArchivo(e.target.files?.[0]); e.target.value = '' }} />
@@ -245,9 +247,12 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
                   {t('Otra para {tracker}', { tracker: d.nombre })}
                 </label>
                 {d.id in descripcionPorTracker && (
-                  <textarea className="form-input asist-descripcion" rows={4} value={descripcionPorTracker[d.id]}
-                    disabled={uploading} maxLength={30000} aria-label={t('Descripción para {tracker}', { tracker: d.nombre })}
-                    onChange={e => editarDescripcionDe(d.id, e.target.value)} />
+                  <>
+                    <textarea className="form-input asist-descripcion" rows={4} value={descripcionPorTracker[d.id]}
+                      disabled={uploading} maxLength={30000} aria-label={t('Descripción para {tracker}', { tracker: d.nombre })}
+                      onChange={e => editarDescripcionDe(d.id, e.target.value)} />
+                    {signatureOption(d.id, d.nombre)}
+                  </>
                 )}
               </span>
             ))}
@@ -265,15 +270,18 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
           </dd>
         </>
       )}
-      {reports.some(report => report.notes.length) && (
+      {/* Only the trackers with something to look at; what is already wrong comes first and stands out. */}
+      {reports.length > 0 && (
         <>
           <dt>{t('Nombre y descripción')}</dt>
           <dd>
             {esTanda && <strong>{batchItemLabel(elegida)}</strong>}
             {reports.map(report => (
               <span className="asist-dato-nota" key={report.tracker.id}>
-                <strong>{report.tracker.nombre}</strong>{' · '}
-                {report.notes.join(' ') || t('Sin reglas para comprobar.')}
+                <strong>{report.tracker.nombre}</strong>{' ·'}
+                {report.problems.length > 0 && <span className="asist-aviso-dato"> ⚠ {report.problems.join(' ')}</span>}
+                {report.checks.length > 0 && ` ${report.checks.join(' ')}`}
+                {report.passed.length > 0 && ` ✓ ${report.passed.join(' ')}`}
               </span>
             ))}
           </dd>

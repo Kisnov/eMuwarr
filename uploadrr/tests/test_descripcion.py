@@ -6,6 +6,7 @@ import asyncio
 
 import pytest
 
+from contrato_eventos import validar
 from src.utils.descgen import DescControl, DescGenerator
 
 CONFIG = {
@@ -151,27 +152,36 @@ def test_sin_capturas_no_hay_bloque_de_imagenes(tmp_path):
 @pytest.mark.parametrize(
     ("base", "minimum", "expected"),
     [
-        ("", 2, "EMU: El número de capturas añadidas por Uploadrr (1) queda por debajo del mínimo de 2."),
+        ("", 2, 1),
         ("", 1, None),
-        ("# USE: as-is\n[img]https://manual.test/captura.png[/img]", 1,
-         "EMU: El número de capturas añadidas por Uploadrr (0) queda por debajo del mínimo de 1."),
+        ("[img=400]https://manual.test/captura.png[/img]", 2, None),
+        ("# USE: as-is\n[IMG]https://manual.test/1.png[/IMG][img width=9]https://manual.test/2.png[/img]", 2, None),
+        ("# USE: as-is\n[img]https://manual.test/1.png[/img] [img]https://manual.test/1.png[/img] [img][/img]", 2, 1),
+        ("[comparison=A,B]\nhttps://manual.test/1.png https://manual.test/2.png\n[/comparison]", 3, None),
+        ("[comparison=A,B]https://manual.test/1.png,https://manual.test/2.png,https://manual.test/3.png[/comparison]", 4, 3),
+        ("https://manual.test/1.png https://manual.test/2.png", 3, 1),
     ],
 )
-def test_solo_cuenta_capturas_que_anade_uploadrr(tmp_path, monkeypatch, base, minimum, expected):
-    warnings = []
+def test_el_minimo_cuenta_las_capturas_automaticas_y_las_del_texto(tmp_path, monkeypatch, base, minimum, expected):
+    warnings, events = [], []
     monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+    monkeypatch.setattr("src.utils.descgen.eventos.emitir", lambda ev, **fields: events.append({"ev": ev, **fields}))
 
     _edit_desc(tmp_path, base, validation={"min_screens": minimum})
 
-    assert len(warnings) == (expected is not None)
-    if expected:
-        assert warnings[0].startswith(expected)
-        assert "capturas manuales" in warnings[0]
+    if expected is None:
+        assert not warnings and not events
+        return
+    assert warnings == [f"EMU: Capturas en la descripción: {expected}, por debajo del mínimo de {minimum}."]
+    (event,) = events
+    validar({"v": 1, "ts": "", **event})
+    assert event["datos"] == {"capturas": expected, "minimo": minimum, "maximo": 0}
 
 
 def test_avisa_del_maximo_con_las_capturas_distintas_del_pack(tmp_path, monkeypatch):
-    warnings = []
+    warnings, events = [], []
     monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+    monkeypatch.setattr("src.utils.descgen.eventos.emitir", lambda ev, **fields: events.append(fields))
     first = {**CAPTURA, "local_file": "ep1.png"}
     second = {**CAPTURA, "local_file": "ep2.png", "raw_url": "https://img.pixhost.to/2.png"}
     images = {"main": [first], "episodes": {"E01": [first], "E02": [second, second, {}]}}
@@ -181,6 +191,14 @@ def test_avisa_del_maximo_con_las_capturas_distintas_del_pack(tmp_path, monkeypa
     assert "[spoiler=E01]" not in output
     assert "[spoiler=E02]" in output
     assert warnings == ["EMU: El número de capturas añadidas por Uploadrr (2) supera el máximo de 1."]
+    assert events == [{"codigo": "capturas_fuera_de_rango", "datos": {"capturas": 2, "minimo": 0, "maximo": 1}}]
+
+
+def test_las_imagenes_del_texto_no_cuentan_para_el_maximo(tmp_path, monkeypatch):
+    warnings = []
+    monkeypatch.setattr("src.utils.descgen.log.warning", lambda msg, *args: warnings.append(msg % args))
+    _edit_desc(tmp_path, "[img]https://manual.test/logo.png[/img]", validation={"max_screens": 1})
+    assert not warnings
 
 
 def test_la_info_de_los_discos_va_en_spoilers(tmp_path):

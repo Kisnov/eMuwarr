@@ -127,6 +127,9 @@ export const panel: Record<string, string> = {
   'castellano': 'Castilian',
   'castellano (audio)': 'Castilian (audio)',
   'español (subs)': 'Spanish (subs)',
+  'Queda poco espacio para la configuración y la base de datos': 'Little space left for the configuration and the database',
+  '{free} libres en {path}. Libera espacio: sin él fallan las sincronizaciones, las subidas y las copias de seguridad.':
+    '{free} free in {path}. Free up some space: without it, syncs, uploads and backups fail.',
   '{name} da error': '{name} returned an error',
   '{name} no responde': '{name} is not responding',
   '{estado} · se sincroniza sola al volver': '{estado} · it syncs by itself when it is back',

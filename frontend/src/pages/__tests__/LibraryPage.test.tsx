@@ -8,7 +8,7 @@
 // @ts-expect-error -- see above
 import { readFileSync } from 'node:fs'
 import { useState } from 'react'
-import { act } from 'react'
+import { act, StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../api/library', () => ({
@@ -838,6 +838,125 @@ describe('Biblioteca: lo que se recarga sola tras una sincronización', () => {
   })
 })
 
+describe('La navegación de fichas de Biblioteca', () => {
+  const clave = 'emuwarez_open_library_item'
+  const navegar = (ruta: string) => {
+    window.history.pushState({}, '', ruta)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }
+  const avisar = (id: number) => {
+    // NotificationBell delivers the event before it pushes the destination.
+    sessionStorage.setItem(clave, String(id))
+    window.dispatchEvent(new CustomEvent('emuwarez:open-library-item', { detail: id }))
+    navegar('/library')
+  }
+  const ficha = () => boton('Volver a la biblioteca')
+
+  beforeEach(() => {
+    window.history.replaceState({}, '', '/library')
+    vi.mocked(getLibraryItem).mockReset()
+  })
+  afterEach(() => {
+    window.history.replaceState({}, '', '/')
+    sessionStorage.removeItem(clave)
+  })
+
+  it('keeps the most recent Back/Forward target when responses arrive out of order', async () => {
+    await pagina()
+    let responder!: (item: LibraryItemResponse) => void
+    vi.mocked(getLibraryItem)
+      .mockImplementationOnce(() => new Promise(resolve => { responder = resolve }))
+      .mockResolvedValueOnce({ ...ALIEN, display_title: 'Ficha Alien' })
+    await act(async () => { navegar('/library/1'); navegar('/library/2') })
+    await esperar(() => texto().includes('Ficha Alien'))
+    await act(async () => { responder({ ...DUNE, display_title: 'Ficha Dune' }) })
+    expect(texto()).toContain('Ficha Alien')
+    expect(texto()).not.toContain('Ficha Dune')
+    expect(window.location.pathname).toBe('/library/2')
+  })
+
+  it('does not expose the previous item or its controls while a new route loads or fails', async () => {
+    await pagina()
+    let rechazar!: (error: Error) => void
+    vi.mocked(getLibraryItem)
+      .mockResolvedValueOnce({ ...DUNE, display_title: 'Ficha Dune' })
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { rechazar = reject }))
+    await act(async () => { navegar('/library/1') })
+    await esperar(() => texto().includes('Ficha Dune') && ficha())
+    await act(async () => { navegar('/library/2') })
+    expect(texto()).not.toContain('Ficha Dune')
+    expect(ficha()).toBeFalsy()
+    await act(async () => { rechazar(new Error('404')) })
+    expect(texto()).not.toContain('Ficha Dune')
+    expect(ficha()).toBeFalsy()
+    expect(window.location.pathname).toBe('/library/2')
+  })
+
+  it.each([true, false])('opens the notification with one read (initially visible: %s)', async visible => {
+    await pagina()
+    if (!visible) {
+      window.history.replaceState({}, '', '/uploads')
+      await act(async () => { fijarVisible(false) })
+    }
+    vi.mocked(getLibraryItem).mockResolvedValue({ ...ALIEN, display_title: 'Ficha Alien' })
+    await act(async () => { avisar(2); fijarVisible(true) })
+    await esperar(ficha)
+    expect(texto()).toContain('Ficha Alien')
+    expect(vi.mocked(getLibraryItem).mock.calls.map(([id]) => id)).toEqual([2])
+    expect(sessionStorage.getItem(clave)).toBeNull()
+    expect(window.location.pathname).toBe('/library/2')
+  })
+
+  it('keeps the newest notification when two arrive while the section is mounted', async () => {
+    await pagina()
+    let responder!: (item: LibraryItemResponse) => void
+    vi.mocked(getLibraryItem)
+      .mockImplementationOnce(() => new Promise(resolve => { responder = resolve }))
+      .mockResolvedValue({ ...ALIEN, display_title: 'Ficha Alien' })
+    await act(async () => { avisar(1); avisar(2) })
+    await esperar(() => texto().includes('Ficha Alien'))
+    await act(async () => { responder(DUNE) })
+    expect(texto()).toContain('Ficha Alien')
+    expect(window.location.pathname).toBe('/library/2')
+    expect(vi.mocked(getLibraryItem).mock.calls.map(([id]) => id)).toEqual([1, 2])
+  })
+
+  it('does not reopen the notification after navigating away while it loads', async () => {
+    await pagina()
+    let responder!: (item: LibraryItemResponse) => void
+    vi.mocked(getLibraryItem)
+      .mockImplementationOnce(() => new Promise(resolve => { responder = resolve }))
+      .mockResolvedValue(ALIEN)
+    await act(async () => { avisar(2) })
+    expect(vi.mocked(getLibraryItem).mock.calls.map(([id]) => id)).toEqual([2])
+    await act(async () => { navegar('/uploads'); fijarVisible(false) })
+    await act(async () => { responder(ALIEN) })
+    expect(ficha()).toBeFalsy()
+    expect(window.location.pathname).toBe('/uploads')
+  })
+
+  it.each([false, true])('consumes the stored hand-off with one read on mount (StrictMode: %s)', async estricto => {
+    vi.mocked(getLibraryItem).mockResolvedValue({ ...ALIEN, display_title: 'Ficha Alien' })
+    sessionStorage.setItem(clave, '2')
+    await montar(estricto ? <StrictMode><Envoltorio /></StrictMode> : <Envoltorio />)
+    await esperar(ficha)
+    expect(texto()).toContain('Ficha Alien')
+    expect(sessionStorage.getItem(clave)).toBeNull()
+    expect(vi.mocked(getLibraryItem).mock.calls.map(([id]) => id)).toEqual([2])
+  })
+  it('preserves Ideas in history when a stored hand-off is restored there', async () => {
+    window.history.replaceState({}, '', '/library/ideas')
+    vi.mocked(getLibraryItem).mockResolvedValue({ ...ALIEN, display_title: 'Ficha Alien' })
+    sessionStorage.setItem(clave, '2')
+    await montar(<Envoltorio />)
+    await esperar(ficha)
+    expect(window.history.state).toEqual({ libraryTab: 'ideas' })
+    expect(vi.mocked(getLibraryItem).mock.calls.map(([id]) => id)).toEqual([2])
+    await pulsar(ficha())
+    expect(window.location.pathname).toBe('/library/ideas')
+  })
+})
+
 describe('La pestaña Ideas de Biblioteca', () => {
   const pestana = (nombre: string) => [...document.querySelectorAll<HTMLButtonElement>('.bib-pestanas button')].find(b => b.textContent === nombre)!
   const ideas = () => document.querySelector('[data-testid="ideas"]')
@@ -868,6 +987,7 @@ describe('La pestaña Ideas de Biblioteca', () => {
     await pulsar(boton('Abrir Alien')!)
     await esperar(() => boton('Volver a la biblioteca'))
     expect(window.location.pathname).toBe('/library/2')
+    expect(vi.mocked(getLibraryItem).mock.calls.map(([id]) => id)).toEqual([2])
     await pulsar(boton('Volver a la biblioteca')!)
     expect(window.location.pathname).toBe('/library/ideas')
     expect(ideas()).not.toBeNull()

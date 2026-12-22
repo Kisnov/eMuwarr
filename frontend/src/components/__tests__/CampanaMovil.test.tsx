@@ -40,6 +40,24 @@ describe('NotificationBell', () => {
     await esperar(() => campana().getAttribute('aria-label') === 'Notificaciones (1 sin leer)')
   })
 
+  it.each([['upload_job', '/uploads/42'], ['request_item', '/requests/42']])('the notice of a %s opens its own address', async (entity_type, path) => {
+    vi.mocked(getNotifications).mockResolvedValue({ notifications: [{ ...AVISO, entity_type, entity_id: 42 }], unread_count: 0 } as never)
+    window.history.pushState({}, '', '/library')
+    const at: string[] = []
+    const onPop = () => at.push(window.location.pathname)
+    window.addEventListener('popstate', onPop)
+    try {
+      await montar(<NotificationBell />)
+      await pulsar(campana())
+      await pulsar(await esperar(() => document.querySelector<HTMLButtonElement>('.notif-item-main')))
+      // The section follows the address it finds at the popstate: the bare list closed what the bell had just opened.
+      expect(at).toEqual([path])
+    } finally {
+      window.removeEventListener('popstate', onPop)
+      window.history.pushState({}, '', '/')
+    }
+  })
+
   it('«Borrar todo» no borra a la primera pulsación y sí a la segunda', async () => {
     await montar(<NotificationBell />)
     await esperar(() => campana().getAttribute('aria-label')?.includes('sin leer'))

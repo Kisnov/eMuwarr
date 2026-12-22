@@ -1,4 +1,5 @@
 import os
+import re
 import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,6 +10,7 @@ import aiofiles
 import requests
 
 from src.progress import ProgressManager
+from src.utils import eventos
 from src.utils.bbcode import BBCODE
 
 from .console import log
@@ -23,6 +25,22 @@ AVISO_BAJA_CALIDAD = (
     "[i]Gracias por su comprensión.[/i]\n"
     "[/center]\n\n"
 )
+
+# An image in the text someone wrote. It may be a logo, so it counts towards the minimum of screenshots, never the maximum.
+# The app counts the same ones in trackerValidation.ts.
+_IMAGE = re.compile(r"\[img\b[^\]]*\]\s*([^\s\[\]]+)\s*\[/img\]", re.IGNORECASE)
+# The images of a comparison are bare addresses. As in BBCODE.convert_comparison_to_collapse, only complete rows count.
+_COMPARISON = re.compile(r"\[comparison=([^\]]*)\](.*?)\[/comparison\]", re.DOTALL)
+_COMPARISON_IMAGE = re.compile(r"https?://[^\s,\[\]]+\.(?:png|jpg)", re.IGNORECASE)
+
+
+def _images_in(text: str) -> int:
+    """How many different images the text someone wrote holds."""
+    images = set(_IMAGE.findall(text))
+    for sources, block in _COMPARISON.findall(text):
+        found = _COMPARISON_IMAGE.findall(block)
+        images.update(found[:len(found) - len(found) % len(sources.split(","))])
+    return len(images)
 
 
 @dataclass
@@ -288,16 +306,21 @@ class DescGenerator:
         if validation:
             minimum = validation.get("min_screens", 0)
             maximum = validation.get("max_screens", 0)
-            if screen_count < minimum:
-                log.warning(
-                    "%s: El número de capturas añadidas por Uploadrr (%d) queda por debajo del mínimo de %d. "
-                    "Revisa si la descripción incluye capturas manuales suficientes.",
-                    tracker, screen_count, minimum,
-                )
+            total = screen_count + _images_in(base)
+            outside = None
+            if total < minimum:
+                outside = total
+                log.warning("%s: Capturas en la descripción: %d, por debajo del mínimo de %d.", tracker, total, minimum)
             elif maximum and screen_count > maximum:
+                outside = screen_count
                 log.warning(
                     "%s: El número de capturas añadidas por Uploadrr (%d) supera el máximo de %d.",
                     tracker, screen_count, maximum,
+                )
+            if outside is not None:
+                eventos.emitir(
+                    "aviso", codigo="capturas_fuera_de_rango",
+                    datos={"capturas": outside, "minimo": minimum, "maximo": maximum},
                 )
 
     async def _write_disc_info(self, descfile, discs: List[Dict]):
@@ -503,36 +526,68 @@ class DescGenerator:
 
     async def _write_signature(self, descfile, meta: Dict, tracker: str):
         """Helper method to write signature."""
-        use_global_sigs = self.config["SIGNATURES"].get("use_global_sigs", "default")
+        signatures = self.config.get("SIGNATURES")
+        if signatures is None:
+            signatures = {}
+        selection = signatures.get("use_global_sigs", "default")
+        if tracker == "EMU" and selection is None:
+            return  # Honor the actual parsed global opt-out.
         tracker_config = self.config["TRACKERS"].get(tracker, {})
+        is_anon = (meta.get("anon", 0) != 0 or tracker_config.get("anon", False)
+                   or self.config.get("DEFAULT", {}).get("always_anon", False))
+        job = signatures.get("_job_signature")
+        if job is not None:
+            if not isinstance(job, dict) or job.get("tracker") != tracker:
+                return
+            if is_anon and tracker != "EMU":
+                if job.get("selection") in ("true", "yes", "on"):
+                    return  # Global-only selection must not enable a destination footer.
+                # Keep an explicit destination-specific anonymous signature, never global attribution.
+                key = "anon_pr_signature" if meta.get("personalrelease") else "anon_signature"
+                if signature := tracker_config.get(key):
+                    await descfile.write(f"\n{signature}")
+                return
+            if not is_anon:
+                # The per-job decision carries the parsed setting as a string.
+                selection = {
+                    "true": True, "yes": True, "on": True,
+                    "false": False, "no": False, "off": False,
+                }.get(job.get("selection"), "default")
+        if selection is None:
+            return
 
-        if use_global_sigs is None:
-            return  # easy mode for NO SIGS!
-        elif use_global_sigs is True:
-            sig_config = self.config["SIGNATURES"]
-        elif use_global_sigs is False:
-            sig_config = tracker_config
-        else:
-            sig_config = tracker_config
+        key = ("anon_" if is_anon else "") + ("pr_signature" if meta.get("personalrelease") else "signature")
+        signature = None if selection is True else tracker_config.get(key)
+        # A destination opt-in only allows project credit, not an inherited custom footer.
+        if (job is None or tracker == "EMU") and (selection is True or (selection is not False and not signature)):
+            signature = signatures.get(key)
 
-        is_anon = meta.get("anon", 0) != 0 or self.config["TRACKERS"].get(tracker, {}).get("anon", False)
-        is_pr = meta.get("personalrelease", False)
-        sig_key = "anon_pr_signature" if is_anon and is_pr else "pr_signature" if is_pr else "anon_signature" if is_anon else "signature"
+        if job is not None and not is_anon:
+            # Match only whole stock footers: a customised signature can reuse the same image.
+            release = "[center][size=6][b]Personal Release[/b][/size][/center]"
+            has_release_label = False
+            legacy = job.get("legacy_stock")
+            for url in [job.get("stock"), *(legacy if isinstance(legacy, list) else [])]:
+                if not isinstance(url, str) or not url:
+                    continue
+                image = f"[img=400]{url}[/img]"
+                linked = f"[url=https://github.com/Kisnov/eMuwarr]{image}[/url]"
+                centered = [f"[center]{value}[/center]" for value in (image, linked)]
+                has_release_label = any(signature == f"\n{release}\n{value}" for value in centered)
+                if has_release_label or signature in (image, linked, *centered, *("\n" + value for value in centered)):
+                    signature = None
+                    break
+            credit = job.get("fallback") if signature else job.get("value")
+            if signature:
+                await descfile.write(f"\n{signature}")
+            if credit and credit != signature:
+                if has_release_label:
+                    await descfile.write(f"\n{release}")
+                await descfile.write(f"\n{credit}")
+            return
 
-        # Solo en modo default la global es el respaldo; con false se usa únicamente la del tracker.
-        if use_global_sigs not in (True, False) and not tracker_config.get(sig_key):
-            sig_config = self.config["SIGNATURES"]
-
-        sig_types = {
-            "signature": sig_config.get("signature"),
-            "anon_signature": sig_config.get("anon_signature"),
-            "pr_signature": sig_config.get("pr_signature"),
-            "anon_pr_signature": sig_config.get("anon_pr_signature"),
-        }
-
-        # Write signature if it exists
-        if sig := sig_types.get(sig_key):
-            await descfile.write(f"\n{sig}")
+        if signature:
+            await descfile.write(f"\n{signature}")
 
     async def create_music_description(self, meta: Dict, tracker: str):
         """Helper method to create music-specific description."""

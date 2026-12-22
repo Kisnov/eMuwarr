@@ -558,6 +558,21 @@ def _existing_source(conn: sqlite3.Connection, source: str, torrent_id: int, *,
 
 CREATED, REUSED, IN_UPLOADS, CHANGED = "created", "reused", "in_uploads", "changed"
 
+# How many requests of this process (the only one, AGENTS.md) are between recording each adopted upload and settling
+# it. Two can adopt the same one, even with the same values: only the last to finish may delete it, so neither takes it
+# away from the other. The lock goes with the write that creates, reuses or deletes the record.
+_ADOPTING: Counter[int] = Counter()
+_ADOPTING_LOCK = threading.Lock()
+
+
+def _done_adopting(job_id: int) -> bool:
+    """One request stops using that record; whether another one still does. Called with _ADOPTING_LOCK held."""
+    _ADOPTING[job_id] -= 1
+    if _ADOPTING[job_id] > 0:
+        return True
+    del _ADOPTING[job_id]
+    return False
+
 
 def _adopt_row(conn: sqlite3.Connection, row: dict, *,
                state: Optional[dict] = None) -> tuple[Optional[int], str, Optional[str]]:
@@ -571,10 +586,11 @@ def _adopt_row(conn: sqlite3.Connection, row: dict, *,
     (another torrent, path or item may have been matched since), one with a copy is left alone.
     Returns (its id or None, CREATED/REUSED/IN_UPLOADS/CHANGED, why when it is None). `state` gets id → the record's
     upload_queue._COPY_SOURCE_STATE as this call left it, read in the same transaction: the version this request
-    copies from and settles (another request may adopt it again before then)."""
+    copies from (another request may adopt it again before then). With CREATED or REUSED the caller has to call
+    _settle_adopted once (_ADOPTING)."""
     from datetime import datetime, timezone
 
-    from .upload_queue import _COPY_SOURCE_STATE, library_fingerprints
+    from .upload_queue import library_fingerprints
     source = trackers.obtener(row["source"])
     prints, differs = library_fingerprints(conn, row["item_id"], row["path"], row["item_type"] == "season",
                                            linked=row.get("linked", False))
@@ -589,6 +605,17 @@ def _adopt_row(conn: sqlite3.Connection, row: dict, *,
     snapshot = (row["item_id"], row["name"], row["path"], row["path"], row["path"], row["url"],
                 json.dumps({"title": row["name"]}, ensure_ascii=False), row["hash"].lower(), prints)
     conn.commit()
+    with _ADOPTING_LOCK:
+        job_id, status = _record_adopted(conn, row, source, snapshot, when, now, state)
+        if status != IN_UPLOADS:
+            _ADOPTING[job_id] += 1
+    return job_id, status, None
+
+
+def _record_adopted(conn: sqlite3.Connection, row: dict, source: trackers.Tracker, snapshot: tuple,
+                    when: Optional[str], now: str, state: Optional[dict]) -> tuple[int, str]:
+    """_adopt_row's transaction: creates the record, or brings the one without copies up to date."""
+    from .upload_queue import _COPY_SOURCE_STATE
     prior_isolation = conn.isolation_level
     conn.isolation_level = None
     try:
@@ -619,7 +646,7 @@ def _adopt_row(conn: sqlite3.Connection, row: dict, *,
         raise
     finally:
         conn.isolation_level = prior_isolation
-    return job_id, status, None
+    return job_id, status
 
 
 def adopted_of(conn: sqlite3.Connection, job: dict) -> Optional[dict]:
@@ -685,51 +712,62 @@ def already_yours_on(conn: sqlite3.Connection, job: dict, tracker_id: str,
 
 
 def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bool,
-                    state: Optional[tuple] = None) -> None:
+                    state: Optional[tuple] = None) -> bool:
     """After «Subir también a…» ran for a row `_adopt_row` created or brought up to date: with a copy queued it stays,
     with a line that says where it came from (once per content, though two requests can both settle it); with none
     (its checks blocked them all: the torrent not whole, an `und` track…) it is deleted, so nothing stands in Subidas
-    for an upload the app never handled and the report offers it again; unless another request queued a copy of it
-    meanwhile (`copia_de_job_id`), checked in the same transaction. One another request deleted already, or adopted
-    again since this one did (`state`, _adopt_row's: the version this request stands for), is that request's to
-    settle and is left alone. The line is only a note: failing to write it is logged, never raised (the copies are
-    queued already)."""
+    for an upload the app never handled and the report offers it again; unless a copy of it exists (`copia_de_job_id`,
+    checked in the same transaction) or another request that adopted it too hasn't finished (_ADOPTING): the last one
+    settles it. `state`, _adopt_row's: the line is about what this request adopted, so it isn't written once another
+    request put other content in the record. The line is only a note: failing to write it is logged, never raised (the
+    copies are queued already). Returns whether the record stays: with no copy, another request
+    that still uses it can delete it at any moment."""
     from .events import EVENT_UPLOAD_STATUS, publish
     from .upload_execution import append_upload_log
     from .upload_queue import _COPY_SOURCE_STATE
-    conn.commit()  # BEGIN IMMEDIATE can't open inside a transaction a caller left
+    try:
+        # BEGIN IMMEDIATE can't open inside a transaction a caller left. Before the lock: whoever has it may be waiting
+        # for that transaction.
+        conn.commit()
+    except BaseException:
+        with _ADOPTING_LOCK:
+            _done_adopting(job_id)
+        raise
     prior = conn.isolation_level
     conn.isolation_level = None
     deleted = False
-    try:
-        conn.execute("BEGIN IMMEDIATE")
-        now = conn.execute(f"SELECT {', '.join(_COPY_SOURCE_STATE)} FROM upload_jobs "
-                           "WHERE id = ? AND adoptada_qbit_hash IS NOT NULL", (job_id,)).fetchone()
-        here = now is not None and (state is None or tuple(now) == tuple(state))
-        copied = conn.execute("SELECT 1 FROM upload_jobs WHERE copia_de_job_id = ? LIMIT 1", (job_id,)).fetchone()
-        if here and not queued and not copied:
-            # Its own lines first: they point at it.
-            conn.execute("DELETE FROM upload_job_logs WHERE upload_job_id = ?", (job_id,))
-            conn.execute("DELETE FROM upload_artifacts WHERE upload_job_id = ?", (job_id,))
-            conn.execute("DELETE FROM upload_jobs WHERE id = ?", (job_id,))
-            here, deleted = False, True
-        conn.execute("COMMIT")
-    except BaseException:
-        if conn.in_transaction:
-            conn.execute("ROLLBACK")
-        raise
-    finally:
-        conn.isolation_level = prior
+    with _ADOPTING_LOCK:
+        others = _done_adopting(job_id)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            now = conn.execute(f"SELECT {', '.join(_COPY_SOURCE_STATE)} FROM upload_jobs "
+                               "WHERE id = ? AND adoptada_qbit_hash IS NOT NULL", (job_id,)).fetchone()
+            copied = conn.execute("SELECT 1 FROM upload_jobs WHERE copia_de_job_id = ? LIMIT 1", (job_id,)).fetchone()
+            if now is not None and not queued and not copied and not others:
+                # Its own lines first: they point at it.
+                conn.execute("DELETE FROM upload_job_logs WHERE upload_job_id = ?", (job_id,))
+                conn.execute("DELETE FROM upload_artifacts WHERE upload_job_id = ?", (job_id,))
+                conn.execute("DELETE FROM upload_jobs WHERE id = ?", (job_id,))
+                deleted = True
+            conn.execute("COMMIT")
+        except BaseException:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.isolation_level = prior
     if deleted:  # a page that read it meanwhile drops it
         publish(EVENT_UPLOAD_STATUS, {"job_id": job_id})
-    if not here:
-        return
+    if now is None or not (queued or copied):  # deleted here, or by the last of the other requests
+        return False
+    if state is not None and tuple(now) != tuple(state):
+        return True
     try:
         with _SETTLE_LOCK:  # one process (CLAUDE.md): two requests settling it at once write the line once
             # Once per content: a record reused with another torrent's content says so again.
             if conn.execute("SELECT 1 FROM upload_job_logs WHERE upload_job_id = ? AND instr(message, ?) > 0 LIMIT 1",
                             (job_id, f"({row['path']})")).fetchone():
-                return  # already settled by another request
+                return True  # already settled by another request
             append_upload_log(job_id, "info", i18n.t(
                 "Subida hecha fuera de eMuwarr ({tracker}, torrent {id}): se añade para subirla también a otros "
                 "trackers con el contenido que siembra qBittorrent ({path}), sin tocarlo.",
@@ -739,8 +777,9 @@ def _settle_adopted(conn: sqlite3.Connection, job_id: int, row: dict, queued: bo
         logger.exception("Subida %s hecha fuera de eMuwarr: no se pudo apuntar de dónde viene", job_id)
         if conn.in_transaction:
             conn.rollback()
-        return
+        return True
     publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": "completed", "stage": "completed"})
+    return True
 
 
 def _result(source: str, torrent_id: int, tracker_id: str, status: str = "blocked", *, job_id: Optional[int] = None,
@@ -893,16 +932,15 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
     for job_id, row in created.items():
         queued = any(r["job_id"] == job_id and r["status"] == "queued" for r in results)
         try:
-            _settle_adopted(conn, job_id, row, queued, state=adopted.get(job_id))
+            stays = _settle_adopted(conn, job_id, row, queued, state=adopted.get(job_id))
         except Exception:
             # (the write lock held past busy_timeout, say) The copies are queued: the results still go back, and a
             # record left unsettled is offered again by the report or stands in Subidas with its copies.
             logger.exception("Subida %s hecha fuera de eMuwarr: no se pudo cerrar su registro", job_id)
             if conn.in_transaction:
                 conn.rollback()
-            continue
-        if not queued and not conn.execute("SELECT 1 FROM upload_jobs WHERE id = ?", (job_id,)).fetchone():
-            # deleted: the results don't point at it
+            stays = queued
+        if not stays:  # the results don't point at it
             for r in results:
                 if r["job_id"] == job_id:
                     r["job_id"] = None

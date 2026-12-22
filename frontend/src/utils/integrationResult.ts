@@ -6,6 +6,9 @@ import { t } from '../i18n'
 // call sites handled 'timeout') across SetupWizard, SettingsPage and
 // InstancesPage; now shared so every "Probar conexión" button in the app
 // reads the same status the same way.
+// Mirrors services/integration_tests.py: qBittorrent answers, but doesn't see an uploads folder at the same path.
+export const UPLOADS_FOLDER_NOT_SEEN = 'uploads_folder_not_seen'
+
 const STATUS_LABELS: Record<string, string> = {
   not_configured: t('⚠ Sin configurar'),
   invalid_key: t('✗ API key inválida'),
@@ -21,11 +24,14 @@ const STATUS_LABELS: Record<string, string> = {
 export function testResultLabel(result: IntegrationTestResult): string {
   // La prueba de un tracker dice lo que no ha comprobado: «Lectura correcta; el permiso de subida no se comprueba».
   if (result.ok && result.details?.solo_lectura) return `✓ ${result.message}`
+  // It connects but can't find the uploads folder: the message says where and what to do.
+  if (result.ok && result.status === UPLOADS_FOLDER_NOT_SEEN) return `⚠ ${result.message}`
   if (result.ok) {
     const version = result.details?.version
     const username = result.details?.username
     let label = t('✓ Conectado')
-    if (version) label += ` (v${version})`
+    // qBittorrent already says «v5.0.3»; Radarr and Sonarr, just the number.
+    if (version) label += ` (v${String(version).replace(/^v/i, '')})`
     if (username) label += ` — ${username}`
     return label
   }

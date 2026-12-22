@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from ..i18n import t
+from ..i18n import N_, t
 
 # La línea fija que Uploadrr imprime al subir (src/trackers/UNIT3D.py): la ficha del torrent en eMuwarez.
 TORRENT_URL_PATTERN = re.compile(r"^Torrent URL: (\S+)\s*$", re.MULTILINE)
@@ -117,6 +117,33 @@ def texto_aviso_pack(temporada, episodios: list[str]) -> str:
     return aviso + "."
 
 
+# The fields of a `nombre_incompleto` notice (`campo_nombre` in contrato_eventos.json).
+NAME_FIELDS = {"año": N_("el año"), "resolucion": N_("la resolución"), "temporada": N_("la temporada (S01)"),
+               "capitulo": N_("el capítulo (S01E01)")}
+
+
+def texto_aviso_nombre(data) -> str | None:
+    """The notice of a name without fields the tracker asks for; None when `data` isn't what the contract says."""
+    fields = data.get("faltan") if isinstance(data, dict) else None
+    known = [t(NAME_FIELDS[f]) for f in fields if isinstance(f, str) and f in NAME_FIELDS] if isinstance(fields, list) else []
+    return t("En el nombre subido no se reconoce: {fields}. Revísalo en el tracker.", fields=", ".join(known)) if known else None
+
+
+def texto_aviso_capturas(data) -> str | None:
+    """The notice of a description with fewer or more screenshots than the tracker takes; None as above."""
+    values = [data.get(k) for k in ("capturas", "minimo", "maximo")] if isinstance(data, dict) else []
+    if not values or any(type(v) is not int for v in values):
+        return None
+    count, minimum, maximum = values
+    if count < minimum:
+        return t("Capturas en la descripción: {n}, y el tracker pide {min} como mínimo. Añade las que faltan en su ficha.",
+                 n=count, min=minimum)
+    if maximum and count > maximum:
+        return t("Capturas añadidas por Uploadrr: {n}, y el tracker admite {max} como máximo. Quita las que sobran en su ficha.",
+                 n=count, max=maximum)
+    return None
+
+
 def season_pack_warning(text: str) -> str | None:
     """Aviso, en el idioma de la interfaz, si Uploadrr (mkbrr) vio un pack de temporada incompleto; None si no."""
     m = SEASON_PACK_PATTERN.search(text or "")
@@ -140,6 +167,7 @@ def classify_upload_result(
         error_summary: str | None
         exit_code: int | None
         season_pack_warning: str | None
+        tracker_warnings: list[str]  (only with events: uploadrr_events.classify_with_events)
     """
     result_url = extract_torrent_url(stdout)
 
@@ -157,6 +185,7 @@ def classify_upload_result(
         "error_summary": error_summary,
         "exit_code": exit_code,
         "season_pack_warning": season_pack_warning(stdout or ""),
+        "tracker_warnings": [],
     }
 
 
@@ -167,4 +196,6 @@ __all__ = [
     "classify_upload_result",
     "season_pack_warning",
     "texto_aviso_pack",
+    "texto_aviso_nombre",
+    "texto_aviso_capturas",
 ]

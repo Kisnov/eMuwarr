@@ -39,6 +39,8 @@ trackers: dict[str, str] = {
     "Solo hay otras resoluciones ({resoluciones}): la tuya convive con ellas, así que no es un trump ni un duplicado.":
         "Only other resolutions are there ({resoluciones}): yours lives beside them, so it is neither an upgrade nor a "
         "duplicate.",
+    "Solo hay capítulos sueltos de la temporada, no el pack. Revisa las reglas del tracker antes de subirlo.":
+        "There are only loose episodes of the season, not the pack. Check the tracker's rules before uploading it.",
     "No se pudo comparar la calidad con lo que ya hay: revisa a mano si sería un duplicado.":
         "The quality could not be compared with what is there: check by hand whether it would be a duplicate.",
     "Ya hay 1 torrent con tu misma calidad: la subida sería un duplicado.":
@@ -77,6 +79,30 @@ trackers: dict[str, str] = {
     "Las cifras salen cuando lo aprueben.":
         "{nombre} does not show this torrent yet: it is probably pending moderation (or it was removed). The figures "
         "show up once it is approved.",
+    "{nombre} ya no enseña este torrent, que antes salía: lo habrán retirado o sustituido. Mira tus mensajes allí.":
+        "{nombre} no longer shows this torrent, which it used to: it was probably removed or replaced. Check your "
+        "messages there.",
+    "{nombre} no enseña este torrent más de {days} días después de subirlo: puede seguir pendiente de moderación o haber "
+    "sido rechazado. Mira tus mensajes allí.":
+        "{nombre} still does not show this torrent more than {days} days after uploading it: it may be pending "
+        "moderation or rejected. Check your messages there.",
+    # upload_followup.py (what becomes of an upload on its tracker)
+    "Subida aprobada en {tracker}": "Upload approved on {tracker}",
+    "{n} subidas aprobadas en {tracker}": "{n} uploads approved on {tracker}",
+    "Ya sale en tus subidas del tracker.": "It is now listed in your uploads on the tracker.",
+    "Ya salen en tus subidas del tracker.": "They are now listed in your uploads on the tracker.",
+    "Una subida ya no aparece en {tracker}": "An upload is no longer on {tracker}",
+    "{n} subidas ya no aparecen en {tracker}": "{n} uploads are no longer on {tracker}",
+    "Antes salía y ahora el tracker no la encuentra: la habrán retirado o sustituido. Si no has sido tú, mira tus "
+    "mensajes allí.":
+        "It used to be listed and now the tracker cannot find it: it was probably removed or replaced. If it was not "
+        "you, check your messages there.",
+    "Una subida sigue sin aparecer en {tracker}": "An upload is still not listed on {tracker}",
+    "{n} subidas siguen sin aparecer en {tracker}": "{n} uploads are still not listed on {tracker}",
+    "Hace más de {days} días que se subió y el tracker aún no la enseña: puede seguir pendiente de moderación o haber "
+    "sido rechazada. Mira tus mensajes allí.":
+        "It was uploaded more than {days} days ago and the tracker still does not show it: it may be pending moderation "
+        "or rejected. Check your messages there.",
     "Esta subida no tiene ficha en eMuwarez": "This upload has no page on eMuwarez",
     # also_upload.py («Subir también a…»)
     "Falta la clave de API de {nombre}: ponla en Configuración.": "The {nombre} API key is missing: set it in Settings.",
