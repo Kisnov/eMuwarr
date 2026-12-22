@@ -23,6 +23,10 @@ export function ConfirmarIncierta({ titulo, tracker, verbo, esperando = false, y
               ? t('Usa «Reenviar a qBittorrent» en esa subida para sembrarlo. Vuelve a subirlo solo si el tracker lo ha borrado.')
               : t('Comprueba en {tracker} que sigue ahí. Vuelve a subirlo solo si el tracker lo ha borrado.', { tracker })}
           </p>
+          {/* The old upload keeps owning the prepared file (and qBittorrent may still hold it): both go first. */}
+          <p className="sub-muted sub-t13">
+            {t('Antes de volver a subirlo, quita su torrent de qBittorrent con los datos (o su archivo de la carpeta de subidas) y borra esa subida de la lista: si no, la preparación falla.')}
+          </p>
           <div className="sub-modal-pie">
             <button className="btn btn-secondary" type="button" autoFocus onClick={onNo}>{retry ? t('No reintentar') : t('No subir')}</button>
             <button className="btn btn-primary" type="button" disabled={esperando} onClick={onSi}>{t('Lo han borrado: subir otra vez')}</button>

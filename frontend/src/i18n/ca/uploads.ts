@@ -364,4 +364,6 @@ export const uploads: Record<string, string> = {
   'Usa «Reenviar a qBittorrent» en esa subida para sembrarlo. Vuelve a subirlo solo si el tracker lo ha borrado.': 'Fes servir «Reenvia a qBittorrent» en aquella pujada per sembrar-lo. Torna\'l a pujar només si el tracker l\'ha esborrat.',
   'Comprueba en {tracker} que sigue ahí. Vuelve a subirlo solo si el tracker lo ha borrado.': 'Comprova a {tracker} que encara hi és. Torna\'l a pujar només si el tracker l\'ha esborrat.',
   'Lo han borrado: subir otra vez': 'L\'han esborrat: torna\'l a pujar',
+  'Antes de volver a subirlo, quita su torrent de qBittorrent con los datos (o su archivo de la carpeta de subidas) y borra esa subida de la lista: si no, la preparación falla.':
+    'Abans de tornar-lo a pujar, treu-ne el torrent de qBittorrent amb les dades (o el fitxer de la carpeta de pujades) i esborra aquella pujada de la llista: si no, la preparació falla.',
 }

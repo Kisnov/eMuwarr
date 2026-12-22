@@ -592,6 +592,8 @@ describe('película', () => {
       const dialogo = await hastaElDialogo(true)
       expect(dialogo).toContain('El torrent de «Dune» ya se subió a N.O.B.S, aunque la subida no terminó.')
       expect(dialogo).toContain('Usa «Reenviar a qBittorrent» en esa subida para sembrarlo.')
+      // What must go before uploading it again, or its preparation fails.
+      expect(dialogo).toContain('quita su torrent de qBittorrent con los datos')
       expect(dialogo).not.toContain('se cortó mientras se enviaba')
       expect(boton('Ya lo he comprobado: subir')).toBeFalsy()
       await pulsar(boton('Lo han borrado: subir otra vez'))
