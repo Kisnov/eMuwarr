@@ -336,6 +336,7 @@ def library_list(
     # Los cinco estados de la columna Español: uno desconocido es un 422, no
     # un filtro que en silencio no devuelve nada.
     spanish: Optional[list[Literal["ambos", "audio", "subs", "no", "desconocido"]]] = Query(None),
+    catalan_audio: bool = False,
     # Filtran por lo que enseña la columna (en series y temporadas, lo que
     # comparten sus capítulos), así que van después de montar las filas.
     provider: Optional[list[str]] = Query(None),
@@ -358,7 +359,8 @@ def library_list(
     has_visible_filters = any(visible_filters.values())
     # Filtrando en plano, lo que cumple sale agrupado bajo su serie. Con un Tipo
     # elegido sale ese tipo tal cual, y sin filtros, en plano sigue saliendo todo.
-    grouped = parent_id is None and not _valores(item_type) and (por_identificar or any(_valores(v) for v in (
+    # Catalan audio matches individual files, so do not roll those matches up to series.
+    grouped = not catalan_audio and parent_id is None and not _valores(item_type) and (por_identificar or any(_valores(v) for v in (
         origin, instance_id, status, request_status, nomenclature, search, spanish,
         *visible_filters.values())))
     trim_after = has_visible_filters or grouped
@@ -395,12 +397,12 @@ def library_list(
                 offset=0 if trim_after else offset,
                 ignore_specials=skip_specials,
                 provider=provider, resolution=resolution, source=source, release_group=release_group, emu=emu,
-                **sql_filters,
+                catalan_audio=catalan_audio, **sql_filters,
             )
             # Recortando después, el total sale de contar lo que queda.
             total = 0 if trim_after else count_library(
                 conn, request=request_status, item_type=item_type, parent_id=parent_id,
-                ignore_specials=skip_specials, **sql_filters)
+                ignore_specials=skip_specials, catalan_audio=catalan_audio, **sql_filters)
             rollups = {}
             if has_visible_filters:
                 rollups = rollups_for(rows)

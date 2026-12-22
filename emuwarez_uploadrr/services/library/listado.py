@@ -8,6 +8,7 @@ from typing import Optional, Sequence, Union
 
 from ...models import LocalStatus
 
+from ..emu_format import has_catalan_tag
 from .excluded_groups import excluded_groups, hidden_sql
 from .rollups import _provider_label, _specials_clause, estado_local_sql
 
@@ -82,6 +83,7 @@ _CASTELLANO_SQL = {
 
 
 def _build_library_filter(
+    conn: sqlite3.Connection,
     *,
     status: Filtro = None,
     request: Filtro = None,
@@ -92,6 +94,7 @@ def _build_library_filter(
     parent_id: Optional[int] = None,
     search: Optional[str] = None,
     spanish: Filtro = None,
+    catalan_audio: bool = False,
     por_identificar: bool = False,
     ignore_specials: bool = True,
     excluded: Optional[set[str]] = None,
@@ -122,6 +125,13 @@ def _build_library_filter(
     casos = [_CASTELLANO_SQL[v] for v in _valores(spanish) if v in _CASTELLANO_SQL]
     if casos:
         where.append("(" + " OR ".join(f"({c})" for c in casos) + ")")
+    if catalan_audio:
+        conn.create_function("has_catalan_tag", 1, has_catalan_tag, deterministic=True)
+        where.extend(("item_type IN ('movie', 'episode')", "TRIM(COALESCE(path, '')) != ''",
+                      "has_catalan_tag(audio_languages)"))
+        _en("local_status", list(TIENES_EL_ARCHIVO), where, params)
+        if ignore_specials and parent_id is None and not _valores(item_type):
+            where.append("(season_number IS NULL OR season_number != 0)")
     if excluded:
         hidden, hidden_params = hidden_sql("library_items", excluded)
         where.append(f"NOT {hidden}")
@@ -238,6 +248,7 @@ def list_library(
     parent_id: Optional[int] = None,
     search: Optional[str] = None,
     spanish: Filtro = None,
+    catalan_audio: bool = False,
     por_identificar: bool = False,
     sort: Optional[str] = None,
     limit: int = 50,
@@ -250,9 +261,9 @@ def list_library(
     emu: Filtro = None,
 ) -> list[dict]:
     where, params = _build_library_filter(
-        status=status, request=request, nomenclature=nomenclature,
+        conn, status=status, request=request, nomenclature=nomenclature,
         item_type=item_type, origin=origin, instance_id=instance_id,
-        parent_id=parent_id, search=search, spanish=spanish, ignore_specials=ignore_specials,
+        parent_id=parent_id, search=search, spanish=spanish, catalan_audio=catalan_audio, ignore_specials=ignore_specials,
         por_identificar=por_identificar, excluded=excluded_groups(conn),
     )
     # Recorte previo para filtrar_por_lo_que_se_ve: en películas y capítulos la
@@ -336,7 +347,7 @@ def list_library_agrupada(
     película o serie (ver subir_a_su_serie), pero todo en SQL: solo se leen las
     filas de la página. Devuelve la página y el total."""
     where, params = _build_library_filter(
-        status=status, request=request, nomenclature=nomenclature, origin=origin,
+        conn, status=status, request=request, nomenclature=nomenclature, origin=origin,
         instance_id=instance_id, search=search, spanish=spanish, ignore_specials=ignore_specials,
         por_identificar=por_identificar, excluded=excluded_groups(conn),
     )
@@ -424,13 +435,14 @@ def count_library(
     parent_id: Optional[int] = None,
     search: Optional[str] = None,
     spanish: Filtro = None,
+    catalan_audio: bool = False,
     por_identificar: bool = False,
     ignore_specials: bool = True,
 ) -> int:
     where, params = _build_library_filter(
-        status=status, request=request, nomenclature=nomenclature,
+        conn, status=status, request=request, nomenclature=nomenclature,
         item_type=item_type, origin=origin, instance_id=instance_id,
-        parent_id=parent_id, search=search, spanish=spanish, ignore_specials=ignore_specials,
+        parent_id=parent_id, search=search, spanish=spanish, catalan_audio=catalan_audio, ignore_specials=ignore_specials,
         por_identificar=por_identificar, excluded=excluded_groups(conn),
     )
     sql = "SELECT COUNT(*) FROM library_items"

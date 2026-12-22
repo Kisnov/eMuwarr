@@ -44,7 +44,7 @@ import { fetchTrackersParaSubir } from '../../api/uploads'
 import { SeccionVisible } from '../../context/SeccionVisible'
 import { SyncContext } from '../../context/SyncContext'
 import type { LibraryItemResponse } from '../../types/api'
-import { boton, desmontar, esperar, montar, pulsar, texto } from '../../components/__tests__/dom'
+import { boton, desmontar, escribir, esperar, montar, pulsar, texto } from '../../components/__tests__/dom'
 import { LibraryPage } from '../LibraryPage'
 
 const item = (id: number, title: string, extra: Partial<LibraryItemResponse> = {}) => ({
@@ -1041,4 +1041,34 @@ describe('La pestaña Ideas de Biblioteca', () => {
     expect(ideas()).toBeNull()
     expect(pestana('Contenido').getAttribute('aria-pressed')).toBe('true')
   })
+})
+
+
+it('filtra por audio etiquetado en catalán y permite guardar la vista y recuperarla', async () => {
+  vi.mocked(getLibrary).mockImplementation(async q => {
+    const items = q?.catalan_audio ? [DUNE] : [DUNE, ALIEN, SERIE]
+    return { items, total: items.length, archivos: 2 } as never
+  })
+  await pagina()
+  const label = 'Audio etiquetado en catalán'
+  expect(boton(label)?.getAttribute('aria-pressed')).toBe('false')
+  await pulsar(boton(label))
+  await esperar(() => !texto().includes('Alien'))
+  expect(vi.mocked(getLibrary).mock.lastCall?.[0]).toMatchObject({ catalan_audio: true, parent_id: undefined, offset: 0 })
+  expect(boton(label)?.getAttribute('aria-pressed')).toBe('true')
+  expect(document.querySelector('.bib-chip')?.textContent).toContain(label)
+
+  await pulsar(boton('+ Guardar vista'))
+  await escribir(document.querySelector<HTMLInputElement>('[name="nombre-vista"]')!, 'En català')
+  await pulsar(boton('Guardar'))
+  await desmontar()
+
+  await pagina('grid')
+  await pulsar(boton('En català'))
+  await esperar(() => !texto().includes('Alien'))
+  expect(boton(label)?.getAttribute('aria-pressed')).toBe('true')
+  await pulsar(document.querySelector(`[aria-label="Quitar el filtro ${label}"]`) ?? undefined)
+  await esperar(() => texto().includes('Alien'))
+  expect(boton(label)?.getAttribute('aria-pressed')).toBe('false')
+  expect(vi.mocked(getLibrary).mock.lastCall?.[0]).toMatchObject({ catalan_audio: undefined, parent_id: 0 })
 })
