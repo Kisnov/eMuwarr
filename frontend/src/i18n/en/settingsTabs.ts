@@ -7,6 +7,7 @@ export const settingsTabs: Record<string, string> = {
   'Elige un backup': 'Choose a backup',
   'Escribe RESTAURAR_CONFIG para confirmar': 'Type RESTAURAR_CONFIG to confirm',
   'Guarda o descarta los cambios sin guardar antes de restaurar': 'Save or discard the unsaved changes before restoring',
+  'Esta sesión se ha cerrado con la restauración.': 'This session was closed by the restore.',
   'Crear backup': 'Create backup',
   'Crea un archivo {ext} del directorio de configuración, sin las claves: las API keys, la contraseña de qBittorrent, el webhook de Discord y el token de Telegram van vacíos, y no entran el {config} ni las cookies de Uploadrr.': 'Creates a {ext} archive of the settings directory, without the keys: the API keys, the qBittorrent password, the Discord webhook and the Telegram token are left blank, and {config} and the Uploadrr cookies are not included.',
   'Creando…': 'Creating…',

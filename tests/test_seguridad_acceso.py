@@ -99,6 +99,62 @@ def test_un_usuario_que_no_existe_tambien_se_bloquea(client):
     assert _login(client, usuario="nadie", clave="Incorrecta1!").status_code == 429
 
 
+def test_un_usuario_que_no_existe_tarda_lo_mismo_que_una_clave_mala(client, monkeypatch):
+    """Without a PBKDF2 run for an unknown name, the response time would tell which users exist."""
+    from emuwarez_uploadrr.web.security import DUMMY_PASSWORD_HASH, verify_password
+    vistos = []
+
+    def espia(clave, guardado):
+        vistos.append(guardado)
+        return verify_password(clave, guardado)
+
+    monkeypatch.setattr(auth_service, "verify_password", espia)
+    assert _login(client, usuario="nadie", clave="Incorrecta1!").status_code == 401
+    assert vistos == [DUMMY_PASSWORD_HASH]
+    assert DUMMY_PASSWORD_HASH.split("$")[1] == "210000"
+
+
+def test_restablecer_la_clave_desde_la_cli_quita_el_bloqueo(client, admin_token, reloj, monkeypatch, isolated_db):
+    """`web reset-password` runs in another process: the server's failure counts must not lock out the new password."""
+    from emuwarez_uploadrr.comandos.web import cmd_web_reset_password
+    # Created long ago, so the reset never lands in the same second (timestamps have whole seconds).
+    _sql(isolated_db, "UPDATE users SET created_at = datetime('now', '-1 day'), updated_at = datetime('now', '-1 day')")
+    for _ in range(MAX_FAILURES):
+        _login(client, clave="Incorrecta1!")
+    assert _login(client).status_code == 429
+
+    reloj[0] += 60
+    nueva = "OtraClave2!segura"
+    monkeypatch.setenv("EMUWAREZ_ADMIN_PASSWORD", nueva)
+    assert cmd_web_reset_password(SimpleNamespace(username=USUARIO)) == 0
+
+    assert _login(client, clave=nueva).status_code == 200
+    # Failures against the new password still lock.
+    for _ in range(MAX_FAILURES):
+        assert _login(client, clave="Incorrecta1!").status_code == 401
+    assert _login(client, clave=nueva).status_code == 429
+
+
+def test_cambiar_la_clave_no_quita_el_bloqueo_de_la_ip(client, admin_token, reloj, monkeypatch, isolated_db):
+    """A password change forgets only that user's failures: an IP spraying many names stays locked out."""
+    from emuwarez_uploadrr.comandos.web import cmd_web_reset_password
+    _sql(isolated_db, "UPDATE users SET created_at = datetime('now', '-1 day'), updated_at = datetime('now', '-1 day')")
+    for i in range(MAX_IP_FAILURES):
+        assert _login(client, usuario=f"nadie{i}", clave="Incorrecta1!").status_code == 401
+    for _ in range(MAX_FAILURES):
+        record_failure("testclient", USUARIO)
+
+    reloj[0] += 60
+    nueva = "OtraClave2!segura"
+    monkeypatch.setenv("EMUWAREZ_ADMIN_PASSWORD", nueva)
+    assert cmd_web_reset_password(SimpleNamespace(username=USUARIO)) == 0
+
+    resp = _login(client, clave=nueva)
+    assert resp.status_code == 429
+    assert int(resp.headers["retry-after"]) == LOCKOUT_SECONDS - 60
+    assert lockout_seconds("testclient", "otro") == LOCKOUT_SECONDS - 60
+
+
 def test_el_bloqueo_no_distingue_mayusculas_del_usuario(client, admin_token):
     for _ in range(MAX_FAILURES):
         _login(client, usuario=USUARIO.upper(), clave="Incorrecta1!")

@@ -53,6 +53,8 @@ export interface RestoreResult {
   files_in_archive?: number
   files?: string[]
   files_restored?: number
+  // A real restore revoked every web session, this one too: any later authenticated request gets a 401.
+  sesiones_cerradas?: boolean
   message?: string
   error?: string
 }

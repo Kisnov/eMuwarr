@@ -94,4 +94,6 @@ notifications: dict[str, str] = {
     'Capturas caídas en {n} subidas': 'Captures caigudes en {n} pujades',
     'Capturas caídas en una subida': 'Captures caigudes en una pujada',
     'Ya no se ven algunas capturas de: {titles}. La página del torrent en el tracker las enseña rotas.': 'Ja no es veuen algunes captures de: {titles}. La pàgina del torrent al tracker les mostra trencades.',
+    'No se ha restaurado nada: un usuario cambió durante la restauración (por ejemplo, su contraseña). Vuelve a intentarlo.': "No s'ha restaurat res: un usuari ha canviat durant la restauració (per exemple, la contrasenya). Torna-ho a provar.",
+    '. Se han cerrado todas las sesiones: vuelve a iniciar sesión': ". S'han tancat totes les sessions: torna a iniciar la sessió",
 }

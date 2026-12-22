@@ -8,6 +8,7 @@ import {
   type MaintenanceStatus,
   type BackupInfo,
 } from '../../api/maintenance'
+import { endSession, releaseClosedSession, retainClosedSession } from '../../api/client'
 import { formatBytes, formatDate } from '../../utils/format'
 import { hasUnsavedChanges } from '../../utils/unsavedGuard'
 import { t, tj } from '../../i18n'
@@ -34,6 +35,9 @@ export function BackupTab({ status, onRefresh, onRestoring, onRestored, unsavedC
   const [busy, setBusy] = useState(false)
   const [restoreName, setRestoreName] = useState('')
   const [restoreConfirm, setRestoreConfirm] = useState('')
+  // The answer of a restore that closed every session, this one too: it stays in view (it names the copy that undoes
+  // it) until the user goes to the login page, since any request from here on would get a 401 and leave at once.
+  const [sesionCerrada, setSesionCerrada] = useState<string | null>(null)
   const subirRef = useRef<HTMLInputElement>(null)
 
   const showMessage = useSettingsMessage()
@@ -47,6 +51,23 @@ export function BackupTab({ status, onRefresh, onRestoring, onRestored, unsavedC
   }, [])
 
   useEffect(() => { loadBackups() }, [loadBackups])
+
+  // Leaving the page while a closed session's answer is on screen ends the hold: otherwise every request would keep
+  // failing as «No autorizado» with no button left to log in again. A restore still in flight settles it on arrival.
+  const montada = useRef(true)
+  const mostrada = useRef(false)
+  useEffect(() => {
+    montada.current = true
+    return () => {
+      montada.current = false
+      if (mostrada.current) { mostrada.current = false; endSession() }
+    }
+  }, [])
+
+  function iniciarSesion() {
+    mostrada.current = false
+    endSession()
+  }
 
   async function handleBackup() {
     setBusy(true)
@@ -94,21 +115,37 @@ export function BackupTab({ status, onRefresh, onRestoring, onRestored, unsavedC
     if (!dry && (unsavedChanges || hasUnsavedChanges())) { showMessage(false, t('Guarda o descarta los cambios sin guardar antes de restaurar')); return }
     setBusy(true)
     if (!dry) onRestoring?.(true)
+    let sesionesCerradas = false
+    if (!dry) retainClosedSession()  // the sessions close before the answer arrives: a poll's 401 must not leave first
     try {
       const r = await restoreBackup(restoreName, {
         dry_run: dry,
         apply: !dry,
         confirmation: dry ? undefined : restoreConfirm,
       })
-      showMessage(r.ok, r.ok ? `✓ ${r.message}` : `✗ ${r.error}`)
-      if (r.ok && !dry) { loadBackups(); onRefresh() }  // la copia de antes de restaurar
+      // Also a restore that failed once the copy's database was in place: its message names the copy that undoes it.
+      sesionesCerradas = !dry && !!r.sesiones_cerradas
+      if (sesionesCerradas) {
+        if (montada.current) {
+          mostrada.current = true
+          setSesionCerrada(r.ok ? `✓ ${r.message}` : `✗ ${r.error}`)
+        } else {
+          endSession()  // nobody is left to show it: leave as a 401 would
+        }
+      } else {
+        showMessage(r.ok, r.ok ? `✓ ${r.message}` : `✗ ${r.error}`)
+        if (r.ok && !dry) { loadBackups(); onRefresh() }  // la copia de antes de restaurar
+      }
     } catch (e: unknown) {
       showMessage(false, `✗ ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       setBusy(false)
       // A real restore that failed may still have written part of the copy: the forms read the settings again either
       // way. Nothing is lost, since a real restore only starts without drafts.
-      if (!dry) { onRestored?.(); onRestoring?.(false) }
+      if (!dry) {
+        if (!sesionesCerradas) { releaseClosedSession(); onRestored?.() }
+        onRestoring?.(false)
+      }
     }
   }
 
@@ -220,9 +257,16 @@ export function BackupTab({ status, onRefresh, onRestoring, onRestored, unsavedC
           className="form-input aj-campo-ancho aj-mb-10"
         />
         <div className="aj-flex-8">
-          <button className="btn btn-secondary" onClick={() => handleRestore(true)} disabled={busy}>{t('Previsualizar')}</button>
-          <button className="btn btn-danger" onClick={() => handleRestore(false)} disabled={busy}>{t('Restaurar')}</button>
+          <button className="btn btn-secondary" onClick={() => handleRestore(true)} disabled={busy || !!sesionCerrada}>{t('Previsualizar')}</button>
+          <button className="btn btn-danger" onClick={() => handleRestore(false)} disabled={busy || !!sesionCerrada}>{t('Restaurar')}</button>
         </div>
+        {sesionCerrada && (
+          <div role="status" className="aj-mt-12">
+            <p className="aj-m-0-10">{sesionCerrada}</p>
+            <p className="aj-sec-12 aj-m-0-10">{t('Esta sesión se ha cerrado con la restauración.')}</p>
+            <button className="btn btn-primary" onClick={iniciarSesion}>{t('Iniciar sesión')}</button>
+          </div>
+        )}
       </div>
     </div>
   )

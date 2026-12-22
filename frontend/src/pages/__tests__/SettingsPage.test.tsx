@@ -54,6 +54,7 @@ import { hasUnsavedChanges, setLeavePrompt } from '../../utils/unsavedGuard'
 import { restoreSectionPath, returnToSectionStart, sectionPath } from '../../utils/sectionPaths'
 import { SettingsPage } from '../SettingsPage'
 import { formatDate } from '../../utils/format'
+import { api, getToken, setToken, setUnauthorizedHandler } from '../../api/client'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -1794,6 +1795,91 @@ describe('Configuración: backup', () => {
     await pulsar(boton('Guardar'))
     expect(vi.mocked(updateSettings).mock.lastCall![0]).toMatchObject({ qbit_tag: 'Restaurada', emu_username: 'otro' })
     expect(vi.mocked(updateSettings).mock.lastCall![0]).not.toHaveProperty('notify_discord_enabled')
+  })
+
+  it('a restore that closed every session keeps its answer in view and offers the login, without reading anything again', async () => {
+    vi.mocked(restoreBackup).mockResolvedValue({
+      ok: true, sesiones_cerradas: true,
+      message: 'Restauración completada. Lo que había antes está en antes-1.tar.gz: restáurala para deshacerlo',
+    })
+    const salir = vi.fn()
+    setUnauthorizedHandler(salir)
+    setToken('viejo')
+    await backup()
+    const lecturas = [vi.mocked(fetchSettings).mock.calls.length, vi.mocked(listBackups).mock.calls.length,
+      vi.mocked(getMaintenanceStatus).mock.calls.length]
+    await restore()
+    await esperar()
+    // Every request would now get a 401 and leave for the login page at once, taking the undo copy's name with it.
+    expect([vi.mocked(fetchSettings).mock.calls.length, vi.mocked(listBackups).mock.calls.length,
+      vi.mocked(getMaintenanceStatus).mock.calls.length]).toEqual(lecturas)
+    const aviso = within('backup').querySelector('[role="status"]')!
+    expect(aviso.textContent).toContain('antes-1.tar.gz')
+    expect(aviso.textContent).toContain('Esta sesión se ha cerrado con la restauración.')
+    expect(boton('Restaurar', 'backup').disabled).toBe(true)
+    expect(salir).not.toHaveBeenCalled()
+
+    await pulsar(boton('Iniciar sesión', 'backup'))
+    expect(salir).toHaveBeenCalledTimes(1)
+    expect(getToken()).toBeNull()
+    setUnauthorizedHandler(null)
+  })
+
+  it('a restore that failed once the copy was in place also keeps the undo copy in view', async () => {
+    vi.mocked(restoreBackup).mockResolvedValue({
+      ok: false, sesiones_cerradas: true,
+      error: 'La restauración no se completó (disco lleno). Lo que había antes está en antes-2.tar.gz: restáurala para deshacerlo',
+    })
+    const salir = vi.fn()
+    setUnauthorizedHandler(salir)
+    setToken('viejo')
+    await backup()
+    await restore()
+    await esperar()
+    const aviso = within('backup').querySelector('[role="status"]')!
+    expect(aviso.textContent).toContain('antes-2.tar.gz')
+    expect(salir).not.toHaveBeenCalled()
+    await pulsar(boton('Iniciar sesión', 'backup'))
+    expect(salir).toHaveBeenCalledTimes(1)
+    setUnauthorizedHandler(null)
+  })
+
+  it('leaving the page with a closed session on screen goes to the login instead of staying stuck', async () => {
+    vi.mocked(restoreBackup).mockResolvedValue({ ok: true, sesiones_cerradas: true, message: 'Restauración completada' })
+    const salir = vi.fn()
+    setUnauthorizedHandler(salir)
+    setToken('viejo')
+    await backup()
+    await restore()
+    await esperar()
+    expect(salir).not.toHaveBeenCalled()
+    await act(async () => { raiz.unmount() })
+    expect(salir).toHaveBeenCalledTimes(1)
+    expect(getToken()).toBeNull()
+    setUnauthorizedHandler(null)
+    raiz = createRoot(contenedor)  // afterEach unmounts it again
+  })
+
+  it('a restore that closed nothing lets a 401 held meanwhile leave', async () => {
+    let responder: (r: { ok: boolean; error: string }) => void = () => {}
+    vi.mocked(restoreBackup).mockImplementation(() => new Promise(r => { responder = r }))
+    const salir = vi.fn()
+    setUnauthorizedHandler(salir)
+    setToken('viejo')
+    await backup()
+    await restore()
+    const fetchReal = globalThis.fetch
+    globalThis.fetch = async () => new Response('{}', { status: 401 })
+    try {
+      await expect(api.get('/system/stats')).rejects.toThrow()
+    } finally {
+      globalThis.fetch = fetchReal
+    }
+    expect(salir).not.toHaveBeenCalled()  // held while the restore is in flight
+    await act(async () => { responder({ ok: false, error: 'No se ha restaurado nada' }) })
+    await esperar()
+    expect(salir).toHaveBeenCalledTimes(1)
+    setUnauthorizedHandler(null)
   })
 
   it('after a restore nothing saves until the restored settings have been read', async () => {

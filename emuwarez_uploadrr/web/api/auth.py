@@ -42,10 +42,18 @@ def _base() -> Iterator[sqlite3.Connection]:
 @router.post("/login", response_model=LoginResponse)
 def login(body: LoginRequest, request: Request) -> LoginResponse:
     from ..services.auth_service import (
-        AuthError, authenticate, create_session, record_success, record_failure, lockout_seconds,
+        AuthError, authenticate, create_session, forget_failures_older_than, lockout_seconds, record_failure,
+        record_success, seconds_since_password_change,
     )
     ip = request.client.host if request.client else None
     wait = lockout_seconds(ip, body.username)
+    if wait:
+        # Failures against a password that has been reset since (from the CLI, another process) don't lock it.
+        with _base() as conn:
+            since_change = seconds_since_password_change(conn, body.username)
+        if since_change is not None:
+            forget_failures_older_than(ip, body.username, since_change)
+            wait = lockout_seconds(ip, body.username)
     if wait:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
