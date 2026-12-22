@@ -326,7 +326,7 @@ const DEFAULT_PHASES: UploadProgressPhase[] = [
   { key: 'qbittorrent_add', label: 'Subida a qBittorrent', status: 'pending', pct: 0 },
 ]
 
-// English phase labels by key; Spanish keeps the label the backend sends (DEFAULT_PHASES is read by
+// Translated phase labels by key; Spanish keeps the label the backend sends (DEFAULT_PHASES is read by
 // tests/test_copias_frontend.py).
 const PHASE_TEXT: Record<string, string> = {
   nomenclature: t('Aplicación de nomenclatura'),
@@ -337,7 +337,7 @@ const PHASE_TEXT: Record<string, string> = {
   uploading_emu: t('Subida a eMuwarez'),
   qbittorrent_add: t('Subida a qBittorrent'),
 }
-const phaseText = (p: UploadProgressPhase) => language() === 'en' ? (PHASE_TEXT[p.key] ?? p.label) : p.label
+const phaseText = (p: UploadProgressPhase) => language() !== 'es' ? (PHASE_TEXT[p.key] ?? p.label) : p.label
 
 // Not a live per-second ticker — matches formatElapsed's convention
 // elsewhere on this page: recomputed from Date.now() on every render (i.e.

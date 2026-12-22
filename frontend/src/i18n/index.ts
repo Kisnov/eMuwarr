@@ -1,6 +1,6 @@
 /**
  * Interface language. The Spanish text is the key: `t('Guardar')` returns it as is in Spanish (the default), and
- * English looks it up in `en/` and falls back to the Spanish text. `t()` only takes a string literal (the
+ * English and Catalan look it up in `en/` and `ca/` and fall back to the Spanish text. `t()` only takes a string literal (the
  * `i18n.test.ts` scan checks that every key has its English entry and every entry is still used), so build
  * variable parts with `{name}` placeholders: `t('Hace {n} min', { n })`, and `tj()` when a part is an element.
  *
@@ -8,20 +8,29 @@
  * already uses it; `/api/setup/status` brings the server's value at every start.
  */
 import { createElement, Fragment, type ReactNode } from 'react'
+import { CA } from './ca'
 import { EN } from './en'
 
-export type Language = 'es' | 'en'
+export type Language = 'es' | 'en' | 'ca'
 
 export const LANGUAGES: { value: Language; label: string }[] = [
   { value: 'es', label: 'Español' },
   { value: 'en', label: 'English' },
+  { value: 'ca', label: 'Català' },
 ]
+
+const DICTIONARIES: Record<Language, Record<string, string> | null> = { es: null, en: EN, ca: CA }
+
+/** Narrows a stored or received value to a known language; null when it is unknown. */
+export function asLanguage(value: unknown): Language | null {
+  return value === 'es' || value === 'en' || value === 'ca' ? value : null
+}
 
 const STORAGE_KEY = 'emuwarr.language'
 
 function stored(): Language {
   try {
-    return localStorage.getItem(STORAGE_KEY) === 'en' ? 'en' : 'es'
+    return asLanguage(localStorage.getItem(STORAGE_KEY)) ?? 'es'
   } catch {
     return 'es'
   }
@@ -36,14 +45,14 @@ export function language(): Language {
 
 /** The locale for dates and numbers. */
 export function locale(): string {
-  return current === 'en' ? 'en-GB' : 'es-ES'
+  return current === 'en' ? 'en-GB' : current === 'ca' ? 'ca-ES' : 'es-ES'
 }
 
-// A key may end in `|context` when one Spanish word needs two English ones (`t('Subida|estado')`); Spanish drops it.
+// A key may end in `|context` when one Spanish word needs two translations (`t('Subida|estado')`); Spanish drops it.
 const CONTEXT = /\|[a-z]+$/
 
 export function t(es: string, vars?: Record<string, string | number>): string {
-  const text = (current === 'en' && EN[es]) || es.replace(CONTEXT, '')
+  const text = DICTIONARIES[current]?.[es] || es.replace(CONTEXT, '')
   if (!vars) return text
   return text.replace(/\{(\w+)\}/g, (m, name: string) => (name in vars ? String(vars[name]) : m))
 }
@@ -59,8 +68,8 @@ export function tj(es: string, parts: Record<string, ReactNode>): ReactNode[] {
 /** Caches the server's language. True when it differs from the one in use: the page has to reload. */
 export function adoptLanguage(value: string | null | undefined): boolean {
   // A missing or unknown value says nothing about the setting: keep the cached one.
-  if (value !== 'es' && value !== 'en') return false
-  const next: Language = value
+  const next = asLanguage(value)
+  if (!next) return false
   if (next === current) return false
   try {
     localStorage.setItem(STORAGE_KEY, next)

@@ -90,10 +90,11 @@ def test_history_endpoint_ignores_what_was_seen(client, auth_headers):
     assert datos["versiones"] and datos["versiones"][0]["entradas"]
 
 
-def test_manifest_carries_both_languages_and_nothing_for_an_unlisted_version():
+def test_manifest_carries_every_language_and_nothing_for_an_unlisted_version():
     m = novedades.para_manifiesto("2.9.0")
     assert m["es"][0]["titulo"] == "Asistente de IA opcional" and m["en"][0]["titulo"] == "Optional AI assistant"
-    assert len(m["es"]) == len(m["en"])
+    assert m["ca"][0]["titulo"] == "Assistent d'IA opcional"
+    assert len(m["es"]) == len(m["en"]) == len(m["ca"])
     assert novedades.para_manifiesto("0.0.1") == {}
 
 

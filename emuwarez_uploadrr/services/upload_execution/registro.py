@@ -7,6 +7,7 @@ from ...database import rows_to_dicts
 from ..events import EVENT_UPLOAD_LOG, publish_throttled
 from ..upload_result_parser import extract_torrent_url, torrent_id_from_url
 from .comun import QBIT_AÑADIDO, _get_db_conn, _now
+from ...i18n.ca import CA
 from ...i18n.en import EN
 
 
@@ -46,8 +47,8 @@ def marcar_torrent_subido(job_id: int, url: str, torrent_id: str | None) -> None
 
 def _marca_torrent_subido(message: str) -> bool:
     """Si la línea dice que el torrent ya está en eMuwarez o en qBittorrent."""
-    # In either language: the switch can land between writing the line and reading it.
-    return message in (QBIT_AÑADIDO, EN[QBIT_AÑADIDO]) or extract_torrent_url(message) is not None
+    # In any language: the switch can land between writing the line and reading it.
+    return message in (QBIT_AÑADIDO, EN[QBIT_AÑADIDO], CA[QBIT_AÑADIDO]) or extract_torrent_url(message) is not None
 
 
 def append_upload_log(

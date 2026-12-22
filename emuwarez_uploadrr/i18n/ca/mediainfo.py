@@ -1,0 +1,27 @@
+"""Catalan texts for this area, mirroring en/mediainfo.py, keyed by the Spanish text."""
+
+mediainfo: dict[str, str] = {
+    'El item no tiene ruta de archivo.': "L'element no té ruta de fitxer.",
+    'El binario `mediainfo` no está instalado en este entorno.': 'El binari `mediainfo` no està instal·lat en aquest entorn.',
+    'Archivo no accesible desde la app: {path}': "Fitxer no accessible des de l'app: {path}",
+    'MediaInfo falló: {error}': 'MediaInfo ha fallat: {error}',
+    'Resolución': 'Resolució',
+    'Códec de vídeo': 'Còdec de vídeo',
+    'Subtítulos': 'Subtítols',
+    '{n} pista(s)': '{n} pista/es',
+    'MediaInfo: se calcula a través de una tool interna de la aplicación (analiza audio y bitrate del archivo), sin mirar el nombre del archivo. eMuwarez: nombre del archivo → Radarr/Sonarr → tool interna de la aplicación.': "MediaInfo: es calcula amb una eina interna de l'aplicació (analitza l'àudio i el bitrate del fitxer), sense mirar el nom del fitxer. eMuwarez: nom del fitxer → Radarr/Sonarr → eina interna de l'aplicació.",
+    'Herramienta de Source: no ha podido analizar el archivo; se usa la estimación simple por bitrate.': "Eina de Source: no ha pogut analitzar el fitxer; s'usa l'estimació simple per bitrate.",
+    'Herramienta de Source: análisis parcial (falta {partial}); se repetirá la próxima vez.': 'Eina de Source: anàlisi parcial (falta {partial}); es repetirà la propera vegada.',
+    'Solo se detecta por el nombre del archivo; no hay heurística de bitrate que lo distinga de un BDRemux/BluRay normal.': "Només es detecta pel nom del fitxer; no hi ha cap heurística de bitrate que el distingeixi d'un BDRemux/BluRay normal.",
+    '≥ {mbps} Mbps, con audio sin pérdida (DTS-HD MA, TrueHD, PCM…)': '≥ {mbps} Mbps, amb àudio sense pèrdua (DTS-HD MA, TrueHD, PCM…)',
+    'Bitrate cercano al disco original, prácticamente sin recomprimir.': 'Bitrate proper al del disc original, pràcticament sense recomprimir.',
+    '< {mbps} Mbps, con audio sin pérdida': '< {mbps} Mbps, amb àudio sense pèrdua',
+    'Audio sin pérdida pero bitrate menor que un remux: recompresión del disco.': "Àudio sense pèrdua però amb un bitrate inferior al d'un remux: recompressió del disc.",
+    'Solo se detecta por el nombre del archivo (MicroHD); con audio normal y re-encode es indistinguible de un WEBRip por bitrate.': "Només es detecta pel nom del fitxer (MicroHD); amb àudio normal i re-encode, pel bitrate és indistingible d'un WEBRip.",
+    '≥ {mbps} Mbps con audio con pérdida, o cualquier bitrate si el archivo NO está re-encodeado': '≥ {mbps} Mbps amb àudio amb pèrdua, o qualsevol bitrate si el fitxer NO està recodificat',
+    'Si el archivo no está re-encodeado y el bitrate cae aquí, es un WEB-DL confirmado (rip directo de la plataforma).': 'Si el fitxer no està recodificat i el bitrate cau aquí, és un WEB-DL confirmat (rip directe de la plataforma).',
+    '≥ {mbps} Mbps con audio con pérdida, con el archivo re-encodeado': '≥ {mbps} Mbps amb àudio amb pèrdua, amb el fitxer recodificat',
+    'Mismo rango que un WEB-DL re-encodeado, indistinguible por bitrate de un WEB-DL recomprimido o de un MicroHD.': "Mateix rang que un WEB-DL recodificat, indistingible pel bitrate d'un WEB-DL recomprimit o d'un MicroHD.",
+    '< {mbps} Mbps con audio con pérdida': '< {mbps} Mbps amb àudio amb pèrdua',
+    'Bitrate bajo, típico de una captura de TV o una recompresión agresiva.': "Bitrate baix, típic d'una captura de TV o d'una recompressió agressiva.",
+}

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CA_PARTS } from '../ca'
 import { EN_PARTS } from '../en'
 
 const SOURCES = import.meta.glob<string>(['../../**/*.{ts,tsx}', '!../../**/__tests__/**', '!../../i18n/**'], {
@@ -70,6 +71,34 @@ describe('English dictionary', () => {
   })
 })
 
+describe('Catalan dictionary', () => {
+  it('mirrors English area by area, key by key', () => {
+    expect(Object.keys(CA_PARTS).sort()).toEqual(Object.keys(EN_PARTS).sort())
+    const diff = Object.entries(EN_PARTS).flatMap(([area, en]) => {
+      const ca = CA_PARTS[area] ?? {}
+      return [...Object.keys(en).filter(k => !(k in ca)), ...Object.keys(ca).filter(k => !(k in en))].map(k => `${area}: ${k}`)
+    })
+    expect(diff).toEqual([])
+  })
+
+  it('a key shared by two areas has the same Catalan in both', () => {
+    const first: Record<string, string> = {}
+    const clashes = Object.values(CA_PARTS).flatMap(Object.entries).filter(([es, ca]) => (first[es] ??= ca) !== ca)
+    expect(clashes).toEqual([])
+  })
+
+  it('Catalan has no stray backslash the Spanish lacks', () => {
+    const wrong = Object.values(CA_PARTS).flatMap(Object.entries).filter(([es, ca]) => ca.includes('\\') && !es.includes('\\'))
+    expect(wrong).toEqual([])
+  })
+
+  it('Catalan keeps the same placeholders and is never empty', () => {
+    const names = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join()
+    const wrong = Object.values(CA_PARTS).flatMap(Object.entries).filter(([es, ca]) => names(es) !== names(ca) || !ca.trim())
+    expect(wrong).toEqual([])
+  })
+})
+
 describe('t()', () => {
   afterEach(() => {
     localStorage.clear()
@@ -100,6 +129,16 @@ describe('t()', () => {
     expect(locale()).toBe('en-GB')
   })
 
+  it('Catalan from the cached setting, with its own locale', async () => {
+    localStorage.setItem('emuwarr.language', 'ca')
+    const { t, language, locale } = await import('..')
+    const [es, ca] = Object.entries(Object.assign({}, ...Object.values(CA_PARTS)) as Record<string, string>)[0]
+    expect(language()).toBe('ca')
+    expect(t(es)).toBe(ca)
+    expect(t('Sin traducir')).toBe('Sin traducir')
+    expect(locale()).toBe('ca-ES')
+  })
+
   it('a different server language asks for a reload once', async () => {
     const { adoptLanguage } = await import('..')
     expect(adoptLanguage('es')).toBe(false)
@@ -107,5 +146,7 @@ describe('t()', () => {
     expect(adoptLanguage('fr')).toBe(false)
     expect(adoptLanguage('en')).toBe(true)
     expect(localStorage.getItem('emuwarr.language')).toBe('en')
+    expect(adoptLanguage('ca')).toBe(true)
+    expect(localStorage.getItem('emuwarr.language')).toBe('ca')
   })
 })
