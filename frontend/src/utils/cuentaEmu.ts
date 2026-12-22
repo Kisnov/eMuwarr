@@ -18,7 +18,7 @@ export function ratioBajo(ratio: string | null): boolean {
   return ratio != null && Number(ratio) < 1
 }
 
-// UNIT3D escribe "1.23 TiB" y "4.1"; en la app la coma es el decimal. English keeps the point.
+// UNIT3D escribe "1.23 TiB" y "4.1"; en la app la coma es el decimal (also in Catalan). English keeps the point.
 export function decimalEs(valor: string): string {
   return language() === 'en' ? valor : valor.replace(/(\d)\.(\d)/, '$1,$2')
 }

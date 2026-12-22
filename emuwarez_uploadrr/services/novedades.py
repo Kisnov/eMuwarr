@@ -13,7 +13,7 @@ from typing import Any
 
 from .. import __version__
 from ..database import get_state, set_state
-from ..i18n import EN, N_, t
+from ..i18n import CA, EN, N_, t
 
 CLAVE = "novedades_vista"
 # More than this many versions at once (an install left a long time) would be a wall of text.
@@ -87,6 +87,7 @@ def para_manifiesto(version: str) -> dict[str, list[dict[str, str]]]:
         if v == version:
             return {
                 "es": [{"titulo": titulo, "detalle": detalle} for titulo, detalle in entradas],
-                "en": [{"titulo": EN.get(titulo, titulo), "detalle": EN.get(detalle, detalle)} for titulo, detalle in entradas],
+                **{lang: [{"titulo": d.get(titulo, titulo), "detalle": d.get(detalle, detalle)} for titulo, detalle in entradas]
+                   for lang, d in (("en", EN), ("ca", CA))},
             }
     return {}
