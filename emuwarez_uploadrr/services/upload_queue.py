@@ -1587,7 +1587,8 @@ def _check_season_integrity(job_id: int, season_id: int, conn) -> bool:
             _fail(job_id, i18n.t("Capítulo {episode}: {reason}", episode=episodio, reason=motivo))
             return False
         if mediainfo_available():
-            info = read_media_info_summary(ep_path)
+            # The stored path: read_media_info_summary maps it itself, and mapping ep_path again would miss the file.
+            info = read_media_info_summary(ep.get("path"))
             if not info:
                 _fail(job_id, i18n.t("MediaInfo no pudo leer el archivo del capítulo {episode} (posible corrupción).",
                                      episode=episodio))
@@ -2297,7 +2298,8 @@ def _paso_comprobar(t: _Trabajo) -> bool:
             return False
         # MediaInfo can't see a Blu-ray ISO's tracks: BDInfo reads them at upload time and says so if it can't.
         if mediainfo_available() and not local_path.lower().endswith(DISC_IMAGE):
-            info = read_media_info_summary(local_path)
+            # The stored path: read_media_info_summary maps it itself, and mapping local_path again would miss the file.
+            info = read_media_info_summary(candidate_path)
             if not info:
                 _fail(job_id, i18n.t("MediaInfo no pudo leer el fichero (posible corrupción)."))
                 return False

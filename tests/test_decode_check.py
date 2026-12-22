@@ -332,3 +332,21 @@ def test_no_measurable_progress_english_text():
             "unknown.")
     finally:
         set_language("es")
+
+
+def test_a_valid_zero_then_na_does_not_hide_an_advancing_out_time(monkeypatch, tmp_path):
+    progress = ["out_time_us=0", "out_time=00:00:00.000000", "progress=continue",
+                "out_time_us=N/A", "out_time=00:50:00.000000", "progress=continue",
+                "out_time_us=N/A", "out_time=01:39:59.500000", "progress=end"]
+    state = _run_with(monkeypatch, tmp_path, progress)
+    assert state["status"] == "ok", state["message"]
+
+
+def test_decoded_seconds_is_the_furthest_position_of_any_key():
+    seen: dict = {}
+    for line in ("out_time_us=0", "out_time=00:00:00.000000", "out_time_us=N/A", "out_time=00:10:00.000000",
+                 "out_time_ms=N/A"):
+        dc.read_progress(line, seen)
+    assert dc.decoded_seconds(seen) == 600.0
+    dc.read_progress("out_time_us=0", seen)  # a later stuck 0 doesn't move it back
+    assert dc.decoded_seconds(seen) == 600.0

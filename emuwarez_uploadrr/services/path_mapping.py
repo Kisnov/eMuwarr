@@ -21,10 +21,16 @@ _SETTING_KEY = "library.path_mappings"
 _DRIVE = re.compile(r"^[A-Za-z]:")
 
 
-def _windows_form(path: str) -> str:
+def windows_form(path: str) -> str:
     """A Windows path with `/` separators and an upper-case drive letter, so `D:\\Media` and `d:/Media/x` compare."""
     path = path.replace("\\", "/")
     return path[0].upper() + path[1:] if _DRIVE.match(path) else path
+
+
+def is_windows_source(source: str) -> bool:
+    """A mapping's `from` as a Radarr/Sonarr on Windows reports it (`D:\\Media`, `\\\\nas\\share`): its paths are compared
+    in windows_form."""
+    return bool(_DRIVE.match(source)) or "\\" in source
 
 
 def get_path_mappings(conn=None) -> list[dict]:
@@ -58,8 +64,8 @@ def resolve_local_path(path: str | None, conn=None, mappings: list[dict] | None 
     for m in sorted(mappings, key=lambda x: len(x["from"]), reverse=True):
         source, candidate = m["from"], path
         # A Radarr/Sonarr on Windows reports `D:\Media\…`: compared with `/` and the result built with `/`.
-        if _DRIVE.match(source) or "\\" in source:
-            source, candidate = _windows_form(source), _windows_form(path)
+        if is_windows_source(source):
+            source, candidate = windows_form(source), windows_form(path)
         frm = source.rstrip("/")
         to = m["to"].rstrip("/")
         if candidate == source or candidate == frm:

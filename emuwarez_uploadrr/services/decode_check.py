@@ -39,11 +39,10 @@ _state: dict[int, dict[str, Any]] = {}
 # `stop` is set by a cancel or a shutdown that comes before ffmpeg has started: the worker checks it once it has.
 _running: dict[str, Any] = {"item_id": None, "process": None, "stop": False}
 
-# ffmpeg's progress keys for how far it has decoded, best first. Some builds (the NAS's ffmpeg 7.1) print
-# `out_time_us=N/A` or a negative value for the whole run while `out_time=` still moves. `out_time_ms` is in
-# microseconds too, despite its name.
+# ffmpeg's progress keys for how far it has decoded. Some builds (the NAS's ffmpeg 7.1) print `out_time_us=N/A`,
+# a negative value or a stuck 0 while `out_time=` still moves, so the furthest position any of them gave counts.
+# `out_time_ms` is in microseconds too, despite its name.
 _PROGRESS = re.compile(r"^(out_time_us|out_time|out_time_ms)=(.*)$")
-_PROGRESS_KEYS = ("out_time_us", "out_time", "out_time_ms")
 _CLOCK_VALUE = re.compile(r"^(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)$")
 
 
@@ -91,23 +90,26 @@ def _set(item_id: int, **changes: Any) -> dict[str, Any]:
 
 
 def read_progress(line: str, seen: dict[str, float]) -> None:
-    """Note in `seen` how far one `-progress` line says ffmpeg has got. N/A, negative or unreadable values are left
-    out, so they never count as «decoded up to 0:00:00»."""
+    """Note in `seen` the furthest position each progress key has given. N/A, negative or unreadable values are
+    left out, so they never count as «decoded up to 0:00:00»."""
     found = _PROGRESS.match(line.strip())
     if not found:
         return
     key, value = found.group(1), found.group(2).strip()
+    seconds: Optional[float] = None
     if key == "out_time":
         clock = _CLOCK_VALUE.match(value)
         if clock:
-            seen[key] = int(clock.group(1)) * 3600 + int(clock.group(2)) * 60 + float(clock.group(3))
+            seconds = int(clock.group(1)) * 3600 + int(clock.group(2)) * 60 + float(clock.group(3))
     elif value.isdigit():
-        seen[key] = int(value) / 1_000_000
+        seconds = int(value) / 1_000_000
+    if seconds is not None:
+        seen[key] = max(seen.get(key, 0.0), seconds)
 
 
 def decoded_seconds(seen: dict[str, float]) -> Optional[float]:
-    """How far the run decoded, from the best progress key ffmpeg gave a number for; None when it gave none."""
-    return next((seen[key] for key in _PROGRESS_KEYS if key in seen), None)
+    """How far the run decoded: the furthest position of any progress key; None when ffmpeg gave no number."""
+    return max(seen.values()) if seen else None
 
 
 def verdict(returncode: int, error_lines: list[str], decoded_s: Optional[float],

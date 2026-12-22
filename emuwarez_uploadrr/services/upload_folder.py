@@ -85,6 +85,8 @@ EXTRA_UPLOADS_ROOTS, INVALID_EXTRA_UPLOADS_ROOTS = _parse_roots(os.environ.get("
 
 # Whether an extra folder holds library items, per (database, folder): (the database's signature then, what was found).
 _LIBRARY_CHECK: dict[tuple[str, str], tuple[tuple, Optional[str]]] = {}
+# The SQL function that puts a stored path in path_mapping.windows_form, to match a Windows Radarr/Sonarr's paths.
+_SQL_WINDOWS_FORM = "emu_windows_form"
 
 # Crear un enlace y guardarlo en prepared_path, o comprobar que nadie lo usa y
 # borrarlo, va de uno en uno: un borrado no se lleva el enlace de otra subida.
@@ -326,45 +328,54 @@ def _db_signature(path) -> tuple:
     return tuple(sig)
 
 
-def _library_inside(root: str) -> Optional[str]:
+def _library_inside(root: str) -> tuple[Optional[str], Optional[str]]:
     """A library item's path inside `root` (as Radarr/Sonarr report it, or through a path mapping that lands inside
-    it, or that it sits inside), or None. A database that can't be read answers with the reason, so the folder is
-    left out rather than trusted. Remembered until the database is next written, so a sync is seen at once."""
+    it, or that it sits inside), or None; and, when the database can't be read, the reason instead, so the folder is
+    left out rather than trusted. Remembered until the database is next written, so a sync is seen at once.
+
+    A Windows Radarr/Sonarr's mapping (`D:\\Media`) matches its stored paths as resolve_local_path does: both in
+    windows_form, so `D:\\Media\\x` and `d:/Media/x` count alike."""
     from ..database import connect, db_path
-    from .path_mapping import get_path_mappings
+    from .path_mapping import get_path_mappings, is_windows_source, windows_form
     path = db_path()
     signature = _db_signature(path)
     key = (str(path), root)
     hit = _LIBRARY_CHECK.get(key)
     if hit and hit[0] == signature:
-        return hit[1]
+        return hit[1], None
     try:
         if not path.exists():
-            return None
+            return None, None
         conn = connect(path)
         try:
             real_root = os.path.realpath(root)
-            prefixes = {root.rstrip("/"), real_root.rstrip("/")}
+            # (prefix, whether it is a Windows Radarr/Sonarr's, matched in windows_form)
+            prefixes = {(root.rstrip("/"), False), (real_root.rstrip("/"), False)}
             for m in get_path_mappings(conn):  # the reported paths of what the app reaches inside `root`
-                to, frm = os.path.realpath(m["to"]), m["from"].rstrip("/")
+                windows = is_windows_source(m["from"])
+                to = os.path.realpath(m["to"])
+                frm = (windows_form(m["from"]) if windows else m["from"]).rstrip("/")
                 if is_within(to, real_root):          # the mapping lands inside the folder: all of it
-                    prefixes.add(frm)
+                    prefixes.add((frm, windows))
                 elif is_within(real_root, to):        # the folder sits inside the mapping: its part
-                    prefixes.add(frm + real_root[len(to.rstrip("/")):])
+                    prefixes.add((frm + real_root[len(to.rstrip("/")):], windows))
+            if any(windows for _prefix, windows in prefixes):
+                conn.create_function(_SQL_WINDOWS_FORM, 1, lambda p: windows_form(p) if p else p, deterministic=True)
             found = None
             # A mapping from "/" leaves "" here: every absolute path, which the same query matches ("/" + anything).
-            for prefix in sorted(prefixes):
-                row = conn.execute("SELECT path FROM library_items WHERE path = ? OR substr(path, 1, ?) = ? LIMIT 1",
-                                   (prefix, len(prefix) + 1, prefix + "/")).fetchone()
+            for prefix, windows in sorted(prefixes):
+                column = f"{_SQL_WINDOWS_FORM}(path)" if windows else "path"
+                row = conn.execute(f"SELECT path FROM library_items WHERE {column} = ? OR substr({column}, 1, ?) = ? "
+                                   "LIMIT 1", (prefix, len(prefix) + 1, prefix + "/")).fetchone()
                 if row:
                     found = row[0]
                     break
         finally:
             conn.close()
     except Exception as e:
-        return t("no se pudo comprobar que no contiene la biblioteca ({error})", error=texto_de_error(e))
+        return None, t("no se pudo comprobar que no contiene la biblioteca ({error})", error=texto_de_error(e))
     _LIBRARY_CHECK[key] = (signature, found)
-    return found
+    return found, None
 
 
 def ignored_extra_root(root: str) -> Optional[str]:
@@ -388,11 +399,11 @@ def why_extra_root_is_ignored(root: str) -> tuple[Optional[str], Optional[str]]:
                      path=os.path.join(root, "uploads", "emu")), None
     except OSError as e:
         return texto_de_error(e), None
-    inside = _library_inside(root)
-    if inside and inside.startswith("/"):
+    inside, unreadable = _library_inside(root)
+    if inside:
         return t("contiene la biblioteca ({path}): usa una carpeta propia, fuera de las de Radarr y Sonarr",
                  path=inside), inside
-    return inside, None   # a database that can't be read: its reason
+    return unreadable, None   # a database that can't be read: its reason
 
 
 def uploads_roots() -> list[str]:

@@ -116,3 +116,43 @@ def test_path_mapping_once_for_the_pack_mediainfo_view(mapped_to_a_subfolder, mo
     result = season_pack.get_season_episode_mediainfo(season, conn=conn)
     assert seen == [stored]
     assert result["episodes"][0]["report"]["available"] is True
+
+
+# ---- The upload's integrity step: the mapped path for the file checks, the stored one for MediaInfo ----------------
+
+@pytest.fixture
+def integrity_step(mapped_to_a_subfolder, monkeypatch):
+    from emuwarez_uploadrr.services import mkv_remux, upload_execution, upload_queue
+    failures: list[str] = []
+    monkeypatch.setattr(upload_queue, "_fail", lambda job_id, message, **kw: failures.append(message))
+    monkeypatch.setattr(upload_queue, "_fuera_de_raices", lambda path, conn: False)
+    monkeypatch.setattr(upload_queue, "_check_generic_upload_preconditions", lambda *a, **k: True)
+    monkeypatch.setattr(upload_execution, "append_upload_log", lambda *a, **k: None)
+    monkeypatch.setattr(mkv_remux, "check_mkvmerge_available", lambda: {"available": False})
+    media_info_service.forget_summaries()
+    return upload_queue, failures
+
+
+def test_path_mapping_once_for_the_upload_integrity_check(mapped_to_a_subfolder, integrity_step):
+    conn, stored, _ = mapped_to_a_subfolder
+    upload_queue, failures = integrity_step
+    t = upload_queue._Trabajo(job_id=1, conn=conn, job={}, item={"path": stored}, item_id=1, is_season=False,
+                              overrides=None, season_overrides={})
+    assert upload_queue._paso_comprobar(t) is True
+    assert failures == []
+
+
+def test_path_mapping_once_for_the_season_integrity_check(mapped_to_a_subfolder, integrity_step):
+    conn, stored, _ = mapped_to_a_subfolder
+    upload_queue, failures = integrity_step
+    serie = conn.execute("INSERT INTO library_items (item_type, title, local_status, request_status) "
+                         "VALUES ('series', 'S', 'Parcial', 'Sin petición')").lastrowid
+    season = conn.execute("INSERT INTO library_items (item_type, title, local_status, request_status, parent_id, "
+                          "season_number) VALUES ('season', 'S - Temporada 1', 'Parcial', 'Sin petición', ?, 1)",
+                          (serie,)).lastrowid
+    conn.execute("INSERT INTO library_items (item_type, title, local_status, request_status, parent_id, "
+                 "season_number, episode_number, path) VALUES ('episode', 'S S01E01', 'Disponible', 'Sin petición', "
+                 "?, 1, 1, ?)", (season, stored))
+    conn.commit()
+    assert upload_queue._check_season_integrity(1, season, conn=conn) is True
+    assert failures == []
