@@ -86,6 +86,10 @@ def prepare_file(path: str | os.PathLike) -> bool:
     try:
         path = Path(path)
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if path.parent.is_symlink():
+            # chmod would restrict whatever folder the link points at; its events would land there too.
+            logger.warning("La carpeta de eventos de Uploadrr es un enlace: no se usa")
+            return False
         try:
             os.chmod(path.parent, 0o700)  # mkdir leaves the mode of one that was there
         except OSError as exc:

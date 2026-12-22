@@ -128,7 +128,7 @@ def retry_upload_job(
         conn.isolation_level = None
         try:
             conn.execute("BEGIN IMMEDIATE")
-            motivo = _retry_blocked_reason(conn, job_id, original)
+            motivo = _retry_blocked_reason(conn, job_id, original, confirmar_incierta)
             if motivo:
                 conn.execute("ROLLBACK")
                 return {
@@ -223,9 +223,15 @@ def retry_upload_job(
         conn.close()
 
 
-def _retry_blocked_reason(conn, job_id: int, original: dict) -> str | None:
+def _retry_blocked_reason(conn, job_id: int, original: dict, confirmar_incierta: bool = False) -> str | None:
     """Why `original` cannot be retried right now, checked inside the retry's write transaction; None if it can."""
-    from ..upload_queue import other_live_job_for_content, resend_running_for_content, trabajo_activo
+    from ..upload_queue import _motivo_reintento_ahora, other_live_job_for_content, resend_running_for_content, \
+        trabajo_activo
+    # The tracker checks before the transaction read an older snapshot: its worker may have recorded the tracker's
+    # acceptance (or a send cut off) since, and released the content, so the live-job check below lets it through.
+    ahora = get_upload_job(job_id, conn=conn)
+    if ahora and (motivo := _motivo_reintento_ahora(ahora, confirmar_incierta)):
+        return motivo
     # A resend to qBittorrent of this or another upload of the same content uses the same file and tmp/<name>.
     reenvio = resend_running_for_content(conn, job_id)
     if reenvio:
@@ -246,7 +252,9 @@ def _fail_unstarted_retry(job_id: int, motivo: str) -> None:
     """Marks a retry row that start_upload_job refused as failed, so it can be retried, cancelled or deleted."""
     from ..upload_states import escribir_estado
     try:
-        if escribir_estado(job_id, desde={"ready"}, status="failed", stage="failed", finished_at=_now(),
+        # Only while still in preflight: another /start may already own it (ready/waiting for its turn).
+        if escribir_estado(job_id, desde={"ready"}, desde_etapa="preflight", status="failed", stage="failed",
+                           finished_at=_now(),
                            error_message=motivo[:2000]):
             append_upload_log(job_id, "error", motivo, stream="system")
     except Exception:
@@ -265,8 +273,8 @@ def cancel_upload_job(job_id: int, conn=None) -> dict:
     return resultado
 
 
-def _cancelar(job_id: int, conn=None) -> dict:
-    """cancel_upload_job sin el aviso del lote."""
+def _cancelar(job_id: int, conn=None, *, en_traspaso: bool = False) -> dict:
+    """cancel_upload_job sin el aviso del lote. `en_traspaso`: it was seen preparing and has moved on since."""
     from ..upload_states import escribir_estado
     own = conn is None
     conn = conn or _get_db_conn()
@@ -305,6 +313,17 @@ def _cancelar(job_id: int, conn=None) -> dict:
                               stream="system", conn=conn)
             return {"ok": True, "message": t("Subida cancelada."), "job_id": job_id}
 
+        if en_traspaso and status == "ready" and job.get("stage") == "preflight":
+            # Seen preparing, then handed to ready before its start claims a slot: no process yet. (A 'ready' row
+            # that nothing is starting is still not cancellable.) Only while still there; one that moved on meanwhile
+            # is cancelled as what it is now (a completed one keeps its outcome).
+            if not escribir_estado(job_id, desde={"ready"}, desde_etapa="preflight", status="cancelled",
+                                   stage="cancelled", finished_at=_now(), conn=conn):
+                return _cancelar(job_id, conn=conn, en_traspaso=True)
+            append_upload_log(job_id, "info", t("Subida cancelada mientras esperaba turno; no se lanza."),
+                              stream="system", conn=conn)
+            return {"ok": True, "message": t("Subida cancelada."), "job_id": job_id}
+
         if status == "staging":
             # Nada que señalar (ni subproceso ni temporizador), solo se marca
             # la fila. Ya no se crean jobs en 'staging' (era del modo
@@ -330,7 +349,7 @@ def _cancelar(job_id: int, conn=None) -> dict:
             # Only while still preparing: one that reached 'running' meanwhile needs its process signalled.
             if not escribir_estado(job_id, desde={"preparing"}, status="cancelled", stage="cancelled",
                                    finished_at=_now(), conn=conn):
-                return _cancelar(job_id, conn=conn)
+                return _cancelar(job_id, conn=conn, en_traspaso=True)
             append_upload_log(
                 job_id, "info",
                 t("Cancelación solicitada durante la preparación. Si el proceso sigue vivo, "

@@ -417,6 +417,7 @@ def queue_upload(
             title_override=body.title, idiomas_audio=body.idiomas, lote_id=body.lote_id,
             anonimo=body.anonimo, personal_release=body.personal_release, tracker=tracker,
             descripcion=body.descripcion, personal_signature=body.personal_signature, trailer=body.trailer, confirmar_incierta=body.confirmar_incierta,
+            confirmado_job_id=body.confirmado_job_id, confirmado_ya_subido=body.confirmado_ya_subido,
         )
 
     job = result.get("job")
@@ -426,6 +427,7 @@ def queue_upload(
         errors=result.get("errors", []),
         ya_subido=bool(result.get("ya_subido")),
         puede_reenviar_qbit=bool(result.get("puede_reenviar_qbit")),
+        incierta_job_id=result.get("incierta_job_id"),
     )
 
 

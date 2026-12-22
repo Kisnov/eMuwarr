@@ -36,8 +36,8 @@ def _subida_con_torrent(db_conn, tmp_path, status="failed", **datos):
     preparado = tmp_path / "subidas" / "A.mkv"
     preparado.parent.mkdir(exist_ok=True)
     preparado.write_bytes(b"x")
-    datos = {"result_torrent_id": "7", "prepared_path": str(preparado), **datos}
-    return _trabajo(db_conn, _peli(db_conn, str(tmp_path / "a.mkv")), status=status, stage=status, torrent_subido=1,
+    datos = {"result_torrent_id": "7", "prepared_path": str(preparado), "torrent_subido": 1, **datos}
+    return _trabajo(db_conn, _peli(db_conn, str(tmp_path / "a.mkv")), status=status, stage=status,
                     result_url=URL, huellas_preparacion_json="{}", **datos)
 
 
@@ -87,10 +87,97 @@ def test_retrying_a_batch_skips_it_with_its_reason(db_conn, tmp_path, sin_hilos)
 
 
 def test_uploading_it_again_asks_first(db_conn, tmp_path, sin_hilos):
-    iid = _fila(db_conn, _subida_con_torrent(db_conn, tmp_path))["library_item_id"]
+    jid = _subida_con_torrent(db_conn, tmp_path)
+    iid = _fila(db_conn, jid)["library_item_id"]
     r = uq.queue_upload_for_item(iid, conn=db_conn)
     assert r["status"] == "incierta" and r["job"] is None and "ya subió su torrent" in r["errors"][0]
-    assert uq.queue_upload_for_item(iid, conn=db_conn, confirmar_incierta=True)["status"] == "queued"
+    assert r["incierta_job_id"] == jid
+    assert uq.queue_upload_for_item(iid, conn=db_conn, confirmar_incierta=True, confirmado_job_id=jid,
+                                    confirmado_ya_subido=True)["status"] == "queued"
+
+
+def test_a_confirmation_only_counts_for_the_attempt_it_was_shown(client, auth_headers, db_conn, tmp_path, sin_hilos):
+    """Confirmed for an earlier attempt, or without saying which: a newer latest attempt is warned about again."""
+    previa = _subida_con_torrent(db_conn, tmp_path)
+    iid = _fila(db_conn, previa)["library_item_id"]
+    ultima = _trabajo(db_conn, iid, status="failed", stage="failed", torrent_subido=1, retry_of_job_id=previa,
+                      huellas_preparacion_json="{}")
+    for confirmado in (previa, None):
+        r = uq.queue_upload_for_item(iid, conn=db_conn, confirmar_incierta=True, confirmado_job_id=confirmado,
+                                     confirmado_ya_subido=True)
+        assert r["status"] == "incierta" and r["incierta_job_id"] == ultima
+    r = client.post(f"/api/library/{iid}/upload/queue", headers=auth_headers,
+                    json={"confirmar_incierta": True, "confirmado_job_id": previa, "confirmado_ya_subido": True}).json()
+    assert r["status"] == "incierta" and r["incierta_job_id"] == ultima
+    r = client.post(f"/api/library/{iid}/upload/queue", headers=auth_headers,
+                    json={"confirmar_incierta": True, "confirmado_job_id": ultima, "confirmado_ya_subido": True}).json()
+    assert r["status"] == "queued", r
+    assert _reintentos(db_conn, ultima) == 1
+
+
+def test_a_send_confirmed_as_uncertain_that_turned_out_uploaded_is_warned_about_again(
+        client, auth_headers, db_conn, tmp_path, sin_hilos):
+    """Warned as «may have arrived», then its worker recorded the tracker's acceptance: that is warned about instead."""
+    jid = _subida_con_torrent(db_conn, tmp_path, torrent_subido=0, post_iniciado_at="2026-01-01T00:00:00+00:00")
+    iid = _fila(db_conn, jid)["library_item_id"]
+    r = client.post(f"/api/library/{iid}/upload/queue", headers=auth_headers, json={}).json()
+    assert r["status"] == "incierta" and r["ya_subido"] is False
+    db_conn.execute("UPDATE upload_jobs SET torrent_subido = 1 WHERE id = ?", (jid,))
+    db_conn.commit()
+
+    confirmacion = {"confirmar_incierta": True, "confirmado_job_id": jid}
+    r = client.post(f"/api/library/{iid}/upload/queue", headers=auth_headers, json=confirmacion).json()
+    assert r["status"] == "incierta" and r["ya_subido"] is True
+    r = client.post(f"/api/library/{iid}/upload/queue", headers=auth_headers,
+                    json={**confirmacion, "confirmado_ya_subido": True}).json()
+    assert r["status"] == "queued", r
+
+
+def test_the_queue_retry_rechecks_the_tracker_where_it_inserts(db_conn, tmp_path, sin_hilos, monkeypatch):
+    """A cancelled job's worker can record the tracker's acceptance after the retry read it: refused all the same."""
+    jid = _subida_con_torrent(db_conn, tmp_path, status="cancelled", torrent_subido=0)
+    insertar = uq._insert_and_start_queued_job
+
+    def y_llega(conn, item, **kwargs):
+        conn.execute("UPDATE upload_jobs SET torrent_subido = 1 WHERE id = ?", (jid,))
+        conn.commit()
+        return insertar(conn, item, **kwargs)
+    monkeypatch.setattr(uq, "_insert_and_start_queued_job", y_llega)
+
+    r = uq.queue_retry_for_job(jid, conn=db_conn, confirmar_incierta=True)
+    assert r["status"] == "blocked" and YA_ESTA in r["errors"][0]
+    assert _reintentos(db_conn, jid) == 0
+
+
+def test_the_legacy_retry_rechecks_the_tracker_where_it_inserts(db_conn, tmp_path, monkeypatch):
+    jid = _subida_con_torrent(db_conn, tmp_path, status="cancelled", torrent_subido=0)
+
+    def y_llega(job, conn=None):
+        db_conn.execute("UPDATE upload_jobs SET torrent_subido = 1 WHERE id = ?", (jid,))
+        db_conn.commit()
+        return {}
+    monkeypatch.setattr(ciclo_de_vida, "build_uploadrr_execution_command", y_llega)
+
+    r = retry_upload_job(jid, dry_run=False, start=True, confirmation=CONFIRMATION_TOKEN, confirmar_incierta=True)
+    assert r["ok"] is False and YA_ESTA in r["message"]
+    assert _reintentos(db_conn, jid) == 0
+
+
+def test_after_the_tracker_deleted_it_the_steps_given_free_its_file(db_conn, tmp_path, sin_hilos):
+    """The message says to take the torrent and its data out of qBittorrent and delete the upload: then nothing owns
+    the prepared file any more, so «Subir» can prepare it again."""
+    from emuwarez_uploadrr.database import get_json_state
+    from emuwarez_uploadrr.services.upload_execution import delete_upload_job
+    from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
+    jid = _subida_con_torrent(db_conn, tmp_path, result_torrent_id=None)
+    preparado = _fila(db_conn, jid)["prepared_path"]
+    assert "borra esta subida de la lista" in uq.queue_retry_for_job(jid, conn=db_conn)["errors"][0]
+    assert uq._subida_que_lo_usa(db_conn, preparado, 0) == jid
+
+    os.remove(preparado)  # qBittorrent removed it with its data
+    assert delete_upload_job(jid, confirmation="BORRAR_SUBIDA", conn=db_conn)["ok"] is True
+    assert uq._subida_que_lo_usa(db_conn, preparado, 0) is None
+    assert preparado not in (get_json_state(db_conn, ENLACES_SEMBRADOS_SIN_FILA) or [])
 
 
 def test_uploading_it_again_says_it_is_on_the_tracker_not_that_it_may_be(
@@ -166,6 +253,17 @@ def test_the_legacy_retry_only_retries_the_tip_of_the_chain(db_conn):
     assert _reintentos(db_conn, jid) == 1
 
 
+def test_a_refused_legacy_start_keeps_a_job_another_start_claimed(db_conn):
+    """Another /start may own the new row (ready, waiting for its turn): the refused legacy start leaves it alone."""
+    from emuwarez_uploadrr.services.upload_execution.comun import ETAPA_ESPERANDO_TURNO
+    reclamado = _trabajo(db_conn, None, status="ready", stage=ETAPA_ESPERANDO_TURNO)
+    ciclo_de_vida._fail_unstarted_retry(reclamado, "no")
+    assert (_fila(db_conn, reclamado)["status"], _fila(db_conn, reclamado)["stage"]) == ("ready", ETAPA_ESPERANDO_TURNO)
+    sin_reclamar = _trabajo(db_conn, None, status="ready", stage="preflight")
+    ciclo_de_vida._fail_unstarted_retry(sin_reclamar, "no")
+    assert _fila(db_conn, sin_reclamar)["status"] == "failed"
+
+
 def test_a_legacy_retry_whose_start_is_refused_does_not_stay_ready(db_conn):
     """Without Uploadrr configured start_upload_job refuses: the new row ends failed, so it can be retried or
     deleted, instead of a 'ready' row nothing can cancel."""
@@ -215,10 +313,21 @@ def test_cancel_while_preparing_of_a_job_now_running_cancels_it_as_running(db_co
     assert "Job marcado como cancelado." in _mensajes(db_conn, jid)
 
 
+def test_cancel_during_the_handoff_to_ready_cancels_it(db_conn, tmp_path, monkeypatch):
+    """Seen preparing, then handed to ready/preflight before its start claims a slot: no process yet, the row is
+    marked (a 'ready' row nothing is starting stays not cancellable: test_subida_sin_espera)."""
+    jid = _trabajo(db_conn, _peli(db_conn, str(tmp_path / "a.mkv")), status="ready", stage="preflight")
+    _visto_como(monkeypatch, "preparing")
+    r = cancel_upload_job(jid, conn=db_conn)
+    assert r["ok"] is True
+    assert _fila(db_conn, jid)["status"] == "cancelled"
+
+
+@pytest.mark.parametrize("cliente", [CLIENTE_OK, []], ids=["client_reported", "client_silent"])
 def test_a_cancelled_finish_neither_logs_success_nor_notifies(
-        db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, guion_uploadrr, monkeypatch):
+        db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, guion_uploadrr, monkeypatch, cliente):
     """Cancel lands between Uploadrr's success and the final write: the job stays cancelled, quietly."""
-    guion_uploadrr([*HASTA_EL_POST, SUBIDO_G, *CLIENTE_OK, RESULTADO_OK])
+    guion_uploadrr([*HASTA_EL_POST, SUBIDO_G, *cliente, RESULTADO_OK])
     finalizar = ejecucion._finalize_job_status
 
     def cancelada_justo_antes(job_id, desired_status, **kwargs):
@@ -239,6 +348,7 @@ def test_a_cancelled_finish_neither_logs_success_nor_notifies(
     job = get_upload_job(jid, conn=db_conn)
     assert job["status"] == "cancelled" and job["torrent_subido"] == 1
     assert _fase(job, "uploading_emu") == "done"  # the torrent did reach the tracker
+    assert _fase(job, "qbittorrent_add") == "done"  # and the client step is recorded, not left pending
     assert not any(m.startswith("Proceso finalizado correctamente") for m in _mensajes(db_conn, jid))
     assert not db_conn.execute("SELECT 1 FROM notifications WHERE entity_type = 'upload_job' AND entity_id = ?",
                                (jid,)).fetchone()
@@ -263,6 +373,19 @@ def test_the_events_file_is_private_and_never_follows_a_link(tmp_path):
     assert stat.S_IMODE(ruta.stat().st_mode) == 0o600
     assert stat.S_IMODE(carpeta.stat().st_mode) == 0o700
     assert ajeno.read_text() == "no tocar"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX modes")
+def test_an_events_folder_that_is_a_link_is_not_used(tmp_path):
+    """chmod would restrict the folder the link points at (and the events would land there)."""
+    destino = tmp_path / "otra"
+    destino.mkdir(mode=0o755)
+    os.chmod(destino, 0o755)
+    carpeta = tmp_path / "eventos_uploadrr"
+    carpeta.symlink_to(destino, target_is_directory=True)
+
+    assert prepare_file(carpeta / "1.jsonl") is False
+    assert stat.S_IMODE(destino.stat().st_mode) == 0o755 and not list(destino.iterdir())
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX modes")

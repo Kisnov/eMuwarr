@@ -150,6 +150,33 @@ def _intake_ready(job: dict, cmd: dict, log=None) -> bool:
     return False
 
 
+def _record_qbit_phase(job_id: int, progress_state: dict, hay_qbit: bool, nombre: str) -> None:
+    """After the tracker accepted the upload: the tracker phase done and how the qBittorrent add went."""
+    mark_phase_done(job_id, "uploading_emu")
+    # Safety net: if qBittorrent isn't configured in Uploadrr, it
+    # never prints anything for this step (not even to stderr) and
+    # "qbittorrent_add" would otherwise stay stuck "pending" forever
+    # on an otherwise-successful job — mark it done here regardless
+    # of whether the real add_to_client() output was actually seen.
+    # But NOT if we actually saw it fail (bad qBittorrent login) —
+    # that's a real, detected failure, not silence, and force-marking
+    # it "done" would hide it behind a fully green Fases table.
+    # Y si falló se guarda como fallida: si no, se quedaba «En curso» con la duración contando.
+    if progress_state.get("qbittorrent_add_failed"):
+        mark_phase_failed(job_id, "qbittorrent_add")
+    elif hay_qbit and not progress_state["qbittorrent_added"]:
+        # Con qBittorrent configurado y sin `Added to:` no se añadió nada: sigue disponible «Reenviar».
+        mark_phase_failed(job_id, "qbittorrent_add")
+        append_upload_log(
+            job_id, "error",
+            t("qBittorrent: Uploadrr terminó sin confirmar que el torrent se añadiera. Revisa qBittorrent. "
+              "{done}", done=subida_completada(nombre)),
+            stream="system",
+        )
+    else:
+        mark_phase_done(job_id, "qbittorrent_add")
+
+
 def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) -> None:
     executable = cmd["executable"]
     args = cmd["args"]
@@ -493,32 +520,11 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 last_log_at=_now(),
                 last_success_at=finished_at,
             ):
-                # Cancelled by the user: neither «completed» nor its notice, but its torrent did reach the tracker.
-                mark_phase_done(job_id, "uploading_emu")
+                # Cancelled by the user: neither «completed» nor its notice, but its torrent did reach the tracker and
+                # the qBittorrent step still says whether «Reenviar a qBittorrent» is needed.
+                _record_qbit_phase(job_id, progress_state, hay_qbit, destino.nombre)
                 return
-            mark_phase_done(job_id, "uploading_emu")
-            # Safety net: if qBittorrent isn't configured in Uploadrr, it
-            # never prints anything for this step (not even to stderr) and
-            # "qbittorrent_add" would otherwise stay stuck "pending" forever
-            # on an otherwise-successful job — mark it done here regardless
-            # of whether the real add_to_client() output was actually seen.
-            # But NOT if we actually saw it fail (bad qBittorrent login) —
-            # that's a real, detected failure, not silence, and force-marking
-            # it "done" would hide it behind a fully green Fases table.
-            # Y si falló se guarda como fallida: si no, se quedaba «En curso» con la duración contando.
-            if progress_state.get("qbittorrent_add_failed"):
-                mark_phase_failed(job_id, "qbittorrent_add")
-            elif hay_qbit and not progress_state["qbittorrent_added"]:
-                # Con qBittorrent configurado y sin `Added to:` no se añadió nada: sigue disponible «Reenviar».
-                mark_phase_failed(job_id, "qbittorrent_add")
-                append_upload_log(
-                    job_id, "error",
-                    t("qBittorrent: Uploadrr terminó sin confirmar que el torrent se añadiera. Revisa qBittorrent. "
-                      "{done}", done=subida_completada(destino.nombre)),
-                    stream="system",
-                )
-            else:
-                mark_phase_done(job_id, "qbittorrent_add")
+            _record_qbit_phase(job_id, progress_state, hay_qbit, destino.nombre)
             append_upload_log(
                 job_id, "info",
                 t("Proceso finalizado correctamente (exit code 0). Duración: {seconds}s", seconds=duration_seconds),

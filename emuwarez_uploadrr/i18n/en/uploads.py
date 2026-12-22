@@ -218,13 +218,13 @@ uploads: dict[str, str] = {
     "El torrent de esta subida ya está en {name}: no se reintenta. Usa «Reenviar a qBittorrent» para sembrarlo.":
         "This upload's torrent is already on {name}: it is not retried. Use “Resend to qBittorrent” to seed it.",
     "La última subida a {name} ya subió su torrent aunque no terminó. Comprueba en {name} que el torrent está; si "
-    "lo han borrado, vuelve a subirlo con «Subir».":
+    "lo han borrado, quita su torrent de qBittorrent con los datos (o su archivo de la carpeta de subidas) y borra esa subida de la lista antes de volver a subirlo con «Subir».":
         "The last upload to {name} already uploaded its torrent even though it did not finish. Check on {name} that "
-        "the torrent is there; if it was deleted, upload it again with “Upload”.",
+        "the torrent is there; if it was deleted, remove its torrent from qBittorrent with its data (or its file from the uploads folder) and delete that upload from the list before uploading it again with “Upload”.",
     "El torrent de esta subida ya llegó a {name}: no se reintenta. Comprueba en {name} que el torrent está; si lo "
-    "han borrado, vuelve a subirlo con «Subir».":
+    "han borrado, quita su torrent de qBittorrent con los datos (o su archivo de la carpeta de subidas) y borra esta subida de la lista antes de volver a subirlo con «Subir».":
         "This upload's torrent already reached {name}: it is not retried. Check on {name} that the torrent is there; "
-        "if it was deleted, upload it again with “Upload”.",
+        "if it was deleted, remove its torrent from qBittorrent with its data (or its file from the uploads folder) and delete this upload from the list before uploading it again with “Upload”.",
     "motivo «{reason}»": "reason “{reason}”",
     " en «{path}»": " in “{path}”",
     "Esperando turno para empezar la subida real: {active} en curso, límite {limit}.":

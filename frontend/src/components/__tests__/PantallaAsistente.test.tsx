@@ -255,7 +255,7 @@ describe('película', () => {
     await esperar(() => onClose.mock.calls.length > 0)
     expect(subidas.queueUpload).toHaveBeenCalledWith(
       10, {}, LISTO, { ordered_tracks: PISTAS.ordered_tracks }, undefined, undefined, undefined,
-      { anonimo: null, personalRelease: null }, undefined, '', false, undefined)
+      { anonimo: null, personalRelease: null }, undefined, '', false, undefined, undefined, false)
     expect(onDone).toHaveBeenCalled()
     expect(onNavigate).toHaveBeenCalledWith('uploads')
   })
@@ -278,7 +278,7 @@ describe('película', () => {
     await esperar(() => onClose.mock.calls.length > 0)
     expect(subidas.queueUpload).toHaveBeenCalledWith(
       10, {}, LISTO, { ordered_tracks: PISTAS.ordered_tracks }, undefined, undefined, undefined,
-      { anonimo: true, personalRelease: null }, undefined, '', false, undefined)
+      { anonimo: true, personalRelease: null }, undefined, '', false, undefined, undefined, false)
   })
 
   it('las casillas siguen las marcas de cada tracker elegido; si no coinciden, cada subida lleva las del suyo', async () => {
@@ -516,7 +516,8 @@ describe('película', () => {
   })
 
   describe('si la última subida a un tracker quedó incierta', () => {
-    const INCIERTA = { status: 'incierta', job: null, errors: ['Se cortó mientras se enviaba a N.O.B.S: puede haberse subido.'] }
+    const INCIERTA = { status: 'incierta', job: null, errors: ['Se cortó mientras se enviaba a N.O.B.S: puede haberse subido.'],
+      incierta_job_id: 41 }
     const casilla = (nombre: string) => [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
       .find(l => l.textContent?.includes(nombre))!.querySelector('input')!
     const hastaElDialogo = async (antesDeSubir = () => {}) => {
@@ -549,6 +550,9 @@ describe('película', () => {
       await esperar(() => onClose.mock.calls.length > 0)
       expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[10]])).toEqual(
         [[undefined, false], ['nobs', false], ['nobs', true]])
+      // The confirmation names the attempt the dialog showed, so a newer one is warned about again.
+      expect(m(subidas.queueUpload).mock.calls.map(c => [c[12], c[13]])).toEqual(
+        [[undefined, false], [undefined, false], [41, false]])
     })
 
     it('mientras se rehacen las comprobaciones sin eMuwarez, «Ya lo he comprobado» espera', async () => {
@@ -594,6 +598,8 @@ describe('película', () => {
       await esperar(() => onClose.mock.calls.length > 0)
       expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[10]])).toEqual(
         [[undefined, false], ['nobs', false], ['nobs', true]])
+      // It confirms the warning it showed: «its torrent is there».
+      expect(m(subidas.queueUpload).mock.calls[2][13]).toBe(true)
     })
 
     it('sin reenvío posible, pide comprobarlo en el tracker en vez de reenviar', async () => {
@@ -1244,7 +1250,7 @@ describe('pack de temporada', () => {
     expect(subidas.queueUpload).toHaveBeenCalledWith(
       20, {}, LISTO, null,
       { source: 'WEB-DL', tag: 'GRP', title: 'Serie', provider: undefined, idiomas: { 1: 'spa' } },
-      undefined, undefined, { anonimo: null, personalRelease: null }, undefined, '', false, undefined)
+      undefined, undefined, { anonimo: null, personalRelease: null }, undefined, '', false, undefined, undefined, false)
   })
 
   it('«Ver nombre de todos los capítulos» pide los nombres con lo elegido', async () => {

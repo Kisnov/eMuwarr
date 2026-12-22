@@ -15,6 +15,15 @@ def cmd_upload_modern(args) -> int:
         get_upload_job_artifacts, start_upload_job, cancel_upload_job,
         retry_upload_job,
     )
+    if args.upload_command == "retry":
+        from pathlib import Path
+
+        from ..database import db_path
+        if Path(args.db).resolve() != db_path().resolve():
+            # Checked before _open_conn, which would create or migrate the rejected file.
+            # The retry service, its job log and the upload it starts all open the install's own database.
+            print("✗ «upload retry» usa la base de la instalación: para otra, cambia CONFIG_DIR en vez de --db.")
+            return 2
     with _open_conn(args) as conn:
         if args.upload_command == "preflight":
             result = build_upload_preflight(args.id, request_id=args.request_id, conn=conn)
@@ -167,13 +176,6 @@ def cmd_upload_modern(args) -> int:
             return 1
 
         if args.upload_command == "retry":
-            from pathlib import Path
-
-            from ..database import db_path
-            if Path(args.db).resolve() != db_path().resolve():
-                # The retry service, its job log and the upload it starts all open the install's own database.
-                print("✗ «upload retry» usa la base de la instalación: para otra, cambia CONFIG_DIR en vez de --db.")
-                return 2
             do_apply = getattr(args, "up_apply", False)
             confirmation = getattr(args, "up_confirm", None)
             dry_run = not do_apply

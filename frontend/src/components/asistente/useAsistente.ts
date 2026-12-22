@@ -433,7 +433,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // El tracker cuya última subida de esto quedó incierta: se pregunta antes de volver a subir (ConfirmarIncierta).
   // `yaSubido`: its torrent is on the tracker for sure (the dialog says so); `reenviable`: its resend can seed it.
   const [incierta, setIncierta] = useState<{
-    id: string; nombre: string; titulo: string; yaSubido?: boolean; reenviable?: boolean
+    id: string; nombre: string; titulo: string; yaSubido?: boolean; reenviable?: boolean; jobId?: number | null
   } | null>(null)
   // Las comprobaciones van con las normas del primero de los elegidos (eMuwarez si está); las de los demás, en `reglas`.
   const trackerPrincipal = destinos[0]?.id ?? 'emu'
@@ -1351,8 +1351,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // rename, track remux, and the actual Uploadrr start all run server-side
   // afterwards (services/upload_queue.py), against the SAME job the user
   // lands on, with a grace period the user can still cancel from there.
-  // `confirmada`: el tracker para el que ya se dijo «Ya lo he comprobado».
-  const doUpload = async (confirmada?: string) => {
+  // `confirmada`: el tracker para el que ya se dijo «Ya lo he comprobado»; `confirmadoJobId`, the attempt it was about.
+  const doUpload = async (confirmada?: string, confirmadoJobId?: number | null, confirmadoYaSubido = false) => {
     if (targetId == null || !canUpload) return
     setUploading(true); setUploadMsg(null); setIncierta(null)
     // Los ya encolados, si uno posterior falla, salen de la elección: reintentar sube solo a los que faltan (volver
@@ -1400,11 +1400,13 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
           descripcionDe(tracker),
           tracker === confirmada,
           trailerId ?? undefined,
+          tracker === confirmada ? confirmadoJobId : undefined,
+          tracker === confirmada && confirmadoYaSubido,
         )
         if (r.status === 'incierta') {
           setUploadMsg(`✗ ${r.errors.join(' ')}${yaEnCola()}`)
           setIncierta({ id: tracker, nombre, titulo: fila?.title ?? item.title,
-            yaSubido: !!r.ya_subido, reenviable: !!r.puede_reenviar_qbit })
+            yaSubido: !!r.ya_subido, reenviable: !!r.puede_reenviar_qbit, jobId: r.incierta_job_id ?? null })
           return
         }
         if (r.status !== 'queued' || !r.job?.id) {
