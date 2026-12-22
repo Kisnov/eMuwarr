@@ -89,7 +89,7 @@ def test_qbit_connection(
     folder made in each for the moment (upload_folder.visibility_probes). If it doesn't, what it should seed from there
     never does: still ok (it did connect), with the status `UPLOADS_FOLDER_NOT_SEEN` and the folders in the message. Not
     asked about a folder the user's config.yaml gives qBittorrent with another path."""
-    from ..integrations.qbittorrent import qbit_test_connection
+    from ..integrations.qbittorrent import misma_webui, qbit_test_connection
     from .upload_folder import visibility_probes
 
     # Con el proxy de qui se prueba ese, como hará la subida; "" pide no usarlo.
@@ -102,11 +102,18 @@ def test_qbit_connection(
     # qbit_test_connection acepta una url que ya lo trae. El parámetro sigue
     # existiendo para quien quiera probar una combinación suelta sin guardarla.
     _port = port
-    _user = username if username is not None else _setting(conn, "qbit.username")
-    _pass = password if password is not None else _setting(conn, "qbit.password")
+    # The stored credentials only go to the stored WebUI: another URL brings its own, or the password would be posted
+    # to whatever host the request names. Decided on the final target (URL and port joined), so a port alone can't
+    # point the stored URL elsewhere.
+    guardadas = misma_webui(_url, _setting(conn, "qbit.url"), _port)
+    _user = username if username is not None else (_setting(conn, "qbit.username") if guardadas else None)
+    _pass = password if password is not None else (_setting(conn, "qbit.password") if guardadas else None)
 
     if not _url or not str(_url).strip():
         return _fail("qbittorrent", "not_configured", i18n.t("qBittorrent no configurado"))
+    if password is None and not guardadas and _setting(conn, "qbit.password"):
+        return _fail("qbittorrent", "not_configured",
+                     i18n.t("Escribe la contraseña de qBittorrent: la guardada es de otra URL"))
 
     with visibility_probes(skip=lambda folder: _remaps_path(conn, folder)) as probes:
         result = qbit_test_connection(_url, _port, _user or "", _pass or "", folders=list(probes))
@@ -179,7 +186,7 @@ def test_tmdb_connection(
     _key = _key.strip()
     url = f"https://api.themoviedb.org/3/configuration?api_key={urllib.parse.quote(_key)}&language={urllib.parse.quote(language)}"
     try:
-        resp = http_cliente.pedir("GET", url, cabeceras=_CABECERAS_PRUEBA, timeout=_TIMEOUT)
+        resp = http_cliente.pedir("GET", url, cabeceras=_CABECERAS_PRUEBA, timeout=_TIMEOUT, solo_seguras=True)
         return _ok("tmdb", details={"http_status": resp.status_code})
     except http_cliente.ErrorHTTP as exc:
         if exc.status in (401, 403):

@@ -184,7 +184,7 @@ def test_update_allows_keeping_its_own_current_name(client, auth_headers):
     inst = _add_instance(client, auth_headers, type="radarr", name="Keep Me")
     resp = client.put(
         f"/api/instances/{inst['id']}",
-        json={"name": "Keep Me", "url": "http://new:7878"},
+        json={"name": "Keep Me", "url": "http://new:7878", "api_key": "new-key"},
         headers=auth_headers,
     )
     assert resp.status_code == 200
@@ -203,7 +203,7 @@ def test_update_instance_name_and_url(client, auth_headers):
     inst = _add_instance(client, auth_headers, name="Original")
     resp = client.put(
         f"/api/instances/{inst['id']}",
-        json={"name": "Renamed", "url": "http://newhost:7878"},
+        json={"name": "Renamed", "url": "http://newhost:7878", "api_key": "newhost-key"},
         headers=auth_headers,
     )
     assert resp.status_code == 200
@@ -270,7 +270,8 @@ def test_update_instance_response_never_contains_raw_key(client, auth_headers):
 
 def test_update_instance_after_edit_can_be_tested_again(client, auth_headers):
     inst = _add_instance(client, auth_headers, type="radarr", name="R-edit-test")
-    client.put(f"/api/instances/{inst['id']}", json={"url": "http://edited-host:7878"}, headers=auth_headers)
+    client.put(f"/api/instances/{inst['id']}", json={"url": "http://edited-host:7878", "api_key": "edited-key"},
+               headers=auth_headers)
 
     with patch("emuwarez_uploadrr.services.instances.radarr.radarr_test_connection") as mock_test:
         mock_test.return_value = {"ok": True, "version": "5.0.0"}

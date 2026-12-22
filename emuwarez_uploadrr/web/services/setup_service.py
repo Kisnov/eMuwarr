@@ -15,7 +15,8 @@ from emuwarez_uploadrr.services.instances import list_instances
 
 from .auth_service import admin_exists, create_user
 from ...services import novedades
-from ...services.settings import get_configured, set_setting
+from ...integrations.qbittorrent import misma_webui
+from ...services.settings import get_configured, get_setting_canonical, set_setting
 from ...services.trackers import EMU
 
 
@@ -140,6 +141,9 @@ def setup_qbit(
     _advance_step(conn, "providers")
     if not url or not url.strip():
         return
+    # A stored password only goes to the WebUI it was typed for: another URL without one forgets it.
+    if not password and not misma_webui(url, get_setting_canonical(conn, "qbit.url")):
+        set_setting(conn, "qbit.password", "")
     set_setting(conn, "qbit.url", url.strip())
     set_setting(conn, "qbit.username", (username or "").strip())
     set_setting(conn, "qbit.tag", (tag or "").strip())
