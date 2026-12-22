@@ -175,15 +175,16 @@ def request_json(
 ) -> Any:
     """The JSON of the response; IntegrationError (without the URL's keys) on any failure. `al_responder`, if given,
     gets the response headers of every answer, an HTTP error too (the tracker clients read their rate limit there).
-    `sin_redirecciones` and `solo_seguras` go to `http_cliente.pedir`: the first for a key in a header of its own
-    (X-Api-Key), the second for a key in the URL (it only follows https redirects to the same server)."""
+    `sin_redirecciones` and `solo_seguras` go to `http_cliente.pedir`: the first refuses every redirect, the second is
+    for a key in the URL (it only follows https redirects to the same server). With `api_key` (X-Api-Key) a redirect
+    is only followed to the same server or its http to https upgrade (`solo_mismo_servidor`)."""
     req_headers = {"Accept": "application/json", "User-Agent": "emuwarr-cli/2"}
     if headers:
         req_headers.update(headers)
     if api_key:
         req_headers["X-Api-Key"] = api_key
-        # httpx forwards a custom header like this one on a redirect to another host (it only drops Authorization).
-        sin_redirecciones = True
+    # httpx forwards a custom header like X-Api-Key on a redirect to another host (it only drops Authorization).
+    solo_mismo_servidor = bool(api_key) and not solo_seguras
     body: bytes | None = None
     if data is not None:
         body = json.dumps(data).encode("utf-8")
@@ -201,6 +202,7 @@ def request_json(
             respuesta = http_cliente.pedir(
                 method, url, cabeceras=req_headers, contenido=body, timeout=timeout, verify=verify_ssl,
                 sin_redirecciones=sin_redirecciones, solo_seguras=solo_seguras,
+                solo_mismo_servidor=solo_mismo_servidor,
             )
         except http_cliente.ErrorHTTP as exc:
             _al_responder(exc.headers)

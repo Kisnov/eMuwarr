@@ -35,7 +35,8 @@ def test_cambiar_la_url_de_una_instancia_que_no_responde_se_guarda_con_aviso(con
     """Hay instancias apagadas días: no se puede comprobar, así que se guarda y se avisa."""
     _prueba_de_conexion(monkeypatch, {"ok": False, "error": "timeout"})
 
-    resp = client.put(f"/api/instances/{RADARR}", json={"url": "http://otra:7878"}, headers=auth_headers)
+    resp = client.put(f"/api/instances/{RADARR}", json={"url": "http://otra:7878", "api_key": "otra"},
+                      headers=auth_headers)
 
     assert resp.status_code == 200
     assert resp.json()["warning"] == AVISO_SIN_RESPUESTA and "no responde" in resp.json()["warning"]

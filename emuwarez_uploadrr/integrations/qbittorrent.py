@@ -35,7 +35,8 @@ def qbit_configurado(url: str | None, qui_proxy_url: str | None) -> bool:
 
 def build_base_url(url: str, port: str | int | None) -> str:
     """Combine a host URL and port into a WebUI base like http://host:8080.
-    Accepts a url that already includes a scheme and/or a port."""
+    Accepts a url that already includes a scheme and/or a port. A `port` that isn't a number from 1 to 65535 raises
+    ValueError: appended as it comes, «443@otro.example» would turn the host into userinfo and name another one."""
     url = (url or "").strip().rstrip("/")
     if not url:
         return ""
@@ -44,8 +45,16 @@ def build_base_url(url: str, port: str | int | None) -> str:
     # If the host part already has an explicit :port, keep it; else append.
     parsed = urllib.parse.urlparse(url)
     if parsed.port is None and port:
-        url = f"{url}:{str(port).strip()}"
+        url = f"{url}:{puerto_valido(port)}"
     return url
+
+
+def puerto_valido(port: str | int) -> int:
+    """`port` as a TCP port number (ASCII digits only, 1 to 65535); ValueError otherwise."""
+    texto = str(port).strip()
+    if not (texto.isascii() and texto.isdigit()) or not 1 <= int(texto) <= 65535:
+        raise ValueError("invalid port")
+    return int(texto)
 
 
 def misma_webui(url: str | None, guardada: str | None, port: str | int | None = None) -> bool:
@@ -152,7 +161,10 @@ def qbit_test_connection(url: str, port: str | int | None, username: str, passwo
     """Log into the qBittorrent WebUI to validate host + credentials.
     Returns {ok, version?, error?}, and with `folders` also {folders: {path: True | False | None}}, whether qBittorrent
     finds each one at that same path (`_sees_folder`). Never raises."""
-    base = build_base_url(url, port)
+    try:
+        base = build_base_url(url, port)
+    except ValueError:  # a port that isn't a number
+        return {"ok": False, "error": t("La URL de qBittorrent no es válida")}
     if not base:
         return {"ok": False, "error": t("URL de qBittorrent vacía")}
 

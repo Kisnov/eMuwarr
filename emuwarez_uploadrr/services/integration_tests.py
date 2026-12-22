@@ -103,8 +103,9 @@ def test_qbit_connection(
     # existiendo para quien quiera probar una combinación suelta sin guardarla.
     _port = port
     # The stored credentials only go to the stored WebUI: another URL brings its own, or the password would be posted
-    # to whatever host the request names.
-    guardadas = url is None or misma_webui(url, _setting(conn, "qbit.url"), port)
+    # to whatever host the request names. Decided on the final target (URL and port joined), so a port alone can't
+    # point the stored URL elsewhere.
+    guardadas = misma_webui(_url, _setting(conn, "qbit.url"), _port)
     _user = username if username is not None else (_setting(conn, "qbit.username") if guardadas else None)
     _pass = password if password is not None else (_setting(conn, "qbit.password") if guardadas else None)
 

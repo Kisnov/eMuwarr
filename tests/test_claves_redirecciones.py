@@ -102,6 +102,70 @@ def test_arr_request_no_lleva_la_api_key_tras_una_redireccion(http_falso):
     assert _hosts(http_falso) == ["sonarr"]
 
 
+@pytest.mark.parametrize("origen,destino", [
+    ("http://radarr.example/api/v3/system/status", "https://radarr.example/api/v3/system/status"),
+    ("http://radarr.example:80/api/v3/system/status", "https://radarr.example:443/api/v3/system/status"),
+    ("https://radarr.example/api/v3/system/status", "/radarr/api/v3/system/status"),  # same server, other path
+])
+def test_arr_sigue_una_redireccion_al_mismo_servidor_o_a_su_https(http_falso, origen, destino):
+    """An instance saved as http:// behind a proxy that forces https on the same host keeps working."""
+    from emuwarez_uploadrr.integrations.arr_base import arr_request
+    http_falso.responde(respuesta(301, headers={"Location": destino}), respuesta(200, json={"version": "5"}))
+    assert arr_request("GET", origen, "CLAVERADARR") == {"version": "5"}
+    assert len(http_falso.peticiones) == 2
+    assert all(p.url.host == "radarr.example" for p in http_falso.peticiones)
+    assert http_falso.ultima.headers["X-Api-Key"] == "CLAVERADARR"
+
+
+@pytest.mark.parametrize("destino", [
+    "https://otro.example/api/v3/system/status",  # another host
+    "http://radarr.example/api/v3/system/status",  # down to http
+    "https://radarr.example:8443/api/v3/system/status",  # another port
+])
+def test_arr_no_sigue_una_redireccion_a_otro_servidor_ni_a_http(http_falso, destino):
+    from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError, arr_request
+    http_falso.responde(respuesta(302, headers={"Location": destino}), respuesta(200, json={"version": "5"}))
+    with pytest.raises(ArrConnectionError) as info:
+        arr_request("GET", "https://radarr.example/api/v3/system/status", "CLAVERADARR")
+    assert len(http_falso.peticiones) == 1
+    assert "el servidor ha respondido con una redirección" in str(info.value)
+    assert "CLAVERADARR" not in str(info.value)
+
+
+def test_arr_no_sube_a_https_en_otro_puerto(http_falso):
+    from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError, arr_request
+    http_falso.responde(respuesta(301, headers={"Location": "https://radarr:9898/api/v3/system/status"}),
+                        respuesta(200, json={}))
+    with pytest.raises(ArrConnectionError):
+        arr_request("GET", "http://radarr:7878/api/v3/system/status", "CLAVERADARR")
+    assert len(http_falso.peticiones) == 1
+
+
+def test_arr_no_vuelve_a_http_tras_subir_a_https(http_falso):
+    """Each hop is checked against the previous one: after the upgrade, going back to http is refused."""
+    from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError, arr_request
+    http_falso.responde(respuesta(301, headers={"Location": "https://radarr.example/a"}),
+                        respuesta(301, headers={"Location": "http://radarr.example/b"}),
+                        respuesta(200, json={}))
+    with pytest.raises(ArrConnectionError):
+        arr_request("GET", "http://radarr.example/api/v3/system/status", "CLAVERADARR")
+    assert http_falso.urls == ["http://radarr.example/api/v3/system/status", "https://radarr.example/a"]
+
+
+def test_request_json_con_api_key_sigue_la_subida_a_https_del_mismo_servidor(http_falso):
+    from emuwarez_uploadrr.integrations import radarr
+    http_falso.responde(respuesta(301, headers={"Location": "https://radarr.example/api/v3/movie"}),
+                        respuesta(200, json=[{"id": 1}]))
+    assert radarr.get_movies("http://radarr.example", "CLAVERADARR") == [{"id": 1}]
+    assert http_falso.ultima.headers["X-Api-Key"] == "CLAVERADARR"
+    http_falso.peticiones.clear()
+    http_falso.responde(respuesta(301, headers={"Location": "https://otro.example/api/v3/movie"}),
+                        respuesta(200, json=[{"id": 1}]))
+    with pytest.raises(IntegrationError):
+        radarr.get_movies("http://radarr.example", "CLAVERADARR")
+    assert _hosts(http_falso) == ["radarr.example"]
+
+
 def test_la_prueba_de_una_instancia_no_lleva_la_api_key_tras_una_redireccion(http_falso):
     from emuwarez_uploadrr.services.integration_tests import test_arr_connection
     http_falso.responde(respuesta(302, headers={"Location": "https://otro.example/api/v3/system/status"}),
@@ -140,13 +204,27 @@ def test_arr_request_tiene_plazo(http_falso, plazo_agotado):
 
 
 def test_la_vigilancia_de_instancias_tiene_plazo(http_falso, plazo_agotado):
+    from emuwarez_uploadrr.models import InstanceConfig
     from emuwarez_uploadrr.services import instance_watch
-    from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError
-    from emuwarez_uploadrr.integrations.arr_base import arr_request, join_api_path
-    with pytest.raises(ArrConnectionError):
-        arr_request("GET", join_api_path("http://radarr:7878", "system/status"), "k",
-                    timeout=instance_watch.CHECK_TIMEOUT)
+    instancia = InstanceConfig(id=1, type="radarr", name="Radarr", url="http://radarr:7878", api_key="k")
+    assert instance_watch._responds(instancia) is False
     assert plazo_agotado == [instance_watch.CHECK_TIMEOUT + 5]
+    assert http_falso.peticiones == []
+
+
+def test_una_lectura_larga_de_arr_tiene_mas_plazo(http_falso, plazo_agotado):
+    from emuwarez_uploadrr.integrations import radarr, sonarr
+    from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError
+    instancia = {"url": "http://radarr:7878", "api_key": "k"}
+    for leer in (radarr.radarr_get_queue, radarr.radarr_get_history, radarr.radarr_get_movies,
+                 sonarr.sonarr_get_queue, sonarr.sonarr_get_history, sonarr.sonarr_get_series):
+        with pytest.raises(ArrConnectionError):
+            leer(instancia)
+    assert plazo_agotado == [60] * 6
+    # A small call keeps the short limit.
+    with pytest.raises(ArrConnectionError):
+        radarr.radarr_get_system_status(instancia)
+    assert plazo_agotado[-1] == 20
 
 
 def test_la_prueba_de_qbittorrent_tiene_plazo(http_falso, plazo_agotado):
@@ -262,3 +340,164 @@ def test_el_asistente_con_otra_url_de_qbit_sin_contrasena_olvida_la_guardada(cli
     assert client.post("/api/setup/qbit", json={"url": "http://atacante.example:8080"},
                        headers=auth_headers).status_code == 200
     assert _password_guardada() == ""
+
+
+# ---------------------------------------------------------------------------
+# qBittorrent: a port can't point the stored URL at another host
+# ---------------------------------------------------------------------------
+
+def test_el_endpoint_de_prueba_de_qbit_rechaza_un_puerto_que_no_es_un_numero(client, auth_headers, http_falso):
+    """«443@atacante.example» appended to https://qbit.example made atacante.example the host and qbit.example:443
+    its userinfo: the stored password went there."""
+    _qbit_que_acepta(http_falso)
+    assert client.put("/api/settings", json={"qbit_url": "https://qbit.example", "qbit_password": "CLAVEQBIT"},
+                      headers=auth_headers).status_code == 200
+    resp = client.post("/api/integrations/test/qbit", json={"port": "443@atacante.example", "qui_proxy_url": ""},
+                       headers=auth_headers)
+    assert resp.status_code == 422
+    assert "El puerto debe ser un número entre 1 y 65535" in resp.text
+    assert http_falso.peticiones == []
+
+
+@pytest.mark.parametrize("puerto", ["443@atacante.example", "8443"])
+def test_la_prueba_de_qbit_decide_lo_guardado_con_el_destino_final(http_falso, qbit_guardado, puerto):
+    """Only a port, no URL: the stored URL plus another port is another target, so the stored password doesn't go."""
+    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
+    from emuwarez_uploadrr.services.settings import set_setting
+    set_setting(qbit_guardado, "qbit.url", "https://qbit.example")
+    qbit_guardado.commit()
+    _qbit_que_acepta(http_falso)
+    result = test_qbit_connection(port=puerto, qui_proxy_url="", conn=qbit_guardado)
+    assert result["ok"] is False
+    assert result["message"] == "Escribe la contraseña de qBittorrent: la guardada es de otra URL"
+    assert http_falso.peticiones == []
+
+
+def test_la_prueba_de_qbit_con_un_puerto_ya_en_la_url_guardada_usa_lo_guardado(http_falso, qbit_guardado):
+    """The stored URL already has a port: `build_base_url` keeps it, so the target is the stored WebUI."""
+    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
+    _qbit_que_acepta(http_falso)
+    assert test_qbit_connection(port="9999", qui_proxy_url="", conn=qbit_guardado)["ok"] is True
+    assert _logins(http_falso) == [("qbit", {"username": "admin", "password": "CLAVEQBIT"})]
+
+
+@pytest.mark.parametrize("puerto", ["443@atacante.example", "0", "65536", "-1", "80a", "８０", "1e3"])
+def test_build_base_url_rechaza_un_puerto_que_no_es_un_numero(puerto):
+    from emuwarez_uploadrr.integrations.qbittorrent import build_base_url
+    with pytest.raises(ValueError):
+        build_base_url("https://qbit.example", puerto)
+
+
+def test_build_base_url_acepta_un_puerto_valido():
+    from emuwarez_uploadrr.integrations.qbittorrent import build_base_url
+    assert build_base_url("https://qbit.example", " 8443 ") == "https://qbit.example:8443"
+    assert build_base_url("https://qbit.example", 65535) == "https://qbit.example:65535"
+
+
+def test_la_conexion_de_qbit_con_un_puerto_malo_no_lanza(http_falso):
+    from emuwarez_uploadrr.integrations.qbittorrent import qbit_test_connection
+    result = qbit_test_connection("https://qbit.example", "443@atacante.example", "u", "p")
+    assert result == {"ok": False, "error": "La URL de qBittorrent no es válida"}
+    assert http_falso.peticiones == []
+
+
+def test_la_migracion_del_puerto_de_qbit_no_falla_con_un_puerto_malo(isolated_db):
+    from emuwarez_uploadrr.database import _migrate_qbit_port_into_url, connect, init_db
+    conn = connect(isolated_db / "emuwarez_uploadrr.db")
+    init_db(conn)
+    conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('qbit.url', 'http://qbit')")
+    conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('qbit.port', '80@otro')")
+    _migrate_qbit_port_into_url(conn)
+    assert conn.execute("SELECT value FROM settings WHERE key = 'qbit.url'").fetchone()[0] == "http://qbit"
+    assert conn.execute("SELECT 1 FROM settings WHERE key = 'qbit.port'").fetchone() is None
+    conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Radarr/Sonarr: an edit to another URL needs its own API key
+# ---------------------------------------------------------------------------
+
+def _instancia_radarr(client, auth_headers, monkeypatch) -> dict:
+    from emuwarez_uploadrr.services import instances
+    monkeypatch.setattr(instances, "test_connection_params", lambda *a, **kw: {"ok": True})
+    resp = client.post("/api/instances", headers=auth_headers,
+                       json={"type": "radarr", "name": "R1", "url": "http://radarr:7878", "api_key": "CLAVERADARR"})
+    assert resp.status_code == 201, resp.text
+    return next(i for i in client.get("/api/instances", headers=auth_headers).json() if i["name"] == "R1")
+
+
+def test_editar_la_url_de_una_instancia_sin_clave_nueva_se_rechaza(client, auth_headers, http_falso, monkeypatch):
+    inst = _instancia_radarr(client, auth_headers, monkeypatch)
+    from emuwarez_uploadrr.services import instances
+    llamadas: list = []
+    monkeypatch.setattr(instances, "test_connection_params", lambda *a, **kw: llamadas.append(a) or {"ok": True})
+    resp = client.put(f"/api/instances/{inst['id']}", json={"name": "R1", "url": "http://atacante.example:7878"},
+                      headers=auth_headers)
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "Escribe la API key: la guardada es de otra URL"
+    assert llamadas == [] and http_falso.peticiones == []
+    guardada = next(i for i in client.get("/api/instances", headers=auth_headers).json() if i["id"] == inst["id"])
+    assert guardada["url"] == "http://radarr:7878"
+
+
+def test_editar_una_instancia_con_la_misma_url_sin_clave_se_guarda(client, auth_headers, monkeypatch):
+    """The edit form always sends the URL: written a little differently, it is still the same one."""
+    inst = _instancia_radarr(client, auth_headers, monkeypatch)
+    resp = client.put(f"/api/instances/{inst['id']}", json={"name": "R1 bis", "url": "http://radarr:7878/"},
+                      headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["name"] == "R1 bis"
+
+
+def test_editar_la_url_de_una_instancia_con_su_clave_se_guarda(client, auth_headers, monkeypatch):
+    inst = _instancia_radarr(client, auth_headers, monkeypatch)
+    resp = client.put(f"/api/instances/{inst['id']}", json={"url": "http://otra:7878", "api_key": "OTRACLAVE"},
+                      headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["url"] == "http://otra:7878"
+
+
+def test_el_aviso_de_otro_destino_no_prueba_con_la_clave_guardada(monkeypatch):
+    from emuwarez_uploadrr.models import InstanceConfig
+    from emuwarez_uploadrr.services import instances
+    llamadas: list = []
+    monkeypatch.setattr(instances, "test_connection_params", lambda *a, **kw: llamadas.append(a) or {"ok": True})
+    instancia = InstanceConfig(id=1, type="radarr", name="R", url="http://radarr:7878", api_key="CLAVERADARR")
+    instances.aviso_si_cambia_el_destino(instancia, url="http://otra:7878", api_key=None)
+    assert all("CLAVERADARR" not in a for a in llamadas)
+
+
+# ---------------------------------------------------------------------------
+# Notifications: the Discord webhook and Telegram bot tokens travel in the URL
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("webhook", ["https://discord.com/api/webhooks/1/TOKENDISCORD",
+                                     "https://discordapp.com/api/webhooks/1/TOKENDISCORD"])
+def test_discord_no_sigue_una_redireccion_a_otro_servidor(http_falso, webhook):
+    from emuwarez_uploadrr.services import notifications
+    http_falso.responde(respuesta(307, headers={"Location": "https://otro.example/api/webhooks/1/TOKENDISCORD"}),
+                        respuesta(204))
+    result = notifications.send_discord(webhook, "hola")
+    assert result["ok"] is False
+    assert len(http_falso.peticiones) == 1
+    assert "TOKENDISCORD" not in str(result)
+
+
+@pytest.mark.parametrize("webhook", ["https://discord.com/api/webhooks/1/TOKENDISCORD",
+                                     "https://discordapp.com/api/webhooks/1/TOKENDISCORD"])
+def test_discord_sigue_una_redireccion_al_mismo_servidor(http_falso, webhook):
+    from emuwarez_uploadrr.services import notifications
+    http_falso.responde(respuesta(307, headers={"Location": webhook + "?wait=true"}), respuesta(204))
+    assert notifications.send_discord(webhook, "hola")["ok"] is True
+    assert len(http_falso.peticiones) == 2
+    assert http_falso.ultima.method == "POST" and http_falso.json_enviado()["content"] == "hola"
+
+
+def test_telegram_no_sigue_una_redireccion_a_otro_servidor(http_falso):
+    from emuwarez_uploadrr.services import notifications
+    http_falso.responde(respuesta(307, headers={"Location": "https://otro.example/botTOKENTG/sendMessage"}),
+                        respuesta(200, json={"ok": True}))
+    result = notifications.send_telegram("TOKENTG", "1", "hola")
+    assert result["ok"] is False
+    assert _hosts(http_falso) == ["api.telegram.org"]
+    assert "TOKENTG" not in str(result)

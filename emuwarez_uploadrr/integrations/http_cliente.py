@@ -201,12 +201,10 @@ def _host_sin_claves(host: str, url: str) -> str:
     return host
 
 
-def _pedir_solo_seguras(usar: httpx.Client, metodo: str, url: str, cabeceras: dict[str, str],
-                        contenido: Optional[bytes], timeout: float) -> httpx.Response:
-    """Sigue las redirecciones a mano para mirar el destino de cada salto antes de pedirlo.
-
-    Cada salto debe ser https y del mismo servidor que la petición original: la clave viaja en la URL y un
-    destino ajeno la recibiría. Los mensajes llevan, como mucho, el nombre del servidor destino, nunca la URL."""
+def _seguir_a_mano(usar: httpx.Client, metodo: str, url: str, cabeceras: dict[str, str], contenido: Optional[bytes],
+                   timeout: float, comprobar: Callable[[httpx.URL, httpx.URL, httpx.URL], None]) -> httpx.Response:
+    """Follows redirects by hand: `comprobar(origin, previous, next)` looks at each hop's destination before it is
+    asked and raises `ErrorConexion` to refuse it."""
     respuesta = usar.request(metodo, url, headers=cabeceras, content=contenido,
                              timeout=httpx.Timeout(timeout), follow_redirects=False)
     origen = respuesta.request.url
@@ -214,15 +212,49 @@ def _pedir_solo_seguras(usar: httpx.Client, metodo: str, url: str, cabeceras: di
         siguiente = respuesta.next_request
         if siguiente is None:
             return respuesta
-        if not _es_segura(str(siguiente.url)):
-            raise ErrorConexion(t("redirección a una dirección sin https"), legible=True)
-        if not _mismo_servidor(origen, siguiente.url):
-            raise ErrorConexion(t("redirección a otro servidor ({host})", host=_host_sin_claves(siguiente.url.host, url)),
-                                 legible=True)
+        comprobar(origen, respuesta.request.url, siguiente.url)
         respuesta = usar.send(siguiente, follow_redirects=False)
     if respuesta.next_request is not None:
         raise ErrorConexion(t("demasiadas redirecciones"), legible=True)
     return respuesta
+
+
+def _pedir_solo_seguras(usar: httpx.Client, metodo: str, url: str, cabeceras: dict[str, str],
+                        contenido: Optional[bytes], timeout: float) -> httpx.Response:
+    """Sigue las redirecciones a mano para mirar el destino de cada salto antes de pedirlo.
+
+    Cada salto debe ser https y del mismo servidor que la petición original: la clave viaja en la URL y un
+    destino ajeno la recibiría. Los mensajes llevan, como mucho, el nombre del servidor destino, nunca la URL."""
+    def comprobar(origen: httpx.URL, _anterior: httpx.URL, siguiente: httpx.URL) -> None:
+        if not _es_segura(str(siguiente)):
+            raise ErrorConexion(t("redirección a una dirección sin https"), legible=True)
+        if not _mismo_servidor(origen, siguiente):
+            raise ErrorConexion(t("redirección a otro servidor ({host})", host=_host_sin_claves(siguiente.host, url)),
+                                legible=True)
+
+    return _seguir_a_mano(usar, metodo, url, cabeceras, contenido, timeout, comprobar)
+
+
+def _salto_permitido(anterior: httpx.URL, siguiente: httpx.URL) -> bool:
+    """A hop `solo_mismo_servidor` follows: the same server (`_mismo_servidor`), or the same name moving from http on
+    its default port to https on its default one (a proxy that forces https). Never down to http, nor to another
+    name or port."""
+    if _mismo_servidor(anterior, siguiente):
+        return True
+    return (anterior.scheme == "http" and siguiente.scheme == "https" and anterior.host == siguiente.host
+            and anterior.port in (None, 80) and siguiente.port in (None, 443))
+
+
+def _pedir_mismo_servidor(usar: httpx.Client, metodo: str, url: str, cabeceras: dict[str, str],
+                          contenido: Optional[bytes], timeout: float) -> httpx.Response:
+    """Follows a redirect only to the same server, or the http to https upgrade of the same name, each hop checked
+    against the previous one: the key travels in a header of its own (X-Api-Key), which httpx would send on to any
+    host. Any other hop is refused before it is asked."""
+    def comprobar(_origen: httpx.URL, anterior: httpx.URL, siguiente: httpx.URL) -> None:
+        if not _salto_permitido(anterior, siguiente):
+            raise ErrorConexion(t("el servidor ha respondido con una redirección"), legible=True)
+
+    return _seguir_a_mano(usar, metodo, url, cabeceras, contenido, timeout, comprobar)
 
 
 def pedir(
@@ -237,6 +269,7 @@ def pedir(
     limite: Optional[int] = None,
     solo_seguras: bool = False,
     sin_redirecciones: bool = False,
+    solo_mismo_servidor: bool = False,
 ) -> httpx.Response:
     """Hace la petición y devuelve la respuesta ya leída entera (2xx/3xx tras seguir las redirecciones).
 
@@ -252,10 +285,14 @@ def pedir(
     para loopback) ni a un tercero.
 
     Con `sin_redirecciones` no se sigue ninguna: una respuesta 3xx es un `ErrorConexion`. Para una clave en una
-    cabecera propia (X-Api-Key), que httpx sí reenviaría a otro servidor."""
-    if solo_seguras and limite is not None:
+    cabecera propia (X-Api-Key), que httpx sí reenviaría a otro servidor.
+
+    With `solo_mismo_servidor` a redirect is followed only to the same server, or from http to https on the same
+    name and default ports (`_salto_permitido`); any other is an `ErrorConexion`. For a key in a header of its own
+    on a server that may sit behind a proxy forcing https (Radarr/Sonarr)."""
+    if (solo_seguras or solo_mismo_servidor) and limite is not None:
         # La lectura limitada sigue las redirecciones sin mirarlas: mejor negarse que fingir que protege.
-        raise ValueError("solo_seguras no se puede combinar con limite")
+        raise ValueError("solo_seguras y solo_mismo_servidor no se pueden combinar con limite")
     cabeceras = dict(cabeceras or {})
     if contenido is not None and not any(k.lower() == "content-type" for k in cabeceras):
         cabeceras["Content-Type"] = "application/x-www-form-urlencoded"
@@ -270,6 +307,8 @@ def pedir(
                 raise ErrorConexion(t("el servidor ha respondido con una redirección"), legible=True)
         elif solo_seguras:
             respuesta = _pedir_solo_seguras(usar, metodo.upper(), url, cabeceras, contenido, timeout)
+        elif solo_mismo_servidor:
+            respuesta = _pedir_mismo_servidor(usar, metodo.upper(), url, cabeceras, contenido, timeout)
         elif limite is None:
             respuesta = usar.request(
                 metodo.upper(), url, headers=cabeceras, content=contenido, timeout=httpx.Timeout(timeout),
