@@ -80,14 +80,15 @@ def record_failure(ip: Optional[str], login_name: str) -> None:
 
 
 def forget_failures_older_than(ip: Optional[str], login_name: str, seconds: float) -> None:
-    """Forget this attempt's failure counts whose last failure is more than *seconds* old: they were against a
-    password that has changed since (`web reset-password` runs in another process and cannot clear them)."""
+    """Forget this IP's failure count for this user when its last failure is more than *seconds* old: they were
+    against a password that has changed since (`web reset-password` runs in another process and cannot clear them).
+    The IP-wide count stays: a password change must not let an IP that sprays many names resume early."""
     with _lock:
         now = time.monotonic()
-        for key, _ in _keys(ip, login_name):
-            entry = _failures.get(key)
-            if entry is not None and now - entry[1] > seconds:
-                del _failures[key]
+        key = _keys(ip, login_name)[0][0]
+        entry = _failures.get(key)
+        if entry is not None and now - entry[1] > seconds:
+            del _failures[key]
 
 
 def seconds_since_password_change(conn: sqlite3.Connection, username: str) -> Optional[float]:

@@ -135,6 +135,26 @@ def test_restablecer_la_clave_desde_la_cli_quita_el_bloqueo(client, admin_token,
     assert _login(client, clave=nueva).status_code == 429
 
 
+def test_cambiar_la_clave_no_quita_el_bloqueo_de_la_ip(client, admin_token, reloj, monkeypatch, isolated_db):
+    """A password change forgets only that user's failures: an IP spraying many names stays locked out."""
+    from emuwarez_uploadrr.comandos.web import cmd_web_reset_password
+    _sql(isolated_db, "UPDATE users SET created_at = datetime('now', '-1 day'), updated_at = datetime('now', '-1 day')")
+    for i in range(MAX_IP_FAILURES):
+        assert _login(client, usuario=f"nadie{i}", clave="Incorrecta1!").status_code == 401
+    for _ in range(MAX_FAILURES):
+        record_failure("testclient", USUARIO)
+
+    reloj[0] += 60
+    nueva = "OtraClave2!segura"
+    monkeypatch.setenv("EMUWAREZ_ADMIN_PASSWORD", nueva)
+    assert cmd_web_reset_password(SimpleNamespace(username=USUARIO)) == 0
+
+    resp = _login(client, clave=nueva)
+    assert resp.status_code == 429
+    assert int(resp.headers["retry-after"]) == LOCKOUT_SECONDS - 60
+    assert lockout_seconds("testclient", "otro") == LOCKOUT_SECONDS - 60
+
+
 def test_el_bloqueo_no_distingue_mayusculas_del_usuario(client, admin_token):
     for _ in range(MAX_FAILURES):
         _login(client, usuario=USUARIO.upper(), clave="Incorrecta1!")

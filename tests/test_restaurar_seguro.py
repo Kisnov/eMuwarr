@@ -303,6 +303,7 @@ def test_restaurar_cierra_las_sesiones_y_conserva_la_contrasena_actual(client, a
     ).json()
 
     assert real["ok"] is True, real
+    assert real["sesiones_cerradas"] is True
     assert "vuelve a iniciar sesión" in real["message"]
     assert client.get("/api/auth/me", headers=filtrado_h).status_code == 401
     assert client.get("/api/auth/me", headers=auth_headers).status_code == 401  # the admin logs in again too
@@ -322,6 +323,33 @@ def test_en_una_instalacion_sin_admin_la_copia_trae_sus_usuarios(cfg, tmp_path):
 
     with db() as conn:
         assert authenticate(conn, "ana", "Clave1!claveclave")["username"] == "ana"
+
+
+def test_una_clave_cambiada_mientras_se_restaura_no_se_pierde(cfg, tmp_path, monkeypatch):
+    """The live users are read before the database is published: a password changed in between aborts the restore."""
+    from emuwarez_uploadrr.services import backup_service as bs
+    from emuwarez_uploadrr.web.services.auth_service import AuthError, authenticate, create_user, update_password
+    with db() as conn:
+        ana = create_user(conn, "ana", "Clave1!claveclave")
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    with db() as conn:
+        set_state(conn, "marca", "viva")
+    colocar = bs._colocar_base
+
+    def cambia_la_clave_antes(*args, **kwargs):
+        with db() as conn:
+            update_password(conn, ana, "Nueva2!claveclave")
+        return colocar(*args, **kwargs)
+
+    monkeypatch.setattr(bs, "_colocar_base", cambia_la_clave_antes)
+    resultado = _aplicar(archivo)
+
+    assert resultado["ok"] is False and "un usuario cambió" in resultado["error"]
+    assert _marca(cfg) == "viva"
+    with db() as conn:
+        assert authenticate(conn, "ana", "Nueva2!claveclave")["username"] == "ana"
+        with pytest.raises(AuthError):
+            authenticate(conn, "ana", "Clave1!claveclave")
 
 
 def test_la_api_ya_no_acepta_una_ruta(client, auth_headers):

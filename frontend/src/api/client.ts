@@ -39,6 +39,12 @@ export function setUnauthorizedHandler(fn: (() => void) | null): void {
   unauthorizedHandler = fn
 }
 
+// Leaves for the login screen as a 401 would, for a page that knows its session has just been closed.
+export function endSession(): void {
+  clearToken()
+  unauthorizedHandler?.()
+}
+
 export class ApiClientError extends Error {
   status: number
   body: unknown

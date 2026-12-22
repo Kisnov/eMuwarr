@@ -54,6 +54,7 @@ import { hasUnsavedChanges, setLeavePrompt } from '../../utils/unsavedGuard'
 import { restoreSectionPath, returnToSectionStart, sectionPath } from '../../utils/sectionPaths'
 import { SettingsPage } from '../SettingsPage'
 import { formatDate } from '../../utils/format'
+import { getToken, setToken, setUnauthorizedHandler } from '../../api/client'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -1794,6 +1795,34 @@ describe('Configuración: backup', () => {
     await pulsar(boton('Guardar'))
     expect(vi.mocked(updateSettings).mock.lastCall![0]).toMatchObject({ qbit_tag: 'Restaurada', emu_username: 'otro' })
     expect(vi.mocked(updateSettings).mock.lastCall![0]).not.toHaveProperty('notify_discord_enabled')
+  })
+
+  it('a restore that closed every session keeps its answer in view and offers the login, without reading anything again', async () => {
+    vi.mocked(restoreBackup).mockResolvedValue({
+      ok: true, sesiones_cerradas: true,
+      message: 'Restauración completada. Lo que había antes está en antes-1.tar.gz: restáurala para deshacerlo',
+    })
+    const salir = vi.fn()
+    setUnauthorizedHandler(salir)
+    setToken('viejo')
+    await backup()
+    const lecturas = [vi.mocked(fetchSettings).mock.calls.length, vi.mocked(listBackups).mock.calls.length,
+      vi.mocked(getMaintenanceStatus).mock.calls.length]
+    await restore()
+    await esperar()
+    // Every request would now get a 401 and leave for the login page at once, taking the undo copy's name with it.
+    expect([vi.mocked(fetchSettings).mock.calls.length, vi.mocked(listBackups).mock.calls.length,
+      vi.mocked(getMaintenanceStatus).mock.calls.length]).toEqual(lecturas)
+    const aviso = within('backup').querySelector('[role="status"]')!
+    expect(aviso.textContent).toContain('antes-1.tar.gz')
+    expect(aviso.textContent).toContain('Esta sesión se ha cerrado con la restauración.')
+    expect(boton('Restaurar', 'backup').disabled).toBe(true)
+    expect(salir).not.toHaveBeenCalled()
+
+    await pulsar(boton('Iniciar sesión', 'backup'))
+    expect(salir).toHaveBeenCalledTimes(1)
+    expect(getToken()).toBeNull()
+    setUnauthorizedHandler(null)
   })
 
   it('after a restore nothing saves until the restored settings have been read', async () => {
