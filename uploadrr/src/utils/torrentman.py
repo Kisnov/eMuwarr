@@ -75,8 +75,9 @@ class TorrentMaker:
         """Prepare the path based on metadata conditions."""
         if not meta.get("full_dir") and meta.get("is_dir"):
             os.chdir(path)
-            if len(_videos_sueltos(Path(path))) == 1:
-                return meta["filelist"][0]
+            videos = _videos_sueltos(Path(path))
+            if len(videos) == 1:  # the video itself: the folder's first file may be its .srt or .nfo
+                return str(videos[0])
         return str(path)
 
     def _get_filters(self, meta: dict) -> Tuple[list, list]:
