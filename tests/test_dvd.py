@@ -11,6 +11,9 @@ import pytest
 from emuwarez_uploadrr.services import disc_info, full_disc, media_info_service, upload_folder
 
 
+pytestmark = pytest.mark.usefixtures("no_english_title")
+
+
 def ifo(audio=("es", "en"), subtitles=("es",)) -> bytes:
     """The start of a VTS IFO (VTS_MAT): its id, then the audio and subpicture attributes, each with a language."""
     data = bytearray(0x400)

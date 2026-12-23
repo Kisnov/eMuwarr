@@ -8,6 +8,9 @@ import pytest
 from emuwarez_uploadrr.services import full_disc, media_info_service, upload_folder
 
 
+pytestmark = pytest.mark.usefixtures("no_english_title")
+
+
 # What _disc's BDMV and CERTIFICATE trees weigh: index.bdmv, 00800.mpls, id.bdmv and the two streams, without
 # the .DS_Store or Radarr's .nfo and poster.
 DISC_SIZE = 4 + 4 + 4 + 300 + 10

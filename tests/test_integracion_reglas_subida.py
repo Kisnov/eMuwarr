@@ -16,6 +16,9 @@ from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command
 
 
+pytestmark = pytest.mark.usefixtures("no_english_title")
+
+
 @pytest.fixture(autouse=True)
 def _biblioteca_en_tmp(tmp_path, monkeypatch):
     from emuwarez_uploadrr.services import upload_folder, uploadrr_contract
