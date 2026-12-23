@@ -114,7 +114,7 @@ def setup_qbit(
             _setup_qbit(conn, body.url, body.username, body.password, body.tag)
             conn.commit()
         except SetupError as exc:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=texto_de_error(exc, body.password))
     return OkResponse(message=t("Configuración de qBittorrent guardada correctamente"))
 
 
