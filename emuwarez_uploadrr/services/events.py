@@ -172,6 +172,9 @@ def publish(kind: str, data: Optional[dict[str, Any]] = None) -> int:
 
 
 _last_throttled: dict[str, float] = {}
+# The last call each key dropped, and the one-shot timer that publishes it when the window closes.
+_pending_throttled: dict[str, tuple[str, Optional[dict[str, Any]], Any]] = {}
+_trailing_timers: dict[str, threading.Timer] = {}
 _throttle_lock = threading.Lock()
 
 
@@ -186,17 +189,54 @@ def publish_throttled(key: str, kind: str, data: Optional[dict[str, Any]] = None
 
     Se puede tirar sin miedo porque un aviso solo dice "esto ha cambiado, vuelve
     a pedirlo": el que sí sale trae consigo todo lo que se perdieron los que no.
+    The last call of a burst is not lost, though: when the window closes, the
+    latest dropped one goes out once (a single timer per key, armed only after a
+    drop), so the interface sees the final state and not the one at the start
+    of the window.
 
-    Devuelve True si lo publicó.
+    Devuelve True si lo publicó ya.
     """
-    now = (clock or time.monotonic)()
-    with _throttle_lock:
-        previous = _last_throttled.get(key)
-        if previous is not None and (now - previous) < every:
-            return False
-        _last_throttled[key] = now
+    try:
+        now = (clock or time.monotonic)()
+        with _throttle_lock:
+            previous = _last_throttled.get(key)
+            if previous is not None and (now - previous) < every:
+                _pending_throttled[key] = (kind, data, clock)
+                if key not in _trailing_timers:
+                    timer = threading.Timer(max(0.0, every - (now - previous)), _flush_throttled, args=(key,))
+                    timer.name, timer.daemon = f"aviso-agrupado-{key}", True
+                    _trailing_timers[key] = timer
+                    timer.start()
+                return False
+            _last_throttled[key] = now
+            # This one carries everything a pending trailing call would have said.
+            _pending_throttled.pop(key, None)
+            timer = _trailing_timers.pop(key, None)
+        if timer is not None:
+            timer.cancel()
+    except Exception:
+        # A timer that couldn't start loses the trailing notice, never the caller's work.
+        logger.exception("fallo agrupando un aviso")
+        with _throttle_lock:
+            _trailing_timers.pop(key, None)
     publish(kind, data)
     return True
+
+
+def _flush_throttled(key: str) -> None:
+    """The window of `key` closed with a dropped call: publish the latest one. Runs in the timer's thread; never
+    raises."""
+    try:
+        with _throttle_lock:
+            _trailing_timers.pop(key, None)
+            pending = _pending_throttled.pop(key, None)
+            if pending is None:
+                return
+            kind, data, clock = pending
+            _last_throttled[key] = (clock or time.monotonic)()
+        publish(kind, data)
+    except Exception:
+        logger.exception("fallo publicando el último aviso agrupado")
 
 
 def forget_all() -> None:
@@ -206,3 +246,8 @@ def forget_all() -> None:
         _subscribers = []
     with _throttle_lock:
         _last_throttled.clear()
+        _pending_throttled.clear()
+        timers = list(_trailing_timers.values())
+        _trailing_timers.clear()
+    for timer in timers:
+        timer.cancel()
