@@ -437,7 +437,7 @@ class Clients:
         tracker,
     ) -> None:
         """Add torrent to rTorrent with fast resume support."""
-        # The URL carries the user's password, so Python's own certificate check stays on (a private one goes in SSL_CERT_FILE).
+        # The URL carries the user's password, so Python's own certificate check stays on (SSL_CERT_FILE can add a private one).
         rtorrent = xmlrpc.client.Server(client["rtorrent_url"])
         metainfo = bencode.bread(torrent_path)
 
@@ -455,8 +455,6 @@ class Clients:
             fr_file = torrent_path
 
         path_str = self._adjust_path(save_path, local_path, remote_path)
-        if not save_path.is_dir():
-            path_str = str(save_path.parent)
 
         console.print("[bold yellow]Adding and starting torrent")
         try:
@@ -623,6 +621,8 @@ class Clients:
         if save_path.is_dir() and (
             (meta.get("category") in {"Anime", "MOVIE", "TV"} and len(meta.get("video_files", [])) > 1)
             or meta.get("category") == "MUSIC"
+            # A folder torrent whose root already is PATH (a video and its subtitles, a disc) goes in the folder above.
+            or (torrent.mode == "multifile" and torrent.name == save_path.name)
         ):
             path_str = str(Path(path_str).parent)
 

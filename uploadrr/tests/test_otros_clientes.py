@@ -107,7 +107,9 @@ def test_transmission_encuentra_el_torrent_que_ya_tiene(transmission, tmp_path, 
     contenido = tmp_path / "descargas" / ("Pack" if carpeta else "x.mkv")
     fichero = contenido / "a.mkv" if carpeta else contenido
     fichero.parent.mkdir(parents=True)
-    fichero.write_bytes(b"x" * 100)
+    ficheros = [fichero, contenido / "b.mkv"] if carpeta else [fichero]  # con uno solo bastaría el nombre
+    for f in ficheros:
+        f.write_bytes(b"x" * 100)
     torrent = torf.Torrent(path=contenido, private=True)
     torrent.generate()
     torrent.write(tmp_path / f"{torrent.infohash.lower()}.torrent")
@@ -117,8 +119,21 @@ def test_transmission_encuentra_el_torrent_que_ya_tiene(transmission, tmp_path, 
     cliente = {"torrent_client": "transmission", "transmission_url": URL, "torrent_storage_dir": str(tmp_path)}
     c = clients.Clients(config={"DEFAULT": {"default_torrent_client": "mio"}, "TORRENT_CLIENTS": {"mio": cliente}})
     c.index_dir = tmp_path
-    meta = {"path": str(contenido), "filelist": [str(fichero)]}
+    meta = {"path": str(contenido), "filelist": [str(f) for f in ficheros]}
     assert asyncio.run(c.search_transmission_for_torrent(meta, cliente)) == torrent.infohash
+
+
+def test_transmission_pone_la_carpeta_del_torrent_en_la_de_encima(transmission, subida, tmp_path):
+    carpeta = tmp_path / "Una Peli"
+    carpeta.mkdir()
+    (carpeta / "a.mkv").write_bytes(b"x" * 100)
+    (carpeta / "a.srt").write_bytes(b"y" * 10)
+    torrent = torf.Torrent(path=carpeta, private=True)
+    torrent.generate()
+    torrent.write(subida.torrent, overwrite=True)
+    subida.meta.update(path=str(carpeta), category="MOVIE", video_files=["a.mkv"], filelist=[str(carpeta / "a.mkv")])
+    subida(torrent_client="transmission", transmission_url=URL)
+    assert json.loads(transmission.peticiones[-1].content)["arguments"]["download-dir"] == str(tmp_path)
 
 
 def test_rtorrent_que_rechaza_no_deja_la_clave_en_el_error(subida, monkeypatch):
@@ -140,11 +155,12 @@ def test_rtorrent_recibe_el_torrent_con_sus_datos_de_reanudacion(subida, monkeyp
     monkeypatch.setattr(clients.xmlrpc.client, "Server", lambda _url: SimpleNamespace(
         load=SimpleNamespace(start_verbose=lambda *a: llamadas.append(a)),
         d=SimpleNamespace(custom1=SimpleNamespace(set=lambda *a: llamadas.append(a)))))
-    subida(torrent_client="rtorrent", rtorrent_url="https://ejemplo.test", rtorrent_label="pelis")
+    subida(torrent_client="rtorrent", rtorrent_url="https://ejemplo.test", rtorrent_label="pelis",
+           local_path=str(Path(subida.meta["path"]).parent), remote_path="/datos")
     (_, fichero, carpeta), etiqueta = llamadas
     assert Path(fichero).name == "[EMU]Una.Peli.2020-resume.torrent"
     assert clients.bencode.bread(Path(fichero))["libtorrent_resume"]["bitfield"] == 1
-    assert carpeta == f"d.directory_base.set={Path(subida.meta['path']).parent}"
+    assert carpeta == "d.directory_base.set=/datos"
     assert etiqueta == (subida.infohash, "pelis")
 
 
