@@ -1,0 +1,318 @@
+"""The uploads folder's file, one for every tracker: the release's own name, or one made in English."""
+from __future__ import annotations
+
+import json
+import os
+
+import pytest
+
+from emuwarez_uploadrr.integrations.radarr import movie_to_library_item
+from emuwarez_uploadrr.integrations.sonarr import episode_to_library_item
+from emuwarez_uploadrr.release_names import arr_release_name, as_release_name, pack_release_name
+from emuwarez_uploadrr.services import shared_file_name as sfn
+from emuwarez_uploadrr.services import upload_queue as uq
+from tests.test_subida_sin_tocar_semillas import (  # noqa: F401 (fixtures)
+    FICHERO, PROPUESTO, _modo, _pelicula, _subir, _temporada, entorno, herramientas, mkv_base,
+)
+
+RELEASE = "Movie.2024.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO"
+
+
+@pytest.fixture
+def conn(isolated_db):
+    from emuwarez_uploadrr.database import connect, init_db
+    c = connect(isolated_db / "emuwarez_uploadrr.db")
+    init_db(c)
+    yield c
+    c.close()
+
+
+@pytest.mark.parametrize("name, expected", [
+    (RELEASE, RELEASE),
+    (f"{RELEASE}.mkv", RELEASE),
+    (f"/downloads/{RELEASE}/{RELEASE}.mkv", RELEASE),
+    (f"D:\\downloads\\{RELEASE}.mkv", RELEASE),
+    ("Movie 2024 BluRay 1080p DTS-HD MA 5.1 x264-GRUPO", "Movie 2024 BluRay 1080p DTS-HD MA 5.1 x264-GRUPO"),
+    # The library's own names, with an id or the quality as Radarr/Sonarr write it.
+    ("Movie (2024) {tmdb-603} [Bluray-1080p]", None),
+    ("Movie (2024) [tmdbid-603] 1080p BluRay", None),
+    ("Movie (2024) tt0133093 1080p WEB-DL", None),
+    ("Movie (2024) WEBDL-1080p", None),
+    # Not a release's: no quality, or nothing but it (an obfuscated download).
+    ("Movie (2024)", None), ("1080p", None), ("a8f3c1d9e", None), ("", None), (None, None), (7, None),
+    # A library that writes the quality like a release, or a word of the title that is also one.
+    ("Movie (2024) Bluray 1080p", None), ("Movie (2024) [WEB-DL][1080p]", None), ("Charlotte's Web (2006)", None),
+    ("The.Web.S01E01-GRUPO", None), ("Movie (2024) {edition-Extended} 1080p x264-GRUPO", None),
+    ("Show.S01E01.WEB.x264-GRUPO", "Show.S01E01.WEB.x264-GRUPO"),
+    ("[Grupo] Show - 01v2 (1080p) [ABCD1234]", "[Grupo] Show - 01v2 (1080p) [ABCD1234]"),
+    ("Show.2024.12.23.1080p.WEB.h264-GRUPO", "Show.2024.12.23.1080p.WEB.h264-GRUPO"),
+    ("Movie: 2024 1080p WEB-DL-GRUPO", None), ("M" * 236 + ".1080p", None),
+])
+def test_only_a_name_that_reads_as_a_release_counts(name, expected):
+    assert as_release_name(name) == expected
+
+
+@pytest.mark.parametrize("entry, expected", [
+    ({"originalFilePath": f"Folder/{RELEASE}.mkv", "sceneName": "Other.2024.720p.WEB-DL-GRUPO"}, RELEASE),
+    ({"originalFilePath": "abc123.mkv", "sceneName": RELEASE}, RELEASE),
+    ({"sceneName": ""}, None), ({}, None), (None, None),
+])
+def test_radarr_and_sonarr_release_name(entry, expected):
+    assert arr_release_name(entry) == ({"releaseName": expected} if expected else {})
+
+
+def test_the_sync_keeps_the_release_name():
+    movie = {"id": 1, "title": "Movie", "movieFile": {"id": 2, "path": "/m/Movie {tmdb-1}.mkv", "sceneName": RELEASE}}
+    item = movie_to_library_item(movie, instance_id=1, instance_name="Arr")
+    assert json.loads(item.raw_json)["releaseName"] == RELEASE
+    name = "Show.S01E01.1080p.WEB-DL-GRUPO"
+    episode = episode_to_library_item({"id": 1, "seasonNumber": 1, "episodeNumber": 1, "title": "One", "hasFile": True},
+                                      {"id": 3, "path": "/s/Show - S01E01.mkv", "sceneName": name},
+                                      {"id": 7, "title": "Show"}, instance_id=1, instance_name="Arr")
+    assert json.loads(episode.raw_json)["releaseName"] == name
+
+
+@pytest.mark.parametrize("names, expected", [
+    (["Show.S01E01.Pilot.1080p.WEB-DL-GRUPO", "Show.S01E02.Second.One.1080p.WEB-DL-GRUPO"], "Show.S01.1080p.WEB-DL-GRUPO"),
+    (["Show S01E01 1080p WEB-DL-GRUPO", "Show S01E02 1080p WEB-DL-GRUPO"], "Show S01 1080p WEB-DL-GRUPO"),
+    (["Show.S01E01.The.Part.1080p.NF.WEB-DL-GRUPO", "Show.S01E02.A.Part.1080p.NF.WEB-DL-GRUPO"],
+     "Show.S01.1080p.NF.WEB-DL-GRUPO"),
+    (["Show S01E01 One 1080p AMZN WEB-DL DDP5.1 H.264-GRUPO", "Show S01E02 1080p AMZN WEB-DL DDP5.1 H.264-GRUPO"],
+     "Show S01 1080p AMZN WEB-DL DDP5.1 H.264-GRUPO"),
+    (["Show.S01E01.A1080p.x264-GRUPO", "Show.S01E02.B1080p.x264-GRUPO"], None),
+    (["Show.S01E01.1080p.WEB-DL-GRUPO", "Show.S01E02.1080p.WEB-DL-OTRO"], None),
+    (["Show.S01E01.1080p.WEB-DL-GRUPO", "Other.S01E02.1080p.WEB-DL-GRUPO"], None),
+    (["Show.S01E01.1080p.WEB-DL-GRUPO"], None),
+])
+def test_the_pack_is_named_after_what_its_episodes_share(names, expected):
+    assert pack_release_name(names) == expected
+
+
+@pytest.mark.parametrize("text, latin", [("1917", True), ("Amélie", True), ("まじっく快斗", False), ("Movie 快斗", False),
+                                         ("Брат", False), ("", False), (None, False), ("?!", False)])
+def test_latin(text, latin):
+    assert sfn.is_latin(text) is latin
+
+
+def _series(conn, **fields):
+    row = {"item_type": "series", "title": "Magia", "tmdb_id": "9", "local_status": "Disponible", **fields}
+    return dict(conn.execute("SELECT * FROM library_items WHERE id = ?", (conn.execute(
+        f"INSERT INTO library_items ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+        tuple(row.values())).lastrowid,)).fetchone())
+
+
+def _tmdb(monkeypatch, english, alternatives=()):
+    from emuwarez_uploadrr.integrations import tmdb
+    from emuwarez_uploadrr.services import tmdb_titles
+    monkeypatch.setattr(tmdb_titles, "resolve_english_title", lambda *a, **k: english)
+    monkeypatch.setattr(tmdb_titles, "tmdb_configured", lambda *_a: True)
+    monkeypatch.setattr(tmdb, "get_alternative_titles", lambda *a, **k: list(alternatives))
+
+
+def test_the_title_is_never_in_japanese(conn, monkeypatch):
+    _tmdb(monkeypatch, "まじっく快斗", ["快斗", "Magic Kaito"])
+    japanese = {"title": "まじっく快斗", "original_title": "まじっく快斗"}
+    # TMDb answers with the original title when there is no English one: the next that can be read counts.
+    assert sfn.english_title(conn, _series(conn, **japanese, title_slug="magic-kaito-1412")) == "Magic Kaito 1412"
+    assert sfn.english_title(conn, _series(conn, **japanese)) == "Magic Kaito"
+    _tmdb(monkeypatch, "まじっく快斗")
+    item = _series(conn, **japanese)
+    assert sfn.english_title(conn, item) is None
+    assert sfn.generated_name(conn, item, {"resolution": "1080p", "source": "WEB-DL"}) == "TMDb.9.1080p.WEB-DL"
+
+
+def test_an_episode_is_named_in_english_after_its_series(conn, monkeypatch):
+    _tmdb(monkeypatch, "Magic")
+    series = _series(conn)
+    season = _series(conn, item_type="season", title="Magia - Temporada 1", parent_id=series["id"], season_number=1)
+    episode = _series(conn, item_type="episode", title="Uno", parent_id=season["id"], season_number=1, episode_number=2)
+    fields = {"resolution": "1080p", "source": "WEB-DL", "provider_final": "CR", "video_codec": "AVC",
+              "audio_summary": "ESP-JPN DD+ 5.1", "release_tag": "GRUPO"}
+    assert sfn.generated_name(conn, episode, fields) == "Magic.S01E02.1080p.CR.WEB-DL.DDP5.1.H.264-GRUPO"
+    assert sfn.generated_name(conn, season, fields, season_only=True) == "Magic.S01.1080p.CR.WEB-DL.DDP5.1.H.264-GRUPO"
+
+
+def test_the_users_own_encode_gets_a_generated_name(conn, monkeypatch):
+    from emuwarez_uploadrr.services import tracker_options
+    _tmdb(monkeypatch, "Movie")
+    monkeypatch.setattr(tracker_options, "personal_release_groups", lambda *_a: ["grupo"])
+    item = _series(conn, item_type="movie", title="Peli", year=2024, release_group="GRUPO",
+                   raw_json=json.dumps({"releaseName": RELEASE}))
+    fields = {"resolution": "1080p", "source": "BluRay", "video_codec": "x265", "release_tag": "GRUPO"}
+    assert sfn.file_name(conn, item, fields) == ("Movie.2024.1080p.BluRay.x265-GRUPO", sfn.GENERATED)
+    assert sfn.file_name(conn, {**item, "release_group": "OTRO"}, fields) == (RELEASE, sfn.RELEASE)
+
+
+def test_a_release_name_of_another_episode_is_not_used(conn, monkeypatch):
+    _tmdb(monkeypatch, "Show")
+    series = _series(conn)
+    episodes = [_series(conn, item_type="episode", title=f"E{n}", parent_id=series["id"], season_number=1, episode_number=n,
+                        raw_json=json.dumps({"releaseName": "Show.S01E01.1080p.WEB-DL-GRUPO"})) for n in (1, 2)]
+    folder, names, origin = sfn.pack_names(conn, {**series, "item_type": "season", "season_number": 1},
+                                           {"resolution": "1080p"}, [(e, {"resolution": "1080p"}) for e in episodes])
+    assert names == {episodes[0]["id"]: "Show.S01E01.1080p.WEB-DL-GRUPO", episodes[1]["id"]: "Show.S01E02.1080p"}
+    assert folder == "Show.S01.1080p" and origin == sfn.GENERATED
+
+
+@pytest.mark.parametrize("name, used", [
+    ("Show.S01E02.1080p.WEB-DL-GRUPO", True), ("Show.S01E01E02.1080p.WEB-DL-GRUPO", True),
+    ("Show.2024.12.23.1080p.WEB-DL-GRUPO", True), ("[Grupo] Show - 02 (1080p)", True),
+    ("Show.S01.1080p.WEB-DL-GRUPO", False), ("Show.S01E03.1080p.WEB-DL-GRUPO", False),
+    ("Show.S02E02.1080p.WEB-DL-GRUPO", False),
+])
+def test_an_episode_does_not_take_the_name_of_its_season_or_of_another_one(conn, monkeypatch, name, used):
+    _tmdb(monkeypatch, "Show")
+    episode = _series(conn, item_type="episode", parent_id=_series(conn)["id"], season_number=1, episode_number=2,
+                      raw_json=json.dumps({"releaseName": name}))
+    assert sfn.file_name(conn, episode, {"resolution": "1080p"}) == (
+        (name, sfn.RELEASE) if used else ("Show.S01E02.1080p", sfn.GENERATED))
+
+
+def test_the_english_title_does_not_leave_the_database_locked(conn, monkeypatch):
+    from emuwarez_uploadrr.services import tmdb_titles
+
+    def resolve(c, *_a, **_k):
+        c.execute("INSERT INTO app_state (key, value) VALUES ('cached', '1')")
+        return "Movie"
+    monkeypatch.setattr(tmdb_titles, "resolve_english_title", resolve)
+    assert sfn.english_title(conn, _series(conn, item_type="movie")) == "Movie"
+    assert not conn.in_transaction
+
+
+# The whole queue, up to Uploadrr's start.
+
+def _done(entorno, job):  # noqa: F811
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'completed', torrent_subido = 1 WHERE id = ?", (job["id"],))
+    entorno["conn"].commit()
+
+
+def _with_emuwarez_name(entorno, monkeypatch, item_id, proposal_id=None):  # noqa: F811
+    """An upload from before: its file has eMuwarez's name."""
+    with monkeypatch.context() as mp:
+        mp.setattr(uq, "_uploads_folder_names", lambda _t, files: files)
+        before = _subir(entorno, item_id, proposal_id)
+    _done(entorno, before)
+    return before
+
+
+def test_another_tracker_shares_the_file_already_uploaded_with_its_old_name(entorno, mkv_base, monkeypatch):  # noqa: F811
+    from emuwarez_uploadrr.services.settings import set_setting
+    set_setting(entorno["conn"], "nobs.api_key", "c")
+    _modo(entorno, "ninguno")
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    before = _with_emuwarez_name(entorno, monkeypatch, movie["id"], movie["proposal_id"])
+
+    r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")
+
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / f"{PROPUESTO}.mkv"), "status": "ready"}, r["logs"]
+    assert r["visto"]["prepared_path"] == before["visto"]["prepared_path"]
+    assert os.listdir(entorno["uploads"]) == [f"{PROPUESTO}.mkv"]
+    assert any(m.startswith("Se conserva el nombre") for m in r["logs"])
+
+
+def test_another_tracker_shares_a_pack_already_uploaded_with_its_old_names(entorno, mkv_base, monkeypatch):  # noqa: F811
+    from emuwarez_uploadrr.services.settings import set_setting
+    set_setting(entorno["conn"], "nobs.api_key", "c")
+    _modo(entorno, "ninguno")
+    pack = _temporada(entorno, mkv_base)
+    before = _with_emuwarez_name(entorno, monkeypatch, pack["id"])
+    inside = sorted(os.listdir(before["visto"]["prepared_path"]))
+
+    r = _subir(entorno, pack["id"], tracker="nobs")
+
+    assert r["visto"] == {"prepared_path": before["visto"]["prepared_path"], "status": "ready"}, r["logs"]
+    assert sorted(os.listdir(before["visto"]["prepared_path"])) == inside
+    assert os.listdir(entorno["uploads"]) == [os.path.basename(before["visto"]["prepared_path"])]
+
+
+def test_two_trackers_share_the_release_named_file(entorno, mkv_base):  # noqa: F811
+    from emuwarez_uploadrr.services.settings import set_setting
+    set_setting(entorno["conn"], "nobs.api_key", "c")
+    _modo(entorno, "ninguno")
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    _done(entorno, _subir(entorno, movie["id"], movie["proposal_id"]))
+
+    r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")
+
+    assert r["visto"]["status"] == "ready", r["logs"]
+    assert os.listdir(entorno["uploads"]) == [f"{FICHERO}.mkv"]
+
+
+def test_another_copy_with_the_same_name_does_not_take_the_first_ones_file(entorno, mkv_base):  # noqa: F811
+    _modo(entorno, "ninguno")
+    first = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    _done(entorno, _subir(entorno, first["id"], first["proposal_id"]))
+    second = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media2" / "Peli (2024)", semilla=False)
+
+    r = _subir(entorno, second["id"], second["proposal_id"])
+
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / f"{PROPUESTO}.mkv"), "status": "ready"}, r["logs"]
+    assert os.path.samefile(entorno["uploads"] / f"{FICHERO}.mkv", first["f"])
+
+
+@pytest.mark.parametrize("held_by", ["nobody", "an adopted upload"])
+def test_a_file_already_there_with_the_release_name_is_left_alone(entorno, mkv_base, held_by):  # noqa: F811
+    """A cross-seed made by hand, or an upload made outside: the new one takes eMuwarez's name instead of failing."""
+    _modo(entorno, "ninguno")
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    entorno["uploads"].mkdir()
+    there = entorno["uploads"] / f"{FICHERO}.mkv"
+    there.write_bytes(b"seeding")
+    if held_by != "nobody":
+        entorno["conn"].execute(
+            "INSERT INTO upload_jobs (library_item_id, status, stage, title, path, source_path, prepared_path, tracker, "
+            "adoptada_qbit_hash, created_at, updated_at) VALUES (?, 'completed', 'completed', 'X', '', '', ?, 'nobs', "
+            "'abc', 'x', 'x')", (movie["id"], str(there)))
+        entorno["conn"].commit()
+
+    r = _subir(entorno, movie["id"], movie["proposal_id"])
+
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / f"{PROPUESTO}.mkv"), "status": "ready"}, r["logs"]
+    assert there.read_bytes() == b"seeding"
+
+
+@pytest.mark.parametrize("retitled", [True, False])
+def test_a_retry_with_another_title_prepares_the_file_again(entorno, mkv_base, monkeypatch, retitled):  # noqa: F811
+    """The internal title of the MKV is the torrent's: the file keeps its name, but not what was written in it."""
+    from emuwarez_uploadrr.services import upload_folder
+    from tests.test_subida_sin_tocar_semillas import _mkv_info, _reflink
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    _modo(entorno, "solo_renombrar")
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    conn = entorno["conn"]  # noqa: F811
+    first = _subir(entorno, movie["id"], movie["proposal_id"])
+    conn.execute("UPDATE upload_jobs SET status = 'failed', etapa_parada = 'preflight' WHERE id = ?", (first["id"],))
+    if retitled:
+        conn.execute("UPDATE nomenclature_proposals SET proposed_filename = 'Otro-EMU', proposed_torrent_name = 'Otro-EMU'")
+    conn.commit()
+
+    r = _subir(entorno, movie["id"], movie["proposal_id"], retry_of_job_id=first["id"], reutiliza_preparacion=1)
+
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / f"{FICHERO}.mkv"), "status": "ready"}, r["logs"]
+    assert any("el título ha cambiado" in m for m in r["logs"]) is retitled
+    assert _mkv_info(entorno["uploads"] / f"{FICHERO}.mkv")["titulo"] == ("Otro-EMU" if retitled else PROPUESTO)
+
+
+def test_a_name_too_long_leaves_emuwarezs(entorno, mkv_base, monkeypatch):  # noqa: F811
+    _modo(entorno, "ninguno")
+    monkeypatch.setattr(sfn, "file_name", lambda *_a: ("M" * 252, sfn.GENERATED))
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    r = _subir(entorno, movie["id"], movie["proposal_id"])
+    assert r["visto"]["prepared_path"] == str(entorno["uploads"] / f"{PROPUESTO}.mkv"), r["logs"]
+
+
+def test_a_manual_folder_file_keeps_the_name_it_came_with():
+    from emuwarez_uploadrr.services.library.carpeta import TIPO
+    item = {"instance_type": TIPO, "path": f"/manual/{RELEASE}.mkv", "raw_json": "[]"}
+    assert sfn.release_name(item) == RELEASE
+    disc = {**item, "path": f"/manual/{RELEASE}/BDMV/STREAM/00001.m2ts"}
+    assert sfn.release_name(disc) == RELEASE
+    assert sfn.release_name({"path": item["path"], "raw_json": "[]"}) is None
+    assert sfn.release_name({"raw_json": "{broken"}) is None
+
+
+def test_alternative_titles_put_the_english_speaking_countries_first(conn, monkeypatch):
+    from emuwarez_uploadrr.integrations import tmdb
+    monkeypatch.setattr(tmdb, "request_json", lambda *a, **k: {"results": [
+        {"iso_3166_1": "FR", "title": "Magie"}, {"iso_3166_1": "US", "title": " Magic "}, {"title": ""}, None]})
+    assert tmdb.get_alternative_titles("tv", "9", api_key="k") == ["Magic", "Magie"]

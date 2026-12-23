@@ -963,8 +963,8 @@ def _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch, *, enlace_duro=
     db_conn.commit()
 
     visto = {}
-    plan = {"status": "ready", "source_path": str(origen or f), "nombre": "Movie.2024.1080p.mkv",
-            "proposal": None}
+    plan = {"status": "ready", "source_path": str(origen or f), "nombre": "Película.2024.1080p.mkv",
+            "proposal": {"year": 2024, "resolution": "1080p"}}
 
     def arrancar(job_id, **kw):
         from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
@@ -1019,11 +1019,11 @@ def test_launch_exception_only_fails_owned_ready_job(db_conn, tmp_path, monkeypa
 @pytest.mark.usefixtures("ficheros_de_mentira")
 def test_uploadrr_recibe_el_enlace_de_la_carpeta_de_subidas(db_conn, tmp_path, monkeypatch):
     """_populate_ready escribía en prepared_path la ruta de la biblioteca justo
-    después de que el paso anterior dejara ahí el enlace. El enlace lleva el
-    nombre de eMuwarez y el original conserva el suyo."""
+    después de que el paso anterior dejara ahí el enlace. El enlace lleva un
+    nombre en inglés y el original conserva el suyo."""
     visto = _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch)
     assert visto["status"] == "ready"
-    assert visto["prepared_path"] == str(Path(visto["uploads"]) / "Movie.2024.1080p.mkv")
+    assert visto["prepared_path"] == str(Path(visto["uploads"]) / "X.2024.1080p.mkv")
     assert visto["errores"] == []
     assert [p.name for p in Path(visto["biblioteca"]).parent.iterdir()] == ["Movie.2024.mkv"]
 

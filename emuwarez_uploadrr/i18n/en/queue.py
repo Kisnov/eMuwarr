@@ -117,11 +117,20 @@ queue: dict[str, str] = {
     "Una pista de audio no tiene idioma (und). {notice}": "An audio track has no language (und). {notice}",
     "La temporada no tiene ningún episodio disponible.": "The season has no episode available.",
     "Comprobando integridad: capítulo {episode} ({n}/{total})…": "Checking integrity: episode {episode} ({n}/{total})…",
-    "No se renombra «{file}»: la subida #{job_id} siembra desde ahí. Se enlaza con el nombre de eMuwarez.":
-        "“{file}” is not renamed: upload #{job_id} seeds from there. It is linked with the eMuwarez name.",
-    "No se renombra «{file}»: una subida borrada de la lista siembra desde ahí. Se enlaza con el nombre de eMuwarez.":
-        "“{file}” is not renamed: an upload deleted from the list seeds from there. It is linked with the eMuwarez "
+    "No se renombra «{file}»: la subida #{job_id} siembra desde ahí. Se enlaza con otro nombre.":
+        "“{file}” is not renamed: upload #{job_id} seeds from there. It is linked under another name.",
+    "No se renombra «{file}»: una subida borrada de la lista siembra desde ahí. Se enlaza con otro nombre.":
+        "“{file}” is not renamed: an upload deleted from the list seeds from there. It is linked under another "
         "name.",
+    "Se conserva el nombre que ya tiene en la carpeta de subidas: «{name}».":
+        "The name it already has in the uploads folder is kept: “{name}”.",
+    "Nombre en la carpeta de subidas: «{name}», el de la release.":
+        "Name in the uploads folder: “{name}”, the release's own.",
+    "Nombre en la carpeta de subidas: «{name}», generado en inglés: el encode es tuyo o el nombre de la release no se "
+    "sabe o no vale para este contenido.":
+        "Name in the uploads folder: “{name}”, made in English: the encode is yours, or the release's name is unknown "
+        "or doesn't fit this content.",
+    "el título ha cambiado": "the title has changed",
     "No se pudo aplicar la nomenclatura: {reason}": "Could not apply the naming: {reason}",
     "No se pudo leer el MediaInfo del archivo y el nombre sacaría el audio y los subtítulos de Radarr/Sonarr: "
     "reintenta la subida cuando el archivo responda, o edita el nombre a mano.":

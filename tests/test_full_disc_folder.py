@@ -339,7 +339,8 @@ def test_the_queue_hands_uploadrr_the_disc_folder(isolated_db, tmp_path, monkeyp
     for k, v in (("emu.api_key", "a"), ("tmdb.api_key", "b"), ("uploadrr.path", str(tmp_path / "U"))):
         set_setting(db_conn, k, v)
     db_conn.commit()
-    plan = {"status": "ready", "source_path": str(stream), "nombre": "Dune.2021.1080p.Full.BluRay", "proposal": None}
+    plan = {"status": "ready", "source_path": str(stream), "nombre": "Dune.2021.1080p.Full.BluRay",
+            "proposal": {"year": 2021, "resolution": "1080p", "source": "Full BluRay"}}
     seen = {}
 
     def start(job_id, **_kw):
@@ -355,7 +356,7 @@ def test_the_queue_hands_uploadrr_the_disc_folder(isolated_db, tmp_path, monkeyp
     failure = db_conn.execute("SELECT error_message FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()[0]
     db_conn.close()
 
-    target = tmp_path / "uploads" / "Dune.2021.1080p.Full.BluRay"
+    target = tmp_path / "uploads" / "Dune.2021.1080p.COMPLETE.BLURAY"
     if folder == "uploads":
         # Not linked next to itself, and nothing asks to delete it.
         assert failure.startswith("El disco ya está en la carpeta de subidas") and "bórralo" not in failure

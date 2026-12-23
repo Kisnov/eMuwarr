@@ -241,6 +241,8 @@ def test_la_lista_blanca_cubre_todo_lo_que_el_codigo_lee_de_raw_json():
 
     leido_sql, leido_py = set(), set()
     for fichero in Path(emuwarez_uploadrr.__file__).parent.rglob("*.py"):
+        if fichero.name == "shared_file_name.py":
+            continue  # releaseName, which only the files that have one carry (test_shared_file_name.py)
         if fichero.name in ("carpeta.py", "intake_folder.py"):
             continue  # manual folders: they read the raw_json carpeta.py writes (guessit, sugerencia, entrada), not Radarr/Sonarr's
         texto = fichero.read_text(encoding="utf-8")

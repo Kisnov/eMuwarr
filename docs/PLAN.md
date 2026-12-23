@@ -178,8 +178,6 @@ Todo lo de interfaz se ha comprobado en Chromium (con emulación táctil), no en
 - Comprobar si ya hay otro encode para admitir iVy en OnlyEncodes+ y vetar un pack por el grupo original de un
   capítulo cuando se le elige un Tag: se acepta el límite (11/12). Se comprueba el Tag elegido.
 - Cambiar el nombre de la app: se queda eMuwarr (10/12); rompería la imagen, los enlaces y el contador de descargas.
-- Un nombre inglés para el fichero de la carpeta de subidas: se queda el de eMuwarez para todos los trackers (10/12).
-  Ninguno exige el nombre del fichero, solo el del torrent, y cambiarlo rompería el cross-seed de lo ya subido.
 - Torrentland y HDZero: sin permiso para usar su API, ni se espera.
 - Una etiqueta de qBittorrent por tracker: qBittorrent ya filtra por tracker (el dominio del anuncio), y con la
   etiqueta general basta.
@@ -201,6 +199,6 @@ Todo lo de interfaz se ha comprobado en Chromium (con emulación táctil), no en
 
 - `/data` del NAS es btrfs y reflink funciona.
 - Los nombres de la biblioteca no cambian fuera de la carpeta de subidas. Las subidas van a `UPLOADRR_UPLOADS_DIR`
-  con nombre de eMuwarez: enlace duro, o copia reflink cuando hay que editar un fichero compartido (salvo que el
+  con el nombre del release, o uno generado en inglés, igual para todos los trackers: enlace duro, o copia reflink cuando hay que editar un fichero compartido (salvo que el
   ajuste lo prohíba).
 - Cleanuparr «unlinked» solo vigila las categorías de radarr y sonarr.

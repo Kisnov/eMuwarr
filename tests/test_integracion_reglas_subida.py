@@ -566,7 +566,7 @@ def test_the_torrent_and_its_file_go_by_the_same_proposal(db_conn, tmp_path, mon
     assert uq._paso_iniciar(work)
     # What the user wrote wins over a later one; an automatic name gives way until the file has it.
     name = "Later" if saved == "waiting" and not pinned_is_edited else "Pinned"
-    assert work.ficheros[0][2] == f"{name}.2024.1080p.WEB-DL.mkv"
+    assert work.ficheros[0][2] == f"Peli.2024.1080p-{name}.mkv"
     assert seen == {"group": name} | ({"judged": name} if tracker != "emu" else {})
     if tracker == "emu":  # the others name the torrent themselves
         _fila, argv = _argv_del_trabajo(db_conn, job_id)

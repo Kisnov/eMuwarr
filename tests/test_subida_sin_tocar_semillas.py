@@ -5,7 +5,7 @@ pequeños hechos con ffmpeg (si están instalados), y con los de mentira de
 tests/fixtures/mkvtoolnix_falso.py, que es lo que ve el CI. Lo que se comprueba
 es lo que importa en el NAS: los bytes y el nombre del original (y de su
 hardlink de la descarga) no cambian si lo comparte alguien, y lo que se sube
-vive en la carpeta de subidas con el nombre de eMuwarez.
+vive en la carpeta de subidas con el nombre de la release.
 """
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ from emuwarez_uploadrr.services import upload_queue as uq
 
 TITULO_FUENTE = "Fuente [www.web.com]"
 PROPUESTO = "Peli.2024.1080p.WEB-DL.AVC.ESP-ENG-EMU"
+FICHERO = "Movie.2024.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO"  # su release, como lo guarda Radarr
 REALES = all(shutil.which(t) for t in ("ffmpeg", "mediainfo", "mkvmerge", "mkvpropedit"))
 
 
@@ -147,9 +148,9 @@ def _pelicula(entorno, mkv_base, *, carpeta: Path, nombre="Peli (2024) WEBDL-108
     conn = entorno["conn"]
     iid = conn.execute(
         """INSERT INTO library_items (item_type, title, year, local_status, request_status, nomenclature_status,
-                                      path, size_bytes, tmdb_id, resolution, updated_at)
-           VALUES ('movie', 'Peli', 2024, 'Disponible', 'Sin petición', 'No adaptada', ?, ?, '1', '1080p',
-                   CURRENT_TIMESTAMP)""", (str(f), f.stat().st_size)).lastrowid
+                                      path, size_bytes, tmdb_id, resolution, raw_json, updated_at)
+           VALUES ('movie', 'Peli', 2024, 'Disponible', 'Sin petición', 'No adaptada', ?, ?, '1', '1080p', ?,
+                   CURRENT_TIMESTAMP)""", (str(f), f.stat().st_size, json.dumps({"releaseName": FICHERO}))).lastrowid
     now = datetime.now(timezone.utc).isoformat()
     # Con la huella del elemento, como la que guarda el asistente: sin ella sería de reglas
     # viejas y la cola la rehará en vez de usar PROPUESTO.
@@ -208,7 +209,7 @@ def test_compartido_con_reflink_edita_solo_la_copia(entorno, mkv_base, monkeypat
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    destino = entorno["uploads"] / f"{PROPUESTO}.mkv"
+    destino = entorno["uploads"] / f"{FICHERO}.mkv"
     assert r["visto"] == {"prepared_path": str(destino), "status": "ready"}, r["logs"]
     # El original y su semilla: mismos bytes, mismo nombre.
     assert _sha(peli["f"]) == antes and _sha(peli["seed"]) == antes
@@ -234,7 +235,7 @@ def test_compartido_sin_reflink_se_enlaza_tal_cual_y_lo_dice(entorno, mkv_base, 
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    destino = entorno["uploads"] / f"{PROPUESTO}.mkv"
+    destino = entorno["uploads"] / f"{FICHERO}.mkv"
     assert r["visto"]["status"] == "ready", r["logs"]
     assert destino.stat().st_ino == peli["f"].stat().st_ino     # enlace duro
     assert _sha(peli["f"]) == antes and _sha(peli["seed"]) == antes
@@ -261,7 +262,7 @@ def test_con_el_ajuste_apagado_se_sigue_copiando_por_reflink(entorno, mkv_base, 
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    destino = entorno["uploads"] / f"{PROPUESTO}.mkv"
+    destino = entorno["uploads"] / f"{FICHERO}.mkv"
     assert r["visto"]["status"] == "ready", r["logs"]
     assert clones == [str(destino)]
     assert destino.stat().st_ino != peli["f"].stat().st_ino
@@ -283,7 +284,7 @@ def test_con_el_ajuste_encendido_nunca_se_copia_y_se_enlaza_tal_cual(entorno, mk
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    destino = entorno["uploads"] / f"{PROPUESTO}.mkv"
+    destino = entorno["uploads"] / f"{FICHERO}.mkv"
     assert r["visto"]["status"] == "ready", r["logs"]
     assert clones == []
     assert destino.stat().st_ino == peli["f"].stat().st_ino     # enlace duro
@@ -306,7 +307,7 @@ def test_con_el_ajuste_encendido_lo_no_compartido_se_edita_en_su_sitio(entorno, 
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    destino = entorno["uploads"] / f"{PROPUESTO}.mkv"
+    destino = entorno["uploads"] / f"{FICHERO}.mkv"
     assert r["visto"]["status"] == "ready", r["logs"]
     assert _mkv_info(peli["f"])["titulo"] == PROPUESTO
     assert destino.stat().st_ino == peli["f"].stat().st_ino
@@ -328,7 +329,7 @@ def test_compartido_con_reflink_de_verdad_o_sin_el(entorno, mkv_base):
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    destino = entorno["uploads"] / f"{PROPUESTO}.mkv"
+    destino = entorno["uploads"] / f"{FICHERO}.mkv"
     assert r["visto"]["status"] == "ready", r["logs"]
     assert _sha(peli["f"]) == antes and _sha(peli["seed"]) == antes
     if hay_reflink:
@@ -351,7 +352,7 @@ def test_compartido_no_se_reordena(entorno, mkv_base, monkeypatch):
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    destino = entorno["uploads"] / f"{PROPUESTO}.mkv"
+    destino = entorno["uploads"] / f"{FICHERO}.mkv"
     assert r["visto"]["status"] == "ready", r["logs"]
     assert _sha(peli["f"]) == antes and _sha(peli["seed"]) == antes
     assert any("no se reordenan las pistas" in m for m in r["logs"])
@@ -371,7 +372,7 @@ def test_si_falla_la_edicion_de_la_copia_se_borra_y_se_enlaza(entorno, mkv_base,
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    destino = entorno["uploads"] / f"{PROPUESTO}.mkv"
+    destino = entorno["uploads"] / f"{FICHERO}.mkv"
     assert r["visto"]["status"] == "ready", r["logs"]
     assert destino.stat().st_ino == peli["f"].stat().st_ino
     assert _sha(destino) == antes
@@ -393,7 +394,7 @@ def test_sin_compartir_pistas_y_titulo_en_el_original_y_un_enlace_duro(entorno, 
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    destino = entorno["uploads"] / f"{PROPUESTO}.mkv"
+    destino = entorno["uploads"] / f"{FICHERO}.mkv"
     assert r["visto"]["status"] == "ready", r["logs"]
     info = _mkv_info(peli["f"])
     assert [p.name for p in peli["f"].parent.iterdir()] == ["Peli (2024) WEBDL-1080p.mkv"]
@@ -427,7 +428,7 @@ def test_sin_compartir_se_reordena_y_se_barren_los_restos(entorno, mkv_base, mon
     assert _mkv_info(peli["f"])["titulo"] == PROPUESTO
     # El de un intento matado y el propio, fuera; el de otro remux en marcha, no.
     assert sorted(p.name for p in carpeta.iterdir()) == ["Peli (2024) WEBDL-1080p.mkv", "tmpzzzzzzzz.mkv.part"]
-    assert (entorno["uploads"] / f"{PROPUESTO}.mkv").stat().st_ino == peli["f"].stat().st_ino
+    assert (entorno["uploads"] / f"{FICHERO}.mkv").stat().st_ino == peli["f"].stat().st_ino
 
 
 def test_sin_espacio_para_reordenar_falla_antes_con_los_numeros(entorno, mkv_base, monkeypatch):
@@ -459,7 +460,7 @@ def test_ninguno_no_toca_ni_las_pistas_ni_el_titulo(entorno, mkv_base):
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    destino = entorno["uploads"] / f"{PROPUESTO}.mkv"
+    destino = entorno["uploads"] / f"{FICHERO}.mkv"
     assert r["visto"]["status"] == "ready", r["logs"]
     assert _sha(peli["f"]) == antes and destino.stat().st_ino == peli["f"].stat().st_ino
     assert json.loads(r["job"]["remux_snapshot_json"]) == {"omitida": "Ninguno"}
@@ -479,7 +480,7 @@ def test_reintentar_no_suma_enlaces_ni_copias(entorno, mkv_base, monkeypatch):
         entorno["conn"].execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (r["id"],))
         entorno["conn"].commit()
 
-    assert os.listdir(entorno["uploads"]) == [f"{PROPUESTO}.mkv"]
+    assert os.listdir(entorno["uploads"]) == [f"{FICHERO}.mkv"]
     assert peli["f"].stat().st_nlink == 3          # biblioteca, semilla y el enlace de subidas
     assert _sha(peli["f"]) == antes
 
@@ -514,12 +515,12 @@ def test_en_la_carpeta_de_subidas_se_renombra_y_se_titula_en_su_sitio(entorno, m
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    renombrado = entorno["uploads"] / "Peli (2024)" / f"{PROPUESTO}.mkv"
+    renombrado = entorno["uploads"] / "Peli (2024)" / f"{FICHERO}.mkv"
     assert r["visto"]["status"] == "ready", r["logs"]
     assert [p.name for p in renombrado.parent.iterdir()] == [renombrado.name]
     assert renombrado.stat().st_ino == inodo
     assert _mkv_info(renombrado)["titulo"] == PROPUESTO           # título en su sitio
-    assert (entorno["uploads"] / f"{PROPUESTO}.mkv").stat().st_ino == inodo
+    assert (entorno["uploads"] / f"{FICHERO}.mkv").stat().st_ino == inodo
     fila = entorno["conn"].execute("SELECT path, nomenclature_status FROM library_items WHERE id = ?",
                                    (peli["id"],)).fetchone()
     assert fila["path"] == str(renombrado) and fila["nomenclature_status"] == "Correcta"
@@ -559,7 +560,7 @@ def test_con_la_carpeta_de_subidas_abarcando_la_biblioteca_no_se_renombra_ni_se_
     assert r["job"]["status"] == "failed" and r["visto"] == {}
     assert "UPLOADRR_UPLOADS_DIR" in r["job"]["error_message"]
     assert [p.name for p in peli["f"].parent.iterdir()] == ["Peli (2024) WEBDL-1080p.mkv"]
-    assert not (entorno["tmp"] / f"{PROPUESTO}.mkv").exists()
+    assert not (entorno["tmp"] / f"{FICHERO}.mkv").exists()
 
 
 def test_no_se_renombra_un_capitulo_de_un_pack_que_siembra_otra_subida(entorno, mkv_base, monkeypatch):
@@ -611,20 +612,21 @@ def _temporada(entorno, mkv_base) -> dict:
         conn.execute(
             """INSERT INTO library_items (item_type, title, year, local_status, request_status, nomenclature_status,
                                           parent_id, season_number, episode_number, path, quality, resolution,
-                                          audio_languages, subtitle_languages, updated_at)
+                                          audio_languages, subtitle_languages, raw_json, updated_at)
                VALUES ('episode', ?, 2020, 'Disponible', 'Sin petición', 'No adaptada', ?, 1, ?, ?,
-                       'WEBDL-1080p', '1080p', 'eng/spa', 'spa', CURRENT_TIMESTAMP)""",
-            (f"Capítulo {n}", temporada, n, str(f)))
+                       'WEBDL-1080p', '1080p', 'eng/spa', 'spa', ?, CURRENT_TIMESTAMP)""",
+            (f"Capítulo {n}", temporada, n, str(f),
+             json.dumps({"releaseName": f"Show.S01E0{n}.Title.{n}.1080p.WEB-DL.H.264-GRUPO"})))
         capitulos.append({"f": f, "seed": seed, "sha": _sha(f)})
     conn.commit()
     return {"id": temporada, "carpeta": carpeta, "capitulos": capitulos}
 
 
 @pytest.mark.parametrize("reflink", ["copia", "no"])
-def test_un_pack_de_la_biblioteca_va_a_su_carpeta_con_los_nombres_de_emuwarez(entorno, mkv_base, monkeypatch,
+def test_un_pack_de_la_biblioteca_va_a_su_carpeta_con_los_nombres_de_la_release(entorno, mkv_base, monkeypatch,
                                                                               reflink):
     from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.season_pack import _sanitize_pack_folder_name, build_season_pack_plan
+    from emuwarez_uploadrr.services.season_pack import build_season_pack_plan
     monkeypatch.setattr(upload_folder, "clone", _reflink(reflink))
     _modo(entorno, "solo_renombrar")
     pack = _temporada(entorno, mkv_base)
@@ -635,12 +637,10 @@ def test_un_pack_de_la_biblioteca_va_a_su_carpeta_con_los_nombres_de_emuwarez(en
     plan = build_season_pack_plan(pack["id"], conn=entorno["conn"])
     titulo = json.loads(r["job"]["uploadrr_command_json"])["title"]          # el -mt
     carpeta = Path(r["visto"]["prepared_path"])
-    # La carpeta del pack se llama como el torrent, nunca "Season 1".
-    assert carpeta.parent == entorno["uploads"]
-    assert carpeta.name == _sanitize_pack_folder_name(titulo) == _sanitize_pack_folder_name(plan["season_pack_title"])
-    assert carpeta.name.startswith("Serie S01")
-    assert sorted(os.listdir(carpeta)) == sorted(ep["nombre"] for ep in plan["episodes"])
-    assert all(n.startswith("Serie.S01E0") and n.endswith(".mkv") for n in os.listdir(carpeta))
+    # La carpeta y los capítulos, como la release; el título del torrent, el de eMuwarez.
+    assert titulo == plan["season_pack_title"] and titulo.startswith("Serie S01")
+    assert carpeta == entorno["uploads"] / "Show.S01.1080p.WEB-DL.H.264-GRUPO"
+    assert sorted(os.listdir(carpeta)) == [f"Show.S01E0{n}.Title.{n}.1080p.WEB-DL.H.264-GRUPO.mkv" for n in (1, 2)]
     # La biblioteca y las semillas, intactas: nombres y bytes.
     assert sorted(p.name for p in pack["carpeta"].iterdir()) == [
         "Serie (2020) - S01E01 - Capítulo 1 WEBDL-1080p.mkv", "Serie (2020) - S01E02 - Capítulo 2 WEBDL-1080p.mkv"]
@@ -651,7 +651,9 @@ def test_un_pack_de_la_biblioteca_va_a_su_carpeta_con_los_nombres_de_emuwarez(en
     enlazados = {(carpeta / n).stat().st_ino for n in os.listdir(carpeta)}
     if reflink == "copia":
         assert not inodos & enlazados                 # copias con inodo propio
-        assert all(_mkv_info(carpeta / n)["titulo"] != TITULO_FUENTE for n in os.listdir(carpeta))
+        # El título interno de cada capítulo es el de eMuwarez, no el nombre del fichero.
+        assert sorted(_mkv_info(carpeta / n)["titulo"] for n in os.listdir(carpeta)) == sorted(
+            os.path.splitext(ep["nombre"])[0] for ep in plan["episodes"])
     else:
         assert enlazados == inodos                    # enlaces duros
     episodios = json.loads(r["job"]["remux_snapshot_json"])["episodes"]
@@ -674,11 +676,20 @@ def test_tras_borrar_el_pack_completado_no_se_rehace_su_carpeta(entorno, mkv_bas
 
     r = _subir(entorno, pack["id"])
 
-    assert r["job"]["status"] == "failed" and r["visto"] == {}
-    assert "ya existe en la carpeta de subidas" in r["job"]["error_message"]
+    # The new one goes to a folder of its own, with eMuwarez's name.
+    otra = Path(r["visto"]["prepared_path"])
+    assert r["visto"]["status"] == "ready" and otra.name.startswith("Serie S01"), r["logs"]
     assert {n: (carpeta / n).stat().st_ino for n in os.listdir(carpeta)} == antes
     for cap in pack["capitulos"]:
-        assert cap["f"].stat().st_nlink == 3 and _sha(cap["f"]) == cap["sha"]
+        assert cap["f"].stat().st_nlink == 4 and _sha(cap["f"]) == cap["sha"]
+
+    # With that name taken too, nothing is redone.
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'completed' WHERE id = ?", (r["id"],))
+    entorno["conn"].commit()
+    _borrar(entorno, r["id"])
+    r = _subir(entorno, pack["id"])
+    assert r["job"]["status"] == "failed" and r["visto"] == {}
+    assert "ya existe en la carpeta de subidas" in r["job"]["error_message"]
 
 
 def test_lo_que_sembraba_una_subida_borrada_no_lo_explica_la_fallida_que_lo_compartia(entorno):
@@ -703,7 +714,7 @@ def test_lo_que_sembraba_una_subida_borrada_no_lo_explica_la_fallida_que_lo_comp
 def test_el_reintento_de_la_fallida_que_compartia_el_fichero_de_una_borrada(entorno, mkv_base, monkeypatch,
                                                                              reutilizable):
     """A eMuwarez completada (borrada de la lista) y a N.O.B.S fallida con el mismo fichero: queda en
-    enlaces_sembrados_sin_fila. Reintentar la de N.O.B.S reutilizando lo preparado vale; rehacerlo, no."""
+    enlaces_sembrados_sin_fila. Reintentar la de N.O.B.S reutilizando lo preparado vale; rehacerlo, no: va con otro nombre."""
     from emuwarez_uploadrr.database import get_json_state
     from emuwarez_uploadrr.services import upload_folder
     from emuwarez_uploadrr.services.settings import set_setting
@@ -735,9 +746,7 @@ def test_el_reintento_de_la_fallida_que_compartia_el_fichero_de_una_borrada(ento
         assert r["visto"] == {"prepared_path": destino, "status": "ready"}, r["logs"]
         assert any(f"Se reutiliza la preparación de la subida #{nobs}" in m for m in r["logs"])
     else:
-        assert r["job"]["status"] == "failed" and r["visto"] == {}
-        assert "ya existe en la carpeta de subidas" in r["job"]["error_message"]
-        assert r["job"]["prepared_path"] is None
+        assert r["visto"] == {"prepared_path": str(entorno["uploads"] / f"{PROPUESTO}.mkv"), "status": "ready"}, r["logs"]
 
 
 def test_un_reintento_tras_un_fallo_rehace_lo_que_dejo_su_intento(entorno, mkv_base, monkeypatch):
@@ -774,7 +783,7 @@ def test_no_se_rehace_el_enlace_que_siembra_otra_subida(entorno, mkv_base, monke
         conn.execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (primera["id"],))
         append_upload_log(primera["id"], "info", QBIT_AÑADIDO, stream="system", conn=conn)
     conn.commit()
-    destino = entorno["uploads"] / f"{PROPUESTO}.mkv"
+    destino = entorno["uploads"] / f"{FICHERO}.mkv"
     sembrado, inodo = _sha(destino), destino.stat().st_ino
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
@@ -805,7 +814,7 @@ def test_con_enlace_simbolico_el_original_que_siembra_otra_subida_no_se_edita(en
     conn.execute("UPDATE nomenclature_proposals SET proposed_filename = ?, proposed_torrent_name = ? WHERE id = ?",
                  (PROPUESTO + ".v2", PROPUESTO.replace(".", " ") + " v2", peli["proposal_id"]))
     conn.commit()
-    sembrado = entorno["uploads"] / f"{PROPUESTO}.mkv"
+    sembrado = entorno["uploads"] / f"{FICHERO}.mkv"
     assert os.path.islink(sembrado) and peli["f"].stat().st_nlink == 1
     antes = _sha(peli["f"])
 
@@ -834,12 +843,21 @@ def test_tras_borrar_la_subida_completada_no_se_rehace_el_fichero_que_aun_siembr
     entorno["conn"].execute("UPDATE upload_jobs SET status = 'completed' WHERE id = ?", (primera["id"],))
     entorno["conn"].commit()
     _borrar(entorno, primera["id"])
-    destino = entorno["uploads"] / f"{PROPUESTO}.mkv"
+    destino = entorno["uploads"] / f"{FICHERO}.mkv"
     inodo, sembrado = destino.stat().st_ino, _sha(destino)
     assert os.path.samefile(destino, peli["f"]) and peli["f"].stat().st_nlink == 2
     _modo(entorno, "solo_renombrar")       # la nueva editaría el original
 
-    r = _subir(entorno, peli["id"], peli["proposal_id"])
+    otra = _subir(entorno, peli["id"], peli["proposal_id"])
+
+    # Va con el nombre de eMuwarez; el fichero que siembra, intacto.
+    assert otra["visto"] == {"prepared_path": str(entorno["uploads"] / f"{PROPUESTO}.mkv"), "status": "ready"}
+    assert destino.stat().st_ino == inodo and _sha(destino) == sembrado and _sha(peli["f"]) == sembrado
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'completed' WHERE id = ?", (otra["id"],))
+    entorno["conn"].commit()
+    _borrar(entorno, otra["id"])
+
+    r = _subir(entorno, peli["id"], peli["proposal_id"])   # y con los dos nombres ocupados, no se rehace nada
 
     assert r["job"]["status"] == "failed" and r["visto"] == {}
     assert "ya existe en la carpeta de subidas" in r["job"]["error_message"]
@@ -969,7 +987,7 @@ def test_un_archivo_que_no_es_mkv_se_enlaza_sin_tocar(entorno, mkv_base, monkeyp
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    destino = entorno["uploads"] / f"{PROPUESTO}.mp4"
+    destino = entorno["uploads"] / f"{FICHERO}.mp4"
     assert r["visto"]["prepared_path"] == str(destino), r["logs"]
     assert destino.stat().st_ino == peli["f"].stat().st_ino
     assert json.loads(r["job"]["remux_snapshot_json"]) == {"omitida": "no es MKV"}
@@ -1014,7 +1032,7 @@ def test_si_fallan_las_pistas_de_la_copia_se_borra_y_se_enlaza(entorno, mkv_base
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    destino = entorno["uploads"] / f"{PROPUESTO}.mkv"
+    destino = entorno["uploads"] / f"{FICHERO}.mkv"
     assert r["visto"]["status"] == "ready", r["logs"]
     assert destino.stat().st_ino == peli["f"].stat().st_ino and _sha(destino) == antes
     assert any("falló la edición de la copia (boom)" in m for m in r["logs"])
@@ -1026,7 +1044,7 @@ def test_ya_en_su_sitio_y_compartido_no_se_copia_encima(entorno, mkv_base, monke
     from emuwarez_uploadrr.services import upload_folder
     monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
     _modo(entorno, "solo_renombrar")
-    peli = _pelicula(entorno, mkv_base, carpeta=entorno["uploads"], nombre=f"{PROPUESTO}.mkv")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["uploads"], nombre=f"{FICHERO}.mkv")
     antes = _sha(peli["f"])
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
@@ -1040,7 +1058,7 @@ def test_ya_en_su_sitio_y_compartido_no_se_copia_encima(entorno, mkv_base, monke
 def test_si_no_se_puede_renombrar_en_subidas_falla(entorno, mkv_base):
     _modo(entorno, "ninguno")
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["uploads"] / "Peli (2024)", semilla=False)
-    ocupado = peli["f"].parent / f"{PROPUESTO}.mkv"
+    ocupado = peli["f"].parent / f"{FICHERO}.mkv"
     ocupado.write_bytes(b"otro")
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
@@ -1078,7 +1096,7 @@ def test_no_se_renombra_en_subidas_lo_que_siembra_otra_subida(entorno, mkv_base)
 
     assert r["visto"]["status"] == "ready", r["logs"]
     assert peli["f"].exists()                                   # con su nombre de siempre
-    assert (entorno["uploads"] / f"{PROPUESTO}.mkv").stat().st_ino == peli["f"].stat().st_ino
+    assert (entorno["uploads"] / f"{FICHERO}.mkv").stat().st_ino == peli["f"].stat().st_ino
     assert any(f"la subida #{otra} siembra desde ahí" in m for m in r["logs"])
 
 
@@ -1086,7 +1104,7 @@ def test_borrar_la_subida_no_se_lleva_el_archivo_que_ya_estaba_en_su_sitio(entor
     """Sin enlace propio, prepared_path es el archivo del elemento: no es nuestro."""
     from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
     _modo(entorno, "ninguno")
-    peli = _pelicula(entorno, mkv_base, carpeta=entorno["uploads"], nombre=f"{PROPUESTO}.mkv", semilla=False)
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["uploads"], nombre=f"{FICHERO}.mkv", semilla=False)
     r = _subir(entorno, peli["id"], peli["proposal_id"])
     assert r["visto"]["prepared_path"] == str(peli["f"]), r["logs"]
     entorno["conn"].execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (r["id"],))
@@ -1137,12 +1155,12 @@ def test_a_movie_on_another_disk_goes_to_that_disks_uploads_folder(entorno, mkv_
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
     assert r["visto"]["status"] == "ready", r["logs"]
-    destino = uploads_b / f"{PROPUESTO}.mkv"
+    destino = uploads_b / f"{FICHERO}.mkv"
     assert r["visto"]["prepared_path"] == str(destino)
     assert destino.stat().st_ino == peli["f"].stat().st_ino              # a hard link, not a symlink
     assert not destino.is_symlink()
     assert any("enlace duro" in m for m in r["logs"])
-    assert not (entorno["uploads"] / f"{PROPUESTO}.mkv").exists()
+    assert not (entorno["uploads"] / f"{FICHERO}.mkv").exists()
 
     entorno["conn"].execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (r["id"],))
     entorno["conn"].commit()
@@ -1159,8 +1177,8 @@ def test_a_movie_on_the_main_disk_stays_in_the_main_folder(entorno, mkv_base, mo
 
     r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    assert r["visto"]["prepared_path"] == str(entorno["uploads"] / f"{PROPUESTO}.mkv"), r["logs"]
-    assert (entorno["uploads"] / f"{PROPUESTO}.mkv").stat().st_ino == peli["f"].stat().st_ino
+    assert r["visto"]["prepared_path"] == str(entorno["uploads"] / f"{FICHERO}.mkv"), r["logs"]
+    assert (entorno["uploads"] / f"{FICHERO}.mkv").stat().st_ino == peli["f"].stat().st_ino
 
 
 def test_a_pack_on_another_disk_goes_whole_to_that_disks_uploads_folder(entorno, mkv_base, monkeypatch):
@@ -1174,7 +1192,7 @@ def test_a_pack_on_another_disk_goes_whole_to_that_disks_uploads_folder(entorno,
 
     assert r["visto"]["status"] == "ready", r["logs"]
     carpeta = Path(r["visto"]["prepared_path"])
-    assert carpeta.parent == uploads_b and carpeta.name.startswith("Serie S01")
+    assert carpeta.parent == uploads_b and carpeta.name.startswith("Show.S01.")
     assert {(carpeta / n).stat().st_ino for n in os.listdir(carpeta)} == {
         cap["f"].stat().st_ino for cap in pack["capitulos"]}
 
@@ -1188,7 +1206,7 @@ def test_a_retry_stays_in_the_folder_that_already_holds_the_release(entorno, mkv
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
     uploads_b = _second_disk(entorno, monkeypatch)
     primera = _subir(entorno, peli["id"], peli["proposal_id"])
-    assert primera["visto"]["prepared_path"] == str(uploads_b / f"{PROPUESTO}.mkv"), primera["logs"]
+    assert primera["visto"]["prepared_path"] == str(uploads_b / f"{FICHERO}.mkv"), primera["logs"]
     entorno["conn"].execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (primera["id"],))
     entorno["conn"].commit()
 
@@ -1197,4 +1215,4 @@ def test_a_retry_stays_in_the_folder_that_already_holds_the_release(entorno, mkv
     monkeypatch.setattr(os, "link", never)
     r = _subir(entorno, peli["id"], peli["proposal_id"], retry_of_job_id=primera["id"])
 
-    assert r["visto"]["prepared_path"] == str(uploads_b / f"{PROPUESTO}.mkv"), r["logs"]
+    assert r["visto"]["prepared_path"] == str(uploads_b / f"{FICHERO}.mkv"), r["logs"]

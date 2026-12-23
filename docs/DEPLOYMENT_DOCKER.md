@@ -25,10 +25,13 @@ Es lo único delicado del despliegue. El contenedor trabaja con tres:
 
 ### Qué pasa al subir
 
-1. La app calcula el nombre de eMuwarez; el fichero de la biblioteca conserva su nombre.
+1. La app calcula el título del torrent para cada tracker. El fichero de la biblioteca conserva su nombre.
 2. Lo enlaza en la carpeta de subidas. Una película o un capítulo suelto va directamente en la raíz; un pack de
    temporada, en una carpeta con el nombre del release y un enlace por capítulo, para que el torrent se llame como
-   el release sin tocar la carpeta de Sonarr.
+   el release sin tocar la carpeta de Sonarr. El enlace lleva el nombre con el que se descargó el release, el que
+   guardan Radarr y Sonarr. Si no lo saben, o el encode es de un grupo tuyo, la app genera uno en inglés, como
+   `Movie.2024.1080p.WEB-DL.DDP5.1.H.264-GRUPO`. Todos los trackers siembran ese mismo fichero, y lo que ya está
+   en la carpeta de una subida anterior conserva su nombre.
 3. Uploadrr crea el torrent desde ahí, lo sube a eMuwarez y se lo pasa a qBittorrent con esa carpeta como ruta
    de guardado. qBittorrent siembra desde la carpeta de subidas.
 

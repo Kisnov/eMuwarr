@@ -15,6 +15,7 @@ from .base import (
 )
 from ..i18n import t
 from ..models import LibraryItem, LocalStatus, MediaKind, NomenclatureStatus
+from ..release_names import arr_release_name
 
 
 # ---------------------------------------------------------------------------
@@ -440,7 +441,8 @@ def episode_to_library_item(
         size_bytes=size,
         local_status=local_status,
         nomenclature_status=_nomenclature(path, has_file),
-        raw_json=json.dumps({"episode": {c: episode.get(c) for c in CAMPOS_RAW_JSON_CAPITULO}}, ensure_ascii=False),
+        raw_json=json.dumps({"episode": {c: episode.get(c) for c in CAMPOS_RAW_JSON_CAPITULO},
+                             **arr_release_name(episode_file)}, ensure_ascii=False),
         poster_url=extract_poster_url(series.get("images")),
         backdrop_url=extract_backdrop_url(series.get("images")),
     )
