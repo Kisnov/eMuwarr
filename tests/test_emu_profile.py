@@ -271,7 +271,7 @@ def test_a_key_changed_during_the_read_does_not_bring_the_old_account_back(conn,
     finally:
         seguir.set()
         hilo.join(10)
-    assert vieja["ratio"] is None  # the replaced key's profile isn't shown either
+    assert vieja["username"] == "CuentaNueva" and vieja["ratio"]  # the replaced key's profile isn't shown either
     assert get_setting_canonical(conn, "emu.username") == "CuentaNueva"
     assert get_profile(conn)["username"] == "CuentaNueva"
 

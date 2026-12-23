@@ -97,6 +97,8 @@ def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tra
                 with _FETCHING:
                     _EN_CURSO.pop(lectura, None)
                 mia.set()
+            if not saved:  # the key changed during the read: the new one's profile, or none if it was removed
+                return get_profile(conn, refresh=refresh, tracker=tracker, limite=limite)
     shown = _shown(saved.get("perfil") or {})
     return {
         "configured": bool(key),

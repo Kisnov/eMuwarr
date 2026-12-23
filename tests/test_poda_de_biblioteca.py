@@ -394,8 +394,16 @@ def test_al_migrar_se_borra_lo_de_las_instancias_que_ya_no_existen(conn):
     assert {r[0] for r in conn.execute("SELECT external_id FROM library_items")} == {"sin instancia"}
 
 
-def test_a_hung_sonarr_is_not_asked_for_every_remaining_series(conn, arr, monkeypatch):
-    """Each series without an answer costs over a minute: after three in a row the rest stay as they were, seen."""
+@pytest.mark.parametrize("hung", [True, False])
+def test_a_hung_sonarr_is_not_asked_for_every_remaining_series(conn, arr, monkeypatch, hung):
+    """Each series without an answer costs over a minute: after three in a row the rest stay as they were, seen. Unless
+    Sonarr itself answers: then only those three are slow."""
+    def status(*_a):
+        if hung:
+            raise IntegrationError("sin respuesta", agotado=True)
+        return {}
+
+    monkeypatch.setattr(sonarr, "test_connection", status)
     monkeypatch.setattr(sonarr, "get_series", lambda url, _clave: [_serie(s) for s in range(1, 7)])
     arr[SONARR] = {s: [1] for s in range(1, 7)}
     _sincroniza(conn, SONARR, include_episodes=True)
@@ -413,7 +421,8 @@ def test_a_hung_sonarr_is_not_asked_for_every_remaining_series(conn, arr, monkey
     assert pedidas == [1, 2, 3, 4, 5, 6]  # 4 answered (with an error): the count starts again
     pedidas.clear()
     monkeypatch.setattr(sonarr, "get_episodes", lambda u, c, s: episodios(u, c, s, {}))
-    with pytest.raises(library.sync.SincronizacionParcial, match="6 serie"):
+    with pytest.raises(library.sync.SincronizacionParcial, match="6 serie") as parcial:
         _sincroniza(conn, SONARR, include_episodes=True)
-    assert pedidas == [1, 2, 3]
+    assert pedidas == ([1, 2, 3] if hung else [1, 2, 3, 4, 5, 6])
+    assert parcial.value.cut_short is hung
     assert _externos(conn, SONARR) == antes
