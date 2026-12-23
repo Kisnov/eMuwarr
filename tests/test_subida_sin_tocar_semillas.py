@@ -1540,6 +1540,20 @@ def test_two_trackers_queued_with_the_same_corrections_share_the_file(entorno, u
     assert second["visto"]["prepared_path"] == first["visto"]["prepared_path"]
 
 
+@pytest.mark.parametrize("uids", [(7, 8), (7, 7), (0, 0), (None, None)])
+def test_the_same_correction_on_another_track_is_not_the_same(uids):
+    """Many MKVs repeat their UIDs or leave them at zero: then only the position tells which track it was."""
+    from emuwarez_uploadrr.services.mkv_remux import fijar_pistas
+    seen = [{"id": n, "uid": uid, "type": "audio", "codec": "AC-3", "language": "eng"} for n, uid in enumerate(uids, 1)]
+    first, second = (fijar_pistas({n: {"new_name": "A mano"}}, seen) for n in (1, 2))
+    stored = json.loads(json.dumps(first))
+    assert uq._same_corrections(stored, first)
+    assert not uq._same_corrections(stored, second)
+    # From before pinning: by id.
+    old = {"1": {"new_name": "A mano"}}
+    assert uq._same_corrections(old, first) and not uq._same_corrections(old, second)
+
+
 def test_a_choice_does_not_give_way_to_the_language_another_upload_wrote():
     from emuwarez_uploadrr.services.mkv_remux import fijar_pistas, overrides_al_dia
     track = {"id": 1, "uid": 7, "type": "audio", "codec": "AAC"}

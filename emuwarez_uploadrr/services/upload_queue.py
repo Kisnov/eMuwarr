@@ -2791,16 +2791,15 @@ def _edited_languages(job: dict) -> tuple:
 def _same_corrections(one: dict, other: dict) -> bool:
     """Whether two jobs' track overrides ask for the same. By the track each one is pinned to (fijar_pistas), with its
     UID rounded as the browser sends it: preparing one job may reorder the file, and the other's ids are from before.
-    By id when one of them comes from before pinning, or when the UIDs are repeated."""
-    def by_track(overrides: dict) -> dict:
-        return {(p["type"], p["codec"], float(p["uid"] or 0)): _without_pin(ov)
-                for ov in overrides.values() if (p := (ov or {}).get("pista"))}
+    Also by id where the UID is repeated, and only by id when one of them comes from before pinning."""
+    pinned = all((ov or {}).get("pista") for ov in (*one.values(), *other.values()))
 
-    pinned = by_track(one), by_track(other)
-    if [len(p) for p in pinned] == [len(one), len(other)]:
-        return pinned[0] == pinned[1]
-    return ({str(tid): _without_pin(ov) for tid, ov in one.items()}
-            == {str(tid): _without_pin(ov) for tid, ov in other.items()})
+    def by_track(overrides: dict) -> dict:
+        def key(tid, pin: dict) -> tuple:
+            return pin["type"], pin["codec"], float(pin["uid"] or 0), str(tid) if pin.get("repeated_uid") else None
+        return {key(tid, ov["pista"]) if pinned else str(tid): _without_pin(ov) for tid, ov in overrides.items()}
+
+    return by_track(one) == by_track(other)
 
 
 def _without_pin(override: dict | None) -> dict:

@@ -273,9 +273,17 @@ def _misma_pista(pista: dict, vista: dict) -> bool:
 def fijar_pistas(overrides: dict | None, vistas: list[dict] | None) -> dict | None:
     """Los overrides con la pista a la que se refiere cada uno (`pista`), según la tabla que vio el usuario
     (`ordered_tracks`): el id de mkvmerge es una posición, y cambia si otra subida reordena el archivo antes de
-    aplicarlos. Los que ya la llevan se quedan como están."""
+    aplicarlos. Los que ya la llevan se quedan como están. `repeated_uid`: the UID (zero or none too) doesn't tell that
+    track from another one of the file."""
     por_id = {str(v.get("id")): v for v in vistas or [] if v.get("type")}
-    return {tid: {**ov, "pista": {k: por_id[str(tid)].get(k) for k in ("uid", "type", "codec", "language")}}
+    uids = [float(v.get("uid") or 0) for v in por_id.values()]
+
+    def pin(vista: dict) -> dict:
+        uid = float(vista.get("uid") or 0)
+        return {**{k: vista.get(k) for k in ("uid", "type", "codec", "language")},
+                **({"repeated_uid": True} if not uid or uids.count(uid) > 1 else {})}
+
+    return {tid: {**ov, "pista": pin(por_id[str(tid)])}
             if ov and not ov.get("pista") and str(tid) in por_id else ov
             for tid, ov in (overrides or {}).items()} or None
 
