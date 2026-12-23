@@ -218,6 +218,19 @@ def test_una_carpeta_con_un_solo_video_hace_el_torrent_del_video_y_no_de_su_srt(
     assert TorrentMaker({})._prepare_path(meta, carpeta) == str(carpeta / "Peli.2020.1080p.mkv")
 
 
+def test_una_subcarpeta_con_nombre_de_video_no_es_el_video(monkeypatch, tmp_path):
+    carpeta = tmp_path / "Peli.2020.1080p"
+    (carpeta / "Peli.2020.1080p.mkv").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    meta = {"is_dir": True, "filelist": []}
+
+    assert TorrentMaker({})._prepare_path(meta, carpeta) == str(carpeta)
+    (carpeta / "otra.mkv").write_bytes(b"x")
+    assert TorrentMaker({})._prepare_path(meta, carpeta) == str(carpeta / "otra.mkv")
+    (carpeta / "rota.mkv").symlink_to(tmp_path / "no-existe.mkv")  # still a video: hashing the folder then fails
+    assert TorrentMaker({})._prepare_path(meta, carpeta) == str(carpeta)
+
+
 def test_sin_mkbrr_instalado_se_usa_torf(monkeypatch, mensajes, tmp_path):
     peli = tmp_path / "Peli.mkv"
     peli.write_bytes(b"z" * 5000)

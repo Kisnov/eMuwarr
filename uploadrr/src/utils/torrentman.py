@@ -614,7 +614,9 @@ _VIDEOS_DEL_TORRENT = {".mkv", ".mp4", ".ts"}
 
 def _videos_sueltos(carpeta: Path) -> list:
     """Los vídeos con los que TorrentMaker._prepare_path decide si el torrent de la carpeta es solo de su único vídeo."""
-    return sorted(f for f in carpeta.iterdir() if f.suffix.lower() in _VIDEOS_DEL_TORRENT and "sample" not in f.name.lower())
+    # A folder can be called like a video. A broken link still counts: with it left out, the pack would go up incomplete.
+    return sorted(f for f in carpeta.iterdir()
+                  if f.suffix.lower() in _VIDEOS_DEL_TORRENT and "sample" not in f.name.lower() and not f.is_dir())
 
 
 def _fichero_de_mas(carpeta: Path, en_torrent: set, meta: dict) -> Optional[str]:
