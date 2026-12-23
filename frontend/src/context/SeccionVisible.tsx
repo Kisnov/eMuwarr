@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
 import { SyncContext, useSync } from './SyncContext'
+import { suscribirse } from '../api/eventos'
 
 /**
  * Si la sección que envuelve es la que se está viendo ahora mismo.
@@ -77,5 +78,29 @@ export function useAlSalir(hacer: () => void): void {
   useEffect(() => {
     if (seVeiaAntes.current && !seVe) hacerRef.current()
     seVeiaAntes.current = seVe
+  }, [seVe])
+}
+
+/**
+ * Listens to a server notice and runs `hacer` for it while the section is on screen. One that arrives while the section
+ * is hidden only marks it stale, and `hacer` runs once when it is seen again: the instance watch ends a task every few
+ * minutes, and the Panel and Ideas reloaded their whole lists for it under whatever section was open.
+ */
+export function useAvisoALaVista(tipo: string, hacer: () => void): void {
+  const seVe = useSeccionVisible()
+  const hacerRef = useRef(hacer)
+  hacerRef.current = hacer
+  const seVeRef = useRef(seVe)
+  seVeRef.current = seVe
+  const pendiente = useRef(false)
+  useEffect(() => suscribirse(tipo, () => {
+    if (seVeRef.current) hacerRef.current()
+    else pendiente.current = true
+  }), [tipo])
+  useEffect(() => {
+    if (seVe && pendiente.current) {
+      pendiente.current = false
+      hacerRef.current()
+    }
   }, [seVe])
 }

@@ -36,6 +36,7 @@ vi.mock('../RequestFormModal', () => ({
 
 import type { DashboardRecommendationItem } from '../../api/dashboard'
 import { getDashboardRecommendations } from '../../api/dashboard'
+import { suscribirse } from '../../api/eventos'
 import { getEmuComparisons, getLibraryItem } from '../../api/library'
 import { getNomenclatureFields } from '../../api/nomenclature'
 import { queueLote, runUploadChecks } from '../../api/uploads'
@@ -245,5 +246,20 @@ describe('«Subir seleccionadas» en Ideas', () => {
     await act(async () => { fijarVisible(true) })
     expect(document.querySelector('.lote-lista')).toBeNull()
     expect(casillas()).toHaveLength(0)
+  })
+})
+
+describe('Ideas oculta', () => {
+  it('no vuelve a pedir todas las ideas por «tarea-terminada» mientras está oculta; al volver, una vez', async () => {
+    await pagina()
+    await act(async () => { fijarVisible(false) })
+    const antes = vi.mocked(getDashboardRecommendations).mock.calls.length
+    await act(async () => {
+      for (const [tipo, cb] of vi.mocked(suscribirse).mock.calls) if (tipo === 'tarea-terminada') (cb as () => void)()
+    })
+    expect(vi.mocked(getDashboardRecommendations).mock.calls.length).toBe(antes)
+
+    await act(async () => { fijarVisible(true) })
+    await esperar(() => vi.mocked(getDashboardRecommendations).mock.calls.length === antes + 1)
   })
 })

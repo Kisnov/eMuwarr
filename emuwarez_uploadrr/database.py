@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 DB_FILE = CONFIG_DIR / "emuwarez_uploadrr.db"
 
-SCHEMA_VERSION = 73
+SCHEMA_VERSION = 74
 
 # Fase A del plan multitracker: el tracker de las filas de antes de que hubiera varios. Es `services.trackers.POR_DEFECTO`
 # (aquí en literal para que la base no importe servicios; test_tracker_en_la_base.py comprueba que coinciden).
@@ -784,7 +784,7 @@ def _migrate_library_items_title_slug(conn: sqlite3.Connection) -> None:
     _anadir_columna(conn, "library_items", "title_slug", "TEXT")
 
 
-def _migrate_library_items_media_info(conn: sqlite3.Connection) -> None:
+def _migrate_library_items_media_info(conn: sqlite3.Connection, desde: int = 0) -> None:
     """Add video_codec/audio_codec/audio_languages/subtitle_languages to
     library_items — parsed from Radarr/Sonarr's own movieFile/episodeFile
     `mediaInfo` sub-object (Phase 6A of the nomenclature/MediaInfo batch),
@@ -809,6 +809,11 @@ def _migrate_library_items_media_info(conn: sqlite3.Connection) -> None:
     # NOT actually run (nomenclature_checked_at IS NULL) must fall back to the
     # honest default: 'No comprobada' when a file is on disk, 'N/A' otherwise.
     # Idempotent — checked items (checked_at set) are never touched.
+    # Only when crossing schema 24 (it shipped with schema 23): applying a
+    # rename sets 'Correcta' without nomenclature_checked_at, so running it on
+    # every schema bump reset those verdicts.
+    if desde >= 24:
+        return
     conn.execute(
         "UPDATE library_items SET nomenclature_status = CASE "
         "  WHEN local_status IN ('Disponible','Subido','Subiendo') AND path IS NOT NULL "
@@ -840,10 +845,15 @@ def _migrate_library_items_hierarchy(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_library_tvdb ON library_items(tvdb_id)")
 
 
-def _migrate_dominio_emu_warez(conn: sqlite3.Connection) -> None:
+def _migrate_dominio_emu_warez(conn: sqlite3.Connection, desde: int = 0) -> None:
     """Esquema 39: eMuwarez pasó de emuwarez.com a emu-warez.com, y el viejo ya
     no responde. Los enlaces guardados (torrents subidos, peticiones, avisos,
-    ajustes) se reescriben para que sigan abriéndose."""
+    ajustes) se reescriben para que sigan abriéndose.
+
+    Only for a database from before schema 40 (39 brought it, and a regex fix followed while still at 39): on every
+    bump it scanned whole tables that were already rewritten."""
+    if desde >= 40:
+        return
     for tabla, columna in (
         ("upload_jobs", "result_url"), ("upload_artifacts", "url"), ("upload_artifacts", "value"),
         ("request_items", "url"), ("request_items", "emu_id"), ("notifications", "link"), ("settings", "value"), ("app_state", "value"),
@@ -1132,12 +1142,16 @@ def _migrate_upload_jobs_opciones_tracker(conn: sqlite3.Connection) -> None:
         _anadir_columna(conn, "upload_jobs", nombre, "INTEGER")
 
 
-def _migrate_upload_jobs_trailer_estado(conn: sqlite3.Connection) -> None:
+def _migrate_upload_jobs_trailer_estado(conn: sqlite3.Connection, desde: int = 0) -> None:
     """Esquema 54: `trailer_estado`, lo que dijo la comprobación del tráiler al terminar la subida (services/
     trailer_check.py): 'incluido', 'falta' (eMuwarez lo exige y hay que ponerlo a mano) o 'a_mano' (el usuario dijo
     que ya lo puso). NULL: no se comprobó o no se pudo. Las de antes se deducen de lo que dejaron: el artefacto
-    `trailer_url` o la línea de aviso del registro. Siempre con `IS NULL`: no pisa lo que el usuario marcó."""
+    `trailer_url` o la línea de aviso del registro. Siempre con `IS NULL`: no pisa lo que el usuario marcó.
+
+    The backfill only runs when crossing schema 54: since then the upload writes it when it ends."""
     _anadir_columna(conn, "upload_jobs", "trailer_estado", "TEXT")
+    if desde >= 54:
+        return
     conn.execute(
         "UPDATE upload_jobs SET trailer_estado = 'incluido' WHERE trailer_estado IS NULL AND id IN ("
         "SELECT upload_job_id FROM upload_artifacts WHERE artifact_type = 'trailer_url')"
@@ -1188,6 +1202,25 @@ def _migrate_intake_approval(conn: sqlite3.Connection, desde: int) -> None:
                         AND library_item_id IN (
                             SELECT l.id FROM library_items l JOIN instances i ON i.id = l.instance_id
                             WHERE i.type = 'carpeta' AND l.item_type IN ('movie', 'episode'))""")
+
+
+def _migrate_query_indexes(conn: sqlite3.Connection) -> None:
+    """Schema 74: indexes for lookups that scanned the whole table. Plain (not UNIQUE) so legacy duplicates cannot
+    stop the migration, and IF NOT EXISTS so it is safe to run twice. A new database gets them here too.
+    - emu_catalog(tracker, torrent_id): the incremental catalog read replaces and looks up torrents by id.
+    - request_matches(request_item_id, confidence DESC): the best match of each request, in every list and count.
+    - nomenclature_proposals(library_item_id): the latest proposal of an item.
+    - upload_artifacts(upload_job_id): an upload's artifacts and screenshots.
+    - task_runs(name): a task's history (ORDER BY id comes with the implicit rowid)."""
+    for sql in (
+        "CREATE INDEX IF NOT EXISTS idx_emu_catalog_tracker_torrent ON emu_catalog(tracker, torrent_id)",
+        ("CREATE INDEX IF NOT EXISTS idx_request_matches_request_confidence "
+         "ON request_matches(request_item_id, confidence DESC)"),
+        "CREATE INDEX IF NOT EXISTS idx_nomenclature_proposals_item ON nomenclature_proposals(library_item_id)",
+        "CREATE INDEX IF NOT EXISTS idx_upload_artifacts_job ON upload_artifacts(upload_job_id)",
+        "CREATE INDEX IF NOT EXISTS idx_task_runs_name ON task_runs(name)",
+    ):
+        conn.execute(sql)
 
 
 def _migrate_upload_jobs_adoptada(conn: sqlite3.Connection) -> None:
@@ -1317,7 +1350,7 @@ def _migrate_perfil_historial(conn: sqlite3.Connection) -> None:
     """)
 
 
-def _migrate_upload_jobs_torrent_subido(conn: sqlite3.Connection) -> None:
+def _migrate_upload_jobs_torrent_subido(conn: sqlite3.Connection, desde: int = 0) -> None:
     """Esquema 44: `torrent_subido` (qBittorrent siembra del enlace de esa subida, antes se buscaba en todo el
     registro) y el índice del registro, que sirve a MAX(sequence) y a leer el final o lo posterior a una línea."""
     _anadir_columna(conn, "upload_jobs", "torrent_subido", "INTEGER NOT NULL DEFAULT 0")
@@ -1326,6 +1359,10 @@ def _migrate_upload_jobs_torrent_subido(conn: sqlite3.Connection) -> None:
     )
     # Las de antes, por lo que dejaron escrito (QBIT_AÑADIDO de upload_execution, y la línea fija de Uploadrr).
     # Siempre, no solo con la columna nueva: si una pasada cayó entre el ALTER y este UPDATE, la siguiente lo completa.
+    # Only when crossing schema 44 (the version is stored at the end, so a failed pass still sees `desde` below it):
+    # since then append_upload_log marks the upload when it writes the line, and repeating it scanned the whole log.
+    if desde >= 44:
+        return
     conn.execute(
         "UPDATE upload_jobs SET torrent_subido = 1 WHERE torrent_subido = 0 AND id IN ("
         "SELECT upload_job_id FROM upload_job_logs "
@@ -1570,8 +1607,11 @@ def _migrate_nomenclature_year_series(conn: sqlite3.Connection) -> None:
         _anadir_columna(conn, "nomenclature_proposals", col, col_def)
 
 
-def _migrate_settings_phase10a(conn: sqlite3.Connection) -> None:
-    """Insert default Phase 10A settings if not already present."""
+def _migrate_settings_phase10a(conn: sqlite3.Connection, desde: int = 0) -> None:
+    """Insert default Phase 10A settings if not already present. Only when crossing schema 12 (where they were
+    introduced): seeding them on every bump would bring back a row deleted on purpose."""
+    if desde >= 12:
+        return
     defaults = [
         ("default_release_tag",      "EMUWAREZ",                              0),
         ("provider_priority_order",  '["AMZN","NF","DSNP","MAX","ATVP"]',     0),
@@ -1585,8 +1625,9 @@ def _migrate_settings_phase10a(conn: sqlite3.Connection) -> None:
         )
 
 
-def _migrate_settings_phase10e(conn: sqlite3.Connection) -> None:
-    """Insert default Phase 10E Uploadrr runtime settings if not already present.
+def _migrate_settings_phase10e(conn: sqlite3.Connection, desde: int = 0) -> None:
+    """Insert default Phase 10E Uploadrr runtime settings if not already present. Only when crossing schema 13 (where
+    they were introduced), like phase 10A.
 
     Defaults are conservative and require operator review: python_path
     assumes the Docker image layout (/usr/local/bin/python); host/manual
@@ -1596,6 +1637,8 @@ def _migrate_settings_phase10e(conn: sqlite3.Connection) -> None:
     as the single source of truth for that default, rather than duplicating
     it here (see services/uploadrr_contract.py::get_allowed_roots).
     """
+    if desde >= 13:
+        return
     defaults = [
         ("uploadrr.runtime_type", "uploadrr_emu", 0),
         ("uploadrr.python_path", "/usr/local/bin/python", 0),
@@ -2052,8 +2095,8 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
         _migrate_request_items_phase8b(conn)
         _migrate_request_readiness_tables(conn)
         _migrate_nomenclature_phase10a(conn)
-        _migrate_settings_phase10a(conn)
-        _migrate_settings_phase10e(conn)
+        _migrate_settings_phase10a(conn, desde)
+        _migrate_settings_phase10e(conn, desde)
         _migrate_scheduled_tasks_table(conn)
         _migrate_library_items_phase11e(conn)
         _migrate_library_items_title_slug(conn)
@@ -2061,7 +2104,7 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
         _migrate_request_items_extra_ids(conn)
         _migrate_drop_priority_columns(conn)
         _migrate_instances_unique_name(conn)
-        _migrate_library_items_media_info(conn)
+        _migrate_library_items_media_info(conn, desde)
         _migrate_library_items_hierarchy(conn)
         _migrate_notifications_table(conn)
         _migrate_emu_catalog(conn)
@@ -2084,14 +2127,14 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
         _migrate_qbit_port_into_url(conn)
         _migrate_library_items_tvmaze_id(conn)
         _migrate_library_items_release_group(conn)
-        _migrate_dominio_emu_warez(conn)
+        _migrate_dominio_emu_warez(conn, desde)
         _migrate_nomenclature_torrent_name(conn)
         _migrate_quitar_peticiones_de_ejemplo(conn)
         _migrate_request_items_last_seen(conn)
         _migrate_upload_jobs_request_snapshot(conn)
         _migrate_request_items_posters(conn)
         _migrate_library_items_last_seen(conn)
-        _migrate_upload_jobs_torrent_subido(conn)
+        _migrate_upload_jobs_torrent_subido(conn, desde)
         _migrate_auth_sessions_last_used(conn)
         _migrate_scheduled_tasks_run_at(conn)
         _migrate_upload_jobs_pasos(conn)
@@ -2102,7 +2145,7 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
         _migrate_upload_jobs_opciones_tracker(conn)
         if desde < 53:
             _migrate_imgbox_a_pixhost(conn)
-        _migrate_upload_jobs_trailer_estado(conn)
+        _migrate_upload_jobs_trailer_estado(conn, desde)
         _migrate_upload_jobs_reenvio_qbit(conn)
         _migrate_perfil_historial_completo(conn)
         _migrate_mis_torrents(conn)
@@ -2124,6 +2167,7 @@ def init_db(conn: Optional[sqlite3.Connection] = None) -> None:
         _migrate_upload_jobs_adoptada(conn)
         _migrate_upload_jobs_personal_signature(conn)
         _migrate_intake_approval(conn, desde)
+        _migrate_query_indexes(conn)
         set_state(conn, "schema_version", str(SCHEMA_VERSION))
         conn.commit()
         if recortadas:
