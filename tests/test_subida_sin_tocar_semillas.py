@@ -1311,8 +1311,8 @@ def test_the_checks_count_the_tagged_copy_another_tracker_prepared(entorno, unta
     assert first["job"]["status"] == "ready", first["logs"]
     entorno["conn"].execute("UPDATE upload_jobs SET status = 'completed', torrent_subido = 1 WHERE id = ?", (first["id"],))
     entorno["conn"].commit()
-    # Without the setting too: what is there goes as it is, it isn't written again.
-    _sin_copias_reflink(entorno, change not in ("another language", "untagged there"))
+    # With copies still allowed, only what is already there can block: it goes as it is, it isn't written again.
+    _sin_copias_reflink(entorno, change in (None, "same tracker"))
     prepared = Path(first["visto"]["prepared_path"])
     if change == "original replaced":
         os.utime(movie["f"], (1, 1))
@@ -1325,8 +1325,7 @@ def test_the_checks_count_the_tagged_copy_another_tracker_prepared(entorno, unta
     check = next(c for c in run_upload_checks(entorno["conn"], movie["id"], scope="content", tracker=tracker,
                                               ajustes=chosen)["checks"] if c["id"] == "idioma_audio")
     assert (check["status"], check.get("fix")) == (
-        ("ok", None) if not change else ("fail", None) if "language" in change or "there" in change
-        else ("fail", "reflink_setting"))
+        "fail" if change else "ok", "reflink_setting" if change == "same tracker" else None)
     if change == "another language":
         assert check["message"] == (
             f"«{prepared.name}» ya está preparado para la subida #{first['id']} con el audio en ENG / ESP, no en "
@@ -1334,6 +1333,8 @@ def test_the_checks_count_the_tagged_copy_another_tracker_prepared(entorno, unta
         return  # the job shares the file whatever was chosen
     if change == "untagged there":
         assert "la pista de audio 2 no tiene idioma (und) en el archivo que siembra" in check["message"]
+    if change == "original replaced":
+        assert f"ya está preparado para la subida #{first['id']} (eMuwarez), pero el original" in check["message"]
 
     # The job agrees.
     second = _subir(entorno, movie["id"], movie["proposal_id"], tracker=tracker)
@@ -1363,3 +1364,31 @@ def test_the_checks_count_the_tagged_pack_another_tracker_prepared(
     assert check["status"] == status, check
     second = _subir(entorno, pack["id"], tracker=tracker)
     assert second["job"]["status"] == ("ready" if status == "ok" else "failed"), second["logs"]
+
+
+def test_a_shared_file_whose_track_name_says_more_than_its_tag_is_not_another_language(
+        entorno, untagged_mkv, monkeypatch, herramientas):
+    """`cat` named «Valencià»: preparing leaves the tag the original had, so both files say the same."""
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.mkv_remux import idiomas_de_las_pistas
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    if herramientas == "falsos":
+        data = json.loads(untagged_mkv.read_text(encoding="utf-8"))
+        data["tracks"][1]["properties"].update(language="cat", language_ietf="ca", track_name="Valencià")
+        untagged_mkv.write_text(json.dumps(data), encoding="utf-8")
+    else:
+        subprocess.run(["mkvpropedit", str(untagged_mkv), "--edit", "track:2", "--set", "language=cat", "--set",
+                        "name=Valencià"], check=True, capture_output=True)
+    assert idiomas_de_las_pistas(str(untagged_mkv)) != idiomas_de_las_pistas(str(untagged_mkv), only_tags=True)
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    _modo(entorno, "solo_renombrar")
+    movie = _pelicula(entorno, untagged_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    first = _subir(entorno, movie["id"], movie["proposal_id"])
+    assert first["job"]["status"] == "ready", first["logs"]
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'completed', torrent_subido = 1 WHERE id = ?", (first["id"],))
+    entorno["conn"].commit()
+
+    check = next(c for c in run_upload_checks(entorno["conn"], movie["id"], scope="content", tracker="nobs")["checks"]
+                 if c["id"] == "idioma_audio")
+    assert check["status"] == "ok", check
+    assert _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")["job"]["status"] == "ready"

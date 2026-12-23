@@ -2301,6 +2301,13 @@ def _preparada_para_otro_tracker(conn, ruta: str, t: "_Trabajo") -> dict | None:
     return filas[0]
 
 
+def _not_redone(otra: dict, destino: str, motivo: str) -> str:
+    """Why what another tracker's upload (`otra`) prepared in `destino` can be neither shared nor redone."""
+    return i18n.t("«{file}» ya está preparado para la subida #{job_id} ({tracker}), pero {reason}: no se rehace para no "
+                  "romper ese torrent.", file=os.path.basename(destino), job_id=otra["id"],
+                  tracker=trackers.obtener(otra.get("tracker") or trackers.POR_DEFECTO).nombre, reason=motivo)
+
+
 def shared_preparation(conn, destino: str, item_id: int, tracker: str, ficheros: list, *, idiomas: dict | None = None,
                        is_season: bool = False) -> tuple[bool, str | None]:
     """(whether an upload of this item to `tracker` would share what another tracker's left in `destino`, as
@@ -2311,13 +2318,18 @@ def shared_preparation(conn, destino: str, item_id: int, tracker: str, ficheros:
     job = _Trabajo(job_id=0, conn=conn, job={"tracker": tracker}, item={}, item_id=item_id, is_season=is_season,
                    overrides=None, season_overrides={})
     other = _preparada_para_otro_tracker(conn, destino, job)
-    if other is None or _motivo_preparacion_cambiada(other, destino, ficheros, is_season) is not None:
+    if other is None:
         return False, None
+    if changed := _motivo_preparacion_cambiada(other, destino, ficheros, is_season):
+        return True, _not_redone(other, destino, changed)
     if untagged := _sin_idioma_preparado(destino):
         return True, _untagged_seeded(untagged, other["id"])
     for _i, original, nombre in ficheros:
-        wanted = (idiomas_de_las_pistas(original, overrides=_overrides_de_pack(original, {"idiomas": idiomas}))
-                  if is_season else idiomas_de_las_pistas(original, idiomas=idiomas))
+        named = (idiomas_de_las_pistas(original, overrides=_overrides_de_pack(original, {"idiomas": idiomas}))
+                 if is_season else idiomas_de_las_pistas(original, idiomas=idiomas))
+        # A tag the original has is never rewritten, even if the track's name says more («Latino» on a `spa` one).
+        tags = idiomas_de_las_pistas(original, only_tags=True)
+        wanted = [name if tag == "UND" else tag for tag, name in zip(tags or [], named or [])]
         there = idiomas_de_las_pistas(os.path.join(destino, nombre) if is_season else destino, only_tags=True)
         # Sorted: preparing may have put the tracks in another order. An unknown one is asked for by its own check.
         if wanted and there and "UND" not in wanted and sorted(wanted) != sorted(there):
@@ -2338,9 +2350,7 @@ def _reutilizar_de_otro_tracker(t: "_Trabajo", otra: dict) -> bool:
     motivo = _motivo_preparacion_cambiada(otra, t.destino_uploadrr, t.ficheros, t.is_season,
                                           sin_huellas_vale=bool(t.job.get("copia_de_job_id")))
     if motivo:
-        _fail(job_id, i18n.t("«{file}» ya está preparado para la subida #{job_id} ({tracker}), pero {reason}: no se "
-                             "rehace para no romper ese torrent.", file=os.path.basename(t.destino_uploadrr),
-                             job_id=otra["id"], tracker=nombre_otro, reason=motivo))
+        _fail(job_id, _not_redone(otra, t.destino_uploadrr, motivo))
         return False
     # El tracker de la otra no se hereda: aquí se sube a este. Capturas y torrent, sí.
     pasos = json.dumps([p for p in read_substeps(otra.get("pasos_uploadrr_json")) if p in REUSABLE_SUBSTEPS])
