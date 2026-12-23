@@ -25,8 +25,10 @@ from ...integrations import ai_chat, tmdb
 from ...integrations.base import IntegrationError, extract_release_group, texto_de_error
 from ...models import InstanceConfig, LibraryItem, LocalStatus, MediaKind, NomenclatureStatus
 from ..full_disc import BDMV, DISC_FOLDERS, VIDEO_TS, disc_folder_root, disc_size, disc_source, main_stream
-from .sync import (MIN_HELD_REMOVALS, SyncAlreadyRunning, _sin_sincronizar, _update_season_rollup, recompute_after_sync,
-                   upsert_library_item)
+from .sync import (
+    MIN_HELD_REMOVALS, SyncAlreadyRunning, _marcar_vistos, _sin_sincronizar, _update_season_rollup,
+    recompute_after_sync, upsert_library_item,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -694,6 +696,7 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
             clave = f"{_clave(info['titulo']) or info['titulo']}:{info['anio'] or ''}:{info['resolucion'] or ''}"
             series.setdefault(clave, []).append((ruta, info))
     hechos = 0
+    vistos: list[int] = []  # unchanged rows: their mark goes in one UPDATE at the end
 
     def _fichero(ruta: str, info: dict, item_type: str, external_id: str, ficha: dict, raw: dict, **campos) -> LibraryItem:
         nonlocal hechos
@@ -715,7 +718,7 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
                                  "file_id": [estado.st_dev, estado.st_ino]}, ensure_ascii=False),
             **_media(ruta, guardada, mtime, size), **ficha, **campos,
         )
-        upsert_library_item(conn, item, notify_missing=False, seen_at=visto)
+        upsert_library_item(conn, item, notify_missing=False, seen_at=visto, seen_ids=vistos)
         hechos += 1
         if on_progress:
             on_progress(hechos)
@@ -745,7 +748,10 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
         _fichero(ruta, info, MediaKind.MOVIE.value, external_id, ficha, raw)
 
     for clave, capitulos in series.items():
-        _escanear_serie(conn, instance, raiz, clave, capitulos, visto=visto, busquedas=busquedas, fichero=_fichero)
+        _escanear_serie(conn, instance, raiz, clave, capitulos, visto=visto, busquedas=busquedas, fichero=_fichero,
+                        vistos=vistos)
+    _marcar_vistos(conn, vistos, visto)
+    conn.commit()
     if busquedas.activas and contar_pendientes(conn, instance.id):
         # The ids and the searches left go to the task's next pass, in a minute rather than in an hour.
         from ..scheduler import TASK_CARPETAS, pedir_pronto
@@ -789,7 +795,7 @@ def _ficha_de(guardada: dict) -> dict:
 
 
 def _escanear_serie(conn, instance: InstanceConfig, raiz: str, clave: str, capitulos: list[tuple[str, dict]], *,
-                    visto: str, busquedas: _Busquedas, fichero) -> None:
+                    visto: str, busquedas: _Busquedas, fichero, vistos: list[int]) -> None:
     titulo = capitulos[0][1]["titulo"]
     anio = next((info["anio"] for _, info in capitulos if info["anio"]), None)
     external_id = f"serie:{clave}"
@@ -810,7 +816,7 @@ def _escanear_serie(conn, instance: InstanceConfig, raiz: str, clave: str, capit
         instance, MediaKind.SERIES.value, external_id, path=os.path.commonpath(sorted(carpetas)),
         local_status=LocalStatus.AVAILABLE.value, nomenclature_status=NomenclatureStatus.NA.value,
         raw_json=json.dumps(raw, ensure_ascii=False), **ficha,
-    ), notify_missing=False, seen_at=visto)
+    ), notify_missing=False, seen_at=visto, seen_ids=vistos)
     nombre = ficha["title"]
     ids = {k: ficha.get(k) for k in ("tmdb_id", "imdb_id", "tvdb_id")}
     temporadas = raw.get("temporadas") or {}
@@ -822,7 +828,7 @@ def _escanear_serie(conn, instance: InstanceConfig, raiz: str, clave: str, capit
             instance, MediaKind.SEASON.value, f"season:{clave}:{n}", title=_titulo_temporada(nombre, n),
             year=ficha.get("year"), season_number=n, parent_id=serie_id, local_status=LocalStatus.AVAILABLE.value,
             nomenclature_status=NomenclatureStatus.NA.value, **ids,
-        ), notify_missing=False, seen_at=visto)
+        ), notify_missing=False, seen_at=visto, seen_ids=vistos)
         estreno = (temporadas.get(str(n)) or {}).get("estreno")
         items = []
         for ruta, info in sorted(lista, key=lambda c: c[1]["episodios"]):

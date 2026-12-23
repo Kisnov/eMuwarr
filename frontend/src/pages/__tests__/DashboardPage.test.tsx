@@ -982,3 +982,21 @@ describe('Panel: recargas que se cruzan', () => {
     expect(carril('Listo para subir').textContent).not.toContain('Vieja')
   })
 })
+
+describe('Panel: avisos de tareas con el Panel oculto', () => {
+  it('no recarga por «tarea-terminada» mientras está oculto, y recarga una vez al volver', async () => {
+    vi.mocked(getDashboardRecommendations).mockResolvedValue({ items: [] })
+    await pagina()
+    await act(async () => { fijarVisible(false) })
+    const antes = vi.mocked(getDashboardRecommendations).mock.calls.length
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        for (const [tipo, cb] of vi.mocked(suscribirse).mock.calls) if (tipo === 'tarea-terminada') (cb as () => void)()
+      })
+    }
+    expect(vi.mocked(getDashboardRecommendations).mock.calls.length).toBe(antes)
+
+    await act(async () => { fijarVisible(true) })
+    await esperar(() => vi.mocked(getDashboardRecommendations).mock.calls.length === antes + 1)
+  })
+})

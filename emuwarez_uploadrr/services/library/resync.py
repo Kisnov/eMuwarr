@@ -157,6 +157,7 @@ def resync_single_item(conn: sqlite3.Connection, item_id: int) -> dict:
         conn.commit()
         return {"ok": True}
     except Exception as exc:
+        conn.rollback()  # a series cut halfway leaves its seasons and episodes uncommitted
         logger.warning("No se pudo resincronizar el item %s tras el renombrado: %s", item_id, texto_de_error(exc))
         return {"ok": False, "message": texto_de_error(exc)}
 
