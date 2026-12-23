@@ -33,9 +33,11 @@ import signal
 import subprocess
 import threading
 import time
+import weakref
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 
 from .. import i18n
 from ..database import connect
@@ -50,7 +52,36 @@ _REMUXES: set[subprocess.Popen] = set()
 _REMUXES_LOCK = threading.Lock()
 _apagando = False
 
+# One lock per file being edited, dropped once nobody holds or waits for it.
+_FILE_LOCKS: weakref.WeakValueDictionary[str, threading.RLock] = weakref.WeakValueDictionary()
+_FILE_LOCKS_GUARD = threading.Lock()
+
 REMUX_CONFIRMATION_TOKEN = "REORDENAR_PISTAS"
+
+
+@contextmanager
+def editing_file(path: str, on_wait: Callable[[], None] | None = None) -> Iterator[None]:
+    """Only one thread at a time edits (or links, or clones) the same real file: two uploads preparing one source
+    wrote the same temporary file and left the original truncated. Whoever waited must read the file again: the other
+    one may have edited or linked it. `on_wait` is called once if there is somebody to wait for. The locks live in
+    this process (one server process): the CLI, a process of its own, neither holds nor waits for them.
+
+    Reentrant, so a caller can cover «look, edit and link» around apply_remux. To never deadlock: hold one file at a
+    time (release the original before editing its copy), don't enter with an open write transaction, and don't take
+    LINKS_LOCK or enter holding _REMUXES_LOCK."""
+    real = os.path.realpath(path)
+    with _FILE_LOCKS_GUARD:
+        lock = _FILE_LOCKS.get(real)
+        if lock is None:
+            lock = _FILE_LOCKS[real] = threading.RLock()
+    if not lock.acquire(blocking=False):
+        if on_wait:
+            on_wait()
+        lock.acquire()
+    try:
+        yield
+    finally:
+        lock.release()
 
 
 def _get_target_path(library_item_id: int, conn) -> tuple[str | None, bool]:
@@ -228,6 +259,54 @@ def _por_id(overrides: dict | None) -> dict[int, dict]:
     return salida
 
 
+def _misma_pista(pista: dict, vista: dict) -> bool:
+    """Si `pista` (de mkvmerge -J) es la que se vio como `vista`. Un reordenado conserva el UID; el resto descarta otro
+    archivo con los mismos UID (1, 2, 3…). El UID tiene 64 bits y `vista` pasó por el navegador, que lo redondea a un
+    double: se compara redondeado. Lo que cambia una edición (nombre, banderas, un idioma que faltaba) no cuenta."""
+    props = pista.get("properties") or {}
+    idioma = lang_display_name(vista.get("language"))
+    return (float(props.get("uid") or 0) == float(vista.get("uid") or 0)
+            and pista.get("type") == vista.get("type") and pista.get("codec") == vista.get("codec")
+            and idioma in (_UNKNOWN_LANG_NAME, lang_display_name(props.get("language"))))
+
+
+def fijar_pistas(overrides: dict | None, vistas: list[dict] | None) -> dict | None:
+    """Los overrides con la pista a la que se refiere cada uno (`pista`), según la tabla que vio el usuario
+    (`ordered_tracks`): el id de mkvmerge es una posición, y cambia si otra subida reordena el archivo antes de
+    aplicarlos. Los que ya la llevan se quedan como están."""
+    por_id = {str(v.get("id")): v for v in vistas or [] if v.get("type")}
+    return {tid: {**ov, "pista": {k: por_id[str(tid)].get(k) for k in ("uid", "type", "codec", "language")}}
+            if ov and not ov.get("pista") and str(tid) in por_id else ov
+            for tid, ov in (overrides or {}).items()} or None
+
+
+def overrides_al_dia(overrides: dict | None, mkv_json: dict) -> dict[int, dict] | None:
+    """Los overrides con el id que tiene ahora cada pista fijada (fijar_pistas), o None si alguna ya no está. Uno sin
+    fijar se queda con su id. La que sigue donde se vio vale aunque otra case también: hay MKV con los UID repetidos o a
+    cero."""
+    salida: dict[int, dict] = {}
+    for tid, ov in _por_id(overrides).items():
+        if ov.get("pista"):
+            iguales = [p["id"] for p in mkv_json.get("tracks") or [] if _misma_pista(p, ov["pista"])]
+            if tid not in iguales:
+                if len(iguales) != 1:
+                    return None
+                tid = iguales[0]
+            if tid in salida:  # dos elecciones no pueden ir a la misma pista
+                return None
+        salida[tid] = ov
+    return salida
+
+
+def refijar_pistas(overrides: dict[int, dict], quedaron: list[dict], mkv_json: dict) -> dict | None:
+    """Los overrides, por el id de antes de apply_remux, fijados a las pistas del archivo que dejó: `quedaron` son sus
+    `ordered_tracks`, en el orden que tienen ahora. Al reordenar, mkvmerge da otro UID a los repetidos o a cero, y un
+    reintento no los encontraría."""
+    ahora = {p["id"]: n for n, p in enumerate(quedaron)}
+    return fijar_pistas({ahora[tid]: {k: v for k, v in ov.items() if k != "pista"}
+                         for tid, ov in overrides.items() if tid in ahora}, build_track_plan(mkv_json)["tracks"])
+
+
 def idiomas_elegidos(overrides: dict | None) -> dict[int, str]:
     """El idioma elegido para cada pista sin idioma, sacado de los overrides."""
     return {tid: ov["language"] for tid, ov in _por_id(overrides).items()
@@ -298,7 +377,8 @@ def idiomas_de_las_pistas(ruta: str | None, *, overrides: dict | None = None,
     leido = read or read_tracks_json(ruta)
     if not leido.get("ok"):
         return None
-    elegidos = idiomas_elegidos(overrides) or idiomas_elegidos(overrides_de_idiomas(leido["data"], idiomas))
+    elegidos = (idiomas_elegidos(overrides_al_dia(overrides, leido["data"]))
+                or idiomas_elegidos(overrides_de_idiomas(leido["data"], idiomas)))
     audio = [p for p in leido["data"].get("tracks") or [] if p.get("type") == "audio"]
     if solo_principales:
         por_mediainfo = _secundarias_por_mediainfo(ruta)
@@ -826,6 +906,14 @@ def apply_track_overrides(plan: dict, overrides: dict[int, dict] | None) -> dict
     }
 
 
+def overrides_cambian(plan: dict, overrides: dict[int, dict] | None, modo: str) -> bool:
+    """Si lo elegido a mano cambia algo de un plan de build_remux_plan que por sí solo no cambia nada."""
+    if not overrides or plan.get("status") != "warning":
+        return False
+    return apply_track_overrides(plan, overrides if renombra(modo) else _sin_nombres(_por_id(overrides))).get(
+        "any_changed", False)
+
+
 def build_mkvmerge_args(
     output_path: str, source_path: str, plan: dict, *, gui_mode: bool = False
 ) -> list[str]:
@@ -885,6 +973,17 @@ def build_mkvpropedit_args(path: str, plan: dict) -> list[str]:
             selector = f"track:={uid}" if uid else f"track:{int(t['id']) + 1}"
             args += ["--edit", selector, *cambios]
     return args
+
+
+def _mkvpropedit_commands(path: str, plan: dict) -> list[list[str]]:
+    """The mkvpropedit runs that apply the plan: one, unless several tracks share a UID (or have none). It takes two of
+    those for the same track within one run, and by UID it always edits the first, so then it is one run per track, by
+    position."""
+    tracks = plan["ordered_tracks"]
+    if len({t.get("uid") for t in tracks}) == len(tracks):
+        return [build_mkvpropedit_args(path, plan)]
+    runs = [build_mkvpropedit_args(path, {**plan, "ordered_tracks": [{**t, "uid": None}]}) for t in tracks]
+    return [args for args in runs if "--edit" in args] or runs[:1]
 
 
 def _preview_command(args: list[str]) -> str:
@@ -1016,10 +1115,19 @@ def apply_remux(
 
     `ruta`/`reordenar`: como en build_remux_plan. El resultado dice si se
     escribió en el fichero (`escrito`) y con qué pistas quedó (`ordered_tracks`).
+
+    Un fichero lo edita un hilo cada vez (editing_file): el plan se hace ya con
+    el turno cogido, así que quien esperó ve lo que dejó el otro (su edición o su
+    enlace duro) y ni lo repite ni lo deshace.
     """
     own = conn is None
     conn = conn or connect()
+    turno = ExitStack()
     try:
+        if apply and not dry_run:
+            fichero = ruta or _get_target_path(library_item_id, conn)[0]
+            if fichero:
+                turno.enter_context(editing_file(fichero))
         # El idioma elegido para una pista sin idioma viaja en los overrides.
         idiomas = idiomas_elegidos(overrides)
         preview = build_remux_plan(library_item_id, conn=conn, ruta=ruta, reordenar=reordenar, idiomas=idiomas)
@@ -1104,11 +1212,13 @@ def apply_remux(
             #
             # mkvmerge se reserva para cuando de verdad hay que mover pistas,
             # que es lo único que obliga a rehacer el contenedor.
-            args = build_mkvpropedit_args(prepared_path, plan)
             logger.info("Renombrado de pistas del item %s con mkvpropedit (sin reordenar): "
                         "edición en el sitio, sin reescribir el contenedor.", library_item_id)
             try:
-                proc = subprocess.run(args, capture_output=True, text=True, timeout=300)
+                for args in _mkvpropedit_commands(prepared_path, plan):
+                    proc = subprocess.run(args, capture_output=True, text=True, timeout=300)
+                    if proc.returncode != 0:
+                        break
             except FileNotFoundError:
                 return {**preview, "status": "error", "dry_run": False, "apply": True,
                         "errors": [i18n.t("mkvpropedit no encontrado al ejecutar (instala mkvtoolnix).")]}
@@ -1217,6 +1327,7 @@ def apply_remux(
             "ordered_tracks": plan["ordered_tracks"],
         }
     finally:
+        turno.close()
         if own:
             conn.close()
 

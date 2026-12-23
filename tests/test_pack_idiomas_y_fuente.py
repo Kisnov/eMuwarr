@@ -134,7 +134,9 @@ def test_el_remux_de_cada_capitulo_lleva_el_idioma_que_dice_el_nombre(isolated_d
     ajustes = {"idiomas": {"1": "spa"}}
     for item_id, ruta in capitulos:
         overrides = uq._overrides_de_pack(ruta, ajustes)
-        assert list(overrides.values()) == [{"language": "spa"}]
+        # Fijada a su pista: si otra subida reordena el capítulo antes de aplicarlo, sigue yendo a la misma.
+        assert [(ov["language"], ov["pista"]["type"], bool(ov["pista"]["uid"])) for ov in overrides.values()] == [
+            ("spa", "audio", True)]
         plan = build_remux_plan(item_id, conn=conn, ruta=ruta, idiomas=idiomas_elegidos(overrides))
         audio = [t for t in plan["tracks"] if t["type"] == "audio"]
         assert [t["language_after"] for t in audio][0] == "spa"
@@ -344,7 +346,7 @@ def test_a_pack_choice_keeps_the_language_a_track_name_says(isolated_db, tmp_pat
     # The job writes the same, and the rules judge the same.
     settings = {"idiomas": {"2": "spa"}}
     assert uq._overrides_de_pack(episodes[0][1], settings) is None
-    assert list(uq._overrides_de_pack(episodes[1][1], settings).values()) == [{"language": "spa"}]
+    assert [ov["language"] for ov in uq._overrides_de_pack(episodes[1][1], settings).values()] == ["spa"]
     from emuwarez_uploadrr.services.season_pack import _con_idiomas, _get_season_episodes
     judged = _con_idiomas([{"episode": e} for e in _get_season_episodes(season, conn=conn)], {2: "spa"})
     assert ["ESP" in e["episode"]["audio_languages"] for e in judged] == [False, True]

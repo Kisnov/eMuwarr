@@ -76,12 +76,6 @@ def _ignore_specials(conn) -> bool:
 
 
 def _to_lib_response(row: dict, conn=None, rollups: Optional[dict] = None) -> LibraryItemResponse:
-    return LibraryItemResponse(**_row_fields(row, conn, rollups))
-
-
-# Lo que enseña la fila, sin montar el modelo: los filtros por columna lo miran
-# en la biblioteca entera y solo se monta lo que se devuelve.
-def _row_fields(row: dict, conn=None, rollups: Optional[dict] = None) -> dict:
     file_exists_raw = row.get("file_exists")
     nomenclature_status = row["nomenclature_status"]
     local_status = row["local_status"]
@@ -151,7 +145,7 @@ def _row_fields(row: dict, conn=None, rollups: Optional[dict] = None) -> dict:
             own_name = episode_own_name(row)
             if own_name:
                 display_title = f"{display_title} - {own_name}"
-    return dict(
+    return LibraryItemResponse(
         id=row["id"],
         item_type=row["item_type"],
         title=row["title"],
@@ -330,7 +324,7 @@ def library_list(
     spanish: Optional[list[Literal["ambos", "audio", "subs", "no", "desconocido"]]] = Query(None),
     catalan_audio: bool = False,
     # Filtran por lo que enseña la columna (en series y temporadas, lo que
-    # comparten sus capítulos), así que van después de montar las filas.
+    # comparten sus capítulos).
     provider: Optional[list[str]] = Query(None),
     resolution: Optional[list[str]] = Query(None),
     source: Optional[list[str]] = Query(None),
@@ -344,75 +338,31 @@ def library_list(
     offset: int = Query(0, ge=0),
 ) -> LibraryListResponse:
     from emuwarez_uploadrr.services.library import (
-        list_library, list_library_agrupada, count_library, contar_archivos,
-        filtrar_por_lo_que_se_ve, subir_a_su_serie, _valores)
-    visible_filters = dict(provider=provider, resolution=resolution, source=source,
-                           release_group=release_group, emu=emu, aporte=aporte)
-    has_visible_filters = any(visible_filters.values())
+        list_library, list_library_agrupada, count_library, contar_archivos, _valores)
     # Filtrando en plano, lo que cumple sale agrupado bajo su serie. Con un Tipo
     # elegido sale ese tipo tal cual, y sin filtros, en plano sigue saliendo todo.
     # Catalan audio matches individual files, so do not roll those matches up to series.
     grouped = not catalan_audio and parent_id is None and not _valores(item_type) and (por_identificar or any(_valores(v) for v in (
         origin, instance_id, status, request_status, nomenclature, search, spanish,
-        *visible_filters.values())))
-    trim_after = has_visible_filters or grouped
+        provider, resolution, source, release_group, emu, aporte)))
     with open_db() as conn:
         skip_specials = _ignore_specials(conn)
-
-        def rollups_for(visible_rows: list[dict], known: Optional[dict] = None) -> dict:
-            known = known or {}
-            series_ids = [r["id"] for r in visible_rows if r["item_type"] == "series" and r["id"] not in known]
-            season_ids = [r["id"] for r in visible_rows if r["item_type"] == "season" and r["id"] not in known]
-            return {**known, **(_batch_rollups(conn, series_ids, season_ids, skip_specials)
-                                if (series_ids or season_ids) else {})}
-
-        sql_filters = dict(
-            status=status, nomenclature=nomenclature, origin=origin, instance_id=instance_id, search=search,
-            spanish=spanish, por_identificar=por_identificar)
+        # Todo se filtra en SQL: solo se leen y se montan las filas de la página.
+        filters = dict(
+            request=request_status, status=status, nomenclature=nomenclature, origin=origin, instance_id=instance_id,
+            search=search, spanish=spanish, por_identificar=por_identificar, provider=provider, resolution=resolution,
+            source=source, release_group=release_group, emu=emu, aporte=aporte, ignore_specials=skip_specials)
         files = contar_archivos(conn)
-        if grouped and not has_visible_filters:
-            # Todo en SQL: solo se leen y se montan las filas de la página.
-            rows, total = list_library_agrupada(
-                conn, request=request_status, sort=sort, limit=limit, offset=offset,
-                ignore_specials=skip_specials, **sql_filters)
-            rollups = rollups_for(rows)
-            items = [_to_lib_response(r, conn, rollups) for r in rows]
+        if grouped:
+            rows, total = list_library_agrupada(conn, sort=sort, limit=limit, offset=offset, **filters)
         else:
-            rows = list_library(
-                conn,
-                request=request_status,
-                item_type=item_type,
-                parent_id=parent_id,
-                sort=sort,
-                # Sin tope (LIMIT -1): el recorte va después de filtrar.
-                limit=-1 if trim_after else limit,
-                offset=0 if trim_after else offset,
-                ignore_specials=skip_specials,
-                provider=provider, resolution=resolution, source=source, release_group=release_group, emu=emu,
-                catalan_audio=catalan_audio, **sql_filters,
-            )
-            # Recortando después, el total sale de contar lo que queda.
-            total = 0 if trim_after else count_library(
-                conn, request=request_status, item_type=item_type, parent_id=parent_id,
-                ignore_specials=skip_specials, catalan_audio=catalan_audio, **sql_filters)
-            rollups = {}
-            if has_visible_filters:
-                rollups = rollups_for(rows)
-                visible_rows = filtrar_por_lo_que_se_ve(
-                    [_row_fields(r, conn, rollups) for r in rows], **visible_filters)
-            if grouped:
-                # Solo se montan las series y películas que salen en la página.
-                rows, total = subir_a_su_serie(
-                    conn, visible_rows if has_visible_filters else rows, sort=sort, ignore_specials=skip_specials,
-                    limit=limit, offset=offset)
-                rollups = rollups_for(rows, rollups)
-                items = [_to_lib_response(r, conn, rollups) for r in rows]
-            elif has_visible_filters:
-                total = len(visible_rows)
-                items = [LibraryItemResponse(**f) for f in visible_rows[offset:offset + limit]]
-            else:
-                rollups = rollups_for(rows)
-                items = [_to_lib_response(r, conn, rollups) for r in rows]
+            filters.update(item_type=item_type, parent_id=parent_id, catalan_audio=catalan_audio)
+            rows = list_library(conn, sort=sort, limit=limit, offset=offset, **filters)
+            total = count_library(conn, **filters)
+        series_ids = [r["id"] for r in rows if r["item_type"] == "series"]
+        season_ids = [r["id"] for r in rows if r["item_type"] == "season"]
+        rollups = _batch_rollups(conn, series_ids, season_ids, skip_specials)
+        items = [_to_lib_response(r, conn, rollups) for r in rows]
         # La petición de la serie o temporada que cubre una fila sin la suya: una consulta para la página.
         from emuwarez_uploadrr.services.requests import peticiones_heredadas
         inherited = peticiones_heredadas(conn, [it.id for it in items if it.item_type in ("season", "episode")])

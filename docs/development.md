@@ -17,11 +17,9 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   without the fork link and with his commit e-mail replaced. The image moved with it to `ghcr.io/kisnov/emuwarr` (the old `emuwarez-uploadrr` package is retired).
 - Docs-only changes and very simple fixes go straight to `dev` as a commit, no PR. Everything else: branch and
   PR. Group related changes: no PR per one-line fix. Open PRs as non-draft so CodeRabbit reviews them; its standing
-  rules per path live in `.coderabbit.yaml`. Qodo (free tier) reviews each
-  PR when it opens; it reads the repository instructions and `.pr_agent.toml`, which points it at `.coderabbit.yaml`. Its settings live in
-  `.pr_agent.toml` and its dashboard; reply to its threads like CodeRabbit's. The same open-source engine also runs as
-  `pr-agent.yml` on Gemini's free API tier (secret `GEMINI_API_KEY`; a non-Claude model on purpose): it reviews a PR
-  to `dev` when it opens, not on each push, and Kisnov re-runs it with a `/review`, `/improve` or `/ask …` comment.
+  rules per path live in `.coderabbit.yaml`. Codex reviews a PR when it opens and when a comment says `@codex review`;
+  Gitar on every push. The facts and accepted trade-offs every reviewer should know are in
+  [review-facts.md](review-facts.md).
 
 - Merge PRs with squash (enabled 2026-12-18): the commit takes the PR title (Spanish, the one exception to English
   commit messages) with the PR's commits in its body, so `dev` has one commit per PR and `publicar.yml` counts its
