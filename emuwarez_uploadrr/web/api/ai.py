@@ -63,5 +63,7 @@ def update_ai(
 
 
 @router.post("/test", response_model=AiTestResult)
-def test_ai(current_user: dict = Depends(require_auth), conn: sqlite3.Connection = Depends(get_db)) -> AiTestResult:
+def test_ai(
+    current_user: dict = Depends(require_auth), conn: sqlite3.Connection = Depends(get_db, scope="function"),
+) -> AiTestResult:
     return AiTestResult(**ai_assistant.test_connection(conn))
