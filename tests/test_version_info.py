@@ -58,6 +58,30 @@ def test_avisa_cuando_hay_una_mas_nueva(monkeypatch):
     assert r["ultima"]["digest"] == "sha256:nuevo"
 
 
+def test_una_build_mas_nueva_que_la_publicada_no_avisa(monkeypatch):
+    """A local or dev build after the release: its commit differs, but there is nothing newer to pull."""
+    monkeypatch.setattr(vi, "__version__", "2.12.0")
+    _sellar(monkeypatch, "propio000")
+    _manifiesto(monkeypatch, {"commit": "publicado111", "version": "2.11.0", "digest": "sha256:viejo"})
+    r = vi.estado_de_version()
+    assert r["estado"] == "al_dia"
+    assert r["digest"] is None   # the published digest is not this build's
+
+
+def test_una_version_publicada_mas_nueva_avisa(monkeypatch):
+    monkeypatch.setattr(vi, "__version__", "2.9.3")
+    _sellar(monkeypatch, "viejo000")
+    _manifiesto(monkeypatch, {"commit": "nuevo111", "version": "v2.10.0"})
+    assert vi.estado_de_version()["estado"] == "hay_novedad"
+
+
+def test_con_el_mismo_numero_de_version_compara_el_commit(monkeypatch):
+    monkeypatch.setattr(vi, "__version__", "2.11.0")
+    _sellar(monkeypatch, "otro000")
+    _manifiesto(monkeypatch, {"commit": "publicado111", "version": "2.11.0"})
+    assert vi.estado_de_version()["estado"] == "hay_novedad"
+
+
 def test_sin_sellar_no_se_inventa_un_estado(monkeypatch):
     """Ejecutando desde el código fuente en vez de desde la imagen."""
     _sellar(monkeypatch, None)
