@@ -692,10 +692,11 @@ def volver_a_cruzar_peticiones(conn: sqlite3.Connection, peticiones: list[int]) 
 class SincronizacionParcial(IntegrationError):
     """El recorrido de la instancia terminó pero alguna serie falló: el resto está al día y esas siguen como estaban."""
 
-    def __init__(self, mensaje: str, imported: int, missing: int):
+    def __init__(self, mensaje: str, imported: int, missing: int, *, cut_short: bool = False):
         super().__init__(mensaje)
         self.imported = imported
         self.missing = missing
+        self.cut_short = cut_short  # Sonarr stopped answering: the series after that were not even asked for
 
 
 class RemovalsHeld(SincronizacionParcial):
@@ -720,6 +721,16 @@ _TITLES_BEFORE = "library_titles_before_{}"
 
 # Marca de la instancia cuyo primer recorrido no ha acabado: sin filas aún, o cortado por un error o una parada.
 _PRIMERA_SYNC_SIN_ACABAR = "biblioteca_primera_sync_sin_acabar_{}"
+
+MAX_SERIES_SIN_RESPUESTA = 3  # in a row: then the sync stops asking Sonarr for the rest
+
+
+def _sonarr_responds(instance: InstanceConfig) -> bool:
+    try:
+        sonarr.test_connection(instance.url, instance.api_key)
+        return True
+    except IntegrationError as exc:
+        return not exc.agotado
 
 
 def _marcar_serie_vista(conn: sqlite3.Connection, instance_id: int, series_id, visto: str) -> None:
@@ -800,6 +811,7 @@ def sync_instance(
         conn.commit()
     notify_missing = tiene_filas and get_state(conn, sin_acabar) != "1"
     fallos: list[str] = []
+    cortada = False  # Sonarr hung halfway
     cola_desconocida = False
 
     def _bump() -> None:
@@ -895,7 +907,8 @@ def sync_instance(
             if reached is not None:
                 reached["missing"] = missing
 
-        for series in series_list:
+        seguidas = 0  # series in a row that Sonarr left without an answer
+        for pos, series in enumerate(series_list):
             # Una serie que falla (un error de Sonarr con sus capítulos) no frena a las demás.
             try:
                 _sync_one_series(
@@ -905,6 +918,7 @@ def sync_instance(
                     notify_missing=notify_missing, seen_at=visto, cola_desconocida=cola_desconocida,
                     on_missing=_count_missing,
                 )
+                seguidas = 0
             except sqlite3.Error:
                 raise
             except Exception as exc:
@@ -915,6 +929,20 @@ def sync_instance(
                                texto_de_error(exc, instance.api_key))
                 _marcar_serie_vista(conn, instance.id, series.get("id"), visto)
                 conn.commit()  # before the next series' requests
+                seguidas = seguidas + 1 if isinstance(exc, IntegrationError) and exc.agotado else 0
+                resto = series_list[pos + 1:]
+                if seguidas >= MAX_SERIES_SIN_RESPUESTA and resto and _sonarr_responds(instance):
+                    seguidas = 0  # only those series are slow
+                elif seguidas >= MAX_SERIES_SIN_RESPUESTA and resto:
+                    # Sonarr is hung: waiting over a minute for each remaining series would take hours.
+                    logger.warning("«%s» no ha contestado en %d series seguidas: las %d que faltan quedan como estaban "
+                                   "hasta la próxima sincronización", instance.name, seguidas, len(resto))
+                    for otra in resto:
+                        fallos.append(f"{otra.get('title') or otra.get('id')}: {texto_de_error(exc, instance.api_key)}")
+                        _marcar_serie_vista(conn, instance.id, otra.get("id"), visto)
+                    conn.commit()
+                    cortada = True
+                    break
 
     elif instance.type == "carpeta":
         from .carpeta import escanear, filas_a_podar, marcas_de_filas
@@ -970,7 +998,7 @@ def sync_instance(
                     tipo=instance.type.capitalize(), nombre=instance.name, n=held, total=max(before["titles"], held))
         raise RemovalsHeld(f"{message} {failed}".strip(), imported, missing, held)
     if fallos:
-        raise SincronizacionParcial(failed, imported, missing)
+        raise SincronizacionParcial(failed, imported, missing, cut_short=cortada)
     return imported, missing
 
 

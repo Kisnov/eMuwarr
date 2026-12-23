@@ -494,6 +494,16 @@ def pedir_publica(url: str, *, timeout: float, limite: int, plazo: Optional[floa
     return respuesta
 
 
+def plazos(timeout: float, *, lectura_larga: bool = False) -> tuple[float, float]:
+    """(httpx timeout, `con_plazo` limit) of a call. A long read (a whole Radarr/Sonarr library, a series' files, a
+    queue or history page) can take a minute on a big library before its first byte arrives, so both grow: raising
+    only the clock limit would still end it at httpx's read timeout."""
+    if lectura_larga:
+        total = max(timeout * 4, 60)
+        return total - 5, total
+    return timeout, timeout + 5
+
+
 def con_plazo(funcion: Callable[[], T], segundos: float) -> T:
     """Llama a `funcion` con un límite de reloj para la llamada entera, DNS incluido.
 
@@ -520,5 +530,5 @@ def con_plazo(funcion: Callable[[], T], segundos: float) -> T:
 
 __all__ = [
     "ErrorConexion", "ErrorHTTP", "PlazoAgotado",
-    "cerrar_clientes", "cliente", "con_plazo", "pedir", "pedir_publica", "sesion", "texto",
+    "cerrar_clientes", "cliente", "con_plazo", "pedir", "pedir_publica", "plazos", "sesion", "texto",
 ]
