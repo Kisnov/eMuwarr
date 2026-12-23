@@ -2,7 +2,7 @@
   "version": 2,
   "tracker": "EMU",
   "description": "Ids de UNIT3D de eMuwarez. Uploadrr envía el id del token que recibe (-c, -t, -res o lo que deduce); la app pone la etiqueta a los ids de las peticiones. Una entrada sin tokens solo se etiqueta, nunca se envía.",
-  "site": {"id": "emu", "name": "eMuwarez", "url": "https://emu-warez.com", "platform": "unit3d", "order": 0},
+  "site": {"id": "emu", "name": "eMuwarez", "url": "https://emu-warez.com", "platform": "unit3d", "order": 0, "ids_checked": true},
   "rules": {
     "requests_per_minute": 28,
     "language": "emu"

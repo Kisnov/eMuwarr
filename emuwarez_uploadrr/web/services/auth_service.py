@@ -8,7 +8,9 @@ import threading
 import time
 from typing import Optional
 
-from ..security import DUMMY_PASSWORD_HASH, hash_password, verify_password, create_token, hash_token
+from ..security import (
+    DUMMY_PASSWORD_HASH, create_token, hash_password, hash_token, needs_rehash, pad_failed_verify, verify_password,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +37,11 @@ _MAX_KEYS = 1000
 _PRUNE_EVERY_SECONDS = 60
 _USERNAME_MAX_LEN = 128
 _failures: dict[tuple[str, Optional[str]], tuple[int, float]] = {}
+# The same limit for the current password a signed-in user types to change their credentials, by session (the hash of
+# its token) and from any IP: whoever holds a stolen session must not get unlimited guesses at it, nor lock the owner's
+# own sessions out of changing it. Pruned like _failures.
+_password_check_failures: dict[str, tuple[int, float]] = {}
+_last_password_check_prune = float("-inf")
 _last_prune = float("-inf")
 _lock = threading.Lock()
 
@@ -138,6 +145,33 @@ def record_success(ip: Optional[str], login_name: str) -> None:
         _failures.pop(_keys(ip, login_name)[0][0], None)
 
 
+def reserve_password_check(session_key: str) -> int:
+    """Counts one current-password attempt (change-credentials) for this session BEFORE it is checked, so parallel
+    requests cannot get past the limit; a right password clears it (record_password_check_success). Returns what is
+    left of a lockout, in seconds, without counting anything; 0 when the attempt may go ahead."""
+    global _last_password_check_prune
+    with _lock:
+        now = time.monotonic()
+        if len(_password_check_failures) > _MAX_KEYS and now - _last_password_check_prune >= _PRUNE_EVERY_SECONDS:
+            _last_password_check_prune = now
+            for key, (_, last) in list(_password_check_failures.items()):
+                if now - last >= LOCKOUT_SECONDS:
+                    del _password_check_failures[key]
+        failures, last = _password_check_failures.get(session_key, (0, now))
+        remaining = LOCKOUT_SECONDS - (now - last)
+        if failures >= MAX_FAILURES and remaining > 0:
+            return math.ceil(remaining)
+        if now - last >= LOCKOUT_SECONDS:
+            failures = 0  # consecutive failures, not lifetime ones
+        _password_check_failures[session_key] = (failures + 1, now)
+        return 0
+
+
+def record_password_check_success(session_key: str) -> None:
+    with _lock:
+        _password_check_failures.pop(session_key, None)
+
+
 def admin_exists(conn: sqlite3.Connection) -> bool:
     row = conn.execute(
         "SELECT COUNT(*) AS n FROM users WHERE role='admin' AND is_active=1"
@@ -171,11 +205,30 @@ def authenticate(conn: sqlite3.Connection, username: str, password: str) -> dict
     user = get_user_by_username(conn, username)
     # An unknown user still pays for one PBKDF2 run: the response time must not tell whether the name exists.
     if not verify_password(password, user["password_hash"] if user else DUMMY_PASSWORD_HASH) or not user:
+        if user:
+            pad_failed_verify(user["password_hash"])  # an older, cheaper hash: as long as an unknown name
         raise AuthError("Credenciales incorrectas")
+    old_hash = user["password_hash"]
+    # Same password, stronger hash. Computed before any write, so the slow PBKDF2 run never holds the write lock.
+    # Skipped while a restore runs: it compares the users before and after and would give up over this change.
+    from ...services.backup_service import restore_running
+    new_hash = None
+    if needs_rehash(old_hash) and not restore_running():
+        new_hash = hash_password(password)
     conn.execute(
         "UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?",
         (user["id"],),
     )
+    # Asked again: a restore can start during the slow hash above, and it would give up over this change too.
+    if new_hash and not restore_running():
+        # Not a password change, so neither `updated_at` (it would clear lockouts, see seconds_since_password_change)
+        # nor the sessions are touched; and only over the hash just verified, so a password changed meanwhile (another
+        # tab, the CLI) is never undone.
+        cur = conn.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?", (new_hash, user["id"], old_hash)
+        )
+        if cur.rowcount:
+            user["password_hash"] = new_hash
     return user
 
 
