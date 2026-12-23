@@ -30,9 +30,9 @@ Uploadrr lo resuelve y un archivo suelto sale con el nombre y la carpeta de
 la biblioteca, y el original no cuenta el enlace (st_nlink), así que no se edita
 en su sitio. La comprobación de la subida lo avisa.
 
-TODO PASA POR AQUÍ, no solo los packs, y el nombre de eMuwarez se pone AQUÍ:
+TODO PASA POR AQUÍ, no solo los packs, y el nombre del fichero que se siembra se pone AQUÍ:
 el fichero de la biblioteca conserva el nombre de Radarr/Sonarr (Jellyfin lo
-lee así) y el enlace de uploads lleva el del release. torf nombra el torrent
+lee así) y el enlace de uploads lleva el del release (shared_file_name.py). torf nombra el torrent
 con el nombre del fichero o de la carpeta, así que es lo que recibe quien lo baje.
 
 CUANDO HAY QUE EDITAR (nombres de pistas, título interno): un enlace duro es el

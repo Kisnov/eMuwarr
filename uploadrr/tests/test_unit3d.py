@@ -3,6 +3,7 @@
 import asyncio
 import io
 import json
+import re
 import socket
 import subprocess
 import time
@@ -1346,7 +1347,8 @@ def test_con_el_limite_lleno_la_subida_espera_y_luego_pide(tracker, emu, meta, t
     assert run(emu.search_existing(meta)) == {}
     assert time.monotonic() - inicio >= 0.3 and len(tracker.requests) == 1
     out = capsys.readouterr().out
-    assert "espera de 60 s" in out and "se pide igualmente" in out and TOKEN not in out
+    # The window is 60 s from the first slot taken, and taking them all can last seconds on a busy machine.
+    assert re.search(r"espera de (60|5\d) s", out) and "se pide igualmente" in out and TOKEN not in out
 
 
 @pytest.mark.parametrize("respuesta, motivo", [

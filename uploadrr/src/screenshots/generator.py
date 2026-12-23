@@ -253,7 +253,7 @@ class ScreenshotGenerator:
         disc_info = meta["discs"][0]
         vobs = [
             {"file": vob, "duration": float(ffmpeg.probe(vob)["format"]["duration"])}
-            for vob in sorted(glob.glob(f"{disc_info['path']}/VTS_*_*.VOB"))
+            for vob in sorted(glob.glob(f"{glob.escape(disc_info['path'])}/VTS_*_*.VOB"))
             if float(ffmpeg.probe(vob)["format"]["duration"]) >= 60
         ]
         if not vobs:
