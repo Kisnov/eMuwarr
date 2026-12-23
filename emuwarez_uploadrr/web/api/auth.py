@@ -42,8 +42,8 @@ def _base() -> Iterator[sqlite3.Connection]:
 @router.post("/login", response_model=LoginResponse)
 def login(body: LoginRequest, request: Request) -> LoginResponse:
     from ..services.auth_service import (
-        AuthError, authenticate, create_session, forget_failures_older_than, record_failure, record_success,
-        release_login_attempt, reserve_login_attempt, seconds_since_password_change,
+        AuthError, authenticate, create_session, forget_failures_older_than, record_success, release_login_attempt,
+        reserve_login_attempt, seconds_since_password_change,
     )
     ip = request.client.host if request.client else None
     wait = reserve_login_attempt(ip, body.username)
@@ -60,12 +60,13 @@ def login(body: LoginRequest, request: Request) -> LoginResponse:
             detail=t("Demasiados intentos fallidos. Prueba de nuevo en {min} min.", min=math.ceil(wait / 60)),
             headers={"Retry-After": str(wait)},
         )
+    failed = False
     try:
         with _base() as conn:
             try:
                 user = authenticate(conn, body.username, body.password)
             except AuthError:
-                record_failure(ip, body.username)
+                failed = True
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail=t("Usuario o contraseña incorrectos"),
@@ -73,7 +74,7 @@ def login(body: LoginRequest, request: Request) -> LoginResponse:
             record_success(ip, body.username)
             token = create_session(conn, user["id"], user_agent=request.headers.get("user-agent"), ip_address=ip)
     finally:
-        release_login_attempt(ip, body.username)
+        release_login_attempt(ip, body.username, failed=failed)
     return LoginResponse(
         token=token,
         username=user["username"],

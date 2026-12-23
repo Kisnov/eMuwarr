@@ -86,8 +86,8 @@ _attempts_in_flight: dict[tuple[str, Optional[str]], int] = {}
 
 def reserve_login_attempt(ip: Optional[str], login_name: str) -> int:
     """Reserves one login attempt BEFORE its password is checked, in the same step that looks at the limits. Returns 0
-    and the caller must `release_login_attempt` once it is answered (after `record_failure`, if it failed); or the
-    seconds to wait, and then nothing is reserved."""
+    and the caller must `release_login_attempt` once it is answered; or the seconds to wait, and then nothing is
+    reserved."""
     with _lock:
         wait = _lockout_wait(ip, login_name, time.monotonic())
         if not wait:
@@ -96,29 +96,33 @@ def reserve_login_attempt(ip: Optional[str], login_name: str) -> int:
         return wait
 
 
-def release_login_attempt(ip: Optional[str], login_name: str) -> None:
+def release_login_attempt(ip: Optional[str], login_name: str, *, failed: bool = False) -> None:
+    """Ends a reserved attempt. A failed one becomes a recorded failure in the same step: never counted twice, nor
+    missing in between."""
     with _lock:
+        if failed:
+            _count_failure(ip, login_name)
         for key, _ in _keys(ip, login_name):
             left = _attempts_in_flight.pop(key, 0) - 1
             if left > 0:
                 _attempts_in_flight[key] = left
 
 
-def record_failure(ip: Optional[str], login_name: str) -> None:
+def _count_failure(ip: Optional[str], login_name: str) -> None:
+    """Call it holding `_lock`."""
     global _last_prune
-    with _lock:
-        now = time.monotonic()
-        # Solo caducadas, y como mucho una vez por minuto: recorrer la tabla en cada fallo sería cuadrático.
-        if len(_failures) > _MAX_KEYS and now - _last_prune >= _PRUNE_EVERY_SECONDS:
-            _last_prune = now
-            for key, (_, last) in list(_failures.items()):
-                if now - last >= LOCKOUT_SECONDS:
-                    del _failures[key]
-        for key, _ in _keys(ip, login_name):
-            failures, last = _failures.get(key, (0, now))
+    now = time.monotonic()
+    # Solo caducadas, y como mucho una vez por minuto: recorrer la tabla en cada fallo sería cuadrático.
+    if len(_failures) > _MAX_KEYS and now - _last_prune >= _PRUNE_EVERY_SECONDS:
+        _last_prune = now
+        for key, (_, last) in list(_failures.items()):
             if now - last >= LOCKOUT_SECONDS:
-                failures = 0  # consecutive failures, not lifetime ones
-            _failures[key] = (failures + 1, now)
+                del _failures[key]
+    for key, _ in _keys(ip, login_name):
+        failures, last = _failures.get(key, (0, now))
+        if now - last >= LOCKOUT_SECONDS:
+            failures = 0  # consecutive failures, not lifetime ones
+        _failures[key] = (failures + 1, now)
 
 
 def forget_failures_older_than(ip: Optional[str], login_name: str, seconds: float) -> None:
