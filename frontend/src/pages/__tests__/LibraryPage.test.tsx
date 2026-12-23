@@ -411,6 +411,32 @@ describe('Clic en la fila', () => {
     expect(window.location.pathname).toBe('/library/2')
   })
 
+  it('abrir una ficha pone el foco en su título; cerrarla devuelve la lista a donde estaba con el foco en la fila', async () => {
+    await pagina()
+    document.querySelector<HTMLElement>('.bib-scroll')!.scrollTop = 120
+    await pulsar(fila('Alien').querySelector('td.bib-celda-calidad')!)
+    const titulo = await esperar(() => document.querySelector<HTMLElement>('h1.bibdet-h1'))
+    expect(document.activeElement).toBe(titulo)
+
+    await pulsar(boton('Volver a la biblioteca'))
+    await esperar(() => document.activeElement?.classList.contains('lib-title-link'))
+    expect(document.querySelector<HTMLElement>('.bib-scroll')!.scrollTop).toBe(120)
+    expect(document.activeElement).toBe(fila('Alien').querySelector('.lib-title-link'))
+  })
+
+  it('Atrás desde la ficha también devuelve el foco a la tarjeta que la abrió, en la vista de pósters', async () => {
+    await pagina('grid')
+    const tarjeta = () => document.querySelector('[data-library-id="2"]')!
+    await pulsar(tarjeta().querySelector('.bib-tarjeta-abrir')!)
+    await esperar(() => document.querySelector('h1.bibdet-h1'))
+    await act(async () => {
+      window.history.pushState({}, '', '/library')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await esperar(() => document.activeElement?.classList.contains('bib-tarjeta-abrir'))
+    expect(document.activeElement).toBe(tarjeta().querySelector('.bib-tarjeta-abrir'))
+  })
+
   it('los botones de la fila hacen lo suyo y no abren la ficha, ni siquiera el hueco entre ellos', async () => {
     await pagina()
     await pulsar(fila('Alien').querySelector('td.col-actions')!)

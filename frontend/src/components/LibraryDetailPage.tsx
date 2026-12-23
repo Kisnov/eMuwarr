@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import type { LibraryItemResponse, InstanceSafeResponse } from '../types/api'
 import { getLibraryItem } from '../api/library'
 import { LibraryChildrenSection } from './LibraryChildrenSection'
@@ -90,6 +90,11 @@ export function LibraryDetailPage({ item, instances, onBack, onSelect, onAction,
     </>
   )
 
+  // Opening an item moves the focus to its title, so a keyboard or screen-reader user lands on what opened (the list
+  // it came from is gone). Only when another item opens: a refresh keeps the focus where it is.
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { headingRef.current?.focus({ preventScroll: true }) }, [item.id])
+
   return (
     <div className="bibdet-pagina">
       <div className="bibdet-cabecera">
@@ -108,7 +113,7 @@ export function LibraryDetailPage({ item, instances, onBack, onSelect, onAction,
 
       {/* El nombre y lo que se hace con él, en la misma línea: las acciones estaban en otra fila, lejos de lo que actúan. */}
       <div className="bibdet-titulo">
-        <DetailTitle><h1 className="detcard-h1"><DetailTitleText title={item.display_title || item.title} /></h1></DetailTitle>
+        <DetailTitle><h1 className="detcard-h1 bibdet-h1" ref={headingRef} tabIndex={-1}><DetailTitleText title={item.display_title || item.title} /></h1></DetailTitle>
         <div className="bibdet-acciones">
           <LibraryActionButtons
             item={item}

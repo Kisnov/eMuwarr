@@ -213,7 +213,13 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     if (desdeIdeas) window.history.replaceState(IDEAS_STATE, '', window.location.pathname)
     setSelected(item)
   }, [])
+  // Where the list was when an item's page took its place: which item and how far down its scroller (the table's or
+  // the posters'). Closing the page («Volver a la biblioteca» or Back) puts the list there again and the focus on that
+  // item. Only from the list: an item opened from another item's page goes back to the one the list was left on.
+  const volverA = useRef<{ id: number; scrollTop: number } | null>(null)
   const openDetail = useCallback((item: LibraryItemResponse) => {
+    const lista = listaRef.current ?? rejillaRef.current
+    if (lista) volverA.current = { id: item.id, scrollTop: lista.scrollTop }
     invalidarDetalle()
     mostrarDetalle(item, tabRef.current === 'ideas')
     // A row clicked straight from the list/grid never carries display_title
@@ -547,6 +553,9 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // contenido al que te acaban de mandar (el useAlEntrar de arriba).
   useAlSalir(() => {
     invalidarDetalle()
+    // Leaving the section is no return to the list: nothing to put back.
+    volverA.current = null
+    fichaAbierta.current = null
     setSelected(null)
     setTab('contenido')
     closeDetailPath('library')
@@ -722,6 +731,32 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     }
     return new Map([...porSerie].map(([serie, ids]) => [serie, ids.join(',')]))
   }, [seleccion])
+
+  // An item's page that closes («Volver a la biblioteca», Back) gives the list back as it was left: the same scroll and
+  // the focus on the item it was opened from, or on the one that closed when it was opened elsewhere (its address, the
+  // bell). The list is virtualized: its rows for the restored position paint after the scroll event, a few frames.
+  const fichaAbierta = useRef<number | null>(null)
+  useEffect(() => {
+    if (selected) { fichaAbierta.current = selected.id; return }
+    const cerrada = fichaAbierta.current
+    fichaAbierta.current = null
+    const lugar = volverA.current
+    volverA.current = null
+    const lista = listaRef.current ?? rejillaRef.current
+    if (cerrada == null || !lista) return
+    if (lugar) lista.scrollTop = lugar.scrollTop
+    const id = lugar?.id ?? cerrada
+    let frames = 0
+    let marco = 0
+    const enfocar = () => {
+      const fila = lista.querySelector(`[data-library-id="${id}"]`)
+      const destino = fila?.querySelector<HTMLElement>('.lib-title-link, .bib-tarjeta-abrir')
+      if (destino) destino.focus({ preventScroll: true })
+      else if (++frames < 6) marco = requestAnimationFrame(enfocar)
+    }
+    enfocar()
+    return () => cancelAnimationFrame(marco)
+  }, [selected])
 
   // La tabla solo se apaga si la espera se nota. Filtrar u ordenar tarda unos
   // milisegundos, y apagarla en cuanto sale la petición se veía como un
