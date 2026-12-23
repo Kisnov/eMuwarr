@@ -63,6 +63,12 @@ tasks: dict[str, str] = {
     "Indica un intervalo o una hora fija": "Set an interval or a fixed time",
     "El intervalo mínimo para esta tarea es {n} minutos": "The minimum interval for this task is {n} minutes",
     "Esta tarea no tiene la opción: {option}": "This task has no option: {option}",
+    "Esta tarea ya se está ejecutando.": "This task is already running.",
+    "Operación de mantenimiento": "Maintenance operation",
+    "Trabajo en segundo plano": "Background work",
+    "Terminó sin decir cómo: mira el registro.": "It ended without saying how: check the log.",
+    "Ya hay una operación de mantenimiento en marcha. Espera a que termine.":
+        "Another maintenance operation is running. Wait for it to finish.",
     "Esta tarea no admite ejecución manual, para no saturar el servicio.":
         "This task can't be run manually, so as not to overload the service.",
     "Sin ejecutor registrado para: {task}": "No runner registered for: {task}",
@@ -118,7 +124,7 @@ tasks: dict[str, str] = {
     "temporales de remux abandonados": "abandoned remux temporary files",
     "Borradas {list}": "Deleted {list}",
     "No se ha borrado nada": "Nothing was deleted",
-    ". WAL pendiente de vaciar: hay lecturas en curso": ". WAL not emptied yet: reads in progress",
+    ". Base ocupada: se acabará de optimizar la próxima vez": ". Database busy: optimizing it will finish next time",
     "optimizar": "optimise",
     "{summary}. Fallos: {failures}": "{summary}. Failures: {failures}",
     "Sincronizando Radarr/Sonarr": "Syncing Radarr/Sonarr",

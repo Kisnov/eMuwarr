@@ -303,6 +303,22 @@ class InstanceLastSync(BaseModel):
     held: int = 0
 
 
+class BackgroundRun(BaseModel):
+    """Work that outlives its request (services/background_runs.py). `result` is what the endpoint used to answer when
+    it waited for it; `error`, why it didn't get that far."""
+    id: str
+    running: bool
+    result: Optional[dict[str, Any]] = None
+    error: Optional[str] = None
+    finished_at: Optional[str] = None  # UTC, ISO
+
+
+class RunStartedResponse(BaseModel):
+    ok: bool = True
+    status: str = "started"
+    run: BackgroundRun
+
+
 class InstanceSafeResponse(BaseModel):
     id: int
     type: str
@@ -320,6 +336,8 @@ class InstanceSafeResponse(BaseModel):
     # Only in the list: the titles it brings to the library, and how its last library sync ended.
     item_count: Optional[int] = None
     last_sync: Optional[InstanceLastSync] = None
+    # Only in the list: its last sync started from Instancias (`result`: a SyncResponse).
+    sync_run: Optional[BackgroundRun] = None
 
 
 class IntakeRules(BaseModel):
@@ -1986,6 +2004,8 @@ class ScheduledTaskResponse(BaseModel):
     next_run_at: Optional[str] = None
     # A run of it started in this server process and hasn't finished (the scheduler's or a manual one).
     running: bool = False
+    # Its last «Ejecutar ahora» (`result`: {status, summary, ...}).
+    manual_run: Optional[BackgroundRun] = None
     opciones: list[TaskOptionResponse] = []
 
 
@@ -2002,8 +2022,7 @@ class UpdateTaskOptionsRequest(BaseModel):
 class RunScheduledTaskResponse(BaseModel):
     task_key: str
     status: str
-    summary: str
-    next_run_at: Optional[str] = None
+    run: BackgroundRun
 
 
 class TaskRunLogEntry(BaseModel):

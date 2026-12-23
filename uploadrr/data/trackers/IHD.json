@@ -5,6 +5,7 @@
   "site": {"id": "ihd", "name": "InfinityHD", "url": "https://infinityhd.net", "platform": "unit3d", "order": 80, "ids_checked": true},
   "rules": {
     "language": "english",
+    "english_subtitles": "required",
     "min_resolution": 1080,
     "group_only_types": {"EVO": ["webdl"], "MT": ["disc"], "MTeam": ["disc"]},
     "banned_groups": [

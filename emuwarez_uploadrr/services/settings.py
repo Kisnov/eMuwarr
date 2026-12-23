@@ -111,6 +111,14 @@ def ajuste_de_tracker(conn: sqlite3.Connection, nombre: str, tracker: str = POR_
     return get_setting_canonical(conn, obtener_tracker(tracker).clave(nombre), default)
 
 
+def begin_write_if_same(conn: sqlite3.Connection, name: str, seen: str) -> bool:
+    """Takes the write lock and says whether the setting `name` (as in leer_ajuste) is still `seen`, read before some
+    slow work: from here until the commit no other save can change it."""
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    return (leer_ajuste(conn, name) or "") == seen
+
+
 def set_setting_canonical(conn: sqlite3.Connection, key: str, value: str) -> None:
     """Write a setting using its canonical dotted key only. Never writes the
     legacy underscore alias — new writes should only ever produce one key."""

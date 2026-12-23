@@ -8,8 +8,8 @@ from ...i18n import t
 from ...integrations.base import texto_de_error
 from ..dependencies import open_db, require_auth
 from ..schemas import (
-    AddInstanceRequest, InstanceLastSync, InstanceSafeResponse, InstanceTestResponse, IntakeRules, IntakeRulesResponse,
-    IntakeTracker, OkResponse, SyncResponse, UpdateInstanceRequest,
+    AddInstanceRequest, BackgroundRun, InstanceLastSync, InstanceSafeResponse, InstanceTestResponse, IntakeRules,
+    IntakeRulesResponse, IntakeTracker, OkResponse, RunStartedResponse, UpdateInstanceRequest,
 )
 
 router = APIRouter(prefix="/instances", tags=["instances"])
@@ -37,11 +37,14 @@ def _row_to_safe(row: dict) -> InstanceSafeResponse:
 def list_instances(current_user: dict = Depends(require_auth)) -> list[InstanceSafeResponse]:
     with open_db() as conn:
         from ...services.instances import instance_list_snapshot
+        from ...services.library import last_instance_run
         rows, counts, syncs = instance_list_snapshot(conn)
     result = []
     for r in rows:
         safe = _row_to_safe(r)
         safe.item_count = counts.get(r["id"], 0)
+        run = last_instance_run(r["id"])
+        safe.sync_run = BackgroundRun(**run) if run else None
         outcome = syncs.get(r["id"])
         if outcome:
             try:
@@ -98,6 +101,7 @@ def update_instance_endpoint(
                 enabled=body.enabled,
                 is_4k=body.is_4k,
                 is_anime=body.is_anime,
+                seen_url=inst.url,
             )
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=texto_de_error(exc, body.api_key))
@@ -190,54 +194,28 @@ def test_instance(
     )
 
 
-@router.post("/{instance_id}/sync", response_model=SyncResponse)
+@router.post("/{instance_id}/sync", response_model=RunStartedResponse)
 def sync_instance(
     instance_id: int,
     accepted_removals: int = Query(0, ge=0, description="Titles the user accepts to remove at once"),
     current_user: dict = Depends(require_auth),
-) -> SyncResponse:
+) -> RunStartedResponse:
+    """Starts it in the background: a big library or folder takes minutes. Its outcome is the instance's `sync_run` in
+    the list, to read again on `sync-terminada`."""
     from emuwarez_uploadrr.services.instances import get_instance
-    from emuwarez_uploadrr.services.library import SincronizacionParcial, SyncAlreadyRunning, sync_instance_con_candado
+    from emuwarez_uploadrr.services.library import SyncAlreadyRunning, start_instance_sync_background
     with open_db() as conn:
         inst = get_instance(conn, instance_id)
-        if not inst:
-            raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
-        if inst.type not in ("radarr", "sonarr", "carpeta"):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=t("Sincronización de biblioteca no soportada para el tipo '{tipo}'.", tipo=inst.type),
-            )
-        try:
-            # Mismo candado y barra de progreso que la sincronización global.
-            sync_result = sync_instance_con_candado(conn, instance_id, accepted_removals)
-        except SyncAlreadyRunning:
-            raise HTTPException(status_code=429, detail=t("Ya hay una sincronización de biblioteca en marcha"))
-        except SincronizacionParcial as exc:
-            # Lo demás sí se sincronizó: se cuenta, con el aviso de lo que no.
-            return SyncResponse(
-                imported=exc.imported, missing=exc.missing, instances=1, errors=[texto_de_error(exc, inst.api_key)],
-                message=t("Instancia '{nombre}' sincronizada con errores: {error}", nombre=inst.name,
-                          error=texto_de_error(exc, inst.api_key)),
-            )
-        except Exception as exc:
-            raise HTTPException(status_code=500,
-                                detail=t("Error en sync: {error}", error=texto_de_error(exc, inst.api_key)))
-        if sync_result is None:
-            raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
-        imported, missing = sync_result
-        if inst.type == "carpeta":
-            from emuwarez_uploadrr.services.library.carpeta import contar_por_identificar, pendientes_y_por_que
-            pending = contar_por_identificar(conn, inst.id)
-            message = t("Carpeta '{nombre}' escaneada: {imported} vídeos, {pendientes} por identificar en TMDb",
-                        nombre=inst.name, imported=imported, pendientes=pending)
-            left, why = pendientes_y_por_que(conn, inst.id)
-            if left and why == "sin_clave":
-                message += ". " + t("{n} esperan a que pongas la clave de TMDb en Configuración para buscarse.",
-                                    n=left)
-            elif left:
-                message += ". " + t("La tarea «Identificar carpetas manuales» sigue en segundo plano con {n} (por su "
-                                    "id o buscando el título).", n=left)
-        else:
-            message = t("Instancia '{nombre}' sincronizada: {imported} elementos, {missing} no disponibles",
-                        nombre=inst.name, imported=imported, missing=missing)
-    return SyncResponse(imported=imported, missing=missing, instances=1, message=message)
+    if not inst:
+        raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
+    if inst.type not in ("radarr", "sonarr", "carpeta"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=t("Sincronización de biblioteca no soportada para el tipo '{tipo}'.", tipo=inst.type),
+        )
+    try:
+        # Mismo candado y barra de progreso que la sincronización global.
+        run = start_instance_sync_background(inst, accepted_removals)
+    except SyncAlreadyRunning:
+        raise HTTPException(status_code=429, detail=t("Ya hay una sincronización de biblioteca en marcha"))
+    return RunStartedResponse(run=run)

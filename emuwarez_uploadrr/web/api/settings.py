@@ -20,7 +20,7 @@ from ..dependencies import open_db, require_auth
 from ... import i18n
 from ...i18n import set_language, t
 from ...services.settings import (
-    clear_setting, escribir_ajuste, estado_secreto, get_setting_canonical, leer_ajuste, set_setting,
+    begin_write_if_same, clear_setting, escribir_ajuste, estado_secreto, get_setting_canonical, leer_ajuste, set_setting,
 )
 from ...services.library.excluded_groups import excluded_groups
 from ...services.ajustes_registro import (
@@ -501,6 +501,15 @@ def update_settings(
                 status_code=422,
                 detail="; ".join(key_errors),
             )
+
+        # The key tests above go over the network: with the write lock held, qBittorrent's URL must still be the one this
+        # save was checked against. If another save moved it, writing now would bring the old one back, or join it to
+        # a password typed for the other.
+        qbit_same = begin_write_if_same(conn, "qbit_url", qbit_antes)
+        if not qbit_same and (body.qbit_url is not None or body.qbit_username is not None or body.qbit_password):
+            raise HTTPException(status_code=409, detail=i18n.t(
+                "Otro cambio ha guardado otra URL de qBittorrent mientras tanto: no se ha guardado nada. Recarga la "
+                "página y vuelve a intentarlo."))
 
         # Antes que las escrituras: si llega a la vez un valor nuevo, gana ese.
         for name in body.clear or []:

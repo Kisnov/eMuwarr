@@ -576,3 +576,32 @@ def test_changing_the_excluded_groups_rematches_requests(client, auth_headers, m
     resp = client.put("/api/settings", json={"requests_exclude_groups": False}, headers=auth_headers)
     assert resp.json()["requests_exclude_groups"] is False
     assert calls == [1]
+
+
+@pytest.mark.parametrize("extra", [{}, {"qbit_password": "de-la-vieja"}])
+def test_a_save_checked_against_a_qbit_url_that_another_save_replaced_is_refused(
+        client, auth_headers, monkeypatch, extra):
+    """The form always sends the URL back: neither the old one returns, nor a password typed for it joins the new."""
+    from emuwarez_uploadrr.database import db
+    from emuwarez_uploadrr.services.settings import get_setting_canonical, leer_ajuste, set_setting
+    from emuwarez_uploadrr.web.api import settings as api
+    old = "http://admin:SECRETO@qbit.lan:8080"
+    with db() as conn:
+        set_setting(conn, "qbit.url", old)
+        conn.commit()
+
+    def replaced_during_the_key_test(**_k):
+        with db() as conn:
+            set_setting(conn, "qbit.url", "http://qbit.lan:8080")
+            set_setting(conn, "qbit.password", "de-la-nueva")
+            conn.commit()
+        return {"ok": True}
+
+    with monkeypatch.context() as during:
+        during.setattr(api, "test_tmdb_connection", replaced_during_the_key_test)
+        resp = client.put("/api/settings", json={"qbit_url": old, "tmdb_api_key": "k", **extra}, headers=auth_headers)
+    assert resp.status_code == 409, resp.text
+    with db() as conn:
+        assert leer_ajuste(conn, "qbit_url") == "http://qbit.lan:8080"
+        assert get_setting_canonical(conn, "qbit.password") == "de-la-nueva"
+        assert not get_setting_canonical(conn, "tmdb.api_key")
