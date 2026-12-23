@@ -4,7 +4,6 @@ import base64
 import errno
 import json
 import shutil
-import ssl
 import time
 import xmlrpc.client
 from pathlib import Path
@@ -243,7 +242,7 @@ class Clients:
             torrents_info = await self.transmission_rpc_call(
                 http_client, "torrent-get", {"fields": ["id", "name", "hashString", "downloadDir"]}
             )
-            if not torrents_info or "torrents" not in torrents_info.get("arguments", {}):
+            if not torrents_info or "torrents" not in torrents_info["arguments"]:
                 log.debug("No torrents found in Transmission")
                 return None
 
@@ -438,8 +437,8 @@ class Clients:
         tracker,
     ) -> None:
         """Add torrent to rTorrent with fast resume support."""
-        # The URL carries the user's password, so the certificate is always checked (a private one goes in SSL_CERT_FILE).
-        rtorrent = xmlrpc.client.Server(client["rtorrent_url"], context=ssl.create_default_context())
+        # The URL carries the user's password, so Python's own certificate check stays on (a private one goes in SSL_CERT_FILE).
+        rtorrent = xmlrpc.client.Server(client["rtorrent_url"])
         metainfo = bencode.bread(torrent_path)
 
         try:
@@ -703,8 +702,11 @@ class Clients:
             if response.status_code == 409 and session_id:
                 response = await client.post("/transmission/rpc", json=data, headers={"X-Transmission-Session-Id": session_id})
             if response.status_code == 200:
-                return response.json()
-        except (httpx.HTTPError, ValueError) as e:  # ValueError: a 200 that isn't JSON, from a proxy's login page
+                answer = response.json()
+                if not isinstance(answer, dict) or not isinstance(answer.get("arguments") or {}, dict) or "result" not in answer:
+                    raise ValueError("not a Transmission answer")
+                return {**answer, "arguments": answer.get("arguments") or {}}
+        except (httpx.HTTPError, ValueError) as e:  # ValueError: a 200 that isn't Transmission's, from a proxy's login page
             console.print(f"[bold red]Transmission no responde bien ({type(e).__name__})")
             return None
         console.print(f"[bold red]Failed to execute RPC: HTTP {response.status_code}")

@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import http.client
 import json
 import ssl
 from pathlib import Path
@@ -72,6 +73,8 @@ def test_transmission_recibe_el_torrent_tras_pedir_la_sesion(transmission, subid
 @pytest.mark.parametrize(("final", "aviso"), [
     (lambda: httpx.Response(401), "HTTP 401"),
     (lambda: httpx.Response(200, text="<html>login</html>"), "no responde bien"),
+    (lambda: httpx.Response(200, json={"ok": True}), "no responde bien"),
+    (lambda: httpx.Response(200, json=[]), "no responde bien"),
 ])
 def test_transmission_que_no_acepta_no_se_da_por_anadido(transmission, subida, capsys, final, aviso):
     transmission.final = final
@@ -89,6 +92,14 @@ def test_sin_transmission_se_sigue_sin_reutilizar_torrent(transmission, tmp_path
     c = clients.Clients(config={"TORRENT_CLIENTS": {}})
     assert asyncio.run(c.search_transmission_for_torrent(subida.meta, cliente)) is None
     assert "ConnectError" in capsys.readouterr().out
+
+
+def test_transmission_sin_datos_no_encuentra_nada(transmission, tmp_path, subida):
+    transmission.final = lambda: httpx.Response(200, json={"result": "error", "arguments": None})
+    cliente = {"torrent_client": "transmission", "transmission_url": f"{URL}/prefijo", "torrent_storage_dir": str(tmp_path)}
+    c = clients.Clients(config={"TORRENT_CLIENTS": {}})
+    assert asyncio.run(c.search_transmission_for_torrent(subida.meta, cliente)) is None
+    assert str(transmission.peticiones[-1].url) == f"{URL}/prefijo/transmission/rpc"
 
 
 @pytest.mark.parametrize("carpeta", [False, True], ids=["fichero", "carpeta"])
@@ -115,7 +126,7 @@ def test_rtorrent_que_rechaza_no_deja_la_clave_en_el_error(subida, monkeypatch):
         raise clients.xmlrpc.client.ProtocolError("ana:SECRETO@ejemplo.test/RPC", 401, "Unauthorized", {})
 
     monkeypatch.setattr(clients.xmlrpc.client, "Server",
-                        lambda _url, context: SimpleNamespace(load=SimpleNamespace(start_verbose=rechaza)))
+                        lambda _url: SimpleNamespace(load=SimpleNamespace(start_verbose=rechaza)))
     with pytest.raises(RuntimeError, match="^rTorrent: HTTP 401$"):
         subida(torrent_client="rtorrent", rtorrent_url="https://ana:SECRETO@ejemplo.test/RPC")
 
@@ -126,7 +137,7 @@ def test_rtorrent_recibe_el_torrent_con_sus_datos_de_reanudacion(subida, monkeyp
 
     llamadas = []
     monkeypatch.setattr(clients.asyncio, "sleep", sin_espera)
-    monkeypatch.setattr(clients.xmlrpc.client, "Server", lambda _url, context: SimpleNamespace(
+    monkeypatch.setattr(clients.xmlrpc.client, "Server", lambda _url: SimpleNamespace(
         load=SimpleNamespace(start_verbose=lambda *a: llamadas.append(a)),
         d=SimpleNamespace(custom1=SimpleNamespace(set=lambda *a: llamadas.append(a)))))
     subida(torrent_client="rtorrent", rtorrent_url="https://ejemplo.test", rtorrent_label="pelis")
@@ -141,10 +152,10 @@ def test_rtorrent_comprueba_siempre_el_certificado(subida, monkeypatch):
     class Parada(Exception):
         pass
 
-    def servidor(_url, context):
-        raise Parada(context.verify_mode, context.check_hostname)
+    def conecta(conexion):
+        raise Parada(conexion._context.verify_mode, conexion._context.check_hostname)
 
-    monkeypatch.setattr(clients.xmlrpc.client, "Server", servidor)
+    monkeypatch.setattr(http.client.HTTPSConnection, "connect", conecta)
     with pytest.raises(Parada) as parada:
         subida(torrent_client="rtorrent", rtorrent_url="https://ejemplo.test")
     assert parada.value.args == (ssl.CERT_REQUIRED, True)
