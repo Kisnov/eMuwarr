@@ -283,8 +283,9 @@ def fijar_pistas(overrides: dict | None, vistas: list[dict] | None) -> dict | No
 def overrides_al_dia(overrides: dict | None, mkv_json: dict) -> dict[int, dict] | None:
     """Los overrides con el id que tiene ahora cada pista fijada (fijar_pistas), o None si alguna ya no está. Uno sin
     fijar se queda con su id. La que sigue donde se vio vale aunque otra case también: hay MKV con los UID repetidos o a
-    cero."""
+    cero. Also None when another upload has since tagged an untagged track with a language other than the chosen one."""
     salida: dict[int, dict] = {}
+    por_id = {p["id"]: p.get("properties") or {} for p in mkv_json.get("tracks") or []}
     for tid, ov in _por_id(overrides).items():
         if ov.get("pista"):
             iguales = [p["id"] for p in mkv_json.get("tracks") or [] if _misma_pista(p, ov["pista"])]
@@ -293,6 +294,10 @@ def overrides_al_dia(overrides: dict | None, mkv_json: dict) -> dict[int, dict] 
                     return None
                 tid = iguales[0]
             if tid in salida:  # dos elecciones no pueden ir a la misma pista
+                return None
+            now = por_id[tid].get("language"), por_id[tid].get("language_ietf")
+            if (ov.get("language") in IDIOMAS_ELEGIBLES and not has_language_tag(ov["pista"].get("language"))
+                    and has_language_tag(*now) and resolve_language(*now) != resolve_language(ov["language"])):
                 return None
         salida[tid] = ov
     return salida

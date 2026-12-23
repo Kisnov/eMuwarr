@@ -27,6 +27,9 @@ def mkvmerge(args):
         if opcion == "--track-name":
             tid, nombre = valor.split(":", 1)
             por_id[int(tid)]["properties"]["track_name"] = nombre
+        elif opcion == "--language":
+            tid, idioma = valor.split(":", 1)
+            por_id[int(tid)]["properties"]["language"] = idioma
         elif opcion == "--default-track-flag":
             tid, flag = valor.split(":", 1)
             por_id[int(tid)]["properties"]["default_track"] = flag == "1"

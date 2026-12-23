@@ -1321,11 +1321,13 @@ def test_the_checks_ignore_the_link_the_job_would_replace(entorno, untagged_mkv,
 def test_the_checks_count_the_tagged_copy_another_tracker_prepared(entorno, untagged_mkv, monkeypatch, change):
     """The first upload tagged a reflink copy and the setting was turned off later: the second tracker shares that file
     and writes nothing, so the untagged original doesn't block it. If it would not be shared, it does."""
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services import shared_file_name, upload_folder
     from emuwarez_uploadrr.services.upload_checks import run_upload_checks
     monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
     _modo(entorno, "solo_renombrar")
     movie = _pelicula(entorno, untagged_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    if change == "another language":  # no name of its own to go apart with: both uploads want eMuwarez's
+        monkeypatch.setattr(shared_file_name, "fits", lambda _name: False)
     first = _subir(entorno, movie["id"], movie["proposal_id"])
     assert first["job"]["status"] == "ready", first["logs"]
     entorno["conn"].execute("UPDATE upload_jobs SET status = 'completed', torrent_subido = 1 WHERE id = ?", (first["id"],))
@@ -1441,33 +1443,112 @@ def test_a_copy_is_tried_even_before_the_uploads_folder_exists(entorno, untagged
     assert list(entorno["uploads"].iterdir()) == []
 
 
-@pytest.mark.parametrize("again, status", [("spa", "ok"), ("cat", "fail")])
-def test_the_checks_see_the_copy_prepared_with_the_same_chosen_language(entorno, untagged_mkv, monkeypatch, again, status):
+@pytest.fixture
+def unnamed_mkv(herramientas, untagged_mkv):
+    """untagged_mkv without the name either: nothing in the file says the language."""
+    if herramientas == "falsos":
+        data = json.loads(untagged_mkv.read_text(encoding="utf-8"))
+        data["tracks"][2]["properties"].pop("track_name")
+        untagged_mkv.write_text(json.dumps(data), encoding="utf-8")
+    else:
+        subprocess.run(["mkvpropedit", str(untagged_mkv), "--edit", "track:3", "--delete", "name"], check=True,
+                       capture_output=True)
+    return untagged_mkv
+
+
+def _picked(entorno, movie, language) -> str:
+    """The language chosen for the untagged track and a name by hand, as the browser sends them back."""
+    from emuwarez_uploadrr.services import mkv_remux
+    seen = mkv_remux.build_remux_plan(movie["id"], conn=entorno["conn"])["ordered_tracks"]
+    [track] = [p for p in seen if p["type"] == "audio" and p["language"] == "und"]
+    track["uid"] = float(track["uid"])
+    return json.dumps(mkv_remux.fijar_pistas({track["id"]: {"language": language, "new_name": "A mano"}}, seen))
+
+
+def _sent(entorno, job) -> None:
+    assert job["job"]["status"] == "ready", job["logs"]
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'completed', torrent_subido = 1 WHERE id = ?", (job["id"],))
+    entorno["conn"].commit()
+
+
+def _check_choosing(entorno, movie, language) -> dict:
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    return next(c for c in run_upload_checks(entorno["conn"], movie["id"], scope="content", tracker="nobs",
+                                             ajustes={"idiomas": {"2": language}})["checks"] if c["id"] == "idioma_audio")
+
+
+@pytest.mark.parametrize("first, again, fix", [("spa", "spa", None), ("ita", "spa", "reflink_setting")])
+def test_the_checks_see_the_copy_prepared_with_the_same_chosen_language(
+        entorno, unnamed_mkv, monkeypatch, first, again, fix):
     """The checks only get the languages, by position; the first job also carries the names from the browser. With the
     same languages the second tracker shares its file; with others it needs a copy of its own, now off."""
-    from emuwarez_uploadrr.services import mkv_remux, upload_folder
-    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    _modo(entorno, "solo_renombrar")
+    movie = _pelicula(entorno, unnamed_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    job = _subir(entorno, movie["id"], movie["proposal_id"], remux_overrides_json=_picked(entorno, movie, first))
+    _sent(entorno, job)
+    _sin_copias_reflink(entorno, True)
+
+    check = _check_choosing(entorno, movie, again)
+    assert (check["status"], check.get("fix")) == ("fail" if fix else "ok", fix), check
+    second = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs",
+                    remux_overrides_json=_picked(entorno, movie, again))
+    assert second["job"]["status"] == ("failed" if fix else "ready"), second["logs"]
+    if not fix:
+        assert second["visto"]["prepared_path"] == job["visto"]["prepared_path"]
+
+
+@pytest.mark.parametrize("first, no_copies", [("ita", False), (None, True)], ids=["own copy", "copies off"])
+def test_the_checks_know_a_choice_wins_over_the_track_name(entorno, untagged_mkv, monkeypatch, first, no_copies):
+    """«Castellano» and Castilian chosen by hand: the job takes it as a correction, so it doesn't share the file of the
+    upload that chose something else or nothing, and the checks must not think it does."""
+    from emuwarez_uploadrr.services import upload_folder
     monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
     _modo(entorno, "solo_renombrar")
     movie = _pelicula(entorno, untagged_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    job = _subir(entorno, movie["id"], movie["proposal_id"],
+                 **({"remux_overrides_json": _picked(entorno, movie, first)} if first else {}))
+    _sent(entorno, job)
+    _sin_copias_reflink(entorno, no_copies)
 
-    def picked(language):
-        seen = mkv_remux.build_remux_plan(movie["id"], conn=entorno["conn"])["ordered_tracks"]
-        [track] = [p for p in seen if p["type"] == "audio" and p["language"] == "und"]
-        track["uid"] = float(track["uid"])  # as the browser sends it back
-        return json.dumps(mkv_remux.fijar_pistas({track["id"]: {"language": language, "new_name": "A mano"}}, seen))
+    check = _check_choosing(entorno, movie, "spa")
+    second = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs",
+                    remux_overrides_json=_picked(entorno, movie, "spa"))
+    assert (check["status"], second["job"]["status"]) == (("fail", "failed") if no_copies else ("ok", "ready")), (
+        check, second["logs"])
+    if not no_copies:
+        assert second["visto"]["prepared_path"] != job["visto"]["prepared_path"]
+        assert _mkv_info(second["visto"]["prepared_path"])["pistas"][2][1] == "spa"
 
-    first = _subir(entorno, movie["id"], movie["proposal_id"], remux_overrides_json=picked("spa"))
-    assert first["job"]["status"] == "ready", first["logs"]
-    entorno["conn"].execute("UPDATE upload_jobs SET status = 'completed', torrent_subido = 1 WHERE id = ?", (first["id"],))
-    entorno["conn"].commit()
-    _sin_copias_reflink(entorno, True)
 
-    check = next(c for c in run_upload_checks(entorno["conn"], movie["id"], scope="content", tracker="nobs",
-                                              ajustes={"idiomas": {"2": again}})["checks"] if c["id"] == "idioma_audio")
-    assert check["status"] == status, check
-    second = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs", remux_overrides_json=picked(again))
-    assert second["job"]["status"] == ("ready" if status == "ok" else "failed"), second["logs"]
+@pytest.mark.parametrize("modo", ["solo_renombrar", "reordenar_y_renombrar"])
+def test_two_trackers_queued_with_the_same_corrections_share_the_file(entorno, unnamed_mkv, monkeypatch, modo):
+    """The first one edits the original, and may reorder it: the second one's track ids are from before."""
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    _modo(entorno, modo)
+    movie = _pelicula(entorno, unnamed_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    corrections = _picked(entorno, movie, "spa")
+    first = _subir(entorno, movie["id"], movie["proposal_id"], remux_overrides_json=corrections)
+    _sent(entorno, first)
+    if modo == "reordenar_y_renombrar":
+        assert list(json.loads(first["job"]["remux_overrides_json"])) != list(json.loads(corrections))
+
+    second = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs", remux_overrides_json=corrections)
+    assert second["job"]["status"] == "ready", second["logs"]
+    assert second["visto"]["prepared_path"] == first["visto"]["prepared_path"]
+
+
+def test_a_choice_does_not_give_way_to_the_language_another_upload_wrote():
+    from emuwarez_uploadrr.services.mkv_remux import fijar_pistas, overrides_al_dia
+    track = {"id": 1, "uid": 7, "type": "audio", "codec": "AAC"}
+    chosen = fijar_pistas({1: {"language": "ita"}}, [{**track, "language": "und"}])
+
+    def now(language):
+        return overrides_al_dia(chosen, {"tracks": [{**track, "properties": {"uid": 7, "language": language}}]})
+    assert now("und") and now("ita")
+    assert now("spa") is None
 
 
 @pytest.mark.parametrize("tracker, status", [("nobs", "ok"), ("emu", "fail")])

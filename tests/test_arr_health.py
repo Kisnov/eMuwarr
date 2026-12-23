@@ -151,11 +151,11 @@ def test_the_newest_history_event_wins(db_with_movie_item, newest_first):
     history = [{**e, "movieId": 42, "seriesId": 42} for e in events]
     shown = "SELECT arr_history_status, arr_history_error, arr_history_source_title FROM library_items WHERE id = ?"
 
-    assert _map_radarr_history(history, inst_id, conn) == 1
+    assert _map_radarr_history(history, inst_id, conn) == [item_id]
     assert tuple(conn.execute(shown, (item_id,)).fetchone()) == ("ok", None, "new")
 
     conn.execute("UPDATE library_items SET item_type = 'series', instance_type = 'sonarr', arr_history_status = NULL")
-    assert _map_sonarr_history(history, inst_id, conn) == 1
+    assert _map_sonarr_history(history, inst_id, conn) == [item_id]
     assert tuple(conn.execute(shown, (item_id,)).fetchone()) == ("ok", None, "new")
 
 

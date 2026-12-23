@@ -1411,11 +1411,11 @@ def _ajustes_de_pack(season_overrides: dict | None, tracker: str = trackers.POR_
     return salida
 
 
-def _overrides_de_pack(origen: str | None, season_overrides: dict | None) -> dict | None:
+def _overrides_de_pack(origen: str | None, season_overrides: dict | None, *, keep_named: bool = True) -> dict | None:
     """Los overrides de remux de UN capítulo del pack: los idiomas elegidos por
     posición de audio, pasados a los ids de pista de su fichero. Los mismos
     idiomas que build_season_pack_plan puso en el nombre, así que el nombre y
-    las pistas dicen lo mismo."""
+    las pistas dicen lo mismo. `keep_named` as in overrides_de_idiomas."""
     from .mkv_remux import build_track_plan, fijar_pistas, overrides_de_idiomas, read_tracks_json
     idiomas = (season_overrides or {}).get("idiomas")
     if not idiomas or not origen or not origen.lower().endswith(".mkv") or not os.path.isfile(origen):
@@ -1424,7 +1424,7 @@ def _overrides_de_pack(origen: str | None, season_overrides: dict | None) -> dic
     if not leido.get("ok"):
         return None
     # Fijadas a su pista: aún no se tiene el turno del archivo, y otra subida puede reordenarlo antes de aplicarlos.
-    return fijar_pistas(overrides_de_idiomas(leido["data"], idiomas, keep_named=True),
+    return fijar_pistas(overrides_de_idiomas(leido["data"], idiomas, keep_named=keep_named),
                         build_track_plan(leido["data"])["tracks"])
 
 
@@ -2779,16 +2779,32 @@ def _paso_nombre(t: _Trabajo) -> bool:
 
 
 def _edited_languages(job: dict) -> tuple:
-    """The track corrections a job was queued with: the ones that change what is written in the file. Without the track
-    each one is pinned to (fijar_pistas): the browser rounds its UID, so equal choices would look different."""
+    """The track corrections a job was queued with: the ones that change what is written in the file."""
     def load(column: str) -> dict:
         try:
             return json.loads(job.get(column) or "{}") or {}
         except ValueError:
             return {}
-    overrides = {tid: {k: v for k, v in (ov or {}).items() if k != "pista"}
-                 for tid, ov in load("remux_overrides_json").items()}
-    return overrides, load("season_overrides_json").get("idiomas") or {}
+    return load("remux_overrides_json"), load("season_overrides_json").get("idiomas") or {}
+
+
+def _same_corrections(one: dict, other: dict) -> bool:
+    """Whether two jobs' track overrides ask for the same. By the track each one is pinned to (fijar_pistas), with its
+    UID rounded as the browser sends it: preparing one job may reorder the file, and the other's ids are from before.
+    By id when one of them comes from before pinning, or when the UIDs are repeated."""
+    def by_track(overrides: dict) -> dict:
+        return {(p["type"], p["codec"], float(p["uid"] or 0)): _without_pin(ov)
+                for ov in overrides.values() if (p := (ov or {}).get("pista"))}
+
+    pinned = by_track(one), by_track(other)
+    if [len(p) for p in pinned] == [len(one), len(other)]:
+        return pinned[0] == pinned[1]
+    return ({str(tid): _without_pin(ov) for tid, ov in one.items()}
+            == {str(tid): _without_pin(ov) for tid, ov in other.items()})
+
+
+def _without_pin(override: dict | None) -> dict:
+    return {k: v for k, v in (override or {}).items() if k != "pista"}
 
 
 def _names_in_use(t: _Trabajo, files: list[tuple[int, str, str]]) -> tuple[str, str, list[tuple[int, str, str]]] | None:
@@ -2799,7 +2815,12 @@ def _names_in_use(t: _Trabajo, files: list[tuple[int, str, str]]) -> tuple[str, 
     the one with this job's very corrections, or with none like it. Only what sits right in an uploads folder whose
     disk is there: this job may have to redo it in that same place."""
     from .upload_folder import UPLOADS_ROOT, disk_marked, root_of
-    mine = _edited_languages(t.job)
+    mine, my_languages = _edited_languages(t.job)
+
+    def alike(row: dict) -> tuple[bool, bool]:
+        theirs, their_languages = _edited_languages(row)
+        return _same_corrections(mine, theirs), my_languages == their_languages
+
     rows = rows_to_dicts(t.conn.execute(
         "SELECT * FROM upload_jobs WHERE library_item_id = ? AND id != ? AND prepared_path IS NOT NULL "
         "AND adoptada_qbit_hash IS NULL AND (id = ? OR status NOT IN ('cancelled', 'failed') OR torrent_subido = 1) "
@@ -2808,12 +2829,12 @@ def _names_in_use(t: _Trabajo, files: list[tuple[int, str, str]]) -> tuple[str, 
     if any(r["id"] == t.job.get("retry_of_job_id") and not r["torrent_subido"]
            and _title_changed(t.conn, r["id"], t.job_id, t.titulo_previsto) for r in rows):
         return None
-    for row in sorted(rows, key=lambda r: _edited_languages(r) != mine):
+    for row in sorted(rows, key=lambda r: not all(alike(r))):
         path = os.path.normpath(row["prepared_path"])
         root = root_of(path)
         if root is None or not (root == UPLOADS_ROOT or disk_marked(root)) \
                 or os.path.realpath(os.path.dirname(path)) != os.path.realpath(root) \
-                or any(a and a != b for a, b in zip(mine, _edited_languages(row))):
+                or any(asked and not same for asked, same in zip((mine, my_languages), alike(row))):
             continue
         named = _con_nombres_de_la_fuente(path, files, t.is_season)
         if _motivo_preparacion_cambiada(row, path, named, t.is_season) is None:
@@ -2944,11 +2965,17 @@ def planned_preparation(conn, item_id: int, tracker: str, files: list[tuple[int,
 def _corrections_with(conn, item_id: int, file: str, idiomas: dict) -> str:
     """The track corrections a job with these languages (by position) would carry: another job's of this item when it
     chose the same ones (the browser also sends names, unknown here), so that the two are seen as alike."""
-    from .mkv_remux import idiomas_elegidos
-    chosen = _overrides_de_pack(file, {"idiomas": idiomas}) or {}
+    from .mkv_remux import IDIOMAS_ELEGIBLES
+
+    def languages(overrides: dict) -> dict:
+        return {tid: {"language": ov["language"], "pista": ov.get("pista")} for tid, ov in overrides.items()
+                if (ov or {}).get("language") in IDIOMAS_ELEGIBLES}
+
+    # Unlike in a pack, what is chosen for one file wins over what the track's name says.
+    chosen = _overrides_de_pack(file, {"idiomas": idiomas}, keep_named=False) or {}
     for row in conn.execute("SELECT remux_overrides_json FROM upload_jobs WHERE library_item_id = ? "
                             "AND remux_overrides_json IS NOT NULL ORDER BY id DESC LIMIT 20", (item_id,)):
-        if chosen and idiomas_elegidos(_edited_languages({"remux_overrides_json": row[0]})[0]) == idiomas_elegidos(chosen):
+        if chosen and _same_corrections(languages(_edited_languages({"remux_overrides_json": row[0]})[0]), chosen):
             return row[0]
     return json.dumps(chosen)
 
