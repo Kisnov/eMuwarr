@@ -13,6 +13,7 @@ from emuwarez_uploadrr.services import library, media_info_service
 from emuwarez_uploadrr.services.instances import add_instance, get_instance, list_instances
 from emuwarez_uploadrr.services.library import carpeta
 from emuwarez_uploadrr.services.settings import set_setting_canonical
+from tests.segundo_plano import lanzar
 
 PELI = "Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
 PACK = "Shogun.2024.S01.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO"
@@ -477,9 +478,8 @@ def test_api_crea_y_escanea_la_carpeta(clave_tmdb, client, auth_headers, carpeta
     assert _crear(client, auth_headers, carpeta_dir).status_code == 201
     instancia = next(i for i in client.get("/api/instances", headers=auth_headers).json() if i["type"] == "carpeta")
     assert instancia["url"] == str(carpeta_dir) and instancia["api_key_masked"] == ""
-    escaneo = client.post(f"/api/instances/{instancia['id']}/sync", headers=auth_headers)
-    assert escaneo.status_code == 200, escaneo.text
-    assert escaneo.json()["message"] == "Carpeta 'Manual' escaneada: 3 vídeos, 2 por identificar en TMDb"
+    escaneo = lanzar(client, auth_headers, f"/api/instances/{instancia['id']}/sync")["result"]
+    assert escaneo["message"] == "Carpeta 'Manual' escaneada: 3 vídeos, 2 por identificar en TMDb"
 
     lista = client.get("/api/library?por_identificar=true&limit=50", headers=auth_headers).json()
     assert {it["item_type"] for it in lista["items"]} == {"movie", "series"}
@@ -514,7 +514,7 @@ def test_api_identificar_errores(client, auth_headers, carpeta_dir, lecturas, bu
                        json={"tmdb_id": "1"}).status_code == 404
     _crear(client, auth_headers, carpeta_dir)
     instancia = next(i for i in client.get("/api/instances", headers=auth_headers).json() if i["type"] == "carpeta")
-    client.post(f"/api/instances/{instancia['id']}/sync", headers=auth_headers)
+    lanzar(client, auth_headers, f"/api/instances/{instancia['id']}/sync")
     peli = next(it for it in client.get("/api/library?por_identificar=true", headers=auth_headers).json()["items"]
                 if it["item_type"] == "movie")
     malo = client.post(f"/api/library/{peli['id']}/identificar", headers=auth_headers, json={"tmdb_id": "abc"})

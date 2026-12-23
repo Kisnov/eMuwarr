@@ -85,6 +85,8 @@ from ...integrations.base import texto_de_error
 # Margen a las tuberías tras salir Uploadrr (segundos).
 _GRACIA_LECTORES = 15
 _REAP_GRACE_S = 5
+# Name of each upload's execution thread, plus its job id: lets the tests wait for its cleanup to end.
+UPLOAD_THREAD_PREFIX = "upload-job-"
 
 
 def _run_uploadrr_subprocess(job_id: int, cmd: dict, secrets: list[str], *, pre_gated: bool = False) -> None:
@@ -1039,6 +1041,7 @@ def start_upload_job(
             hilo = threading.Thread(
                 target=_run_handed_off_upload if pre_gated else _run_uploadrr_subprocess,
                 args=(job_id, cmd, secrets),
+                name=f"{UPLOAD_THREAD_PREFIX}{job_id}",
                 daemon=True,
             )
             # Before the thread starts, so its end or fail line can't come first.

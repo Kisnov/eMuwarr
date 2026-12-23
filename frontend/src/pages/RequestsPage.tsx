@@ -662,6 +662,16 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
       </div>
       </DetailHero>
 
+      {item.description && (
+        <div className="pet-descripcion">
+          <div className="pet-comparar-titulo">{t('Descripción de la petición')}</div>
+          <div className="detail-card pet-descripcion-card">
+            <p className="pet-descripcion-aviso">{t('Lo escribió quien la pidió: léelo antes de subir (audio, códec y otros detalles).')}</p>
+            <div className="pet-descripcion-texto">{item.description}</div>
+          </div>
+        </div>
+      )}
+
       <div className="pet-comparar">
         <div className="pet-comparar-titulo">
           {t('Petición vs. tu biblioteca')}
@@ -1829,7 +1839,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
         ) : displayItems.length === 0 && isUnfiltered ? (
           <EmptyState
             title={t('Sin peticiones')}
-            body={t('Sincroniza las peticiones de eMuwarez para verlas aquí.')}
+            body={t('Sincroniza las peticiones de tus trackers para verlas aquí.')}
             action={<button className="btn btn-primary btn-sm" onClick={() => startRequestsSync(false)} disabled={isAnySyncing}>{t('Sincronizar peticiones')}</button>}
           />
         ) : (

@@ -1233,6 +1233,16 @@
   background: color-mix(in srgb, var(--color-available) 6%, transparent);
 }
 
+.pet-descripcion { margin-top: 20px; }
+.pet-descripcion-card { padding: 14px 16px; }
+.pet-descripcion-aviso { font-size: 12.5px; margin: 0 0 8px; color: var(--text-muted); }
+.pet-descripcion-texto {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: calc(var(--vh100) * 0.4);
+  overflow-y: auto;
+}
+
 .pet-aviso {
   font-size: 12.5px;
   margin: 10px 0 0;
