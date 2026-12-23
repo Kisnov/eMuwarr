@@ -215,14 +215,6 @@ def _anadir_id(ids: dict, fuente: str, valor: str) -> None:
         ids.setdefault(fuente, valor)
 
 
-def ids_en_nombre(relativa: str) -> dict[str, str]:
-    """{"tmdb"|"imdb"|"tvdb": id} written in the folder and file names of a relative path; the outermost one first."""
-    ids: dict[str, str] = {}
-    for fuente, valor in _RE_ID_EN_NOMBRE.findall(relativa or ""):
-        _anadir_id(ids, fuente, valor)
-    return ids
-
-
 def _leer_nfo(ruta: str, raiz: Optional[str]) -> Optional[str]:
     """The start of a .nfo, only if it is a regular file inside the manual folder (a link pointing out of it, a pipe or
     a device is not read: a pipe would hold the scan, and the library sync with it)."""
@@ -315,7 +307,7 @@ def otro_fichero(huella: Optional[dict], ahora: Optional[dict]) -> bool:
 
 
 def _todos_los_ids(nombre: str) -> list[tuple[str, str]]:
-    """Every valid id written in a name, repeated sources too (ids_en_nombre keeps only the outermost of each)."""
+    """Every valid id written in a name, repeated sources too."""
     encontrados = []
     for fuente, valor in _RE_ID_EN_NOMBRE.findall(nombre or ""):
         uno: dict[str, str] = {}

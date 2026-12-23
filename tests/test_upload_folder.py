@@ -14,8 +14,7 @@ import os
 
 import pytest
 
-from emuwarez_uploadrr.services.upload_folder import (ensure_root, delete_pack_folder,
-                                                       delete_from_uploads, clone, check_link,
+from emuwarez_uploadrr.services.upload_folder import (ensure_root, delete_from_uploads, clone, check_link,
                                                        prepare_pack_folder,
                                                        prepare_single_file)
 
@@ -99,7 +98,7 @@ def test_deleting_leaves_real_files_alone(biblioteca):
     """La razón de ser de los enlaces: borrar la carpeta de subida deja los
     capítulos exactamente donde estaban."""
     r = prepare_pack_folder("Serie S01", _pares(biblioteca["ficheros"]), root=biblioteca["uploads"])
-    assert delete_pack_folder(r["carpeta"], root=biblioteca["uploads"]) is True
+    assert delete_from_uploads(r["carpeta"], root=biblioteca["uploads"]) is True
     assert not os.path.exists(r["carpeta"])
     for f in biblioteca["ficheros"]:
         assert os.path.isfile(f)
@@ -109,14 +108,14 @@ def test_deleting_leaves_real_files_alone(biblioteca):
 def test_never_deletes_outside_uploads_folder(biblioteca):
     """Salvaguarda: `prepared_path` puede apuntar a la biblioteca (una
     película suelta), y borrar una subida no puede llevarse el fichero."""
-    assert delete_pack_folder(str(biblioteca["temporada"]),
-                              root=biblioteca["uploads"]) is False
+    assert delete_from_uploads(str(biblioteca["temporada"]),
+                               root=biblioteca["uploads"]) is False
     assert biblioteca["temporada"].is_dir()
 
 
 def test_deleting_missing_does_not_raise(biblioteca):
-    assert delete_pack_folder("/no/existe", root=biblioteca["uploads"]) is False
-    assert delete_pack_folder(None, root=biblioteca["uploads"]) is False
+    assert delete_from_uploads("/no/existe", root=biblioteca["uploads"]) is False
+    assert delete_from_uploads(None, root=biblioteca["uploads"]) is False
 
 
 # --- La comprobación del asistente -------------------------------------------
@@ -433,7 +432,7 @@ def test_deleting_leaves_sibling_folder_with_same_prefix(tmp_path):
     hermana.mkdir(parents=True)
     (hermana / "cap.mkv").write_bytes(b"x")
     (tmp_path / "uploads").mkdir()
-    assert delete_pack_folder(str(hermana), root=str(tmp_path / "uploads")) is False
+    assert delete_from_uploads(str(hermana), root=str(tmp_path / "uploads")) is False
     assert (hermana / "cap.mkv").exists()
 
 

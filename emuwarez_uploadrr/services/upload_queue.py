@@ -1140,41 +1140,17 @@ def reconcile_interrupted_jobs(conn=None) -> int:
             conn.close()
 
 
-def job_was_cancelled(job_id: int, conn=None) -> bool:
-    """Si alguien pulsó Cancelar mientras esto preparaba ficheros.
-
-    La preparación no se puede abortar a media faena (puede estar renombrando
-    o remuxeando), así que Cancelar solo deja la marca y el trabajo se rinde
-    en el siguiente punto limpio, entre fases."""
-    own = conn is None
-    conn = conn or connect()
-    try:
-        row = conn.execute("SELECT status FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
-        return bool(row) and row["status"] in ("cancelled", "failed")
-    finally:
-        if own:
-            conn.close()
-
-
 def _mark(job_id: int, *, stage: str, status: str = "preparing", **extra) -> bool:
     """Avanza de fase. Devuelve False si el job ya estaba cancelado.
 
     El WHERE excluye los estados terminales: sin él, un trabajo que siguiera
     vivo tras un Cancelar resucitaría la fila en la siguiente fase y el job
-    volvería a parecer en marcha. Mismo guardia que ya usaba
-    _update_staging_stage.
+    volvería a parecer en marcha.
     """
     return escribir_estado(
         job_id, salvo=("cancelled", "failed"),
         status=status, stage=stage, **extra,
     )
-
-
-def _update_staging_stage(job_id: int, stage: str, conn) -> None:
-    """Advance the staging sub-step ('nomenclature' -> 'remux' -> 'checks')
-    while status stays 'staging' — only while the job hasn't been cancelled
-    in the meantime (the WHERE guards against a stray write after a cancel)."""
-    escribir_estado(job_id, desde={"staging"}, stage=stage, conn=conn)
 
 
 def _write_snapshot(job_id: int, column: str, data, conn) -> None:
@@ -2770,7 +2746,7 @@ class Paso:
 
     Antes de cada uno, la preparación escribe `stage` en la fila, y ese es su
     punto de cancelación: si el usuario canceló mientras corría el anterior,
-    se para ahí (ver job_was_cancelled). `fase` es la fila de Fases que pasa a
+    se para ahí (ver _mark). `fase` es la fila de Fases que pasa a
     «en curso»; `cierra_fase`, si la cierra el propio paso al terminar.
     `despues` corre con la fase ya cerrada y no tiene punto de cancelación."""
     clave: str

@@ -15,11 +15,9 @@ from ...services.upload_execution import (
     list_upload_jobs as exec_list_jobs,
     count_upload_jobs,
     get_upload_job_logs,
-    get_upload_job_artifacts,
     start_upload_job,
     cancel_upload_job,
     delete_upload_job,
-    retry_upload_job,
     DELETE_CONFIRMATION_TOKEN,
     compute_progress_phase,
     puede_reenviar_qbit,
@@ -46,15 +44,12 @@ from ..schemas import (
     QuickBatchBody,
     UploadBatchResponse,
     OkResponse,
-    UploadArtifact,
-    UploadArtifactsResponse,
     UploadDeleteRequest,
     UploadJobDetail,
     UploadJobLog,
     UploadJobLogsResponse,
     UploadQueueBody,
     UploadQueueResponse,
-    UploadRetryRequest,
     UploadStartRequest,
     UploadStartResult,
     UploadTarget,
@@ -730,32 +725,6 @@ def download_log(job_id: int, ocultar: bool = False, current_user: dict = Depend
     return PlainTextResponse(text, headers={"Content-Disposition": f'attachment; filename="subida-{job_id}.log"'})
 
 
-@router.get("/uploads/{job_id}/artifacts", response_model=UploadArtifactsResponse)
-def get_upload_artifacts(job_id: int, current_user: dict = Depends(require_auth)):
-    with open_db() as conn:
-        job = exec_get_job(job_id, conn=conn)
-        if not job:
-            raise HTTPException(status_code=404, detail=t("Job no encontrado."))
-        artifacts = get_upload_job_artifacts(job_id, conn=conn)
-
-    return UploadArtifactsResponse(
-        job_id=job_id,
-        artifacts=[
-            UploadArtifact(
-                id=a.get("id"),
-                upload_job_id=a["upload_job_id"],
-                artifact_type=a["artifact_type"],
-                name=a.get("name"),
-                path=a.get("path"),
-                url=a.get("url"),
-                value=a.get("value"),
-                created_at=a["created_at"],
-            )
-            for a in artifacts
-        ],
-    )
-
-
 @router.post("/uploads/{job_id}/start", response_model=UploadStartResult)
 def start_upload(
     job_id: int,
@@ -785,44 +754,6 @@ def start_upload(
 
     return UploadStartResult(
         job_id=job_id,
-        action=result.get("action", "unknown"),
-        status=result.get("status", "unknown"),
-        stage=result.get("stage"),
-        dry_run=result.get("dry_run", True),
-        command_preview=result.get("command_preview"),
-        message=result.get("message"),
-        error=result.get("error"),
-    )
-
-
-@router.post("/uploads/{job_id}/retry", response_model=UploadStartResult)
-def retry_upload(
-    job_id: int,
-    body: UploadRetryRequest,
-    current_user: dict = Depends(require_auth),
-):
-    result = retry_upload_job(
-        job_id,
-        dry_run=body.dry_run,
-        start=body.start,
-        confirmation=body.confirmation,
-        confirmar_incierta=body.confirmar_incierta,
-    )
-
-    if result.get("error") in ("confirmation_required", "validation_failed", "blocked", "invalid_status", "not_found",
-                               "incierta"):
-        status_code = 404 if result.get("error") == "not_found" else 400
-        raise HTTPException(
-            status_code=status_code,
-            detail={
-                "message": result.get("message") or t("Bloqueado"),
-                "error": result.get("error"),
-            },
-        )
-
-    new_job_id = result.get("new_job_id") or job_id
-    return UploadStartResult(
-        job_id=new_job_id,
         action=result.get("action", "unknown"),
         status=result.get("status", "unknown"),
         stage=result.get("stage"),

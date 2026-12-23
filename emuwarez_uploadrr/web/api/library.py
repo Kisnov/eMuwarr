@@ -17,7 +17,7 @@ from emuwarez_uploadrr.services.library.carpeta import por_identificar as fila_p
 
 from ..schemas import (
     IdentifyRequest, IdentifySuggestedRequest, LibraryItemResponse, LibraryListResponse,
-    MissingItemResponse, MissingListResponse, ItemRequestResponse,
+    ItemRequestResponse,
     SyncRequest, SyncResponse,
 )
 from ...services.library import (  # agregación y filtros, movidos aquí
@@ -219,37 +219,6 @@ def _parse_contributions(raw) -> Optional[list]:
         return _json.loads(raw)
     except (ValueError, TypeError):
         return None
-
-
-def _to_missing_response(row: dict) -> MissingItemResponse:
-    file_exists_raw = row.get("file_exists")
-    import json as _json
-    try:
-        rec_reasons = _json.loads(row.get("recommendation_reasons_json") or "[]")
-    except Exception:
-        rec_reasons = []
-    return MissingItemResponse(
-        id=row["id"],
-        item_type=row["item_type"],
-        title=row["title"],
-        year=row.get("year"),
-        instance_type=row.get("instance_type"),
-        instance_name=row.get("instance_name"),
-        tmdb_id=row.get("tmdb_id"),
-        imdb_id=row.get("imdb_id"),
-        local_status=row["local_status"],
-        request_status=row["request_status"],
-        updated_at=row.get("updated_at"),
-        arr_queue_status=row.get("arr_queue_status"),
-        arr_queue_progress=row.get("arr_queue_progress"),
-        arr_queue_timeleft=row.get("arr_queue_timeleft"),
-        arr_queue_error=row.get("arr_queue_error"),
-        arr_history_error=row.get("arr_history_error"),
-        file_exists=bool(file_exists_raw) if file_exists_raw is not None else None,
-        diagnostic_status=row.get("diagnostic_status"),
-        recommended_action=row.get("recommended_action"),
-        recommendation_reasons=rec_reasons,
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -684,24 +653,3 @@ def library_suggest_provider(
             raise HTTPException(status_code=404, detail=t("Item {item_id} no encontrado", item_id=item_id))
         return suggest_provider_for_item(item_id, conn=conn)
 
-
-# ---------------------------------------------------------------------------
-# GET /api/missing
-# ---------------------------------------------------------------------------
-
-@router.get("/missing", response_model=MissingListResponse)
-def missing_list(
-    current_user: dict = Depends(require_auth),
-    limit: int = Query(50, ge=1, le=20000),
-    offset: int = Query(0, ge=0),
-) -> MissingListResponse:
-    from emuwarez_uploadrr.services.library import count_missing, list_missing
-    with open_db() as conn:
-        rows = list_missing(conn, limit=limit, offset=offset)
-        total = count_missing(conn)
-    return MissingListResponse(
-        items=[_to_missing_response(r) for r in rows],
-        total=total,
-        limit=limit,
-        offset=offset,
-    )

@@ -57,8 +57,6 @@ requests: dict[str, str] = {
     'Peticiones actualizadas recientemente. Disponible en {mins}m {secs}s.': "Les peticions s'han actualitzat fa poc. Disponible d'aquí a {mins}m {secs}s.",
     'Sincronizando las peticiones…': "S'estan sincronitzant les peticions…",
     'Petición no encontrada': 'Petició no trobada',
-    'Petición {id} marcada como revisada': 'Petició {id} marcada com a revisada',
-    'Readiness recalculado: {n} peticiones, {errors} errores': 'Readiness recalculat: {n} peticions, {errors} errors',
     'Readiness no calculado para esta petición': 'Readiness no calculat per a aquesta petició',
     'No encontrada': 'No trobada',
     'Elige eMuwarez o un tracker con su clave de API puesta en Configuración.': "Tria eMuwarez o un tracker que tingui la clau d'API posada a Configuració.",

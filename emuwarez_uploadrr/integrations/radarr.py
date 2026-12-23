@@ -110,11 +110,6 @@ def radarr_get_system_status(instance: dict) -> dict:
     return _get(instance, "system/status")
 
 
-def radarr_get_movies(instance: dict) -> list[dict]:
-    data = _get(instance, "movie", larga=True)
-    return data if isinstance(data, list) else []
-
-
 def radarr_get_queue(instance: dict) -> list[dict]:
     return todas_las_paginas(
         lambda pagina, tamano: _get(instance, "queue", {"page": pagina, "pageSize": tamano, "includeMovie": "false"},
@@ -125,11 +120,6 @@ def radarr_get_queue(instance: dict) -> list[dict]:
 
 def radarr_get_history(instance: dict, page_size: int = 50) -> list[dict]:
     return registros_de(_get(instance, "history", {"pageSize": page_size}, larga=True), t("El historial de Radarr"))
-
-
-def radarr_get_quality_profiles(instance: dict) -> list[dict]:
-    data = _get(instance, "qualityprofile")
-    return data if isinstance(data, list) else []
 
 
 # ---------------------------------------------------------------------------

@@ -159,42 +159,6 @@ def get_dashboard_diagnostics(conn: sqlite3.Connection) -> dict:
     }
 
 
-def get_recent_activity(conn: sqlite3.Connection, *, limit: int = 20) -> list[dict]:
-    """Return recent task_runs as activity feed."""
-    rows = conn.execute(
-        "SELECT * FROM task_runs ORDER BY id DESC LIMIT ?", (limit,)
-    ).fetchall()
-    return [dict(row) for row in rows]
-
-
-# Phase 11F — dashboard "Actividad reciente" priority: items with a filled
-# (satisfied) EMU request first, then compatible/partial candidates, then
-# everything else; ties broken by most-recently-updated (a deterministic,
-# honest stand-in for "then random" — re-shuffling on every dashboard load
-# would be noisy, not more useful).
-_REQUEST_PRIORITY_SQL = """
-    CASE request_status
-        WHEN 'Llena' THEN 0
-        WHEN 'Compatible' THEN 1
-        WHEN 'Parcial' THEN 2
-        WHEN 'No compatible' THEN 3
-        WHEN 'Desconocida' THEN 4
-        ELSE 5
-    END
-"""
-
-
-def get_dashboard_library_activity(conn: sqlite3.Connection, *, limit: int = 10) -> list[dict]:
-    """Top-level items only (parent_id IS NULL) — movies and series, never
-    raw episode/season rows flooding the 'Actividad reciente' feed."""
-    rows = conn.execute(
-        f"SELECT * FROM library_items WHERE parent_id IS NULL "
-        f"ORDER BY {_REQUEST_PRIORITY_SQL}, updated_at DESC LIMIT ?",
-        (limit,),
-    ).fetchall()
-    return [dict(row) for row in rows]
-
-
 # Phase 11G — dashboard "Recomendaciones": actionable content, in three ranked
 # groups. (1) content you have that satisfies a *compatible* eMuwarez request
 # → click goes to that request. (2) content you have available that is NOT in

@@ -593,27 +593,6 @@ def delete_from_uploads(path: Optional[str], *, root: Optional[str] = None) -> b
         return False
 
 
-def delete_pack_folder(folder: Optional[str], *, root: Optional[str] = None) -> bool:
-    """Borra la carpeta de enlaces. Solo borra enlaces: los ficheros de verdad
-    siguen donde estaban, que es la gracia de todo esto.
-
-    Devuelve True si borró algo. No lanza: se llama al limpiar una subida y un
-    fallo aquí no puede tumbar esa limpieza. Sin `root`, vale cualquiera de las carpetas de subidas.
-    """
-    if not folder or not os.path.isdir(folder):
-        return False
-    # Nunca fuera de lo nuestro, por si esta ruta llegara de un sitio raro.
-    if not in_uploads_folder(folder, root=root):
-        logger.warning("No se borra %s: está fuera de %s", folder, root or ", ".join(uploads_roots()))
-        return False
-    try:
-        shutil.rmtree(folder)
-        return True
-    except OSError:
-        logger.warning("No se pudo borrar la carpeta de subida %s", folder, exc_info=True)
-        return False
-
-
 def ensure_root(root: Optional[str] = None) -> bool:
     """Deja la carpeta de subidas creada y lista. Se llama al arrancar, para
     que exista antes de la primera subida en vez de aparecer a mitad. Sin `root`, todas (uploads_roots)."""

@@ -829,28 +829,6 @@ def get_latest_nomenclature_proposal(item_id: int, conn=None) -> dict | None:
             conn.close()
 
 
-def mark_nomenclature_status(item_id: int, status: str, conn=None) -> None:
-    own = conn is None
-    conn = conn or connect()
-    try:
-        now = datetime.now(timezone.utc).isoformat()
-        conn.execute(
-            """
-            UPDATE nomenclature_proposals SET status = ?, updated_at = ?
-            WHERE library_item_id = ? AND id = (
-                SELECT id FROM nomenclature_proposals
-                WHERE library_item_id = ? AND status != 'expired'
-                ORDER BY created_at DESC LIMIT 1
-            )
-            """,
-            (status, now, item_id, item_id),
-        )
-        conn.commit()
-    finally:
-        if own:
-            conn.close()
-
-
 # ---------------------------------------------------------------------------
 # Phase 6B — el nombre que lleva el enlace de la carpeta de subidas
 # ---------------------------------------------------------------------------

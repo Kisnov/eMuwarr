@@ -58,11 +58,6 @@ def test_por_defecto_pide_paginas_de_cien(pedidas):
     assert _partes(pedidas["urls"][0])[2]["perPage"] == "100"
 
 
-def test_detalle_de_una_peticion(pedidas):
-    emu.emu_get_request_detail("KEY", 42, base_url="https://t.x")
-    assert _partes(pedidas["urls"][0])[1] == "/api/requests/42"
-
-
 def test_por_defecto_va_al_dominio_de_emuwarez(pedidas):
     emu.emu_get_requests("KEY")
     assert _partes(pedidas["urls"][0])[0] == urllib.parse.urlsplit(emu.EMU_BASE_URL).netloc

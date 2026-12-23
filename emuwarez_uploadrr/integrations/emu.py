@@ -241,15 +241,6 @@ def emu_get_requests(
         "page": page, "perPage": per_page, "filled": 0, "category_id[]": _categorias_de_peticiones(tracker)}, tracker)
 
 
-def emu_get_request_detail(
-    api_key: str,
-    request_id: int,
-    base_url: str | None = None,
-) -> dict[str, Any]:
-    """Fetch detail for a single EMU request by ID."""
-    return _pedir(api_key, base_url, f"/api/requests/{request_id}", interactiva=True)
-
-
 def emu_get_torrent(api_key: str, torrent_id: int, base_url: str | None = None, *,
                     tracker: str = "EMU", nombre: str = "eMuwarez", interactiva: bool = True) -> dict[str, Any]:
     """Un torrent (/api/torrents/{id}) con sus contadores del tracker: seeders, leechers, times_completed...

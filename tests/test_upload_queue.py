@@ -823,7 +823,6 @@ def test_cancelling_while_preparing_marks_the_job_and_stops_it(db_conn, tmp_path
     # sin este guardia el job volvía a parecer en marcha después de cancelarlo.
     assert uq._mark(job_id, stage="verificacion_presubida") is False
     assert db_conn.execute("SELECT status FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()["status"] == "cancelled"
-    assert uq.job_was_cancelled(job_id, conn=db_conn) is True
 
 
 def test_un_job_cancelado_cuenta_como_activo_hasta_que_su_hilo_termina(db_conn, tmp_path):
