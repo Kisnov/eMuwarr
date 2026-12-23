@@ -875,3 +875,60 @@ def test_a_non_ascii_excluded_group_matches(db_conn, setting, group):
     db_conn.commit()
     req_id = _dune_from_group(db_conn, group)
     assert evaluate_request_readiness(req_id, db_conn)["status"] == "excluded_group"
+
+
+def _serie_con_capitulos(conn, temporadas: dict[int, list[str]]) -> tuple[int, dict[int, int]]:
+    """A series with one season row per key and its episodes' statuses in order (episode 1, 2…)."""
+    serie = _insert_library(conn, item_type="series", title="Show", tmdb_id="sx", local_status="Parcial")
+    ids = {}
+    for numero, estados in temporadas.items():
+        tenidos = sum(e == "Disponible" for e in estados)
+        temporada = _insert_library(conn, item_type="season", title=f"Show T{numero}", tmdb_id="sx",
+                                    local_status="Disponible" if tenidos == len(estados) else
+                                    "Parcial" if tenidos else "Faltante")
+        conn.execute("UPDATE library_items SET parent_id = ?, season_number = ? WHERE id = ?", (serie, numero, temporada))
+        for n, estado in enumerate(estados, 1):
+            ep = _insert_library(conn, item_type="episode", title=f"E{n}", tmdb_id="sx", local_status=estado)
+            conn.execute("UPDATE library_items SET parent_id = ?, season_number = ?, episode_number = ? WHERE id = ?",
+                         (temporada, numero, n, ep))
+        ids[numero] = temporada
+    conn.commit()
+    return serie, ids
+
+
+def test_an_incomplete_season_request_says_which_episodes_are_missing(db_conn):
+    """Before, a partial season only said «serie/temporada parcialmente disponible»."""
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    _serie_con_capitulos(db_conn, {1: ["Disponible", "Faltante", "Disponible", "Faltante", "Faltante", "Faltante",
+                                       "Subido"]})
+    req_id = _insert_request(db_conn, emu_id="emu-show", title="Show", category="Series", tmdb_id="sx")
+    db_conn.execute("UPDATE request_items SET req_scope = 'season', req_season = 1 WHERE id = ?", (req_id,))
+    db_conn.commit()
+    result = evaluate_request_readiness(req_id, db_conn)
+    assert result["status"] == "partially_available"
+    assert result["blockers"] == ["te faltan 4 capítulos: 2, 4-6"]
+
+
+def test_one_missing_episode_is_said_in_singular_and_in_english(db_conn):
+    from emuwarez_uploadrr.i18n import set_language
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    _serie_con_capitulos(db_conn, {1: ["Disponible", "Descargando"]})
+    req_id = _insert_request(db_conn, emu_id="emu-show", title="Show", category="Series", tmdb_id="sx")
+    db_conn.execute("UPDATE request_items SET req_scope = 'season', req_season = 1 WHERE id = ?", (req_id,))
+    db_conn.commit()
+    assert evaluate_request_readiness(req_id, db_conn)["blockers"] == ["te falta 1 capítulo: 2"]
+    set_language("en")
+    try:
+        assert evaluate_request_readiness(req_id, db_conn)["blockers"] == ["you are missing 1 episode: 2"]
+    finally:
+        set_language("es")
+
+
+def test_an_incomplete_series_request_names_the_seasons(db_conn):
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    _serie_con_capitulos(db_conn, {1: ["Disponible", "Faltante"], 2: ["Faltante", "Faltante", "Faltante"],
+                                   3: ["Disponible"]})
+    req_id = _insert_request(db_conn, emu_id="emu-show", title="Show", category="Series", tmdb_id="sx")
+    result = evaluate_request_readiness(req_id, db_conn)
+    assert result["status"] == "partially_available"
+    assert result["blockers"] == ["te faltan 4 capítulos: temporada 1: 2; temporada 2: 1-3"]

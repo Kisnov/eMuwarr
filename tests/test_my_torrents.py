@@ -344,6 +344,35 @@ def test_empty_page_with_uploads_in_total_does_not_delete_the_list(conn, tracker
     assert summary(conn)["totales"]["subidas"] == 10
 
 
+def test_empty_answer_with_total_zero_keeps_the_saved_list_and_its_history(conn, tracker, monkeypatch):
+    """A tracker that is closing can answer 200 with no uploads at all, and its total agrees."""
+    tracker["torrents"] = [_torrent(i, 1) for i in range(1, 4)]
+    sync(conn, AHORA - timedelta(days=1))
+    monkeypatch.setattr(my_torrents, "emu_fetch_all_torrents", emu.emu_fetch_all_torrents)
+    monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: {"data": [], "meta": {"last_page": 1, "total": 0}})
+    before = get_state(conn, "emu.mis_torrents"), get_state(conn, "emu.seguimiento")
+    assert sync(conn, AHORA) == (
+        "failed", "El tracker no ha devuelto ninguna de tus 3 subidas: se conserva la lista anterior")
+    assert summary(conn)["totales"]["subidas"] == 3
+    assert conn.execute("SELECT COUNT(*) FROM emu_mis_torrents_dia").fetchone()[0] == 3
+    assert (get_state(conn, "emu.mis_torrents"), get_state(conn, "emu.seguimiento")) == before
+
+
+def test_empty_answer_of_a_short_list_or_another_user_is_stored(conn, tracker):
+    tracker["torrents"] = [_torrent(1, 1), _torrent(2, 1)]
+    sync(conn, AHORA - timedelta(days=2))
+    tracker["torrents"] = []
+    assert sync(conn, AHORA - timedelta(days=1))[0] == "completed"  # one or two may really have been removed
+    assert summary(conn)["totales"]["subidas"] == 0
+
+    tracker["torrents"] = [_torrent(i, 1) for i in range(1, 11)]
+    sync(conn, AHORA - timedelta(hours=12))
+    set_setting(conn, "emu.username", "GRUPO")  # the saved list is another account's: not this one's to keep
+    tracker["torrents"] = []
+    assert sync(conn, AHORA)[0] == "completed"
+    assert conn.execute("SELECT COUNT(*) FROM emu_mis_torrents").fetchone()[0] == 0
+
+
 def test_rows_that_cannot_be_stored_do_not_count_toward_total(conn, tracker, monkeypatch):
     tracker["torrents"] = [_torrent(i, 1) for i in range(1, 101)]
     sync(conn, AHORA - timedelta(days=1))

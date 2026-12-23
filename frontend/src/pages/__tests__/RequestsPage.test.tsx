@@ -23,7 +23,7 @@ vi.mock('../../api/settings', () => ({ fetchSettings: vi.fn() }))
 vi.mock('../../api/eventos', () => ({ seguirProgreso: vi.fn(() => () => {}) }))
 
 import { getRequestDetail, getRequests } from '../../api/requests'
-import { getReadiness } from '../../api/requestReadiness'
+import { getCandidates, getReadiness } from '../../api/requestReadiness'
 import { getInstances } from '../../api/instances'
 import { getEmuComparisons, getLibraryItem } from '../../api/library'
 import { getNomenclatureFields } from '../../api/nomenclature'
@@ -473,6 +473,25 @@ describe('Peticiones: la ficha y el subtítulo', () => {
     await pulsar([...document.querySelectorAll('tr.clickable .lib-title-link')].find(t => t.textContent === 'Petición 2'))
     await esperar(() => document.querySelector('.pet-veredicto'))
   }
+  it('«Ver candidatos» that fail to load say so with a retry, not «Sin candidatos»', async () => {
+    await abrirFicha()
+    vi.mocked(getCandidates).mockRejectedValueOnce(new Error('sin red')).mockResolvedValue([])
+    vi.mocked(getReadiness).mockResolvedValue({
+      status: 'ready_to_upload', recommended_action: null, compatibility_score: 90, upload_readiness_score: 80, blockers: [],
+    } as never)
+    // The readiness arrives with the next read of the detail: reopen it.
+    await pulsar(boton('Volver a Peticiones'))
+    await pulsar([...document.querySelectorAll('tr.clickable .lib-title-link')].find(t => t.textContent === 'Petición 2'))
+    await esperar(() => boton('Ver candidatos'))
+    await pulsar(boton('Ver candidatos'))
+    await esperar(() => texto().includes('sin red'))
+    expect(texto()).not.toContain('Sin candidatos en la biblioteca.')
+    await pulsar(boton('Reintentar'))
+    await esperar(() => texto().includes('Sin candidatos en la biblioteca.'))
+    // The button left with the error: the focus stays in the dialog, on its body.
+    expect(document.activeElement).toBe(document.querySelector('.pet-cand-cuerpo'))
+  })
+
   it('opens the TV page for Anime when the tracker or scope identifies a series', async () => {
     await abrirFicha(vi.fn(), { tracker: 'lt', category: 'Anime', req_scope: 'season', content_kind: 'series', tmdb_id: '42' })
     expect(document.querySelector('a[href="https://www.themoviedb.org/tv/42"]')).not.toBeNull()

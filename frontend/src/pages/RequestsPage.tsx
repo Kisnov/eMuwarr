@@ -339,17 +339,35 @@ function ReadinessBadge({ status, tracker }: { status: string | null | undefined
 function CandidatesPanel({ requestId }: { requestId: number }) {
   const [candidates, setCandidates] = useState<RequestCandidateResponse[]>([])
   const [loading, setLoading] = useState(true)
+  // A failed read says so, with a retry, instead of «Sin candidatos».
+  const [error, setError] = useState<string | null>(null)
+  const [intento, setIntento] = useState(0)
+  const cuerpo = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    let vigente = true
+    setLoading(true)
+    setError(null)
     getCandidates(requestId)
-      .then(setCandidates)
-      .catch(() => setCandidates([]))
-      .finally(() => setLoading(false))
-  }, [requestId])
+      .then(c => { if (vigente) setCandidates(c) })
+      .catch((e: unknown) => {
+        if (!vigente) return
+        setCandidates([])
+        setError((e instanceof Error && e.message) || t('error desconocido'))
+      })
+      .finally(() => { if (vigente) setLoading(false) })
+    return () => { vigente = false }
+  }, [requestId, intento])
 
   return (
-    <div className="modal-body">
-      {loading ? <LoadingState label={t('Cargando candidatos…')} /> : candidates.length === 0 ? (
+    <div className="modal-body pet-cand-cuerpo" ref={cuerpo} tabIndex={-1}>
+      {loading ? <LoadingState label={t('Cargando candidatos…')} /> : error ? (
+        <ErrorState title={t('No se pudo cargar')} message={error} onRetry={() => {
+          // The retry button goes with the error: the focus stays in the dialog, on its body.
+          setIntento(n => n + 1)
+          cuerpo.current?.focus()
+        }} />
+      ) : candidates.length === 0 ? (
         <div className="empty-inline">{t('Sin candidatos en la biblioteca.')}</div>
       ) : (
         <div className="pet-cand-lista">
@@ -643,6 +661,16 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
         </div>
       </div>
       </DetailHero>
+
+      {item.description && (
+        <div className="pet-descripcion">
+          <div className="pet-comparar-titulo">{t('Descripción de la petición')}</div>
+          <div className="detail-card pet-descripcion-card">
+            <p className="pet-descripcion-aviso">{t('Lo escribió quien la pidió: léelo antes de subir (audio, códec y otros detalles).')}</p>
+            <div className="pet-descripcion-texto">{item.description}</div>
+          </div>
+        </div>
+      )}
 
       <div className="pet-comparar">
         <div className="pet-comparar-titulo">
@@ -1811,7 +1839,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
         ) : displayItems.length === 0 && isUnfiltered ? (
           <EmptyState
             title={t('Sin peticiones')}
-            body={t('Sincroniza las peticiones de eMuwarez para verlas aquí.')}
+            body={t('Sincroniza las peticiones de tus trackers para verlas aquí.')}
             action={<button className="btn btn-primary btn-sm" onClick={() => startRequestsSync(false)} disabled={isAnySyncing}>{t('Sincronizar peticiones')}</button>}
           />
         ) : (

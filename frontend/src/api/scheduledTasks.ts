@@ -1,4 +1,5 @@
 import { api } from './client'
+import type { BackgroundRun, RunStarted } from '../types/api'
 
 export interface TaskOption {
   clave: string
@@ -28,13 +29,13 @@ export interface ScheduledTask {
   next_run_at: string | null
   // A run of it is going on now in the server (the scheduler's or another client's).
   running?: boolean
+  // Its last «Ejecutar ahora»; null if none since the server started.
+  manual_run?: BackgroundRun<ManualRunResult> | null
 }
 
-export interface RunScheduledTaskResult {
-  task_key: string
+export interface ManualRunResult {
   status: string
   summary: string
-  next_run_at: string | null
 }
 
 export interface TaskRunLogEntry {
@@ -69,8 +70,9 @@ export function updateScheduledTaskOptions(taskKey: string, valores: Record<stri
   return api.put<ScheduledTask>(`/tasks/scheduled/${taskKey}/opciones`, { valores })
 }
 
-export function runScheduledTaskNow(taskKey: string): Promise<RunScheduledTaskResult> {
-  return api.post<RunScheduledTaskResult>(`/tasks/scheduled/${taskKey}/run`, {})
+// Starts it in the server; how it ends comes in the list (`manual_run`).
+export function runScheduledTaskNow(taskKey: string): Promise<RunStarted<ManualRunResult>> {
+  return api.post<RunStarted<ManualRunResult>>(`/tasks/scheduled/${taskKey}/run`, {})
 }
 
 export function getScheduledTaskLogs(taskKey: string, limit = 20): Promise<TaskRunLogsResponse> {

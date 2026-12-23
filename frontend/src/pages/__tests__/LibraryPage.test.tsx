@@ -411,6 +411,106 @@ describe('Clic en la fila', () => {
     expect(window.location.pathname).toBe('/library/2')
   })
 
+  it('abrir una ficha pone el foco en su título; cerrarla devuelve la lista a donde estaba con el foco en la fila', async () => {
+    await pagina()
+    document.querySelector<HTMLElement>('.bib-scroll')!.scrollTop = 120
+    await pulsar(fila('Alien').querySelector('td.bib-celda-calidad')!)
+    const titulo = await esperar(() => document.querySelector<HTMLElement>('h1.bibdet-h1'))
+    expect(document.activeElement).toBe(titulo)
+
+    await pulsar(boton('Volver a la biblioteca'))
+    await esperar(() => document.activeElement?.classList.contains('lib-title-link'))
+    expect(document.querySelector<HTMLElement>('.bib-scroll')!.scrollTop).toBe(120)
+    expect(document.activeElement).toBe(fila('Alien').querySelector('.lib-title-link'))
+  })
+
+  it.each([false, true])('la ficha abierta por su dirección al arrancar no se lleva el foco; otra abierta luego sí (StrictMode: %s)', async estricto => {
+    window.history.replaceState(null, '', '/library/2')
+    await montar(estricto ? <StrictMode><Envoltorio /></StrictMode> : <Envoltorio />)
+    const titulo = await esperar(() => document.querySelector<HTMLElement>('h1.bibdet-h1'))
+    expect(titulo.textContent).toContain('Alien')
+    expect(document.activeElement).not.toBe(titulo)
+    await act(async () => {
+      window.history.pushState({}, '', '/library/1')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await esperar(() => document.querySelector('h1.bibdet-h1')?.textContent?.includes('Dune'))
+    expect(document.activeElement).toBe(document.querySelector('h1.bibdet-h1'))
+  })
+
+  it('pasar de una ficha a otra por su dirección no cuenta como cerrar: Atrás a la lista vuelve a la fila de partida', async () => {
+    await pagina()
+    document.querySelector<HTMLElement>('.bib-scroll')!.scrollTop = 120
+    await pulsar(fila('Alien').querySelector('td.bib-celda-calidad')!)
+    await esperar(() => document.querySelector('h1.bibdet-h1')?.textContent?.includes('Alien'))
+    const navegar = (ruta: string) => act(async () => {
+      window.history.pushState({}, '', ruta)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    // Forward to another item's address: it loads in place of Alien's page.
+    await navegar('/library/3')
+    await esperar(() => document.querySelector('h1.bibdet-h1')?.textContent?.includes('Serie'))
+    await navegar('/library')
+    await esperar(() => document.activeElement?.classList.contains('lib-title-link'))
+    expect(document.activeElement).toBe(fila('Alien').querySelector('.lib-title-link'))
+    expect(document.querySelector<HTMLElement>('.bib-scroll')!.scrollTop).toBe(120)
+  })
+
+  // The list's first read waits behind a gate: the item opened by its address closes before the list is there.
+  async function fichaPorDireccionConLaListaEsperando() {
+    let soltar: () => void = () => {}
+    const puerta = new Promise<void>(r => { soltar = r })
+    const real = vi.mocked(getLibrary).getMockImplementation()!
+    vi.mocked(getLibrary).mockImplementation(async q => { await puerta; return real(q) })
+    localStorage.setItem('emuwarez_uploadrr_library_view', 'list')
+    window.history.replaceState(null, '', '/library/2')
+    await montar(<Envoltorio />)
+    await esperar(() => document.querySelector('h1.bibdet-h1')?.textContent?.includes('Alien'))
+    await pulsar(boton('Volver a la biblioteca'))
+    expect(document.querySelector('tr.bib-fila')).toBeNull()
+    return () => act(async () => { soltar() })
+  }
+
+  it('una ficha abierta por su dirección y cerrada antes de que llegue la lista lleva el foco a su fila cuando llega', async () => {
+    const soltar = await fichaPorDireccionConLaListaEsperando()
+    expect(document.activeElement).toBe(document.body)
+    await soltar()
+    await esperar(() => document.activeElement?.classList.contains('lib-title-link'))
+    expect(document.activeElement).toBe(fila('Alien').querySelector('.lib-title-link'))
+  })
+
+  it('si la ficha cerrada no está en la lista que llega, el foco va al título de la página', async () => {
+    vi.mocked(getLibrary).mockImplementation(async () => ({ items: [DUNE], total: 1, archivos: 1 }) as never)
+    const soltar = await fichaPorDireccionConLaListaEsperando()
+    await soltar()
+    await esperar(() => texto().includes('Dune'))
+    await esperar(() => document.activeElement?.matches('h1.page-title'))
+    expect(document.activeElement).toBe(document.querySelector('h1.page-title'))
+  })
+
+  it('un campo enfocado mientras la lista llega se queda con el foco', async () => {
+    const soltar = await fichaPorDireccionConLaListaEsperando()
+    const buscar = [...document.querySelectorAll<HTMLInputElement>('input')].find(i => !i.closest('[hidden]'))!
+    buscar.focus()
+    await soltar()
+    await esperar(() => texto().includes('Alien') && !!fila('Alien'))
+    await act(async () => { for (let i = 0; i < 8; i++) await new Promise(r => requestAnimationFrame(() => r(null))) })
+    expect(document.activeElement).toBe(buscar)
+  })
+
+  it('Atrás desde la ficha también devuelve el foco a la tarjeta que la abrió, en la vista de pósters', async () => {
+    await pagina('grid')
+    const tarjeta = () => document.querySelector('[data-library-id="2"]')!
+    await pulsar(tarjeta().querySelector('.bib-tarjeta-abrir')!)
+    await esperar(() => document.querySelector('h1.bibdet-h1'))
+    await act(async () => {
+      window.history.pushState({}, '', '/library')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await esperar(() => document.activeElement?.classList.contains('bib-tarjeta-abrir'))
+    expect(document.activeElement).toBe(tarjeta().querySelector('.bib-tarjeta-abrir'))
+  })
+
   it('los botones de la fila hacen lo suyo y no abren la ficha, ni siquiera el hueco entre ellos', async () => {
     await pagina()
     await pulsar(fila('Alien').querySelector('td.col-actions')!)

@@ -40,6 +40,8 @@ WEEK_DAYS = 7
 MAX_PAGES = 20
 PER_PAGE = 100
 MIN_SHARE_OF_TOTAL = 0.9
+# From this many saved uploads on, an answer without any is taken as the tracker's fault, not as all of them removed.
+MIN_LIST_NOT_EMPTIED_AT_ONCE = 3
 
 # «Ejecutar ahora» y el reloj no leen a la vez: los dos sustituirían la lista entera.
 _READING = threading.Lock()
@@ -120,9 +122,15 @@ def _sync(conn: sqlite3.Connection, now: Optional[datetime], tracker: Tracker) -
         return "failed", t("La lectura está incompleta ({n} de {total} subidas): se conserva la anterior",
                            n=len(rows), total=reported["total"])
 
+    before = _reading(conn, tracker)
+    # A tracker that is closing or broken can answer 200 with no uploads and a total of 0: the check above takes it, and
+    # the list, all that is left to send those uploads elsewhere, would go. A list of one or two may really have emptied.
+    if not rows and before and len(before[1]) >= MIN_LIST_NOT_EMPTIED_AT_ONCE:
+        return "failed", t("El tracker no ha devuelto ninguna de tus {n} subidas: se conserva la lista anterior",
+                           n=len(before[1]))
+
     now = now or datetime.now()
     day = now.strftime("%Y-%m-%d")
-    before = _reading(conn, tracker)
     try:
         # La lista es entera cada vez: lo que ya no sale es que se ha borrado del tracker.
         conn.execute("DELETE FROM emu_mis_torrents WHERE tracker = ?", (tracker.id,))

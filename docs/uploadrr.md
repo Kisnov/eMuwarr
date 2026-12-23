@@ -202,6 +202,6 @@ file and a logo), not revived from git history.
 - The redactor rewrites config secrets in all Rich output.
 - The `uploadrr` job of the root [CI workflow](../.github/workflows/ci.yml) runs ruff (`E9,F` on `src/` and `upload.py`, `E9,F63,F7,F82` on `tests/`), `compileall`
   and pytest with coverage on every PR (it fails below 55 %; raise `--cov-fail-under` as tests come in), and uploads it
-  to Codecov (flag `uploadrr`, informational only, root `codecov.yml`). Code off the upload path (music) is left
+  to Codecov (flag `uploadrr`, informational only, `.github/codecov.yml`). Code off the upload path (music) is left
   out by `[tool.coverage.run] omit` in
-  `pyproject.toml`, not by `codecov.yml`. Style is left to CodeRabbit on changed lines.
+  `pyproject.toml`, not by `.github/codecov.yml`. Style is left to CodeRabbit on changed lines.

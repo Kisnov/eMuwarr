@@ -5,9 +5,11 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
 ## Adding a UNIT3D tracker
 
 - Define the tracker in `uploadrr/data/trackers/<X>.json` (version 2, checked whole by
-  `services/tracker_definition.py`, which refuses a key it doesn't know): `site` (id, name, url, `order`, `ids_checked`),
+  `services/tracker_definition.py`, which refuses a key it doesn't know): `site` (id, name, url, `order`, `ids_checked`:
+  true only once the ids were read from the upload form, left out it is false),
   `rules` (`language` emu/spanish/english/latin plus `accepts_catalan`/`latino_category`, and for `english`
-  `accepts_nordic`/`english_subtitles`/`original_audio`, read by `services/tracker_rules.py`; `banned_groups`, `movies_only` and `min_resolution`, checked first by `rules_for_upload`;
+  `accepts_nordic`/`english_subtitles`/`original_audio`, read by `services/tracker_rules.py`; `banned_groups`,
+  `movies_only` and `min_resolution`, checked first by `rules_for_upload`;
   `prefers_1080`/`prefers_1080_series`, read by the duplicate rule),
   `naming` (`emu`: eMuwarez's name as `-mt`; `uploadrr`: no `-mt`, so Uploadrr names it, the way `format`, `dub`, `language` and `replace` say),
   `validation` (advisory: what the Resumen and Uploadrr say about the name, screenshots, trailer and description),
@@ -56,10 +58,12 @@ Long walks stay at 15 a minute (`RESERVA`), and a 429 pause is always waited out
 
 ## Catalog and duplicates
 
-- The catalog sync (`services/emu_catalog.py`, button, daily «only new» task that also rereads `INCREMENTAL_EXTRA_PAGES` pages for late-approved uploads, monthly full task; a new task in `WAIT_FIRST_INTERVAL` waits its interval for its first run) reads eMuwarez and then, one after
-  another, every other tracker with a key into `emu_catalog` under its `tracker`, each with its own key and API budget.
-  One 1/hour and 1/day throttle covers the whole run; another tracker's failure goes to `error_otros` and doesn't undo
-  eMuwarez's. `library_items.emu_in_catalog`/`emu_aportes` stay eMuwarez's; «is it on X» is
+- The catalog sync (`services/emu_catalog.py`, button, daily «only new» task that also rereads `INCREMENTAL_EXTRA_PAGES` pages for late-approved uploads, monthly full task; a new task in `WAIT_FIRST_INTERVAL` waits its interval for its first run) reads every tracker with a
+  key, in order and one after another, into `emu_catalog` under its `tracker`, each with its own key and API budget.
+  eMuwarez is one more: without its key the others are read all the same. One 1/hour and 1/day throttle covers the whole
+  run; a tracker's failure goes to `error_otros` and doesn't undo the others', and the run fails (and gives the throttle
+  back, except after a 429) only when none could be read. The requests sync follows the same rules
+  (`requests.trackers_to_read`: a key and a requests API). `library_items.emu_in_catalog`/`emu_aportes` stay eMuwarez's; «is it on X» is
   `filas_del_catalogo(..., tracker)` / `get_item_comparison(..., tracker)` (`?tracker=` on
   `/library/{id}/emu-comparison`; `/library/emu-comparisons?ids=…` for several, with one conclusion for all), used by
   the wizard's «En <tracker> ya hay» panels, the batch Resumen (a tracker that already has it is skipped for that

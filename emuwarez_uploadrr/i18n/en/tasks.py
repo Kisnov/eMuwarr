@@ -5,16 +5,16 @@ tasks: dict[str, str] = {
     "Sincroniza las bibliotecas desde las instancias Radarr/Sonarr configuradas.":
         "Syncs the libraries from the configured Radarr/Sonarr instances.",
     "Sincronizar peticiones": "Sync requests",
-    "Descarga las peticiones abiertas de eMuwarez y de cada otro tracker con clave, y las cruza con tu biblioteca. Una vez al día, para gastar pocas llamadas de la API.":
-        "Downloads the open requests from eMuwarez and from every other tracker with a key, and matches them against "
+    "Descarga las peticiones abiertas de cada tracker con clave, y las cruza con tu biblioteca. Una vez al día, para gastar pocas llamadas de la API.":
+        "Downloads the open requests from every tracker with a key, and matches them against "
         "your library. Once a day, to use few API calls.",
     "Sincronizar catálogo (completo)": "Sync catalogue (full)",
-    "Vuelve a descargar todo el catálogo de eMuwarez y de cada otro tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez al mes: los nuevos ya entran cada día.":
-        "Downloads the whole catalogue of eMuwarez and of every other tracker with a key again, the only thing that "
+    "Vuelve a descargar todo el catálogo de cada tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez al mes: los nuevos ya entran cada día.":
+        "Downloads the whole catalogue of every tracker with a key again, the only thing that "
         "detects torrents deleted from the tracker. Once a month: new ones already come in every day.",
     "Sincronizar catálogo (nuevo)": "Sync catalogue (new)",
-    "Lee solo los torrents nuevos del catálogo de eMuwarez y de cada otro tracker con clave, y los que un moderador aprobó tarde: unas pocas llamadas de la API por tracker. Los borrados los ve la completa.":
-        "Reads only the new torrents in the catalogue of eMuwarez and of every other tracker with a key, and the ones a "
+    "Lee solo los torrents nuevos del catálogo de cada tracker con clave, y los que un moderador aprobó tarde: unas pocas llamadas de la API por tracker. Los borrados los ve la completa.":
+        "Reads only the new torrents in the catalogue of every tracker with a key, and the ones a "
         "moderator approved late: a few API calls per tracker. Deleted ones are seen by the full sync.",
     "Vigilar instancias": "Watch instances",
     "Comprueba cada pocos minutos si Radarr y Sonarr responden y sincroniza la instancia que vuelve tras estar apagada.":
@@ -63,6 +63,12 @@ tasks: dict[str, str] = {
     "Indica un intervalo o una hora fija": "Set an interval or a fixed time",
     "El intervalo mínimo para esta tarea es {n} minutos": "The minimum interval for this task is {n} minutes",
     "Esta tarea no tiene la opción: {option}": "This task has no option: {option}",
+    "Esta tarea ya se está ejecutando.": "This task is already running.",
+    "Operación de mantenimiento": "Maintenance operation",
+    "Trabajo en segundo plano": "Background work",
+    "Terminó sin decir cómo: mira el registro.": "It ended without saying how: check the log.",
+    "Ya hay una operación de mantenimiento en marcha. Espera a que termine.":
+        "Another maintenance operation is running. Wait for it to finish.",
     "Esta tarea no admite ejecución manual, para no saturar el servicio.":
         "This task can't be run manually, so as not to overload the service.",
     "Sin ejecutor registrado para: {task}": "No runner registered for: {task}",
@@ -80,7 +86,7 @@ tasks: dict[str, str] = {
     "Esperando {s}s (mínimo 1 día entre descargas completas)": "Waiting {s}s (at least 1 day between full downloads)",
     "Descarga completa del catálogo lanzada en segundo plano": "Full catalogue download started in the background",
     "Lectura de lo nuevo del catálogo lanzada en segundo plano": "Reading of the catalogue's new torrents started in the background",
-    "Sin API key de eMuwarez en Configuración": "No eMuwarez API key in Settings",
+    "Ningún tracker con peticiones tiene su API key en Configuración": "No tracker with requests has its API key in Settings",
     "Sin ninguna API key de tracker en Configuración": "No tracker API key in Settings",
     "No hay instancias activas que sincronizar": "No active instances to sync",
     "No hay instancias de Radarr o Sonarr activas": "No active Radarr or Sonarr instances",
@@ -118,20 +124,19 @@ tasks: dict[str, str] = {
     "temporales de remux abandonados": "abandoned remux temporary files",
     "Borradas {list}": "Deleted {list}",
     "No se ha borrado nada": "Nothing was deleted",
-    ". WAL pendiente de vaciar: hay lecturas en curso": ". WAL not emptied yet: reads in progress",
+    ". Base ocupada: se acabará de optimizar la próxima vez": ". Database busy: optimizing it will finish next time",
     "optimizar": "optimise",
     "{summary}. Fallos: {failures}": "{summary}. Failures: {failures}",
     "Sincronizando Radarr/Sonarr": "Syncing Radarr/Sonarr",
     "{total} elementos sincronizados; {missing} no disponibles": "{total} items synced; {missing} not available",
     "No se pudo leer ninguna instancia ({n} con error)": "Could not read any instance ({n} with an error)",
-    "Sincronizando peticiones EMU": "Syncing EMU requests",
-    "No hay API key de eMuwarez configurada": "No eMuwarez API key configured",
+    "Sincronizando peticiones": "Syncing requests",
     ", {n} retiradas": ", {n} removed",
     ", preparación sin calcular (ver el log)": ", readiness not calculated (see the log)",
     ", {n} sin preparación (ver el log)": ", {n} without readiness (see the log)",
     "Ya hay una sincronización de peticiones en marcha.": "A requests sync is already running.",
-    "Se está sincronizando el catálogo de eMuwarez; vuelve a probar cuando termine.":
-        "The eMuwarez catalogue is syncing; try again when it finishes.",
+    "Se está sincronizando el catálogo; vuelve a probar cuando termine.":
+        "The catalogue is syncing; try again when it finishes.",
     "Hay una subida en marcha; vuelve a probar cuando termine.": "An upload is in progress; try again when it finishes.",
     "Sincronizando catálogo {name} (completo)": "Syncing {name} catalogue (full)",
     "Sincronizando catálogo {name} (nuevo)": "Syncing {name} catalogue (new)",

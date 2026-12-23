@@ -143,18 +143,22 @@ export function BannerLote({ loteId, resumen, totalConocido, sinSubidas = false,
           </ul>
         )}
         <div className="sub-lote-banner-acciones">
-          {/* aria-disabled y no disabled: apagados siguen recibiendo el ratón y el foco, y su tooltip dice por qué. */}
+          {/* aria-disabled y no disabled: apagados siguen recibiendo el ratón y el foco, y su tooltip dice por qué.
+              data-ayuda: on a touch screen, tapping one that is off opens that reason (a button's tap is otherwise its own). */}
           <button type="button" className="btn btn-danger btn-sm" aria-disabled={!puedeCancelar}
+            data-ayuda={resumen?.puede_cancelar ? undefined : ''}
             onClick={() => { if (puedeCancelar) abrirCancelar() }} {...cancelarTip.triggerProps}>
             {t('Cancelar pendientes')}
             {cancelarTip.tooltipNode}
           </button>
           <button type="button" className="btn btn-primary btn-sm" aria-disabled={!puedeReintentar}
+            data-ayuda={resumen?.puede_reintentar ? undefined : ''}
             onClick={() => { if (puedeReintentar) hacerReintentar() }} {...reintentarTip.triggerProps}>
             {t('Reintentar fallidas')}
             {reintentarTip.tooltipNode}
           </button>
           <button type="button" className="btn btn-danger btn-sm" aria-disabled={!puedeBorrar}
+            data-ayuda={terminadas > 0 ? undefined : ''}
             onClick={() => { if (puedeBorrar) setConfirmarBorrar(true) }} {...borrarTip.triggerProps}>
             {t('Borrar lote')}
             {borrarTip.tooltipNode}

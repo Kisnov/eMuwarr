@@ -138,6 +138,13 @@ def setup_qbit(
     "the port in the url doesn't match the WebUI's" a real, invisible failure.
     `tag` is the label qBittorrent puts on the torrent so you can tell your
     uploads apart; empty means don't tag."""
+    from ...integrations.base import lleva_credenciales, url_ilegible
+    from ...services.ajustes_registro import ERROR_URL_QBIT_CON_CREDENCIALES
+    if (url or "").strip() != (get_setting_canonical(conn, "qbit.url") or "").strip():
+        if lleva_credenciales(url):
+            raise SetupError(t(ERROR_URL_QBIT_CON_CREDENCIALES))
+        if url_ilegible(url):
+            raise SetupError(t("La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido"))
     _advance_step(conn, "providers")
     if not url or not url.strip():
         return
@@ -196,17 +203,10 @@ def setup_add_instance(
     frontend already re-tests before calling this, but this is the real
     guarantee: a well-formed but unreachable/unauthorized instance must
     never be saved, from either entry point."""
-    from emuwarez_uploadrr.services.instances import add_instance
+    from emuwarez_uploadrr.services.instances import add_instance, set_instance_flags
     instance_id = add_instance(conn, instance_type, name, url, api_key, test_connection=True)
     if is_4k or is_anime:
-        conn.execute(
-            """
-            UPDATE instances
-            SET is_4k = ?, is_anime = ?, updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?
-            """,
-            (int(is_4k), int(is_anime), instance_id),
-        )
+        set_instance_flags(instance_id, is_4k=is_4k, is_anime=is_anime, conn=conn)
     return instance_id
 
 

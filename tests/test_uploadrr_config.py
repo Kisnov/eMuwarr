@@ -7,6 +7,7 @@ from __future__ import annotations
 import pathlib
 
 import pytest
+import yaml
 
 from emuwarez_uploadrr.services.uploadrr_yaml import get_block_key, get_child_inline_mapping
 from emuwarez_uploadrr.services.uploadrr_config import (
@@ -365,7 +366,6 @@ def test_la_contrasena_de_qbittorrent_se_lee_igual_que_se_escribio(valor):
     """repr() de Python escapaba con la barra invertida (que YAML no entiende
     entre comillas simples): una contraseña con ella se leía mal, y con las dos
     comillas el config.yaml no se podía leer."""
-    yaml = pytest.importorskip("yaml")
     staged, _ = stage_qbittorrent_config([], url="http://x:8080", username=valor, password=valor)
 
     cargado = yaml.safe_load("\n".join(staged))["TORRENT_CLIENTS"][QBIT_CLIENT_KEY]
@@ -378,7 +378,6 @@ def test_la_contrasena_de_qbittorrent_se_lee_igual_que_se_escribio(valor):
 
 @pytest.mark.parametrize("valor", _VALORES_DIFICILES, ids=repr)
 def test_la_clave_de_un_host_de_imagenes_se_lee_igual_que_se_escribio(valor):
-    yaml = pytest.importorskip("yaml")
     staged, _ = stage_image_hosts([], api_keys={"imgbb": valor, "ptpimg": "otra"})
 
     assert yaml.safe_load("\n".join(staged))["SCREENS"]["API_KEYS"] == {"imgbb": valor, "ptpimg": "otra"}
@@ -387,7 +386,6 @@ def test_la_clave_de_un_host_de_imagenes_se_lee_igual_que_se_escribio(valor):
 def test_las_listas_de_un_cliente_sobreviven_al_staging():
     """Uploadrr acepta una lista en automatic_management_paths: perderla (o
     convertirla en una cadena) se llevaba por delante el resto de la entrada."""
-    yaml = pytest.importorskip("yaml")
     lines = [
         "TORRENT_CLIENTS:",
         "  qbit: {'torrent_client': 'qbit', 'automatic_management_paths': ['/data/tv', '/data/mo vies', 'it''s'], "
@@ -416,7 +414,6 @@ def test_lo_que_pyyaml_lee_de_una_entrada_existente_es_lo_que_se_reescribe():
     escapada, el guion bajo) y enteros con ceros delante (`08` es una cadena,
     `7` un entero): el valor y su tipo tienen que ser los mismos que ve Uploadrr
     al releer el config."""
-    yaml = pytest.importorskip("yaml")
     lines = [
         "TORRENT_CLIENTS:",
         '  qbit: {automatic_management_paths: ["\\/data\\/tv", "a\\_b\\Nc", \'/data/it\'\'s\'], '

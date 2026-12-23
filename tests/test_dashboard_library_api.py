@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+from tests.segundo_plano import lanzar
+
 
 
 # ---------------------------------------------------------------------------
@@ -140,9 +142,8 @@ def test_instance_sync_endpoint(client, auth_headers):
         patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
         patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
     ):
-        resp = client.post(f"/api/instances/{iid}/sync", headers=auth_headers)
-    assert resp.status_code == 200
-    assert resp.json()["imported"] == 1
+        run = lanzar(client, auth_headers, f"/api/instances/{iid}/sync")
+    assert run["result"]["imported"] == 1
 
 
 def test_instance_sync_computes_spanish_flags(client, auth_headers):
@@ -161,7 +162,7 @@ def test_instance_sync_computes_spanish_flags(client, auth_headers):
         patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
         patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
     ):
-        client.post(f"/api/instances/{iid}/sync", headers=auth_headers)
+        lanzar(client, auth_headers, f"/api/instances/{iid}/sync")
     item = client.get("/api/library", headers=auth_headers).json()["items"][0]
     assert item["has_spanish_ok"] == 1
 

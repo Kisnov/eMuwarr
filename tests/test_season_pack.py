@@ -858,6 +858,22 @@ def test_latin_only_subtitles_satisfy_the_rule(isolated_db, tmp_path):
     conn.close()
 
 
+def test_a_pack_needs_the_subtitles_its_files_really_have(isolated_db, tmp_path, monkeypatch):
+    """Sonarr still lists English subtitles that one episode's file no longer has: InfinityHD needs them in all."""
+    from emuwarez_uploadrr.services.season_pack import reglas_del_pack
+    conn = _open(isolated_db)
+    season_id = _seed_pack(conn, tmp_path, ["eng", "eng"], audio="jpn")
+    conn.execute("UPDATE library_items SET original_language = 'Japanese'")
+    season = dict(conn.execute("SELECT * FROM library_items WHERE id = ?", (season_id,)).fetchone())
+    paths = [r[0] for r in conn.execute("SELECT path FROM library_items WHERE item_type = 'episode' ORDER BY id")]
+    read = {p: {"audio_languages": "jpn", "subtitle_languages": "eng"} for p in paths}
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: read.get(p))
+    assert reglas_del_pack(season, "ihd", conn).permitido
+    read[paths[1]]["subtitle_languages"] = None
+    assert not reglas_del_pack(season, "ihd", conn).permitido
+    conn.close()
+
+
 def test_an_episode_whose_file_has_latin_audio_blocks_the_pack(isolated_db, tmp_path, monkeypatch):
     """Sonarr reports es-419 audio as "spa": the pack reads each episode's file, as a single file's upload does."""
     conn = _open(isolated_db)
@@ -1610,3 +1626,50 @@ def test_a_codec_with_unknown_channels_keeps_its_whole_name(monkeypatch):
     assert texto == "ESP DTS-HD MA"
     texto, _ = _audios(monkeypatch, [{"ESP": "DTS-HD MA 5.1"}, {"ESP": "DTS-HD MA 5.1"}])
     assert texto == "ESP DTS-HD MA 5.1"
+
+
+@pytest.mark.parametrize("subs, detalle", [
+    (["spa", None], "ESP (1), sin subtítulos (2)"),
+    (["spa / eng", "spa"], "ESP-ENG (1), ESP (2)"),  # both names say SUBS: only the languages tell them apart
+])
+def test_a_pack_whose_episodes_have_different_subtitles_warns(isolated_db, tmp_path, subs, detalle):
+    conn = _open(isolated_db)
+    plan = build_season_pack_plan(_pack_de_dos(conn, tmp_path, subtitle_languages=subs), conn=conn)
+    assert plan["status"] == "valid", plan["errors"]
+    assert (f"Los capítulos no llevan todos los mismos subtítulos: {detalle}. Revisa que no falten en ninguno."
+            in plan["warnings"]), plan["warnings"]
+    conn.close()
+
+
+def test_the_subtitles_compared_are_the_file_s_and_an_unknown_episode_is_left_out(monkeypatch):
+    from emuwarez_uploadrr.services import media_info_service, season_pack
+    leidos = {"a": {"audio_languages": "ESP", "subtitle_languages": "ENG / ESP"},
+              "b": {"audio_languages": "ESP", "subtitle_languages": "ESP"}}
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", leidos.get)
+
+    def aviso(*rutas):
+        return season_pack._aviso_subtitulos([
+            {"episode": {"episode_number": n, "path": r}, "proposal": {}} for n, r in enumerate(rutas, 1)])
+    assert "ESP-ENG (1), ESP (2)" in aviso("a", "b")
+    assert aviso("a", "a", "unread") is None
+
+
+def test_a_pack_whose_episodes_are_from_different_groups_warns(isolated_db, tmp_path):
+    conn = _open(isolated_db)
+    season_id = _pack_de_dos(conn, tmp_path, release_group=["GRUPO", "OTRO"])
+    plan = build_season_pack_plan(season_id, conn=conn)
+    assert plan["status"] == "valid", plan["errors"]
+    assert ("Los capítulos no son todos del mismo grupo: GRUPO (1), OTRO (2). El pack va con el Tag GRUPO."
+            in plan["warnings"]), plan["warnings"]
+    assert [e["release_group"] for e in plan["episodes"]] == ["GRUPO", "OTRO"]
+    sin_tag = build_season_pack_plan(season_id, conn=conn, tag_override="")
+    assert "Los capítulos no son todos del mismo grupo: GRUPO (1), OTRO (2). El pack va sin Tag." in sin_tag["warnings"]
+    conn.close()
+
+
+def test_the_same_group_in_other_case_or_matching_subtitles_say_nothing(isolated_db, tmp_path):
+    conn = _open(isolated_db)
+    season_id = _pack_de_dos(conn, tmp_path, release_group=["GRUPO", "grupo"], subtitle_languages=["spa / eng", "eng / spa"])
+    plan = build_season_pack_plan(season_id, conn=conn)
+    assert not any("grupo" in w or "subtítulos" in w for w in plan["warnings"]), plan["warnings"]
+    conn.close()

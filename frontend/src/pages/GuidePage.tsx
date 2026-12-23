@@ -506,9 +506,9 @@ const OTHER_CONDITION_ROWS: OtherRow[] = [
   },
   {
     applies: t('DarkPeers, OnlyEncodes+ e InfinityHD'),
-    condition: t('Ni el audio ni los subtítulos están en inglés'),
+    condition: t('Sin audio ni subtítulos en un idioma que el tracker acepte'),
     verdict: 'blocked', verdictLabel: t('Bloquea'),
-    why: t('Son trackers en inglés, pero no piden que la obra sea inglesa: basta con audio o subtítulos en inglés (DarkPeers acepta también el nórdico y, sin audio en inglés, pide el audio original). InfinityHD pide subtítulos en inglés en todo lo que no es inglés, aunque lleve doblaje. En ReelFliX solo avisa: sin subtítulos en inglés, otra copia la puede sustituir. Sin diálogo (zxx) vale en todos.'),
+    why: t('Son trackers en inglés, pero no piden que la obra sea inglesa: basta con audio o subtítulos en inglés. DarkPeers acepta igual los nórdicos y, si solo los subtítulos lo están, pide además el audio original. InfinityHD pide subtítulos en inglés en todo lo que no es inglés, aunque lleve doblaje. En ReelFliX solo avisa: sin subtítulos en inglés, otra copia la puede sustituir. Sin diálogo (zxx) vale en todos.'),
   },
   {
     applies: t('Según el tracker'),

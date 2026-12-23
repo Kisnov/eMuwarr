@@ -4,8 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from emuwarez_uploadrr.i18n import t
-from ..dependencies import require_auth
-from ..runtime import _db_path
+from ..dependencies import open_db, require_auth
 from emuwarez_uploadrr.services.compatibility import tipo_de_peticion, usuario_en
 from emuwarez_uploadrr.services.trackers import POR_DEFECTO, obtener
 from ..schemas import (
@@ -20,13 +19,6 @@ from ..schemas import (
 )
 
 router = APIRouter(prefix="/requests", tags=["requests"])
-
-
-def _get_conn():
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
 
 
 def _row_to_item(r: dict, my_username: dict[str, str] | None = None) -> RequestItemResponse:
@@ -131,7 +123,7 @@ def list_requests(
     current_user: dict = Depends(require_auth),
 ) -> RequestListResponse:
     from emuwarez_uploadrr.services.requests import list_request_items, usuarios_de_ajustes
-    with _get_conn() as conn:
+    with open_db() as conn:
         my_username = usuarios_de_ajustes(conn)
         result = list_request_items(
             conn, limit=limit, offset=offset, search=search, status=status,
@@ -149,7 +141,7 @@ def list_requests(
 @router.get("/sync-status", response_model=RequestSyncStatusResponse)
 def get_sync_status(current_user: dict = Depends(require_auth)) -> RequestSyncStatusResponse:
     from emuwarez_uploadrr.services.requests import get_request_sync_status
-    with _get_conn() as conn:
+    with open_db() as conn:
         status = get_request_sync_status(conn)
     return RequestSyncStatusResponse(**status)
 
@@ -195,13 +187,13 @@ def get_request_detail(
     current_user: dict = Depends(require_auth),
 ) -> RequestDetailResponse:
     from emuwarez_uploadrr.services.requests import get_request_detail as _svc_detail, usuarios_de_ajustes
-    with _get_conn() as conn:
+    with open_db() as conn:
         my_username = usuarios_de_ajustes(conn)
         data = _svc_detail(conn, request_id)
     if not data:
         raise HTTPException(status_code=404, detail=t("Petición no encontrada"))
     match_data = data.pop("match", None)
-    return RequestDetailResponse(**_row_to_item(data, my_username).model_dump(), match=_match_dict_to_response(match_data))
+    return RequestDetailResponse(**_row_to_item(data, my_username).model_dump(), description=data.get("description"), match=_match_dict_to_response(match_data))
 
 
 @router.post("/{request_id}/match", response_model=RequestDetailResponse)
@@ -210,14 +202,14 @@ def rematch_request(
     current_user: dict = Depends(require_auth),
 ) -> RequestDetailResponse:
     from emuwarez_uploadrr.services.requests import match_single_request, get_request_detail as _svc_detail, usuarios_de_ajustes
-    with _get_conn() as conn:
+    with open_db() as conn:
         my_username = usuarios_de_ajustes(conn)
         match_single_request(conn, request_id)
         data = _svc_detail(conn, request_id)
     if not data:
         raise HTTPException(status_code=404, detail=t("Petición no encontrada"))
     match_data = data.pop("match", None)
-    return RequestDetailResponse(**_row_to_item(data, my_username).model_dump(), match=_match_dict_to_response(match_data))
+    return RequestDetailResponse(**_row_to_item(data, my_username).model_dump(), description=data.get("description"), match=_match_dict_to_response(match_data))
 
 
 @router.post("/{request_id}/mark-reviewed", response_model=OkResponse)
@@ -226,7 +218,7 @@ def mark_reviewed(
     current_user: dict = Depends(require_auth),
 ) -> OkResponse:
     from emuwarez_uploadrr.services.requests import mark_request_reviewed
-    with _get_conn() as conn:
+    with open_db() as conn:
         found = mark_request_reviewed(conn, request_id)
     if not found:
         raise HTTPException(status_code=404, detail=t("Petición no encontrada"))

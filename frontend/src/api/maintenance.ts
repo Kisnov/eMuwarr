@@ -1,6 +1,7 @@
-import { api, ApiClientError, clearToken, getToken } from './client'
+import { api, ApiClientError, extractErrorDetail, getToken, handleUnauthorized } from './client'
 import { guardarArchivo } from '../utils/descargar'
 import { t } from '../i18n'
+import type { BackgroundRun, RunStarted } from '../types/api'
 
 export interface MaintenanceStatus {
   ok: boolean
@@ -80,15 +81,25 @@ export interface VacuumResult {
   error?: string
 }
 
+/** The operations the server runs in the background, one at a time (services/maintenance_runs.py). Each start answers at
+ *  once; `mantenimiento-terminado` says that one ended. */
+export interface MaintenanceRuns {
+  backup: BackgroundRun<BackupResult> | null
+  integrity_check: BackgroundRun<IntegrityCheckResult> | null
+  vacuum: BackgroundRun<VacuumResult> | null
+}
+
+export function getMaintenanceRuns(): Promise<MaintenanceRuns> {
+  return api.get<MaintenanceRuns>('/maintenance/operations')
+}
+
 export async function getMaintenanceStatus(): Promise<MaintenanceStatus> {
   return api.get<MaintenanceStatus>('/maintenance/status')
 }
 
-export async function createBackup(opts: { include_secrets?: boolean; confirmation?: string } = {}): Promise<BackupResult> {
-  return api.post<BackupResult>('/maintenance/backup', {
-    include_secrets: opts.include_secrets ?? false,
-    confirmation: opts.confirmation ?? null,
-  })
+/** Without the keys. */
+export function createBackup(): Promise<RunStarted<BackupResult>> {
+  return api.post('/maintenance/backup', { include_secrets: false })
 }
 
 export async function listBackups(): Promise<{ ok: boolean; backups: BackupInfo[]; count: number; backup_dir: string }> {
@@ -109,17 +120,12 @@ async function peticionDeArchivo(
   } catch (err) {
     throw new ApiClientError(t('No se pudo conectar con el servidor: la petición no llegó a completarse.'), 0, err)
   }
-  if (resp.status === 401) {
-    clearToken()
-    throw new ApiClientError(t('No autorizado'), 401, null)
-  }
+  // A 401 here is a 401 like any other: the app leaves for the login screen (or holds it during a restore).
+  if (resp.status === 401) throw handleUnauthorized()
   if (!resp.ok) {
-    let detalle = resp.statusText
-    try {
-      const cuerpo = await resp.json()
-      if (typeof cuerpo?.detail === 'string') detalle = cuerpo.detail
-    } catch { /* sin cuerpo JSON: vale el texto del estado */ }
-    throw new ApiClientError(detalle, resp.status, null)
+    let cuerpo: unknown = null
+    try { cuerpo = await resp.json() } catch { /* sin cuerpo JSON: vale el texto del estado */ }
+    throw new ApiClientError(extractErrorDetail(cuerpo, resp.statusText), resp.status, cuerpo)
   }
   return resp
 }
@@ -146,18 +152,17 @@ export async function restoreBackup(
   })
 }
 
-export async function runIntegrityCheck(): Promise<IntegrityCheckResult> {
-  return api.post<IntegrityCheckResult>('/maintenance/db/integrity-check', {})
+export function runIntegrityCheck(): Promise<RunStarted<IntegrityCheckResult>> {
+  return api.post('/maintenance/db/integrity-check', {})
 }
 
-export async function runVacuum(
-  opts: { dry_run?: boolean; apply?: boolean; confirmation?: string } = {},
-): Promise<VacuumResult> {
-  return api.post<VacuumResult>('/maintenance/db/vacuum', {
-    dry_run: opts.dry_run ?? true,
-    apply: opts.apply ?? false,
-    confirmation: opts.confirmation ?? null,
-  })
+/** What VACUUM would free. */
+export function previewVacuum(): Promise<VacuumResult> {
+  return api.post<VacuumResult>('/maintenance/db/vacuum', { dry_run: true, apply: false })
+}
+
+export function runVacuum(confirmation: string): Promise<RunStarted<VacuumResult>> {
+  return api.post('/maintenance/db/vacuum', { dry_run: false, apply: true, confirmation })
 }
 
 // --- Versión en ejecución y si hay una más nueva publicada ---------------

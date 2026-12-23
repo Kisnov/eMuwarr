@@ -258,3 +258,114 @@ def test_the_one_that_goes_out_carries_what_the_others_missed():
             events.unsubscribe(sus)
 
     asyncio.run(escenario())
+
+
+def _drain(sus) -> list[dict]:
+    out = []
+    while not sus.queue.empty():
+        out.append(sus.queue.get_nowait())
+    return out
+
+
+def test_the_last_of_a_burst_goes_out_when_the_window_closes():
+    """Without a trailing notice the final state of a burst was never published: the interface stayed on the progress
+    of the window's first call until something else happened."""
+    async def escenario():
+        sus = events.subscribe()
+        try:
+            for pct in range(4):
+                events.publish_throttled("progreso-7", events.EVENT_UPLOAD_PROGRESS, {"job_id": 7, "pct": pct},
+                                         every=0.05)
+            await asyncio.sleep(0)
+            assert [m["pct"] for m in _drain(sus)] == [0]
+            for _ in range(100):
+                await asyncio.sleep(0.01)
+                if not sus.queue.empty():
+                    break
+            await asyncio.sleep(0.1)  # and nothing else follows: one timer, fired once
+            assert [m["pct"] for m in _drain(sus)] == [3]
+        finally:
+            events.unsubscribe(sus)
+
+    asyncio.run(escenario())
+
+
+def test_nothing_trails_a_call_that_was_not_dropped():
+    async def escenario():
+        sus = events.subscribe()
+        try:
+            events.publish_throttled("log-1", "subida-log", {"job_id": 1}, every=0.02)
+            await asyncio.sleep(0.1)
+            assert len(_drain(sus)) == 1
+        finally:
+            events.unsubscribe(sus)
+
+    asyncio.run(escenario())
+
+
+def test_a_call_after_the_window_takes_the_place_of_the_trailing_one():
+    """The one that goes out on its own carries what the dropped one said: no second notice behind it."""
+    async def escenario():
+        reloj = _Reloj()
+        sus = events.subscribe()
+        try:
+            events.publish_throttled("log-1", "subida-log", {"n": 1}, every=0.2, clock=reloj)
+            reloj.avanzar(0.1)
+            assert events.publish_throttled("log-1", "subida-log", {"n": 2}, every=0.2, clock=reloj) is False
+            reloj.avanzar(0.1)
+            assert events.publish_throttled("log-1", "subida-log", {"n": 3}, every=0.2, clock=reloj) is True
+            await asyncio.sleep(0.3)
+            assert [m["n"] for m in _drain(sus)] == [1, 3]
+        finally:
+            events.unsubscribe(sus)
+
+    asyncio.run(escenario())
+
+
+def test_a_timer_that_cannot_start_never_reaches_the_caller(monkeypatch):
+    def _sin_hilos(*_a, **_k):
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(events.threading, "Timer", _sin_hilos)
+
+    async def escenario():
+        sus = events.subscribe()
+        try:
+            assert events.publish_throttled("log-1", "subida-log", every=1.0) is True
+            # dropped: would arm the timer, and still dropped when it can't start
+            assert events.publish_throttled("log-1", "subida-log", every=1.0) is False
+            await asyncio.sleep(0)
+            assert len(_drain(sus)) == 1
+        finally:
+            events.unsubscribe(sus)
+
+    asyncio.run(escenario())
+
+
+def test_a_timer_that_cannot_start_still_drops_and_logs_once(monkeypatch, caplog):
+    """Under thread exhaustion the drop branch fell through to publish: every call of the window went out and logged a
+    traceback. It is still dropped, and the failure is logged once per burst."""
+    def _sin_hilos(*_a, **_k):
+        raise RuntimeError("can't start new thread")
+
+    async def escenario():
+        reloj = _Reloj()
+        sus = events.subscribe()
+        try:
+            assert events.publish_throttled("log-1", "subida-log", {"n": 1}, every=1.0, clock=reloj) is True
+            monkeypatch.setattr(events.threading, "Timer", _sin_hilos)
+            for n in (2, 3, 4):
+                reloj.avanzar(0.1)
+                assert events.publish_throttled("log-1", "subida-log", {"n": n}, every=1.0, clock=reloj) is False
+            await asyncio.sleep(0)
+            assert [m["n"] for m in _drain(sus)] == [1]
+            reloj.avanzar(1.0)  # the next window publishes normally again
+            assert events.publish_throttled("log-1", "subida-log", {"n": 5}, every=1.0, clock=reloj) is True
+            await asyncio.sleep(0)
+            assert [m["n"] for m in _drain(sus)] == [5]
+        finally:
+            events.unsubscribe(sus)
+
+    with caplog.at_level("ERROR", logger=events.logger.name):
+        asyncio.run(escenario())
+    assert [r.getMessage() for r in caplog.records].count("fallo agrupando un aviso") == 1
