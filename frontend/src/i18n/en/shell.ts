@@ -53,6 +53,7 @@ export const shell: Record<string, string> = {
   'Borrar notificación': 'Delete notification',
   'Notificaciones': 'Notifications',
   'Notificaciones ({n} sin leer)': 'Notifications ({n} unread)',
+  'No leída': 'Unread',
   'Marcar todo como leído': 'Mark all as read',
   '¿Seguro? Borrar todo': 'Sure? Delete all',
   'Borrar todo': 'Delete all',

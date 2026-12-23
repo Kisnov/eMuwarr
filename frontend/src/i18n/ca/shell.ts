@@ -50,6 +50,7 @@ export const shell: Record<string, string> = {
   'Borrar notificación': 'Esborra la notificació',
   'Notificaciones': 'Notificacions',
   'Notificaciones ({n} sin leer)': 'Notificacions ({n} sense llegir)',
+  'No leída': 'No llegida',
   'Marcar todo como leído': 'Marca-ho tot com a llegit',
   '¿Seguro? Borrar todo': 'Segur? Esborra-ho tot',
   'Borrar todo': 'Esborra-ho tot',
