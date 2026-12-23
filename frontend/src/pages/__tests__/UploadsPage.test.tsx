@@ -1496,4 +1496,44 @@ describe('reads that cross', () => {
     await esperar(() => document.querySelectorAll('tbody tr').length > 0)
     expect(texto()).not.toContain('Cargando Subidas…')
   })
+
+  // A silent refresh (a push notice or the safety tick) that starts while the visible read is out.
+  const refrescoSilencioso = async () => {
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        for (const [t, cb] of vi.mocked(suscribirse).mock.calls) {
+          if (t === 'subida-estado') (cb as (a: unknown) => void)({ tipo: t })
+        }
+        await vi.advanceTimersByTimeAsync(500)
+      })
+    } finally { vi.useRealTimers() }
+  }
+
+  it('a silent refresh that overtakes the visible read does not leave the spinner on an empty list', async () => {
+    window.history.replaceState({}, '', '/uploads')
+    const visible = diferida<UploadJob[]>()
+    vi.mocked(getUploads)
+      .mockImplementationOnce(() => visible.promesa)
+      .mockImplementationOnce(async () => [])
+    await pagina(false)
+    expect(texto()).toContain('Cargando Subidas…')
+    await refrescoSilencioso()
+    await act(async () => { visible.resolver([]) })
+    await esperar(() => !texto().includes('Cargando Subidas…'))
+    expect(texto()).not.toContain('Cargando Subidas…')
+  })
+
+  it('when the visible read and a silent refresh that overtook it both fail, the error shows', async () => {
+    window.history.replaceState({}, '', '/uploads')
+    const visible = diferida<UploadJob[]>()
+    vi.mocked(getUploads)
+      .mockImplementationOnce(() => visible.promesa)
+      .mockImplementationOnce(async () => { throw new Error('503') })
+    await pagina(false)
+    await refrescoSilencioso()
+    await act(async () => { visible.rechazar(new Error('503')) })
+    await esperar(() => texto().includes('Error al cargar los trabajos de subida.'))
+    expect(texto()).not.toContain('Cargando Subidas…')
+  })
 })

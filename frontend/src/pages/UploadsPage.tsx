@@ -785,6 +785,10 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   // stale pre-delete data — the deleted job "comes back" until the next
   // refresh. Only ever apply the response from the most recently ISSUED call.
   const loadSeqRef = useRef(0)
+  // The newest visible (non-silent) read: only it ends the spinner or shows the error, since a silent refresh that
+  // overtakes it never set them. `appliedSeqRef` is the newest read whose list reached the screen.
+  const visibleSeqRef = useRef(0)
+  const appliedSeqRef = useRef(0)
   // The rows on screen, for what a load or the progress refresh compares against without depending on them.
   const jobsRef = useRef(jobs)
   jobsRef.current = jobs
@@ -794,6 +798,7 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) { setLoading(true); setError(null) }
     const seq = ++loadSeqRef.current
+    if (!opts?.silent) visibleSeqRef.current = seq
     cargasEnVuelo.current++
     // Set once the list is on screen and only the rows that left the filter are still being re-read.
     let released = false
@@ -863,10 +868,11 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
       }
       setCargado(true)
       setError(null)
+      appliedSeqRef.current = seq
       if (!left.length) return
       cargasEnVuelo.current--
       released = true
-      if (!opts?.silent) setLoading(false)
+      if (!opts?.silent && seq === visibleSeqRef.current) setLoading(false)
       // A read that failed (not a 404) keeps the row as it was: only a confirmed answer takes it away.
       const fresh = await Promise.all(left.map(j => getUploadJob(j.id!).then(
         r => (r ? { job: r, unread: false } : null),
@@ -882,14 +888,16 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
       setKeptIds(prev => (kept.size || prev.size ? new Set(kept.keys()) : prev))
       if (kept.size) setBaseJobs(prev => (prev ? fundirPorId(prev, [...kept.values()]) : prev))
     } catch {
-      // Only the newest read speaks: an older one that fails must not lay its error over the fresh list.
-      if (!opts?.silent && seq === loadSeqRef.current) setError(t('Error al cargar los trabajos de subida.'))
+      // Only the newest visible read speaks, and only while no newer read has put its list on screen: an older one that
+      // fails must not lay its error over the fresh list, but a silent refresh that overtook it and failed as well
+      // must not swallow it either.
+      if (!opts?.silent && seq === visibleSeqRef.current && appliedSeqRef.current < seq) setError(t('Error al cargar los trabajos de subida.'))
     }
     finally {
       if (!released) {
         cargasEnVuelo.current--
         // An older read that ends (or gave way) leaves the spinner to the newer one still on its way.
-        if (!opts?.silent && seq === loadSeqRef.current) setLoading(false)
+        if (!opts?.silent && seq === visibleSeqRef.current) setLoading(false)
       }
     }
   }, [statusFilter, limite, loteFiltro, soloSinTrailer])
