@@ -111,8 +111,31 @@ def test_the_rehash_never_undoes_a_password_changed_meanwhile(client, isolated_d
         return real_hash(password)
 
     monkeypatch.setattr(auth_service, "hash_password", change_meanwhile)
-    assert client.post("/api/auth/login", json={"username": "admin", "password": "Secure!Pass1234"}).status_code == 200
+    # And the login that used the replaced password ends there: no session outlives the change.
+    assert client.post("/api/auth/login", json={"username": "admin", "password": "Secure!Pass1234"}).status_code == 401
     assert _stored_hash(db_file) == changed
+    conn = sqlite3.connect(db_file)
+    assert conn.execute("SELECT COUNT(*) FROM auth_sessions").fetchone()[0] == 0
+    conn.close()
+
+
+def test_two_logins_that_upgrade_the_same_old_hash_both_get_in(client, isolated_db, monkeypatch):
+    import sqlite3
+    from emuwarez_uploadrr.web.services import auth_service
+    db_file = _admin_with_old_hash(client, isolated_db)
+    real_hash = auth_service.hash_password
+
+    def the_other_login_first(password):
+        conn = sqlite3.connect(db_file, timeout=0.5)
+        conn.execute("UPDATE users SET password_hash = ?", (real_hash("Secure!Pass1234"),))
+        conn.commit()
+        conn.close()
+        return real_hash(password)
+
+    monkeypatch.setattr(auth_service, "hash_password", the_other_login_first)
+    login = client.post("/api/auth/login", json={"username": "admin", "password": "Secure!Pass1234"})
+    assert login.status_code == 200
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {login.json()['token']}"}).status_code == 200
 
 
 def test_a_wrong_password_against_an_old_hash_costs_as_much_as_an_unknown_name(client, isolated_db, monkeypatch):
@@ -599,6 +622,30 @@ def test_change_username_success(client, auth_headers):
     assert resp.json()["username"] == "renamedadmin"
     new = client.post("/api/auth/login", json={"username": "renamedadmin", "password": "TestPass1!secret"})
     assert new.status_code == 200
+
+
+@pytest.mark.parametrize("change", [{"new_password": "NewerPass2!secret"}, {"new_username": "renamedadmin"},
+                                    {"new_password": "NewerPass2!secret", "new_username": "renamedadmin"}])
+def test_a_change_under_way_does_not_undo_a_password_reset(client, auth_headers, monkeypatch, change):
+    """The current password was right when it was checked, and a reset replaced it before the change was written."""
+    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarez_uploadrr.web import security
+    from emuwarez_uploadrr.web.services.auth_service import get_user_by_username, update_password
+    real = security.verify_password
+
+    def reset_after_the_check(password, stored):
+        ok = real(password, stored)
+        with connect(db_path()) as conn:
+            update_password(conn, get_user_by_username(conn, "testadmin")["id"], "ResetPass3!secret")
+            conn.commit()
+        return ok
+
+    with monkeypatch.context() as during:
+        during.setattr(security, "verify_password", reset_after_the_check)
+        resp = client.post("/api/auth/change-credentials", headers=auth_headers,
+                           json={"current_password": "TestPass1!secret", **change})
+    assert resp.status_code == 409, resp.text
+    assert client.post("/api/auth/login", json={"username": "testadmin", "password": "ResetPass3!secret"}).status_code == 200
 
 
 def test_change_credentials_wrong_current_password(client, auth_headers):

@@ -167,3 +167,47 @@ def test_una_url_con_usuario_y_clave_ya_guardada_se_puede_volver_a_guardar(conn,
 
     assert resp.status_code == 200, resp.text
     assert get_instance(conn, RADARR).name == "Radarr 2"
+
+
+@pytest.mark.parametrize("old", ["http://admin:SECRETO@radarr:7878", "http://otro-radarr:7878"])
+def test_an_old_url_kept_unchanged_does_not_come_back_over_another_edit(conn, monkeypatch, old):
+    """Two forms open on an instance: one replaces the URL while the other, which sends the old one back unchanged, is
+    being saved."""
+    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarez_uploadrr.services import instances
+    conn.execute("UPDATE instances SET url = ? WHERE id = ?", (old, RADARR))
+    conn.commit()
+    real = instances.get_instance
+
+    def replaced_after_the_read(c, instance_id):
+        read = real(c, instance_id)
+        with connect(db_path()) as other:
+            other.execute("UPDATE instances SET url = 'http://radarr:7878' WHERE id = ?", (instance_id,))
+        return read
+
+    with monkeypatch.context() as during, pytest.raises(ValueError) as refused:
+        during.setattr(instances, "get_instance", replaced_after_the_read)
+        instances.update_instance(conn, RADARR, url=old, name="Otro")
+    assert "ha guardado otra URL mientras tanto" in str(refused.value) and not conn.in_transaction
+    assert get_instance(conn, RADARR).url == "http://radarr:7878"
+
+
+@pytest.mark.parametrize("edit", [{"url": "http://radarr", "name": "Otro"}, {"api_key": "de-la-vieja"}])
+def test_an_edit_checked_against_a_url_that_another_edit_replaced_is_refused(
+        conn, client, auth_headers, monkeypatch, edit):
+    """Through the API: the stored key is let through because the URL has not changed, and then it has."""
+    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarez_uploadrr.services import instances
+    real = instances.clave_para_el_destino
+
+    def replaced_after_the_check(instance, **kw):
+        real(instance, **kw)
+        with connect(db_path()) as other:
+            other.execute("UPDATE instances SET url = 'http://nueva:7878', api_key = 'nueva' WHERE id = ?", (RADARR,))
+
+    with monkeypatch.context() as during:
+        during.setattr(instances, "clave_para_el_destino", replaced_after_the_check)
+        resp = client.put(f"/api/instances/{RADARR}", json=edit, headers=auth_headers)
+    assert resp.status_code == 400 and "ha guardado otra URL mientras tanto" in resp.json()["detail"]
+    now = get_instance(conn, RADARR)
+    assert (now.url, now.api_key) == ("http://nueva:7878", "nueva") and now.name != "Otro"
