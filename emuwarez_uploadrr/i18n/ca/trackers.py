@@ -41,6 +41,7 @@ trackers: dict[str, str] = {
     'Aún no se sabe tu usuario de {nombre}: sale de la primera lectura de tu cuenta': "Encara no es sap el teu usuari de {nombre}: s'obté de la primera lectura del teu compte",
     'Tienes {n} subidas o más y la lectura se corta ahí: no se guarda, para no borrar las que faltan': 'Tens {n} pujades o més i la lectura es talla aquí: no es desa, per no esborrar les que falten',
     'La lectura está incompleta ({n} de {total} subidas): se conserva la anterior': "La lectura està incompleta ({n} de {total} pujades): es conserva l'anterior",
+    'El tracker no ha devuelto ninguna de tus {n} subidas: se conserva la lista anterior': "El tracker no ha tornat cap de les teves {n} pujades: es conserva la llista anterior",
     'No se pudieron guardar: {error}': "No s'han pogut desar: {error}",
     '{n} subidas, {sin} sin seeders': '{n} pujades, {sin} sense seeders',
     'Falta la API key de {nombre} en Configuración.': "Falta l'API key de {nombre} a Configuració.",
