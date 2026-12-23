@@ -27,7 +27,7 @@ jobs:
   python:
     # La distro fija (no `latest`): de ella salen las versiones de mediainfo, mkvtoolnix y ffmpeg.
     runs-on: ubuntu-24.04
-    # Los tests tardan ~14 min; el apt-get de abajo, de 1 a 20 según vaya el mirror de Ubuntu.
+    # Los tests tardan ~4 min en cuatro procesos; el apt-get de abajo, de 1 a 20 según vaya el mirror de Ubuntu.
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,11 +56,11 @@ jobs:
       # Solo errores que rompen en ejecución (sintaxis, nombres sin definir).
       # El estilo lo revisa CodeRabbit sobre las líneas cambiadas.
       - run: ruff check --select E9,F --output-format github .
-      # Sin red (tests/conftest.py). Cobertura mínima del 78 %.
+      # Sin red (tests/conftest.py). Cobertura mínima del 78 %. Un proceso por núcleo del runner (4).
       - if: steps.alcance.outputs.solo_frontend != 'true'
-        run: pytest -q --cov=emuwarez_uploadrr --cov-report=term-missing --cov-report=xml --cov-fail-under=78 --junitxml=junit.xml -o junit_family=legacy
+        run: pytest -q -n 4 --cov=emuwarez_uploadrr --cov-report=term-missing --cov-report=xml --cov-fail-under=78 --junitxml=junit.xml -o junit_family=legacy
       - if: steps.alcance.outputs.solo_frontend == 'true'
-        run: pytest -q $(grep -l frontend tests/test_*.py) --junitxml=junit.xml -o junit_family=legacy
+        run: pytest -q -n 4 $(grep -l frontend tests/test_*.py) --junitxml=junit.xml -o junit_family=legacy
       # Codecov solo informa (continue-on-error): sin CODECOV_TOKEN (Dependabot, workflow_call) la subida falla sin tumbar el CI.
       # fail_ci_if_error hace que pare si la firma de su CLI no cuadra, en vez de ejecutarla igual.
       - if: ${{ !cancelled() && steps.alcance.outputs.solo_frontend != 'true' }}
@@ -101,7 +101,7 @@ jobs:
           python-version: "3.15"
           cache: pip
           cache-dependency-path: uploadrr/requirements.txt
-      - run: pip install -r requirements.txt ruff==0.17.3 pytest==9.2.0 pytest-cov==7.1.0
+      - run: pip install -r requirements.txt ruff==0.17.3 pytest==9.2.0 pytest-cov==7.1.0 pytest-xdist==3.9.0
       # The code passes the app's rules (E9,F) since the cleanup; the tests only what breaks at run time (pytest
       # fixtures passed as arguments trip F811).
       - run: ruff check --select E9,F --output-format github src upload.py
@@ -109,7 +109,7 @@ jobs:
       - run: python -m compileall -q .
       # Sin red ni ffmpeg/mediainfo: su tests/conftest.py corta cualquier salida. Cobertura mínima del 55 %, sin lo
       # heredado que omite su pyproject.toml; súbela cuando lleguen tests nuevos.
-      - run: pytest -q --cov=src --cov-report=term-missing --cov-report=xml --cov-fail-under=55
+      - run: pytest -q -n 4 --cov=src --cov-report=term-missing --cov-report=xml --cov-fail-under=55
       - if: ${{ !cancelled() }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         timeout-minutes: 5
