@@ -74,8 +74,9 @@ def test_sin_nada_que_hacer_no_se_ejecuta_y_dice_por_que(conn, ejecutores, task_
     r = scheduler.run_scheduled_task(conn, task_key, manual=manual)
     assert (r["status"], r["summary"]) == ("skipped", motivo)
     assert llamadas == []
-    # Not announced as started; the page is told it finished so it shows the reason and the next turn.
-    assert [e[0] for e in eventos] == [events_mod.EVENT_TASK]
+    # Not announced as started nor finished (the Panel reloads on that): Tareas is told it was skipped, so it shows the
+    # reason and the next turn.
+    assert [e[0] for e in eventos] == [events_mod.EVENT_TASK_SKIPPED]
     tarea = scheduler.get_scheduled_task(conn, task_key)
     assert (tarea["last_status"], tarea["last_summary"]) == ("skipped", motivo)
     assert tarea["last_run_at"] and tarea["next_run_at"]

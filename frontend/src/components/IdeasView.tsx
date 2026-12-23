@@ -1,7 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getDashboardRecommendations, type DashboardRecommendationItem } from '../api/dashboard'
 import { getLibraryItem } from '../api/library'
-import { suscribirse } from '../api/eventos'
 import type { LibraryItemResponse } from '../types/api'
 import { EmptyState } from './EmptyState'
 import { ErrorState } from './ErrorState'
@@ -11,7 +10,7 @@ import { RequestFormModal } from './RequestFormModal'
 import { FilaRecomendacion, type RowSelection } from './hoy/FilaRecomendacion'
 import { BarraLote } from './lote/BarraLote'
 import { useSync } from '../context/SyncContext'
-import { useAlSalir } from '../context/SeccionVisible'
+import { useAlSalir, useAvisoALaVista } from '../context/SeccionVisible'
 import { useSeleccionLote } from '../hooks/useSeleccionLote'
 import { abrirAsistente, useAlEncolarSubida } from '../utils/asistenteSesion'
 import { repartirRecomendaciones } from '../utils/hoy'
@@ -85,7 +84,8 @@ export function IdeasView({ onNavigate, onOpenDetail }: {
   // A sync that ends (or coming back to the tab) and a task that ends (catalog, requests) change what is an idea.
   const { lastInvalidatedAt } = useSync()
   useEffect(() => { if (lastInvalidatedAt) void load() }, [lastInvalidatedAt, load])
-  useEffect(() => suscribirse('tarea-terminada', () => { void load() }), [load])
+  // Every row, so a hidden section waits until it is seen again (see useAvisoALaVista).
+  useAvisoALaVista('tarea-terminada', () => { void load() })
 
   const split = useMemo(() => repartirRecomendaciones(items ?? []), [items])
   const byKind = useMemo(() => {

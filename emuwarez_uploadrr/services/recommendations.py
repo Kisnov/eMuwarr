@@ -57,6 +57,9 @@ def build_recommendation_for_item(item_id: int, conn: sqlite3.Connection, *,
     else:
         action, reasons, diag_status, diag_summary = _compute_recommendation(item)
 
+    reasons_json = json.dumps(reasons, ensure_ascii=False)
+    # A recommendation that comes out the same is not written again: refreshing them all used to rewrite every row
+    # (and its updated_at) on each run.
     conn.execute(
         """
         UPDATE library_items SET
@@ -66,15 +69,17 @@ def build_recommendation_for_item(item_id: int, conn: sqlite3.Connection, *,
             diagnostic_summary = ?,
             recommendation_updated_at = ?,
             updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
+        WHERE id = ? AND (recommended_action IS NOT ? OR recommendation_reasons_json IS NOT ?
+                          OR diagnostic_status IS NOT ? OR diagnostic_summary IS NOT ?)
         """,
         (
             action,
-            json.dumps(reasons, ensure_ascii=False),
+            reasons_json,
             diag_status,
             diag_summary,
             _now_utc(),
             item_id,
+            action, reasons_json, diag_status, diag_summary,
         ),
     )
     conn.commit()

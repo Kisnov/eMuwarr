@@ -7,7 +7,16 @@ import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from emuwarez_uploadrr.services import system_stats
+
+
+@pytest.fixture(autouse=True)
+def _gpu_sin_cache(monkeypatch):
+    """Each test measures the GPU afresh: the probe's cache and its «no nvidia-smi» mark live in the module."""
+    monkeypatch.setattr(system_stats, "_gpu_cache", None, raising=False)
+    monkeypatch.setattr(system_stats, "_sin_nvidia_smi", False, raising=False)
 
 
 def _fake_open(files: dict[str, str]):
@@ -132,6 +141,42 @@ def test_library_disk_path_is_cached_across_calls(isolated_db):
 def test_gpu_stats_none_when_nvidia_smi_missing():
     with patch("subprocess.run", side_effect=FileNotFoundError()):
         assert system_stats._gpu_stats() is None
+
+
+def test_gpu_stats_missing_nvidia_smi_is_not_looked_up_again(monkeypatch):
+    monkeypatch.setattr(system_stats, "_GPU_CACHE_S", 0.0, raising=False)
+    with patch("subprocess.run", side_effect=FileNotFoundError()) as run:
+        assert system_stats._gpu_stats() is None
+        assert system_stats._gpu_stats() is None
+    assert run.call_count == 1
+
+
+class _GpuResult:
+    returncode = 0
+    stdout = "NVIDIA GeForce RTX 4090, 12, 1024, 16384\n"
+
+
+def test_gpu_stats_reuses_the_last_reading_for_a_while(monkeypatch):
+    reloj = [1000.0]
+    monkeypatch.setattr(system_stats.time, "monotonic", lambda: reloj[0])
+    with patch("subprocess.run", return_value=_GpuResult()) as run:
+        first = system_stats._gpu_stats()
+        reloj[0] += system_stats._GPU_CACHE_S - 1
+        assert system_stats._gpu_stats() == first
+        assert run.call_count == 1
+        reloj[0] += 2
+        assert system_stats._gpu_stats() == first
+        assert run.call_count == 2
+
+
+def test_gpu_stats_a_failing_nvidia_smi_is_retried_after_the_cache(monkeypatch):
+    reloj = [1000.0]
+    monkeypatch.setattr(system_stats.time, "monotonic", lambda: reloj[0])
+    with patch("subprocess.run", side_effect=[OSError("busy"), _GpuResult()]) as run:
+        assert system_stats._gpu_stats() is None
+        reloj[0] += system_stats._GPU_CACHE_S + 1
+        assert system_stats._gpu_stats()["name"] == "NVIDIA GeForce RTX 4090"
+    assert run.call_count == 2
 
 
 def test_gpu_stats_parses_nvidia_smi_output():
