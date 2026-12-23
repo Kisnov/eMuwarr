@@ -147,7 +147,7 @@ file and a logo), not revived from git history.
   an `ok: true` may come without a `subido` when the tracker gave no link: `subido`, when present, is authoritative. `subido` is also saved first as `meta["subido"] = {id, url}` (informative: a
   `--resume` inherits it, nothing in this repo acts on it). `fase` `envio` `empieza` goes right before the upload POST
   and `hecha` once the tracker answered for good, or when no attempt managed to connect; without that `hecha` (no answer
-  after connecting, a 5xx, «already taken» on a later attempt, a kill) the torrent may be in the tracker, and the app marks
+  after connecting, a 5xx, «already taken» on a later attempt, a yes with no torrent id, a kill) the torrent may be in the tracker, and the app marks
   the job as uncertain. A tracker that never answered, or only with 502-504/52x, ends in `resultado` `sin_respuesta`
   (no `detalle`), not `rechazado`. The schema is `contrato_eventos.json` (the app copies it and
   its presence means `--eventos` is supported); `src/utils/eventos.py` emits, `tests/golden/*.jsonl` and
