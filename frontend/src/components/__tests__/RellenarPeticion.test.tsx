@@ -6,7 +6,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UploadJob } from '../../types/api'
 import { RellenarPeticion } from '../RellenarPeticion'
-import { boton, desmontar, esperar, montar, pulsar, texto } from './dom'
+import { SeccionVisible } from '../../context/SeccionVisible'
+import { SyncContext } from '../../context/SyncContext'
+import { boton, desmontar, esperar, montar, pulsar, repintar, texto } from './dom'
 
 const TORRENT = 'https://emu-warez.com/torrents/123'
 const PETICION = 'https://emu-warez.com/requests/45'
@@ -115,5 +117,29 @@ describe('RellenarPeticion', () => {
     await pulsar(boton('Rellenar petición'))
     const dialogo = await esperar(() => document.querySelector('[role="dialog"]'))
     expect(dialogo.closest('td')).toBeNull()
+  })
+  it('the copy-by-hand dialog goes inside .hud-app and closes when its section is hidden', async () => {
+    const enSeccion = (visible: boolean) => (
+      <SyncContext.Provider value={{ lastInvalidatedAt: 0 } as never}>
+        <SeccionVisible visible={visible}><RellenarPeticion job={trabajo()} /></SeccionVisible>
+      </SyncContext.Provider>
+    )
+    contexto({ seguro: true, portapapeles: 'falla', comando: false })
+    const hud = document.createElement('div')
+    hud.className = 'hud-app'
+    document.body.appendChild(hud)
+    try {
+      await montar(enSeccion(true))
+      await pulsar(boton('Rellenar petición'))
+      const dialogo = await esperar(() => document.querySelector('[role="dialog"]'))
+      expect(hud.contains(dialogo)).toBe(true)
+      await repintar(enSeccion(false))
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+      // Back in the section it stays closed.
+      await repintar(enSeccion(true))
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+    } finally {
+      hud.remove()
+    }
   })
 })
