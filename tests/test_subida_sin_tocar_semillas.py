@@ -1216,7 +1216,7 @@ def test_a_retry_stays_in_the_folder_that_already_holds_the_release(entorno, mkv
     monkeypatch.setattr(os, "link", never)
     r = _subir(entorno, peli["id"], peli["proposal_id"], retry_of_job_id=primera["id"])
 
-    assert r["visto"]["prepared_path"] == str(uploads_b / f"{PROPUESTO}.mkv"), r["logs"]
+    assert r["visto"]["prepared_path"] == str(uploads_b / f"{FICHERO}.mkv"), r["logs"]
 
 
 # ---------------------------------------------------------------------------
@@ -1449,7 +1449,7 @@ def test_si_no_se_leen_las_pistas_lo_elegido_no_se_aplica_a_otra(entorno, mkv_ba
 
     assert not fallos and r["job"]["status"] == "failed" and _sha(peli["f"]) == antes
     assert r["job"]["error_message"] == (
-        f"No se pudo preparar la subida en la carpeta de subidas: «{PROPUESTO}.mkv»: no se pudieron "
+        f"No se pudo preparar la subida en la carpeta de subidas: «{FICHERO}.mkv»: no se pudieron "
         "reordenar/renombrar las pistas: agotó el timeout")
 
 
