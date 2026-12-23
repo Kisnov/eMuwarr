@@ -199,10 +199,23 @@ def test_search_never_follows_other_host(tracker, emu, meta):
 
 def test_search_page_limit(tracker, emu, meta, monkeypatch):
     monkeypatch.setattr(unit3d, "MAX_SEARCH_PAGES", 3)
-    tracker.routes[("GET", SEARCH)] = lambda q: (200, {"data": [], "links": {"next": f"{tracker.url}{SEARCH}?page=9"}})
-    with pytest.raises(DupeSearchError):
+    paginas = iter(range(2, 10))
+    tracker.routes[("GET", SEARCH)] = lambda q: (
+        200, {"data": [], "links": {"next": f"{tracker.url}{SEARCH}?page={next(paginas)}"}})
+    with pytest.raises(DupeSearchError, match="más de 3 páginas"):
         run(emu.search_existing(meta))
     assert len(tracker.requests) == 3
+
+
+def test_search_that_repeats_its_next_link_stops_at_once(tracker, emu, meta):
+    """A tracker that keeps giving the same next link doesn't advance: the search fails closed at the second page
+    instead of reading it again up to MAX_SEARCH_PAGES, and the error carries no URL."""
+    tracker.routes[("GET", SEARCH)] = lambda q: (200, {"data": [item("A")],
+                                                        "links": {"next": f"{tracker.url}{SEARCH}?page=2"}})
+    with pytest.raises(DupeSearchError, match="no avanza") as error:
+        run(emu.search_existing(meta))
+    assert len(tracker.requests) == 2
+    assert "http" not in str(error.value) and TOKEN not in str(error.value)
 
 
 def test_search_timeout_raises(tracker, emu, meta):

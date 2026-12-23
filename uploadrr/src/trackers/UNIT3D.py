@@ -560,6 +560,7 @@ class Unit3d:
             "perPage": 100,
         }
         items = []
+        siguientes = set()  # each next link given: one given again means the tracker doesn't advance
         attempts = len(SEARCH_RETRY_DELAYS) + 1
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             cliente = self._cliente(client)
@@ -605,6 +606,11 @@ class Unit3d:
                     raise DupeSearchError(f"La búsqueda de duplicados en {self.tracker} devolvió una respuesta inesperada") from e
                 if otro_dominio:
                     raise DupeSearchError(f"La búsqueda de duplicados en {self.tracker} pagina hacia otro dominio")
+                # The same next link again would ask for a page already read, one shared slot each, up to the limit.
+                if next_url in siguientes:
+                    raise DupeSearchError(f"La búsqueda de duplicados en {self.tracker} no avanza: el tracker repite "
+                                          "la página siguiente")
+                siguientes.add(next_url)
                 # El enlace de la página siguiente ya lleva los filtros.
                 ruta, params = next_url, None
         raise DupeSearchError(f"La búsqueda de duplicados en {self.tracker} tiene más de {MAX_SEARCH_PAGES} páginas")

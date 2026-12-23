@@ -292,6 +292,7 @@ def emu_fetch_all_pages(
     """
     filas: list[dict[str, Any]] = []
     totales: set[Optional[int]] = set()
+    vistas: set[tuple[str, ...]] = set()
     pagina = ultima = 1
     while pagina <= ultima:
         try:
@@ -304,6 +305,7 @@ def emu_fetch_all_pages(
         if not isinstance(data, dict) or not isinstance(data.get("data"), list):
             raise IntegrationError(
                 i18n.t("{nombre} ha devuelto las peticiones en un formato que no se reconoce", nombre=nombre))
+        _comprobar_avance(vistas, data["data"], pagina, nombre, "/api/requests/filter")
         filas.extend(data["data"])
         meta = data["meta"] if isinstance(data.get("meta"), dict) else {}
         ultima = _entero(meta.get("last_page")) or 1
@@ -412,6 +414,7 @@ def emu_fetch_all_torrents(
     page = 1
     reached_known = False
     known_page = 0  # the page where the first known torrent showed up
+    vistas: set[tuple[str, ...]] = set()
     orden = {"sortField": "created_at", "sortDirection": "desc"}
     filtro = {"uploader": uploader} if uploader else {}
 
@@ -446,6 +449,8 @@ def emu_fetch_all_torrents(
         if not items:
             _avisar(progress, page, total_pages, len(all_items), total_items)
             break
+        from ..services.trackers import nombre_de
+        _comprobar_avance(vistas, items, page, nombre_de(tracker), "/api/torrents/filter")
         fresh = items
         if stop_after_id is not None and not known_page:
             fresh = []
@@ -480,6 +485,25 @@ def emu_fetch_all_torrents(
         raise IntegrationError(
             i18n.t("El catálogo tiene más de {max_pages} páginas: no se guarda una lectura a medias", max_pages=max_pages))
     return all_items
+
+
+MENSAJE_SIN_AVANCE = i18n.N_(
+    "{nombre} ha devuelto en la página {page} una que ya había dado: no avanza, y el recorrido se para sin "
+    "guardar una lectura a medias")
+
+
+def _comprobar_avance(vistas: set[tuple[str, ...]], items: list[Any], pagina: int, nombre: str, ruta: str) -> None:
+    """Stop a `page=` walk whose tracker doesn't advance: a page whose ids are those of one it already gave (it
+    ignores `page`, or keeps answering the same one). Walking on would spend a limiter slot per page up to the page
+    limit and then keep nothing, so it fails now: IntegrationError, the run's error. `vistas` keeps each page's ids."""
+    ids = tuple(str(i.get("id")) for i in items if isinstance(i, dict))
+    if not ids:
+        return
+    if ids in vistas:
+        logger.warning("%s ha devuelto otra vez la misma página en %s (pedida la %s): se para el recorrido",
+                       nombre, ruta, pagina)
+        raise IntegrationError(i18n.t(MENSAJE_SIN_AVANCE, nombre=nombre, page=pagina))
+    vistas.add(ids)
 
 
 def _demasiadas_paginas(total_pages: Any, total_items: Any, per_page: int, max_pages: int) -> bool:

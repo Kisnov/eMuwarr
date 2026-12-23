@@ -33,6 +33,7 @@ errors: dict[str, str] = {
     '{nombre} ha devuelto las peticiones en un formato que no se reconoce': '{nombre} ha retornat les peticions en un format que no es reconeix',
     '{nombre} tiene más de {max} páginas de peticiones abiertas; no se sincronizan': '{nombre} té més de {max} pàgines de peticions obertes; no es sincronitzen',
     '{nombre} ha devuelto la página {page} en un formato que no se reconoce': '{nombre} ha retornat la pàgina {page} en un format que no es reconeix',
+    '{nombre} ha devuelto en la página {page} una que ya había dado: no avanza, y el recorrido se para sin guardar una lectura a medias': "{nombre} ha retornat a la pàgina {page} una que ja havia donat: no avança, i el recorregut s'atura sense desar una lectura a mitges",
     'El catálogo tiene más de {max_pages} páginas: no se guarda una lectura a medias': 'El catàleg té més de {max_pages} pàgines: no es desa una lectura a mitges',
     '{nombre} pide una comprobación anti-bot desde esta IP; la API key no se ha llegado a probar': "{nombre} demana una comprovació anti-bot des d'aquesta IP; l'API key no s'ha arribat a provar",
     '{nombre} rechazó la API key en la última llamada: no se vuelve a probar sola hasta que la cambies o pruebes la conexión en Configuración': "{nombre} va rebutjar l'API key en l'última crida: no es torna a provar sola fins que no la canviïs o provis la connexió a Configuració",

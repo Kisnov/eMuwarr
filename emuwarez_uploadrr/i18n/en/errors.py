@@ -51,6 +51,10 @@ errors: dict[str, str] = {
         "{nombre} has more than {max} pages of open requests; they are not synced",
     "{nombre} ha devuelto la página {page} en un formato que no se reconoce":
         "{nombre} returned page {page} in a format that is not recognised",
+    "{nombre} ha devuelto en la página {page} una que ya había dado: no avanza, y el recorrido se para sin "
+    "guardar una lectura a medias":
+        "{nombre} returned, as page {page}, one it had already sent: it does not advance, so the walk stops without "
+        "saving a partial read",
     "El catálogo tiene más de {max_pages} páginas: no se guarda una lectura a medias":
         "The catalogue has more than {max_pages} pages: a partial read is not saved",
     "{nombre} pide una comprobación anti-bot desde esta IP; la API key no se ha llegado a probar":
