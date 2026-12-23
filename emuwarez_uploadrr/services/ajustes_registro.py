@@ -182,6 +182,12 @@ ERROR_URL_PUBLICA_QBIT = N_(
 )
 
 
+# qBittorrent's username and password have fields of their own; in the URL they would come back verbatim with it.
+ERROR_URL_QBIT_CON_CREDENCIALES = N_(
+    "La URL de qBittorrent no puede llevar usuario ni contraseña: escríbelos en sus campos"
+)
+
+
 ERROR_URL_APP = N_(
     "La dirección de eMuwarr debe empezar por http:// o https://, incluir un host válido y no llevar "
     "usuario, contraseña, «?» ni «#»"

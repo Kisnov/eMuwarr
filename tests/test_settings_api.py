@@ -440,6 +440,106 @@ def test_guardar_la_url_publica_no_la_escribe_en_el_registro(client, auth_header
     assert "midominio" not in caplog.text and "SECRETO-XYZ" not in caplog.text
 
 
+@pytest.mark.parametrize("mala", ["http://admin:SECRETO@qbit.lan:8080", "https://admin@qbit.lan", "http://@qbit.lan"])
+def test_la_url_de_qbit_no_puede_llevar_usuario_ni_clave(client, auth_headers, mala):
+    """GET /settings returns it verbatim and the backups without keys keep it: the username and password have
+    their own fields."""
+    resp = client.put("/api/settings", json={"qbit_url": mala}, headers=auth_headers)
+    assert resp.status_code == 422 and "SECRETO" not in resp.text
+    assert resp.json()["detail"] == _QBIT_CON_CREDENCIALES
+    assert client.get("/api/settings", headers=auth_headers).json()["qbit_url"] is None
+    resp = client.post("/api/setup/qbit", json={"url": mala}, headers=auth_headers)
+    assert resp.status_code == 400 and "SECRETO" not in resp.text
+    assert resp.json()["detail"] == _QBIT_CON_CREDENCIALES
+    assert client.get("/api/settings", headers=auth_headers).json()["qbit_url"] is None
+
+
+_QBIT_CON_CREDENCIALES = "La URL de qBittorrent no puede llevar usuario ni contraseña: escríbelos en sus campos"
+_QBIT_NO_VALIDA = "La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido"
+
+
+@pytest.mark.parametrize("mala, detalle", [
+    ("http://admin:SECRETO@[::1", _QBIT_CON_CREDENCIALES),
+    ("http://admin:SECRETO@qbit.lan]", _QBIT_CON_CREDENCIALES),
+    ("http://admin:SECRETO@qbit.lan:puerto", _QBIT_CON_CREDENCIALES),
+    ("http://[::1", _QBIT_NO_VALIDA),
+    ("http://qbit.lan:puerto", _QBIT_NO_VALIDA),
+])
+def test_una_url_de_qbit_que_no_se_puede_leer_no_se_guarda(client, auth_headers, mala, detalle):
+    """One whose host part can't be parsed can't be checked for a `user:password@` either: the settings and the
+    wizard refuse it."""
+    resp = client.put("/api/settings", json={"qbit_url": mala}, headers=auth_headers)
+    assert resp.status_code == 422 and "SECRETO" not in resp.text
+    assert resp.json()["detail"] == detalle
+    resp = client.post("/api/setup/qbit", json={"url": mala}, headers=auth_headers)
+    assert resp.status_code == 400 and "SECRETO" not in resp.text
+    assert resp.json()["detail"] == detalle
+    assert client.get("/api/settings", headers=auth_headers).json()["qbit_url"] is None
+
+
+def test_una_url_de_qbit_sin_esquema_con_usuario_y_clave_tampoco_se_guarda(client, auth_headers):
+    """Without `http://` the `user:password@` is not seen as such (it parses as a scheme and a path): the wizard and
+    the settings refuse that shape first, before the credentials check, as for any other URL without a scheme."""
+    mala = "admin:SECRETO@qbit.lan:8080"
+    for resp in (client.post("/api/setup/qbit", json={"url": mala}, headers=auth_headers),
+                 client.put("/api/settings", json={"qbit_url": mala}, headers=auth_headers)):
+        assert resp.status_code == 422 and "SECRETO" not in resp.text
+    assert client.get("/api/settings", headers=auth_headers).json()["qbit_url"] is None
+
+
+@pytest.mark.parametrize("mala, detalle", [
+    ("admin:SECRETO@qbit.lan:8080", _QBIT_CON_CREDENCIALES),
+    ("admin@qbit.lan", _QBIT_CON_CREDENCIALES),
+    ("u:SECRETO@qbit.lan/x", _QBIT_CON_CREDENCIALES),
+    ("admin:SECRETO@[::1", _QBIT_CON_CREDENCIALES),
+    ("qbit.lan:puerto", _QBIT_NO_VALIDA),
+])
+def test_setup_qbit_mira_la_url_sin_esquema_como_la_usara_el_cliente(isolated_db, mala, detalle):
+    """The API refuses a URL without http(s):// first, but setup_qbit itself must not depend on that: build_base_url
+    puts `http://` in front, so `admin:clave@nas` is a `user:password@` there and is judged that way."""
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services.settings import get_setting_canonical
+    from emuwarez_uploadrr.web.services.setup_service import SetupError, setup_qbit
+    conn = connect()
+    init_db(conn)
+    try:
+        with pytest.raises(SetupError) as info:
+            setup_qbit(conn, mala)
+        assert str(info.value) == detalle
+        assert not get_setting_canonical(conn, "qbit.url")
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("buena", ["qbit.lan:8080", "192.168.1.5:8080"])
+def test_setup_qbit_acepta_una_url_sin_esquema_valida(isolated_db, buena):
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services.settings import get_setting_canonical
+    from emuwarez_uploadrr.web.services.setup_service import setup_qbit
+    conn = connect()
+    init_db(conn)
+    try:
+        setup_qbit(conn, buena)
+        assert get_setting_canonical(conn, "qbit.url") == buena
+    finally:
+        conn.close()
+
+
+def test_una_url_de_qbit_con_credenciales_ya_guardada_no_impide_guardar_lo_demas(client, auth_headers):
+    """One saved by an earlier version: the settings form sends it back with every save, which must still work."""
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services.settings import set_setting
+    conn = connect()
+    init_db(conn)
+    set_setting(conn, "qbit.url", "http://admin:clave@qbit.lan:8080")
+    conn.commit()
+    conn.close()
+    resp = client.put("/api/settings", json={"qbit_url": "http://admin:clave@qbit.lan:8080", "qbit_tag": "mio"},
+                      headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["qbit_tag"] == "mio"
+
+
 def test_la_url_publica_de_qbit_no_es_un_secreto_ni_hay_que_pedirla_con_clear(client, auth_headers):
     from emuwarez_uploadrr.services.settings import es_secreto
     assert not es_secreto("qbit.public_url")
