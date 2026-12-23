@@ -192,3 +192,18 @@ def test_un_commit_que_ya_no_es_la_punta_de_dev_no_mueve_latest(entorno):
     assert _docker(entorno) == [["build"], ["push", entorno.commit]]
     assert entorno.git("--git-dir=origen.git", "tag") == ""
     assert _manifiesto(entorno)["version"] == "0.0.1"
+
+
+def test_un_push_atomico_rechazado_no_publica_nada_mas(entorno):
+    """main on GitHub cannot be fast-forwarded: the atomic push fails and only :<sha> stays."""
+    entorno.git("checkout", "-q", "--orphan", "otra", cwd=entorno.repo)
+    entorno.git("commit", "-q", "--allow-empty", "-m", "main divergente", cwd=entorno.repo)
+    entorno.git("push", "-q", "origin", "HEAD:refs/heads/main", cwd=entorno.repo)
+    entorno.git("checkout", "-q", "-f", "dev", cwd=entorno.repo)
+
+    r = _desplegar(entorno, "--notas", "Mejoras")
+
+    assert r.returncode != 0
+    assert _docker(entorno) == [["build"], ["push", entorno.commit]]
+    assert entorno.git("--git-dir=origen.git", "tag") == ""
+    assert _manifiesto(entorno)["version"] == "0.0.1"
