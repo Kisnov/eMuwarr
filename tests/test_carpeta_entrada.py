@@ -264,7 +264,7 @@ def test_el_disco_que_vuelve_antes_del_primer_vistazo_no_trae_nada_nuevo(
     assert len(_avisos(conn)) == int(sustituido)
 
 
-def test_al_mover_la_carpeta_no_cuentan_los_retenidos_de_la_ruta_anterior(conn, raiz, instancia, tmp_path):
+def test_al_mover_la_carpeta_no_cuentan_los_retenidos_de_la_ruta_anterior(conn, raiz, instancia, falsos, tmp_path):
     from emuwarez_uploadrr.services.instances import update_instance
     _con_el_disco_fuera(conn, raiz, instancia, tmp_path, True)
     intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
