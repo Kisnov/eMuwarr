@@ -214,3 +214,26 @@ def test_refresh_recommendations_skips_series_and_season_rows(db_conn):
     for row in db_conn.execute("SELECT item_type, recommended_action FROM library_items").fetchall():
         if row["item_type"] in ("series", "season"):
             assert row["recommended_action"] is None
+
+
+def test_refreshing_an_unchanged_recommendation_does_not_rewrite_the_row(db_conn):
+    from emuwarez_uploadrr.services.recommendations import refresh_recommendations
+    sin_cambios = _insert_item(db_conn, title="Igual", local_status="Disponible", nomenclature_status="No adaptada",
+                               file_exists=1)
+    cambia = _insert_item(db_conn, title="Cambia", local_status="Disponible", nomenclature_status="No adaptada",
+                          file_exists=1)
+    refresh_recommendations(db_conn)
+    db_conn.executescript("""
+        CREATE TEMP TABLE reescritas (id INTEGER);
+        CREATE TEMP TRIGGER cuenta AFTER UPDATE ON library_items BEGIN INSERT INTO reescritas VALUES (NEW.id); END;
+    """)
+    db_conn.execute("UPDATE library_items SET file_exists = 0 WHERE id = ?", (cambia,))
+    db_conn.execute("DELETE FROM reescritas")
+    db_conn.commit()
+
+    result = refresh_recommendations(db_conn)
+
+    assert result["items_updated"] == 2  # both evaluated
+    assert [r[0] for r in db_conn.execute("SELECT id FROM reescritas")] == [cambia]
+    filas = dict(db_conn.execute("SELECT id, recommended_action FROM library_items").fetchall())
+    assert filas == {sin_cambios: "adapt_nomenclature", cambia: "fix_path"}
