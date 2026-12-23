@@ -786,7 +786,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
       cancelAnimationFrame(marco)
       volverPendiente.current ??= pendiente
     }
-  }, [selected, tab, listaEsperando, items])
+  }, [selected, tab, listaEsperando])
 
   // La tabla solo se apaga si la espera se nota. Filtrar u ordenar tarda unos
   // milisegundos, y apagarla en cuanto sale la petición se veía como un
