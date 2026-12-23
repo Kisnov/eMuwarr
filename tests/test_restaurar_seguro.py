@@ -669,6 +669,51 @@ def test_una_sincronizacion_que_empieza_mientras_se_guarda_lo_actual_tampoco_se_
     assert _marca(cfg) == "despues"
 
 
+def test_el_recalculo_de_peticiones_tras_una_subida_tambien_cuenta(cfg, tmp_path, monkeypatch):
+    """The readiness recompute an upload starts runs in a thread of its own and writes into the database: no sync, no
+    task, no upload marked it, so a restore went ahead under it."""
+    import threading
+
+    from emuwarez_uploadrr.services import backup_service, request_readiness
+
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    with db() as conn:
+        set_state(conn, "marca", "despues")
+    dentro, seguir = threading.Event(), threading.Event()
+
+    def _peticiones_de_la_subida(_conn, _job_id):
+        dentro.set()
+        seguir.wait(5)
+        return set()
+
+    monkeypatch.setattr(request_readiness, "requests_of_upload", _peticiones_de_la_subida)
+    request_readiness.refresh_after_upload(1)
+    try:
+        assert dentro.wait(5)
+        r = _aplicar(archivo)
+    finally:
+        seguir.set()
+
+    assert r["ok"] is False and r["en_marcha"] is True
+    assert _marca(cfg) == "despues"
+    for _ in range(500):  # once it ends, it no longer counts
+        if not backup_service._background_writers:
+            break
+        threading.Event().wait(0.01)
+    assert _aplicar(archivo)["ok"] is True
+
+
+def test_un_escritor_en_segundo_plano_deja_de_contar_aunque_falle(cfg, tmp_path):
+    from emuwarez_uploadrr.services.backup_service import background_db_writer
+
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    with pytest.raises(RuntimeError), background_db_writer():
+        assert _aplicar(archivo)["en_marcha"] is True
+        raise RuntimeError("boom")
+
+    assert _aplicar(archivo)["ok"] is True
+
+
 def test_terminada_la_sincronizacion_se_restaura(cfg, tmp_path, monkeypatch):
     from emuwarez_uploadrr.services import emu_catalog
 
