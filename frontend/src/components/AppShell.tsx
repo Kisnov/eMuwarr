@@ -127,8 +127,11 @@ function unaPagina(page: string, onNavigate: (p: string) => void) {
 // El orden en que se montan solas las que no has abierto. Primero las que
 // cuestan (piden datos y pintan listas); las de después son casi instantáneas
 // y van al final porque da igual cuándo lleguen.
-const ORDEN_DE_PREPARADO = ['library', 'requests', 'uploads', 'dashboard',
-                            'tasks', 'instances', 'settings', 'logs', 'stats', 'guide']
+//
+// Biblioteca and Peticiones are not here: mounting them fetched the whole library (up to 20,000 rows, tens of MB of
+// JSON) and every request two seconds after start, even for a visit that never opened them. They mount on their first
+// visit, like before the background preparing existed.
+export const ORDEN_DE_PREPARADO = ['uploads', 'dashboard', 'tasks', 'instances', 'settings', 'logs', 'stats', 'guide']
 
 // Lo que se espera antes de empezar. El navegador tiene bastante que hacer
 // justo después de arrancar (pintar la primera sección, pedir sus datos), y
