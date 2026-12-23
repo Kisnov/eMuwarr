@@ -165,15 +165,14 @@ class InvalidToken(ValueError):
 
 
 def create_token(conn: sqlite3.Connection, name: str, scope: str) -> tuple[int, str]:
-    """A new token. Returns its id and the token in clear: the only time it exists outside the client. NO confirma.
-    InvalidToken with a bad name or scope."""
+    """A new token. Returns its id and the token in clear: the only time it exists outside the client. NO confirma:
+    call remember_hashes once committed. InvalidToken with a bad name or scope."""
     name = " ".join((name or "").split())
     if not name or len(name) > NAME_MAX:
         raise InvalidToken("name")
     if scope not in CREATABLE_SCOPES:
         raise InvalidToken("scope")
     token = _PREFIX + secrets.token_urlsafe(32)
-    _known_hashes.add(_hash(token))
     cur = conn.execute(
         "INSERT INTO mcp_tokens (name, scope, token_hash) VALUES (?, ?, ?)", (name, scope, _hash(token)))
     return int(cur.lastrowid), token
@@ -211,13 +210,16 @@ def find(conn: sqlite3.Connection, candidate: Optional[str]) -> Optional[dict]:
 # The digests of the tokens as last read in this process: lets /mcp tell a real token from a wrong one while an address
 # is held off, without opening the DB. Only a hint: whatever it lets through is still checked by `find`.
 _known_hashes: set[str] = set()
+_hashes_lock = threading.Lock()
 
 
 def remember_hashes(conn: sqlite3.Connection) -> None:
-    """Refreshes the hint. Called on each bad token, so it is fresh by the time an address is held off; a token created
-    later is added by `create_token`, and a revoked one goes at its next use."""
+    """Refreshes the hint. Called on each bad token, so it is fresh by the time an address is held off, and once a new
+    token is committed; a revoked one goes at its next use. Read and kept in one go: a read from before a new token's
+    commit can't overwrite a later one."""
     global _known_hashes
-    _known_hashes = {row[0] for row in conn.execute("SELECT token_hash FROM mcp_tokens")}
+    with _hashes_lock:
+        _known_hashes = {row[0] for row in conn.execute("SELECT token_hash FROM mcp_tokens")}
 
 
 def may_be_valid(candidate: Optional[str]) -> bool:

@@ -791,13 +791,14 @@ def _con_idiomas(episode_entries: list[dict], idiomas_audio: dict | None, *, rea
     """Los capítulos con el audio que tendrán con los idiomas elegidos por posición: lo que miran las normas. Each
     episode with its file's audio languages first (with_file_languages): Sonarr reports es-419 audio as "spa", so
     without the read a Latin American episode would pass as Castilian. Subtitles stay Sonarr's: Latin American ones
-    count as Spanish for every tracker, so the read can't change the verdict there."""
+    count as Spanish for every tracker, so the read can't change the verdict there. The file read is always the library's,
+    the one a pack is prepared from, not what an episode's own upload left."""
     from .media_info_service import with_file_languages
-    from .path_mapping import resolve_local_path, ruta_de_lectura
+    from .path_mapping import resolve_local_path
     from .tracker_rules import with_chosen_languages
 
     def chosen(ep: dict) -> dict[int, dict]:
-        path = ruta_de_lectura(ep) if idiomas_audio else None
+        path = ep.get("path") if idiomas_audio else None
         return {track: {"language": code} for track, code in
                 idiomas_de_fichero(resolve_local_path(path) or path, idiomas_audio).items()}
 
@@ -805,8 +806,8 @@ def _con_idiomas(episode_entries: list[dict], idiomas_audio: dict | None, *, rea
         if not read_file:  # a whole list judged without reading any video (also_upload.candidates)
             return ep
         return {**ep, "audio_languages": with_file_languages(ep).get("audio_languages")}
-    return [{**e, "episode": with_chosen_languages(with_file_audio(e["episode"]), overrides=chosen(e["episode"]))}
-            for e in episode_entries]
+    return [{**e, "episode": with_chosen_languages(with_file_audio({**e["episode"], "prepared_path": None}),
+                                                   overrides=chosen(e["episode"]))} for e in episode_entries]
 
 
 def reglas_del_pack(season: dict, tracker: str, conn, idiomas: dict | None = None, *, read_file: bool = True,

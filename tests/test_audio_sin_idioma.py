@@ -371,7 +371,9 @@ def test_preparing_writes_the_language_the_track_name_says(name, tag):
     ("und", "Português (Latin America)"), ("und", "Comentarios de Catalina"), ("und", "Singles"),
     ("und", "Español / English"), ("und", "Castellano / Latino"), ("und", "Castellano sin subtítulos"),
     ("und", "English commentary"), ("und", "Castellano 5.1 + English2.0"), ("und", "Commentary1 English"),
-    ("und", "V.O.S. English"), ("und", "Castellano US"), ("und", "Español o Latino"), ("mul", "Castellano + English"), ("mul", "Castellano"),
+    ("und", "V.O.S. English"), ("und", "Castellano US"), ("und", "Español o Latino"),
+    ("und", "English / ES"), ("und", "ES / English"), ("und", "Castellano + EN"), ("und", "English / DE"), ("und", "English / DE audio"),
+    ("und", "English / HE"), ("und", "ES"), ("und", "Català ES"), ("mul", "Castellano + English"), ("mul", "Castellano"),
 ])
 def test_a_name_that_leaves_any_doubt_writes_no_language(tmp_path, pistas, language, name):
     """The tag stays in the file for good, so the user chooses it: what they choose wins, whatever the name contains."""
@@ -398,11 +400,31 @@ def test_a_name_that_leaves_any_doubt_writes_no_language(tmp_path, pistas, langu
     ("Spanish", "ESP"), ("Spanish AC3 5.1 @ 640 kbps", "ESP"), ("Español (es-419)", "LAT"), ("Castellano DDP5.1 640kbps", "ESP"),
     ("English HE-AAC v2 2ch", "ENG"), ("English V.O. DTS-HD High Resolution 7.1", "ENG"), ("Català AC3 CBR", "CAT"),
     ("English (US) AAC VBR", "ENG"), ("UK English DTS-HD Master Audio 5.1", "ENG"), ("English2.0", "ENG"),
+    ("English DTS-ES 6.1", "ENG"), ("Inglés DTS-HD HE-AAC", "ENG"), ("Español (es-ES)", "ESP"), ("English (en-US)", "ENG"),
+    ("Pista 1 de audio en inglés", "ENG"), ("Español de España", "ESP"), ("Español (de Latinoamérica)", "LAT"),
+    ("Inglés de USA", "ENG"), ("English_DTS_ES6.1", "ENG"),
 ])
 def test_a_name_with_one_language_and_technical_words_is_beyond_doubt(name, code):
     assert emu_format.resolve_audio_language("und", None, name) == code
     # The tag, when there is one, still rules.
     assert emu_format.resolve_audio_language("jpn", None, name) == "JPN"
+
+
+@pytest.mark.parametrize("name, chosen, code", [("Latino", "spa", "ESP"), ("Valencià", "cat", "CAT")])
+def test_a_choice_against_the_name_renames_the_track_even_without_renaming(name, chosen, code):
+    """Left there, the name would turn the chosen language back into its variant on every later read."""
+    data = _mkv({"language": "und", "track_name": name})["data"]
+    track = mkv_remux.build_track_plan(data, rename=False, idiomas={1: chosen})["ordered_tracks"][1]
+    assert emu_format.resolve_audio_language(track["language_after"], None, track["new_name"]) == code
+    # Any other name stays.
+    for kept, language in ((name, None), ("Castellano", "spa"), ("Singles", "jpn")):
+        data = _mkv({"language": "und", "track_name": kept})["data"]
+        plan = mkv_remux.build_track_plan(data, rename=False, idiomas={1: language} if language else None)
+        assert plan["ordered_tracks"][1]["new_name"] == kept
+    # Nor in «Ninguno», which writes nothing.
+    data = _mkv({"language": "und", "track_name": name})["data"]
+    plan = mkv_remux.build_track_plan(data, reorder=False, rename=False, mark_default=False, idiomas={1: chosen})
+    assert plan["ordered_tracks"][1]["new_name"] == name
 
 
 def test_an_unnamed_track_without_language_is_still_called_unknown():

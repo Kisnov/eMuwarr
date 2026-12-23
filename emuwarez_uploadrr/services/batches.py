@@ -619,13 +619,21 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
     rules = {t: rules_for_upload(conn, item, t, languages=entry.get("idiomas"), tag=tag,
                                  source_override=source) for t in tracker_ids}
     accepting = [t for t in tracker_ids if rules[t].permitido] or tracker_ids[:1]
+    from .upload_queue import _aviso_incierta, _find_latest_job_for_item, _peticion_de_su_tracker
+
+    def uncertain() -> dict[str, str]:
+        # La última subida a ese tracker quedó incierta: en un lote no se pregunta, se salta.
+        return {t: notice for t in tracker_ids
+                if (notice := _aviso_incierta(_find_latest_job_for_item(conn, item_id, t), t))}
+
     if kind != "season":
         # El castellano de una película o un capítulo no se vuelve a mirar al correr el trabajo (solo los packs):
         # no basta con lo que dice el navegador. Es barato: abrir el fichero y leer columnas. Con las normas del
         # primero que lo admite, como las comprobaciones del navegador, y con el Source que se va a guardar (`campos`
-        # se escribe más abajo): el de la propuesta vigente puede ser otro. Uno que ya lo tiene (`omitir`) no va a
-        # recibirlo: sus normas no deciden mientras quede otro.
-        judge = next((t for t in accepting if t not in entry.get("omitir", ())), accepting[0])
+        # se escribe más abajo): el de la propuesta vigente puede ser otro. Uno que ya lo tiene (`omitir`), con la
+        # última subida incierta o parado por el freno no va a recibirlo: sus normas no deciden mientras quede otro.
+        out = {*entry.get("omitir", ()), *uncertain(), *stopped}
+        judge = next((t for t in accepting if t not in out), accepting[0])
         content = run_upload_checks(conn, item_id, scope="content", tracker=judge,
                                     ajustes={**({"source": source} if source else {}),
                                              **({"tag": tag} if tag is not None else {})} or None)
@@ -635,7 +643,6 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
         return _blocked(item_id, tracker_ids, i18n.t("Ya hay una subida en curso para este contenido."))
 
     # La elegida, para la subida a su tracker; las demás, la abierta del suyo si hay una sola.
-    from .upload_queue import _aviso_incierta, _find_latest_job_for_item, _peticion_de_su_tracker
     chosen = entry.get("request_item_id")
     open_requests = {t: _peticion_de_su_tracker(conn, chosen, t) or _request_for(conn, item_id, t) for t in tracker_ids}
     # «¿Ya está parado el lote?» y crear el trabajo, sin que el freno se cuele entre medias (ver _FRENO). Antes de
@@ -649,9 +656,7 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
         # Más los que no lo admiten y los que ya lo tienen (`omitir`): si no queda ninguno, tampoco se escribe nada.
         skips = {**{t: rules[t].motivo for t in tracker_ids if t not in accepting},
                  **{t: motivo_ya_lo_tiene(trackers.obtener(t)) for t in entry.get("omitir", ()) if t in tracker_ids},
-                  # La última subida a ese tracker quedó incierta: en un lote no se pregunta, se salta.
-                 **{t: notice for t in tracker_ids
-                     if (notice := _aviso_incierta(_find_latest_job_for_item(conn, item_id, t), t))},
+                 **uncertain(),
                  **stopped}
         if len(skips) == len(tracker_ids):
             return _skipped_by_brake(item_id, tracker_ids, skips)

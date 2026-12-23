@@ -895,6 +895,39 @@ def test_a_tracker_that_already_has_it_does_not_judge_the_content(db_conn, tmp_p
     assert [(x["tracker"], x["status"]) for x in r["resultados"]] == [("emu", "blocked"), ("nobs", "queued")]
 
 
+def test_a_tracker_with_an_uncertain_upload_does_not_judge_the_content(db_conn, tmp_path, sin_comprobaciones, monkeypatch):
+    from emuwarez_uploadrr.services import upload_checks
+    judges = []
+    monkeypatch.setattr(upload_checks, "run_upload_checks",
+                        lambda *a, tracker, **k: judges.append(tracker) or {"ready": tracker == "nobs", "checks": []})
+    _clave(db_conn, "nobs")
+    peli = _con_castellano(db_conn, _peli(db_conn, tmp_path))
+    # Its torrent reached eMuwarez, though the upload failed afterwards.
+    db_conn.execute("INSERT INTO upload_jobs (library_item_id, tracker, title, path, source_path, status, stage, "
+                    "torrent_subido, created_at, updated_at) VALUES (?, 'emu', 'X', '', '', 'failed', 'failed', 1, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", (peli,))
+    db_conn.commit()
+
+    r = batches.enqueue_batch(db_conn, [_el(peli)], ["emu", "nobs"])
+
+    assert judges == ["nobs"]
+    assert [(x["tracker"], x["status"]) for x in r["resultados"]] == [("emu", "blocked"), ("nobs", "queued")]
+
+
+def test_a_tracker_stopped_by_the_brake_does_not_judge_the_content(db_conn, tmp_path, sin_comprobaciones, monkeypatch):
+    from emuwarez_uploadrr.services import upload_checks
+    judges = []
+    monkeypatch.setattr(upload_checks, "run_upload_checks",
+                        lambda *a, tracker, **k: judges.append(tracker) or {"ready": tracker == "nobs", "checks": []})
+    _clave(db_conn, "nobs")
+    peli = _con_castellano(db_conn, _peli(db_conn, tmp_path))
+
+    r = batches._enqueue_one(db_conn, _el(peli), "lote", set(), set(), ["emu", "nobs"], {"emu": "Parado"}, {})
+
+    assert judges == ["nobs"]
+    assert [(x["tracker"], x["status"]) for x in r] == [("emu", "blocked"), ("nobs", "queued")]
+
+
 def test_what_all_already_have_writes_nothing(db_conn, tmp_path, sin_comprobaciones, monkeypatch):
     from emuwarez_uploadrr.services import nomenclature
     monkeypatch.setattr(nomenclature, "save_manual_nomenclature_fields", lambda *a, **k: pytest.fail("guardó campos"))

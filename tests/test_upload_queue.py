@@ -192,7 +192,7 @@ def test_queue_pins_each_track_edit_to_the_track_the_user_saw(db_conn, tmp_path)
     vista = {"id": 2, "uid": 13, "type": "audio", "codec": "AC-3", "language": "spa", "new_name": "A mano"}
     first = uq.queue_upload_for_item(iid, remux_overrides={2: {"new_name": "A mano"}},
                                      remux_snapshot={"ordered_tracks": [vista]}, conn=db_conn)["job"]["id"]
-    saved = {"2": {"new_name": "A mano", "pista": {"uid": 13, "type": "audio", "codec": "AC-3", "language": "spa"}}}
+    saved = {"2": {"new_name": "A mano", "pista": {"uid": 13, "type": "audio", "codec": "AC-3", "language": "spa", "repeated_uid": False}}}
     read = "SELECT remux_overrides_json FROM upload_jobs WHERE id = ?"
     assert json.loads(db_conn.execute(read, (first,)).fetchone()[0]) == saved
 

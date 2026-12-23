@@ -1549,6 +1549,14 @@ def test_the_same_correction_on_another_track_is_not_the_same(uids):
     stored = json.loads(json.dumps(first))
     assert uq._same_corrections(stored, first)
     assert not uq._same_corrections(stored, second)
+    # A pin from before repeated UIDs were noted doesn't say whether its UID is: by id too.
+    older, other = ({tid: {**ov, "pista": {k: v for k, v in ov["pista"].items() if k != "repeated_uid"}}
+                     for tid, ov in json.loads(json.dumps(c)).items()} for c in (first, second))
+    assert uq._same_corrections(older, first) and not uq._same_corrections(older, other)
+    moved = {tid: {**ov, "pista": {**ov["pista"], "uid": 99}} for tid, ov in older.items()}
+    assert not uq._same_corrections(older, moved)  # another track took its id
+    both = {**{tid: {**ov, "new_name": "Otro"} for tid, ov in older.items()}, **other}
+    assert not uq._same_corrections(both, other)
     # From before pinning: by id.
     old = {"1": {"new_name": "A mano"}}
     assert uq._same_corrections(old, first) and not uq._same_corrections(old, second)
@@ -1617,10 +1625,16 @@ def test_a_shared_file_whose_track_name_says_more_than_its_tag_is_not_another_la
 
 
 @pytest.mark.parametrize("name", ["", ".", "..", "../otra", "/etc/x"])
-def test_a_name_that_leaves_the_uploads_folder_has_no_target(entorno, name):
+def test_a_name_that_leaves_the_uploads_folder_has_no_target(entorno, name, monkeypatch):
     with pytest.raises(ValueError):
         uq.upload_target(str(entorno["uploads"]), name)
     assert uq.upload_target(str(entorno["uploads"]), "Peli..2024.mkv") == str(entorno["uploads"] / "Peli..2024.mkv")
+    # UPLOADRR_UPLOADS_DIR can be relative.
+    monkeypatch.chdir(entorno["tmp"])
+    for root in (".", "uploads"):
+        assert uq.upload_target(root, "Peli.mkv") == os.path.join(root, "Peli.mkv")
+        with pytest.raises(ValueError):
+            uq.upload_target(root, name)
 
 
 # ---------------------------------------------------------------------------

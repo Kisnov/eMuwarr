@@ -321,11 +321,17 @@ _NAME_LANGUAGES = {
 }
 # …and these, that say nothing about it, with or without digits stuck to them («ddp5», «640kbps», «v2»).
 _NAME_NEUTRAL = frozenset(
-    "audio track pista idioma language doblaje doblado dubbed dub original vo en in de "
-    "dolby digital plus atmos truehd true dts hd ma hra master high resolution x es e ac eac dd ddp aac he lc v flac opus "
+    "audio track pista idioma language doblaje doblado dubbed dub original vo in "
+    "dolby digital plus atmos truehd true dts hd ma hra master high resolution x e ac eac dd ddp aac lc v flac opus "
     "pcm lpcm mp stereo estereo surround mono ch channels canales kbps kb k s khz bit bits cbr vbr".split())
 # A country says nothing more only next to its own language.
 _NAME_REGIONS = {"ENG": frozenset(("us", "usa", "uk"))}
+# A bare code never gives the language by itself, but «English / ES» states two: it has to agree with the name.
+_NAME_CODES = {"es": ("ESP", "LAT"), "en": ("ENG",)}
+# Where «es», «he», «de» and «en» aren't codes: DTS-ES, HE-AAC, «pista 1 de audio», «español de España», «en castellano».
+_NAME_NOT_CODES = re.compile(
+    r"(?<![^\W_])(?:dts[\s._-]?es(?![a-z])|he[\s._-]?aac|aac[\s._-]he(?![a-z])"
+    rf"|(?<![/+&|,;])(?<![/+&|,;] )(?:de|en) (?=(?:audio|idioma|doblaje|usa|us|uk|{'|'.join(_NAME_LANGUAGES)})(?![a-z])))")
 
 
 def _language_in_name(name: Optional[str]) -> Optional[str]:
@@ -335,11 +341,12 @@ def _language_in_name(name: Optional[str]) -> Optional[str]:
     plain = re.sub(r"\blatin america(n)?\b|\b419\b", "latinoamerica", plain)  # es-419
     # «V.O.», but not «V.O.S.», which is about subtitles.
     plain = re.sub(r"\bv\.\s?o\b(?!\.?\s?s\b)", "vo", re.sub(r"\bdd\+", "dd ", plain))
+    plain = _NAME_NOT_CODES.sub(" ", plain)
     # Without the digits at either end: what is left of «English2» or «Commentary1» still counts.
     words = {w.strip("0123456789") for w in re.findall(r"[^\W_]+", plain)} - {""}
     codes = {_NAME_LANGUAGES[w] for w in words if w in _NAME_LANGUAGES}
     regions = _NAME_REGIONS.get(next(iter(codes)), frozenset()) if len(codes) == 1 else frozenset()
-    if words - _NAME_NEUTRAL - _NAME_LANGUAGES.keys() - regions:
+    if words - _NAME_NEUTRAL - _NAME_LANGUAGES.keys() - _NAME_CODES.keys() - regions:
         return None
     if len(codes) == 2 and not re.search(r"[/+&|,;]", plain):
         # «Español (Latinoamérica)», «Català (valencià)»: one language and its variant, not two.
@@ -347,7 +354,8 @@ def _language_in_name(name: Optional[str]) -> Optional[str]:
             codes = {"LAT"}
         elif codes == {"CAT", "VAL"}:
             codes = {"VAL"}
-    return codes.pop() if len(codes) == 1 else None
+    code = codes.pop() if len(codes) == 1 else None
+    return code if all(code in _NAME_CODES[w] for w in words & _NAME_CODES.keys()) else None
 
 
 def has_language_tag(lang: Optional[str], lang_ietf: Optional[str] = None) -> bool:

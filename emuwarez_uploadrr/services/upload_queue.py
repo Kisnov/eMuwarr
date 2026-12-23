@@ -1864,7 +1864,8 @@ def upload_target(root: str, name: str) -> str:
     """`name` as an entry of `root`. A name comes from a title (the user can write it), already cleaned: one that still
     leaves the folder, or is the folder itself, is an error."""
     path = os.path.join(root, name)
-    if not os.path.normpath(path).startswith(os.path.join(os.path.normpath(root), "")):
+    folder, target = os.path.abspath(root), os.path.abspath(path)
+    if target == folder or os.path.commonpath((folder, target)) != folder:
         raise ValueError(f"Nombre no válido para la carpeta de subidas: {name!r}")
     return path  # with `root` as it is configured: the paths of an upload are compared as text
 
@@ -2783,12 +2784,14 @@ def _edited_languages(job: dict) -> tuple:
 def _same_corrections(one: dict, other: dict) -> bool:
     """Whether two jobs' track overrides ask for the same. By the track each one is pinned to (fijar_pistas), with its
     UID rounded as the browser sends it: preparing one job may reorder the file, and the other's ids are from before.
-    Also by id where the UID is repeated, and only by id when one of them comes from before pinning."""
-    pinned = all((ov or {}).get("pista") for ov in (*one.values(), *other.values()))
+    Also by id where the UID is repeated or one of the pins doesn't say (older jobs), and only by id without a pin."""
+    pins = [(ov or {}).get("pista") or {} for ov in (*one.values(), *other.values())]
+    pinned, known = all(pins), all("repeated_uid" in pin for pin in pins)
 
     def by_track(overrides: dict) -> dict:
         def key(tid, pin: dict) -> tuple:
-            return pin["type"], pin["codec"], float(pin["uid"] or 0), str(tid) if pin.get("repeated_uid") else None
+            by_id = not known or pin["repeated_uid"]
+            return pin["type"], pin["codec"], float(pin["uid"] or 0), str(tid) if by_id else None
         return {key(tid, ov["pista"]) if pinned else str(tid): _without_pin(ov) for tid, ov in overrides.items()}
 
     return by_track(one) == by_track(other)

@@ -7,6 +7,7 @@ every tool answers, pages its lists, and no answer carries a key.
 from __future__ import annotations
 
 import collections
+import contextlib
 import io
 import json
 import logging
@@ -550,16 +551,25 @@ def test_muchos_tokens_malos_se_frenan_antes_de_la_base_y_quedan_en_el_registro(
     assert "sin un token válido" in caplog.text and "emwmcp_inventado" not in caplog.text
 
 
-def test_a_real_token_passes_from_an_address_held_off(local, token, monkeypatch):
+def test_a_real_token_passes_from_an_address_held_off(local, token, auth_headers, monkeypatch):
     """Clients behind one address share its failures, not their consequences."""
     monkeypatch.setattr(mcp_http.auth_failures, "limit", 1)
     bad = {**ACCEPT, "Authorization": "Bearer emwmcp_inventado"}
     ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
     assert [local.post("/mcp", json=ping, headers=bad).status_code for _ in range(2)] == [401, 429]
     assert _rpc(local, token, "ping").status_code == 200
-    # One created during the block too; once revoked it is a bad token like any other.
-    with db() as conn:
-        token_id, new = mcp_tokens.create_token(conn, "Otro", mcp_tokens.READ)
+    # One created during the block too, even if another request reads the tokens just before it is committed; once
+    # revoked it is a bad token like any other.
+    create = mcp_tokens.create_token
+
+    def create_while_another_reads(conn, *args):
+        created = create(conn, *args)
+        with contextlib.closing(connect(db_path())) as other:
+            mcp_tokens.remember_hashes(other)
+        return created
+    monkeypatch.setattr(mcp_tokens, "create_token", create_while_another_reads)
+    made = local.post("/api/mcp/tokens", json={"name": "Otro", "scope": "read"}, headers=auth_headers).json()
+    token_id, new = made["token"]["id"], made["secret"]
     assert _rpc(local, new, "ping").status_code == 200
     with db() as conn:
         mcp_tokens.revoke(conn, token_id)

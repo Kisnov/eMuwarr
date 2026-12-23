@@ -354,6 +354,21 @@ def test_a_pack_choice_keeps_the_language_a_track_name_says(isolated_db, tmp_pat
 
 
 @requiere_herramientas
+def test_a_pack_choice_is_judged_on_the_file_the_pack_is_prepared_from(isolated_db, tmp_path):
+    """An episode's own upload left a tagged copy, and then its library file was replaced by an untagged one."""
+    from emuwarez_uploadrr.services.season_pack import _con_idiomas, _get_season_episodes
+    conn = _open(isolated_db)
+    season, [(episode, _path)] = _temporada(conn, tmp_path, [({"lang": "en"}, {"lang": "und"})])
+    copy = hacer_mkv(tmp_path / "copy.mkv", audios=({"lang": "en"}, {"lang": "es"}))
+    conn.execute("UPDATE library_items SET prepared_path = ? WHERE id = ?", (str(copy), episode))
+    conn.commit()
+
+    [judged] = _con_idiomas([{"episode": e} for e in _get_season_episodes(season, conn=conn)], {2: "spa"})
+    assert "ESP" in judged["episode"]["audio_languages"]
+    conn.close()
+
+
+@requiere_herramientas
 def test_a_failed_pack_does_not_make_its_own_episodes_look_shared(isolated_db, tmp_path, monkeypatch):
     """Without reflink, the links a failed job left in the pack's folder go away when preparing it again."""
     import errno

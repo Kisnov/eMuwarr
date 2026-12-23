@@ -274,14 +274,14 @@ def fijar_pistas(overrides: dict | None, vistas: list[dict] | None) -> dict | No
     """Los overrides con la pista a la que se refiere cada uno (`pista`), según la tabla que vio el usuario
     (`ordered_tracks`): el id de mkvmerge es una posición, y cambia si otra subida reordena el archivo antes de
     aplicarlos. Los que ya la llevan se quedan como están. `repeated_uid`: the UID (zero or none too) doesn't tell that
-    track from another one of the file."""
+    track from another one of the file. A pin without it is from before it was noted."""
     por_id = {str(v.get("id")): v for v in vistas or [] if v.get("type")}
     uids = [float(v.get("uid") or 0) for v in por_id.values()]
 
     def pin(vista: dict) -> dict:
         uid = float(vista.get("uid") or 0)
         return {**{k: vista.get(k) for k in ("uid", "type", "codec", "language")},
-                **({"repeated_uid": True} if not uid or uids.count(uid) > 1 else {})}
+                "repeated_uid": not uid or uids.count(uid) > 1}
 
     return {tid: {**ov, "pista": pin(por_id[str(tid)])}
             if ov and not ov.get("pista") and str(tid) in por_id else ov
@@ -833,9 +833,13 @@ def build_track_plan(mkv_json: dict, *, known_resolution: str | None = None,
     # AQUÍ y no antes para no repetir la regla del nombre predeterminado: los
     # `default_after` de arriba se calculan igual, porque marcar la pista no es
     # renombrarla y se sigue haciendo en los tres modos que tocan el fichero.
+    # Except an audio name that would turn the language written in the track into its variant («Latino» on one chosen as
+    # Castilian): whatever reads the file later would go by the name.
     if not rename:
         for t in video + audio_sorted + subs_sorted:
-            t["new_name"] = t.get("current_name")
+            tag = t.get("language_after") if mark_default else None
+            if not tag or resolve_language(tag, None, t.get("current_name")) == resolve_language(tag):
+                t["new_name"] = t.get("current_name")
 
     # Igual con la pista predeterminada cuando no se va a tocar el fichero
     # ("Ninguno"): la columna tiene que enseñar la que ya trae, no la que se

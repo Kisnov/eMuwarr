@@ -107,6 +107,8 @@ def create_mcp_token(
     token_id, secret = created
     response.headers.update(_NO_CACHE)
     row = next(r for r in mcp_tokens.list_tokens(conn) if r["id"] == token_id)
+    conn.commit()
+    mcp_tokens.remember_hashes(conn)
     return McpTokenCreated(token=McpToken(**row), secret=secret)
 
 
