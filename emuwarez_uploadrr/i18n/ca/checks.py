@@ -19,6 +19,7 @@ checks: dict[str, str] = {
     'Desactiva «No hacer nunca copias reflink» en Configuración y se escribirá en una copia.': "Desactiva «No fer mai còpies reflink» a Configuració i s'escriurà en una còpia.",
     'Dale a la aplicación permiso de escritura en el archivo y en su carpeta.': "Dona a l'aplicació permís d'escriptura al fitxer i a la seva carpeta.",
     'Pon UPLOADRR_UPLOADS_DIR en el mismo disco que la biblioteca, o añade una carpeta en ese disco a UPLOADRR_EXTRA_UPLOADS_DIRS.': 'Posa UPLOADRR_UPLOADS_DIR al mateix disc que la biblioteca, o afegeix una carpeta en aquest disc a UPLOADRR_EXTRA_UPLOADS_DIRS.',
+    'Borra «{path}», que dejó un intento anterior: se preparará en la carpeta de subidas de su disco.': 'Esborra «{path}», que va deixar un intent anterior: es prepararà a la carpeta de pujades del seu disc.',
     'Ponle el idioma con MKVToolNix a una copia y deja esa copia en la biblioteca, o quita antes lo que lo comparte.': "Posa-li l'idioma amb MKVToolNix a una còpia i deixa aquesta còpia a la biblioteca, o treu abans el que el comparteix.",
     'Se puede preparar el pack de temporada': 'Es pot preparar el pack de temporada',
     'No se puede preparar el pack de temporada': 'No es pot preparar el pack de temporada',

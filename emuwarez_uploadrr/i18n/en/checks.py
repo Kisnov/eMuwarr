@@ -43,6 +43,8 @@ checks: dict[str, str] = {
     "UPLOADRR_EXTRA_UPLOADS_DIRS.":
         "Put UPLOADRR_UPLOADS_DIR on the same disk as the library, or add a folder on that disk to "
         "UPLOADRR_EXTRA_UPLOADS_DIRS.",
+    "Borra «{path}», que dejó un intento anterior: se preparará en la carpeta de subidas de su disco.":
+        'Delete "{path}", left by an earlier try: it will be prepared in the uploads folder on its own disk.',
     "Ponle el idioma con MKVToolNix a una copia y deja esa copia en la biblioteca, o quita antes lo que lo comparte.":
         "Set the language with MKVToolNix on a copy and leave that copy in the library, or first remove what shares it.",
     "Se puede preparar el pack de temporada": "The season pack can be prepared",

@@ -749,11 +749,14 @@ def check_link(file: str, *, root: Optional[str] = None) -> dict:
                 pass
 
 
-def can_clone(file: str) -> bool:
-    """Whether `file` gets a reflink copy in its uploads folder (`clone`): tried for real and undone, like check_link."""
-    probe = os.path.join(root_for(file), f".prueba-enlace-{os.getpid()}")
+def can_clone(file: str, *, root: Optional[str] = None) -> bool:
+    """Whether `file` gets a reflink copy (`clone`) in the uploads folder `root` (without it, the one it would go to):
+    tried for real and undone, like check_link."""
+    root = root or root_for(file)
+    probe = os.path.join(root, f".prueba-enlace-{os.getpid()}")
     with _PROBING:
         try:
+            os.makedirs(root, exist_ok=True)
             if os.path.lexists(probe):
                 os.unlink(probe)
             clone(file, probe)

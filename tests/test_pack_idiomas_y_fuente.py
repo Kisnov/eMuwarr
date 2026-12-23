@@ -356,8 +356,9 @@ def test_a_failed_pack_does_not_make_its_own_episodes_look_shared(isolated_db, t
     """Without reflink, the links a failed job left in the pack's folder go away when preparing it again."""
     import errno
     import os
+    from pathlib import Path
 
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services import upload_folder, upload_queue
     from emuwarez_uploadrr.services.upload_checks import run_upload_checks
 
     def no_reflink(*_a, **_k):
@@ -367,10 +368,12 @@ def test_a_failed_pack_does_not_make_its_own_episodes_look_shared(isolated_db, t
     conn = _open(isolated_db)
     season, _episodes = _temporada(conn, tmp_path, [({"lang": "und", "titulo": "Castellano"},)] * 2)
     plan = build_season_pack_plan(season, conn=conn)
-    folder = tmp_path / "uploads" / plan["season_pack_title"]
+    target, files = upload_queue.planned_preparation(
+        conn, season, "emu", [(ep["episode_id"], ep["source_path"], ep["nombre"]) for ep in plan["episodes"]], pack=plan)
+    folder = Path(target)
     folder.mkdir(parents=True)
-    for ep in plan["episodes"]:
-        os.link(ep["source_path"], folder / ep["nombre"])
+    for _id, source, name in files:
+        os.link(source, folder / name)
     job = conn.execute(
         """INSERT INTO upload_jobs (library_item_id, status, stage, title, path, source_path, prepared_path, created_at,
                                     updated_at)

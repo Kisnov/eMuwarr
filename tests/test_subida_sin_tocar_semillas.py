@@ -1360,6 +1360,86 @@ def test_the_checks_count_the_tagged_copy_another_tracker_prepared(entorno, unta
         assert (second["visto"]["prepared_path"] == first["visto"]["prepared_path"]) == (change is None)
 
 
+def _language_check(entorno, item_id: int, **kw) -> dict:
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    return next(c for c in run_upload_checks(entorno["conn"], item_id, scope="content", **kw)["checks"]
+                if c["id"] == "idioma_audio")
+
+
+@pytest.mark.parametrize("new_title", [False, True])
+def test_the_checks_see_the_name_a_retry_keeps(entorno, untagged_mkv, monkeypatch, new_title):
+    """The failed try left its hard link under the name it had then, and the release's name is known now. The retry
+    keeps that name (another title doesn't), so the link is its own and the file isn't shared."""
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
+    conn = entorno["conn"]
+    movie = _pelicula(entorno, untagged_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    conn.execute("UPDATE library_items SET raw_json = '{}' WHERE id = ?", (movie["id"],))
+    conn.commit()
+    _modo(entorno, "ninguno")
+    first = _subir(entorno, movie["id"], movie["proposal_id"])
+    assert first["job"]["status"] == "failed" and first["job"]["prepared_path"], first["logs"]
+    _modo(entorno, "solo_renombrar")
+    conn.execute("UPDATE library_items SET raw_json = ? WHERE id = ?", (json.dumps({"releaseName": FICHERO}), movie["id"]))
+    if new_title:
+        conn.execute("UPDATE nomenclature_proposals SET proposed_torrent_name = 'Otro título 2024' WHERE id = ?",
+                     (movie["proposal_id"],))
+    conn.commit()
+
+    check = _language_check(entorno, movie["id"])
+    assert check["status"] == ("fail" if new_title else "ok"), check
+    r = _subir(entorno, movie["id"], movie["proposal_id"], retry_of_job_id=first["id"])
+    assert r["job"]["status"] == ("failed" if new_title else "ready"), r["logs"]
+
+
+def test_the_checks_try_the_copy_in_the_folder_the_job_would_use(entorno, untagged_mkv, monkeypatch):
+    """A failed try left its symlink in the main folder, on another disk; the folder on the file's disk came later. The
+    retry stays in the first one, where no copy can be made."""
+    from emuwarez_uploadrr.services import upload_folder
+    movie = _pelicula(entorno, untagged_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    extra = _second_disk(entorno, monkeypatch)
+
+    def clone(source, target):
+        if not os.path.abspath(target).startswith(f"{extra}{os.sep}"):
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        shutil.copyfile(source, target)
+    monkeypatch.setattr(upload_folder, "clone", clone)
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [])
+    _modo(entorno, "solo_renombrar")
+    first = _subir(entorno, movie["id"], movie["proposal_id"])
+    assert first["job"]["status"] == "failed", first["logs"]
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(extra)])
+
+    check = _language_check(entorno, movie["id"])
+    left = first["job"]["prepared_path"]
+    assert check["status"] == "fail" and f"Borra «{left}», que dejó un intento anterior" in check["message"], check
+    retry = _subir(entorno, movie["id"], movie["proposal_id"], retry_of_job_id=first["id"])
+    assert retry["job"]["status"] == "failed", retry["logs"]
+    os.unlink(left)  # what the check asks for
+    assert _language_check(entorno, movie["id"])["status"] == "ok"
+    done = _subir(entorno, movie["id"], movie["proposal_id"], retry_of_job_id=retry["id"])
+    assert done["job"]["status"] == "ready", done["logs"]
+
+
+def test_no_copy_fits_where_the_file_already_is(entorno, untagged_mkv, monkeypatch):
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    file = entorno["uploads"] / f"{FICHERO}.mkv"
+    file.parent.mkdir(exist_ok=True)
+    shutil.copyfile(untagged_mkv, file)
+    os.link(file, entorno["tmp"] / "seed.mkv")
+    assert uq.why_tags_stay_unwritten(str(file), entorno["conn"], str(file))["fix"] == "file_not_editable"
+    assert uq.why_tags_stay_unwritten(str(file), entorno["conn"], str(file.with_name("otro.mkv"))) is None
+
+
+def test_a_copy_is_tried_even_before_the_uploads_folder_exists(entorno, untagged_mkv, monkeypatch):
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    shutil.rmtree(entorno["uploads"], ignore_errors=True)
+    assert upload_folder.can_clone(str(untagged_mkv)) is True
+    assert list(entorno["uploads"].iterdir()) == []
+
+
 @pytest.mark.parametrize("again, status", [("spa", "ok"), ("cat", "fail")])
 def test_the_checks_see_the_copy_prepared_with_the_same_chosen_language(entorno, untagged_mkv, monkeypatch, again, status):
     """The checks only get the languages, by position; the first job also carries the names from the browser. With the
