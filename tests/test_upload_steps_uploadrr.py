@@ -99,14 +99,6 @@ def test_what_a_retry_would_not_repeat(status, parada, crudo, esperado):
 # La migración (esquema 51)
 # ---------------------------------------------------------------------------
 
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    yield conn
-    conn.close()
-
 
 def test_migration_adds_columns_and_is_repeatable(db_conn):
     from emuwarez_uploadrr.database import _migrate_upload_jobs_pasos_uploadrr

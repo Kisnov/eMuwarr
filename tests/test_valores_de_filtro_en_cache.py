@@ -7,17 +7,7 @@ nuevo (una subida acabada) también cambia la lista.
 """
 from __future__ import annotations
 
-import pytest
-
-from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services import library as lib
-
-
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(c)
-    return c
 
 
 def _poner(conn, title, status="Disponible") -> None:

@@ -20,16 +20,6 @@ from emuwarez_uploadrr.services import backup_service as bs
 solo_posix = pytest.mark.skipif(os.name == "nt", reason="los permisos 0600 son de POSIX")
 
 
-@pytest.fixture
-def config_dir(tmp_path, monkeypatch):
-    d = tmp_path / "config"
-    d.mkdir()
-    (d / "emuwarez_uploadrr.db").write_text("fake db")
-    (d / "settings.json").write_text("{}")
-    monkeypatch.setenv("CONFIG_DIR", str(d))
-    return d
-
-
 @solo_posix
 @pytest.mark.parametrize("con_claves", [False, True])
 def test_el_backup_nace_solo_legible_por_su_dueno(config_dir, con_claves):

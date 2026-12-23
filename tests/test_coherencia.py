@@ -6,23 +6,12 @@ test_library_sync.py.
 """
 from __future__ import annotations
 
-import pytest
-
-from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.models import RequestItem
 from emuwarez_uploadrr.services import emu_catalog
 from emuwarez_uploadrr.services import requests as reqs
 from emuwarez_uploadrr.services.library.sync import recompute_after_sync
 from emuwarez_uploadrr.services.notification_center import list_notifications
 from emuwarez_uploadrr.services.settings import set_setting
-
-
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(db_path())
-    init_db(c)
-    yield c
-    c.close()
 
 
 def _pelicula(conn, tmdb: str, resolucion: str = "1080p") -> int:

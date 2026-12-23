@@ -10,20 +10,11 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.services.library import (
     _batch_rollups, count_library, library_filter_values, list_library, list_library_agrupada,
 )
 
 ESTADOS = ("Disponible", "Faltante", "Parcial")
-
-
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(db_path())
-    init_db(c)
-    yield c
-    c.close()
 
 
 def _poner(c, titulo, tipo, estado, *, padre=None, temporada=None, capitulo=None) -> int:

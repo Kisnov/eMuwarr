@@ -98,15 +98,6 @@ def test_operation_can_end_as_fail_without_an_exception(caplog):
 
 # --- Where it is used -----------------------------------------------------------------------------------------------
 
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, db_path, init_db
-
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
-
 
 def _task_lines(caplog) -> list[str]:
     return [r.getMessage() for r in caplog.records if r.name == "emuwarez.scheduler"]

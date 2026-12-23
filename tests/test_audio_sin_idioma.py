@@ -120,19 +120,6 @@ def test_con_idiomas_elegidos_cambia_el_audio_que_miran_las_normas(pistas):
 
 # --- Comprobaciones del asistente ------------------------------------------------------------------------------
 
-@pytest.fixture(autouse=True)
-def _carpeta_de_subidas_aislada(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_folder
-    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
-
 
 def _pelicula(conn, tmp_path, audio: str, subs: str | None = None) -> int:
     f = tmp_path / "movie.mkv"

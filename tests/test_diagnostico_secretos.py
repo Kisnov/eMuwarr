@@ -11,19 +11,8 @@ configurar" en la pestaña Diagnóstico teniendo las dos claves puestas.
 """
 from __future__ import annotations
 
-import pytest
-
-from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.services.runtime_diagnostics import check_required_secrets
 from emuwarez_uploadrr.services.settings import set_setting_canonical
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def test_ve_las_claves_que_escribe_la_interfaz(db_conn):

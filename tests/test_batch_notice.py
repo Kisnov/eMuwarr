@@ -21,16 +21,6 @@ from emuwarez_uploadrr.services.upload_execution import (
 LOTE = "0123456789ab"
 
 
-@pytest.fixture
-def db_conn(isolated_db):
-    """La misma base que abren los servicios (connect() sin ruta)."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
-
-
 def _trabajo(conn, *, status: str = "running", lote_id: str | None = LOTE, titulo: str = "Peli",
              reintenta: int | None = None) -> int:
     cur = conn.execute(

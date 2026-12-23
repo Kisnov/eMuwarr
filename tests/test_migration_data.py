@@ -6,7 +6,7 @@ import sqlite3
 import pytest
 
 from emuwarez_uploadrr import database
-from emuwarez_uploadrr.database import SCHEMA_VERSION, connect, db_path, init_db, olvidar_esquema, set_state
+from emuwarez_uploadrr.database import SCHEMA_VERSION, init_db, olvidar_esquema, set_state
 
 
 @pytest.fixture(autouse=True)
@@ -14,14 +14,6 @@ def _clean_schema_cache():
     olvidar_esquema()
     yield
     olvidar_esquema()
-
-
-@pytest.fixture
-def conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _upgrade_from(conn, version: int) -> None:

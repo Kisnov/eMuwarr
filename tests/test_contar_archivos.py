@@ -8,15 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.services.library import contar_archivos
-
-
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(db_path()); init_db(c)
-    yield c
-    c.close()
 
 
 def _meter(conn, tipo, estado, parent=None):

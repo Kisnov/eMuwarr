@@ -136,13 +136,6 @@ def test_argv_has_variant_only_if_there_is_one():
 
 # Si es anime: la instancia marcada de anime, o un id de MyAnimeList
 
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
-
 
 def _instancia(conn, nombre, anime):
     conn.execute("INSERT INTO instances (type, name, url, api_key, enabled, is_anime) VALUES ('sonarr', ?, 'http://x', 'k', 1, ?)",
@@ -160,11 +153,6 @@ def test_is_anime_by_instance_or_mal_id(db_conn):
 
 
 # La comprobación «spanish» de la subida sigue las normas del tracker
-
-@pytest.fixture(autouse=True)
-def _carpeta_de_subidas_aislada(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_folder
-    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
 
 
 def _pelicula(conn, ruta, audio, subs=None):

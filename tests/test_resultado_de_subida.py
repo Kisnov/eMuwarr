@@ -6,21 +6,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.services.upload_execution import (
     _notify_upload_completed,
     _notify_upload_failed,
     _run_uploadrr_subprocess,
     get_upload_job,
 )
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _job(conn, status="completed", *, title="Peli", request_title=None, request_url=None):

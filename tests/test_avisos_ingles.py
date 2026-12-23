@@ -3,9 +3,7 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
-from emuwarez_uploadrr.database import connect, db_path, init_db, set_state
+from emuwarez_uploadrr.database import set_state
 from emuwarez_uploadrr.i18n import language, set_language
 from emuwarez_uploadrr.services import backup_service, notifications, runtime_diagnostics, tmdb_health
 from emuwarez_uploadrr.services.account_alerts import notify_changes
@@ -15,14 +13,6 @@ from emuwarez_uploadrr.services.settings import set_setting
 PROFILE = {
     "username": "Kisnov", "group": "PowerUser", "buffer": "900 GiB", "seeding": 800, "hit_and_runs": 1,
 }
-
-
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(db_path())
-    init_db(c)
-    yield c
-    c.close()
 
 
 def _feed(conn):

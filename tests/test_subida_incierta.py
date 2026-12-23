@@ -17,13 +17,13 @@ from emuwarez_uploadrr.services.upload_execution import (
 from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
 from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
 from emuwarez_uploadrr.services.uploadrr_events import EventState, events_path
-from tests.test_uploadrr_events import HASTA_EL_POST, _esperar, _lanzar, _mensajes, _terminal, db_conn, ev, fase  # noqa: F401
+from tests.test_uploadrr_events import HASTA_EL_POST, _esperar, _lanzar, _mensajes, _terminal, ev, fase  # noqa: F401
 from tests.test_subida_por_tracker import _fila, _peli, _trabajo
 from tests.test_also_upload import sin_hilos  # noqa: F401 (fixture)
 
 pytestmark = pytest.mark.usefixtures("emu_key")
 
-_FIXTURES_COMPARTIDAS = (db_conn, sin_hilos)
+_FIXTURES_COMPARTIDAS = (sin_hilos,)
 
 ENVIO = fase("envio", "empieza")
 CONTESTADO = fase("envio", "hecha")

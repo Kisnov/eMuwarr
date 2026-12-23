@@ -17,16 +17,6 @@ from emuwarez_uploadrr.services.backup_service import (
 )
 
 
-@pytest.fixture
-def config_dir(tmp_path, monkeypatch):
-    d = tmp_path / "config"
-    d.mkdir()
-    (d / "emuwarez_uploadrr.db").write_text("fake db")
-    (d / "settings.json").write_text("{}")
-    monkeypatch.setenv("CONFIG_DIR", str(d))
-    return d
-
-
 def test_get_config_inventory_exists(config_dir):
     result = get_config_inventory()
     assert result["exists"] is True

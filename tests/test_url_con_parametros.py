@@ -4,21 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.integrations import http_cliente
 from emuwarez_uploadrr.integrations.arr_base import ArrClientError, join_api_path
 from emuwarez_uploadrr.integrations.base import ERROR_URL_CON_PARAMETROS, has_query_or_fragment
 from emuwarez_uploadrr.services.settings import get_setting_canonical, set_setting_canonical
 
 MALAS = ["http://servicio:7878/#", "http://servicio:7878/#/ruta", "http://servicio:7878?x=1", "http://servicio/base?"]
-
-
-@pytest.fixture
-def conn(isolated_db):
-    conn = connect()
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 @pytest.fixture

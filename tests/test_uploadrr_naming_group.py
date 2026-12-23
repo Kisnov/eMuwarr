@@ -13,15 +13,6 @@ from emuwarez_uploadrr.services.tracker_rules import Rules, group_reason, upload
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
 
 
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    yield conn
-    conn.close()
-
-
 def _item(conn, group=None, item_type="movie", parent_id=None) -> dict:
     conn.execute(
         """INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, path,

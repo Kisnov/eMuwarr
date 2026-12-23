@@ -12,7 +12,7 @@ import pytest
 
 import emuwarez_uploadrr
 from emuwarez_uploadrr import database
-from emuwarez_uploadrr.database import connect, init_db, set_state
+from emuwarez_uploadrr.database import init_db, set_state
 from emuwarez_uploadrr.integrations.radarr import movie_to_library_item
 from emuwarez_uploadrr.integrations.sonarr import (
     episode_to_library_item, season_to_library_item, series_to_library_item,
@@ -41,15 +41,6 @@ def _capitulo(numero, **campos):
 CAPITULOS = [_capitulo(1), _capitulo(2, monitored=False), _capitulo(3, title="TBA"),
              _capitulo(4, airDate="2999-01-01", airDateUtc="2999-01-01T20:00:00Z")]
 _INSTANCIA = {"instance_id": 1, "instance_name": "Arr"}
-
-
-@pytest.fixture
-def conn(tmp_path, monkeypatch):
-    monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
-    c = connect(tmp_path / "test.db")
-    init_db(c)
-    yield c
-    c.close()
 
 
 _COLUMNAS = ("item_type", "title", "year", "instance_type", "external_id", "tmdb_id", "season_number",

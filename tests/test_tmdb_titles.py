@@ -1,17 +1,7 @@
 """Tests for TMDb series-title localization (services/tmdb_titles)."""
 from __future__ import annotations
 
-import pytest
-
 from emuwarez_uploadrr.services import tmdb_titles
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
 
 
 def test_localized_default_on_and_toggle(db_conn):

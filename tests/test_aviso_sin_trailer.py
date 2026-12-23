@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.database import _migrate_upload_jobs_trailer_estado, connect, db_path, init_db
+from emuwarez_uploadrr.database import _migrate_upload_jobs_trailer_estado
 from emuwarez_uploadrr.services import events
 from emuwarez_uploadrr.services.trailer_check import (
     TRAILER_A_MANO,
@@ -25,14 +25,6 @@ from emuwarez_uploadrr.services.upload_execution import (
     create_upload_artifact,
     list_upload_jobs,
 )
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _job(conn, status="completed", *, title="Peli", nombre="Peli.2024-EMUWAREZ", trailer_estado=None):

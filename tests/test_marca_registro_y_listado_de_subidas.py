@@ -4,8 +4,6 @@ from __future__ import annotations
 import os
 import threading
 
-import pytest
-
 from emuwarez_uploadrr.database import _migrate_upload_jobs_torrent_subido, connect, db_path, init_db
 from emuwarez_uploadrr.services.upload_execution import (
     DELETE_CONFIRMATION_TOKEN,
@@ -16,14 +14,6 @@ from emuwarez_uploadrr.services.upload_execution import (
     get_upload_job_logs,
     list_upload_jobs,
 )
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _job(conn, status="completed", *, title="Peli", prepared_path=None):

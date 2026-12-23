@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from emuwarez_uploadrr.database import _migrate_upload_jobs_reenvio_qbit, connect, db_path, init_db
+from emuwarez_uploadrr.database import _migrate_upload_jobs_reenvio_qbit
 from emuwarez_uploadrr.services import events, seeding_qbit, trackers
 from emuwarez_uploadrr.services.upload_execution import (
     DELETE_CONFIRMATION_TOKEN,
@@ -35,14 +35,6 @@ from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_comm
 
 POPEN = "emuwarez_uploadrr.services.upload_execution.ejecucion.subprocess.Popen"
 CLAVE_EMU = "clave_emu_secreta_123"
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 @pytest.fixture

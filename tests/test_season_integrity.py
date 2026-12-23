@@ -7,17 +7,8 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.services import media_info_service, mkv_remux, upload_queue
 from emuwarez_uploadrr.services.settings import set_setting
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 @pytest.fixture

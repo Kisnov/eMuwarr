@@ -10,20 +10,6 @@ from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.tracker_rules import unuploadable_copy
 
 
-@pytest.fixture(autouse=True)
-def _carpeta_de_subidas_aislada(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_folder
-    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
-
-
 def _pelicula(conn, path: str, *, quality: str | None = None, source: str | None = "WEB-DL") -> int:
     conn.execute(
         """INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status,

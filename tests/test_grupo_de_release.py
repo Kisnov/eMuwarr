@@ -153,14 +153,6 @@ def test_sin_ningun_grupo_y_en_una_pelicula_no_hay_lista(client, auth_headers):
     assert (pelicula["release_group"], pelicula["release_groups"]) == ("FLUX", None)
 
 
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
-
-
 def _peticion_con_copia(conn, categoria: str, **peticion) -> int:
     columnas = ", ".join(["emu_id", "title", "category", *peticion])
     marcas = ", ".join("?" * (3 + len(peticion)))

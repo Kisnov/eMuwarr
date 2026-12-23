@@ -13,14 +13,6 @@ from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_comm
 pytestmark = pytest.mark.usefixtures("emu_key")
 
 
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
-
-
 def _movie(conn, path: str) -> int:
     conn.execute(
         """INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, path,

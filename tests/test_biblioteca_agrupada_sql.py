@@ -21,13 +21,6 @@ from emuwarez_uploadrr.services.library import (
 )
 
 
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(c)
-    return c
-
-
 def _poner(conn, title, item_type="movie", *, parent_id=None, status="Disponible", request="Sin petición",
            nomenclature="N/A", season=None, episode=None, origin="radarr", instance_id=1, size=None, year=None,
            audio=None, subs=None) -> int:

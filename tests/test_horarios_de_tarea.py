@@ -35,14 +35,6 @@ def utc(*args) -> datetime:
     return datetime(*args, tzinfo=timezone.utc)
 
 
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(db_path())
-    init_db(c)
-    yield c
-    c.close()
-
-
 # ---------------------------------------------------------------------------
 # La cuenta de la próxima hora
 # ---------------------------------------------------------------------------

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, get_setting_canonical, init_db
+from emuwarez_uploadrr.database import get_setting_canonical
 from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
 from emuwarez_uploadrr.services.upload_preflight import validate_upload_preconditions
 from emuwarez_uploadrr.web.services.setup_service import setup_emu, setup_tmdb
@@ -24,15 +24,6 @@ def _mock_integration_tests(monkeypatch):
     ok = lambda *a, **k: {"ok": True, "service": "x", "status": "connected", "message": "ok"}
     monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_tmdb_connection", ok)
     monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection", ok)
-
-
-@pytest.fixture
-def db_conn(tmp_path, monkeypatch):
-    monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
-    conn = connect(tmp_path / "test.db")
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def test_dotted_key_read_when_only_dotted_set(db_conn):

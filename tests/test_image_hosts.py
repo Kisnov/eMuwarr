@@ -1,18 +1,8 @@
 """Tests for image-host config (services/image_hosts) + settings roundtrip."""
 from __future__ import annotations
 
-import pytest
-
 from emuwarez_uploadrr.services import image_hosts as ih
 from tests.http_falso import falla_conexion, respuesta
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
 
 
 def test_a_fresh_install_starts_with_pixhost(db_conn):

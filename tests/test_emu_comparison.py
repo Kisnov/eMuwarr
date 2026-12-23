@@ -18,14 +18,6 @@ from emuwarez_uploadrr.services.emu_catalog import (
 from emuwarez_uploadrr.services.trackers import EMU
 
 
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
-
-
 def _movie(conn, title, tmdb_id, **extra):
     fields = {
         "resolution": "1080p", "source": "WEB-DL", "video_codec": "H.264",

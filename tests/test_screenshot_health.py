@@ -19,9 +19,6 @@ from emuwarez_uploadrr.integrations import http_cliente
 from emuwarez_uploadrr.services import screenshot_health as sh
 from emuwarez_uploadrr.services.upload_execution import capturas_alojadas as ca
 from tests.test_capturas_alojadas import _nobs, _peli_subida, _sembrado
-from tests.test_subida_por_tracker import db_conn  # noqa: F401
-
-_FIXTURES_COMPARTIDAS = (db_conn,)
 
 PUBLIC_IP = "93.184.216.34"
 PNG = b"\x89PNG\r\n\x1a\n"  # what a real screenshot starts with

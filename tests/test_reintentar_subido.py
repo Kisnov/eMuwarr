@@ -19,14 +19,14 @@ from emuwarez_uploadrr.services.upload_execution import (
 from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida, ejecucion
 from emuwarez_uploadrr.services.uploadrr_events import events_path, prepare_file
 from tests.test_uploadrr_events import (  # noqa: F401
-    CLIENTE_OK, HASTA_EL_POST, RESULTADO_OK, SUBIDO_G, _esperar, _fase, _lanzar, _mensajes, db_conn,
+    CLIENTE_OK, HASTA_EL_POST, RESULTADO_OK, SUBIDO_G, _esperar, _fase, _lanzar, _mensajes,
 )
 from tests.test_subida_por_tracker import _fila, _peli, _trabajo
 from tests.test_also_upload import sin_hilos  # noqa: F401 (fixture)
 
 pytestmark = pytest.mark.usefixtures("emu_key")
 
-_FIXTURES_COMPARTIDAS = (db_conn, sin_hilos)
+_FIXTURES_COMPARTIDAS = (sin_hilos,)
 
 YA_ESTA = "ya está en"
 URL = "https://fake-emu.invalid.test/torrents/7"

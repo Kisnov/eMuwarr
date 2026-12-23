@@ -24,14 +24,6 @@ def _biblioteca_en_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(mkv_remux, "idiomas_de_las_pistas", lambda ruta, **k: ["ESP"])
 
 
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
-
-
 def _movie_with_path(conn, path: str, title: str = "X") -> int:
     conn.execute(
         """INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, path, size_bytes,

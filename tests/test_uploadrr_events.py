@@ -13,7 +13,6 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.services import upload_steps as sp
 from emuwarez_uploadrr.services.upload_execution import (
     CONFIRMATION_TOKEN,
@@ -286,14 +285,6 @@ def test_flag_only_passed_if_checkout_has_a_contract_the_app_knows(tmp_path, con
     if contenido is not None:
         (tmp_path / "contrato_eventos.json").write_text(contenido, encoding="utf-8")
     assert supports_events(tmp_path) is admite
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _poner_ajustes(db_conn, carpeta, python_path):

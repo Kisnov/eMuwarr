@@ -9,11 +9,9 @@ from __future__ import annotations
 import json
 import time
 
-import pytest
-
 from tests.hilos_de_subida import esperar_hilo_de_subida
 
-from emuwarez_uploadrr.database import connect, init_db, db_path
+from emuwarez_uploadrr.database import db_path
 from emuwarez_uploadrr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     get_upload_job,
@@ -23,14 +21,6 @@ from emuwarez_uploadrr.services.upload_execution import (
 
 TMDB_SECRET = "tmdb_super_secret_key_000111"
 EMU_SECRET = "emu_super_secret_key_222333"
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _insert_settings(conn, uploadrr_dir, python_path, *, timeout=None):

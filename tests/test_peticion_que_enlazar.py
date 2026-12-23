@@ -11,15 +11,6 @@ import pytest
 from emuwarez_uploadrr.services.requests import peticion_que_enlazar
 
 
-@pytest.fixture
-def conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    c = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(c)
-    yield c
-    c.close()
-
-
 def _fila(conn, item_type, title, *, parent_id=None, season=None, episode=None):
     cur = conn.execute(
         """INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, parent_id,
