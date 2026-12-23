@@ -2124,9 +2124,9 @@ describe('los pasos y el Resumen', () => {
     })
 
     it('sin catálogo local sincronizado no afirma que sea único', async () => {
-      m(biblioteca.getEmuComparisons).mockResolvedValue(una({ available: false, message: 'Sincroniza con eMuwarez para ver la comparación.', matches: [] }))
+      m(biblioteca.getEmuComparisons).mockResolvedValue(una({ available: false, message: 'Sincroniza el catálogo de eMuwarez para ver la comparación.', matches: [] }))
       await alResumenDePelicula()
-      await esperar(() => texto().includes('Sin catálogo local: sincroniza con eMuwarez'))
+      await esperar(() => texto().includes('Sin catálogo local de eMuwarez: sincronízalo'))
       expect(texto()).not.toContain('Nada de esto está en eMuwarez')
     })
 

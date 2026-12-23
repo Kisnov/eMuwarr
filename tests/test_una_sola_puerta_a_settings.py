@@ -12,6 +12,7 @@ Esto lo impide.
 """
 from __future__ import annotations
 
+import ast
 import io
 import pathlib
 import re
@@ -88,14 +89,47 @@ def test_la_puerta_ofrece_lo_que_hace_falta():
         assert hasattr(settings, nombre), f"falta {nombre} en la puerta"
 
 
+def _importa_de_la_web(src: str, paquete: str) -> bool:
+    """Any import of emuwarez_uploadrr.web from module code in `paquete`: absolute, relative at any depth, nested in a
+    function, `import x.web` or `from .. import web`."""
+    for nodo in ast.walk(ast.parse(src)):
+        if isinstance(nodo, ast.Import):
+            nombres = [alias.name for alias in nodo.names]
+        elif isinstance(nodo, ast.ImportFrom):
+            base = nodo.module or ""
+            if nodo.level:
+                partes = paquete.split(".")
+                base = ".".join(partes[:len(partes) - nodo.level + 1] + ([base] if base else []))
+            nombres = [base] + [f"{base}.{alias.name}" for alias in nodo.names]
+        else:
+            continue
+        if any(n == "emuwarez_uploadrr.web" or n.startswith("emuwarez_uploadrr.web.") for n in nombres):
+            return True
+    return False
+
+
+def test_la_guarda_de_imports_ve_todas_las_formas():
+    paquete = "emuwarez_uploadrr.services.library"
+    for src in ("from ...web.services import x", "from ...web import auth", "from ... import web",
+                "import emuwarez_uploadrr.web", "import emuwarez_uploadrr.web.app as app",
+                "from emuwarez_uploadrr.web.dependencies import require_auth",
+                "def f():\n    from ...web.runtime import _db_path\n"):
+        assert _importa_de_la_web(src, paquete), src
+    for src in ("from ..settings import get_setting_canonical", "from ...webhooks import x",
+                "import emuwarez_uploadrr.webhooks", "from .web import x"):
+        assert not _importa_de_la_web(src, paquete), src
+
+
 def test_la_capa_de_dominio_no_importa_de_la_web():
     """Hallazgo 6.1: services/ importaba de web/services/ para leer ajustes.
     Leer un ajuste es del dominio; enmascarar un secreto para una respuesta
     HTTP, de la web."""
     culpables = []
     for f in sorted((RAIZ / "services").rglob("*.py")):
-        texto = f.read_text()
-        if re.search(r"^\s*from\s+\.\.web[\s.]|^\s*from\s+emuwarez_uploadrr\.web[\s.]", texto, re.M):
+        modulo = f.relative_to(RAIZ.parent).with_suffix("").parts
+        # A module's package is its parent; a package's __init__ is its own package.
+        paquete = ".".join(modulo[:-1])
+        if _importa_de_la_web(f.read_text(), paquete):
             culpables.append(str(f.relative_to(RAIZ)))
     assert not culpables, (
         "\nservices/ importando de web/:\n  " + "\n  ".join(culpables)

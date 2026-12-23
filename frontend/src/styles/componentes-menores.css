@@ -110,6 +110,7 @@
 .logo-tracker-20 { height: 20px; max-width: 28px; }
 .logo-tracker-24 { height: 24px; max-width: 34px; }
 .logo-tracker.es-pixel { image-rendering: pixelated; }
+.service-logo { flex-shrink: 0; object-fit: contain; }
 /* Un tracker sin logo en la app: su nombre, en una chapa para que no se lea como parte del texto de al lado. */
 .logo-tracker-sin-logo {
   flex-shrink: 0;

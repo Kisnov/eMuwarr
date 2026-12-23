@@ -157,7 +157,7 @@ export const requests: Record<string, string> = {
   'Seleccionar': 'Selecciona',
   'Cargando peticiones…': "S'estan carregant les peticions…",
   'Sin peticiones': 'Sense peticions',
-  'Sincroniza las peticiones de eMuwarez para verlas aquí.': "Sincronitza les peticions d'eMuwarez per veure-les aquí.",
+  'Sincroniza las peticiones de tus trackers para verlas aquí.': "Sincronitza les peticions dels teus trackers per veure-les aquí.",
   'Grupos de peticiones': 'Grups de peticions',
   'Compatibilidad': 'Compatibilitat',
   'Puntos / recompensa': 'Punts / recompensa',

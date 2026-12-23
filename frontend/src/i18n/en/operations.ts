@@ -86,7 +86,7 @@ export const operations: Record<string, string> = {
   'Sin errores en las líneas cargadas.': 'No errors in the loaded lines.',
   'Abre una línea para verla entera aquí.': 'Open a line to read it in full here.',
   // pages/TasksPage.tsx
-  'Revisar eMuwarez en Configuración': 'Check eMuwarez in Settings',
+  'Revisar tus trackers en Configuración': 'Check your trackers in Settings',
   'Revisar las instancias': 'Check the instances',
   'No se pudo leer el historial': 'Could not read the history',
   'Logs: {name}': 'Logs: {name}',

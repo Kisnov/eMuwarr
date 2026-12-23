@@ -133,6 +133,9 @@ comprobar_etiqueta() {
 # Con :<sha> ya subida y antes que :X.Y.Z y :latest: crea la etiqueta, o sube
 # la que una ejecución anterior dejó solo aquí. Solo si el commit es la punta de
 # dev en GitHub: la etiqueta marca en el repo el commit de esta versión, y main avanza hasta él.
+# Without the tag nothing else is pushed (like the workflow's atomic push), unless --fuera-de-dev asked for it.
+# Called plainly (not inside `||`, which would switch off set -e in the whole body), and every
+# step that talks to git still returns explicitly so a failure can never fall through.
 etiquetar() {
   # Otra vez, por si algo ha cambiado mientras se construía.
   comprobar_etiqueta || return 1
@@ -140,19 +143,29 @@ etiquetar() {
     echo "La etiqueta $ETIQUETA ya está en GitHub."
     return 0
   fi
-  git fetch -q origin dev
-  if [[ "$(git rev-parse origin/dev)" != "$COMMIT" ]]; then
+  local punta
+  git fetch -q origin dev || return 1
+  punta="$(git rev-parse origin/dev)" || return 1
+  if [[ "$punta" != "$COMMIT" ]]; then
     echo "Este commit no es la punta de dev en GitHub, así que no creo $ETIQUETA." >&2
+    if [[ "$FUERA_DE_DEV" -eq 0 ]]; then
+      echo "No se sube :$VERSION, :dev, :latest ni el manifiesto: solo queda :$COMMIT." >&2
+      echo "Actualiza a la punta de dev y vuelve a lanzar esto (o usa --fuera-de-dev si es a propósito)." >&2
+      return 1
+    fi
     echo "Cuando lo sea:  git tag -a $ETIQUETA -m \"…\" $COMMIT && git push --atomic origin $ETIQUETA $COMMIT:refs/heads/main" >&2
     return 0
   fi
   if [[ -n "$(etiqueta_local)" ]]; then
     echo "La etiqueta $ETIQUETA estaba creada aquí pero sin subir: la subo."
   else
-    git tag -a "$ETIQUETA" -m "${NOTAS:-Versión $VERSION}" "$COMMIT"
+    git tag -a "$ETIQUETA" -m "${NOTAS:-Versión $VERSION}" "$COMMIT" || return 1
   fi
   # Si alguien la ha subido en otro commit desde la comprobación, git push no la pisa; main solo avanza (fast-forward).
-  git push -q --atomic origin "$ETIQUETA" "$COMMIT:refs/heads/main"
+  if ! git push -q --atomic origin "$ETIQUETA" "$COMMIT:refs/heads/main"; then
+    echo "No se pudo subir $ETIQUETA ni avanzar main: no se sube :$VERSION, :dev, :latest ni el manifiesto." >&2
+    return 1
+  fi
   echo "Etiqueta .... $ETIQUETA"
 }
 

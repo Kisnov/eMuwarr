@@ -28,8 +28,8 @@ const MS_CONFIRMACION = 3000
 // Adónde ir a arreglar lo que hace fallar cada tarea (task_key del backend, services/scheduler.py). Sin entrada, la
 // tarea solo enseña su error.
 const DONDE_SE_ARREGLA: Record<string, { pagina: string; texto: string }> = {
-  'sync-emu-requests': { pagina: 'settings', texto: t('Revisar eMuwarez en Configuración') },
-  'leer-cuenta-emu': { pagina: 'settings', texto: t('Revisar eMuwarez en Configuración') },
+  'sync-emu-requests': { pagina: 'settings', texto: t('Revisar tus trackers en Configuración') },
+  'leer-cuenta-emu': { pagina: 'settings', texto: t('Revisar tus trackers en Configuración') },
   'sync-library': { pagina: 'instances', texto: t('Revisar las instancias') },
   'vigilar-instancias': { pagina: 'instances', texto: t('Revisar las instancias') },
 }
