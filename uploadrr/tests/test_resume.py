@@ -169,6 +169,58 @@ def test_editar_con_otro_tmdb_no_busca_con_los_ids_de_la_obra_anterior(tmp_path,
         clave: valor for clave, valor in viejos.items() if clave != "imdb"}
 
 
+def test_un_mal_dado_para_la_obra_anterior_no_se_hereda_si_cambia_el_tmdb(tmp_path):
+    """Un -mal guardado de la obra anterior lo usaba AniList para la nueva y se subía como su MAL."""
+    item = tmp_path / "Peli"
+    guardado = tmp_path / "tmp" / "Peli"
+    guardado.mkdir(parents=True)
+    (guardado / "meta.json").write_text(json.dumps({"tmdb": "1", "tmdb_manual": "1", "mal": ["5"]}))
+
+    parser = build_parser({})
+    sin_mal = apply_special_logic({"base_dir": str(tmp_path), **normalize_args(parser.parse_args(["-rs", "-tmdb", "2"]))})
+    assert not _run(load_existing_meta(tmp_path, str(item), sin_mal)).get("mal")
+    # Un -mal en la misma ejecución sí vale.
+    con_mal = apply_special_logic(
+        {"base_dir": str(tmp_path), **normalize_args(parser.parse_args(["-rs", "-tmdb", "2", "-mal", "9"]))})
+    assert _run(load_existing_meta(tmp_path, str(item), con_mal))["mal"] == ["9"]
+
+
+def test_editar_con_otro_tmdb_no_usa_el_mal_dado_para_la_obra_anterior(tmp_path, monkeypatch):
+    """El -mal de la obra anterior seguía en el meta en memoria al corregir -tmdb a mano."""
+    meta = {"base_dir": str(tmp_path), "path": str(tmp_path / "Peli"), "uuid": "Peli", "tmdb": "1",
+            "tmdb_manual": "1", "category": "MOVIE", "mal": ["5"]}
+    guardado = tmp_path / "tmp" / "Peli"
+    guardado.mkdir(parents=True)
+    (guardado / "meta.json").write_text(json.dumps(meta))
+    respuestas = iter(["-tmdb 2", "-tmdb 3 -mal 9", "-tmdb 1"])
+    monkeypatch.setattr(meta_mod.Prompt, "ask", lambda *a, **k: next(respuestas))
+    vistos = []
+
+    class Prep:
+        async def gather_prep(self, meta, mode):
+            vistos.append(dict(meta))
+            return meta
+
+    async def nombre(self, meta):
+        return "n", "n", "n", []
+
+    async def si(*a, **k):
+        return True
+
+    monkeypatch.setattr(meta_mod.NameGenerator, "get_name", nombre)
+    monkeypatch.setattr(meta_mod, "save_meta", si)
+    import src.utils.upload as upload_mod
+    monkeypatch.setattr(upload_mod, "get_confirmation", si)
+
+    for _ in range(3):
+        _run(meta_mod.edit_meta(Prep(), dict(meta), [], {}, {}))
+    assert vistos[0]["tmdb_manual"] == "2" and not vistos[0].get("mal")
+    # Un -mal dado en la misma corrección sí se usa.
+    assert vistos[1]["tmdb_manual"] == "3" and vistos[1]["mal"] == ["9"]
+    # Con el mismo -tmdb el -mal sigue siendo de esa obra.
+    assert vistos[2]["mal"] == ["5"]
+
+
 def test_un_meta_json_truncado_no_aborta_ni_da_pasos_por_hechos(tmp_path):
     item = tmp_path / "Peli"
     guardado = tmp_path / "tmp" / "Peli"

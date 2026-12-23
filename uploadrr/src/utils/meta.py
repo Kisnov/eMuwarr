@@ -124,8 +124,9 @@ async def marcar_paso_hecho(meta: Dict, paso: str, base_dir: Optional[Path] = No
 
 
 # Found from the TMDb id on each run; a saved one belongs to whatever title the saved TMDb id was.
-# With "anime" set TMDb skips AniList, and AniList falls back to the old "mal_id" (sent as UNIT3D "mal").
-_IDS_OF_THE_TITLE = ("imdb_id", "imdb", "imdb_info", "tvdb_id", "tvmaze_id", "mal_id", "anime")
+# With "anime" set TMDb skips AniList, and AniList falls back to the old "mal_id" or a -mal given for the old title
+# ("mal"), both sent as UNIT3D "mal". A -mal given in the same run or edit still applies.
+_IDS_OF_THE_TITLE = ("imdb_id", "imdb", "imdb_info", "tvdb_id", "tvmaze_id", "mal_id", "mal", "anime")
 
 
 def _other_tmdb_id(saved_meta: Dict, new_meta: Dict) -> bool:
