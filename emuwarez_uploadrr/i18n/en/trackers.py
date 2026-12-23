@@ -71,6 +71,8 @@ trackers: dict[str, str] = {
         "You have {n} uploads or more and the reading stops there: it is not saved, so as not to delete the missing ones",
     "La lectura está incompleta ({n} de {total} subidas): se conserva la anterior":
         "The reading is incomplete ({n} of {total} uploads): the previous one is kept",
+    "El tracker no ha devuelto ninguna de tus {n} subidas: se conserva la lista anterior":
+        "The tracker returned none of your {n} uploads: the previous list is kept",
     "No se pudieron guardar: {error}": "Could not save them: {error}",
     "{n} subidas, {sin} sin seeders": "{n} uploads, {sin} without seeders",
     # emu_torrent_stats.py and web/api/tracker_stats.py (the tracker figures of an upload)
