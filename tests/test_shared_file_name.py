@@ -505,6 +505,22 @@ def test_a_dash_after_the_episode_is_a_separator_unless_another_one_follows(conn
     assert (names[episode["id"]] == name) is own
 
 
+@pytest.mark.parametrize("says, expected", [({}, "HDR"), ({"dynamic_range": None}, None),
+                                            ({"dynamic_range": "DV HDR10"}, "DV HDR")])
+def test_a_packs_episodes_take_the_library_range_only_when_their_proposal_says_nothing(
+        entorno, mkv_base, monkeypatch, says, expected):  # noqa: F811
+    from emuwarez_uploadrr.services import season_pack
+    from emuwarez_uploadrr.services.emu_format import format_hdr
+    pack = _temporada(entorno, mkv_base)
+    entorno["conn"].execute("UPDATE library_items SET dynamic_range = 'HDR10' WHERE item_type = 'episode'")
+    entorno["conn"].commit()
+    build = season_pack.build_nomenclature_proposal
+    monkeypatch.setattr(season_pack, "build_nomenclature_proposal",
+                        lambda *a, **k: {**build(*a, **k), "raw_json": json.dumps(says), "fields_json": None})
+    plan = season_pack.build_season_pack_plan(pack["id"], conn=entorno["conn"])
+    assert [format_hdr(ep["fields"]["dynamic_range"]) for ep in plan["episodes"]] == [expected, expected]
+
+
 def test_a_pack_asks_for_its_title_once(conn, monkeypatch):
     calls = []
     monkeypatch.setattr(sfn, "english_title", lambda *_a: calls.append(1) or None)

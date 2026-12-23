@@ -1237,6 +1237,7 @@ def _calcular_plan(
         pack_folder = common_dir
 
         episodes_out = []
+        from .shared_file_name import dynamic_range
         for entry in episode_entries:
             ep = entry["episode"]
             proposal = entry["proposal"]
@@ -1267,7 +1268,7 @@ def _calcular_plan(
                 # What its name in the uploads folder is made of when its release's isn't known (shared_file_name).
                 "fields": {**{k: proposal.get(k) for k in ("resolution", "source", "provider_final", "video_codec",
                                                            "audio_summary")},
-                           "dynamic_range": _hdr_de(proposal), "release_tag": grupo},
+                           "dynamic_range": dynamic_range(ep, proposal), "release_tag": grupo},
             })
 
         # Un nombre de más de 255 bytes no se puede crear: que se vea ahora, no

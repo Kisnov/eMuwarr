@@ -94,7 +94,7 @@ def english_title(conn: sqlite3.Connection, item: dict) -> Optional[str]:
     return None
 
 
-def _dynamic_range(item: dict, fields: dict) -> Optional[str]:
+def dynamic_range(item: dict, fields: dict) -> Optional[str]:
     """What the proposal resolved, which a proposal keeps in its raw_json; the library's only when it says nothing."""
     from .season_pack import _hdr_de
     if any('"dynamic_range"' in (fields.get(column) or "") for column in ("raw_json", "fields_json")):
@@ -127,7 +127,7 @@ def generated_name(conn: sqlite3.Connection, item: dict, fields: dict, *, season
     title = title or _title(conn, item)
     provider = fields.get("provider") or fields.get("provider_final") or ""
     words = [title, when, resolution_code_of(fields.get("resolution") or item.get("resolution")), provider if source == "WEB-DL" else "",
-             _SOURCES.get(source, source), sound, format_hdr(_dynamic_range(item, fields)),
+             _SOURCES.get(source, source), sound, format_hdr(dynamic_range(item, fields)),
              _CODECS.get(source, {}).get(codec, codec)]
     name = " ".join(str(w) for w in words if w)
     group = (fields.get("release_tag") or "").strip()
