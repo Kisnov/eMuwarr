@@ -42,7 +42,6 @@ const CARGAR_PAGINA = {
   requests:  () => import('../pages/RequestsPage').then(m => ({ default: m.RequestsPage })),
   uploads:   () => import('../pages/UploadsPage').then(m => ({ default: m.UploadsPage })),
   stats:     () => import('../pages/EstadisticasPage').then(m => ({ default: m.EstadisticasPage })),
-  guide:     () => import('../pages/GuidePage').then(m => ({ default: m.GuidePage })),
   tasks:     () => import('../pages/TasksPage').then(m => ({ default: m.TasksPage })),
   instances: () => import('../pages/InstancesPage').then(m => ({ default: m.InstancesPage })),
   logs:      () => import('../pages/LogsPage').then(m => ({ default: m.LogsPage })),
@@ -53,7 +52,6 @@ const LibraryPage = lazyConReintento(CARGAR_PAGINA.library)
 const RequestsPage = lazyConReintento(CARGAR_PAGINA.requests)
 const UploadsPage = lazyConReintento(CARGAR_PAGINA.uploads)
 const EstadisticasPage = lazyConReintento(CARGAR_PAGINA.stats)
-const GuidePage = lazyConReintento(CARGAR_PAGINA.guide)
 const TasksPage = lazyConReintento(CARGAR_PAGINA.tasks)
 const InstancesPage = lazyConReintento(CARGAR_PAGINA.instances)
 const LogsPage = lazyConReintento(CARGAR_PAGINA.logs)
@@ -71,7 +69,6 @@ const PAGE_TITLE: Record<string, string> = {
   requests:   t('Peticiones'),
   uploads:    t('Subidas'),
   stats:      t('Estadísticas'),
-  guide:      t('Guía'),
   tasks:      t('Tareas'),
   instances:  t('Instancias'),
   logs:       'Logs',
@@ -87,7 +84,6 @@ function unaPagina(page: string, onNavigate: (p: string) => void) {
     case 'requests':   return <RequestsPage onNavigate={onNavigate} />
     case 'uploads':    return <UploadsPage onNavigate={onNavigate} />
     case 'stats':      return <EstadisticasPage />
-    case 'guide':      return <GuidePage />
     case 'tasks':      return <TasksPage onNavigate={onNavigate} />
     case 'instances':  return <InstancesPage onNavigate={onNavigate} />
     case 'logs':       return <LogsPage />
@@ -131,7 +127,7 @@ function unaPagina(page: string, onNavigate: (p: string) => void) {
 // Biblioteca and Peticiones are not here: mounting them fetched the whole library (up to 20,000 rows, tens of MB of
 // JSON) and every request two seconds after start, even for a visit that never opened them. They mount on their first
 // visit, like before the background preparing existed.
-export const ORDEN_DE_PREPARADO = ['uploads', 'dashboard', 'tasks', 'instances', 'settings', 'logs', 'stats', 'guide']
+export const ORDEN_DE_PREPARADO = ['uploads', 'dashboard', 'tasks', 'instances', 'settings', 'logs', 'stats']
 
 // Lo que se espera antes de empezar. El navegador tiene bastante que hacer
 // justo después de arrancar (pintar la primera sección, pedir sus datos), y
@@ -187,7 +183,7 @@ function PageContent({ page, onNavigate }: { page: string; onNavigate: (p: strin
 // Tabs that map to a URL path, so the address bar reflects the current tab
 // (bookmarkable / reloadable). The backend already serves index.html for any
 // non-/api path (SPA fallback), so a deep link like /library works on reload.
-const VALID_PAGES = ['dashboard', 'library', 'uploads', 'stats', 'requests', 'guide', 'tasks', 'instances', 'logs', 'settings', SECCION_ASISTENTE]
+const VALID_PAGES = ['dashboard', 'library', 'uploads', 'stats', 'requests', 'tasks', 'instances', 'logs', 'settings', SECCION_ASISTENTE]
 
 function pageFromPath(): string {
   const seg = window.location.pathname.replace(/^\/+/, '').split('/')[0]

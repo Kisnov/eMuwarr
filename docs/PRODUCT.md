@@ -30,8 +30,7 @@ Una herramienta hecha para una lista cerrada de trackers UNIT3D, no para cualqui
 
 - Autoalojada en Docker en el NAS, junto a Radarr, Sonarr, qBittorrent y Jellyfin; se abre en el navegador del PC.
 - Flujos principales: Panel (qué se puede subir hoy), Biblioteca y su ficha, Peticiones, el asistente de subida y «Subir por
-  lotes», Subidas y su detalle, Estadísticas del perfil; además Configuración, Tareas, Instancias, Logs y la Guía de la
-  nomenclatura.
+  lotes», Subidas y su detalle, Estadísticas del perfil; además Configuración, Tareas, Instancias y Logs.
 - Hay una CLI (`emuwarez_uploader.py`) para lo mismo sin interfaz.
 
 ## Capabilities and Constraints
