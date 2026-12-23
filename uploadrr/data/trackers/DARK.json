@@ -21,7 +21,7 @@
   },
   "validation": {"min_screens": 3, "max_screens": 6},
   "upload": {"thumbnail_width": 350},
-  "naming": {"style": "uploadrr"},
+  "naming": {"style": "uploadrr", "format": "english", "dub": "matrix"},
   "categories": [
     {"id": 1, "label": "Movies", "tokens": ["movie"]},
     {"id": 2, "label": "TV", "tokens": ["tv"]},

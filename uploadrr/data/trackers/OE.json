@@ -26,7 +26,7 @@
   },
   "validation": {"min_screens": 3},
   "upload": {"logo": false, "episode_screens": false},
-  "naming": {"style": "uploadrr"},
+  "naming": {"style": "uploadrr", "format": "english", "language": true},
   "image_hosts": ["imgbox", "fastpic", "imgbb", "lensdump", "ptscreens", "onlyimage", "imghost"],
   "type_by_codec": {"encode": {"hevc": 10, "h265": 10, "x265": 10, "avc": 15, "h264": 15, "x264": 15, "av1": 14, "*": 16}},
   "categories": [

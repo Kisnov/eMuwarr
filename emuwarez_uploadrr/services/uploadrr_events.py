@@ -37,7 +37,8 @@ KNOWN_VERSIONS = (1,)
 # 6: accepts the language rule keys (`accepts_nordic`, `english_subtitles`, `original_audio`); an older validator
 # refuses a file that has them.
 # 7: accepts the description keys (`upload.logo`, `episode_screens` and `thumbnail_width`), which the app applies.
-TRACKER_FILES_READER = 7
+# 8: names an upload with `naming.format` `english` (`dub`, `language`).
+TRACKER_FILES_READER = 8
 
 
 def _contract(uploadrr_dir: str | os.PathLike | None) -> dict:

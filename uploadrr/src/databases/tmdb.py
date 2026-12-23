@@ -222,12 +222,36 @@ class TMDbHandler:
             # Sin tráiler en castellano ni en inglés: el que haya en el idioma original (anime, series coreanas…).
             meta.update(await self._trailer_en_idioma_original(meta, data))
         meta.update(await self._process_tmdb_images(data))
+        # A resumed run (another tracker of the same item) already knows it, unless it is another series now.
+        known = meta.get("series_name_shared_id") == meta["tmdb"]
+        if meta["category"] == "TV" and not (known and meta.get("series_name_shared") is not None):
+            meta["series_name_shared"] = await self._series_name_shared(data)
+            meta["series_name_shared_id"] = meta["tmdb"]
 
         if not meta.get("anime", False):
             meta["mal_id"], meta["aka"], meta["anime"] = await AniListHandler().get_anime(data, meta)
 
         meta = await self._post_process_metadata(meta)
         return meta
+
+    async def _series_name_shared(self, data: Dict) -> Optional[bool]:
+        """Whether another series has this one's name: some trackers only want the year in the name then. None if TMDb
+        doesn't say (the year stays)."""
+        name = str(data.get("name") or "").strip().casefold()
+        if not name:
+            return None
+        try:
+            await self.rate_limit()
+            response = await self.client.get("/search/tv", params={"api_key": self.api_key, "query": data["name"]})
+            response.raise_for_status()
+            found = response.json()
+            if any(str(r.get("name") or "").strip().casefold() == name and r.get("id") != data.get("id")
+                   for r in found.get("results") or []):
+                return True
+            return None if (found.get("total_pages") or 1) > 1 else False  # one on another page would go unseen
+        except Exception as e:  # never a reason to lose the metadata, nor to repeat the whole request
+            log.warning(f"TMDb didn't say whether another series has the same name: {type(e).__name__}")
+            return None
 
     async def _parse_tmdb_data(self, data: Dict, meta: Dict, aka: str, original_language: str) -> Dict:
         """Parse TMDb response data into metadata."""
