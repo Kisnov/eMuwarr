@@ -1,6 +1,8 @@
 """Real instance management endpoints (Phase 4)."""
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import ValidationError
 
@@ -195,7 +197,11 @@ def test_instance(
 @router.post("/{instance_id}/sync", response_model=RunStartedResponse)
 def sync_instance(
     instance_id: int,
-    accepted_removals: int = Query(0, ge=0, description="Titles the user accepts to remove at once"),
+    accepted_removals: int = Query(0, ge=0, description="Titles (videos, for a manual folder) the user accepts to remove at once"),
+    accepted_set: Optional[str] = Query(
+        None, max_length=64,
+        description="For a manual folder, which videos: the `last_sync.held_set` the user was shown. If the held videos "
+                    "are others now, none is removed"),
     current_user: dict = Depends(require_auth),
 ) -> RunStartedResponse:
     """Starts it in the background: a big library or folder takes minutes. Its outcome is the instance's `sync_run` in
@@ -213,7 +219,7 @@ def sync_instance(
         )
     try:
         # Mismo candado y barra de progreso que la sincronización global.
-        run = start_instance_sync_background(inst, accepted_removals)
+        run = start_instance_sync_background(inst, accepted_removals, accepted_set)
     except SyncAlreadyRunning:
         raise HTTPException(status_code=429, detail=t("Ya hay una sincronización de biblioteca en marcha"))
     return RunStartedResponse(run=run)
