@@ -1,7 +1,10 @@
 """Comandos de subida, tareas y registros."""
 from __future__ import annotations
 
-from ..constants import LOG_DIR
+from collections import deque
+from pathlib import Path
+
+from ..constants import APP_LOG_NAME, LOG_DIR
 from ..services import tasks as task_service
 from .comunes import _open_conn, _print_table
 
@@ -16,8 +19,6 @@ def cmd_upload_modern(args) -> int:
         retry_upload_job,
     )
     if args.upload_command == "retry":
-        from pathlib import Path
-
         from ..database import db_path
         if Path(args.db).resolve() != db_path().resolve():
             # Checked before _open_conn, which would create or migrate the rejected file.
@@ -237,11 +238,23 @@ def cmd_tasks(args) -> int:
     return 0
 
 
+def _tail(paths: list[Path], count: int) -> list[str]:
+    """The last `count` lines of a log given newest file first: just rotated, the rest are in the one before."""
+    lines: list[str] = []
+    for path in paths:
+        if len(lines) >= count:
+            break
+        if path.is_file():
+            with path.open(encoding="utf-8", errors="replace") as log:
+                lines = [line.rstrip("\n") for line in deque(log, maxlen=count - len(lines))] + lines
+    return lines
+
+
 def cmd_logs(args) -> int:
-    log_file = LOG_DIR / "emuwarez-renamer.log"
+    log_file = LOG_DIR / APP_LOG_NAME
     if not log_file.exists():
-        print(f"No existe todavía: {log_file}")
+        print(f"No existe todavía: {log_file} (lo escribe el servidor web al arrancar)")
         return 1
-    lines = log_file.read_text(encoding="utf-8", errors="replace").splitlines()[-args.tail:]
-    print("\n".join(lines))
+    for line in _tail([log_file, log_file.with_name(f"{APP_LOG_NAME}.1")], max(args.tail, 0)):
+        print(line)
     return 0
