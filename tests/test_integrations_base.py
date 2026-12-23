@@ -219,6 +219,17 @@ def test_url_sin_claves_quita_usuario_y_contrasena():
     ("http://[::1/ruta@algo", False, True),
     ("http://radarr:99999", False, True),
     ("", False, False),
+    # Without a scheme the clients put `http://` in front (build_base_url, normalize_base_url): judged that way.
+    ("admin:SECRETO@qbit.lan:8080", True, False),
+    ("admin@qbit.lan", True, False),
+    ("u:p@qbit.lan/x", True, False),
+    ("qbit.lan:puerto", False, True),
+    ("admin:SECRETO@[::1", True, True),
+    ("qbit.lan:8080", False, False),
+    ("192.168.1.5:8080", False, False),
+    ("[::1]:8080", False, False),
+    # With another scheme, as typed: normalize_base_url would make it `http://ftp://…`, whose host part is `ftp:`.
+    ("ftp://u:p@h", True, False),
 ])
 def test_una_url_que_no_se_puede_leer_no_pasa_por_una_sin_credenciales(url, credenciales, ilegible):
     assert (lleva_credenciales(url), url_ilegible(url)) == (credenciales, ilegible)

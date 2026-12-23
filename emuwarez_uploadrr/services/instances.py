@@ -33,6 +33,15 @@ def _destino(instance_type: str, url: str) -> str:
     return normalize_base_url(url)
 
 
+def _url_nueva_valida(escrita: str, normalizada: str) -> None:
+    """ValueError if a new Radarr/Sonarr URL carries `user:password@` or has an unreadable host part, either as typed
+    or as stored (normalize_base_url only adds `http://` when it doesn't start with http(s)://)."""
+    if lleva_credenciales(escrita) or lleva_credenciales(normalizada):
+        raise ValueError(t(ERROR_URL_CON_CREDENCIALES))
+    if url_ilegible(escrita) or url_ilegible(normalizada):
+        raise ValueError(t(ERROR_URL_NO_VALIDA))
+
+
 def add_instance(
     conn: sqlite3.Connection,
     instance_type: str,
@@ -62,12 +71,11 @@ def add_instance(
     existing = conn.execute("SELECT id FROM instances WHERE name = ?", (name,)).fetchone()
     if existing:
         raise ValueError(t("Ya existe una instancia con el nombre '{name}'.", name=name))
-    url = _destino(instance_type, url)
-    # Stored and shown verbatim (the instance list, Settings): no `user:password@` in a new one.
-    if instance_type != InstanceType.CARPETA.value and lleva_credenciales(url):
-        raise ValueError(t(ERROR_URL_CON_CREDENCIALES))
-    if instance_type != InstanceType.CARPETA.value and url_ilegible(url):
-        raise ValueError(t(ERROR_URL_NO_VALIDA))
+    escrita, url = url, _destino(instance_type, url)
+    # Stored and shown verbatim (the instance list, Settings): no `user:password@` in a new one. Checked as typed too:
+    # `ftp://u:p@host` comes out of _destino as `http://ftp://u:p@host`, whose host part is `ftp:`.
+    if instance_type != InstanceType.CARPETA.value:
+        _url_nueva_valida(escrita, url)
     if test_connection:
         result = test_connection_params(instance_type, url, api_key, name)
         if not result.get("ok"):
@@ -110,10 +118,7 @@ def update_instance(
         params.append(_destino(actual.type if actual else "", url))
         # One saved by an earlier version with `user:password@` still saves unchanged (the edit form sends it back).
         if actual is not None and actual.type != InstanceType.CARPETA.value and params[-1] != actual.url:
-            if lleva_credenciales(params[-1]):
-                raise ValueError(t(ERROR_URL_CON_CREDENCIALES))
-            if url_ilegible(params[-1]):
-                raise ValueError(t(ERROR_URL_NO_VALIDA))
+            _url_nueva_valida(url, params[-1])
         if actual is not None and actual.type == InstanceType.CARPETA.value and params[-1] != actual.url:
             from .intake_folder import root_identity, snapshot
             # Read before the transaction (it walks the disk), and only when the path changes: a pause or a rename

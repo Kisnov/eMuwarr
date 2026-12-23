@@ -487,6 +487,44 @@ def test_una_url_de_qbit_sin_esquema_con_usuario_y_clave_tampoco_se_guarda(clien
     assert client.get("/api/settings", headers=auth_headers).json()["qbit_url"] is None
 
 
+@pytest.mark.parametrize("mala, detalle", [
+    ("admin:SECRETO@qbit.lan:8080", _QBIT_CON_CREDENCIALES),
+    ("admin@qbit.lan", _QBIT_CON_CREDENCIALES),
+    ("u:SECRETO@qbit.lan/x", _QBIT_CON_CREDENCIALES),
+    ("admin:SECRETO@[::1", _QBIT_CON_CREDENCIALES),
+    ("qbit.lan:puerto", _QBIT_NO_VALIDA),
+])
+def test_setup_qbit_mira_la_url_sin_esquema_como_la_usara_el_cliente(isolated_db, mala, detalle):
+    """The API refuses a URL without http(s):// first, but setup_qbit itself must not depend on that: build_base_url
+    puts `http://` in front, so `admin:clave@nas` is a `user:password@` there and is judged that way."""
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services.settings import get_setting_canonical
+    from emuwarez_uploadrr.web.services.setup_service import SetupError, setup_qbit
+    conn = connect()
+    init_db(conn)
+    try:
+        with pytest.raises(SetupError) as info:
+            setup_qbit(conn, mala)
+        assert str(info.value) == detalle
+        assert not get_setting_canonical(conn, "qbit.url")
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("buena", ["qbit.lan:8080", "192.168.1.5:8080"])
+def test_setup_qbit_acepta_una_url_sin_esquema_valida(isolated_db, buena):
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services.settings import get_setting_canonical
+    from emuwarez_uploadrr.web.services.setup_service import setup_qbit
+    conn = connect()
+    init_db(conn)
+    try:
+        setup_qbit(conn, buena)
+        assert get_setting_canonical(conn, "qbit.url") == buena
+    finally:
+        conn.close()
+
+
 def test_una_url_de_qbit_con_credenciales_ya_guardada_no_impide_guardar_lo_demas(client, auth_headers):
     """One saved by an earlier version: the settings form sends it back with every save, which must still work."""
     from emuwarez_uploadrr.database import connect, init_db

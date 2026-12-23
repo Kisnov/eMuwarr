@@ -123,6 +123,39 @@ def test_una_url_nueva_que_no_se_puede_leer_no_se_guarda(conn, client, auth_head
     assert conn.execute("SELECT COUNT(*) FROM instances WHERE name = 'Sonarr B'").fetchone()[0] == 0
 
 
+@pytest.mark.parametrize("mala, detalle", [
+    ("ftp://admin:SECRETO@otra", _CON_CREDENCIALES),
+    ("ftp://otra:puerto", _NO_VALIDA),
+    ("admin:SECRETO@otra:7878", _CON_CREDENCIALES),
+])
+def test_una_url_con_otro_esquema_se_mira_tal_cual_se_escribio(conn, monkeypatch, mala, detalle):
+    """The CLI reaches the service without the API's http(s) check, and normalize_base_url turns `ftp://u:p@host`
+    into `http://ftp://u:p@host` (host part `ftp:`): the URL as typed is checked too, on create and edit."""
+    from emuwarez_uploadrr.services.instances import add_instance
+    llamadas = _prueba_de_conexion(monkeypatch, {"ok": True})
+
+    with pytest.raises(ValueError) as info:
+        add_instance(conn, "sonarr", "Sonarr B", mala, "k", test_connection=False)
+    assert str(info.value) == detalle
+    with pytest.raises(ValueError) as info:
+        update_instance(conn, RADARR, url=mala)
+    assert str(info.value) == detalle
+
+    assert get_instance(conn, RADARR).url == "http://radarr" and llamadas == []
+    assert conn.execute("SELECT COUNT(*) FROM instances WHERE name = 'Sonarr B'").fetchone()[0] == 0
+
+
+def test_una_url_sin_esquema_sigue_valiendo_en_el_servicio(conn, monkeypatch):
+    from emuwarez_uploadrr.services.instances import add_instance
+    _prueba_de_conexion(monkeypatch, {"ok": True})
+
+    iid = add_instance(conn, "sonarr", "Sonarr B", "otra:8989", "k", test_connection=False)
+    update_instance(conn, RADARR, url="192.168.1.5:7878")
+
+    assert get_instance(conn, iid).url == "http://otra:8989"
+    assert get_instance(conn, RADARR).url == "http://192.168.1.5:7878"
+
+
 def test_una_url_con_usuario_y_clave_ya_guardada_se_puede_volver_a_guardar(conn, client, auth_headers, monkeypatch):
     """Saved by an earlier version: the edit form always sends the URL back, and renaming must still work."""
     _prueba_de_conexion(monkeypatch, {"ok": True})
