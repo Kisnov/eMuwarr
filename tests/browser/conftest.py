@@ -99,6 +99,7 @@ def live(request, tmp_path, monkeypatch, http_falso, browser, fake_uploadrr_emu_
     server = uvicorn.Server(uvicorn.Config(create_app(), host="127.0.0.1", port=0, log_level="warning",
                                            timeout_graceful_shutdown=1))
     thread = threading.Thread(target=server.run, daemon=True)
+    errors: list[str] = []
 
     def stop():
         server.should_exit = True
@@ -107,6 +108,7 @@ def live(request, tmp_path, monkeypatch, http_falso, browser, fake_uploadrr_emu_
         for upload in preparing:  # one that outlives its journey would ask Radarr during the next test
             upload.join(20)
         assert not any(t.is_alive() for t in [thread, *preparing]), "the app did not stop"
+        assert not errors, f"the page threw: {errors}"
         assert not world.unknown, f"requests nobody answers for in tests/browser/world.py: {sorted(set(world.unknown))}"
 
     thread.start()
@@ -123,14 +125,12 @@ def live(request, tmp_path, monkeypatch, http_falso, browser, fake_uploadrr_emu_
     context.route(lambda address: not address.startswith(url), lambda route: route.abort())
     page = context.new_page()
     page.set_default_timeout(15_000)
-    errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     # The app catches what a component throws while it draws, and only says so in the console (LimiteDeErrores.tsx).
     page.on("console", lambda m: errors.append(m.text) if m.text.startswith("Error de render:") else None)
     request.node.live_app = Live(url, world, page, tmp_path)
     yield request.node.live_app
-    request.node.live_app.last_seen = request.node.live_app.look()  # also lets Playwright deliver the last errors
-    assert not errors, f"the page threw: {errors}"
+    request.node.live_app.last_seen = request.node.live_app.look()
 
 
 @pytest.fixture
