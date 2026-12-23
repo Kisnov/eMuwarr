@@ -146,6 +146,13 @@ def test_un_torrent_de_carpeta_cuya_raiz_es_path_va_en_la_carpeta_de_encima(qbit
     assert Qbit.anadidos[0]["save_path"].rstrip("/").endswith(tmp_path.name)  # no .../Serie/Serie
 
 
+def test_un_torrent_de_un_solo_video_con_una_muestra_al_lado_va_en_su_carpeta(qbit, tmp_path):
+    peli = tmp_path / "Peli"
+    peli.mkdir()
+    assert qbit({"category": "MOVIE", "video_files": ["a.mkv", "sample.mkv"]}, ruta=peli) is True
+    assert Qbit.anadidos[0]["save_path"].rstrip("/").endswith("Peli")
+
+
 def test_credenciales_malas_no_se_dan_por_anadido(qbit, capsys, monkeypatch):
     monkeypatch.setattr(Qbit, "login", False)
     assert qbit() is False

@@ -17,6 +17,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional
 
+from ..constants import APP_LOG_NAME
 from ..integrations.base import tapar_claves
 from .runtime import get_config_dir
 
@@ -151,7 +152,7 @@ def setup_app_logging() -> None:
         log_dir.mkdir(parents=True, exist_ok=True)
         if not any(isinstance(h, RotatingFileHandler) for h in root.handlers):
             fh = RotatingFileHandler(
-                log_dir / "app.log", maxBytes=5_000_000, backupCount=3, encoding="utf-8"
+                log_dir / APP_LOG_NAME, maxBytes=5_000_000, backupCount=3, encoding="utf-8"
             )
             fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
             root.addHandler(fh)

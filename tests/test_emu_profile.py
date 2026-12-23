@@ -87,12 +87,12 @@ def test_emu_get_user_rejects_response_without_user(monkeypatch):
         emu.emu_get_user("k")
 
 
-def test_without_key_no_call_and_links_use_the_settings_user(conn, llamadas):
+def test_without_key_no_call_and_no_account_to_show(conn, llamadas):
     set_setting(conn, "emu.api_key", "")
     set_setting(conn, "emu.username", "Gabriel")
     perfil = get_profile(conn)
     assert llamadas == []
-    assert (perfil["configured"], perfil["username"], perfil["ratio"]) == (False, "Gabriel", None)
+    assert (perfil["configured"], perfil["username"], perfil["ratio"]) == (False, None, None)
 
 
 def test_reads_profile_and_caches_it_for_an_hour(conn, llamadas):
@@ -240,6 +240,42 @@ def test_two_tabs_at_once_make_a_single_call(conn, monkeypatch):
     assert resultados["primera"]["ratio"] == resultados["segunda"]["ratio"] == "4.1"
 
 
+def test_a_key_changed_during_the_read_does_not_bring_the_old_account_back(conn, monkeypatch):
+    """The new key is read at once, without waiting for the old one's read, which then saves nothing."""
+    dentro, seguir = threading.Event(), threading.Event()
+
+    def lee(api_key, base_url=None, **kw):
+        if api_key == "clave":
+            dentro.set()
+            assert seguir.wait(10)
+            return {**USUARIO, "username": "CuentaVieja"}
+        return {**USUARIO, "username": "CuentaNueva"}
+
+    monkeypatch.setattr(emu_profile, "emu_get_user", lee)
+    vieja = {}
+
+    def pestana():
+        c = connect(db_path())
+        try:
+            vieja.update(get_profile(c))
+        finally:
+            c.close()
+
+    hilo = threading.Thread(target=pestana)
+    hilo.start()
+    try:
+        assert dentro.wait(5)
+        set_setting(conn, "emu.api_key", "nueva")
+        conn.commit()
+        assert get_profile(conn)["username"] == "CuentaNueva"
+    finally:
+        seguir.set()
+        hilo.join(10)
+    assert vieja["username"] == "CuentaNueva" and vieja["ratio"]  # the replaced key's profile isn't shown either
+    assert get_setting_canonical(conn, "emu.username") == "CuentaNueva"
+    assert get_profile(conn)["username"] == "CuentaNueva"
+
+
 def test_other_key_does_not_show_the_previous_profile(conn, llamadas, monkeypatch):
     get_profile(conn)
     set_setting(conn, "emu.api_key", "nueva")
@@ -363,3 +399,78 @@ def test_a_group_cached_as_an_object_is_not_an_account_alert(conn, llamadas, mon
     get_profile(conn)
     antes, ahora = avisos[-1]
     assert antes["group"] == ahora["group"] == "Uploader"
+
+
+def test_a_stuck_read_does_not_hold_another_tab_past_the_wait(conn, monkeypatch):
+    """The Panel lock is not held across the tracker call: while one tab's read hangs (a resolver that never answers),
+    another tab shows what is saved after ESPERA_A_OTRA instead of waiting for it, and makes no second call."""
+    dentro, seguir = threading.Event(), threading.Event()
+    hechas = []
+
+    def colgada(api_key, base_url=None, **kw):
+        hechas.append(api_key)
+        dentro.set()
+        seguir.wait(10)
+        return dict(USUARIO)
+
+    monkeypatch.setattr(emu_profile, "emu_get_user", colgada)
+    monkeypatch.setattr(emu_profile, "ESPERA_A_OTRA", 0.2)
+
+    def pestana():
+        c = connect(db_path())
+        try:
+            get_profile(c)
+        finally:
+            c.close()
+
+    primera = threading.Thread(target=pestana, daemon=True)
+    primera.start()
+    try:
+        assert dentro.wait(5)
+        inicio = time.monotonic()
+        segunda = get_profile(conn)
+        assert time.monotonic() - inicio < 3
+        assert segunda["configured"] is True and segunda["ratio"] is None  # nothing saved yet
+        assert hechas == ["clave"]
+    finally:
+        seguir.set()
+        primera.join(5)
+
+
+def test_several_stuck_reads_hold_the_panel_one_wait_in_all(conn, monkeypatch):
+    """profiles() shares one ESPERA_A_OTRA among its trackers: with eMuwarez and N.O.B.S both stuck in other tabs, the
+    Panel answers after one wait, not one per tracker."""
+    set_setting(conn, "nobs.api_key", "clave-nobs")
+    conn.commit()
+    dentro = {"EMU": threading.Event(), "NOBS": threading.Event()}
+    seguir = threading.Event()
+
+    def colgada(api_key, base_url=None, **kw):
+        dentro[kw["tracker"]].set()
+        seguir.wait(10)
+        return dict(USUARIO)
+
+    monkeypatch.setattr(emu_profile, "emu_get_user", colgada)
+    monkeypatch.setattr(emu_profile, "ESPERA_A_OTRA", 1.0)
+
+    def pestana(tracker):
+        c = connect(db_path())
+        try:
+            get_profile(c, tracker=tracker)
+        finally:
+            c.close()
+
+    from emuwarez_uploadrr.services.trackers import EMU, obtener
+    otras = [threading.Thread(target=pestana, args=(t,), daemon=True) for t in (EMU, obtener("nobs"))]
+    for hilo in otras:
+        hilo.start()
+    try:
+        assert dentro["EMU"].wait(5) and dentro["NOBS"].wait(5)
+        inicio = time.monotonic()
+        perfil = emu_profile.profiles(conn)
+        assert time.monotonic() - inicio < 1.8  # two waits in turn would take 2 s
+        assert perfil["ratio"] is None and perfil["otros"][0]["ratio"] is None  # nothing saved yet
+    finally:
+        seguir.set()
+        for hilo in otras:
+            hilo.join(5)

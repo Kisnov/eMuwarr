@@ -311,6 +311,8 @@ class Unit3d:
             return False
 
         # `envio hecha`: el tracker contestó y ningún intento pudo entrar sin saberlo; con un sí, después de `subido`.
+        # A yes that gives no torrent id leaves it open: with no `subido`, a run cut off after this would look like an
+        # upload that never got in, and the app would send it again without warning.
         if raw_url is None:
             if not 200 <= response.status_code < 300:
                 if not dudoso:
@@ -334,8 +336,6 @@ class Unit3d:
                 return False
             raw_url = response_json.get("data")
             if not isinstance(raw_url, str) or not raw_url:
-                if not dudoso:
-                    eventos.fase("envio", "hecha")
                 console.print("[yellow]Torrent upload succeeded, but failed to download the torrent file: no hay enlace[/yellow]")
                 return True
 
@@ -560,6 +560,7 @@ class Unit3d:
             "perPage": 100,
         }
         items = []
+        siguientes = set()  # each next link given: one given again means the tracker doesn't advance
         attempts = len(SEARCH_RETRY_DELAYS) + 1
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             cliente = self._cliente(client)
@@ -605,6 +606,11 @@ class Unit3d:
                     raise DupeSearchError(f"La búsqueda de duplicados en {self.tracker} devolvió una respuesta inesperada") from e
                 if otro_dominio:
                     raise DupeSearchError(f"La búsqueda de duplicados en {self.tracker} pagina hacia otro dominio")
+                # The same next link again would ask for a page already read, one shared slot each, up to the limit.
+                if next_url in siguientes:
+                    raise DupeSearchError(f"La búsqueda de duplicados en {self.tracker} no avanza: el tracker repite "
+                                          "la página siguiente")
+                siguientes.add(next_url)
                 # El enlace de la página siguiente ya lleva los filtros.
                 ruta, params = next_url, None
         raise DupeSearchError(f"La búsqueda de duplicados en {self.tracker} tiene más de {MAX_SEARCH_PAGES} páginas")

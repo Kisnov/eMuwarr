@@ -159,7 +159,7 @@ def get_item(args: GetItemArgs) -> dict:
 
     from ...database import db
     from ...services.emu_catalog import get_item_comparison
-    from ...services.trackers import EMU, TRACKERS
+    from ...services.trackers import TRACKERS
     from ...services.trackers import tiene_clave
     from ..api.library import library_detail
     try:
@@ -174,7 +174,7 @@ def get_item(args: GetItemArgs) -> dict:
     comparisons = []
     with db() as conn:
         for tracker in TRACKERS.values():
-            if tracker is not EMU and not tiene_clave(conn, tracker):
+            if not tiene_clave(conn, tracker):
                 continue
             comp = get_item_comparison(conn, args.item_id, tracker=tracker)
             comparisons.append({
@@ -533,9 +533,9 @@ TOOLS: tuple[Tool, ...] = (
          "get_item for one item's per-tracker comparison." + UNTRUSTED,
          SearchLibraryArgs, search_library),
     Tool("get_item", "Library item with tracker comparison",
-         "One library item: its file's quality, languages and status, its tracker request, and for eMuwarez and "
-         "every other tracker with a key the torrents already there with the app's conclusion (duplicate, worse, "
-         "or a trump/new Spanish audio). Read from the local catalog copy: catalog_synced_at says how fresh it is."
+         "One library item: its file's quality, languages and status, its tracker request, and for every "
+         "tracker with a key (eMuwarez too, only if it has one) the torrents already there with the app's conclusion "
+         "(duplicate, worse, or a trump/new Spanish audio). Read from the local catalog copy: catalog_synced_at says how fresh it is."
          + UNTRUSTED,
          GetItemArgs, get_item),
     Tool("list_requests", "Tracker requests you can fill",

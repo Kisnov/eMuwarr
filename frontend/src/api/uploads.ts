@@ -101,7 +101,7 @@ export async function queueUpload(
   })
 }
 
-// Un tracker al que se puede subir ahora: eMuwarez y los que tienen su clave puesta (GET /upload/trackers).
+// Un tracker al que se puede subir ahora: los que tienen su clave puesta (GET /upload/trackers).
 export interface TrackerParaSubir {
   id: string
   nombre: string
@@ -430,7 +430,8 @@ export interface UploadCheck {
   status: 'ok' | 'fail' | 'skip'
   message: string
   // Qué arregla «Ir a …» (arreglos.ts), con un código para no depender del idioma del mensaje.
-  fix?: 'tracks_mode_none' | 'provider' | 'incomplete' | 'api_key' | 'tag' | 'source'
+  fix?: 'tracks_mode_none' | 'provider' | 'incomplete' | 'api_key' | 'tag' | 'source' | 'reflink_setting'
+    | 'file_not_editable'
   // Carpeta de subidas: el enlace que se hizo, sin leerlo del mensaje.
   link?: 'hard' | 'symbolic'
 }

@@ -190,8 +190,10 @@ export interface InstanceLastSync {
   missing: number
   error: string | null
   partial?: boolean
-  /** Titles it no longer lists, kept in the library until the user confirms their removal. */
+  /** Titles it no longer lists (videos a manual folder can't see), kept in the library until the user confirms their removal. */
   held?: number
+  /** Which videos `held` counts (a manual folder's only): the confirmation sends it back, so it removes those and not others. */
+  held_set?: string | null
 }
 
 export interface InstanceTestResponse {
@@ -575,6 +577,7 @@ export interface PistaSinIdiomaPack {
   posicion: number
   // Códec y canales ("DD 5.1"), para reconocerla.
   pista?: string | null
+  // Those the choice applies to: neither the track's tag nor its name says the language there.
   capitulos: (number | null)[]
   // El idioma elegido para ella, si hay.
   idioma?: string | null

@@ -11,7 +11,8 @@ from ..database import borrar_biblioteca
 from ..i18n import N_, t
 from ..integrations import radarr, sonarr
 from ..integrations.base import (
-    ERROR_URL_CON_CREDENCIALES, IntegrationError, lleva_credenciales, normalize_base_url, texto_de_error, url_ilegible,
+    ERROR_URL_CON_CREDENCIALES, ERROR_URL_CON_PARAMETROS, IntegrationError, has_query_or_fragment, lleva_credenciales,
+    normalize_base_url, texto_de_error, url_ilegible,
 )
 from ..models import InstanceConfig, InstanceType
 
@@ -34,10 +35,12 @@ def _destino(instance_type: str, url: str) -> str:
 
 
 def _url_nueva_valida(escrita: str, normalizada: str) -> None:
-    """ValueError if a new Radarr/Sonarr URL carries `user:password@` or has an unreadable host part, either as typed
-    or as stored (normalize_base_url only adds `http://` when it doesn't start with http(s)://)."""
+    """ValueError if a new Radarr/Sonarr URL carries `user:password@`, a query or a fragment, or has an unreadable host
+    part, either as typed or as stored (normalize_base_url only adds `http://` when it doesn't start with http(s)://)."""
     if lleva_credenciales(escrita) or lleva_credenciales(normalizada):
         raise ValueError(t(ERROR_URL_CON_CREDENCIALES))
+    if has_query_or_fragment(escrita):
+        raise ValueError(t(ERROR_URL_CON_PARAMETROS))
     if url_ilegible(escrita) or url_ilegible(normalizada):
         raise ValueError(t(ERROR_URL_NO_VALIDA))
 
@@ -258,6 +261,8 @@ def remove_instance(conn: sqlite3.Connection, instance_id: int) -> bool:
         _, peticiones = borrar_biblioteca(conn, "instance_id = ?", (instance_id,))
         cur = conn.execute("DELETE FROM instances WHERE id = ?", (instance_id,))
         conn.execute("DELETE FROM app_state WHERE key = ?", (_last_sync_key(instance_id),))
+        from .library.carpeta import RETENIDOS
+        conn.execute("DELETE FROM app_state WHERE key = ?", (RETENIDOS.format(instance_id),))
         from .intake_folder import forget_rules
         forget_rules(conn, instance_id)
         conn.commit()
@@ -408,13 +413,14 @@ def _last_sync_key(instance_id: int) -> str:
 
 def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported: int, missing: int,
                          error: Optional[str] = None, partial: bool = False, episodes: bool = True,
-                         held: int = 0,
+                         held: int = 0, held_set: Optional[str] = None,
                          destination: Optional[tuple[str, str]] = None) -> None:
     """Store how an instance's sync just ended. `error` is the user-facing reason, already masked; `partial` says the
     walk ended but some items failed (counts are what it reached either way). `episodes` is the scope: a run
     without episodes, whether it worked or not, doesn't replace a failure with them (a CLI run without --episodes
     didn't redo that work, so the wider failure stays until a run with episodes settles it). `held`: titles the server
-    no longer lists that weren't removed (library.RemovalsHeld), for the user to confirm.
+    no longer lists, or videos a manual folder can't see, that weren't removed (library.RemovalsHeld), for the user to
+    confirm; `held_set` identifies which videos (carpeta.held_set_id), so the confirmation is for those.
     `destination` is the (url, api_key) the sync read: if the instance was pointed elsewhere meanwhile, nothing is
     written, since the note would speak of the old server."""
     try:
@@ -422,6 +428,7 @@ def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "imported": int(imported), "missing": int(missing), "error": error,
             "partial": bool(partial and error), "episodes": bool(episodes), "held": int(held),
+            "held_set": held_set,
         }, narrower=not episodes, destination=destination)
         conn.commit()
     except Exception:

@@ -17,11 +17,9 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   without the fork link and with his commit e-mail replaced. The image moved with it to `ghcr.io/kisnov/emuwarr` (the old `emuwarez-uploadrr` package is retired).
 - Docs-only changes and very simple fixes go straight to `dev` as a commit, no PR. Everything else: branch and
   PR. Group related changes: no PR per one-line fix. Open PRs as non-draft so CodeRabbit reviews them; its standing
-  rules per path live in `.coderabbit.yaml`. Qodo (free tier) reviews each
-  PR when it opens; it reads the repository instructions and `.pr_agent.toml`, which points it at `.coderabbit.yaml`. Its settings live in
-  `.pr_agent.toml` and its dashboard; reply to its threads like CodeRabbit's. The same open-source engine also runs as
-  `pr-agent.yml` on Gemini's free API tier (secret `GEMINI_API_KEY`; a non-Claude model on purpose): it reviews a PR
-  to `dev` when it opens, not on each push, and Kisnov re-runs it with a `/review`, `/improve` or `/ask …` comment.
+  rules per path live in `.coderabbit.yaml`. Codex reviews a PR when it opens and when a comment says `@codex review`;
+  Gitar on every push. The facts and accepted trade-offs every reviewer should know are in
+  [review-facts.md](review-facts.md).
 
 - Merge PRs with squash (enabled 2026-12-18): the commit takes the PR title (Spanish, the one exception to English
   commit messages) with the PR's commits in its body, so `dev` has one commit per PR and `publicar.yml` counts its
@@ -61,7 +59,12 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 ## Audio and push events
 
 - Audio languages: `und`/empty (and `mis`/`mul`) is missing data. In an MKV it blocks the upload until the real language
-  is set in «Ver pistas» (`upload_checks` «idioma_audio», and the prepared file in `upload_queue._populate_ready`); in
+  is set in «Ver pistas» (`upload_checks` «idioma_audio», and the prepared file in `upload_queue._populate_ready`). When
+  the track's name states one language beyond doubt («Castellano 5.1»), preparing the upload writes that tag
+  (`mkv_remux.build_track_plan`), except on a `mul` track, which says it has several. A word that is neither that
+  language nor a known technical term leaves it to the user (`emu_format.resolve_audio_language`), whose choice always wins on a single file. In a pack it is made once per position, so it only reaches the episodes where
+  neither the tag nor the name of that track says a language (`season_pack._idiomas_del_capitulo`). What the prepared file carries is what counts: with the tracks in «Ninguno», or a file that
+  can't be edited (`upload_queue.why_tags_stay_unwritten`), it blocks before queueing. In
   another container the app can't tag it, so an MP4/AVI/TS… only warns to convert it to MKV and an ISO passes. `zxx` is a
   deliberate «no dialogue» tag, valid on every tracker and left out of the release name. Never group the two
   (`emu_format._SIN_IDIOMA` vs `SIN_DIALOGO`).

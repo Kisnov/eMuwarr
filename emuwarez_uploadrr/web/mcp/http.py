@@ -7,8 +7,9 @@ Stateless and JSON-only: each POST carries one JSON-RPC message (or a batch) and
 Before anything is read, in this order: the feature is on (404 otherwise, so a scan can't tell it exists), the Host
 and any Origin are in the allowlist (421/403, against DNS rebinding), the request carries an MCP token in
 `Authorization: Bearer` (401; session cookies, session tokens and the widget key never open it) and the token is
-within its rate limit (429). A client that keeps sending bad tokens is held off by address before the database is
-touched (429), and every refusal is logged as a warning, without the token.
+within its rate limit (429). An address that keeps sending bad tokens is held off before the database is touched (429);
+a real token from it still goes through, since several clients can share one address (a reverse proxy, a NAT). Refusals
+are logged as warnings, without the token; the ones of an address held off, once a minute.
 """
 from __future__ import annotations
 
@@ -75,6 +76,7 @@ class _RateLimiter:
 
 limiter = _RateLimiter(RATE_LIMIT, _WINDOW)
 auth_failures = _RateLimiter(AUTH_FAILURES, _WINDOW)
+block_warnings = _RateLimiter(1, _WINDOW)  # one line per address held off, not one per request
 
 
 def _plain(status: int, message: str, headers: dict | None = None) -> JSONResponse:
@@ -109,6 +111,7 @@ def _gate(request: Request) -> tuple[Response | None, dict | None]:
                 return _plain(403, "Origin not allowed."), None
             token = mcp_tokens.find(conn, _bearer(request))
             if token is None:
+                mcp_tokens.remember_hashes(conn)
                 auth_failures.allow(address)
                 log.warning("MCP: rechazada una petición de %s sin un token válido", address)
                 return _plain(401, "Missing or invalid MCP token (Authorization: Bearer).",
@@ -135,11 +138,12 @@ class McpEndpoint:
 
     async def _respond(self, request: Request) -> Response:
         address = _address(request)
-        if auth_failures.full(address):
+        if auth_failures.full(address) and not mcp_tokens.may_be_valid(_bearer(request)):
             # No database: the switch as this process last saw it. Switched off, /mcp still doesn't exist.
             if not mcp_tokens.last_known_enabled():
                 return _plain(404, "Not found")
-            log.warning("MCP: %s sigue con tokens malos; se le frena un minuto", address)
+            if block_warnings.allow(address):
+                log.warning("MCP: %s sigue con tokens malos; se le frena un minuto", address)
             return _plain(429, "Too many requests with a bad token; wait a minute.", {"Retry-After": "60"})
         denied, token = await run_in_threadpool(_gate, request)
         if denied is not None:

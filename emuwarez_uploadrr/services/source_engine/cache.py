@@ -47,7 +47,7 @@ def get(path: str, *, conn=None) -> Optional[dict]:
         # The explanations are in the interface language: in another language the file is analysed again.
         return result if result.pop("language", "es") == language() else None
     except Exception as exc:  # noqa: BLE001 — cache is best-effort, never fatal
-        log.warning("source_engine cache read failed: %s", exc)
+        log.warning("source_engine: no se pudo leer la caché: %s", exc)
         return None
     finally:
         if own:
@@ -69,7 +69,7 @@ def put(path: str, result: dict, *, conn=None) -> None:
         )
         c.commit()
     except Exception as exc:  # noqa: BLE001
-        log.warning("source_engine cache write failed: %s", exc)
+        log.warning("source_engine: no se pudo guardar en la caché: %s", exc)
     finally:
         if own:
             c.close()

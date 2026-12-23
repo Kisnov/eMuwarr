@@ -13,6 +13,8 @@ import pytest
 from emuwarez_uploadrr.database import connect, init_db, set_state
 from emuwarez_uploadrr.services import upload_queue as uq
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 TITULO = "Dune: Parte Dos"
 ENLACE = "https://emu-warez.com/requests/77"
 

@@ -60,6 +60,11 @@ function marcasTrackersDe(s: SettingsData, tags: string[]): Record<string, Marca
   }))
 }
 
+// eMuwarez's key is required only while no other tracker that can be uploaded to has one: an upload asks for its own tracker's.
+export function otherTrackerHasKey(s: SettingsData | null | undefined): boolean {
+  return (s?.other_trackers ?? []).some(o => o.configured && o.ids_checked)
+}
+
 // Cuántos campos difieren de lo cargado.
 function contarCambios(base: Record<string, string>, actual: Record<string, string>): number {
   return Object.keys(actual).filter(k => actual[k] !== base[k]).length
@@ -88,7 +93,7 @@ export function useConfigForm() {
   const [region, setRegion] = useState('')
   const [newKey, setNewKey] = useState('')
   const [newEmuKey, setNewEmuKey] = useState('')
-  // The other trackers' keys, by id: like the rest they are not loaded; removing one is asked apart.
+  // The other trackers' keys, by id: like the rest they are not loaded; removing one (eMuwarez's too) is asked apart.
   const [trackerKeys, setTrackerKeys] = useState<Record<string, string>>({})
   const [clearTrackerKeys, setClearTrackerKeys] = useState<Record<string, boolean>>({})
   const [emuUsername, setEmuUsername] = useState('')
@@ -313,7 +318,7 @@ export function useConfigForm() {
       const quitar: string[] = []
       if (qbitPass.trim()) payload.qbit_password = qbitPass.trim()
       else if (quitarQbitPass) quitar.push('qbit_password')
-      for (const [id, q] of Object.entries(clearTrackerKeys)) if (q && !keys[id]) quitar.push(`${id}_api_key`)
+      for (const [id, q] of Object.entries(clearTrackerKeys)) if (q && !keys[id] && !(id === 'emu' && payload.emu_api_key)) quitar.push(`${id}_api_key`)
       if (quitar.length) payload.clear = quitar
       if (quitarQui) payload.qbit_qui_proxy_clear = true
       else if (qbitQui.trim()) payload.qbit_qui_proxy_url = qbitQui.trim()

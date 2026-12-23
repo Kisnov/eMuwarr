@@ -12,6 +12,8 @@ from tests.test_uploadrr_events import _crear_job, _lanzar, _poner_ajustes, _ter
 from tests.test_subida_por_tracker import _clave, _fila, _peli, _trabajo, db_conn  # noqa: F401 (fixture)
 from tests.test_also_upload import _emu_completada, _entero, _pistas_con_idioma, _qbit, sin_hilos  # noqa: F401 (fixture)
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 _FIXTURES_COMPARTIDAS = (db_conn, sin_hilos)
 
 TEXTO = "[b]Notas del encode[/b]\n[spoiler]log[/spoiler]"
@@ -109,6 +111,19 @@ def test_si_no_se_puede_escribir_no_se_lanza(tmp_path):
     bloqueo.write_text("x", encoding="utf-8")
     with pytest.raises(ue.ConfigNoPreparada, match="saldría sin ella"):
         ue.preparar_descripcion_de_la_subida(bloqueo / "7-descripcion.txt", TEXTO)
+
+
+def test_la_carpeta_que_ya_estaba_queda_solo_para_el_dueno(tmp_path):
+    """Like the config beside it: mkdir leaves the mode of a folder that was already there."""
+    import os
+    import stat
+
+    carpeta = tmp_path / "config_uploadrr"
+    carpeta.mkdir(mode=0o755)
+    os.chmod(carpeta, 0o755)
+    ue.preparar_descripcion_de_la_subida(carpeta / "7-descripcion.txt", TEXTO)
+    assert stat.S_IMODE(carpeta.stat().st_mode) == 0o700
+    assert stat.S_IMODE((carpeta / "7-descripcion.txt").stat().st_mode) == 0o600
 
 
 def test_al_arrancar_se_barre_la_que_quedo(isolated_db):

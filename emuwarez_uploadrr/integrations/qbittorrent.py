@@ -16,7 +16,7 @@ import urllib.parse
 from typing import Any, Sequence
 
 from . import http_cliente
-from .base import tapar_claves, texto_de_error
+from .base import ERROR_URL_CON_PARAMETROS, has_query_or_fragment, tapar_claves, texto_de_error
 from .error_messages import connection_error_message, connection_failure_message, http_error_message, one_line
 from ..i18n import N_, t
 
@@ -179,6 +179,8 @@ def qbit_test_connection(url: str, port: str | int | None, username: str, passwo
         return {"ok": False, "error": t("La URL de qBittorrent no es válida")}
     if not base:
         return {"ok": False, "error": t("URL de qBittorrent vacía")}
+    if has_query_or_fragment(base):
+        return {"ok": False, "error": t(ERROR_URL_CON_PARAMETROS)}
 
     # Una sesión propia: la cookie del inicio de sesión viaja sola en la petición de la versión.
     with http_cliente.sesion() as sesion:
@@ -214,6 +216,8 @@ def qbit_listar_torrents(url: str, port: str | int | None, username: str, passwo
         raise ErrorQbit(t("La URL de qBittorrent no es válida")) from None
     if not base:
         raise ErrorQbit(t("qBittorrent no está configurado"))
+    if has_query_or_fragment(base):
+        raise ErrorQbit(t(ERROR_URL_CON_PARAMETROS))
     with http_cliente.sesion() as sesion:
         login = _iniciar_sesion(base, sesion, username, password, timeout)
         if not login["ok"]:

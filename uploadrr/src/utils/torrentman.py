@@ -75,8 +75,9 @@ class TorrentMaker:
         """Prepare the path based on metadata conditions."""
         if not meta.get("full_dir") and meta.get("is_dir"):
             os.chdir(path)
-            if len(_videos_sueltos(Path(path))) == 1:
-                return meta["filelist"][0]
+            videos = _videos_sueltos(Path(path))
+            if len(videos) == 1:  # the video itself: the folder's first file may be its .srt or .nfo
+                return str(videos[0])
         return str(path)
 
     def _get_filters(self, meta: dict) -> Tuple[list, list]:
@@ -613,7 +614,9 @@ _VIDEOS_DEL_TORRENT = {".mkv", ".mp4", ".ts"}
 
 def _videos_sueltos(carpeta: Path) -> list:
     """Los vídeos con los que TorrentMaker._prepare_path decide si el torrent de la carpeta es solo de su único vídeo."""
-    return sorted(f for f in carpeta.iterdir() if f.suffix.lower() in _VIDEOS_DEL_TORRENT and "sample" not in f.name.lower())
+    # A folder can be called like a video. A broken link still counts: with it left out, the pack would go up incomplete.
+    return sorted(f for f in carpeta.iterdir()
+                  if f.suffix.lower() in _VIDEOS_DEL_TORRENT and "sample" not in f.name.lower() and not f.is_dir())
 
 
 def _fichero_de_mas(carpeta: Path, en_torrent: set, meta: dict) -> Optional[str]:
@@ -687,7 +690,7 @@ def pieza_distinta(torrent_path: Path, contenido: Path) -> Optional[str]:
         cuantas = -(-total // largo_pieza)
         for i in sorted({0, cuantas // 2, cuantas - 1}) if cuantas else []:
             inicio = i * largo_pieza
-            sha1 = hashlib.sha1()
+            sha1 = hashlib.sha1(usedforsecurity=False)  # what BitTorrent v1 pieces are made of
             _leer_tramo(tramos, inicio, min(largo_pieza, total - inicio), sha1.update)
             if sha1.digest() != piezas[i * 20:(i + 1) * 20]:
                 return f"la pieza {i + 1} de {cuantas}"

@@ -7,11 +7,11 @@ import json
 import pytest
 
 from emuwarez_uploadrr.database import set_state
-from emuwarez_uploadrr.services import auto_requests
+from emuwarez_uploadrr.services import auto_requests, cli_config
 from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY
 from emuwarez_uploadrr.services.requests import SYNC_COMPLETA_KEY
 from emuwarez_uploadrr.services.settings import set_setting_canonical
-from emuwarez_uploadrr.services.trackers import EMU, LT, NOBS
+from emuwarez_uploadrr.services.trackers import EMU, LT, NOBS, TRACKERS
 
 NOW = dt.datetime(2026, 12, 18, 12, 0, tzinfo=dt.timezone.utc)
 
@@ -27,6 +27,12 @@ def conn(isolated_db):
     init_db(c)
     _read_everything(c, EMU)
     return c
+
+
+@pytest.fixture
+def emu_key(monkeypatch):
+    """eMuwarez's requests are read (here, with the old CLI's key): it can be chosen."""
+    monkeypatch.setattr(cli_config, "emu_api_key", lambda: "key")
 
 
 def _read_everything(c, tracker):
@@ -272,14 +278,14 @@ def test_the_create_link_fills_what_unit3d_takes_from_the_url(conn):
 
 # --- Settings ----------------------------------------------------------------
 
-def test_settings_default_to_1080p_any_type_and_1000_bonus(conn):
+def test_settings_default_to_1080p_any_type_and_1000_bonus(conn, emu_key):
     config = auto_requests.read_config(conn)
     assert (config["days"], config["bounty"], config["type"], config["resolution"]) == (7, 1000, "", "1080p")
     auto_requests.save_config(conn, {"resolution": ""})
     assert auto_requests.read_config(conn)["resolution"] == ""  # «any» stays any once chosen
 
 
-def test_settings_keep_what_is_saved_and_reject_what_does_not_fit(conn):
+def test_settings_keep_what_is_saved_and_reject_what_does_not_fit(conn, emu_key):
     auto_requests.save_config(conn, {"seasons": False, "days": 14, "resolution": " 1080p "})
     assert auto_requests.read_config(conn) == {**auto_requests.DEFAULTS, "seasons": False, "days": 14,
                                                "resolution": "1080p"}
@@ -289,14 +295,14 @@ def test_settings_keep_what_is_saved_and_reject_what_does_not_fit(conn):
     assert auto_requests.read_config(conn)["days"] == 14
 
 
-def test_the_api_reads_and_saves_the_settings_and_lists_candidates(client, auth_headers):
+def test_the_api_reads_and_saves_the_settings_and_lists_candidates(client, auth_headers, emu_key):
     assert client.get("/api/requests/auto/config", headers=auth_headers).json()["bounty"] == 1000
     saved = client.put("/api/requests/auto/config", json={"bounty": 2500}, headers=auth_headers)
     assert saved.status_code == 200 and saved.json()["bounty"] == 2500
     bad = client.put("/api/requests/auto/config", json={"bounty": 10}, headers=auth_headers)
     assert bad.status_code == 422 and bad.json()["detail"] == "La recompensa mínima es de 100 de bonus."
     no_key = client.put("/api/requests/auto/config", json={"tracker": NOBS.id}, headers=auth_headers)
-    assert no_key.status_code == 422 and no_key.json()["detail"].startswith("Elige eMuwarez")
+    assert no_key.status_code == 422 and no_key.json()["detail"].startswith("Elige un tracker con su clave")
     trackers = client.get("/api/requests/auto/trackers", headers=auth_headers).json()
     assert [t["id"] for t in trackers] == [EMU.id]
     assert "WEB-DL" in trackers[0]["types"] and "1080p" in trackers[0]["resolutions"]
@@ -317,6 +323,24 @@ def test_only_a_tracker_the_app_reads_can_be_chosen(conn):
     set_setting_canonical(conn, NOBS.clave("api_key"), "key")
     assert auto_requests.save_config(conn, {"tracker": NOBS.id})["tracker"] == NOBS.id
     set_setting_canonical(conn, NOBS.clave("api_key"), "")
+    assert auto_requests.read_config(conn)["tracker"] == EMU.id
+
+
+def test_a_tracker_without_a_requests_api_is_neither_offered_nor_saved(conn, client, auth_headers):
+    """Its open requests can't be read, so the list would wait for them forever."""
+    without_api = TRACKERS["oe"]
+    assert not without_api.has_requests_api
+    for tracker in (EMU, NOBS, without_api):
+        set_setting_canonical(conn, tracker.clave("api_key"), "key")
+    conn.commit()
+    trackers = client.get("/api/requests/auto/trackers", headers=auth_headers).json()
+    assert [t["id"] for t in trackers] == [EMU.id, NOBS.id]
+    refused = client.put("/api/requests/auto/config", json={"tracker": without_api.id}, headers=auth_headers)
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == ("Ese tracker no da sus peticiones por la API, así que no se sabe qué hay ya "
+                                        "pedido: elige otro.")
+    # One saved by an earlier version reads as eMuwarez.
+    set_setting_canonical(conn, auto_requests.SETTING_KEY, json.dumps({"tracker": without_api.id}))
     assert auto_requests.read_config(conn)["tracker"] == EMU.id
 
 

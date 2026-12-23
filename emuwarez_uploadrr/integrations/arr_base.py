@@ -17,7 +17,7 @@ import urllib.parse
 from typing import Any, Callable, Optional
 
 from . import http_cliente
-from .base import IntegrationError, tapar_claves, url_sin_claves
+from .base import ERROR_URL_CON_PARAMETROS, IntegrationError, has_query_or_fragment, tapar_claves, url_sin_claves
 from .error_messages import (
     bad_response_message, connection_error_message, connection_failure_message, http_error_message, one_line,
     site_of,
@@ -58,6 +58,8 @@ def normalize_base_url(url: str) -> str:
     url = (url or "").strip().rstrip("/")
     if not url:
         raise ArrClientError(t("URL vacía"))
+    if has_query_or_fragment(url):
+        raise ArrClientError(t(ERROR_URL_CON_PARAMETROS))
     if not url.startswith(("http://", "https://")):
         url = "http://" + url
     return url
@@ -82,7 +84,8 @@ def arr_request(
     lectura_larga: bool = False,
 ) -> Any:
     """Low-level HTTP request that raises ``ArrClientError`` subclasses. The whole call has a clock limit of `timeout`
-    + 5 s; `lectura_larga` (a whole library, a queue or history page) raises it to `max(timeout * 4, 60)`."""
+    + 5 s; `lectura_larga` (a whole library, a queue or history page) raises it, and httpx's timeout with it, as
+    `http_cliente.plazos` says."""
     body: bytes | None = None
     headers = {
         "Accept": "application/json",
@@ -94,12 +97,12 @@ def arr_request(
         headers["Content-Type"] = "application/json"
     # Estos mensajes llegan a la interfaz, al log y a la base: sin usuario:clave@ de la URL ni la API key repetida.
     url_segura = tapar_claves(url_sin_claves(url), api_key)
-    plazo = max(timeout * 4, 60) if lectura_larga else timeout + 5
+    red, plazo = http_cliente.plazos(timeout, lectura_larga=lectura_larga)
     try:
         # Redirects only to the same server (or its http to https upgrade): httpx would forward X-Api-Key to any host.
         # `con_plazo` bounds the whole call, DNS included (httpx's timeout doesn't cover a stuck resolver).
         resp = http_cliente.con_plazo(lambda: http_cliente.pedir(
-            method, url, cabeceras=headers, contenido=body, timeout=timeout, solo_mismo_servidor=True), plazo)
+            method, url, cabeceras=headers, contenido=body, timeout=red, solo_mismo_servidor=True), plazo)
         raw = http_cliente.texto(resp.content)
         return json.loads(raw) if raw else {}
     except http_cliente.PlazoAgotado:

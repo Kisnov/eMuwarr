@@ -23,8 +23,6 @@ settings_api: dict[str, str] = {
     "marcas_por_tracker: trackers desconocidos: {trackers}": "marcas_por_tracker: unknown trackers: {trackers}",
     "La API key de TMDb es obligatoria: no se puede guardar vacía":
         "The TMDb API key is required: it cannot be saved empty",
-    "La API key de eMuwarez es obligatoria: no se puede guardar vacía":
-        "The eMuwarez API key is required: it cannot be saved empty",
     "tracker_api_keys: trackers desconocidos: {trackers}": "tracker_api_keys: unknown trackers: {trackers}",
     "No se puede quitar: {nombres}": "Cannot remove: {nombres}",
     "API key de TMDb inválida: {motivo}": "Invalid TMDb API key: {motivo}",

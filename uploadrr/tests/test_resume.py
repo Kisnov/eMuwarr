@@ -103,6 +103,126 @@ def test_resolucion_y_temporada_guardadas_no_se_heredan_si_cambian(tmp_path):
     assert (resultado["resolution"], resultado["manual_season"], resultado["manual_episode"]) == ("1080p", "S02", "E05")
 
 
+def test_los_ids_de_otra_obra_no_se_heredan_si_cambia_el_tmdb(tmp_path):
+    """Con otro -tmdb, el IMDb guardado de la obra anterior se buscaba (AKA, idioma) y se subía con la nueva."""
+    item = tmp_path / "Peli"
+    guardado = tmp_path / "tmp" / "Peli"
+    guardado.mkdir(parents=True)
+    viejos = {"imdb_id": "0111161", "imdb": "tt0111161", "imdb_info": {"title": "Otra"}, "tvdb_id": "5",
+              "tvmaze_id": 6, "mal_id": 7, "anime": True}
+    (guardado / "meta.json").write_text(json.dumps({"tmdb": "1", "tmdb_manual": "1", "pasos_hechos": ["torrent"],
+                                                    **viejos}))
+
+    parser = build_parser({})
+    otro = apply_special_logic({"base_dir": str(tmp_path), **normalize_args(parser.parse_args(["-rs", "-tmdb", "2"]))})
+    resultado = _run(load_existing_meta(tmp_path, str(item), otro))
+    assert resultado["tmdb_manual"] == "2"
+    assert not any(resultado.get(clave) for clave in viejos)
+    assert resultado["pasos_hechos"] == ["torrent"]
+
+    mismo = apply_special_logic({"base_dir": str(tmp_path), **normalize_args(parser.parse_args(["-rs", "-tmdb", "1"]))})
+    resultado = _run(load_existing_meta(tmp_path, str(item), mismo))
+    assert {clave: resultado[clave] for clave in viejos if clave != "imdb"} == {
+        clave: valor for clave, valor in viejos.items() if clave != "imdb"}
+
+
+def test_editar_con_otro_tmdb_no_busca_con_los_ids_de_la_obra_anterior(tmp_path, monkeypatch):
+    """Al corregir -tmdb a mano, el meta en memoria aún traía el IMDb, TVDb, MAL… de la obra anterior."""
+    viejos = {"imdb_id": "0111161", "imdb": "tt0111161", "imdb_info": {"title": "Otra"}, "tvdb_id": "5",
+              "tvmaze_id": 6, "mal_id": 7, "anime": True}
+    meta = {"base_dir": str(tmp_path), "path": str(tmp_path / "Peli"), "uuid": "Peli", "tmdb": "1",
+            "tmdb_manual": "1", "category": "MOVIE", **viejos}
+    guardado = tmp_path / "tmp" / "Peli"
+    guardado.mkdir(parents=True)
+    (guardado / "meta.json").write_text(json.dumps(meta))
+    respuestas = iter(["-tmdb 2", "-tmdb 3 -imdb tt0000002", "-tmdb 1"])
+    monkeypatch.setattr(meta_mod.Prompt, "ask", lambda *a, **k: next(respuestas))
+    vistos = []
+
+    class Prep:
+        async def gather_prep(self, meta, mode):
+            vistos.append(dict(meta))
+            return meta
+
+    async def nombre(self, meta):
+        return "n", "n", "n", []
+
+    async def si(*a, **k):
+        return True
+
+    monkeypatch.setattr(meta_mod.NameGenerator, "get_name", nombre)
+    monkeypatch.setattr(meta_mod, "save_meta", si)
+    import src.utils.upload as upload_mod
+    monkeypatch.setattr(upload_mod, "get_confirmation", si)
+
+    _run(meta_mod.edit_meta(Prep(), dict(meta), [], {}, {}))
+    assert vistos[0]["tmdb_manual"] == "2"
+    assert not any(vistos[0].get(clave) for clave in viejos)
+    # Un IMDb dado en la misma corrección sí se usa.
+    _run(meta_mod.edit_meta(Prep(), dict(meta), [], {}, {}))
+    assert vistos[1]["tmdb_manual"] == "3"
+    assert vistos[1]["imdb"]
+    assert not any(vistos[1].get(clave) for clave in viejos if clave != "imdb")
+    # Con el mismo -tmdb los ids siguen siendo de esa obra.
+    _run(meta_mod.edit_meta(Prep(), dict(meta), [], {}, {}))
+    assert {clave: vistos[2][clave] for clave in viejos if clave != "imdb"} == {
+        clave: valor for clave, valor in viejos.items() if clave != "imdb"}
+
+
+def test_un_mal_dado_para_la_obra_anterior_no_se_hereda_si_cambia_el_tmdb(tmp_path):
+    """A saved -mal of the old title must not reach the new one. On a --resume normalize_args always brings "mal" (None
+    without -mal) and overwrite_keys already replaces the saved one, so the TMDb guard is only defensive here and this
+    test pins the behaviour: the regression test is the edit one just below."""
+    item = tmp_path / "Peli"
+    guardado = tmp_path / "tmp" / "Peli"
+    guardado.mkdir(parents=True)
+    (guardado / "meta.json").write_text(json.dumps({"tmdb": "1", "tmdb_manual": "1", "mal": ["5"]}))
+
+    parser = build_parser({})
+    sin_mal = apply_special_logic({"base_dir": str(tmp_path), **normalize_args(parser.parse_args(["-rs", "-tmdb", "2"]))})
+    assert not _run(load_existing_meta(tmp_path, str(item), sin_mal)).get("mal")
+    # Un -mal en la misma ejecución sí vale.
+    con_mal = apply_special_logic(
+        {"base_dir": str(tmp_path), **normalize_args(parser.parse_args(["-rs", "-tmdb", "2", "-mal", "9"]))})
+    assert _run(load_existing_meta(tmp_path, str(item), con_mal))["mal"] == ["9"]
+
+
+def test_editar_con_otro_tmdb_no_usa_el_mal_dado_para_la_obra_anterior(tmp_path, monkeypatch):
+    """El -mal de la obra anterior seguía en el meta en memoria al corregir -tmdb a mano."""
+    meta = {"base_dir": str(tmp_path), "path": str(tmp_path / "Peli"), "uuid": "Peli", "tmdb": "1",
+            "tmdb_manual": "1", "category": "MOVIE", "mal": ["5"]}
+    guardado = tmp_path / "tmp" / "Peli"
+    guardado.mkdir(parents=True)
+    (guardado / "meta.json").write_text(json.dumps(meta))
+    respuestas = iter(["-tmdb 2", "-tmdb 3 -mal 9", "-tmdb 1"])
+    monkeypatch.setattr(meta_mod.Prompt, "ask", lambda *a, **k: next(respuestas))
+    vistos = []
+
+    class Prep:
+        async def gather_prep(self, meta, mode):
+            vistos.append(dict(meta))
+            return meta
+
+    async def nombre(self, meta):
+        return "n", "n", "n", []
+
+    async def si(*a, **k):
+        return True
+
+    monkeypatch.setattr(meta_mod.NameGenerator, "get_name", nombre)
+    monkeypatch.setattr(meta_mod, "save_meta", si)
+    import src.utils.upload as upload_mod
+    monkeypatch.setattr(upload_mod, "get_confirmation", si)
+
+    for _ in range(3):
+        _run(meta_mod.edit_meta(Prep(), dict(meta), [], {}, {}))
+    assert vistos[0]["tmdb_manual"] == "2" and not vistos[0].get("mal")
+    # Un -mal dado en la misma corrección sí se usa.
+    assert vistos[1]["tmdb_manual"] == "3" and vistos[1]["mal"] == ["9"]
+    # Con el mismo -tmdb el -mal sigue siendo de esa obra.
+    assert vistos[2]["mal"] == ["5"]
+
+
 def test_un_meta_json_truncado_no_aborta_ni_da_pasos_por_hechos(tmp_path):
     item = tmp_path / "Peli"
     guardado = tmp_path / "tmp" / "Peli"

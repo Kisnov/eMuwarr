@@ -27,10 +27,27 @@ library: dict[str, str] = {
     "1 vídeo en la carpeta": "1 video in the folder",
     "{n} vídeos en la carpeta": "{n} videos in the folder",
     "No existe o no se puede leer la carpeta {ruta}": "The folder {ruta} does not exist or cannot be read",
-    "La carpeta «{nombre}» no tiene vídeos y su biblioteca ya tiene elementos: no se borra nada, por si el disco no "
-    "está montado. Si la has vaciado a propósito, quita la instancia.":
-        "The folder “{nombre}” has no videos and its library already has items: nothing is deleted, in case the disk "
-        "is not mounted. If you emptied it on purpose, remove the instance.",
+    "No se ve ningún vídeo en la carpeta «{nombre}» y su biblioteca tiene {n}: no se ha borrado nada, por si el disco "
+    "no está montado, y no se suben mientras. Si la has vaciado a propósito, quítalos desde Instancias.":
+        "No video can be seen in the folder “{nombre}” and its library has {n}: nothing was deleted, in case the disk "
+        "is not mounted, and they are not uploaded meanwhile. If you emptied it on purpose, remove them from Instances.",
+    "{n} vídeo(s) de la carpeta «{nombre}» no se ven, quizá porque su disco no está montado o ha cambiado: no se ha "
+    "borrado ninguno y no se suben mientras. Si ya no están, quítalos desde Instancias.":
+        "{n} video(s) in the folder “{nombre}” can't be seen, perhaps because their disk is not mounted or has changed: "
+        "none was deleted and they are not uploaded meanwhile. If they are really gone, remove them from Instances.",
+    "Se han quitado los vídeos que confirmaste ({quitados}). Hay otros {n} de la carpeta «{nombre}» que tampoco se "
+    "ven, quizá porque su disco no está montado o ha cambiado: esos no se han borrado y no se suben mientras. Si ya no "
+    "están, quítalos desde Instancias.":
+        "The videos you confirmed were removed ({quitados}). Another {n} in the folder “{nombre}” can't be seen either, "
+        "perhaps because their disk is not mounted or has changed: those were not deleted and are not uploaded "
+        "meanwhile. If they are really gone, remove them from Instances.",
+    "La carpeta «{nombre}» ha cambiado de ruta mientras se sincronizaba: no se ha quitado nada. Vuelve a "
+    "sincronizarla.":
+        "The folder “{nombre}” was moved to another path while it was syncing: nothing was removed. Sync it again.",
+    "Los vídeos retenidos ya no son los que confirmaste quitar: no se ha quitado ninguno de ellos; vuelve a "
+    "confirmarlo en Instancias.":
+        "The held videos are no longer the ones you confirmed removing: none of them was removed; confirm it "
+        "again in Instances.",
     "El elemento {item_id} no es de una carpeta manual": "Item {item_id} is not from a manual folder",
     "Esta ficha es una película: elige una película de TMDb": "This entry is a movie: choose a movie from TMDb",
     "Esta ficha es una serie: elige una serie de TMDb": "This entry is a series: choose a series from TMDb",

@@ -39,7 +39,7 @@ def analyze_for_app(path: str, *, conn=None) -> dict | None:
     try:
         result = analyze(path, budget_s=DEFAULT_BUDGET_S, conn=conn)
     except Exception:  # noqa: BLE001 — this is a best-effort refinement, not a hard dependency
-        logger.warning("source_engine analysis failed for %s", path, exc_info=True)
+        logger.warning("source_engine: falló el análisis de %s", path, exc_info=True)
         return None
     if result.get("error"):
         return None

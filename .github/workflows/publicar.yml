@@ -100,6 +100,11 @@ jobs:
             echo "::error::El commit de ref es demasiado antiguo: su scripts/publicar_version.py publica el manifiesto en un repo que ya no existe."
             exit 1
           fi
+          # The CI that tests it is this branch's, and runs this script from the chosen commit.
+          if [ -n "$REF" ] && [ ! -f scripts/paquetes-ci.sh ]; then
+            echo "::error::El commit de ref es demasiado antiguo: no tiene el scripts/paquetes-ci.sh que el CI ejecuta."
+            exit 1
+          fi
           if [ "$RAMA" = multitracker ] && [ "$PRUEBA" != true ] && [ "$EVENTO" != push ]; then
             echo "::error::Desde multitracker solo se construye :multitracker (solo_prueba); las versiones salen de dev."
             exit 1

@@ -27,12 +27,21 @@ def mkvmerge(args):
         if opcion == "--track-name":
             tid, nombre = valor.split(":", 1)
             por_id[int(tid)]["properties"]["track_name"] = nombre
+        elif opcion == "--language":
+            tid, idioma = valor.split(":", 1)
+            por_id[int(tid)]["properties"]["language"] = idioma
         elif opcion == "--default-track-flag":
             tid, flag = valor.split(":", 1)
             por_id[int(tid)]["properties"]["default_track"] = flag == "1"
         elif opcion == "--track-order":
             orden = [int(x.split(":")[1]) for x in valor.split(",")]
     datos["tracks"] = [dict(por_id[tid], id=n) for n, tid in enumerate(orden)]
+    vistos = {0, None}
+    for n, pista in enumerate(datos["tracks"]):  # como el de verdad: un UID repetido o a cero sale con otro
+        props = pista["properties"]
+        if props.get("uid") in vistos:
+            props["uid"] = 9000 + n
+        vistos.add(props["uid"])
     with open(salida, "w", encoding="utf-8") as fh:
         json.dump(datos, fh)
     print("#GUI#progress 50%")
@@ -42,7 +51,12 @@ def mkvmerge(args):
 
 def mkvpropedit(args):
     ruta, datos, actual = args[0], _leer(args[0]), None
-    por_uid = {t["properties"].get("uid"): t["properties"] for t in datos["tracks"]}
+    por_uid = {t["properties"].get("uid"): t["properties"] for t in reversed(datos["tracks"])}  # la primera
+    pedidas = [int(v[6:]) for v in args if v.startswith("track:") and v[6:].isdigit()]
+    uids = [datos["tracks"][n - 1]["properties"].get("uid") or 0 for n in pedidas]
+    if len(set(uids)) < len(uids):  # como el de verdad: las toma por la misma
+        print("Warning: The edit specifications resolve to the same track.")
+        return 1
     for opcion, valor in zip(args[1:], args[2:]):
         if opcion == "--edit":
             if valor == "info":
@@ -53,7 +67,9 @@ def mkvpropedit(args):
                 actual = datos["tracks"][int(valor.split(":", 1)[1]) - 1]["properties"]
         elif opcion == "--set":
             clave, v = valor.split("=", 1)
-            if clave == "flag-default":
+            if clave == "track-uid":
+                actual["uid"] = int(v)
+            elif clave == "flag-default":
                 actual["default_track"] = v == "1"
             else:
                 actual["track_name" if clave == "name" else clave] = v

@@ -63,33 +63,6 @@
   opacity: 0.35;
 }
 
-/* LogsPage */
-.logs-pagina { height: 100%; }
-.logs-barra { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
-.form-input.logs-buscar { min-width: 240px; }
-.form-input.form-select.logs-nivel { width: 150px; }
-.checkbox-label.logs-auto { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.logs-contador { font-size: 12px; color: var(--text-muted); margin-left: auto; }
-.activity-section.logs-caja { padding: 0; }
-.logs-aviso { padding: 20px; color: var(--text-muted); }
-.logs-aviso.logs-aviso-error { color: var(--color-missing); }
-.logs-lista {
-  max-height: calc(var(--vh100) * 0.7);
-  overflow: auto;
-  font-family: var(--font-mono);
-  font-size: 12px;
-}
-.logs-linea {
-  display: flex;
-  gap: 10px;
-  padding: 3px 12px;
-  border-bottom: 1px solid var(--border);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.logs-tiempo { color: var(--text-muted); flex-shrink: 0; }
-.logs-nivel-linea { font-weight: 700; flex-shrink: 0; width: 64px; }
-
 /* ProviderPriorityPicker */
 .provprio-sin-icono { display: inline-flex; opacity: 0.4; }
 .provprio-enlace { display: flex; flex-shrink: 0; }

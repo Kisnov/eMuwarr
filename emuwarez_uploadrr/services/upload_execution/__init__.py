@@ -27,7 +27,6 @@ from .comun import (  # noqa: F401
     redact_secrets,
     _get_db_conn,
     _now,
-    _get_setting,
     _collect_secrets,
     resultado_incierto,
 )
@@ -49,7 +48,6 @@ from .registro import (  # noqa: F401
     get_upload_job_artifacts,
 )
 from .estado import (  # noqa: F401
-    _update_job_status,
     _avanzar_job,
     _finalize_job_status,
     _check_trailer_and_log,

@@ -28,6 +28,11 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   tokens are all `tv*`) and its rate limit (`rules.requests_per_minute`, otherwise `limitador_compartido.DEFAULT_CAPACITY`). The
   English rules read `library_items.original_language` (from Radarr/Sonarr) to know whether content is in English; where
   a rule needs it and it is NULL (until the next sync), it blocks.
+- No tracker is required, eMuwarez included: a tracker is offered as a destination when it has its key and its ids were
+  checked (`trackers.para_subir`), an upload asks for its own tracker's key (`trackers.motivo_para_no_subir`), and what
+  needs one tracker when none was chosen takes `trackers.default_among` (eMuwarez if it is there, else the first).
+  Removing a key goes through `settings.clear_setting`, which empties the old-name row too: otherwise it would come back.
+  `tests/test_tracker_special_cases.py` counts the places that name eMuwarez apart: that number never goes up.
 
 ## Client and rate limits
 
@@ -40,7 +45,11 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   both ways (JSON 401) is remembered in memory (`emu.clave_rechazada`): long walks (catalog, requests, «Tus subidas»)
   fail without asking and the hourly profile read skips it, until a call with it works (the connection test,
   «Actualizar»), the key changes or the app restarts. A full walk whose first `meta` already says it has more than
-  `max_pages` pages stops there; a requests sync that hit a 429 keeps its hour, and «Forzar» still waits 15 min.
+  `max_pages` pages stops there, and so does a walk whose tracker gives back a page it already gave (`emu._comprobar_avance`;
+Uploadrr's duplicate search, a next link it already followed): an error for that run, not a slot per page up to the
+limit. A requests sync that hit a 429 keeps its hour, and «Forzar» still waits 15 min. The connection test («Probar
+conexión», the wizard, the checks before an upload) has a wall-clock limit for its network part, DNS included
+(`integration_tests.PLAZO_PRUEBA`).
   `uploadrr/src/utils/cliente_unit3d.py` is a byte-identical copy (`test_cliente_unit3d.py`; stdlib only, Python 3.9).
 - TMDb keys travel in the URL query, and so do eMuwarez's on that retry. Never log or return a raw URL: use
   `integrations.base.url_sin_claves`.

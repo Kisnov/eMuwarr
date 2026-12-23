@@ -172,6 +172,7 @@ def preparar_descripcion_de_la_subida(ruta: str | os.PathLike, texto: str) -> No
     ruta = Path(ruta)
     try:
         ruta.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(ruta.parent, 0o700)  # mkdir leaves the mode of one that was there
         ruta.unlink(missing_ok=True)  # la de un intento que no se borró
         with os.fdopen(os.open(ruta, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as destino:
             destino.write(texto.encode("utf-8"))

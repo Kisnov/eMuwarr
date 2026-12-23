@@ -67,6 +67,21 @@ def test_library_diagnostics_empty(isolated_db, capsys):
     assert rc == 0
 
 
+def test_the_cli_drops_a_stale_queue_diagnosis_as_the_web_does(isolated_db, capsys):
+    from emuwarez_uploadrr.database import connect, init_db
+    conn = connect(isolated_db / "emuwarez_uploadrr.db")
+    init_db(conn)
+    conn.execute("INSERT INTO library_items (item_type, title, instance_id, external_id, local_status, instance_type,"
+                 " arr_queue_status) VALUES ('movie', 'Peli', 1, '42', 'Faltante', 'radarr', 'downloading')")
+    conn.commit()
+    conn.close()
+
+    for comando in (["library", "diagnostics"], ["missing", "diagnostics"], ["library", "show", "1"]):
+        assert _run_cli(comando, isolated_db) == 0
+        salida = capsys.readouterr().out
+        assert "Peli" in salida and "downloading" not in salida, comando
+
+
 def test_missing_diagnostics_empty(isolated_db, capsys):
     rc = _run_cli(["missing", "diagnostics"], isolated_db)
     assert rc == 0

@@ -95,8 +95,8 @@ const AJUSTES: SettingsData = {
   emu_api_key_configured: true,
   emu_api_key_masked: 'emu****5678',
   other_trackers: [
-    { id: 'nobs', nombre: 'N.O.B.S', url: 'https://nobs.rawsmoke.net', configured: true, masked: 'nobs…1234' },
-    { id: 'mnv', nombre: 'Milnueve', url: 'https://tracker.milnueve.cc', configured: false, masked: null },
+    { id: 'nobs', nombre: 'N.O.B.S', url: 'https://nobs.rawsmoke.net', configured: true, masked: 'nobs…1234', ids_checked: true },
+    { id: 'mnv', nombre: 'Milnueve', url: 'https://tracker.milnueve.cc', configured: false, masked: null, ids_checked: true },
   ],
   marcas_por_tracker: { nobs: null, mnv: { personal_release: ['OTRO'], anonimos: [] } },
   emu_username: 'gabriel',
@@ -379,14 +379,37 @@ describe('Configuración: the shared form', () => {
 
   it('«Quitar la clave» de N.O.B.S la manda en `clear`; Milnueve, sin clave guardada, no tiene el botón', async () => {
     await montar()
-    expect([...document.body.querySelectorAll('button')].filter(x => x.textContent?.trim() === 'Quitar la clave')).toHaveLength(1)
-    await pulsar(boton('Quitar la clave'))
+    const quitar = [...document.querySelectorAll<HTMLButtonElement>('[data-area="otros-trackers"] button')].filter(x => x.textContent?.trim() === 'Quitar la clave')
+    expect(quitar).toHaveLength(1)
+    await pulsar(quitar[0])
     expect(campo('API key de N.O.B.S').placeholder).toBe('Se quitará al guardar')
     expect(hayCambios()).toBe(true)
     await pulsar(boton('Guardar'))
     const payload = vi.mocked(updateSettings).mock.calls[0][0]
     expect(payload.clear).toEqual(['nobs_api_key'])
     expect(payload).not.toHaveProperty('tracker_api_keys')
+  })
+
+  it("eMuwarez's key can be removed too; typing a new one takes that back", async () => {
+    await montar()
+    const area = document.querySelector('[data-area="emuwarez"]')!
+    const quitar = () => [...area.querySelectorAll('button')].find(x => /^(Quitar la clave|No quitarla)$/.test(x.textContent!.trim()))
+    await pulsar(quitar()!)
+    const clave = area.querySelector<HTMLInputElement>('input[type="password"]')!
+    expect(clave.placeholder).toBe('Se quitará al guardar')
+    expect(hayCambios()).toBe(true)
+    const unsaved = (id: string) => !!document.querySelector(`a.aj-lateral__enlace[href="/settings/${id}"] .aj-lateral__cambio`)
+    expect([unsaved('emuwarez'), unsaved('otros-trackers')]).toEqual([true, false])
+    await escribir(clave, 'nueva')
+    expect(quitar()).toBeUndefined()
+    await escribir(clave, '')
+    expect(hayCambios()).toBe(false)
+
+    await pulsar(quitar()!)
+    await pulsar(boton('Guardar'))
+    const payload = vi.mocked(updateSettings).mock.calls[0][0]
+    expect(payload.clear).toEqual(['emu_api_key'])
+    expect(payload).not.toHaveProperty('emu_api_key')
   })
 
   it('una URL de qBittorrent inválida no se guarda', async () => {
@@ -707,11 +730,21 @@ describe('Configuración: overview, areas and address', () => {
     }))
     await montar()
     expect(franja()).toBeNull()
-    // eMuwarez's own row still says its key is missing, in the same word as its area and the side list.
+    // eMuwarez's own row still says it has no key, without red: it is not required.
     expect(state('emuwarez')?.textContent).toBe('Sin clave')
-    expect(state('emuwarez')?.className).toContain('aj-estado--falta')
+    expect(state('emuwarez')?.className).toContain('aj-estado--neutro')
     expect(within('emuwarez').querySelector('.aj-cab .aj-estado')?.textContent).toBe('Sin clave')
-    expect(document.querySelector('a.aj-lateral__enlace[href="/settings/emuwarez"] .aj-lateral__marca')?.textContent).toBe('Sin clave')
+    expect(document.querySelector('a.aj-lateral__enlace[href="/settings/emuwarez"] .aj-lateral__marca')).toBeNull()
+  })
+
+  it('a key of a tracker that can\'t be uploaded to yet does not replace the eMuwarez one', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => ({
+      ...structuredClone(AJUSTES), emu_api_key_configured: false, emu_api_key_masked: null,
+      other_trackers: AJUSTES.other_trackers.map(o => ({ ...o, ids_checked: false })),
+    }))
+    await montar()
+    expect(franja()).not.toBeNull()
+    expect(state('emuwarez')?.className).toContain('aj-estado--falta')
   })
 
   it('qBittorrent with only qui\'s proxy counts as set up, as the backend counts it', async () => {
@@ -2205,6 +2238,7 @@ describe('Configuración: focus, optional states and what an upload needs', () =
 
   it('on the narrow-screen picker the focus stays on it after a change, so the arrows reach every area', async () => {
     await montar(false, '/settings/emuwarez')
+    await frames()  // the area opened by its address takes the focus first
     const selector = document.querySelector<HTMLSelectElement>('.aj-lateral__selector select')!
     selector.focus()
     for (const id of ['otros-trackers', 'tmdb', 'diagnostico', 'backup']) {
@@ -2217,6 +2251,27 @@ describe('Configuración: focus, optional states and what an upload needs', () =
     await openArea('tmdb')
     await frames()
     expect(document.activeElement).toBe(within('tmdb'))
+  })
+
+  it('areas changed in the picker faster than the screen paints keep the focus on it too', async () => {
+    await montar(false, '/settings/emuwarez')
+    await frames()
+    const selector = document.querySelector<HTMLSelectElement>('.aj-lateral__selector select')!
+    selector.focus()
+    const queued = new Map<number, FrameRequestCallback>()
+    let last = 0
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { queued.set(++last, cb); return last })
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => { queued.delete(id) })
+    try {
+      await escribir(selector, 'otros-trackers')
+      await escribir(selector, 'tmdb')
+      await act(async () => { for (const cb of [...queued.values()]) cb(0) })
+    } finally {
+      raf.mockRestore()
+      cancel.mockRestore()
+    }
+    expect(openAreas()).toEqual(['tmdb'])
+    expect(document.activeElement).toBe(selector)
   })
 
   it('a side-list name cut by its ellipsis shows the whole name on hover; one that fits gets no tooltip', async () => {

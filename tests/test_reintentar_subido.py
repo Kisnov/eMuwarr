@@ -24,6 +24,8 @@ from tests.test_uploadrr_events import (  # noqa: F401
 from tests.test_subida_por_tracker import _fila, _peli, _trabajo
 from tests.test_also_upload import sin_hilos  # noqa: F401 (fixture)
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 _FIXTURES_COMPARTIDAS = (db_conn, sin_hilos)
 
 YA_ESTA = "ya está en"
@@ -251,6 +253,14 @@ def test_the_legacy_retry_only_retries_the_tip_of_the_chain(db_conn):
     r = retry_upload_job(jid, dry_run=False, start=True, confirmation=CONFIRMATION_TOKEN)
     assert r["ok"] is False and r["error"] == "blocked" and f"#{hijo}" in r["message"]
     assert _reintentos(db_conn, jid) == 1
+
+
+def test_the_legacy_retry_refuses_a_job_deleted_meanwhile(db_conn):
+    jid = _fallida_suelta(db_conn)
+    original = ciclo_de_vida.get_upload_job(jid, conn=db_conn)
+    db_conn.execute("DELETE FROM upload_jobs WHERE id = ?", (jid,))
+    db_conn.commit()
+    assert str(jid) in ciclo_de_vida._retry_blocked_reason(db_conn, jid, original, False)
 
 
 def test_a_refused_legacy_start_keeps_a_job_another_start_claimed(db_conn):

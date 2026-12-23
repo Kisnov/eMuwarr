@@ -24,10 +24,10 @@ from typing import Any, Optional
 
 from ..database import get_state
 from .emu_catalog import _clave, catalogo_cubre, catalogo_leido
-from .requests import FILLED_STATUSES, SYNC_COMPLETA_KEY
+from .requests import FILLED_STATUSES, SYNC_COMPLETA_KEY, trackers_to_read
 from .library.panel import _rec_content_name
 from .settings import get_setting_canonical, leer_ajuste, set_setting_canonical
-from .trackers import EMU, TRACKERS, Tracker, with_key
+from .trackers import EMU, TRACKERS, Tracker, default_among
 from ..integrations import emu
 
 SETTING_KEY = "requests.auto"
@@ -49,29 +49,35 @@ DEFAULTS: dict[str, Any] = {
 
 
 class ConfigError(ValueError):
-    """A value the settings can't take, in `field`."""
+    """A value the settings can't take, in `field`; `reason`, when that field has more than one."""
 
-    def __init__(self, field: str):
+    def __init__(self, field: str, reason: str = ""):
         super().__init__(field)
         self.field = field
+        self.reason = reason
+
+
+def _saved(conn: sqlite3.Connection) -> dict[str, Any]:
+    try:
+        saved = json.loads(get_setting_canonical(conn, SETTING_KEY) or "{}")
+    except ValueError:
+        return {}
+    return saved if isinstance(saved, dict) else {}
 
 
 def read_config(conn: sqlite3.Connection) -> dict[str, Any]:
     """The saved settings over the defaults; anything unreadable is the default."""
-    try:
-        saved = json.loads(get_setting_canonical(conn, SETTING_KEY) or "{}")
-    except ValueError:
-        saved = {}
-    if not isinstance(saved, dict):
-        saved = {}
+    saved = _saved(conn)
     config = dict(DEFAULTS)
     for key, default in DEFAULTS.items():
         value = saved.get(key)
         if value is not None and isinstance(value, type(default)):
             config[key] = value
-    # A tracker whose key was removed since is no longer read: back to eMuwarez.
-    if config["tracker"] not in _usable(conn):
-        config["tracker"] = DEFAULTS["tracker"]
+    # A tracker whose key was removed since, or without a requests API, is not read: back to the one a new choice
+    # starts with.
+    usable = _usable(conn)
+    if config["tracker"] not in {tracker.id for tracker in usable}:
+        config["tracker"] = default_among(usable).id
     table = emu.tabla_de_peticiones(TRACKERS[config["tracker"]].uploadrr)
     for key, labels in (("type", table["types"]), ("resolution", table["resolutions"])):
         if config[key] and config[key] not in labels:
@@ -79,9 +85,10 @@ def read_config(conn: sqlite3.Connection) -> dict[str, Any]:
     return config
 
 
-def _usable(conn: sqlite3.Connection) -> set[str]:
-    """The trackers a request can go to: the ones the app reads (eMuwarez, and the others with a key)."""
-    return {tracker.id for tracker in with_key(conn)}
+def _usable(conn: sqlite3.Connection) -> list[Tracker]:
+    """The trackers a request can go to: the ones whose requests are read (`trackers_to_read`). Without them nobody can
+    tell what is already asked there, so nothing would ever be proposed."""
+    return [tracker for tracker, _key in trackers_to_read(conn)]
 
 
 def validate(changes: dict[str, Any], current: dict[str, Any], usable: set[str]) -> dict[str, Any]:
@@ -102,7 +109,8 @@ def validate(changes: dict[str, Any], current: dict[str, Any], usable: set[str])
             raise ConfigError(key)
         config[key] = value.strip() if isinstance(value, str) else value
     if config["tracker"] not in usable:
-        raise ConfigError("tracker")
+        chosen = TRACKERS.get(config["tracker"])
+        raise ConfigError("tracker", "no_requests_api" if chosen and not chosen.has_requests_api else "")
     if not 1 <= config["days"] <= MAX_DAYS:
         raise ConfigError("days")
     if config["bounty"] < MIN_BOUNTY:
@@ -121,8 +129,11 @@ _SAVE_LOCK = threading.Lock()
 
 def save_config(conn: sqlite3.Connection, changes: dict[str, Any]) -> dict[str, Any]:
     with _SAVE_LOCK:
-        config = validate(changes, read_config(conn), _usable(conn))
-        set_setting_canonical(conn, SETTING_KEY, json.dumps(config, ensure_ascii=False))
+        config = validate(changes, read_config(conn), {tracker.id for tracker in _usable(conn)})
+        # Only what was changed: a tracker shown because the chosen one has no key now doesn't replace it for good.
+        # With none chosen yet, the one shown is the choice.
+        stored = {"tracker": config["tracker"], **_saved(conn), **{key: config[key] for key in changes}}
+        set_setting_canonical(conn, SETTING_KEY, json.dumps(stored, ensure_ascii=False))
         conn.commit()
     return config
 
@@ -224,10 +235,9 @@ def create_url(tracker: Tracker, candidate: dict) -> str:
 
 
 def options(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """The trackers a request can go to (those the app reads: eMuwarez, and the others with a key) with the types and
-    resolutions their form offers."""
+    """The trackers a request can go to (`_usable`) with the types and resolutions their form offers."""
     result = []
-    for tracker in with_key(conn):
+    for tracker in _usable(conn):
         table = emu.tabla_de_peticiones(tracker.uploadrr)
         result.append({"id": tracker.id, "name": tracker.nombre, "types": table["types"],
                        "resolutions": table["resolutions"], "series": table["tv"] is not None
