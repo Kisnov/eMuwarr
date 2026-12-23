@@ -1791,9 +1791,21 @@ def upload_target(nombre: str, fichero: str | None) -> str:
     tracker), so a probe that fails today doesn't move it; else the one where `fichero` gets a hard link. An extra
     folder that lost its disk marker is skipped here too (maybe the directory under an unmounted disk)."""
     from .upload_folder import UPLOADS_ROOT, disk_marked, root_for, uploads_roots
-    raiz = next((r for r in uploads_roots() if (r == UPLOADS_ROOT or disk_marked(r))
-                 and os.path.lexists(os.path.join(r, nombre))), None) or root_for(fichero)
-    return os.path.join(raiz, nombre)
+    for root in uploads_roots():
+        if root == UPLOADS_ROOT or disk_marked(root):
+            target = _inside(root, nombre)
+            if os.path.lexists(target):
+                return target
+    return _inside(root_for(fichero), nombre)
+
+
+def _inside(root: str, name: str) -> str:
+    """`name` as an entry of `root`. A name comes from a title (the user can write it), already cleaned: one that still
+    leaves the folder, or is the folder itself, is an error."""
+    path = os.path.normpath(os.path.join(root, name))
+    if not path.startswith(os.path.join(root, "")):
+        raise ValueError(f"Nombre no válido para la carpeta de subidas: {name!r}")
+    return path
 
 
 def _links_to_replace(origen: str, conn, destino: str) -> int:

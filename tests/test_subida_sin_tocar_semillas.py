@@ -1392,3 +1392,10 @@ def test_a_shared_file_whose_track_name_says_more_than_its_tag_is_not_another_la
                  if c["id"] == "idioma_audio")
     assert check["status"] == "ok", check
     assert _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")["job"]["status"] == "ready"
+
+
+@pytest.mark.parametrize("name", ["", ".", "..", "../otra", "/etc/x"])
+def test_a_name_that_leaves_the_uploads_folder_has_no_target(entorno, name):
+    with pytest.raises(ValueError):
+        uq.upload_target(name, None)
+    assert uq.upload_target("Peli..2024.mkv", None) == str(entorno["uploads"] / "Peli..2024.mkv")
