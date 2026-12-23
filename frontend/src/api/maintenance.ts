@@ -1,4 +1,4 @@
-import { api, ApiClientError, clearToken, getToken } from './client'
+import { api, ApiClientError, extractErrorDetail, getToken, handleUnauthorized } from './client'
 import { guardarArchivo } from '../utils/descargar'
 import { t } from '../i18n'
 
@@ -109,17 +109,12 @@ async function peticionDeArchivo(
   } catch (err) {
     throw new ApiClientError(t('No se pudo conectar con el servidor: la petición no llegó a completarse.'), 0, err)
   }
-  if (resp.status === 401) {
-    clearToken()
-    throw new ApiClientError(t('No autorizado'), 401, null)
-  }
+  // A 401 here is a 401 like any other: the app leaves for the login screen (or holds it during a restore).
+  if (resp.status === 401) throw handleUnauthorized()
   if (!resp.ok) {
-    let detalle = resp.statusText
-    try {
-      const cuerpo = await resp.json()
-      if (typeof cuerpo?.detail === 'string') detalle = cuerpo.detail
-    } catch { /* sin cuerpo JSON: vale el texto del estado */ }
-    throw new ApiClientError(detalle, resp.status, null)
+    let cuerpo: unknown = null
+    try { cuerpo = await resp.json() } catch { /* sin cuerpo JSON: vale el texto del estado */ }
+    throw new ApiClientError(extractErrorDetail(cuerpo, resp.statusText), resp.status, cuerpo)
   }
   return resp
 }

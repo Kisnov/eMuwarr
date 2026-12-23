@@ -24,6 +24,8 @@ vi.mock('../../api/auth', () => ({
   getMe: vi.fn(), changeCredentials: vi.fn(), getSessions: vi.fn(), closeOtherSessions: vi.fn(),
 }))
 vi.mock('../../api/system', () => ({ getUploadConcurrencyEstimate: vi.fn() }))
+// The provider order picker reads its list on its own: answered, so its retry doesn't join the page's.
+vi.mock('../../api/nomenclature', () => ({ getEmuProviders: vi.fn(async () => ({ providers: [] })) }))
 vi.mock('../../api/widget', () => ({
   getWidgetKeyStatus: vi.fn(), generateWidgetKey: vi.fn(), removeWidgetKey: vi.fn(),
 }))
@@ -1205,6 +1207,50 @@ describe('Configuración: search and save bar', () => {
     expect(() => boton('Guardar configuración')).toThrow()
     await pulsar(boton('Guardar'))
     expect(updateSettings).toHaveBeenCalledTimes(1)
+    expect(cambios()).toBeUndefined()
+  })
+
+  it('a template the server trims on save leaves no change pending: the form takes the saved value', async () => {
+    // The backend strips text settings, so «Firma\n» comes back as «Firma».
+    const guardar = vi.mocked(updateSettings).getMockImplementation()!
+    vi.mocked(updateSettings).mockImplementation(async p => ({
+      ...(await guardar(p)), descripcion_plantilla: typeof p.descripcion_plantilla === 'string' ? p.descripcion_plantilla.trim() : null,
+    }))
+    await montar()
+    const plantilla = document.querySelector<HTMLTextAreaElement>('textarea.asist-descripcion')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(plantilla, 'Firma\n')
+      plantilla.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(cambios()).toBe('1 campo ha cambiado')
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[0][0].descripcion_plantilla).toBe('Firma\n')
+    expect(cambios()).toBeUndefined()
+    expect(hasUnsavedChanges()).toBe(false)
+    expect(plantilla.value).toBe('Firma')
+  })
+
+  it('a toggle changed while the save is on its way keeps the new value and stays a pending change', async () => {
+    // The page locks its areas while saving; the form itself must still not drop a later edit for the saved value.
+    await montar()
+    await openArea('subida')
+    const logo = campo('Subir el logo del contenido', 'subida')
+    expect(logo.checked).toBe(true)
+    await pulsar(logo)
+    expect(cambios()).toBe('1 campo ha cambiado')
+    let answer: () => void = () => {}
+    const real = vi.mocked(updateSettings).getMockImplementation()!
+    vi.mocked(updateSettings).mockImplementationOnce(p => new Promise(resolve => { answer = () => resolve(real(p)) }))
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[0][0].emu_add_logo).toBe(false)
+    await pulsar(logo)
+    expect(logo.checked).toBe(true)
+    await act(async () => { answer() })
+    await esperar()
+    expect(logo.checked).toBe(true)
+    expect(cambios()).toBe('1 campo ha cambiado')
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[1][0].emu_add_logo).toBe(true)
     expect(cambios()).toBeUndefined()
   })
 

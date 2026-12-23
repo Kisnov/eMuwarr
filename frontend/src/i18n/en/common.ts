@@ -68,6 +68,7 @@ export const common: Record<string, string> = {
   'Tienes cambios sin guardar. ¿Salir y descartarlos?': 'You have unsaved changes. Leave and discard them?',
   'Quitar {name}': 'Remove {name}',
   'Ningún proveedor activado: se añadirán por orden de prioridad.': 'No provider enabled: they will be added in priority order.',
+  'No se pudo cargar la lista de proveedores.': 'Could not load the list of providers.',
   'Añadir proveedor de vídeo': 'Add video provider',
   '{name}: posición {n} de {total}': '{name}: position {n} of {total}',
   'Reordenar {name}': 'Reorder {name}',

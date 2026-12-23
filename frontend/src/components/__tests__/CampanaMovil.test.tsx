@@ -58,6 +58,22 @@ describe('NotificationBell', () => {
     }
   })
 
+  it('an unread notice shows a dot and says «No leída» to a screen reader; a read one does not', async () => {
+    vi.mocked(getNotifications).mockResolvedValue({
+      notifications: [AVISO, { ...AVISO, id: 2, title: 'Otra', read: true }], unread_count: 1,
+    } as never)
+    await montar(<NotificationBell />)
+    await pulsar(campana())
+    const items = await esperar(() => {
+      const l = [...document.querySelectorAll<HTMLElement>('.notif-item')]
+      return l.length === 2 ? l : null
+    })
+    const [noLeida, leida] = items
+    expect(noLeida.querySelector('.notif-item-dot')).not.toBeNull()
+    expect(noLeida.querySelector('.notif-item-main .solo-lector')?.textContent).toBe('No leída')
+    expect(leida.querySelector('.notif-item-main .solo-lector')).toBeNull()
+  })
+
   it('«Borrar todo» no borra a la primera pulsación y sí a la segunda', async () => {
     await montar(<NotificationBell />)
     await esperar(() => campana().getAttribute('aria-label')?.includes('sin leer'))
