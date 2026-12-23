@@ -1212,8 +1212,9 @@ def _notify_if_unique_content_changed(conn: sqlite3.Connection) -> None:
     """"Contenido único" (movies/seasons/episodes not yet on eMuwarez) just got
     recomputed above — reuse the exact same counts already shown on the
     Dashboard (get_dashboard_summary) so the notification always matches what
-    the user sees there, and only actually notify when they changed since the
-    last sync (comparing every sync would spam the same numbers repeatedly).
+    the user sees there, and only actually notify when one of them grew since the
+    last sync (comparing every sync would spam the same numbers repeatedly, and
+    a drop -every upload makes one- is not new content).
     Best-effort — never raises, mirrors services/library.py::_notify_new_missing.
     """
     try:
@@ -1227,7 +1228,9 @@ def _notify_if_unique_content_changed(conn: sqlite3.Connection) -> None:
         }
         prev = get_json_state(conn, UNIQUE_CONTENT_COUNTS_STATE_KEY)
         set_json_state(conn, UNIQUE_CONTENT_COUNTS_STATE_KEY, counts)
-        if prev == counts:
+        prev = prev if isinstance(prev, dict) else {}
+        # A count missing from the stored state (first sync) counts as 0.
+        if not any(n > (v if isinstance(v := prev.get(k), int) else 0) for k, n in counts.items()):
             return
         emit(
             conn, "content_unique_changed",

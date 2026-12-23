@@ -5,6 +5,7 @@ import { copiarTexto } from '../utils/portapapeles'
 import { ExternalLinkButtonIcon } from './DetailCard'
 import { Modal } from './Modal'
 import { useTooltip } from './Tooltip'
+import { useSeccionVisible } from '../context/SeccionVisible'
 import { t } from '../i18n'
 
 // Tras subir algo que cubría una petición: copia la URL del torrent y abre la petición de eMuwarez, para pulsar
@@ -15,6 +16,10 @@ export function RellenarPeticion({ job, compacto }: { job: UploadJob; compacto?:
   const [copiada, setCopiada] = useState(false)
   const [aMano, setAMano] = useState(false)
   const { triggerProps, tooltipNode } = useTooltip(t('Copia la URL del torrent y abre la petición para pegarla en «Fill»'))
+  // The dialog is portaled out of the section: when the section is hidden (another one opened) it closes, or it would
+  // float over the other section.
+  const visible = useSeccionVisible()
+  if (!visible && aMano) setAMano(false)
   const torrent = job.result_url
   const peticion = job.request_url
   if (job.status !== 'completed' || !torrent || !peticion) return null
@@ -43,8 +48,10 @@ export function RellenarPeticion({ job, compacto }: { job: UploadJob; compacto?:
           {tooltipNode}
         </button>
       )}
-      {/* En el body: dentro de la celda fija de acciones, el modal quedaría atrapado bajo la columna. */}
-      {aMano && createPortal(<CopiarAMano url={torrent} peticion={peticion} copiadaYa={copiada} onClose={() => setAMano(false)} />, document.body)}
+      {/* Fuera de la celda fija de acciones, donde el modal quedaría atrapado bajo la columna, pero dentro de .hud-app:
+          en el body perdía el estilo del HUD. */}
+      {aMano && createPortal(<CopiarAMano url={torrent} peticion={peticion} copiadaYa={copiada} onClose={() => setAMano(false)} />,
+        document.querySelector('.hud-app') ?? document.body)}
     </>
   )
 }

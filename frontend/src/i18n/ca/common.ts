@@ -63,6 +63,7 @@ export const common: Record<string, string> = {
   'Tienes cambios sin guardar. ¿Salir y descartarlos?': 'Tens canvis sense desar. Vols sortir i descartar-los?',
   'Quitar {name}': 'Treu {name}',
   'Ningún proveedor activado: se añadirán por orden de prioridad.': "Cap proveïdor activat: s'afegiran per ordre de prioritat.",
+  'No se pudo cargar la lista de proveedores.': "No s'ha pogut carregar la llista de proveïdors.",
   'Añadir proveedor de vídeo': 'Afegeix un proveïdor de vídeo',
   '{name}: posición {n} de {total}': '{name}: posició {n} de {total}',
   'Reordenar {name}': 'Reordena {name}',

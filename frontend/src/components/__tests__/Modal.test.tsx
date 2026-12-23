@@ -136,4 +136,27 @@ describe('Modal', () => {
     await tecla('Escape')
     expect(cierres).toEqual(['segundo', 'primero'])
   })
+  it('un modal que se quedó abierto en una sección oculta con display:none no se queda las teclas', async () => {
+    // AppShell keeps visited sections mounted and hides them with an inline display:none. A dialog left open there
+    // must not stay "on top": its Tab handler with no visible focusables would swallow Tab in the whole app.
+    const cierres: string[] = []
+    function SeccionOculta({ visible }: { visible: boolean }) {
+      return (
+        <>
+          <button id="fuera">Fuera</button>
+          <div style={{ display: visible ? 'contents' : 'none' }}>
+            <Modal titulo="Borrar" onClose={() => cierres.push('oculto')}><button id="dentro">Sí</button></Modal>
+          </div>
+        </>
+      )
+    }
+    await montar(<SeccionOculta visible={false} />)
+    const fuera = document.getElementById('fuera') as HTMLButtonElement
+    fuera.focus()
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    await act(async () => { document.dispatchEvent(tab) })
+    expect(tab.defaultPrevented).toBe(false)
+    await tecla('Escape')
+    expect(cierres).toEqual([])
+  })
 })
