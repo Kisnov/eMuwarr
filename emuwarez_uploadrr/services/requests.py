@@ -1556,14 +1556,17 @@ def _comparison_content_name(conn, lib: dict, req: dict) -> str:
 
 _ETIQUETA_BBCODE = re.compile(r"\[/?[a-zA-Z*][a-zA-Z0-9]*(?:=[^\]\[]*)?\]")
 MAX_DESCRIPCION = 4000
-# Controles, ceros de ancho y las marcas de dirección (U+202A-202E, U+2066-2069) que disfrazan el texto de un desconocido.
-_CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+
+
+def _sin_controles(texto: str) -> str:
+    """Drop control and format characters (NUL, zero-width, bidi overrides, BOM) but keep newlines and tabs."""
+    return "".join(c for c in texto if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf"))
 
 
 def descripcion_de_la_peticion(raw_json: Optional[str]) -> Optional[str]:
-    """La descripción que escribió quien pidió, como texto plano (sin etiquetas BBCode) y acotada; None si no hay.
+    """The description the requester wrote, as capped plain text (no BBCode tags); None when there is none.
 
-    Es texto de un desconocido: nunca se interpreta, el cliente lo pinta como texto."""
+    It is text from a stranger: never interpreted, the client renders it as text."""
     try:
         raw = json.loads(raw_json) if raw_json else None
     except (TypeError, ValueError):
@@ -1572,10 +1575,9 @@ def descripcion_de_la_peticion(raw_json: Optional[str]) -> Optional[str]:
     if not isinstance(texto, str):
         return None
     anterior = None
-    while anterior != texto:  # `[[b]b]` queda en `[b]` tras una pasada
+    while anterior != texto:  # `[[b]b]` becomes `[b]` after one pass
         anterior, texto = texto, _ETIQUETA_BBCODE.sub("", texto)
-    texto = texto.replace("\r\n", "\n").replace("\r", "\n")
-    texto = _CONTROL.sub("", texto)
+    texto = _sin_controles(texto.replace("\r\n", "\n").replace("\r", "\n"))
     texto = re.sub(r"[ \t]*\n(?:[ \t]*\n){2,}", "\n\n", texto).strip()
     if len(texto) > MAX_DESCRIPCION:
         texto = texto[:MAX_DESCRIPCION].rstrip() + "…"

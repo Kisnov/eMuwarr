@@ -991,7 +991,7 @@ class RequestItemResponse(BaseModel):
 
 
 class RequestDetailResponse(RequestItemResponse):
-    # Lo que escribió quien pidió, en texto plano y acotado (solo en la ficha).
+    # What the requester wrote, as capped plain text (detail only).
     description: Optional[str] = None
     match: Optional[RequestMatchResponse] = None
 
