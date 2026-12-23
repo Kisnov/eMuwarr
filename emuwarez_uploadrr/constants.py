@@ -14,7 +14,6 @@ APP_NAME = "emuwarez-renamer"
 CONFIG_DIR = Path.home() / ".config" / APP_NAME
 CONFIG_FILE = CONFIG_DIR / "config.json"
 CONFIG_ENC_FILE = CONFIG_DIR / "config.enc.json"
-LOG_DIR = CONFIG_DIR / "logs"
 # The server's log (web/logging_setup.py): rotated to app.log.1, .2, .3.
 APP_LOG_NAME = "app.log"
 

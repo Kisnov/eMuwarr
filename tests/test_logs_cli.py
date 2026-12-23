@@ -6,15 +6,14 @@ import logging
 import pytest
 
 from emuwarez_uploadrr import cli
-from emuwarez_uploadrr.comandos import subida
 from emuwarez_uploadrr.web import logging_setup
 
 
 @pytest.fixture
 def log_dir(tmp_path, monkeypatch):
-    folder = tmp_path / "logs"
-    monkeypatch.setattr(subida, "LOG_DIR", folder)
-    return folder
+    """The logs folder of an installation with its data in CONFIG_DIR, as in Docker: nothing else tells either side."""
+    monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
+    return tmp_path / "logs"
 
 
 def _logs(monkeypatch, *args: str) -> int:
@@ -25,12 +24,12 @@ def _logs(monkeypatch, *args: str) -> int:
 def test_logs_shows_what_the_server_wrote(log_dir, monkeypatch, capsys):
     root = logging.getLogger()
     monkeypatch.setattr(logging_setup, "_configured", False)
-    monkeypatch.setattr(logging_setup, "get_config_dir", lambda: str(log_dir.parent))
     monkeypatch.setattr(root, "handlers", [])
     logging_setup.setup_app_logging()
     logging.getLogger("emuwarez.prueba").info("sincronización terminada")
     for handler in root.handlers:
         handler.close()
+    assert (log_dir / "app.log").is_file()
     capsys.readouterr()  # the server's own stdout copy
     assert _logs(monkeypatch) == 0
     assert "INFO emuwarez.prueba: sincronización terminada" in capsys.readouterr().out
