@@ -103,6 +103,29 @@ def test_resolucion_y_temporada_guardadas_no_se_heredan_si_cambian(tmp_path):
     assert (resultado["resolution"], resultado["manual_season"], resultado["manual_episode"]) == ("1080p", "S02", "E05")
 
 
+def test_los_ids_de_otra_obra_no_se_heredan_si_cambia_el_tmdb(tmp_path):
+    """Con otro -tmdb, el IMDb guardado de la obra anterior se buscaba (AKA, idioma) y se subía con la nueva."""
+    item = tmp_path / "Peli"
+    guardado = tmp_path / "tmp" / "Peli"
+    guardado.mkdir(parents=True)
+    viejos = {"imdb_id": "0111161", "imdb": "tt0111161", "imdb_info": {"title": "Otra"}, "tvdb_id": "5",
+              "tvmaze_id": 6}
+    (guardado / "meta.json").write_text(json.dumps({"tmdb": "1", "tmdb_manual": "1", "pasos_hechos": ["torrent"],
+                                                    **viejos}))
+
+    parser = build_parser({})
+    otro = apply_special_logic({"base_dir": str(tmp_path), **normalize_args(parser.parse_args(["-rs", "-tmdb", "2"]))})
+    resultado = _run(load_existing_meta(tmp_path, str(item), otro))
+    assert resultado["tmdb_manual"] == "2"
+    assert not any(resultado.get(clave) for clave in viejos)
+    assert resultado["pasos_hechos"] == ["torrent"]
+
+    mismo = apply_special_logic({"base_dir": str(tmp_path), **normalize_args(parser.parse_args(["-rs", "-tmdb", "1"]))})
+    resultado = _run(load_existing_meta(tmp_path, str(item), mismo))
+    assert {clave: resultado[clave] for clave in viejos if clave != "imdb"} == {
+        clave: valor for clave, valor in viejos.items() if clave != "imdb"}
+
+
 def test_un_meta_json_truncado_no_aborta_ni_da_pasos_por_hechos(tmp_path):
     item = tmp_path / "Peli"
     guardado = tmp_path / "tmp" / "Peli"

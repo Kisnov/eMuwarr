@@ -123,6 +123,17 @@ async def marcar_paso_hecho(meta: Dict, paso: str, base_dir: Optional[Path] = No
         eventos.emitir("paso_hecho", paso=paso)
 
 
+# Found from the TMDb id on each run; a saved one belongs to whatever title the saved TMDb id was.
+_IDS_OF_THE_TITLE = ("imdb_id", "imdb", "imdb_info", "tvdb_id", "tvmaze_id")
+
+
+def _other_tmdb_id(saved_meta: Dict, new_meta: Dict) -> bool:
+    """True when this run gives a TMDb id (-tmdb) and the saved meta.json was made with another one."""
+    new_id = new_meta.get("tmdb_manual")
+    old_id = saved_meta.get("tmdb_manual") or saved_meta.get("tmdb")
+    return new_id not in (None, "") and old_id not in (None, "") and str(new_id) != str(old_id)
+
+
 async def load_existing_meta(base_dir: Path, path: str, new_meta: Dict) -> Dict:
     """Load existing metadata, overwriting specified keys with CLI Args."""
     meta_file = base_dir / "tmp" / Path(path).name / "meta.json"
@@ -146,6 +157,10 @@ async def load_existing_meta(base_dir: Path, path: str, new_meta: Dict) -> Dict:
     try:
         with meta_file.open("r", encoding="utf-8") as f:
             saved_meta = json.load(f)
+            if _other_tmdb_id(saved_meta, new_meta):
+                # The ids found for the old title would be looked up and uploaded with the new one.
+                for key in _IDS_OF_THE_TITLE:
+                    saved_meta.pop(key, None)
             for key, value in saved_meta.items():
                 if key not in my_meta:
                     my_meta[key] = value
