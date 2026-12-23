@@ -21,10 +21,12 @@ esac
 
 python_bin="${PYTHON:-}"
 if [ -z "$python_bin" ]; then
-  if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; then
-    python_bin=python3
-  else
-    python_bin=python
+  # The one with the app's dependencies: in the cloud `python` has them and the system's `python3` doesn't.
+  for candidato in python3 python; do
+    if "$candidato" -c 'import fastapi' >/dev/null 2>&1; then python_bin="$candidato"; break; fi
+  done
+  if [ -z "$python_bin" ]; then
+    if python3 -c 'import sys' >/dev/null 2>&1; then python_bin=python3; else python_bin=python; fi
   fi
 fi
 
