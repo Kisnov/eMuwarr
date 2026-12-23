@@ -79,6 +79,17 @@ def verify_password(password: str, stored_hash: str) -> bool:
     return hmac.compare_digest(dk, expected)
 
 
+def pad_failed_verify(stored_hash: str) -> None:
+    """After a wrong password against a hash with fewer iterations than new ones get, runs the missing ones, so the
+    answer takes as long as for a name that does not exist (checked against DUMMY_PASSWORD_HASH)."""
+    try:
+        done = int(stored_hash.split("$")[1])
+    except (IndexError, ValueError):
+        done = 0
+    if done < _ITERATIONS:
+        hashlib.pbkdf2_hmac(_ALGO, b"", bytes(32), _ITERATIONS - done, dklen=_HASH_LEN)
+
+
 def needs_rehash(stored_hash: str) -> bool:
     """Whether a hash that verified was made with fewer iterations than new ones get: redo it with the password."""
     try:
@@ -108,6 +119,7 @@ __all__ = [
     "hash_password",
     "verify_password",
     "needs_rehash",
+    "pad_failed_verify",
     "create_token",
     "hash_token",
     "verify_token",

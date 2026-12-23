@@ -91,8 +91,14 @@ class _AjustesCambiaron(RuntimeError):
 class _UsuariosCambiaron(_AjustesCambiaron):
     """The live users changed after the restore read them (a password changed in another tab or by the CLI)."""
 
-# What a user change the restore must not lose touches; last_login_at is left out, a login does not abort it.
+# What a user change the restore must not lose touches; last_login_at is left out, a login does not abort it. Nor does
+# the login's upgrade of an older password hash (password_hash): the login skips it while restore_running().
 _HUELLA_USUARIOS = ("id", "username", "password_hash", "role", "is_active", "updated_at")
+
+
+def restore_running() -> bool:
+    """Whether a restore is under way in this process (the login leaves an older password hash as it is meanwhile)."""
+    return _restaurando.locked()
 
 
 def _fuera_de_la_copia(rel_parts: tuple[str, ...], include_secrets: bool = False) -> bool:

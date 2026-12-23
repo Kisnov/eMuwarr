@@ -8,7 +8,9 @@ import threading
 import time
 from typing import Optional
 
-from ..security import DUMMY_PASSWORD_HASH, create_token, hash_password, hash_token, needs_rehash, verify_password
+from ..security import (
+    DUMMY_PASSWORD_HASH, create_token, hash_password, hash_token, needs_rehash, pad_failed_verify, verify_password,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -166,16 +168,30 @@ def authenticate(conn: sqlite3.Connection, username: str, password: str) -> dict
     user = get_user_by_username(conn, username)
     # An unknown user still pays for one PBKDF2 run: the response time must not tell whether the name exists.
     if not verify_password(password, user["password_hash"] if user else DUMMY_PASSWORD_HASH) or not user:
+        if user:
+            pad_failed_verify(user["password_hash"])  # an older, cheaper hash: as long as an unknown name
         raise AuthError("Credenciales incorrectas")
+    old_hash = user["password_hash"]
+    # Same password, stronger hash. Computed before any write, so the slow PBKDF2 run never holds the write lock.
+    # Skipped while a restore runs: it compares the users before and after and would give up over this change.
+    new_hash = None
+    if needs_rehash(old_hash):
+        from ...services.backup_service import restore_running
+        if not restore_running():
+            new_hash = hash_password(password)
     conn.execute(
         "UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?",
         (user["id"],),
     )
-    if needs_rehash(user["password_hash"]):
-        # Same password, stronger hash: not a password change, so neither `updated_at` (it would clear lockouts,
-        # see seconds_since_password_change) nor the sessions are touched.
-        user["password_hash"] = hash_password(password)
-        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (user["password_hash"], user["id"]))
+    if new_hash:
+        # Not a password change, so neither `updated_at` (it would clear lockouts, see seconds_since_password_change)
+        # nor the sessions are touched; and only over the hash just verified, so a password changed meanwhile (another
+        # tab, the CLI) is never undone.
+        cur = conn.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?", (new_hash, user["id"], old_hash)
+        )
+        if cur.rowcount:
+            user["password_hash"] = new_hash
     return user
 
 

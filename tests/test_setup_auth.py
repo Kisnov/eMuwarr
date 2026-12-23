@@ -73,6 +73,83 @@ def test_login_redoes_an_old_hash_without_counting_as_a_password_change(client, 
     assert client.post("/api/auth/login", json={"username": "admin", "password": "Secure!Pass1234"}).status_code == 200
 
 
+def _admin_with_old_hash(client, isolated_db) -> str:
+    """Creates the admin and gives it a hash as an earlier version made it; returns the database file."""
+    import sqlite3
+    client.post("/api/setup/admin", json={"username": "admin", "password": "Secure!Pass1234"})
+    db_file = str(isolated_db / "emuwarez_uploadrr.db")
+    conn = sqlite3.connect(db_file)
+    conn.execute("UPDATE users SET password_hash = ?, updated_at = created_at", (_old_hash("Secure!Pass1234"),))
+    conn.commit()
+    conn.close()
+    return db_file
+
+
+def _stored_hash(db_file: str) -> str:
+    import sqlite3
+    conn = sqlite3.connect(db_file)
+    try:
+        return conn.execute("SELECT password_hash FROM users").fetchone()[0]
+    finally:
+        conn.close()
+
+
+def test_the_rehash_never_undoes_a_password_changed_meanwhile(client, isolated_db, monkeypatch):
+    """The stronger hash is computed before the login writes anything (another writer is not kept waiting through
+    the slow PBKDF2 run) and only replaces the hash that was verified: a password changed in between stays."""
+    import sqlite3
+    from emuwarez_uploadrr.web.services import auth_service
+    db_file = _admin_with_old_hash(client, isolated_db)
+    real_hash = auth_service.hash_password
+    changed = real_hash("Changed!Pass1234")
+
+    def change_meanwhile(password):
+        conn = sqlite3.connect(db_file, timeout=0.5)
+        conn.execute("UPDATE users SET password_hash = ?", (changed,))
+        conn.commit()
+        conn.close()
+        return real_hash(password)
+
+    monkeypatch.setattr(auth_service, "hash_password", change_meanwhile)
+    assert client.post("/api/auth/login", json={"username": "admin", "password": "Secure!Pass1234"}).status_code == 200
+    assert _stored_hash(db_file) == changed
+
+
+def test_a_wrong_password_against_an_old_hash_costs_as_much_as_an_unknown_name(client, isolated_db, monkeypatch):
+    """Until it is redone, an older hash runs fewer iterations: a wrong password for that user is padded up to the
+    count an unknown name pays (DUMMY_PASSWORD_HASH), so the time does not tell the name exists."""
+    from emuwarez_uploadrr.web import security
+    _admin_with_old_hash(client, isolated_db)
+    runs: list[int] = []
+
+    class CountingHashlib:
+        @staticmethod
+        def pbkdf2_hmac(algo, password, salt, iterations, dklen=None):
+            runs.append(iterations)
+            return bytes(dklen or 32)
+
+    monkeypatch.setattr(security, "hashlib", CountingHashlib)
+    login = {"username": "admin", "password": "WrongPass1!"}
+    assert client.post("/api/auth/login", json=login).status_code == 401
+    old_user = sum(runs)
+    runs.clear()
+    assert client.post("/api/auth/login", json={**login, "username": "nobody"}).status_code == 401
+    assert old_user == sum(runs) == 600_000
+
+
+def test_no_rehash_while_a_restore_runs(client, isolated_db):
+    """A restore compares the users before and after and gives up over a changed password hash: the login leaves the
+    older one as it is until the restore ends."""
+    from emuwarez_uploadrr.services import backup_service
+    db_file = _admin_with_old_hash(client, isolated_db)
+    login = {"username": "admin", "password": "Secure!Pass1234"}
+    with backup_service._restaurando:
+        assert client.post("/api/auth/login", json=login).status_code == 200
+        assert _stored_hash(db_file).startswith("pbkdf2_sha256$210000$")
+    assert client.post("/api/auth/login", json=login).status_code == 200
+    assert _stored_hash(db_file).startswith("pbkdf2_sha256$600000$")
+
+
 def test_create_and_hash_token():
     from emuwarez_uploadrr.web.security import create_token, hash_token, verify_token
     token = create_token()
