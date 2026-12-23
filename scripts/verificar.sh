@@ -101,7 +101,7 @@ if [ "$modo" = "--rapid" ]; then
 else
   # The same coverage floors as ci.yml: 78 % for the app, 55 % for Uploadrr. One process per core, as in CI.
   procesos=""
-  if tiene_python_mod xdist; then procesos="-n auto"; fi
+  if tiene_python_mod xdist; then procesos="-n logical"; fi
   if tiene_python_mod pytest && tiene_python_mod pytest_cov && tiene_python_mod fastapi; then
     paso "pytest backend" "$python_bin" -m pytest tests -q $procesos -p no:cacheprovider --cov=emuwarez_uploadrr \
       --cov-report= --cov-fail-under=78

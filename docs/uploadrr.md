@@ -198,7 +198,8 @@ file and a logo), not revived from git history.
   pinned here and in the app's `constraints.txt` must have the same version (`test_imagen_docker.py`).
   `pip install -r requirements.txt` on `python:3.15-slim` needs nothing else; running `upload.py` also needs
   `ffmpeg` and `mediainfo` (the app's `Dockerfile` installs them).
-- Tests: `pip install pytest pytest-cov`, then `python -m pytest tests -q -p no:cacheprovider` (in Docker; ~720 tests).
+- Tests: `pip install pytest pytest-cov pytest-xdist`, then `python -m pytest tests -q -n logical -p no:cacheprovider`
+  (in Docker; ~1,100 tests, ~1 min).
   `tests/conftest.py` blocks network, DNS and subprocesses; known bugs are `xfail`. `tests/test_unit3d.py`
   runs the dupe search and the upload against a fake UNIT3D tracker on localhost. Anything else: focused scripts in
   Docker (`upload.py` on a test folder, exit code).

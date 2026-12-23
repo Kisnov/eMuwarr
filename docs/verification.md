@@ -10,11 +10,11 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   runs `--rapid`: `git config core.hooksPath .githooks` (skip once with `git push --no-verify`). A new guard test goes
   into its `guardas` list.
 - Backend: run the tests in Linux (hardlinks, mediainfo, mkvtoolnix), e.g. `python:3.15-slim` with
-  `pip install -c constraints.txt -e ".[web,dev]"`, then `python -m pytest tests -q -n auto -p no:cacheprovider`
+  `pip install -c constraints.txt -e ".[web,dev]"`, then `python -m pytest tests -q -n logical -p no:cacheprovider`
   (~8,400 tests, ~4 min on 4 cores). Tests share the machine: wait for a condition, never for a fixed sleep.
   On Windows, copy the tree into the container (`cp -r /src/. /w/`) rather than running on the bind mount.
 - Uploadrr: from `uploadrr/`, `pip install -r requirements.txt pytest pytest-cov pytest-xdist`, then
-  `python -m pytest tests -q -n auto -p no:cacheprovider` (~1,100 tests, ~1 min; its `conftest.py` blocks network and subprocesses).
+  `python -m pytest tests -q -n logical -p no:cacheprovider` (~1,100 tests, ~1 min; its `conftest.py` blocks network and subprocesses).
   The root `pytest` only collects `tests/` (`testpaths`), and the root ruff skips `uploadrr/`: its CI job checks
   `E9,F` on `src/` and `upload.py`, and only `E9,F63,F7,F82` on its tests (fixtures as arguments trip `F811`).
 - Frontend: `cd frontend && npm ci && npx tsc --noEmit && npm run lint && npx vitest run && npx vite build`.

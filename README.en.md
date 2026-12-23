@@ -354,10 +354,10 @@ upload…): see [`docs/cli.md`](docs/cli.md) (in Spanish).
 ```bash
 # Backend, on Linux (hardlinks, mediainfo, mkvtoolnix): ~8,400 tests, about 4 min on 4 cores
 pip install -e ".[web,dev]"
-python -m pytest tests -q -n auto -p no:cacheprovider
+python -m pytest tests -q -n logical -p no:cacheprovider
 
 # Uploadrr, from its folder (its conftest blocks network and subprocesses)
-(cd uploadrr && pip install -r requirements.txt pytest pytest-cov pytest-xdist && python -m pytest tests -q -n auto -p no:cacheprovider)
+(cd uploadrr && pip install -r requirements.txt pytest pytest-cov pytest-xdist && python -m pytest tests -q -n logical -p no:cacheprovider)
 
 # Frontend
 cd frontend && npm ci && npx tsc --noEmit && npm run lint && npx vitest run && npx vite build
