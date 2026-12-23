@@ -180,6 +180,37 @@ def test_videos_retenidos_en_el_escaneo_no_paran_la_comprobacion(conn, raiz, ins
     assert len(_avisos(conn)) == 1
 
 
+@pytest.mark.parametrize("todo_fuera", [True, False])
+def test_lo_que_vuelve_tras_activarla_con_el_disco_fuera_no_es_nuevo(conn, raiz, instancia, falsos, tmp_path, todo_fuera):
+    """Turned on while the storage of videos the library has is out (a pool: same root): they come back later and are
+    not new, nor is one the library never saw. With none to be seen, what was there is still to be recorded."""
+    from emuwarez_uploadrr.services import library
+    dentro = "Pack/" + SIN_ID
+    f = _dejar(raiz, dentro)
+    if not todo_fuera:
+        _dejar(raiz, "Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv")
+    library.sync_instance(conn, instancia)
+    if todo_fuera:
+        _dejar(raiz, "Pack/Arrival.2016.1080p.WEB-DL.H.264-GRUPO.mkv")
+    conn.execute("UPDATE library_items SET raw_json = json_set(raw_json, '$.file_id[0]', 1) WHERE path = ?", (str(f),))
+    conn.commit()
+    os.rename(raiz / "Pack", tmp_path / "fuera")
+    _activar(conn, instancia, auto_upload=True)
+    _vigilar(conn)
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is todo_fuera
+    os.rename(tmp_path / "fuera", raiz / "Pack")
+    for _ in range(4):
+        _vigilar(conn)
+    assert _avisos(conn) == [] and falsos["encolados"] == []
+    assert _marca(conn, "Oppenheimer")["estado"] == "previo"
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is False
+    # What arrives from then on is announced.
+    _dejar(raiz, CON_ID)
+    for _ in range(3):
+        _vigilar(conn)
+    assert len(_avisos(conn)) == 1
+
+
 def test_lo_que_ya_habia_al_activarla_no_se_anuncia(conn, raiz, instancia, falsos):
     from emuwarez_uploadrr.services import library
     _dejar(raiz, CON_ID)

@@ -486,6 +486,16 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
         # uploaded alone).
         listed, since = None, rules.get("activada") or time.time()
     measured_rows = {row["path"]: _signature(row) for row in _files(conn, instance.id)}
+    if not measured_rows and _held(conn, instance.id):
+        # Nothing to be seen of what the library has: its storage is out, and what comes back with it isn't new. The
+        # baseline waits for it. A list taken during the outage says nothing of what was there: by date then.
+        if listed == {}:
+            with _RULES:
+                if (_still_stands(conn, instance.id, rules)
+                        and get_setting_raw(conn, _base_key(instance.id)) == stored_base):
+                    set_setting(conn, _base_key(instance.id), json.dumps({"desde": rules.get("activada") or time.time()}))
+                    conn.commit()
+        return
     # Read off the disk before the locks. Without a list, when each file appeared; with one, whether each listed path
     # still holds the file listed (`_same_file`: one moved or copied over it since is new).
     appeared = ({p: _appeared_after(p, since) for p in measured_rows} if since is not None else {})
@@ -513,6 +523,8 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
                 return
             present = {p for p in unchanged if appeared.get(p) is False}
             by_date = set(rows) - present
+        # So are the videos the library had and can't be seen now, when their files come back.
+        absent = {**_held(conn, instance.id), **absent}
         try:
             _store_paths(conn, _by_date_key(instance.id), by_date)
             _mark_existing(conn, instance.id, present, keep_marked=_base_keeps_marks(conn, instance.id))
@@ -645,6 +657,20 @@ def _files(conn: sqlite3.Connection, instance_id: int) -> list[dict]:
         "WHERE instance_id = ? AND item_type IN ('movie', 'episode') AND local_status = ? AND path IS NOT NULL",
         (instance_id, LocalStatus.AVAILABLE.value),
     ).fetchall()]
+
+
+def _held(conn: sqlite3.Connection, instance_id: int) -> dict[str, Optional[list]]:
+    """The videos the library keeps but its last scan couldn't see (Faltante): path -> their file's `_identity`, as
+    that library row has it (None: not known)."""
+    from ..models import LocalStatus
+    held = {}
+    for row in conn.execute(
+            "SELECT path, size_bytes, raw_json FROM library_items WHERE instance_id = ? AND item_type IN "
+            "('movie', 'episode') AND local_status = ? AND path IS NOT NULL", (instance_id, LocalStatus.MISSING.value)):
+        raw = _raw(row)
+        held[row["path"]] = ([raw["file_id"][1], row["size_bytes"], raw["mtime_ns"]]
+                             if raw.get("file_id") and raw.get("mtime_ns") else None)
+    return held
 
 
 def _mark_existing(conn: sqlite3.Connection, instance_id: int, present: Optional[set[str]], *,
