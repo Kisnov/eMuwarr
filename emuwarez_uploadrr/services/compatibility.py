@@ -207,7 +207,9 @@ def tipo_de_peticion(category: str | None, tracker: str = EMU.id, scope: str | N
 def _comparar_titulos(req_norm: str, req_compact: str, req_words: frozenset, item: dict) -> tuple[bool, float]:
     """(¿mismo título?, parecido por palabras) entre el de la petición y el de una fila de la biblioteca."""
     norm, compact, words = _titulos(item.get("title"))
-    return bool((req_compact and req_compact == compact) or req_norm == norm), _word_overlap(req_words, words)
+    # Normalising keeps only a-z and 0-9: two titles in other scripts (Japanese, Russian…) both end up empty.
+    same = bool((req_compact and req_compact == compact) or (req_norm and req_norm == norm))
+    return same, _word_overlap(req_words, words)
 
 
 def match_request_to_library(

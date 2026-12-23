@@ -267,6 +267,13 @@ def test_match_by_title_accents():
     assert results[0]["title_match"] is True
 
 
+def test_two_titles_in_other_scripts_are_not_the_same_title():
+    """Normalising keeps only a-z and 0-9, so both end up empty: that is not a title match."""
+    req = _make_req(title="千と千尋の神隠し")
+    library = [_make_item(title="Брат")]
+    assert match_request_to_library(req, library) == []
+
+
 def test_no_match():
     req = _make_req(title="Completely Different Film")
     library = [_make_item(title="Some Other Movie")]
