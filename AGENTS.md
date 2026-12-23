@@ -13,9 +13,10 @@ the subprocess boundary, also read [Uploadrr instructions](uploadrr/AGENTS.md).
   No version bumps in PRs. Release only when Gabriel asks, manually, with neutral public notes.
   Read [release and image procedures](docs/verification.md#releases-and-manifests) first.
 - Keep external actions within authorization. Only the maintainer merges. Squash except for
-  `multitracker` or `release/*` into dev. Before PR work read the [review procedure](.claude/skills/emuwarr-pr-cycle/SKILL.md).
-  Answer every review thread. Fix real Major/Critical issues immediately, batch minor fixes with the
-  next push and never resolve CodeRabbit threads yourself. Request paused reviews only once ready.
+  `multitracker` or `release/*` into dev. Before PR work read the [review procedure](.claude/skills/emuwarr-pr-cycle/SKILL.md),
+  and to review one the [review facts](docs/review-facts.md). Answer every review thread. Fix real
+  Major/Critical issues immediately, batch minor fixes with the next push and never resolve CodeRabbit
+  threads yourself. Request paused reviews only once ready.
 - Use the environment's commit identity and one-line English Conventional Commits describing the outcome.
   Write new code, comments, internal docs and PR bodies in English. Use Spanish for PR titles (release
   notes and squash subjects), server logs and CLI. User docs are Spanish-first. Keep renames separate

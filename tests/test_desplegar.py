@@ -11,6 +11,7 @@ import os
 import pathlib
 import shutil
 import subprocess
+import sys
 import types
 
 import pytest
@@ -58,7 +59,9 @@ def entorno(tmp_path):
     for nombre, codigo in (("docker", _DOCKER), ("gh", _GH), ("curl", _CURL)):
         (bin_ / nombre).write_text(codigo)
         (bin_ / nombre).chmod(0o755)
-    env = {**os.environ, "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}", "FALSO": str(tmp_path),
+    # The interpreter running the tests goes first: the machine's own `python3` may not have the app installed.
+    ruta = os.pathsep.join([str(bin_), str(pathlib.Path(sys.executable).parent), os.environ["PATH"]])
+    env = {**os.environ, "PATH": ruta, "FALSO": str(tmp_path),
            "TMPDIR": str(tmp_path), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
            "GIT_COMMITTER_EMAIL": "t@t"}

@@ -518,11 +518,14 @@ def test_gate_admits_waiting_jobs_in_id_order(db_conn, tmp_path):
         threads = [threading.Thread(target=worker, args=(jid,)) for jid in (j_c, j_b, j_a)]
         for t in threads:
             t.start()
-        time.sleep(0.3)  # let all three register themselves as waiting first
+        # All three must be waiting before the slot is freed: on a busy machine a fixed sleep isn't enough.
+        limite = time.monotonic() + 30
+        while gate._waiting != {j_a, j_b, j_c} and time.monotonic() < limite:
+            time.sleep(0.01)
 
         gate.release()  # free j_holder's slot — lowest waiting id must go first
         for t in threads:
-            t.join(timeout=5)
+            t.join(timeout=30)
 
     assert admitted == [j_a, j_b, j_c]
 

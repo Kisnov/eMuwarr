@@ -16,7 +16,7 @@ coverage:
 # Lo heredado que no se mide se omite en uploadrr/pyproject.toml ([tool.coverage.run]), no aquí.
 fixes:
   - "^src/::uploadrr/src/"
-# El backend tarda ~12 min y uploadrr ~2: sin carryforward, mientras falta un informe el total cuenta solo el
+# El backend tarda ~4 min y uploadrr ~1: sin carryforward, mientras falta un informe el total cuenta solo el
 # otro (un 56 % en vez del 80 %). Con él, el flag que aún no ha subido (o que no corre, como el backend en un PR que
 # solo toca el frontend) conserva la cobertura de la base.
 flag_management:
