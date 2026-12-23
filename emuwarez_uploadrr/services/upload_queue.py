@@ -1221,20 +1221,12 @@ def _mark(job_id: int, *, stage: str, status: str = "preparing", **extra) -> boo
 
     El WHERE excluye los estados terminales: sin él, un trabajo que siguiera
     vivo tras un Cancelar resucitaría la fila en la siguiente fase y el job
-    volvería a parecer en marcha. Mismo guardia que ya usaba
-    _update_staging_stage.
+    volvería a parecer en marcha.
     """
     return escribir_estado(
         job_id, salvo=("cancelled", "failed"),
         status=status, stage=stage, **extra,
     )
-
-
-def _update_staging_stage(job_id: int, stage: str, conn) -> None:
-    """Advance the staging sub-step ('nomenclature' -> 'remux' -> 'checks')
-    while status stays 'staging' — only while the job hasn't been cancelled
-    in the meantime (the WHERE guards against a stray write after a cancel)."""
-    escribir_estado(job_id, desde={"staging"}, stage=stage, conn=conn)
 
 
 def _write_snapshot(job_id: int, column: str, data, conn) -> None:

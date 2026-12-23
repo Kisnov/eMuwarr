@@ -346,10 +346,8 @@ def test_logout_revokes_token(client):
 
 @pytest.mark.parametrize("method,path", [
     ("GET", "/api/dashboard/summary"),
-    ("GET", "/api/dashboard/activity"),
     ("GET", "/api/instances"),
     ("GET", "/api/library"),
-    ("GET", "/api/missing"),
     ("GET", "/api/requests"),
     ("GET", "/api/uploads"),
     ("GET", "/api/logs"),

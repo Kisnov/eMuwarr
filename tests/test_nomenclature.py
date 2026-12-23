@@ -8,7 +8,6 @@ from emuwarez_uploadrr.services.nomenclature import (
     build_nomenclature_proposal,
     validate_nomenclature_preconditions,
     get_latest_nomenclature_proposal,
-    mark_nomenclature_status,
     _infer_provider_from_item,
     _normalize_title_for_emu,
 )
@@ -266,14 +265,6 @@ def test_renombrar_no_caduca_la_propuesta(db_conn):
     p1 = build_nomenclature_proposal(item_id, conn=db_conn)
     db_conn.execute("UPDATE library_items SET path='/fake/nuevo.mkv' WHERE id=?", (item_id,))
     assert build_nomenclature_proposal(item_id, conn=db_conn)["id"] == p1["id"]
-
-
-def test_mark_nomenclature_status(db_conn):
-    item_id = _insert_item(db_conn, local_status="Disponible")
-    build_nomenclature_proposal(item_id, conn=db_conn)
-    mark_nomenclature_status(item_id, "expired", conn=db_conn)
-    result = get_latest_nomenclature_proposal(item_id, conn=db_conn)
-    assert result is None or result.get("status") != "expired"
 
 
 def test_no_filesystem_modification(tmp_path, monkeypatch):

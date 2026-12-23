@@ -136,14 +136,6 @@ errors: dict[str, str] = {
     "API key de la instancia no configurada": "Instance API key not configured",
     "API key de {nombre} inválida o permisos insuficientes":
         "{nombre} API key is invalid or has insufficient permissions",
-    "Ruta de Uploadrr (uploadrr.path) no configurada": "Uploadrr path (uploadrr.path) not configured",
-    "Ruta de Uploadrr no existe o no es un directorio: {ruta}":
-        "The Uploadrr path does not exist or is not a directory: {ruta}",
-    "Script upload.py no encontrado en {ruta}": "Script upload.py not found in {ruta}",
-    "uploadrr.python_path no existe: {ruta}": "uploadrr.python_path does not exist: {ruta}",
-    "Ruta y script de Uploadrr encontrados, pero config.yaml no existe todavía":
-        "Uploadrr path and script found, but config.yaml does not exist yet",
-    "Ruta, script y config.yaml de Uploadrr encontrados": "Uploadrr path, script and config.yaml found",
     # web/api/setup.py and web/services/setup_service.py (setup wizard)
     "Ya existe un usuario administrador. Inicia sesión para continuar el setup.":
         "An administrator already exists. Log in to continue the setup.",

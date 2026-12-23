@@ -216,11 +216,11 @@ def test_una_lectura_larga_de_arr_tiene_mas_plazo(http_falso, plazo_agotado):
     from emuwarez_uploadrr.integrations import radarr, sonarr
     from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError
     instancia = {"url": "http://radarr:7878", "api_key": "k"}
-    for leer in (radarr.radarr_get_queue, radarr.radarr_get_history, radarr.radarr_get_movies,
-                 sonarr.sonarr_get_queue, sonarr.sonarr_get_history, sonarr.sonarr_get_series):
+    for leer in (radarr.radarr_get_queue, radarr.radarr_get_history,
+                 sonarr.sonarr_get_queue, sonarr.sonarr_get_history):
         with pytest.raises(ArrConnectionError):
             leer(instancia)
-    assert plazo_agotado == [60] * 6
+    assert plazo_agotado == [60] * 4
     # A small call keeps the short limit.
     with pytest.raises(ArrConnectionError):
         radarr.radarr_get_system_status(instancia)
@@ -255,7 +255,7 @@ def test_una_lectura_larga_tambien_espera_mas_al_primer_byte(monkeypatch):
 
     monkeypatch.setattr(http_cliente, "pedir", pedir)
     assert radarr.get_movies("http://radarr:7878", "k") == [{"id": 1}]
-    assert radarr.radarr_get_movies({"url": "http://radarr:7878", "api_key": "k"}) == [{"id": 1}]
+    assert radarr.radarr_get_history({"url": "http://radarr:7878", "api_key": "k"}) == [{"id": 1}]
     radarr.get_root_folders("http://radarr:7878", "k")  # a small read keeps the usual timeout
     assert timeouts == [75, 55, 20]  # request_json (20 s) and arr_request (15 s) long reads, then a small one
 

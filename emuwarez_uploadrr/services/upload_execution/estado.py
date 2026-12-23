@@ -12,14 +12,6 @@ from .consultas import get_upload_job, nombre_en_tmp, tracker_del_trabajo
 from .registro import append_upload_log, create_upload_artifact, get_upload_job_artifacts
 
 
-def _update_job_status(job_id: int, status: str, **kwargs) -> None:
-    """Escribe el estado sin condiciones. Solo para Cancelar, que es la
-    decisión del usuario. Para arrancar usa _avanzar_job y para terminar un
-    trabajo _finalize_job_status: los dos protegen la cancelación."""
-    from ..upload_states import escribir_estado
-    escribir_estado(job_id, status=status, **kwargs)
-
-
 def _avanzar_job(job_id: int, status: str, **kwargs) -> bool:
     """Escribe el estado salvo que el usuario ya haya cancelado el trabajo.
     False significa cancelado: quien llama no debe seguir."""
