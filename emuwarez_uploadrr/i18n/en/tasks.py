@@ -64,6 +64,8 @@ tasks: dict[str, str] = {
     "El intervalo mínimo para esta tarea es {n} minutos": "The minimum interval for this task is {n} minutes",
     "Esta tarea no tiene la opción: {option}": "This task has no option: {option}",
     "Esta tarea ya se está ejecutando.": "This task is already running.",
+    "Operación de mantenimiento": "Maintenance operation",
+    "Trabajo en segundo plano": "Background work",
     "Terminó sin decir cómo: mira el registro.": "It ended without saying how: check the log.",
     "Ya hay una operación de mantenimiento en marcha. Espera a que termine.":
         "Another maintenance operation is running. Wait for it to finish.",

@@ -227,6 +227,41 @@ def test_un_backup_que_revienta_se_cuenta_y_deja_hacer_otro(client, auth_headers
     assert lanzar(client, auth_headers, "/api/maintenance/backup", json={})["result"]["ok"] is True
 
 
+def test_un_fallo_inesperado_deja_su_traza_en_el_log_y_no_en_la_respuesta(client, auth_headers, monkeypatch, caplog):
+    def _bug():
+        raise KeyError("columna_interna")
+
+    monkeypatch.setattr(maintenance_service, "run_database_integrity_check", _bug)
+    run = lanzar(client, auth_headers, INTEGRIDAD)
+
+    assert run["error"] == "Operación de mantenimiento: error inesperado (el detalle está en los logs)"
+    assert any(r.exc_info and r.exc_info[0] is KeyError for r in caplog.records)
+
+
+def test_la_restauracion_espera_a_una_operacion_que_aun_no_ha_empezado_a_escribir(client, auth_headers, monkeypatch,
+                                                                                 freno):
+    from contextlib import contextmanager
+
+    from emuwarez_uploadrr.services import backup_service
+    nombre = lanzar(client, auth_headers, "/api/maintenance/backup", json={})["result"]["archive_name"]
+    real = backup_service.background_db_writer
+
+    @contextmanager
+    def _tarda_en_entrar():
+        freno.wait(20)
+        with real():
+            yield
+
+    monkeypatch.setattr(backup_service, "background_db_writer", _tarda_en_entrar)
+    run = client.post(INTEGRIDAD, headers=auth_headers).json()["run"]
+
+    assert _restaurar(client, auth_headers, nombre).status_code == 409
+
+    freno.set()
+    esperar_run(client, auth_headers, INTEGRIDAD, run["id"])
+    assert _restaurar(client, auth_headers, nombre).json()["ok"] is True
+
+
 def test_las_operaciones_piden_sesion(client):
     assert client.get("/api/maintenance/operations").status_code == 401
 
@@ -243,6 +278,20 @@ def test_un_trabajo_que_no_dice_como_acabo_no_se_queda_en_marcha():
             hilo.join(5)
     assert runs.last("a")["running"] is False
     assert runs.last("a")["error"] == "Terminó sin decir cómo: mira el registro."
+
+
+def test_un_trabajo_que_revienta_deja_su_traza_en_el_log_y_no_en_la_respuesta(caplog):
+    runs = BackgroundRuns("prueba")
+
+    def _bug(_finish):
+        raise KeyError("columna_interna")
+
+    runs.start("a", _bug)
+    for hilo in threading.enumerate():
+        if hilo.name == "prueba-a":
+            hilo.join(5)
+    assert runs.last("a")["error"] == "Trabajo en segundo plano: error inesperado (el detalle está en los logs)"
+    assert any(r.exc_info and r.exc_info[0] is KeyError for r in caplog.records)
 
 
 def test_cada_clave_corre_una_vez_y_dos_distintas_a_la_vez(freno):

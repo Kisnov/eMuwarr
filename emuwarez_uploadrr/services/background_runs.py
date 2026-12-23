@@ -15,7 +15,6 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Optional
 
 from ..i18n import t
-from ..integrations.base import texto_de_error
 
 logger = logging.getLogger("emuwarez.background")
 
@@ -53,9 +52,9 @@ class BackgroundRuns:
         def _run() -> None:
             try:
                 work(finish)
-            except Exception as exc:  # noqa: BLE001 - a run is never left as running
+            except Exception:  # noqa: BLE001 - a run is never left as running
                 logger.exception("Fallo inesperado en segundo plano (%s: %s)", self._name, key)
-                finish(error=texto_de_error(exc))
+                finish(error=t("{que}: error inesperado (el detalle está en los logs)", que=t("Trabajo en segundo plano")))
             finally:
                 finish(error=t("Terminó sin decir cómo: mira el registro."))
 

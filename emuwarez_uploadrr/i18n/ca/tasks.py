@@ -36,6 +36,8 @@ tasks: dict[str, str] = {
     'El intervalo mínimo para esta tarea es {n} minutos': "L'interval mínim per a aquesta tasca és de {n} minuts",
     'Esta tarea no tiene la opción: {option}': "Aquesta tasca no té l'opció: {option}",
     'Esta tarea ya se está ejecutando.': "Aquesta tasca ja s'està executant.",
+    'Operación de mantenimiento': "Operació de manteniment",
+    'Trabajo en segundo plano': "Treball en segon pla",
     'Terminó sin decir cómo: mira el registro.': 'Ha acabat sense dir com: mira el registre.',
     'Ya hay una operación de mantenimiento en marcha. Espera a que termine.': 'Ja hi ha una operació de manteniment en marxa. Espera que acabi.',
     'Esta tarea no admite ejecución manual, para no saturar el servicio.': 'Aquesta tasca no es pot executar manualment, per no saturar el servei.',

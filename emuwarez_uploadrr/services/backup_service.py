@@ -638,15 +638,17 @@ def background_db_writer():
 def _sincronizacion_o_tarea_en_marcha() -> bool:
     """A library, catalog or requests sync, a scheduled task or another background writer (background_db_writer)
     running in this process: it would go on writing into the restored database (its rows under other ids, its
-    timestamps over the copy's). Kept in memory by each of them, so the CLI, a process of its own, sees none and relies
-    on the upload check."""
+    timestamps over the copy's). A maintenance operation counts from the request that started it, before its thread is
+    one of those writers. Kept in memory by each of them, so the CLI, a process of its own, sees none and relies on the
+    upload check."""
     from .emu_catalog import get_sync_progress
     from .library import get_lib_sync_progress
+    from .maintenance_runs import running_operations
     from .requests import _SYNC_EN_CURSO, get_request_sync_progress
     from .scheduler import running_task_keys
     return bool(get_lib_sync_progress().get("active") or get_sync_progress().get("active")
                 or _SYNC_EN_CURSO.locked() or get_request_sync_progress().get("active") or running_task_keys()
-                or _background_writers)
+                or running_operations() or _background_writers)
 
 
 def _rechazo_por_trabajo_en_marcha(config_dir: Path) -> dict | None:
