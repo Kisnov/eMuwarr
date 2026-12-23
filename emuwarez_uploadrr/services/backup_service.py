@@ -20,8 +20,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..database import (
-    CANONICAL_SETTING_ALIASES, SCHEMA_VERSION, _version_guardada, connect, get_state, init_db, olvidar_esquema,
-    preparar_base,
+    CANONICAL_SETTING_ALIASES, SCHEMA_VERSION, _version_guardada, connect, delete_state, get_state, init_db,
+    olvidar_esquema, preparar_base,
 )
 from ..integrations.base import texto_de_error
 from ..i18n import set_language, t
@@ -737,6 +737,13 @@ def _cerrar_sesiones(conn: sqlite3.Connection) -> int:
     return conn.execute("UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE revoked_at IS NULL").rowcount
 
 
+def _olvidar_enlaces_por_quitar(conn: sqlite3.Connection) -> None:
+    """The links a restored copy still had to remove may be back in use since it was made, by an upload the copy does
+    not know: at worst one is left over. NO confirma."""
+    from .upload_execution.ciclo_de_vida import ENLACES_POR_QUITAR
+    delete_state(conn, ENLACES_POR_QUITAR)
+
+
 def _huella_usuarios(conn: sqlite3.Connection) -> tuple | None:
     """The live users as far as a restore must not lose them (see _HUELLA_USUARIOS); None without the table."""
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").fetchone() is None:
@@ -848,6 +855,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                         with closing(sqlite3.connect(str(restaurada))) as copia:
                             _vaciar_tokens_mcp(copia, ultimo_id_mcp)
                             _cerrar_sesiones(copia)
+                            _olvidar_enlaces_por_quitar(copia)
                             usuarios_previos = _conservar_usuarios(copia, viva)
                             copia.commit()
                     _colocar_base(restaurada, viva, en_crudo=en_crudo, ajustes_previos=ajustes_previos,

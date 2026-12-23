@@ -362,7 +362,7 @@ def test_in_a_pack_one_changed_episode_is_enough(db_conn, tmp_path):
 def pipeline(db_conn, tmp_path, monkeypatch, ficheros_de_mentira):
     """_run_queued_job de una película hasta el arranque de Uploadrr, que no se lanza.
     Devuelve las veces que se preparó un fichero de verdad."""
-    from emuwarez_uploadrr.services import upload_folder, nomenclature, upload_execution
+    from emuwarez_uploadrr.services import upload_folder, nomenclature, shared_file_name, upload_execution
 
     subidas = tmp_path / "subidas"
     subidas.mkdir()
@@ -382,6 +382,7 @@ def pipeline(db_conn, tmp_path, monkeypatch, ficheros_de_mentira):
     monkeypatch.setattr(nomenclature, "build_nomenclature_apply_plan", lambda *a, **k: {
         "status": "ready", "source_path": str(origen), "nombre": "Peli.2024.mkv", "proposal": None,
         "raw_destination_path": None})
+    monkeypatch.setattr(shared_file_name, "file_name", lambda *a: ("Peli.2024", shared_file_name.RELEASE))
     preparados = []
 
     def preparar(job_id, item_id, org, destino, modo, conn, **kw):

@@ -154,6 +154,11 @@ def obtener(tracker_id: str) -> Tracker:
         raise ValueError(f"Tracker desconocido: {tracker_id!r}") from None
 
 
+def id_of(row: dict) -> str:
+    """The id of the tracker of a job or request: a row from before there were several is eMuwarez's."""
+    return row.get("tracker") or POR_DEFECTO
+
+
 def nombre_de(uploadrr: str) -> str:
     """El nombre que ve el usuario del tracker con ese nombre en Uploadrr (EMU, NOBS…); si no se conoce, el
     mismo código."""
@@ -201,5 +206,5 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
 
 __all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR",
            "definitions_dir", "from_definition", "load_trackers", "file_as_read", "files_as_read", "EMU",
-           "TRACKERS", "POR_DEFECTO", "obtener",
+           "TRACKERS", "POR_DEFECTO", "obtener", "id_of",
            "tiene_clave", "with_key", "para_subir", "default_among", "motivo_para_no_subir"]

@@ -119,6 +119,7 @@ class VideoProcessor:
             # Sin asignarlo, `-t webdl` dejaba el tipo en minúsculas y EMU recibía type_id 0.
             manual_type = manual_type.upper().replace("-", "")
         guess = None
+        category_given = (meta.get("category") or "").upper()
         manual_year = int(meta.get("manual_year"))
         if meta["is_disc"] == "BDMV":
             video, meta["scene"], meta["imdb"] = await is_scene(meta["path"], meta.get("imdb"))
@@ -227,7 +228,8 @@ class VideoProcessor:
                     media_path=videopath, is_dir=meta.get("is_dir", False), uuid=meta["uuid"], export_text=True
                 )
             meta["type"] = manual_type if manual_type else self.get_type(meta["uuid"], meta["scene"], meta["is_disc"])
-        if self.is_sports(meta["uuid"]):
+        # The name can't change a given category: "Conflict" has an NFL in it.
+        if category_given in ("", "SPORTS") and self.is_sports(meta["uuid"]):
             meta["is_sports"] = True
             meta["category"] = "SPORTS"
         return meta

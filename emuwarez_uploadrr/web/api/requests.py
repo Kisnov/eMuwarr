@@ -8,7 +8,6 @@ from ..dependencies import open_db, require_auth
 from emuwarez_uploadrr.services.compatibility import tipo_de_peticion, usuario_en
 from emuwarez_uploadrr.services.trackers import POR_DEFECTO, obtener
 from ..schemas import (
-    OkResponse,
     RequestDetailResponse,
     RequestItemResponse,
     RequestListResponse,
@@ -194,32 +193,3 @@ def get_request_detail(
         raise HTTPException(status_code=404, detail=t("Petición no encontrada"))
     match_data = data.pop("match", None)
     return RequestDetailResponse(**_row_to_item(data, my_username).model_dump(), description=data.get("description"), match=_match_dict_to_response(match_data))
-
-
-@router.post("/{request_id}/match", response_model=RequestDetailResponse)
-def rematch_request(
-    request_id: int,
-    current_user: dict = Depends(require_auth),
-) -> RequestDetailResponse:
-    from emuwarez_uploadrr.services.requests import match_single_request, get_request_detail as _svc_detail, usuarios_de_ajustes
-    with open_db() as conn:
-        my_username = usuarios_de_ajustes(conn)
-        match_single_request(conn, request_id)
-        data = _svc_detail(conn, request_id)
-    if not data:
-        raise HTTPException(status_code=404, detail=t("Petición no encontrada"))
-    match_data = data.pop("match", None)
-    return RequestDetailResponse(**_row_to_item(data, my_username).model_dump(), description=data.get("description"), match=_match_dict_to_response(match_data))
-
-
-@router.post("/{request_id}/mark-reviewed", response_model=OkResponse)
-def mark_reviewed(
-    request_id: int,
-    current_user: dict = Depends(require_auth),
-) -> OkResponse:
-    from emuwarez_uploadrr.services.requests import mark_request_reviewed
-    with open_db() as conn:
-        found = mark_request_reviewed(conn, request_id)
-    if not found:
-        raise HTTPException(status_code=404, detail=t("Petición no encontrada"))
-    return OkResponse(ok=True, message=t("Petición {id} marcada como revisada", id=request_id))

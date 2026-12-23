@@ -117,7 +117,7 @@ export function RemuxTable({ plan, editable, nameEditable, edits, onEdit, onIdio
                           <option value="">{t('— Sin idioma (und): falta el dato —')}</option>
                           {plan.idiomas_elegibles.map(o => <option key={o.code} value={o.code}>{o.label}</option>)}
                         </select>
-                      ) : (tr.language_ietf || tr.language || '—')}
+                      ) : (tr.language_after || tr.language_ietf || tr.language || '—')}
                     </td>
                     <td className="asist-celda-pista text-muted asist-romper">{tr.current_name || '—'}</td>
                     <td className="asist-celda-pista-campo">

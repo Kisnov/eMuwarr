@@ -8,7 +8,7 @@ APP = Path(__file__).resolve().parent.parent / "emuwarez_uploadrr"
 
 # How many times the app's code names eMuwarez, or the default tracker, on its own. It never goes up: when a change
 # removes some, lower it. To add one, first see whether the tracker's file (uploadrr/data/trackers) can say it instead.
-MAX_SPECIAL_CASES = 210
+MAX_SPECIAL_CASES = 206
 
 
 def _count(source: str) -> int:

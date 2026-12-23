@@ -136,7 +136,9 @@ def test_el_remux_de_cada_capitulo_lleva_el_idioma_que_dice_el_nombre(isolated_d
     ajustes = {"idiomas": {"1": "spa"}}
     for item_id, ruta in capitulos:
         overrides = uq._overrides_de_pack(ruta, ajustes)
-        assert list(overrides.values()) == [{"language": "spa"}]
+        # Fijada a su pista: si otra subida reordena el capítulo antes de aplicarlo, sigue yendo a la misma.
+        assert [(ov["language"], ov["pista"]["type"], bool(ov["pista"]["uid"])) for ov in overrides.values()] == [
+            ("spa", "audio", True)]
         plan = build_remux_plan(item_id, conn=conn, ruta=ruta, idiomas=idiomas_elegidos(overrides))
         audio = [t for t in plan["tracks"] if t["type"] == "audio"]
         assert [t["language_after"] for t in audio][0] == "spa"
@@ -325,3 +327,140 @@ def test_read_encoder_lee_la_pista_de_video_y_nunca_lanza(tmp_path, monkeypatch)
     assert svc.read_encoder(str(f)) is None
     monkeypatch.setattr(svc, "mediainfo_available", lambda: False)
     assert svc.read_encoder(str(f)) is None
+
+
+@requiere_herramientas
+def test_a_pack_choice_keeps_the_language_a_track_name_says(isolated_db, tmp_path):
+    """Audio 2 is «English» in the first episode and unnamed in the second: choosing Castilian is for the second only."""
+    conn = _open(isolated_db)
+    catalan = {"lang": "ca"}
+    season, episodes = _temporada(conn, tmp_path, [(catalan, {"lang": "und", "titulo": "English"}), (catalan, {"lang": "und"})])
+
+    plan = build_season_pack_plan(season, conn=conn, idiomas_audio={"2": "spa"})
+    assert [(p["posicion"], p["capitulos"], p["idioma"]) for p in plan["pistas_sin_idioma"]] == [(2, [2], "spa")]
+    first, second = (ep["nombre"] for ep in plan["episodes"])
+    assert "ENG" in first and "ESP" not in first
+    assert "ESP" in second and "ENG" not in second
+    names = get_season_episode_names(season, conn=conn, idiomas_audio={"2": "spa"})["episodes"]
+    assert ["ESP" in e["torrent_name"] for e in names] == [False, True]
+    previews = get_season_episode_remux_previews(season, conn=conn, idiomas_audio={"2": "spa"})["episodes"]
+    assert [[t["language_after"] for t in e["plan"]["tracks"] if t["type"] == "audio"][1] for e in previews] == ["eng", "spa"]
+    # The job writes the same, and the rules judge the same.
+    settings = {"idiomas": {"2": "spa"}}
+    assert uq._overrides_de_pack(episodes[0][1], settings) is None
+    assert [ov["language"] for ov in uq._overrides_de_pack(episodes[1][1], settings).values()] == ["spa"]
+    from emuwarez_uploadrr.services.season_pack import _con_idiomas, _get_season_episodes
+    judged = _con_idiomas([{"episode": e} for e in _get_season_episodes(season, conn=conn)], {2: "spa"})
+    assert ["ESP" in e["episode"]["audio_languages"] for e in judged] == [False, True]
+    conn.close()
+
+
+@requiere_herramientas
+def test_a_pack_choice_is_judged_on_the_file_the_pack_is_prepared_from(isolated_db, tmp_path):
+    """An episode's own upload left a tagged copy, and then its library file was replaced by an untagged one."""
+    from emuwarez_uploadrr.services.season_pack import _con_idiomas, _get_season_episodes
+    conn = _open(isolated_db)
+    season, [(episode, _path)] = _temporada(conn, tmp_path, [({"lang": "en"}, {"lang": "und"})])
+    copy = hacer_mkv(tmp_path / "copy.mkv", audios=({"lang": "en"}, {"lang": "es"}))
+    conn.execute("UPDATE library_items SET prepared_path = ? WHERE id = ?", (str(copy), episode))
+    conn.commit()
+
+    [judged] = _con_idiomas([{"episode": e} for e in _get_season_episodes(season, conn=conn)], {2: "spa"})
+    assert "ESP" in judged["episode"]["audio_languages"]
+    conn.close()
+
+
+@requiere_herramientas
+def test_a_failed_pack_does_not_make_its_own_episodes_look_shared(isolated_db, tmp_path, monkeypatch):
+    """Without reflink, the links a failed job left in the pack's folder go away when preparing it again."""
+    import errno
+    import os
+    from pathlib import Path
+
+    from emuwarez_uploadrr.services import upload_folder, upload_queue
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+
+    def no_reflink(*_a, **_k):
+        raise OSError(errno.EOPNOTSUPP, "Operation not supported")
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "clone", no_reflink)
+    conn = _open(isolated_db)
+    season, _episodes = _temporada(conn, tmp_path, [({"lang": "und", "titulo": "Castellano"},)] * 2)
+    plan = build_season_pack_plan(season, conn=conn)
+    target, files = upload_queue.planned_preparation(
+        conn, season, "emu", [(ep["episode_id"], ep["source_path"], ep["nombre"]) for ep in plan["episodes"]], pack=plan)
+    folder = Path(target)
+    folder.mkdir(parents=True)
+    for _id, source, name in files:
+        os.link(source, folder / name)
+    job = conn.execute(
+        """INSERT INTO upload_jobs (library_item_id, status, stage, title, path, source_path, prepared_path, created_at,
+                                    updated_at)
+           VALUES (?, 'failed', 'failed', 'X', '', '', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""",
+        (season, str(folder))).lastrowid
+    conn.commit()
+
+    def check():
+        return next(c for c in run_upload_checks(conn, season, scope="content")["checks"] if c["id"] == "idioma_audio")
+
+    assert check()["status"] == "ok"
+    conn.execute("UPDATE upload_jobs SET status = 'completed' WHERE id = ?", (job,))  # now it seeds them
+    conn.commit()
+    assert check()["fix"] == "file_not_editable"
+    conn.close()
+
+
+@requiere_herramientas
+def test_a_failed_link_probe_is_said_without_a_remedy_for_the_file(isolated_db, tmp_path, monkeypatch):
+    import errno
+
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+
+    def full(*_a, **_k):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "clone", full)
+    monkeypatch.setattr(upload_folder, "_link", full)
+    conn = _open(isolated_db)
+    season, _episodes = _temporada(conn, tmp_path, [({"lang": "und", "titulo": "Castellano"},)])
+    check = next(c for c in run_upload_checks(conn, season, scope="content")["checks"] if c["id"] == "idioma_audio")
+    error = upload_folder.check_link(_episodes[0][1])["error"]
+    assert (check["status"], check["fix"]) == ("fail", "file_not_editable")
+    assert check["message"] == (
+        "Capítulo(s) 1: La pista de audio 1 no tiene idioma (und) y no se puede escribir en el archivo: no se puede "
+        f"comprobar el enlace en la carpeta de subidas ({error}).")
+    conn.close()
+
+
+@requiere_herramientas
+def test_a_pack_that_cannot_be_tagged_is_blocked_before_queueing(isolated_db, tmp_path, monkeypatch):
+    """The language is chosen (or in the track's name) but the seeded episodes can't be edited: said per episode."""
+    import errno
+    import os
+
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+
+    def no_reflink(*_a, **_k):
+        raise OSError(errno.EOPNOTSUPP, "Operation not supported")
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "clone", no_reflink)
+    conn = _open(isolated_db)
+    named, unnamed = ({"lang": "und", "titulo": "Castellano"},), ({"lang": "und"},)
+    season, episodes = _temporada(conn, tmp_path, [named, unnamed, ({"lang": "es"},), named])
+
+    def check():
+        r = run_upload_checks(conn, season, scope="content", ajustes={"idiomas": {"1": "spa"}})
+        return next(c for c in r["checks"] if c["id"] == "idioma_audio")
+
+    assert check()["status"] == "ok"
+    for _id, path in episodes[:3]:  # the fourth is nobody else's: it can be tagged
+        os.link(path, f"{path}.seed")
+    blocked = check()
+    assert (blocked["status"], blocked["fix"]) == ("fail", "file_not_editable")
+    assert blocked["message"] == (
+        "Capítulo(s) 1, 2: La pista de audio 1 no tiene idioma (und) y no se puede escribir en el archivo: lo comparten 2 "
+        "enlaces duros (un torrent que siembra o una subida anterior). Ponle el idioma con MKVToolNix a una copia y deja "
+        "esa copia en la biblioteca, o quita antes lo que lo comparte.")
+    conn.close()

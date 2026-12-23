@@ -236,6 +236,7 @@ def _subidas_sin_hilo(request, monkeypatch):
 def _login_sin_memoria():
     """El bloqueo del login y el apunte de uso de las sesiones viven en memoria: que no pasen de un test a otro."""
     from emuwarez_uploadrr.web.services import auth_service
+    auth_service._attempts_in_flight.clear()
     auth_service._failures.clear()
     auth_service._password_check_failures.clear()
     auth_service._recorded.clear()
@@ -368,3 +369,10 @@ def guion_uploadrr(tmp_path, monkeypatch):
         ruta.write_text(json.dumps(pasos), encoding="utf-8")
         monkeypatch.setenv("FAKE_UPLOADRR_SCRIPT", str(ruta))
     return poner
+
+
+@pytest.fixture
+def no_english_title(monkeypatch):
+    """TMDb gives no English title, so a generated file name takes the library's own (services/shared_file_name.py)."""
+    from emuwarez_uploadrr.services import tmdb_titles
+    monkeypatch.setattr(tmdb_titles, "resolve_english_title", lambda _conn, _kind, _id, fallback: fallback)

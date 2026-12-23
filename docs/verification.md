@@ -10,13 +10,19 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   runs `--rapid`: `git config core.hooksPath .githooks` (skip once with `git push --no-verify`). A new guard test goes
   into its `guardas` list.
 - Backend: run the tests in Linux (hardlinks, mediainfo, mkvtoolnix), e.g. `python:3.15-slim` with
-  `pip install -c constraints.txt -e ".[web,dev]"`, then `python -m pytest tests -q -p no:cacheprovider` (~5200 tests, ~7 min).
+  `pip install -c constraints.txt -e ".[web,dev]"`, then `python -m pytest tests -q -n logical -p no:cacheprovider`
+  (~8,400 tests, ~4 min on 4 cores). Tests share the machine: wait for a condition, never for a fixed sleep.
   On Windows, copy the tree into the container (`cp -r /src/. /w/`) rather than running on the bind mount.
-- Uploadrr: from `uploadrr/`, `pip install -r requirements.txt pytest pytest-cov`, then
-  `python -m pytest tests -q -p no:cacheprovider` (~720 tests; its `conftest.py` blocks network and subprocesses).
+- Uploadrr: from `uploadrr/`, `pip install -r requirements.txt pytest pytest-cov pytest-xdist`, then
+  `python -m pytest tests -q -n logical -p no:cacheprovider` (~1,100 tests, ~1 min; its `conftest.py` blocks network and subprocesses).
   The root `pytest` only collects `tests/` (`testpaths`), and the root ruff skips `uploadrr/`: its CI job checks
   `E9,F` on `src/` and `upload.py`, and only `E9,F63,F7,F82` on its tests (fixtures as arguments trip `F811`).
 - Frontend: `cd frontend && npm ci && npx tsc --noEmit && npm run lint && npx vitest run && npx vite build`.
+- Browser journeys (`tests/browser`): the real app in a real browser, with Radarr, TMDb, the tracker and Uploadrr faked:
+  install, sign in, sync, upload, retry, cancel, fill a request. `pip install -c constraints.txt -e ".[web,dev,browser]"`,
+  build the frontend, then `python -m pytest tests/browser -q -n logical -p no:cacheprovider` (~30 s; needs Chrome, ffmpeg,
+  mediainfo and mkvtoolnix). A change to one of those journeys updates its test; a new one an owner would notice broken
+  gets its own. `tests/browser/world.py` answers what the app asks outside, and a request nobody answers fails the test.
 - Architecture guards: `test_una_sola_puerta_a_settings.py` (settings only through `services/settings.py`
   or `database.py`; `services/` never imports from `web/`), `test_web_no_habla_sql.py`,
   `test_copias_frontend.py` (frontend copies of backend constants must match), `test_dependencia_legacy.py`
@@ -31,8 +37,8 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
 ## CI and review images
 
 - CI (`.github/workflows/ci.yml`) runs pytest, ruff (`--select E9,F`: syntax errors and pyflakes, so no unused imports or variables),
-  the Uploadrr suite (job `uploadrr`) and the frontend checks on every PR, and from
-  `publicar.yml` before a release; it uploads coverage, test results and the frontend bundle size to Codecov
+  the Uploadrr suite (job `uploadrr`), the browser journeys (job `browser`) and the frontend checks on every PR, and from
+  `publicar.yml` before a release (an older `ref` is published without the journeys: they ran on its PR, if that came after #402); it uploads coverage, test results and the frontend bundle size to Codecov
   (`.github/codecov.yml`: the changed `emuwarez_uploadrr/` lines of a PR need 70 % coverage or `codecov/patch` fails; for
   `uploadrr/` it is informational, but its job fails below 55 % total, without the inherited code its `pyproject.toml` omits; the frontend is not measured; the total is informational;
   needs the `CODECOV_TOKEN` secret). On pushes to `dev` CI runs the backend only, on every commit and without
@@ -50,8 +56,6 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   `sitio/`, `docs/capturas/`, the frontend favicons or the workflow itself, or by hand.
 - `trivy.yml` (daily, or by hand) scans the published `:latest` and `:dev` images with Trivy's official image pinned by
   digest (CRITICAL/HIGH vulnerabilities that already have a fix) and uploads the SARIF to Code scanning, next to CodeQL.
-- `claude.yml` runs Claude Code when Kisnov posts a new comment containing `@claude` on an issue, a PR or a PR's code
-  (one run at a time per issue or PR; needs the `CLAUDE_CODE_OAUTH_TOKEN` secret).
 - `diagnostico-fallos.yml` checks each open `bug` issue on open, edit and reopen: when its «Diagnóstico» field is
   empty, a placeholder or under 40 characters, it adds the `falta-diagnostico` label and asks once in a comment; an edit
   with a real diagnostic removes the label.

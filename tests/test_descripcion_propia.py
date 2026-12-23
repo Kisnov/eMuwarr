@@ -113,6 +113,19 @@ def test_si_no_se_puede_escribir_no_se_lanza(tmp_path):
         ue.preparar_descripcion_de_la_subida(bloqueo / "7-descripcion.txt", TEXTO)
 
 
+def test_la_carpeta_que_ya_estaba_queda_solo_para_el_dueno(tmp_path):
+    """Like the config beside it: mkdir leaves the mode of a folder that was already there."""
+    import os
+    import stat
+
+    carpeta = tmp_path / "config_uploadrr"
+    carpeta.mkdir(mode=0o755)
+    os.chmod(carpeta, 0o755)
+    ue.preparar_descripcion_de_la_subida(carpeta / "7-descripcion.txt", TEXTO)
+    assert stat.S_IMODE(carpeta.stat().st_mode) == 0o700
+    assert stat.S_IMODE((carpeta / "7-descripcion.txt").stat().st_mode) == 0o600
+
+
 def test_al_arrancar_se_barre_la_que_quedo(isolated_db):
     ruta = ue.ruta_descripcion(7)
     ue.preparar_descripcion_de_la_subida(ruta, TEXTO)

@@ -52,8 +52,8 @@ Only import Codeberg changes deliberately, by hand, with credit in the commit. T
 
 - From here follow [dependency and CI checks](../docs/uploadrr.md#verify). Only Dependabot PRs bump
   direct and special imdbinfo pins. Match shared app constraints and keep other transitives free.
-- In Linux Docker install `pip install -r requirements.txt pytest pytest-cov`, run
-  `python -m pytest tests -q -p no:cacheprovider`, compileall and ruff (E9,F on src and upload.py,
+- In Linux Docker install `pip install -r requirements.txt pytest pytest-cov pytest-xdist`, run
+  `python -m pytest tests -q -n logical -p no:cacheprovider`, compileall and ruff (E9,F on src and upload.py,
   E9,F63,F7,F82 on tests). Root discovery skips this suite. Maintain at least 55% total coverage.
   Use the fake UNIT3D tracker. Keep network, DNS and subprocess guards. Report real-install checks left.
 - For intended tracker payload changes run `python -m tests.test_trackers_dorado --regenerar` and inspect

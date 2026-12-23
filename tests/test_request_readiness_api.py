@@ -1,6 +1,13 @@
 """Tests for Phase 8B request readiness API endpoints."""
 from __future__ import annotations
 
+from emuwarez_uploadrr.database import db, db_path
+from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness, refresh_request_readiness
+
+
+def _with_db(run):
+    with db(db_path()) as conn:
+        run(conn)
 
 
 def _create_request(client, auth_headers, emu_id="test-api-1", title="Test API Movie"):
@@ -22,22 +29,6 @@ def _create_request(client, auth_headers, emu_id="test-api-1", title="Test API M
 
 
 # ---------------------------------------------------------------------------
-# POST /api/requests/readiness/refresh
-# ---------------------------------------------------------------------------
-
-def test_readiness_refresh_requires_auth(client):
-    resp = client.post("/api/requests/readiness/refresh")
-    assert resp.status_code == 401
-
-
-def test_readiness_refresh_ok_empty(client, auth_headers):
-    resp = client.post("/api/requests/readiness/refresh", headers=auth_headers)
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["ok"] is True
-
-
-# ---------------------------------------------------------------------------
 # GET /api/requests/readiness
 # ---------------------------------------------------------------------------
 
@@ -56,7 +47,7 @@ def test_list_readiness_ok_empty(client, auth_headers):
 
 def test_list_readiness_after_refresh(client, auth_headers):
     _create_request(client, auth_headers, "emu-lr1", "List Readiness Movie")
-    client.post("/api/requests/readiness/refresh", headers=auth_headers)
+    _with_db(refresh_request_readiness)
     resp = client.get("/api/requests/readiness", headers=auth_headers)
     assert resp.status_code == 200
     data = resp.json()
@@ -80,36 +71,12 @@ def test_get_readiness_404_if_not_evaluated(client, auth_headers):
 
 def test_get_readiness_ok_after_evaluate(client, auth_headers):
     req_id = _create_request(client, auth_headers, "emu-rr2", "Readiness Test")
-    client.post(f"/api/requests/{req_id}/readiness/evaluate", headers=auth_headers)
+    _with_db(lambda conn: evaluate_request_readiness(req_id, conn))
     resp = client.get(f"/api/requests/{req_id}/readiness", headers=auth_headers)
     assert resp.status_code == 200
     data = resp.json()
     assert data["request_item_id"] == req_id
     assert "status" in data
-
-
-# ---------------------------------------------------------------------------
-# POST /api/requests/{id}/readiness/evaluate
-# ---------------------------------------------------------------------------
-
-def test_evaluate_requires_auth(client):
-    resp = client.post("/api/requests/1/readiness/evaluate")
-    assert resp.status_code == 401
-
-
-def test_evaluate_404_unknown(client, auth_headers):
-    resp = client.post("/api/requests/99999/readiness/evaluate", headers=auth_headers)
-    assert resp.status_code == 404
-
-
-def test_evaluate_ok(client, auth_headers):
-    req_id = _create_request(client, auth_headers, "emu-ev1", "Evaluate Test")
-    resp = client.post(f"/api/requests/{req_id}/readiness/evaluate", headers=auth_headers)
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["ok"] is True
-    assert data["request_item_id"] == req_id
-    assert data["status"] == "no_local_match"
 
 
 # ---------------------------------------------------------------------------

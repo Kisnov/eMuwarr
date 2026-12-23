@@ -556,19 +556,6 @@ class DashboardSummaryResponse(BaseModel):
     requests_blocked: int = 0
 
 
-class DashboardActivityItem(BaseModel):
-    id: int
-    name: str
-    status: str
-    started_at: Optional[str] = None
-    finished_at: Optional[str] = None
-    summary: Optional[str] = None
-
-
-class DashboardActivityResponse(BaseModel):
-    items: list[DashboardActivityItem] = []
-
-
 class DashboardRecommendationItem(BaseModel):
     id: int
     rec_group: int  # 1 = compatible request, 2 = unique/upload, 3 = missing/request, 4 = mejora posible
@@ -887,37 +874,6 @@ class LibraryListResponse(BaseModel):
     offset: int = 0
 
 
-class MissingItemResponse(BaseModel):
-    id: int
-    item_type: str
-    title: str
-    year: Optional[int] = None
-    instance_type: Optional[str] = None
-    instance_name: Optional[str] = None
-    tmdb_id: Optional[str] = None
-    imdb_id: Optional[str] = None
-    local_status: str
-    request_status: str
-    updated_at: Optional[str] = None
-    # Phase 8A fields (optional)
-    arr_queue_status: Optional[str] = None
-    arr_queue_progress: Optional[float] = None
-    arr_queue_timeleft: Optional[str] = None
-    arr_queue_error: Optional[str] = None
-    arr_history_error: Optional[str] = None
-    file_exists: Optional[bool] = None
-    diagnostic_status: Optional[str] = None
-    recommended_action: Optional[str] = None
-    recommendation_reasons: Optional[list] = None
-
-
-class MissingListResponse(BaseModel):
-    items: list[MissingItemResponse] = []
-    total: int = 0
-    limit: int = 50
-    offset: int = 0
-
-
 # ---------------------------------------------------------------------------
 # Requests (Phase 5B)
 # ---------------------------------------------------------------------------
@@ -1069,25 +1025,6 @@ class RequestCandidateResponse(BaseModel):
     local_status: Optional[str] = None
     resolution: Optional[str] = None
     source: Optional[str] = None
-
-
-class RequestReadinessRefreshBody(BaseModel):
-    limit: Optional[int] = None
-    force: bool = False
-
-
-class RequestReadinessEvaluateResponse(BaseModel):
-    ok: bool
-    request_item_id: int
-    title: Optional[str] = None
-    status: str
-    recommended_action: Optional[str] = None
-    compatibility_score: Optional[float] = None
-    upload_readiness_score: Optional[float] = None
-    best_library_item_id: Optional[int] = None
-    blockers: list[str] = []
-    reasons: list[str] = []
-    candidates_count: int = 0
 
 
 class RequestSyncStatusResponse(BaseModel):
@@ -1392,31 +1329,8 @@ class UploadStartResult(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Phase 6D — Artifacts and retry
+# Phase 6D — Deleting upload jobs
 # ---------------------------------------------------------------------------
-
-class UploadArtifact(BaseModel):
-    id: Optional[int] = None
-    upload_job_id: int
-    artifact_type: str
-    name: Optional[str] = None
-    path: Optional[str] = None
-    url: Optional[str] = None
-    value: Optional[str] = None
-    created_at: str
-
-
-class UploadArtifactsResponse(BaseModel):
-    job_id: int
-    artifacts: list[UploadArtifact] = []
-
-
-class UploadRetryRequest(BaseModel):
-    dry_run: bool = True
-    start: bool = False
-    confirmation: Optional[str] = None
-    confirmar_incierta: bool = False
-
 
 class UploadDeleteRequest(BaseModel):
     confirmation: Optional[str] = None
@@ -1473,12 +1387,6 @@ class SeasonPackFieldsPreviewBody(BaseModel):
 
 class NomenclatureFieldsSaveBody(BaseModel):
     fields: dict[str, Any]
-
-
-class MkvTitleApplyBody(BaseModel):
-    dry_run: bool = True
-    apply: bool = False
-    confirmation: Optional[str] = None
 
 
 class TrackRemuxOverride(BaseModel):
@@ -1946,12 +1854,6 @@ class TestQbitRequest(BaseModel):
 class TestImghostRequest(BaseModel):
     host: str
     api_key: Optional[str] = None  # omitted → falls back to the stored key
-
-
-class TestUploadrrRequest(BaseModel):
-    """Phase 10F — filesystem-only check, never executes Uploadrr."""
-    path: Optional[str] = None
-    python_path: Optional[str] = None
 
 
 class IntegrationTestResult(BaseModel):

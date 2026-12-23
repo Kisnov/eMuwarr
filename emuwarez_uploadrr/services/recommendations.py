@@ -25,14 +25,18 @@ def _row_to_item(row) -> dict:
     return dict(row)
 
 
-def build_recommendation_for_item(item_id: int, conn: sqlite3.Connection) -> dict[str, Any]:
-    """Compute and persist recommendation for a single library item."""
+def build_recommendation_for_item(item_id: int, conn: sqlite3.Connection, *,
+                                  vigentes: Optional[dict[str, frozenset[int]]] = None) -> dict[str, Any]:
+    """Compute and persist recommendation for a single library item. A queue or history diagnosis that is too old to
+    trust is left out, as in request readiness (arr_health.sin_diagnostico_viejo); `vigentes` (from
+    arr_health.diagnosticos_vigentes) saves reading it again for each item of a batch."""
+    from .arr_health import diagnosticos_vigentes, sin_diagnostico_viejo
     row = conn.execute(
         """
         SELECT id, title, item_type, local_status, file_exists, nomenclature_status,
                request_status, prepared_path, arr_queue_status, arr_history_status,
                arr_history_event_type, arr_history_error, arr_queue_error,
-               arr_queue_progress, diagnostic_status
+               arr_queue_progress, diagnostic_status, instance_id
         FROM library_items WHERE id = ?
         """,
         (item_id,),
@@ -40,7 +44,7 @@ def build_recommendation_for_item(item_id: int, conn: sqlite3.Connection) -> dic
     if not row:
         return {"ok": False, "error": f"Item {item_id} no encontrado"}
 
-    item = _row_to_item(row)
+    item = sin_diagnostico_viejo(_row_to_item(row), vigentes if vigentes is not None else diagnosticos_vigentes(conn))
     if item.get("item_type") in ("series", "season"):
         # Rollup rows have no file of their own — file_exists/nomenclature/
         # preflight diagnostics only make sense for the movie/episode rows
@@ -206,10 +210,12 @@ def refresh_recommendations(
     rows = conn.execute(sql, params).fetchall()
     updated = 0
     errors = 0
+    from .arr_health import diagnosticos_vigentes
+    vigentes = diagnosticos_vigentes(conn)
 
     for row in rows:
         try:
-            build_recommendation_for_item(row["id"], conn)
+            build_recommendation_for_item(row["id"], conn, vigentes=vigentes)
             updated += 1
         except Exception:
             errors += 1

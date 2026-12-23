@@ -209,21 +209,6 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _get_setting(conn, key: str, default=None):
-    try:
-        from ..settings import get_setting_canonical
-        valor = get_setting_canonical(conn, key)
-        if valor:
-            return valor
-    except Exception:
-        pass
-    try:
-        from ...database import get_state
-        return get_state(conn, key, default)
-    except Exception:
-        return default
-
-
 def _collect_secrets(conn) -> list[str]:
     secrets = []
     # Los dos de qBittorrent también: un error de conexión de Uploadrr escribe la URL de qui, clave incluida.

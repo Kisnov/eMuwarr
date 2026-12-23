@@ -13,6 +13,14 @@ describe('arregloDe', () => {
     expect(arregloDe(c, CONTEXTO)).toMatchObject({ nombre: 'Subida en Configuración', ajustes: 'subida' })
   })
 
+  it('does not offer to choose a language that could not be written in the file', () => {
+    const c = (fix: UploadCheck['fix']) => fallo('idioma_audio', 'Audio track 2 has no language (und) and…', fix)
+    for (const x of [CONTEXTO, { ...CONTEXTO, pack: false }]) {
+      expect(arregloDe(c('file_not_editable'), x)).toBeNull()
+      expect(arregloDe(c('reflink_setting'), x)).toMatchObject({ ajustes: 'subida' })
+    }
+  })
+
   it('lleva al Proveedor y a Contenido según el código, no según el texto', () => {
     expect(arregloDe(fallo('season_pack', 'The episodes come from different providers.', 'provider'), CONTEXTO))
       .toMatchObject({ paso: 1, pestana: 'nomenclatura' })

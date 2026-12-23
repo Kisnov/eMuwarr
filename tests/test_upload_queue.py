@@ -11,7 +11,7 @@ import pytest
 
 from emuwarez_uploadrr.services import upload_queue as uq
 
-pytestmark = pytest.mark.usefixtures("emu_key")
+pytestmark = pytest.mark.usefixtures("emu_key", "no_english_title")
 
 
 @pytest.fixture(autouse=True)
@@ -182,6 +182,25 @@ def test_queue_pins_and_persists_latest_nomenclature_proposal(db_conn, tmp_path)
     ).fetchone()
     assert row["nomenclature_proposal_id"] == proposal_id
     assert json.loads(row["nomenclature_snapshot_json"])["id"] == proposal_id
+
+
+def test_queue_pins_each_track_edit_to_the_track_the_user_saw(db_conn, tmp_path):
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 100)
+    iid = _movie_with_path(db_conn, str(f))
+    vista = {"id": 2, "uid": 13, "type": "audio", "codec": "AC-3", "language": "spa", "new_name": "A mano"}
+    first = uq.queue_upload_for_item(iid, remux_overrides={2: {"new_name": "A mano"}},
+                                     remux_snapshot={"ordered_tracks": [vista]}, conn=db_conn)["job"]["id"]
+    saved = {"2": {"new_name": "A mano", "pista": {"uid": 13, "type": "audio", "codec": "AC-3", "language": "spa", "repeated_uid": False}}}
+    read = "SELECT remux_overrides_json FROM upload_jobs WHERE id = ?"
+    assert json.loads(db_conn.execute(read, (first,)).fetchone()[0]) == saved
+
+    # The first attempt left its own table (another file order, other ids): a retry keeps the pin of what the user saw.
+    db_conn.execute("UPDATE upload_jobs SET status = 'failed', remux_snapshot_json = ? WHERE id = ?",
+                    (json.dumps({"ordered_tracks": [{**vista, "uid": 12, "language": "eng"}]}), first))
+    db_conn.commit()
+    retry = uq.queue_retry_for_job(first, conn=db_conn)["job"]["id"]
+    assert json.loads(db_conn.execute(read, (retry,)).fetchone()[0]) == saved
 
 
 def test_queue_persists_remux_overrides_and_snapshot(db_conn, tmp_path):
@@ -708,6 +727,54 @@ def test_find_latest_job_for_item_returns_tip_of_chain(db_conn):
     assert latest["id"] == j3
 
 
+def test_find_latest_job_for_item_skips_hidden_preparatory_rows(db_conn):
+    """A CLI `upload preflight` leaves a 'ready'/'blocked' row the interface hides: a new «Subir» chained onto it hung
+    from a row nobody sees (and the visible chain could not be deleted)."""
+    iid = _movie_with_path(db_conn, "/x/movie.mkv")
+    visible = _failed_job_row(db_conn, iid, status="failed")
+    for estado in ("ready", "blocked"):
+        _failed_job_row(db_conn, iid, status=estado)
+
+    assert uq._find_latest_job_for_item(db_conn, iid)["id"] == visible
+
+
+def _hidden_retry_of(conn, item_id: int, parent: int) -> int:
+    child = _failed_job_row(conn, item_id, status="ready")
+    conn.execute("UPDATE upload_jobs SET retry_of_job_id = ?, stage = 'preflight' WHERE id = ?", (parent, child))
+    conn.commit()
+    return child
+
+
+def test_a_new_upload_chains_after_a_hidden_preparatory_retry(db_conn, tmp_path):
+    """A hidden 'ready' retry of a failed attempt nothing started: the failed parent was taken as the tip again, and
+    the insert refused «Ya se reintentó (subida #B)», pointing at a row the interface hides."""
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 100)
+    iid = _movie_with_path(db_conn, str(f))
+    parent = _failed_job_row(db_conn, iid, status="failed")
+    hidden = _hidden_retry_of(db_conn, iid, parent)
+
+    assert uq._find_latest_job_for_item(db_conn, iid)["id"] == hidden
+    result = uq.queue_upload_for_item(iid, conn=db_conn)
+
+    assert result["status"] == "queued", result.get("errors")
+    assert result["job"]["retry_of_job_id"] == hidden  # one linear chain, never two retries of the parent
+
+
+def test_a_live_hidden_preparatory_retry_still_blocks_a_new_upload(db_conn, tmp_path):
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 100)
+    iid = _movie_with_path(db_conn, str(f))
+    parent = _failed_job_row(db_conn, iid, status="failed")
+    hidden = _hidden_retry_of(db_conn, iid, parent)
+
+    with patch.object(uq, "_local_content_owners", return_value={hidden}):  # its pipeline thread still runs
+        result = uq.queue_upload_for_item(iid, conn=db_conn)
+
+    assert result["status"] == "blocked"
+    assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs WHERE library_item_id = ?", (iid,)).fetchone()[0] == 2
+
+
 def test_queue_upload_chains_onto_terminal_job_including_completed(db_conn, tmp_path):
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 100)
@@ -785,6 +852,27 @@ def test_dos_peticiones_a_la_vez_dejan_una_sola_subida(db_conn, tmp_path, monkey
         "SELECT COUNT(*) FROM upload_jobs WHERE library_item_id = ? AND status = 'queued'", (iid,)
     ).fetchone()[0]
     assert activos == 1
+
+
+def test_un_reintento_de_una_subida_borrada_entretanto_no_se_encola(db_conn, tmp_path, monkeypatch):
+    """The previous attempt is deleted after being read and before the insert: nothing is left hanging from it."""
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 100)
+    iid = _movie_with_path(db_conn, str(f))
+    previa = _failed_job_row(db_conn, iid, status="failed")
+    db_conn.commit()
+    original = uq._insert_and_start_queued_job
+
+    def borrada_antes(conn, *a, **kw):
+        conn.execute("DELETE FROM upload_jobs WHERE id = ?", (previa,))
+        conn.commit()
+        return original(conn, *a, **kw)
+
+    monkeypatch.setattr(uq, "_insert_and_start_queued_job", borrada_antes)
+    resultado = uq.queue_retry_for_job(previa, conn=db_conn)
+
+    assert resultado["status"] == "blocked" and f"#{previa}" in resultado["errors"][0]
+    assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 0
 
 
 # ---------------------------------------------------------------------------
@@ -896,6 +984,35 @@ def test_interrupted_jobs_are_marked_failed_on_boot(db_conn):
         assert "Interrumpido" in (row["error_message"] or "")
 
 
+def test_a_ready_job_the_pipeline_left_is_failed_on_boot(db_conn):
+    """Between preparing and launching Uploadrr the pipeline leaves the row 'ready'. If the app stops right there,
+    nothing starts it again, the interface hides it, and it can be neither cancelled nor deleted."""
+    from emuwarez_uploadrr.services.upload_execution.comun import ETAPA_ESPERANDO_TURNO
+    from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
+    lista = _seed_job(db_conn, "ready", stage="preflight")
+    esperando = _seed_job(db_conn, "ready", stage=ETAPA_ESPERANDO_TURNO)
+    # A CLI `upload preflight` row (it has preflight_json): `upload start` can still start it.
+    cli = _seed_job(db_conn, "ready", stage="preflight")
+    bloqueada = _seed_job(db_conn, "blocked", stage="preflight")
+    db_conn.execute("UPDATE upload_jobs SET preflight_json = '{}' WHERE id IN (?, ?)", (cli, bloqueada))
+    db_conn.commit()
+
+    assert reconcile_interrupted_jobs(conn=db_conn) == 2
+
+    def fila(jid):
+        return db_conn.execute("SELECT status, stage, error_message, etapa_parada FROM upload_jobs WHERE id = ?",
+                               (jid,)).fetchone()
+    for jid in (lista, esperando):
+        assert (fila(jid)["status"], fila(jid)["stage"]) == ("failed", "failed")
+        assert fila(jid)["error_message"] == "Interrumpido al pararse la aplicación. Puedes reintentar la subida."
+        assert fila(jid)["etapa_parada"] == "preflight"  # its retry reuses the prepared files
+    assert (fila(cli)["status"], fila(cli)["stage"]) == ("ready", "preflight")
+    assert fila(bloqueada)["status"] == "blocked"
+    log = db_conn.execute("SELECT message FROM upload_job_logs WHERE upload_job_id = ?", (lista,)).fetchone()
+    assert log["message"] == ("La aplicación se detuvo con esta subida preparada y antes de lanzar Uploadrr. Marcada "
+                              "como fallida para poder reintentarla.")
+
+
 def test_reconciling_leaves_finished_jobs_alone(db_conn):
     """Lo que ya terminó no se toca: reconciliar no puede reescribir el
     historial de subidas que salieron bien."""
@@ -965,8 +1082,8 @@ def _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch, *, enlace_duro=
     db_conn.commit()
 
     visto = {}
-    plan = {"status": "ready", "source_path": str(origen or f), "nombre": "Movie.2024.1080p.mkv",
-            "proposal": None}
+    plan = {"status": "ready", "source_path": str(origen or f), "nombre": "Película.2024.1080p.mkv",
+            "proposal": {"year": 2024, "resolution": "1080p"}}
 
     def arrancar(job_id, **kw):
         from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
@@ -1021,11 +1138,11 @@ def test_launch_exception_only_fails_owned_ready_job(db_conn, tmp_path, monkeypa
 @pytest.mark.usefixtures("ficheros_de_mentira")
 def test_uploadrr_recibe_el_enlace_de_la_carpeta_de_subidas(db_conn, tmp_path, monkeypatch):
     """_populate_ready escribía en prepared_path la ruta de la biblioteca justo
-    después de que el paso anterior dejara ahí el enlace. El enlace lleva el
-    nombre de eMuwarez y el original conserva el suyo."""
+    después de que el paso anterior dejara ahí el enlace. El enlace lleva un
+    nombre en inglés y el original conserva el suyo."""
     visto = _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch)
     assert visto["status"] == "ready"
-    assert visto["prepared_path"] == str(Path(visto["uploads"]) / "Movie.2024.1080p.mkv")
+    assert visto["prepared_path"] == str(Path(visto["uploads"]) / "X.2024.1080p.mkv")
     assert visto["errores"] == []
     assert [p.name for p in Path(visto["biblioteca"]).parent.iterdir()] == ["Movie.2024.mkv"]
 
@@ -1184,9 +1301,12 @@ def test_preparar_el_fichero_cuenta_el_idioma_elegido(tmp_path, monkeypatch):
     def _plan(*a, **kw):
         raise _Visto(kw)
     monkeypatch.setattr(mkv_remux, "build_remux_plan", _plan)
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: {"ok": True, "data": {"tracks": [
+        {"id": 5, "type": "audio", "codec": "AAC", "properties": {"uid": 7, "language": "und"}}]}})
     origen = tmp_path / "peli.mkv"
     origen.write_bytes(b"x")
+    vista = {"uid": 7, "type": "audio", "codec": "AAC", "language": "und"}
     with pytest.raises(_Visto) as visto:
         uq._preparar_fichero(1, 1, str(origen), str(tmp_path / "subida.mkv"), "solo_renombrar", None,
-                             overrides={"5": {"language": "spa"}})
+                             overrides={"5": {"language": "spa", "pista": vista}})
     assert visto.value.args[0]["idiomas"] == {5: "spa"}

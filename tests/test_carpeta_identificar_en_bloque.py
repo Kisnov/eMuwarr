@@ -21,17 +21,19 @@ PELI_ID = "Oppenheimer (2023) {tmdb-872585}/Oppenheimer.2023.1080p.AMZN.WEB-DL.D
 SERIE_ID = "Shogun (2024) [tvdbid-392573]/Season 01/Shogun.2024.S01E01.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
 
 
+def _ids(nombre):
+    return dict(carpeta._todos_los_ids(nombre))
+
+
 def test_ids_en_el_nombre_como_los_escriben_radarr_sonarr_y_jellyfin():
-    assert carpeta.ids_en_nombre("Dune (2021) {tmdb-438631}/Dune.mkv") == {"tmdb": "438631"}
-    assert carpeta.ids_en_nombre("Dune (2021) [tmdbid-438631]") == {"tmdb": "438631"}
-    assert carpeta.ids_en_nombre("Dune (2021) {tmdbid=438631} {imdb-tt1160419}") == {"tmdb": "438631",
-                                                                                   "imdb": "tt1160419"}
-    assert carpeta.ids_en_nombre("Arcane [imdbid-TT11126994] {tvdb-371028}") == {"imdb": "tt11126994",
-                                                                               "tvdb": "371028"}
+    assert _ids("Dune (2021) {tmdb-438631}/Dune.mkv") == {"tmdb": "438631"}
+    assert _ids("Dune (2021) [tmdbid-438631]") == {"tmdb": "438631"}
+    assert _ids("Dune (2021) {tmdbid=438631} {imdb-tt1160419}") == {"tmdb": "438631", "imdb": "tt1160419"}
+    assert _ids("Arcane [imdbid-TT11126994] {tvdb-371028}") == {"imdb": "tt11126994", "tvdb": "371028"}
     # An IMDb id without «tt», or a TMDb one with it, is not taken; nor a plain number in brackets.
-    assert carpeta.ids_en_nombre("Peli {imdb-123} [tmdb-tt55] [2021] {edition-Director}") == {}
-    # The outermost one wins.
-    assert carpeta.ids_en_nombre("Saga {tmdb-1}/Peli {tmdb-2}.mkv") == {"tmdb": "1"}
+    assert _ids("Peli {imdb-123} [tmdb-tt55] [2021] {edition-Director}") == {}
+    # Both are returned when two disagree: whoever reads them decides.
+    assert carpeta._todos_los_ids("Saga {tmdb-1}/Peli {tmdb-2}.mkv") == [("tmdb", "1"), ("tmdb", "2")]
 
 
 def test_guessit_no_se_lleva_el_id_al_titulo():
@@ -285,7 +287,7 @@ def test_sin_clave_de_tmdb_la_tarea_no_llama(conn, raiz, lecturas, llamadas):
 
 
 def test_un_id_demasiado_largo_no_es_un_id(tmp_path):
-    assert carpeta.ids_en_nombre("Peli {tmdb-1234567890} [imdbid-tt12345678901]") == {}
+    assert _ids("Peli {tmdb-1234567890} [imdbid-tt12345678901]") == {}
     nfo = tmp_path / "movie.nfo"
     nfo.write_text("<tmdbid>99999999999</tmdbid> https://www.themoviedb.org/movie/12345678901")
     assert carpeta.ids_en_nfo(str(nfo), "movie") == {}

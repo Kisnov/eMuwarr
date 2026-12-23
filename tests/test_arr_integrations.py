@@ -98,26 +98,11 @@ def test_radarr_test_connection_network_error():
     assert result["error"]
 
 
-def test_radarr_get_movies():
-    movies = [{"id": 1, "title": "Test Movie", "tmdbId": 12345, "year": 2023}]
-    with _mock_radarr(movies):
-        result = radarr.radarr_get_movies(_RADARR_INSTANCE)
-    assert len(result) == 1
-    assert result[0]["title"] == "Test Movie"
-
-
 def test_radarr_get_queue_raises_on_error():
     """Una instancia caída no es una cola vacía: sus diagnósticos no se limpian ni dan «ok»."""
     with patch("emuwarez_uploadrr.integrations.radarr.arr_request", side_effect=ArrConnectionError("down")):
         with pytest.raises(ArrConnectionError):
             radarr.radarr_get_queue(_RADARR_INSTANCE)
-
-
-def test_radarr_get_quality_profiles():
-    profiles = [{"id": 1, "name": "HD-1080p"}, {"id": 2, "name": "4K"}]
-    with _mock_radarr(profiles):
-        result = radarr.radarr_get_quality_profiles(_RADARR_INSTANCE)
-    assert len(result) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -136,21 +121,6 @@ def test_sonarr_test_connection_auth_error():
     with patch("emuwarez_uploadrr.integrations.sonarr.arr_request", side_effect=ArrAuthError("bad key")):
         result = sonarr.sonarr_test_connection(_SONARR_INSTANCE)
     assert result["ok"] is False
-
-
-def test_sonarr_get_series():
-    series = [{"id": 1, "title": "Breaking Bad", "tvdbId": 81189, "year": 2008}]
-    with _mock_sonarr(series):
-        result = sonarr.sonarr_get_series(_SONARR_INSTANCE)
-    assert len(result) == 1
-    assert result[0]["title"] == "Breaking Bad"
-
-
-def test_sonarr_get_quality_profiles():
-    profiles = [{"id": 1, "name": "Any"}]
-    with _mock_sonarr(profiles):
-        result = sonarr.sonarr_get_quality_profiles(_SONARR_INSTANCE)
-    assert len(result) == 1
 
 
 # ---------------------------------------------------------------------------

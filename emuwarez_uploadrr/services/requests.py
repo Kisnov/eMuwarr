@@ -955,17 +955,6 @@ def match_all_requests(conn: sqlite3.Connection) -> int:
     return count
 
 
-def match_and_prepare_all_requests(conn: sqlite3.Connection) -> int:
-    """match_all_requests plus the readiness refresh, as after a sync (`requests match` in the CLI): the Panel and
-    Requests read the stored readiness, so a claim that turned out to be yours opens up right away. Returns the
-    match count. No call to eMuwarez."""
-    with _CRUZANDO:
-        cuantas, compatibles_nuevas = _cruzar_todas(conn)
-        _preparar_peticiones(conn)
-    _notify_new_compatible_matches(conn, compatibles_nuevas)
-    return cuantas
-
-
 def volver_a_cruzar_tras_la_biblioteca(conn: sqlite3.Connection) -> None:
     """Tras una sincronización de biblioteca: el cruce y la preparación de las peticiones con lo que acaba de entrar."""
     if not conn.execute("SELECT 1 FROM request_items LIMIT 1").fetchone():
@@ -997,7 +986,7 @@ def rematch_in_background(done_key: Optional[str] = None) -> threading.Thread:
                 set_state(c, done_key, "1")
                 c.commit()
         except Exception:
-            logger.exception("Re-matching requests after a settings change failed")
+            logger.exception("No se pudieron volver a cruzar las peticiones tras cambiar los ajustes")
         finally:
             c.close()
 
@@ -1307,12 +1296,6 @@ def list_request_items(
         "limit": limit,
         "offset": offset,
     }
-
-
-def get_request_item(conn: sqlite3.Connection, request_id: int) -> Optional[dict]:
-    """Return a single request_item dict (no match info)."""
-    row = conn.execute("SELECT * FROM request_items WHERE id = ?", (request_id,)).fetchone()
-    return _safe_request_dict(dict(row), mis_usuarios(conn)) if row else None
 
 
 # ---------------------------------------------------------------------------

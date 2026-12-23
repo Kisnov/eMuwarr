@@ -113,7 +113,8 @@
   "track_notices": {
    "audio_duration": [],
    "forced_subtitles": []
-  }
+  },
+  "untagged_audio": []
  },
  "S01E02.mkv": {
   "audio_by_language": {
@@ -229,6 +230,7 @@
   "track_notices": {
    "audio_duration": [],
    "forced_subtitles": []
-  }
+  },
+  "untagged_audio": []
  }
 }

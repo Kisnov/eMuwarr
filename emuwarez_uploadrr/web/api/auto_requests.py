@@ -70,6 +70,7 @@ class AutoRequestCandidates(BaseModel):
 
 _FIELD_ERRORS = {
     "tracker": N_("Elige un tracker con su clave de API puesta en Configuración."),
+    "no_requests_api": N_("Ese tracker no da sus peticiones por la API, así que no se sabe qué hay ya pedido: elige otro."),
     "days": N_("Los días deben estar entre 1 y 365."),
     "bounty": N_("La recompensa mínima es de 100 de bonus."),
     "type": N_("Ese tracker no tiene ese tipo."),
@@ -90,7 +91,7 @@ def put_config(body: AutoRequestsConfigUpdate, current_user: dict = Depends(requ
         saved = auto_requests.save_config(conn, body.model_dump(exclude_none=True))
     except auto_requests.ConfigError as exc:
         field = exc.field
-        message = _FIELD_ERRORS.get(field)
+        message = _FIELD_ERRORS.get(exc.reason or field)
         raise HTTPException(status_code=422, detail=t(message) if message
                             else t("Valor no válido en las peticiones automáticas: {campo}.", campo=field)) from None
     return AutoRequestsConfig(**saved)
