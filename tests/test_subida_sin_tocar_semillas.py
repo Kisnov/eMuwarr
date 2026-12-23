@@ -1374,7 +1374,7 @@ def test_the_checks_see_the_name_a_retry_keeps(entorno, untagged_mkv, monkeypatc
     monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
     conn = entorno["conn"]
     movie = _pelicula(entorno, untagged_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
-    conn.execute("UPDATE library_items SET raw_json = '{}' WHERE id = ?", (movie["id"],))
+    conn.execute("UPDATE library_items SET raw_json = '{}', english_title = 'Movie' WHERE id = ?", (movie["id"],))
     conn.commit()
     _modo(entorno, "ninguno")
     first = _subir(entorno, movie["id"], movie["proposal_id"])
