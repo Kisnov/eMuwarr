@@ -56,7 +56,7 @@ export interface RequestsSyncProgress {
   imported: number
   message: string
   error: string | null
-  // Lo que falló al leer las peticiones de otro tracker (N.O.B.S, Milnueve).
+  // The trackers that failed while others were read; `error` is only for a run that read none.
   error_otros?: string | null
 }
 

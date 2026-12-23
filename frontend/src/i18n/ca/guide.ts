@@ -218,7 +218,7 @@ export const guide: Record<string, string> = {
   'En esta sección': 'En aquesta secció',
   'Contenido de «{title}»': 'Contingut de «{title}»',
   'Sincronizar todo': 'Sincronitza-ho tot',
-  'Trae los cambios de Radarr/Sonarr, lo nuevo del catálogo de eMuwarez y las peticiones abiertas, una sincronización tras otra. La barra de arriba enseña cuál va.': "Porta els canvis de Radarr/Sonarr, les novetats del catàleg d'eMuwarez i les peticions obertes, una sincronització rere l'altra. La barra de dalt mostra quina s'està fent.",
+  'Trae los cambios de Radarr/Sonarr, lo nuevo del catálogo de tus trackers y las peticiones abiertas, una sincronización tras otra. La barra de arriba enseña cuál va.': "Porta els canvis de Radarr/Sonarr, les novetats del catàleg dels teus trackers i les peticions obertes, una sincronització rere l'altra. La barra de dalt mostra quina s'està fent.",
   'Listo para subir': 'A punt per pujar',
   'Las peticiones de eMuwarez que tu biblioteca ya cubre, la que más paga primero. «Subir» abre el asistente con la petición ya elegida; con «Seleccionar» marcas varias y las subes de una vez, cada una con su petición.': "Les peticions d'eMuwarez que la teva biblioteca ja cobreix, la que més paga primer. «Puja» obre l'assistent amb la petició ja triada; amb «Selecciona» en marques diverses i les puges d'un sol cop, cadascuna amb la seva petició.",
   'En curso': 'En curs',
