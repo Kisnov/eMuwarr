@@ -237,10 +237,30 @@ def _net_rates() -> tuple[float, float]:
     return down, up
 
 
+# The panel asks every few seconds while it is open: `nvidia-smi` is a process launched per call, so its answer is
+# reused for a while, and a system without it (no NVIDIA driver, the usual case) is not looked up again.
+_GPU_CACHE_S = 30.0
+_gpu_cache: tuple[float, dict | None] | None = None
+_sin_nvidia_smi = False
+
+
 def _gpu_stats() -> dict | None:
     """First NVIDIA GPU's utilization/VRAM via `nvidia-smi`, or None when
     there's no NVIDIA GPU / no driver installed — no GPU is a normal,
-    expected case, not an error."""
+    expected case, not an error. Cached for _GPU_CACHE_S."""
+    global _gpu_cache
+    if _sin_nvidia_smi:
+        return None
+    now = time.monotonic()
+    if _gpu_cache is not None and now - _gpu_cache[0] < _GPU_CACHE_S:
+        return _gpu_cache[1]
+    result = _medir_gpu()
+    _gpu_cache = (now, result)
+    return result
+
+
+def _medir_gpu() -> dict | None:
+    global _sin_nvidia_smi
     try:
         result = subprocess.run(
             [
@@ -250,6 +270,9 @@ def _gpu_stats() -> dict | None:
             ],
             capture_output=True, text=True, timeout=2,
         )
+    except FileNotFoundError:
+        _sin_nvidia_smi = True
+        return None
     except Exception:
         return None
     if result.returncode != 0 or not result.stdout.strip():
