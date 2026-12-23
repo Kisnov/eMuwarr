@@ -1,5 +1,5 @@
 """El registro entero de una subida y el diagnóstico para un informe de fallo, sin claves y, con `ocultar`, sin rutas,
-release, grupos ni el número de sus torrents."""
+release, grupos ni el número de torrent de los enlaces a sus torrents."""
 from __future__ import annotations
 
 import json
