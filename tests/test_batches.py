@@ -880,6 +880,21 @@ def test_what_a_tracker_already_has_is_skipped_only_for_it(db_conn, tmp_path, si
     assert [f[0] for f in db_conn.execute("SELECT tracker FROM upload_jobs")] == ["nobs"]
 
 
+def test_a_tracker_that_already_has_it_does_not_judge_the_content(db_conn, tmp_path, sin_comprobaciones, monkeypatch):
+    """Its rules don't matter when it won't get the upload: they blocked it for the tracker that would."""
+    from emuwarez_uploadrr.services import upload_checks
+    judges = []
+    monkeypatch.setattr(upload_checks, "run_upload_checks",
+                        lambda *a, tracker, **k: judges.append(tracker) or {"ready": tracker == "nobs", "checks": []})
+    _clave(db_conn, "nobs")
+    peli = _con_castellano(db_conn, _peli(db_conn, tmp_path))
+
+    r = batches.enqueue_batch(db_conn, [_el(peli, omitir=["emu"])], ["emu", "nobs"])
+
+    assert judges == ["nobs"]
+    assert [(x["tracker"], x["status"]) for x in r["resultados"]] == [("emu", "blocked"), ("nobs", "queued")]
+
+
 def test_what_all_already_have_writes_nothing(db_conn, tmp_path, sin_comprobaciones, monkeypatch):
     from emuwarez_uploadrr.services import nomenclature
     monkeypatch.setattr(nomenclature, "save_manual_nomenclature_fields", lambda *a, **k: pytest.fail("guardó campos"))

@@ -623,8 +623,10 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
         # El castellano de una película o un capítulo no se vuelve a mirar al correr el trabajo (solo los packs):
         # no basta con lo que dice el navegador. Es barato: abrir el fichero y leer columnas. Con las normas del
         # primero que lo admite, como las comprobaciones del navegador, y con el Source que se va a guardar (`campos`
-        # se escribe más abajo): el de la propuesta vigente puede ser otro.
-        content = run_upload_checks(conn, item_id, scope="content", tracker=accepting[0],
+        # se escribe más abajo): el de la propuesta vigente puede ser otro. Uno que ya lo tiene (`omitir`) no va a
+        # recibirlo: sus normas no deciden mientras quede otro.
+        judge = next((t for t in accepting if t not in entry.get("omitir", ())), accepting[0])
+        content = run_upload_checks(conn, item_id, scope="content", tracker=judge,
                                     ajustes={**({"source": source} if source else {}),
                                              **({"tag": tag} if tag is not None else {})} or None)
         if not content.get("ready"):
