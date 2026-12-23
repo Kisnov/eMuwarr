@@ -922,7 +922,7 @@ def sync_instance(
         imported, missing = escanear(conn, instance, visto=visto, tiene_filas=tiene_filas,
                                      on_progress=on_progress, on_total=on_total,
                                      accepted_removals=accepted_removals, accepted_set=accepted_set,
-                                     held=folder_held)
+                                     held=folder_held, marcas=marcas)
 
     # Solo se llega aquí tras recorrer los listados: uno que falla lanza y no se borra nada.
     donde = "instance_id = ? AND (last_seen_at IS NULL OR last_seen_at != ?)"

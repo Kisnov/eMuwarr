@@ -500,6 +500,121 @@ def test_la_poda_no_quita_lo_que_otra_sincronizacion_escribio_mientras_tanto(
         f"peli:{PELI}", f"peli:{otra_peli}", "episode:nuevo.mkv", "serie:shogun:2024:1080p", "season:shogun:2024:1080p:1"}
 
 
+def _mientras_escanea(monkeypatch, hacer):
+    """Runs `hacer` once while the scan is under way: it has listed the folder, and still has to write its rows."""
+    real, hecho = carpeta._Busquedas, []
+
+    def busquedas_del_escaneo(c):
+        if not hecho:
+            hecho.append(True)
+            hacer()
+        return real(c)
+
+    monkeypatch.setattr(carpeta, "_Busquedas", busquedas_del_escaneo)
+
+
+@pytest.mark.parametrize("vacia", [True, False])
+def test_mover_la_carpeta_mientras_se_confirma_no_quita_nada(
+        conn, instancia, isolated_db, carpeta_dir, lecturas, busquedas, tmp_path, monkeypatch, vacia):
+    """The confirmation was for what the old path didn't show; the new one may hold those very files."""
+    _escanear(conn, instancia)
+    for rel in (PELI, *CAPITULOS) if vacia else CAPITULOS:
+        (carpeta_dir / rel).unlink()
+    if not vacia:
+        _en_otro_disco(conn, instancia, PACK)
+    with pytest.raises(library.RemovalsHeld) as mostrado:
+        _escanear(conn, instancia)
+    antes = _filas(conn, instancia)
+
+    def mover():
+        otra = connect(isolated_db / "emuwarez_uploadrr.db")
+        _mover(otra, instancia, tmp_path)
+        otra.close()
+
+    _mientras_escanea(monkeypatch, mover)
+    with pytest.raises(IntegrationError, match="ha cambiado de ruta mientras se sincronizaba"):
+        _confirmar(conn, instancia, mostrado.value)
+    assert not conn.in_transaction
+    assert set(_filas(conn, instancia)) == set(antes)
+
+
+def test_un_video_que_otra_sincronizacion_ve_volver_no_se_retiene(
+        conn, instancia, isolated_db, carpeta_dir, lecturas, busquedas, monkeypatch):
+    """The server listed the folder empty; the storage came back and the CLI's `sync` found a video meanwhile."""
+    _escanear(conn, instancia)
+    for rel in (PELI, *CAPITULOS):
+        (carpeta_dir / rel).unlink()
+
+    def lo_ve_el_cli():
+        otra = connect(isolated_db / "emuwarez_uploadrr.db")
+        otra.execute("UPDATE library_items SET last_seen_at = 'cli' WHERE external_id = ?", (f"peli:{PELI}",))
+        otra.commit()
+        otra.close()
+
+    _mientras_escanea(monkeypatch, lo_ve_el_cli)
+    with pytest.raises(library.RemovalsHeld) as retenidas:
+        _escanear(conn, instancia)
+    assert retenidas.value.held == 2
+    assert {k: f["local_status"] for k, f in _sin_series(conn, instancia).items()} == {
+        f"peli:{PELI}": "Disponible", **{f"episode:{c}": "Faltante" for c in CAPITULOS}}
+
+
+@pytest.mark.parametrize("estado", ["Disponible", "Faltante"])
+def test_al_confirmar_solo_cuenta_como_quitado_lo_que_se_quita(
+        conn, instancia, isolated_db, carpeta_dir, lecturas, busquedas, monkeypatch, estado):
+    """One of the confirmed videos was written by another sync while this one scanned (found, or held again): it stays,
+    and the notice doesn't count it as removed."""
+    _escanear(conn, instancia)
+    for rel in (PELI, *CAPITULOS):
+        (carpeta_dir / rel).unlink()
+    otra_peli = "Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv"
+    with pytest.raises(library.RemovalsHeld) as mostrado:
+        _escanear(conn, instancia)
+    (carpeta_dir / otra_peli).write_bytes(b"x")
+
+    def otra_sincronizacion():
+        otra = connect(isolated_db / "emuwarez_uploadrr.db")
+        otra.execute("UPDATE library_items SET last_seen_at = 'cli', local_status = ? WHERE external_id = ?",
+                     (estado, f"peli:{PELI}"))
+        otra.commit()
+        otra.close()
+
+    _mientras_escanea(monkeypatch, otra_sincronizacion)
+    if estado == "Faltante":
+        with pytest.raises(library.RemovalsHeld, match=r"los vídeos que confirmaste \(2\)") as quedan:
+            _confirmar(conn, instancia, mostrado.value)
+        assert quedan.value.held == 1
+    else:
+        assert _confirmar(conn, instancia, mostrado.value) == (1, 0)
+    assert _estado(conn, instancia, f"peli:{PELI}") == estado
+    assert not [k for k in _filas(conn, instancia) if k.startswith(("episode:", "serie:"))]
+
+
+def test_una_pelicula_movida_y_renombrada_no_deja_retenida_la_fila_de_antes(
+        conn, instancia, carpeta_dir, lecturas, busquedas, tmp_path):
+    """The new folder was scanned empty first, so the old rows are held; then the film turns up there renamed: its new
+    row takes over what the user confirmed and the old one goes, with nothing to confirm. The episodes stay held."""
+    _escanear(conn, instancia)
+    conn.execute(
+        "UPDATE library_items SET tmdb_id = '872585', title = 'Confirmada', raw_json = json_set(raw_json, "
+        "'$.identificacion', 'usuario') WHERE instance_id = ? AND external_id = ?", (instancia.id, f"peli:{PELI}"))
+    conn.commit()
+    otra = tmp_path / "otra"
+    otra.mkdir()
+    _mover(conn, instancia, otra)
+    with pytest.raises(library.RemovalsHeld) as retenidas:
+        _escanear(conn, instancia)
+    assert retenidas.value.held == 3
+    nueva = "Oppenheimer.2023.REPACK.1080p.WEB-DL-GRUPO.mkv"
+    os.rename(carpeta_dir / PELI, otra / nueva)
+    with pytest.raises(library.RemovalsHeld) as retenidas:
+        _escanear(conn, instancia)
+    assert retenidas.value.held == 2
+    filas = _sin_series(conn, instancia)
+    assert f"peli:{PELI}" not in filas and filas[f"peli:{nueva}"]["title"] == "Confirmada"
+    assert {f["local_status"] for k, f in filas.items() if k.startswith("episode:")} == {"Faltante"}
+
+
 def test_un_video_sin_dispositivo_guardado_se_retiene_aunque_haya_otros(
         conn, instancia, carpeta_dir, lecturas, busquedas):
     """A row from before the device was kept says nothing about its disk being here: held, as in an empty folder."""

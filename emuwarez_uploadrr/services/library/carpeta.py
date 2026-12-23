@@ -228,12 +228,14 @@ def _sin_montar(conn, instance_id: int, raiz: str, ficheros: list[str]) -> list[
 
 
 def _seguir_reteniendo(conn, instance_id: int, raiz: str, visto: str, ultimo_id: Optional[int], ficheros: list[str],
-                       anteriores: set[int], retenidas: list[tuple[int, str]],
+                       anteriores: set[int], retenidas: list[tuple[int, str]], marcas: dict[int, Optional[str]],
                        confirmando: bool = False) -> list[tuple[int, str]]:
     """After the scan, what else it didn't see is held too: [(id, path)], with `retenidas` first.
 
     - What `retenidas` (taken before the scan) has and the scan found after all is not held: a full disc whose largest
       stream is now another one is written again under the same row, named by its folder, with its old path gone.
+    - Nor is one that another process (the CLI's `sync` on the same database) found while this scan ran: its mark isn't
+      the one it had at the start (`marcas`) and it is Disponible.
     - A video already held (Faltante, from `_conservar`) stays held until it comes back or the user confirms: an
       outage that goes on is not a removal because one video of the folder is back, nor because its stored device is
       the folder's (a share or pool keeps it). Only inside the folder, or when the last scan of this same folder held
@@ -257,8 +259,9 @@ def _seguir_reteniendo(conn, instance_id: int, raiz: str, visto: str, ultimo_id:
         return ruta is not None and os.path.normpath(ruta).startswith(prefijo)
 
     encontrados = set(ficheros)
-    no_vistas = [f for f in filas if f["last_seen_at"] != visto and f["path"] not in encontrados]
-    vistas = {f["id"] for f in filas if f["last_seen_at"] == visto}
+    vistas = {f["id"] for f in filas if f["last_seen_at"] == visto or (
+        f["last_seen_at"] != marcas.get(f["id"]) and f["local_status"] != LocalStatus.MISSING.value)}
+    no_vistas = [f for f in filas if f["id"] not in vistas and f["path"] not in encontrados]
     retenidas = [(i, ruta) for i, ruta in retenidas if i not in vistas]
     perdidas = sum(1 for f in no_vistas if dentro(f["path"]))
     masiva = perdidas >= MIN_HELD_REMOVALS and perdidas * 2 > sum(1 for f in filas if dentro(f["path"]))
@@ -714,7 +717,7 @@ def _item(instance: InstanceConfig, item_type: str, external_id: str, **campos) 
 
 def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, tiene_filas: bool,
              on_progress=None, on_total=None, accepted_removals: int = 0, accepted_set: Optional[str] = None,
-             held: Optional[dict] = None) -> tuple[int, int]:
+             held: Optional[dict] = None, marcas: Optional[dict[int, Optional[str]]] = None) -> tuple[int, int]:
     """Escribe una fila por vídeo de la carpeta (con `seen_at=visto`); lo que ya no está lo poda sync_instance.
     Devuelve (importados, retenidos): todo lo que hay en una carpeta está disponible.
 
@@ -725,10 +728,15 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
     `accepted_set` es el held_set_id de lo que vio el usuario al confirmar: si el último escaneo retuvo otro conjunto,
     aunque sea de los mismos vídeos en número, o alguno volvió entretanto, no se quita ninguno y hay que volver a
     confirmar.
-    `held`, si se pasa, recibe {"n", "set", "message"} de lo retenido."""
+    `held`, si se pasa, recibe {"n", "set", "message"} de lo retenido.
+    `marcas` (marcas_de_filas, read before the scan) tells what another process saw meanwhile. What isn't seen is judged
+    under the write lock, which the caller keeps until it has pruned: a folder moved meanwhile stops there, with
+    nothing held or removed."""
     raiz = ruta_de_carpeta(instance.url)
     if not os.path.isdir(raiz) or not os.access(raiz, os.R_OK | os.X_OK):
         raise IntegrationError(i18n.t("No existe o no se puede leer la carpeta {ruta}", ruta=raiz))
+    if marcas is None:
+        marcas = marcas_de_filas(conn, instance.id)
     ficheros = _videos(raiz)
     ultimo_id = conn.execute("SELECT MAX(id) FROM library_items").fetchone()[0]
     vistos_en_instancias = _ultimos_retenidos(conn, instance.id, raiz)
@@ -804,9 +812,11 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
             raw = _raw(dict(f))
             if raw.get("identificacion") == "usuario" and raw.get("file_id") and raw.get("mtime_ns"):
                 de_otra_carpeta[(*raw["file_id"], raw["mtime_ns"])] = f["external_id"]
+    sustituidas: set[int] = set()   # the rows of those films, now under another name in this folder
     for ruta, info in peliculas:
         rel = _relative_path(ruta, raiz)
         external_id = f"peli:{rel}"
+        movida = False
         guardada = _guardada(conn, instance.id, MediaKind.MOVIE.value, external_id)
         if not guardada and ruta in por_ruta:
             # The folder is now one above or below: the same file under another name keeps what the user confirmed.
@@ -816,12 +826,15 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
             estado = os.stat(ruta)
             if misma := de_otra_carpeta.get((estado.st_dev, estado.st_ino, estado.st_mtime_ns)):
                 guardada = _guardada(conn, instance.id, MediaKind.MOVIE.value, misma)
+                movida = True
         # Con la carpeta en otra ruta, otro fichero con el mismo nombre no hereda la ficha: solo si pesa lo mismo.
         # A disc whose largest stream is now another one is still the same disc.
         same_disc = disc_folder_root(ruta) is not None and disc_folder_root(guardada.get("path")) == disc_folder_root(ruta)
         if (guardada.get("path") not in (None, ruta) and not same_disc
                 and guardada.get("size_bytes") != _peso(ruta, os.path.getsize(ruta))):
             guardada = {}
+        if movida and guardada:
+            sustituidas.add(guardada["id"])
         anterior = _raw(guardada)
         raw = {k: v for k, v in anterior.items() if k in _RAW_GUARDADO}
         ficha = _ficha_de(guardada) or {"title": info["titulo"], "year": info["anio"]}
@@ -845,15 +858,26 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
         from ..scheduler import TASK_CARPETAS, pedir_pronto
         pedir_pronto(conn, TASK_CARPETAS)
     clave_retenidos = RETENIDOS.format(instance.id)
+    # From here to the prune in one transaction: neither an edit of the instance nor another process's scan comes between.
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    ahora = conn.execute("SELECT url FROM instances WHERE id = ?", (instance.id,)).fetchone()
+    if ahora is not None and ahora["url"] != instance.url:
+        # What this scan didn't see was missing from the folder it had, not from the one it has now.
+        conn.commit()
+        raise IntegrationError(i18n.t("La carpeta «{nombre}» ha cambiado de ruta mientras se sincronizaba: no se ha "
+                                      "quitado nada. Vuelve a sincronizarla.", nombre=instance.name))
     if tiene_filas:
         sin_ver = _seguir_reteniendo(conn, instance.id, raiz, visto, ultimo_id, ficheros, vistos_en_instancias, sin_ver,
-                                     confirmando=accepted_removals > 0)
+                                     marcas, confirmando=accepted_removals > 0)
+        sin_ver = [(i, ruta) for i, ruta in sin_ver if i not in sustituidas]
     quitados = 0
     if confirmado:
         # The user confirmed what Instancias showed: the prune takes those like any file that is gone. What else isn't
-        # seen now was not in it, and is held again.
-        quitados = sum(1 for i, _ in sin_ver if i in vistos_en_instancias)
-        sin_ver = [(i, ruta) for i, ruta in sin_ver if i not in vistos_en_instancias]
+        # seen now was not in it, and is held again; so is one that another process held anew (the prune leaves it).
+        se_quitan = vistos_en_instancias & set(filas_a_podar(conn, instance.id, visto, marcas))
+        quitados = sum(1 for i, _ in sin_ver if i in se_quitan)
+        sin_ver = [(i, ruta) for i, ruta in sin_ver if i not in se_quitan]
         if quitados:
             logger.info("Carpeta «%s»: se quitan %d vídeo(s) que no se ven, como se ha confirmado", instance.name,
                         quitados)

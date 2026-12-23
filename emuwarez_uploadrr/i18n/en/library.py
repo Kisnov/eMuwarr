@@ -41,6 +41,9 @@ library: dict[str, str] = {
         "The videos you confirmed were removed ({quitados}). Another {n} in the folder “{nombre}” can't be seen either, "
         "perhaps because their disk is not mounted or has changed: those were not deleted and are not uploaded "
         "meanwhile. If they are really gone, remove them from Instances.",
+    "La carpeta «{nombre}» ha cambiado de ruta mientras se sincronizaba: no se ha quitado nada. Vuelve a "
+    "sincronizarla.":
+        "The folder “{nombre}” was moved to another path while it was syncing: nothing was removed. Sync it again.",
     "Los vídeos retenidos ya no son los que confirmaste quitar: no se ha quitado ninguno de ellos; vuelve a "
     "confirmarlo en Instancias.":
         "The held videos are no longer the ones you confirmed removing: none of them was removed; confirm it "

@@ -264,6 +264,26 @@ def test_el_disco_que_vuelve_antes_del_primer_vistazo_no_trae_nada_nuevo(
     assert len(_avisos(conn)) == int(sustituido)
 
 
+def test_lo_que_llega_tras_activarla_y_se_va_antes_del_primer_vistazo_es_nuevo_al_volver(
+        conn, raiz, instancia, falsos, tmp_path, earlier_intake_clock):
+    """An ordinary sync saw it arrive, and its storage was out at the first check: held by the library, but not there
+    when the folder was turned on."""
+    from emuwarez_uploadrr.services import library
+    _dejar(raiz, "Dune (2021) {tmdb-438631}/Dune.2021.1080p.WEB-DL.mkv")
+    library.sync_instance(conn, instancia)
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    f = _con_el_disco_fuera(conn, raiz, instancia, tmp_path, True)   # the only one of the two whose storage is out
+    _vigilar(conn)
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is False
+    os.rename(tmp_path / "fuera", raiz / "Pack")
+    assert f.exists()
+    for _ in range(3):
+        _vigilar(conn)
+    assert _marca(conn, "Dune")["estado"] == "previo"
+    assert _marca(conn, "Oppenheimer")["estado"] != "previo"
+    assert len(_avisos(conn)) == 1
+
+
 def test_al_mover_la_carpeta_no_cuentan_los_retenidos_de_la_ruta_anterior(conn, raiz, instancia, falsos, tmp_path):
     from emuwarez_uploadrr.services.instances import update_instance
     _con_el_disco_fuera(conn, raiz, instancia, tmp_path, True)

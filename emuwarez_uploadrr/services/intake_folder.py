@@ -232,7 +232,8 @@ def _store_base(conn: sqlite3.Connection, instance_id: int, present: Optional[di
     root's identity (`_device`) read just before the list; a share mounted before the first check makes the list
     another disk's, and that check goes by date instead (`_take_baseline`).
     With either, the folder's videos the library was holding then (`_held`, «retenidos»): their storage can be back
-    before the first check, whose scan makes them look like any other. A list that saw none of the folder's videos while
+    before the first check, whose scan makes them look like any other. With a list, also those the library had and the
+    list didn't see, which its last scan still saw. A list that saw none of the folder's videos while
     some were held was taken during the outage: by date too."""
     from .instances import get_instance
     instance = get_instance(conn, instance_id)
@@ -240,6 +241,9 @@ def _store_base(conn: sqlite3.Connection, instance_id: int, present: Optional[di
     held = {p: ident for p, ident in _held(conn, instance_id).items() if p.startswith(inside)}
     value = ({"desde": time.time()} if present is None or (held and not present)
              else {"ficheros": present, "dispositivo": device})
+    if present:
+        held.update({p: ident for p, ident in _held(conn, instance_id, every=True).items()
+                     if p.startswith(inside) and p not in present})
     if held:
         value["retenidos"] = held
     set_setting(conn, _base_key(instance_id), json.dumps(value))
@@ -536,8 +540,13 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
                 return
             present = {p for p in unchanged if appeared.get(p) is False or p in same_held}
             by_date = set(rows) - present
-        # So are the videos the library had and can't be seen now, when their files come back.
-        absent = {**{p: held_then[p] for p in same_held - set(rows)}, **_held(conn, instance.id), **absent}
+        # So are the videos the library had and can't be seen now, when their files come back. With a list, only those
+        # it was seeing or holding then: one that arrived later and is out now is still new.
+        held_now = _held(conn, instance.id)
+        if listed is not None:
+            held_now = {p: ident for p, ident in held_now.items()
+                        if any(p in then and _same_file(then[p], ident) for then in (listed, held_then))}
+        absent = {**{p: held_then[p] for p in same_held - set(rows)}, **held_now, **absent}
         try:
             _store_paths(conn, _by_date_key(instance.id), by_date)
             _mark_existing(conn, instance.id, present, keep_marked=_base_keeps_marks(conn, instance.id))
@@ -673,14 +682,15 @@ def _files(conn: sqlite3.Connection, instance_id: int) -> list[dict]:
     ).fetchall()]
 
 
-def _held(conn: sqlite3.Connection, instance_id: int) -> dict[str, Optional[list]]:
+def _held(conn: sqlite3.Connection, instance_id: int, every: bool = False) -> dict[str, Optional[list]]:
     """The videos the library keeps but its last scan couldn't see (Faltante): path -> their file's `_identity`, as
-    that library row has it (None: not known)."""
+    that library row has it (None: not known). With `every`, all the folder's videos."""
     from ..models import LocalStatus
     held = {}
     for row in conn.execute(
             "SELECT path, size_bytes, raw_json FROM library_items WHERE instance_id = ? AND item_type IN "
-            "('movie', 'episode') AND local_status = ? AND path IS NOT NULL", (instance_id, LocalStatus.MISSING.value)):
+            "('movie', 'episode') AND (? OR local_status = ?) AND path IS NOT NULL",
+            (instance_id, every, LocalStatus.MISSING.value)):
         raw = _raw(row)
         held[row["path"]] = ([raw["file_id"][1], row["size_bytes"], raw["mtime_ns"]]
                              if raw.get("file_id") and raw.get("mtime_ns") else None)
