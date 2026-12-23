@@ -9,7 +9,7 @@
 #   PORT=9494                            puerto local a mapear
 #   CONTEXTO=.                           carpeta, o repositorio.git#commit, con el código que se construye
 #   KEEP_CONTAINER=0                     si 1, no limpia el contenedor al salir
-#   SMOKE_UID=1000                       UID:GID con que corre el contenedor si el script corre como root
+#   SMOKE_UID=1000                       UID (o UID:GID) con que corre el contenedor si el script corre como root
 
 set -euo pipefail
 
@@ -36,7 +36,11 @@ mkdir -p "$TMPDIR_SMOKE/config" "$TMPDIR_SMOKE/data" "$TMPDIR_SMOKE/uploads" "$T
 # Like a NAS install (`user:` in the compose), never as root: the volumes belong to this user, and everything the
 # image needs to write must work with them. As root, the volumes are handed to SMOKE_UID instead.
 if [ "$(id -u)" = "0" ]; then
-    CONTAINER_USER="${SMOKE_UID:-1000}:${SMOKE_UID:-1000}"
+    # A bare UID also becomes the GID; a UID:GID value is used as given.
+    case "${SMOKE_UID:=1000}" in
+        *:*) CONTAINER_USER="$SMOKE_UID" ;;
+        *)   CONTAINER_USER="$SMOKE_UID:$SMOKE_UID" ;;
+    esac
     chown -R "$CONTAINER_USER" "$TMPDIR_SMOKE/config" "$TMPDIR_SMOKE/data" "$TMPDIR_SMOKE/uploads"
 else
     CONTAINER_USER="$(id -u):$(id -g)"
