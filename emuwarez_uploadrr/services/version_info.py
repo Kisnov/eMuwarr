@@ -109,9 +109,16 @@ def _novedades_en_mi_idioma(novedades: Any) -> list[dict[str, str]]:
 
 
 def _numeros_de_version(valor: Any) -> Optional[tuple[int, ...]]:
-    """«2.11.0» (or «v2.11.0») as (2, 11, 0); None when it doesn't start with a version number."""
+    """«2.11.0» (or «v2.11.0») as (2, 11); None when it doesn't start with a version number.
+
+    Trailing zeros are dropped so that «2.11» and «2.11.0» are the same version and compare by commit."""
     m = re.match(r"v?(\d+(?:\.\d+)*)", str(valor or "").strip())
-    return tuple(int(n) for n in m.group(1).split(".")) if m else None
+    if not m:
+        return None
+    numeros = [int(n) for n in m.group(1).split(".")]
+    while len(numeros) > 1 and numeros[-1] == 0:
+        numeros.pop()
+    return tuple(numeros)
 
 
 def estado_de_version(*, forzar: bool = False) -> dict[str, Any]:

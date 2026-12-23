@@ -82,6 +82,17 @@ def test_con_el_mismo_numero_de_version_compara_el_commit(monkeypatch):
     assert vi.estado_de_version()["estado"] == "hay_novedad"
 
 
+def test_una_version_publicada_sin_el_cero_final_es_la_misma(monkeypatch):
+    """«2.11» and «2.11.0» are the same version: a different commit is something new to pull, not an older release."""
+    monkeypatch.setattr(vi, "__version__", "2.11.0")
+    _sellar(monkeypatch, "otro000")
+    _manifiesto(monkeypatch, {"commit": "publicado111", "version": "v2.11"})
+    assert vi.estado_de_version()["estado"] == "hay_novedad"
+    assert vi._numeros_de_version("2.11.0") == vi._numeros_de_version("v2.11") == (2, 11)
+    assert vi._numeros_de_version("2.10") == (2, 10)
+    assert vi._numeros_de_version("0.0") == (0,)
+
+
 def test_sin_sellar_no_se_inventa_un_estado(monkeypatch):
     """Ejecutando desde el código fuente en vez de desde la imagen."""
     _sellar(monkeypatch, None)
