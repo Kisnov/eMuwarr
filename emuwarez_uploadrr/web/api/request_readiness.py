@@ -4,8 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from emuwarez_uploadrr.i18n import t
-from ..dependencies import require_auth
-from ..runtime import _db_path
+from ..dependencies import open_db, require_auth
 from ..schemas import (
     OkResponse,
     RequestReadinessResponse,
@@ -16,13 +15,6 @@ from ..schemas import (
 )
 
 router = APIRouter(tags=["request_readiness"])
-
-
-def _get_conn():
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
 
 
 def _rr_to_response(r: dict) -> RequestReadinessResponse:
@@ -75,7 +67,7 @@ def refresh_readiness(
     current_user: dict = Depends(require_auth),
 ) -> OkResponse:
     from emuwarez_uploadrr.services.request_readiness import refresh_request_readiness
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = refresh_request_readiness(conn, limit=body.limit)
     return OkResponse(
         ok=True,
@@ -100,7 +92,7 @@ def list_readiness(
     filters = {k: v for k, v in {
         "status": status, "action": action, "search": search,
     }.items() if v is not None}
-    with _get_conn() as conn:
+    with open_db() as conn:
         items = list_request_readiness(conn, filters=filters, limit=limit, offset=offset)
     return RequestReadinessListResponse(
         items=[_rr_to_response(i) for i in items],
@@ -120,7 +112,7 @@ def get_readiness(
     current_user: dict = Depends(require_auth),
 ) -> RequestReadinessResponse:
     from emuwarez_uploadrr.services.request_readiness import get_request_readiness
-    with _get_conn() as conn:
+    with open_db() as conn:
         data = get_request_readiness(request_id, conn)
     if not data:
         raise HTTPException(status_code=404, detail=t("Readiness no calculado para esta petición"))
@@ -137,7 +129,7 @@ def evaluate_readiness(
     current_user: dict = Depends(require_auth),
 ) -> RequestReadinessEvaluateResponse:
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = evaluate_request_readiness(request_id, conn)
     if not result.get("ok"):
         raise HTTPException(status_code=404, detail=result.get("error", t("No encontrada")))
@@ -166,7 +158,7 @@ def list_candidates(
     current_user: dict = Depends(require_auth),
 ) -> list[RequestCandidateResponse]:
     from emuwarez_uploadrr.services.request_readiness import get_candidates_for_request
-    with _get_conn() as conn:
+    with open_db() as conn:
         # Verify request exists
         from ...services.request_readiness import request_exists
         if not request_exists(request_id, conn):

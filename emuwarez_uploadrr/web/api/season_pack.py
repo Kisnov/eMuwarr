@@ -13,7 +13,6 @@ import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ...database import connect, init_db
 from ...i18n import t
 from ...services import trackers
 from ...services.season_pack import (
@@ -25,17 +24,10 @@ from ...services.season_pack import (
     preview_season_pack_title,
     recalcular_audio_del_pack,
 )
-from ..dependencies import require_auth
-from ..runtime import _db_path
+from ..dependencies import open_db, require_auth
 from ..schemas import SeasonPackFieldsPreviewBody, SeasonPackPlanResponse
 
 router = APIRouter(tags=["season-pack"])
-
-
-def _get_conn():
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
 
 
 def _languages(raw_value: str | None) -> dict | None:
@@ -72,7 +64,7 @@ def preview_season_pack(
         tracker = trackers.obtener(tracker or trackers.POR_DEFECTO).id
     except ValueError:
         raise HTTPException(status_code=422, detail=t("Tracker desconocido: {tracker}.", tracker=tracker)) from None
-    with _get_conn() as conn:
+    with open_db() as conn:
         # "" (?provider=) es "Sin proveedor" elegido a mano; sin parámetro, se detecta.
         plan = build_season_pack_plan(season_id, conn=conn,
                                       provider_override=None if provider is None else provider.strip(),
@@ -91,7 +83,7 @@ def season_pack_audio(
 ) -> dict:
     """El audio del pack con los idiomas elegidos para las pistas sin idioma,
     sin rehacer el plan entero: respalda el selector de idioma del asistente."""
-    with _get_conn() as conn:
+    with open_db() as conn:
         return recalcular_audio_del_pack(season_id, _languages(idiomas), conn=conn)
 
 
@@ -141,7 +133,7 @@ def season_episode_names(
 
     `provider`: el Proveedor del pack, que vale para todos sus capítulos. El
     Source y el Tag del pack no: cada capítulo lleva los suyos."""
-    with _get_conn() as conn:
+    with open_db() as conn:
         return get_season_episode_names(
             season_id, conn=conn, provider_override=provider, idiomas_audio=_languages(idiomas),
         )
@@ -150,7 +142,7 @@ def season_episode_names(
 @router.get("/library/season/{season_id}/episode-mediainfo")
 def season_episode_mediainfo(season_id: int, current_user: dict = Depends(require_auth)) -> dict:
     """Per-episode MediaInfo report — backs "Ver MediaInfo" for a season target."""
-    with _get_conn() as conn:
+    with open_db() as conn:
         return get_season_episode_mediainfo(season_id, conn=conn)
 
 
@@ -163,5 +155,5 @@ def season_episode_remux_preview(
     """Per-episode track remux plan — backs "Ver Pistas" for a season target
     (read-only preview; no manual per-track overrides for season packs, salvo
     el idioma de las pistas sin idioma, elegido una vez para todo el pack)."""
-    with _get_conn() as conn:
+    with open_db() as conn:
         return get_season_episode_remux_previews(season_id, conn=conn, idiomas_audio=_languages(idiomas))
