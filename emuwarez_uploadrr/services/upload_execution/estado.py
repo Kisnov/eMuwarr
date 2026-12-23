@@ -27,7 +27,8 @@ def _avanzar_job(job_id: int, status: str, **kwargs) -> bool:
     return escribir_estado(job_id, salvo=("cancelled",), status=status, **kwargs)
 
 
-def _finalize_job_status(job_id: int, desired_status: str, **kwargs) -> bool:
+def _finalize_job_status(job_id: int, desired_status: str, *, salvo: tuple[str, ...] = ("cancelled",),
+                         **kwargs) -> bool:
     """Atomically set the terminal status of a job, unless it was already
     cancelled — as a single conditional UPDATE, not a read-then-write, so
     there is no race window with cancel_upload_job() running concurrently
@@ -44,11 +45,15 @@ def _finalize_job_status(job_id: int, desired_status: str, **kwargs) -> bool:
     clause here blocks clobbering an already-cancelled job, and only the
     non-status bookkeeping fields (exit_code/finished_at/duration) are kept.
 
-    Devuelve si escribió el estado: False es una subida cancelada, que no se da por fallida.
+    `salvo`: the statuses it must not overwrite. The handler of an unexpected exception passes every terminal one: a
+    step that fails after the job already finished (its bookkeeping, a locked database) must not turn a completed
+    upload into a failed one.
+
+    Devuelve si escribió el estado: False es una subida cancelada (o ya terminada), que no se da por fallida.
     """
     from ..upload_states import escribir_estado
 
-    escrito = escribir_estado(job_id, salvo=("cancelled",),
+    escrito = escribir_estado(job_id, salvo=salvo,
                               status=desired_status, **kwargs)
     conn = _get_db_conn()
     try:
@@ -56,9 +61,10 @@ def _finalize_job_status(job_id: int, desired_status: str, **kwargs) -> bool:
             # Already cancelled — keep status/stage, but still record the
             # bookkeeping fields (exit_code, finished_at, duration_seconds…)
             # for observability. El error no: la canceló el usuario.
+            # Only on a cancelled row: a job that already finished keeps its own.
             extra = {k: v for k, v in kwargs.items() if k not in ("stage", "error_message")}
             if extra:
-                escribir_estado(job_id, conn=conn, **extra)
+                escribir_estado(job_id, desde=("cancelled",), conn=conn, **extra)
     finally:
         conn.close()
     if escrito and desired_status == "completed":

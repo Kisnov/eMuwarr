@@ -191,3 +191,61 @@ def test_el_aviso_de_fallo_sin_ficha_no_lleva_enlace(db_conn):
     (aviso,) = _notificaciones(db_conn, jid)
     assert aviso["link"] is None
     assert "TMDb ID not found" in aviso["body"]
+
+
+# ---------------------------------------------------------------------------
+# A step that fails after the upload succeeded does not turn it into a failed one
+# ---------------------------------------------------------------------------
+
+def _bloqueada(*_a, **_k):
+    import sqlite3
+    raise sqlite3.OperationalError("database is locked")
+
+
+@pytest.mark.parametrize("paso", [
+    "emuwarez_uploadrr.services.upload_execution.ejecucion.mark_phase_done",       # _record_qbit_phase
+    "emuwarez_uploadrr.services.upload_execution.ejecucion.qbit_configurado",      # the 'finalizing' marker
+    "emuwarez_uploadrr.services.upload_execution.ejecucion.create_upload_artifact",
+])
+def test_un_fallo_de_la_base_tras_subir_no_la_da_por_fallida(db_conn, tmp_path, paso):
+    jid = _job(db_conn, "ready")
+    with patch(paso, side_effect=_bloqueada):
+        job = _ejecutar(db_conn, tmp_path, jid, returncode=0, stdout=SALIDA_CON_OTRAS_URLS)
+
+    assert (job["status"], job["stage"]) == ("completed", "finished")
+    assert job["error_message"] is None
+    assert job["result_url"] == "https://emu-warez.com/torrents/123456"
+    avisos = [a["event_type"] for a in _notificaciones(db_conn, jid)]
+    assert "upload_failed" not in avisos and "upload_completed" in avisos
+
+
+def test_un_fallo_del_registro_tras_completarla_no_la_da_por_fallida(db_conn, tmp_path):
+    from emuwarez_uploadrr.services.upload_execution import ejecucion
+
+    real = ejecucion.append_upload_log
+
+    def falla_el_final(job_id, level, message, **kw):
+        if "Proceso finalizado correctamente" in message:
+            _bloqueada()
+        return real(job_id, level, message, **kw)
+
+    jid = _job(db_conn, "ready")
+    with patch.object(ejecucion, "append_upload_log", side_effect=falla_el_final):
+        job = _ejecutar(db_conn, tmp_path, jid, returncode=0, stdout=SALIDA_CON_OTRAS_URLS)
+
+    assert job["status"] == "completed" and job["error_message"] is None
+    assert [a["event_type"] for a in _notificaciones(db_conn, jid)] == ["upload_completed"]
+
+
+def test_la_excepcion_inesperada_no_pisa_una_subida_ya_terminada(db_conn, tmp_path):
+    """The unexpected-exception handler only writes from a status that is not final: here a step after the job
+    completed raises."""
+    from emuwarez_uploadrr.services.upload_execution import ejecucion
+
+    jid = _job(db_conn, "ready")
+    with patch.object(ejecucion, "_check_trailer_and_log", side_effect=RuntimeError("boom")):
+        job = _ejecutar(db_conn, tmp_path, jid, returncode=0, stdout=SALIDA_CON_OTRAS_URLS)
+
+    assert (job["status"], job["stage"]) == ("completed", "finished")
+    assert job["error_message"] is None and job["last_error_at"] is None
+    assert "upload_failed" not in [a["event_type"] for a in _notificaciones(db_conn, jid)]
