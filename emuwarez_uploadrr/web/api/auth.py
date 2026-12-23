@@ -95,25 +95,46 @@ def change_credentials(
     current_user: dict = Depends(require_auth),
     authorization: Optional[str] = Header(None),
 ) -> ChangeCredentialsResponse:
-    from ..services.auth_service import update_password, update_username
-    from ..security import verify_password
+    from ..services.auth_service import (
+        CredentialsChanged, confirm_password_unchanged, record_password_check_success, reserve_password_check,
+        update_password, update_username,
+    )
+    from ..security import hash_token, verify_password
     if not body.new_username and not body.new_password:
         raise HTTPException(status_code=400, detail=t("No hay ningún cambio que aplicar."))
+    # Per session: a stolen one cannot lock the owner's own sessions out of changing the password.
+    session_key = hash_token(_resolve_token(authorization) or "")
+    wait = reserve_password_check(session_key)
+    if wait:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=t("Demasiados intentos fallidos. Prueba de nuevo en {min} min.", min=math.ceil(wait / 60)),
+            headers={"Retry-After": str(wait)},
+        )
     if not verify_password(body.current_password, current_user["password_hash"]):
+        # Already counted by reserve_password_check.
         # 400, not 401 — this is "wrong current password", not an invalid
         # session token. The frontend's global 401 handler clears the
         # active session on any 401, which would otherwise log the user
         # out just for mistyping their current password.
         raise HTTPException(status_code=400, detail=t("La contraseña actual no es correcta."))
+    record_password_check_success(session_key)
     with _base() as conn:
         try:
-            if body.new_username and body.new_username != current_user["username"]:
-                update_username(conn, current_user["id"], body.new_username)
+            verified = current_user["password_hash"]
             if body.new_password:
-                update_password(
-                    conn, current_user["id"], body.new_password, keep_token=_resolve_token(authorization)
-                )
+                update_password(conn, current_user["id"], body.new_password,
+                                keep_token=_resolve_token(authorization), verified_hash=verified)
+            if body.new_username and body.new_username != current_user["username"]:
+                if not body.new_password:
+                    confirm_password_unchanged(conn, current_user["id"], verified)
+                update_username(conn, current_user["id"], body.new_username)
+        except CredentialsChanged:
+            conn.rollback()
+            raise HTTPException(status_code=409, detail=t(
+                "La contraseña ha cambiado mientras se guardaba: no se ha cambiado nada. Vuelve a intentarlo."))
         except sqlite3.IntegrityError:
+            conn.rollback()
             raise HTTPException(status_code=400, detail=t("Ese nombre de usuario ya está en uso."))
     return ChangeCredentialsResponse(username=body.new_username or current_user["username"])
 

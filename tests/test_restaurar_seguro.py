@@ -16,6 +16,7 @@ from emuwarez_uploadrr.services.backup_service import (
     create_config_backup,
     restore_config_backup,
 )
+from tests.segundo_plano import lanzar
 
 
 @pytest.fixture
@@ -266,9 +267,9 @@ def test_una_copia_cuya_base_no_es_sqlite_no_se_confunde_con_una_mas_nueva(tmp_p
 # ---------------------------------------------------------------------------
 
 def _crear_copia_por_api(client, auth_headers) -> str:
-    r = client.post("/api/maintenance/backup", json={}, headers=auth_headers)
-    assert r.status_code == 200 and r.json()["ok"], r.text
-    return r.json()["archive_name"]
+    run = lanzar(client, auth_headers, "/api/maintenance/backup", json={})
+    assert run["result"]["ok"], run
+    return run["result"]["archive_name"]
 
 
 def test_la_api_restaura_una_copia_por_su_nombre(client, auth_headers):
@@ -629,7 +630,7 @@ def test_con_una_sincronizacion_o_una_tarea_en_marcha_no_se_restaura(cfg, tmp_pa
     r = _aplicar(archivo)
 
     assert r["ok"] is False and r["en_marcha"] is True
-    assert "sincronización o una tarea programada" in r["error"]
+    assert "sincronización, una tarea programada o una operación de mantenimiento" in r["error"]
     assert _marca(cfg) == "despues"
     assert not list(cfg.glob("backups/emuwarez_config_antes_de_restaurar_*"))
 
@@ -729,7 +730,7 @@ def test_la_api_contesta_409_con_trabajo_en_marcha(client, auth_headers, monkeyp
     nombre = _crear_copia_por_api(client, auth_headers)
     if que == "sincronizacion":
         _en_marcha(monkeypatch, "catalogo")
-        esperado = "sincronización o una tarea programada"
+        esperado = "sincronización, una tarea programada o una operación de mantenimiento"
     else:
         _subida("running")
         esperado = "subidas en marcha"
