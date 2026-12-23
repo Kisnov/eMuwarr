@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // El asistente de primera configuración: la key de eMuwarez va oculta, el aviso de «prueba la key» no es un error
 // hasta que la prueba falla, y desde el paso siguiente a eMuwarez se puede volver atrás sin perder lo escrito.
-import { act } from 'react'
+import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SetupStatusResponse } from '../../types/api'
@@ -37,11 +37,12 @@ async function esperar() {
   await act(async () => { await new Promise(r => setTimeout(r, 0)) })
 }
 
-async function montar(estado: SetupStatusResponse = ESTADO) {
+async function montar(estado: SetupStatusResponse = ESTADO, estricto = false) {
   contenedor = document.createElement('div')
   document.body.appendChild(contenedor)
   raiz = createRoot(contenedor)
-  await act(async () => { raiz.render(<SetupWizard setupStatus={estado} onComplete={() => {}} />) })
+  const asistente = <SetupWizard setupStatus={estado} onComplete={() => {}} />
+  await act(async () => { raiz.render(estricto ? <StrictMode>{asistente}</StrictMode> : asistente) })
   await esperar()
 }
 
@@ -126,6 +127,32 @@ describe('Asistente de primera configuración', () => {
     expect(contenedor.querySelector<HTMLInputElement>('#setup-campo-4')!.value).toBe('clave-123')
     // La prueba ya hecha sigue valiendo: se puede continuar sin repetirla.
     expect(boton('Continuar')!.disabled).toBe(false)
+  })
+
+  it('al cambiar de paso el foco va al título del nuevo; al abrir no se mueve', async () => {
+    vi.mocked(testEmuwarezConnection).mockResolvedValue({ ok: true, service: 'emuwarez', status: 'ok', message: '' })
+    await montar()
+    const h2 = () => contenedor.querySelector('h2')!
+    expect(document.activeElement).not.toBe(h2())
+    await escribir(contenedor.querySelector<HTMLInputElement>('#setup-campo-4')!, 'clave-123')
+    await pulsar(boton('Probar conexión')!)
+    await pulsar(boton('Continuar')!)
+    expect(titulo()).toContain('Instancias')
+    expect(document.activeElement).toBe(h2())
+    await pulsar(boton('Atrás')!)
+    expect(titulo()).toContain('eMuwarez')
+    expect(document.activeElement).toBe(h2())
+  })
+
+  it('al abrir no se mueve el foco tampoco en StrictMode, que repite los efectos', async () => {
+    vi.mocked(testEmuwarezConnection).mockResolvedValue({ ok: true, service: 'emuwarez', status: 'ok', message: '' })
+    await montar(ESTADO, true)
+    const h2 = () => contenedor.querySelector('h2')!
+    expect(document.activeElement).not.toBe(h2())
+    await escribir(contenedor.querySelector<HTMLInputElement>('#setup-campo-4')!, 'clave-123')
+    await pulsar(boton('Probar conexión')!)
+    await pulsar(boton('Continuar')!)
+    expect(document.activeElement).toBe(h2())
   })
 
   it('«Entiendo, continuar sin añadir instancias» habilita Continuar y se queda para poder desmarcarla', async () => {

@@ -106,6 +106,22 @@ describe('McpCard', () => {
     expect(document.querySelector('pre')!.textContent).not.toContain('emwmcp_secreto')
   })
 
+  it('a failed re-read after creating a token does not report the creation as failed', async () => {
+    api.getMcp.mockResolvedValue({ ...estado, enabled: true })
+    api.createMcpToken.mockResolvedValue({
+      token: { id: 3, name: 'Cliente', scope: 'read', created_at: '2026-12-18 10:00:00', last_used_at: null },
+      secret: 'emwmcp_nuevo',
+    })
+    await montar(<McpCard />)
+    await esperar(() => texto().includes('Activado'))
+    api.getMcp.mockRejectedValue(new Error('relectura caída'))
+    await escribir(document.querySelector<HTMLInputElement>('input[aria-label="Nombre del cliente"]')!, 'Cliente')
+    await pulsar(boton('Crear token'))
+    await esperar(() => document.querySelector<HTMLInputElement>('input[aria-label="Token de Cliente"]'))
+    expect(texto()).not.toContain('relectura caída')
+    expect(texto()).toContain('sin usar todavía')
+  })
+
   it('lets the token be created with the sync permission when the server offers it', async () => {
     api.getMcp.mockResolvedValue({ ...estado, enabled: true, scopes: ['read', 'process'] })
     api.createMcpToken.mockResolvedValue({

@@ -533,6 +533,17 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
   })
 
   const stepIdx = SETUP_STEPS.indexOf(step)
+  // On a step change the focus goes to the new step's title, so a screen reader announces it and Tab carries on from
+  // the top of the step (the button that moved on is gone). Not on the first render: the page has just opened.
+  const tituloPaso = useRef<HTMLHeadingElement>(null)
+  // The step the focus was last placed for: compared with the current one (not a first-run flag, which StrictMode's
+  // second effect run would take for a step change).
+  const pasoAnterior = useRef(step)
+  useEffect(() => {
+    if (pasoAnterior.current === step) return
+    pasoAnterior.current = step
+    tituloPaso.current?.focus({ preventScroll: true })
+  }, [step])
   // «Atrás» desde el paso siguiente a eMuwarez: el admin ya está creado y no se deshace. Solo a pasos vistos en esta
   // visita (se avanza de uno en uno desde el inicial): tras recargar, el anterior tendría la prueba de la key sin hacer.
   const anterior = SETUP_STEPS[stepIdx - 1]
@@ -565,7 +576,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
         <StepsBar current={step} steps={SETUP_STEPS} />
 
         <div className="wizard-card">
-          <h2 className="wizard-step-title setup-titulo-paso">
+          <h2 className="wizard-step-title setup-titulo-paso" ref={tituloPaso} tabIndex={-1}>
             <StepTitleIcon step={step} />
             <span>
               {SETUP_STEP_LABELS[step]}

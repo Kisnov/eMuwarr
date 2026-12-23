@@ -138,7 +138,7 @@ class TestSendDiscordPoster:
         with servidor_falso(_mock_response(204)) as servidor:
             send_discord("https://discord.com/api/webhooks/123/abc", "hola")
         sent = json.loads(servidor.ultima.content)
-        assert sent == {"content": "hola"}
+        assert sent == {"content": "hola", "allowed_mentions": {"parse": []}}
 
     def test_with_poster_adds_embed_image(self):
         with servidor_falso(_mock_response(204)) as servidor:
@@ -192,7 +192,7 @@ def test_las_peticiones_salen_igual_que_con_urllib():
         send_discord("https://discord.com/api/webhooks/123/abc", "hola ñ")
     p = servidor.ultima
     assert p.method == "POST" and str(p.url) == "https://discord.com/api/webhooks/123/abc"
-    assert p.content == json.dumps({"content": "hola ñ"}).encode("utf-8")
+    assert p.content == json.dumps({"content": "hola ñ", "allowed_mentions": {"parse": []}}).encode("utf-8")
     assert p.headers["Content-Type"] == "application/json"
     assert p.headers["User-Agent"] == "emuwarr/3"
     assert p.extensions["timeout"]["connect"] == 10
@@ -208,3 +208,52 @@ def test_un_fallo_de_red_se_dice_en_una_frase(caplog):
         r = send_discord("https://discord.com/api/webhooks/123/abc", "hola")
     assert r["message"] == "Discord rechaza la conexión: ¿está encendido y en ese puerto?"
     assert "[Errno 111] Connection refused" in caplog.text
+
+
+def test_discord_no_menciona_a_nadie_aunque_el_texto_lleve_everyone():
+    """A request title or a file name with «@everyone» reaches Discord as text: no ping to the channel."""
+    with servidor_falso(_mock_response(204)) as servidor:
+        send_discord("https://discord.com/api/webhooks/123/abc", "Petición: «@everyone gratis»",
+                     poster_url="https://image.tmdb.org/t/p/w154/abc.jpg")
+    assert json.loads(servidor.ultima.content)["allowed_mentions"] == {"parse": []}
+
+
+def test_discord_429_reintenta_una_vez_tras_la_espera(monkeypatch):
+    esperas: list[float] = []
+    monkeypatch.setattr("emuwarez_uploadrr.services.notifications.time.sleep", esperas.append)
+    with servidor_falso(respuesta(429, headers={"Retry-After": "1.5"}), _mock_response(204)) as servidor:
+        r = send_discord("https://discord.com/api/webhooks/123/abc", "hola")
+    assert r["ok"] is True
+    assert esperas == [1.5]
+    assert len(servidor.peticiones) == 2
+
+
+def test_telegram_429_reintenta_con_la_espera_del_cuerpo(monkeypatch):
+    esperas: list[float] = []
+    monkeypatch.setattr("emuwarez_uploadrr.services.notifications.time.sleep", esperas.append)
+    limite = respuesta(429, json={"ok": False, "error_code": 429, "parameters": {"retry_after": 3}})
+    with servidor_falso(limite, _mock_response(200, b'{"ok": true}')) as servidor:
+        r = send_telegram("123456:ABC", "-100123", "hola")
+    assert r["ok"] is True
+    assert esperas == [3.0]
+    assert len(servidor.peticiones) == 2
+
+
+def test_429_con_una_espera_larga_no_se_queda_esperando(monkeypatch):
+    esperas: list[float] = []
+    monkeypatch.setattr("emuwarez_uploadrr.services.notifications.time.sleep", esperas.append)
+    with servidor_falso(respuesta(429, json={"retry_after": 60})) as servidor:
+        r = send_discord("https://discord.com/api/webhooks/123/abc", "hola")
+    assert r["ok"] is False
+    assert esperas == []
+    assert len(servidor.peticiones) == 1
+
+
+def test_429_solo_se_reintenta_una_vez(monkeypatch):
+    esperas: list[float] = []
+    monkeypatch.setattr("emuwarez_uploadrr.services.notifications.time.sleep", esperas.append)
+    with servidor_falso(respuesta(429, headers={"Retry-After": "1"})) as servidor:
+        r = send_discord("https://discord.com/api/webhooks/123/abc", "hola")
+    assert r["ok"] is False
+    assert esperas == [1.0]
+    assert len(servidor.peticiones) == 2

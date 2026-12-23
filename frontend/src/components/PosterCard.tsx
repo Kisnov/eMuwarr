@@ -82,6 +82,7 @@ export const PosterCard = memo(function PosterCard({ item, onSelect, onAction, p
       className={['clickable bib-tarjeta', seleccionado && 'lote-marcada', (!item.poster_url || imageFailed) && 'bib-tarjeta-sin-poster']
         .filter(Boolean).join(' ')}
       onClick={handleClick}
+      data-library-id={item.id}
     >
       <div className="bib-tarjeta-marco">
         {item.poster_url && !imageFailed ? (

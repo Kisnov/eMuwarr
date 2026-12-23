@@ -401,6 +401,9 @@ export function NotificationBell() {
                   className="notif-item-main"
                   onClick={() => handleItemClick(n)}
                 >
+                  {/* Unread is more than a faint tint: a dot that shows it, and words for a screen reader. */}
+                  <span className="notif-item-dot" aria-hidden="true" />
+                  {!n.read && <span className="solo-lector">{t('No leída')}</span>}
                   <span className="notif-item-body">
                     {/* Line 1: the notification's status. */}
                     <span className="notif-item-title"><NotifTitleIcon eventType={n.event_type} level={n.level} />{n.title}</span>
