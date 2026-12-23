@@ -862,14 +862,17 @@ def test_descripcion_de_la_peticion_es_texto_plano_y_acotado():
     from emuwarez_uploadrr.services.requests import MAX_DESCRIPCION, descripcion_de_la_peticion
     import json as _json
 
-    assert descripcion_de_la_peticion(_json.dumps({"description": "[b]Audio[/b] [url=http://x]latino[/url]\r\n\r\n\r\n\r\nDTS"})) == "Audio latino\n\nDTS"
-    assert descripcion_de_la_peticion(_json.dumps({"description": "<script>x</script>"})) == "<script>x</script>"
-    assert len(descripcion_de_la_peticion(_json.dumps({"description": "a" * 9000}))) == MAX_DESCRIPCION + 1
-    assert descripcion_de_la_peticion(_json.dumps({"description": "[[b]b]x\u202e\x00y"})) == "xy"
-    assert descripcion_de_la_peticion(_json.dumps({"description": "  "})) is None
-    assert descripcion_de_la_peticion(_json.dumps({"description": 5})) is None
-    assert descripcion_de_la_peticion("no json") is None
-    assert descripcion_de_la_peticion(None) is None
+    def leer(raw_json):
+        return descripcion_de_la_peticion({"raw_json": raw_json})
+
+    assert leer(_json.dumps({"description": "[b]Audio[/b] [url=http://x]latino[/url]\r\n\r\n\r\n\r\nDTS"})) == "Audio latino\n\nDTS"
+    assert leer(_json.dumps({"description": "<script>x</script>"})) == "<script>x</script>"
+    assert len(leer(_json.dumps({"description": "a" * 9000}))) == MAX_DESCRIPCION + 1
+    assert leer(_json.dumps({"description": "[[b]b]x\u202e\x00y"})) == "xy"
+    assert leer(_json.dumps({"description": "  "})) is None
+    assert leer(_json.dumps({"description": 5})) is None
+    assert leer("no json") is None
+    assert leer(None) is None
 
 
 def test_la_ficha_lleva_la_descripcion_y_la_lista_no(db_conn):

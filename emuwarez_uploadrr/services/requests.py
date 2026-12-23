@@ -1563,12 +1563,12 @@ def _sin_controles(texto: str) -> str:
     return "".join(c for c in texto if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf"))
 
 
-def descripcion_de_la_peticion(raw_json: Optional[str]) -> Optional[str]:
+def descripcion_de_la_peticion(req: dict) -> Optional[str]:
     """The description the requester wrote, as capped plain text (no BBCode tags); None when there is none.
 
     It is text from a stranger: never interpreted, the client renders it as text."""
     try:
-        raw = json.loads(raw_json) if raw_json else None
+        raw = json.loads(req.get("raw_json") or "null")
     except (TypeError, ValueError):
         return None
     texto = raw.get("description") if isinstance(raw, dict) else None
@@ -1591,7 +1591,7 @@ def get_request_detail(conn: sqlite3.Connection, request_id: int) -> Optional[di
         return None
     mi_usuario = mis_usuarios(conn)
     result = _safe_request_dict(dict(req_row), mi_usuario)
-    result["description"] = descripcion_de_la_peticion(result.get("raw_json"))
+    result["description"] = descripcion_de_la_peticion(result)
     # El de TMDb ('' = no tiene); el de la biblioteca, si hay cruce con póster, va delante.
     result["poster_url"] = result.get("tmdb_poster_url") or None
     result["backdrop_url"] = result.get("tmdb_backdrop_url") or None
