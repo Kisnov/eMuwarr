@@ -2,7 +2,7 @@
   "version": 2,
   "tracker": "RF",
   "description": "Ids de UNIT3D de ReelFliX (reelflix.cc), de su formulario de subida el 03/12/2026 (docs/trackers-ids.md). Uploadrr envía el id del token que recibe. Solo admite películas: no hay categoría de series.",
-  "site": {"id": "rf", "name": "ReelFliX", "url": "https://reelflix.cc", "platform": "unit3d", "order": 70},
+  "site": {"id": "rf", "name": "ReelFliX", "url": "https://reelflix.cc", "platform": "unit3d", "order": 70, "ids_checked": true},
   "rules": {
     "language": "english",
     "movies_only": true,

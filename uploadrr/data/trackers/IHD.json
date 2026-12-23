@@ -2,7 +2,7 @@
   "version": 2,
   "tracker": "IHD",
   "description": "Ids de UNIT3D de InfinityHD (infinityhd.net), de su formulario de subida el 03/12/2026 (docs/trackers-ids.md). Uploadrr envía el id del token que recibe; una entrada sin tokens solo se etiqueta. Las de anime tienen token <categoría>_anime (--variante anime, la elige la app). Solo tiene resoluciones desde 1080i.",
-  "site": {"id": "ihd", "name": "InfinityHD", "url": "https://infinityhd.net", "platform": "unit3d", "order": 80},
+  "site": {"id": "ihd", "name": "InfinityHD", "url": "https://infinityhd.net", "platform": "unit3d", "order": 80, "ids_checked": true},
   "rules": {
     "language": "english",
     "min_resolution": 1080,

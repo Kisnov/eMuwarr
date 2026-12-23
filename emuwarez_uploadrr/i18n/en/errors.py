@@ -177,4 +177,6 @@ errors: dict[str, str] = {
     "El tráiler tiene que ser un enlace de YouTube.": "The trailer has to be a YouTube link.",
     "La URL debe empezar por http:// o https:// e incluir un host válido":
         "The URL must start with http:// or https:// and include a valid host",
+    "La URL no puede llevar usuario ni contraseña (usuario:clave@)":
+        "The URL cannot carry a username or password (user:password@)",
 }

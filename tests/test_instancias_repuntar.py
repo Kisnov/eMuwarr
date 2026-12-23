@@ -1,6 +1,8 @@
 """Renombrar y repuntar una instancia de Radarr/Sonarr."""
 from __future__ import annotations
 
+import pytest
+
 from emuwarez_uploadrr.services.instances import (
     AVISO_SIN_RESPUESTA, aviso_si_cambia_el_destino, get_instance, update_instance,
 )
@@ -72,3 +74,96 @@ def test_el_aviso_al_cambiar_el_destino_solo_sale_si_no_responde(conn, monkeypat
     assert aviso_si_cambia_el_destino(instancia, url="http://otra:7878", api_key=None) == AVISO_SIN_RESPUESTA
     assert aviso_si_cambia_el_destino(instancia, url=None, api_key="otra") == AVISO_SIN_RESPUESTA
     assert aviso_si_cambia_el_destino(instancia, url="http://radarr/", api_key="clave") is None
+
+
+# --- user:password@ in an instance URL -----------------------------------------------------------------------------
+
+def test_una_url_nueva_con_usuario_y_clave_no_se_guarda(conn, client, auth_headers, monkeypatch):
+    """The URL is stored and listed verbatim: a `user:password@` in it would come back with it."""
+    llamadas = _prueba_de_conexion(monkeypatch, {"ok": True})
+
+    resp = client.put(f"/api/instances/{RADARR}", json={"url": "http://admin:SECRETO@otra:7878", "api_key": "otra"},
+                      headers=auth_headers)
+
+    assert resp.status_code == 400 and "SECRETO" not in resp.text
+    assert resp.json()["detail"] == _CON_CREDENCIALES
+    assert get_instance(conn, RADARR).url == "http://radarr" and llamadas == []
+    resp = client.post("/api/instances", json={"type": "sonarr", "name": "Sonarr B", "url": "https://u:p@sonarr",
+                                                "api_key": "k"}, headers=auth_headers)
+    assert resp.status_code == 400 and resp.json()["detail"] == _CON_CREDENCIALES
+    assert llamadas == []
+
+
+_CON_CREDENCIALES = "La URL no puede llevar usuario ni contraseña (usuario:clave@)"
+_NO_VALIDA = "La URL debe empezar por http:// o https:// e incluir un host válido"
+
+
+@pytest.mark.parametrize("mala, detalle", [
+    ("http://admin:SECRETO@[::1", _CON_CREDENCIALES),
+    ("http://admin:SECRETO@otra]", _CON_CREDENCIALES),
+    ("http://admin:SECRETO@otra:puerto", _CON_CREDENCIALES),
+    ("http://[::1", _NO_VALIDA),
+    ("http://otra:puerto", _NO_VALIDA),
+    ("http://otra:99999", _NO_VALIDA),
+])
+def test_una_url_nueva_que_no_se_puede_leer_no_se_guarda(conn, client, auth_headers, monkeypatch, mala, detalle):
+    """One whose host part can't be parsed can't be checked for a `user:password@` either: refused on create and edit."""
+    llamadas = _prueba_de_conexion(monkeypatch, {"ok": True})
+
+    resp = client.put(f"/api/instances/{RADARR}", json={"url": mala, "api_key": "otra"}, headers=auth_headers)
+
+    assert resp.status_code == 400 and "SECRETO" not in resp.text
+    assert resp.json()["detail"] == detalle
+    assert get_instance(conn, RADARR).url == "http://radarr"
+    resp = client.post("/api/instances", json={"type": "sonarr", "name": "Sonarr B", "url": mala, "api_key": "k"},
+                       headers=auth_headers)
+    assert resp.status_code == 400 and "SECRETO" not in resp.text
+    assert resp.json()["detail"] == detalle
+    assert llamadas == []
+    assert conn.execute("SELECT COUNT(*) FROM instances WHERE name = 'Sonarr B'").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("mala, detalle", [
+    ("ftp://admin:SECRETO@otra", _CON_CREDENCIALES),
+    ("ftp://otra:puerto", _NO_VALIDA),
+    ("admin:SECRETO@otra:7878", _CON_CREDENCIALES),
+])
+def test_una_url_con_otro_esquema_se_mira_tal_cual_se_escribio(conn, monkeypatch, mala, detalle):
+    """The CLI reaches the service without the API's http(s) check, and normalize_base_url turns `ftp://u:p@host`
+    into `http://ftp://u:p@host` (host part `ftp:`): the URL as typed is checked too, on create and edit."""
+    from emuwarez_uploadrr.services.instances import add_instance
+    llamadas = _prueba_de_conexion(monkeypatch, {"ok": True})
+
+    with pytest.raises(ValueError) as info:
+        add_instance(conn, "sonarr", "Sonarr B", mala, "k", test_connection=False)
+    assert str(info.value) == detalle
+    with pytest.raises(ValueError) as info:
+        update_instance(conn, RADARR, url=mala)
+    assert str(info.value) == detalle
+
+    assert get_instance(conn, RADARR).url == "http://radarr" and llamadas == []
+    assert conn.execute("SELECT COUNT(*) FROM instances WHERE name = 'Sonarr B'").fetchone()[0] == 0
+
+
+def test_una_url_sin_esquema_sigue_valiendo_en_el_servicio(conn, monkeypatch):
+    from emuwarez_uploadrr.services.instances import add_instance
+    _prueba_de_conexion(monkeypatch, {"ok": True})
+
+    iid = add_instance(conn, "sonarr", "Sonarr B", "otra:8989", "k", test_connection=False)
+    update_instance(conn, RADARR, url="192.168.1.5:7878")
+
+    assert get_instance(conn, iid).url == "http://otra:8989"
+    assert get_instance(conn, RADARR).url == "http://192.168.1.5:7878"
+
+
+def test_una_url_con_usuario_y_clave_ya_guardada_se_puede_volver_a_guardar(conn, client, auth_headers, monkeypatch):
+    """Saved by an earlier version: the edit form always sends the URL back, and renaming must still work."""
+    _prueba_de_conexion(monkeypatch, {"ok": True})
+    conn.execute("UPDATE instances SET url = 'http://admin:clave@radarr' WHERE id = ?", (RADARR,))
+    conn.commit()
+
+    resp = client.put(f"/api/instances/{RADARR}", json={"url": "http://admin:clave@radarr", "name": "Radarr 2"},
+                      headers=auth_headers)
+
+    assert resp.status_code == 200, resp.text
+    assert get_instance(conn, RADARR).name == "Radarr 2"

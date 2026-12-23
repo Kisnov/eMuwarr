@@ -2,7 +2,7 @@
   "version": 2,
   "tracker": "TTR",
   "description": "UNIT3D ids of Torrenteros (torrenteros.org), read from its /torrents/create upload form on 2026-12-03 (docs/trackers-ids.md). Uploadrr sends the id of the token it receives; an entry without tokens is only a label and is never sent. It has no anime categories: with --variante anime the table falls back to Movies/TV. Only the video types are listed, no SD.",
-  "site": {"id": "ttr", "name": "Torrenteros", "url": "https://torrenteros.org", "platform": "unit3d", "order": 30},
+  "site": {"id": "ttr", "name": "Torrenteros", "url": "https://torrenteros.org", "platform": "unit3d", "order": 30, "ids_checked": true},
   "rules": {
     "language": "spanish",
     "accepts_vose": false
