@@ -83,6 +83,8 @@ requests: dict[str, str] = {
         "Choose eMuwarez or a tracker whose API key is set in Settings.",
     "Los días deben estar entre 1 y 365.": "Days must be between 1 and 365.",
     "La recompensa mínima es de 100 de bonus.": "The minimum bounty is 100 bonus points.",
+    "Ese tracker no da sus peticiones por la API, así que no se sabe qué hay ya pedido: elige otro.":
+        "That tracker's API doesn't list its requests, so there is no telling what is already asked: choose another.",
     "Ese tracker no tiene ese tipo.": "That tracker has no such type.",
     "Ese tracker no tiene esa resolución.": "That tracker has no such resolution.",
     "Valor no válido en las peticiones automáticas: {campo}.": "Invalid value in automatic requests: {campo}.",
