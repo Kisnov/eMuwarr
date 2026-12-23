@@ -204,10 +204,24 @@ def tipo_de_peticion(category: str | None, tracker: str = EMU.id, scope: str | N
     return None
 
 
-def _comparar_titulos(req_norm: str, req_compact: str, req_words: frozenset, item: dict) -> tuple[bool, float]:
+@functools.lru_cache(maxsize=4096)
+def _titulo_unicode(value: str | None) -> str:
+    """The title as written (NFKC, casefolded), keeping only letters, marks and digits of any script."""
+    if not value:
+        return ""
+    return "".join(ch for ch in unicodedata.normalize("NFKC", value).casefold()
+                   if unicodedata.category(ch)[0] in "LMN")
+
+
+def _comparar_titulos(req_title: str | None, req_norm: str, req_compact: str, req_words: frozenset,
+                      item: dict) -> tuple[bool, float]:
     """(¿mismo título?, parecido por palabras) entre el de la petición y el de una fila de la biblioteca."""
     norm, compact, words = _titulos(item.get("title"))
-    # Normalising keeps only a-z and 0-9: two titles in other scripts (Japanese, Russian…) both end up empty.
+    if not req_norm and not norm:
+        # Normalising keeps only a-z and 0-9, so titles in other scripts (Japanese, Russian…) both end up empty:
+        # compare them as written instead, and two empty ones are not the same title.
+        req_unicode = _titulo_unicode(req_title)
+        return bool(req_unicode and req_unicode == _titulo_unicode(item.get("title"))), 0.0
     same = bool((req_compact and req_compact == compact) or (req_norm and req_norm == norm))
     return same, _word_overlap(req_words, words)
 
@@ -228,7 +242,8 @@ def match_request_to_library(
     req_tvdb = str(req.get("tvdb_id") or "").strip()
     # Una petición de temporada o capítulo es de serie aunque la categoría no lo diga (documentales).
     req_tipo = tipo_de_peticion(req.get("category"), req.get("tracker") or EMU.id, req.get("req_scope"))
-    req_title_norm, req_title_compact, req_words = _titulos(req.get("title"))
+    req_title = req.get("title")
+    req_title_norm, req_title_compact, req_words = _titulos(req_title)
 
     for item in library:
         # A los capítulos se llega desde su serie y una temporada solo vale si es la pedida (todas llevan el tmdb
@@ -255,7 +270,7 @@ def match_request_to_library(
             # TMDb numera aparte películas y series. Una petición de documental no dice de cuál habla, y su
             # tmdb solo vale si el IMDb o el título lo confirman: el id 1399 es una película y es una serie.
             if req_tipo is None and not (req_imdb and itm_imdb):
-                same_title, sim = _comparar_titulos(req_title_norm, req_title_compact, req_words, item)
+                same_title, sim = _comparar_titulos(req_title, req_title_norm, req_title_compact, req_words, item)
                 if not (same_title or sim >= 0.75):
                     continue
             id_match = True
@@ -268,7 +283,7 @@ def match_request_to_library(
             confidence = 0.95
         elif not (req_tvdb and itm_tvdb):
             # Con dos tvdb distintos son otras series aunque se llamen igual (Shameless UK y US): no hay cruce por título.
-            same_title, sim = _comparar_titulos(req_title_norm, req_title_compact, req_words, item)
+            same_title, sim = _comparar_titulos(req_title, req_title_norm, req_title_compact, req_words, item)
             if same_title:
                 title_match = True
                 confidence = 0.90

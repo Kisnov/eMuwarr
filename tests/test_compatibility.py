@@ -274,6 +274,26 @@ def test_two_titles_in_other_scripts_are_not_the_same_title():
     assert match_request_to_library(req, library) == []
 
 
+def test_identical_titles_in_other_scripts_match_without_ids():
+    """With no ids to compare, the same Japanese or Russian title (punctuation, width or case aside) is a match."""
+    req = _make_req(title="千と千尋の神隠し")
+    library = [_make_item(id=11, title="千と千尋の 神隠し!"), _make_item(id=12, title="もののけ姫")]
+    assert [(r["item"]["id"], r["title_match"], r["confidence"]) for r in match_request_to_library(req, library)] \
+        == [(11, True, 0.90)]
+
+    req = _make_req(title="БРАТ")
+    library = [_make_item(id=21, title="Брат."), _make_item(id=22, title="Брат 2"), _make_item(id=23, title="Сестры")]
+    assert [(r["item"]["id"], r["title_match"], r["confidence"]) for r in match_request_to_library(req, library)] \
+        == [(21, True, 0.90)]
+
+
+def test_different_titles_in_other_scripts_do_not_match_without_ids():
+    req = _make_req(title="Левиафан")
+    library = [_make_item(title="Брат"), _make_item(title="千と千尋の神隠し"), _make_item(title="!!!")]
+    assert match_request_to_library(req, library) == []
+    assert match_request_to_library(_make_req(title="!!!"), [_make_item(title="???")]) == []
+
+
 def test_no_match():
     req = _make_req(title="Completely Different Film")
     library = [_make_item(title="Some Other Movie")]
