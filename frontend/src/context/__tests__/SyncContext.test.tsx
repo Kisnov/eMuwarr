@@ -18,6 +18,7 @@ vi.mock('../../api/eventos', () => ({ suscribirse: vi.fn(() => () => {}), canalV
 
 import { getEmuSyncProgress, getEmuSyncStatus, getLibrarySyncProgress } from '../../api/library'
 import { getRequestsSyncProgress, getSyncStatus } from '../../api/requests'
+import { suscribirse } from '../../api/eventos'
 import { SyncProvider, useSync, useSyncProgress } from '../SyncContext'
 import { SeccionVisible } from '../SeccionVisible'
 import { desmontar, montar } from '../../components/__tests__/dom'
@@ -98,5 +99,55 @@ describe('invalidating everything', () => {
     // Only one, however many fell inside the window.
     await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
     expect(marca()).toBe(segunda)
+  })
+})
+
+function BarraCatalogo() {
+  const { catalogSyncing } = useSync()
+  const { catalogProgress } = useSyncProgress()
+  return <p data-catalogo>{catalogSyncing ? `sincronizando ${catalogProgress?.page ?? ''}` : 'quieto'}</p>
+}
+
+describe('resuming and following syncs started elsewhere', () => {
+  const quieta = { active: false, done: true, phase: '', imported: 0, missing: 0, total: 0, instance: '', instance_type: 'radarr', error: null }
+  const catalogoEnMarcha = { active: true, done: false, error: null, phase: 'Páginas', torrents: 0, items: 0, page: 3, total_pages: 10, eta_seconds: null }
+
+  it('a catalog sync announced by the server (scheduler, MCP, another tab) is followed, not ignored', async () => {
+    vi.mocked(getLibrarySyncProgress).mockResolvedValue(quieta)
+    await montar(<SyncProvider><BarraCatalogo /></SyncProvider>)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(document.querySelector('[data-catalogo]')!.textContent).toBe('quieto')
+
+    vi.mocked(getEmuSyncProgress).mockResolvedValue(catalogoEnMarcha)
+    const llamada = vi.mocked(suscribirse).mock.calls.filter(c => c[0] === 'sync-empezada').slice(-1)[0]
+    await act(async () => { (llamada[1] as (d: unknown) => void)({ que: 'catalogo' }); await vi.advanceTimersByTimeAsync(0) })
+    expect(document.querySelector('[data-catalogo]')!.textContent).toBe('sincronizando 3')
+  })
+
+  it('the safety tick also picks up a running catalog sync', async () => {
+    vi.mocked(getLibrarySyncProgress).mockResolvedValue(quieta)
+    await montar(<SyncProvider><BarraCatalogo /></SyncProvider>)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    vi.mocked(getEmuSyncProgress).mockResolvedValue(catalogoEnMarcha)
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    expect(document.querySelector('[data-catalogo]')!.textContent).toBe('sincronizando 3')
+  })
+
+  it('a failed progress read or two does not end the follow loop', async () => {
+    vi.mocked(getLibrarySyncProgress).mockResolvedValue(quieta)
+    vi.mocked(getEmuSyncProgress).mockResolvedValue(catalogoEnMarcha)
+    await montar(<SyncProvider><BarraCatalogo /></SyncProvider>)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(document.querySelector('[data-catalogo]')!.textContent).toBe('sincronizando 3')
+
+    vi.mocked(getEmuSyncProgress)
+      .mockRejectedValueOnce(new Error('red'))
+      .mockRejectedValueOnce(new Error('red'))
+      .mockResolvedValue({ ...catalogoEnMarcha, page: 4 })
+    await act(async () => { await vi.advanceTimersByTimeAsync(800) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(800) })
+    expect(document.querySelector('[data-catalogo]')!.textContent).toBe('sincronizando 3')
+    await act(async () => { await vi.advanceTimersByTimeAsync(800) })
+    expect(document.querySelector('[data-catalogo]')!.textContent).toBe('sincronizando 4')
   })
 })

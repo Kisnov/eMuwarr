@@ -18,6 +18,26 @@ import { ApiClientError } from '../api/client'
 import { pasosDeSincronizarTodo, type PasoSincronizacion } from '../utils/sincronizarTodo'
 import { t } from '../i18n'
 
+// Failed progress reads in a row a follow loop lets go by before it gives up.
+const FALLOS_SEGUIDOS_MAX = 5
+
+// Wraps a progress read so a few failures in a row (a network blip, the server restarting) return null instead of
+// ending the follow loop: giving up on the first one hid the bar and re-enabled the buttons while the sync went on.
+// After FALLOS_SEGUIDOS_MAX in a row it throws the last error, as before.
+function lectorTolerante<T>(leer: () => Promise<T>): () => Promise<T | null> {
+  let fallos = 0
+  return async () => {
+    try {
+      const p = await leer()
+      fallos = 0
+      return p
+    } catch (e) {
+      if (++fallos >= FALLOS_SEGUIDOS_MAX) throw e
+      return null
+    }
+  }
+}
+
 // Global sync state, shared by every page (Dashboard / Biblioteca / Peticiones).
 // The pages are unmounted when you switch tabs, so if this state lived inside a
 // page a running sync would "disappear" on navigation and its button would let
@@ -199,10 +219,11 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   // ---- Library sync ----
   const followLibrary = useCallback(async () => {
     try {
+      const leer = lectorTolerante(getLibrarySyncProgress)
       for (let i = 0; i < 3600; i++) {
-        const p = await getLibrarySyncProgress()
-        setLibProgress(p)
-        if (p.done || !p.active) {
+        const p = await leer()
+        if (p) setLibProgress(p)
+        if (p && (p.done || !p.active)) {
           showMessage(p.error
             ? t('Error durante la sincronización: {error}', { error: p.error })
             : t('Sincronizado: {imported} elementos; {missing} no disponibles', { imported: formatNumero(p.imported), missing: formatNumero(p.missing) }), !!p.error)
@@ -237,10 +258,11 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   // ---- eMuwarez catalog sync ----
   const followCatalog = useCallback(async () => {
     try {
+      const leer = lectorTolerante(getEmuSyncProgress)
       for (let i = 0; i < 3600; i++) {
-        const p = await getEmuSyncProgress()
-        setCatalogProgress(p)
-        if (p.done || !p.active) {
+        const p = await leer()
+        if (p) setCatalogProgress(p)
+        if (p && (p.done || !p.active)) {
           const otros = p.error_otros ? `. ${p.error_otros}` : ''
           showMessage((p.error
             ? t('Error al sincronizar eMuwarez: {error}', { error: p.error })
@@ -279,10 +301,11 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   // ---- eMuwarez requests sync (en segundo plano: se sigue su progreso, no una petición colgada) ----
   const followRequests = useCallback(async () => {
     try {
+      const leer = lectorTolerante(getRequestsSyncProgress)
       for (let i = 0; i < 3600; i++) {
-        const p = await getRequestsSyncProgress()
-        setRequestsProgress(p)
-        if (p.done || !p.active) {
+        const p = await leer()
+        if (p) setRequestsProgress(p)
+        if (p && (p.done || !p.active)) {
           const otros = p.error_otros ? ` ${p.error_otros}` : ''
           const texto = p.error ? t('Error al sincronizar las peticiones: {error}', { error: p.error }) : p.message || t('Peticiones sincronizadas')
           showMessage((otros && !/[.!?]$/.test(texto) ? `${texto}.` : texto) + otros,
@@ -375,13 +398,10 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     }).catch(() => { /* ignore */ })
   }, [followLibrary])
 
-  // Load throttle statuses once, and resume any sync already running in the
-  // background (e.g. started on another tab, or before a page reload).
-  useEffect(() => {
-    refreshCatalogStatus()
-    refreshRequestsStatus()
-    checkAndResumeLibrarySync()
-    checkAndResumeRequestsSync()
+  // A catalog sync already running (the scheduled one, MCP, another tab or a page reload): it is followed, so the bar
+  // shows and its buttons stay off instead of a click getting the server's 429.
+  const checkAndResumeCatalogSync = useCallback(() => {
+    if (catalogBusy.current) return
     getEmuSyncProgress().then(p => {
       if (p.active && !p.done && !catalogBusy.current) {
         catalogBusy.current = true
@@ -390,7 +410,17 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         followCatalog()
       }
     }).catch(() => { /* ignore */ })
-  }, [refreshCatalogStatus, refreshRequestsStatus, checkAndResumeLibrarySync, checkAndResumeRequestsSync, followCatalog])
+  }, [followCatalog])
+
+  // Load throttle statuses once, and resume any sync already running in the
+  // background (e.g. started on another tab, or before a page reload).
+  useEffect(() => {
+    refreshCatalogStatus()
+    refreshRequestsStatus()
+    checkAndResumeLibrarySync()
+    checkAndResumeRequestsSync()
+    checkAndResumeCatalogSync()
+  }, [refreshCatalogStatus, refreshRequestsStatus, checkAndResumeLibrarySync, checkAndResumeRequestsSync, checkAndResumeCatalogSync])
 
   // Una tarea programada (el tic automático, o "Ejecutar ahora" en Tareas)
   // puede arrancar una sincronización sin que nadie toque nada en esta
@@ -405,7 +435,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => suscribirse('sync-empezada', () => {
     if (!libBusy.current) checkAndResumeLibrarySync()
     if (!requestsBusy.current) checkAndResumeRequestsSync()
-  }), [checkAndResumeLibrarySync, checkAndResumeRequestsSync])
+    if (!catalogBusy.current) checkAndResumeCatalogSync()
+  }), [checkAndResumeLibrarySync, checkAndResumeRequestsSync, checkAndResumeCatalogSync])
 
   useEffect(() => {
     let vivo = true
@@ -415,11 +446,12 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     const tic = () => {
       if (!libBusy.current) checkAndResumeLibrarySync()
       if (!requestsBusy.current) checkAndResumeRequestsSync()
+      if (!catalogBusy.current) checkAndResumeCatalogSync()
       if (vivo) timer = setTimeout(tic, canalVivo() ? 60_000 : 8000)
     }
     timer = setTimeout(tic, canalVivo() ? 60_000 : 8000)
     return () => { vivo = false; if (timer) clearTimeout(timer) }
-  }, [checkAndResumeLibrarySync, checkAndResumeRequestsSync])
+  }, [checkAndResumeLibrarySync, checkAndResumeRequestsSync, checkAndResumeCatalogSync])
 
   // Volver a la pestaña revalida. Es `refetchOnWindowFocus`, que SWR y TanStack
   // Query traen activado por defecto, y es lo que sustituye al plazo de
