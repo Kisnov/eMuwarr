@@ -72,3 +72,34 @@ def test_el_aviso_al_cambiar_el_destino_solo_sale_si_no_responde(conn, monkeypat
     assert aviso_si_cambia_el_destino(instancia, url="http://otra:7878", api_key=None) == AVISO_SIN_RESPUESTA
     assert aviso_si_cambia_el_destino(instancia, url=None, api_key="otra") == AVISO_SIN_RESPUESTA
     assert aviso_si_cambia_el_destino(instancia, url="http://radarr/", api_key="clave") is None
+
+
+# --- user:password@ in an instance URL -----------------------------------------------------------------------------
+
+def test_una_url_nueva_con_usuario_y_clave_no_se_guarda(conn, client, auth_headers, monkeypatch):
+    """The URL is stored and listed verbatim: a `user:password@` in it would come back with it."""
+    llamadas = _prueba_de_conexion(monkeypatch, {"ok": True})
+
+    resp = client.put(f"/api/instances/{RADARR}", json={"url": "http://admin:SECRETO@otra:7878", "api_key": "otra"},
+                      headers=auth_headers)
+
+    assert resp.status_code == 400 and "SECRETO" not in resp.text
+    assert "usuario ni contraseña" in resp.json()["detail"]
+    assert get_instance(conn, RADARR).url == "http://radarr" and llamadas == []
+    resp = client.post("/api/instances", json={"type": "sonarr", "name": "Sonarr B", "url": "https://u:p@sonarr",
+                                                "api_key": "k"}, headers=auth_headers)
+    assert resp.status_code == 400 and "usuario ni contraseña" in resp.json()["detail"]
+    assert llamadas == []
+
+
+def test_una_url_con_usuario_y_clave_ya_guardada_se_puede_volver_a_guardar(conn, client, auth_headers, monkeypatch):
+    """Saved by an earlier version: the edit form always sends the URL back, and renaming must still work."""
+    _prueba_de_conexion(monkeypatch, {"ok": True})
+    conn.execute("UPDATE instances SET url = 'http://admin:clave@radarr' WHERE id = ?", (RADARR,))
+    conn.commit()
+
+    resp = client.put(f"/api/instances/{RADARR}", json={"url": "http://admin:clave@radarr", "name": "Radarr 2"},
+                      headers=auth_headers)
+
+    assert resp.status_code == 200, resp.text
+    assert get_instance(conn, RADARR).name == "Radarr 2"

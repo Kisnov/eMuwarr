@@ -108,10 +108,13 @@ def setup_qbit(
     body: SetupQbitRequest,
     current_user: dict = Depends(require_auth),
 ) -> OkResponse:
-    from ..services.setup_service import setup_qbit as _setup_qbit
+    from ..services.setup_service import SetupError, setup_qbit as _setup_qbit
     with _get_conn() as conn:
-        _setup_qbit(conn, body.url, body.username, body.password, body.tag)
-        conn.commit()
+        try:
+            _setup_qbit(conn, body.url, body.username, body.password, body.tag)
+            conn.commit()
+        except SetupError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     return OkResponse(message=t("Configuración de qBittorrent guardada correctamente"))
 
 

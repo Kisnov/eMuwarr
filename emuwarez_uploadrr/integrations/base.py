@@ -12,7 +12,7 @@ from .error_messages import (
     bad_response_message, connection_error_message, connection_failure_message, http_error_message, one_line,
     site_of,
 )
-from ..i18n import t
+from ..i18n import N_, t
 
 logger = logging.getLogger(__name__)
 
@@ -278,6 +278,19 @@ def _tapar_claves(texto: str, url: str) -> str:
     for clave in _claves_de(url):
         texto = texto.replace(clave, "***")
     return texto
+
+
+# Una URL de servicio guardada se devuelve tal cual en Configuración y en las copias sin claves: no lleva credenciales.
+ERROR_URL_CON_CREDENCIALES = N_("La URL no puede llevar usuario ni contraseña (usuario:clave@)")
+
+
+def lleva_credenciales(url: Optional[str]) -> bool:
+    """Whether the URL carries a `user:password@` (or a bare `@`) before its host. An unparsable one says no: whoever
+    checks the URL's shape refuses it for that."""
+    try:
+        return "@" in urllib.parse.urlsplit((url or "").strip()).netloc
+    except ValueError:
+        return False
 
 
 def url_sin_claves(url: str) -> str:

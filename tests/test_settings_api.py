@@ -440,6 +440,34 @@ def test_guardar_la_url_publica_no_la_escribe_en_el_registro(client, auth_header
     assert "midominio" not in caplog.text and "SECRETO-XYZ" not in caplog.text
 
 
+@pytest.mark.parametrize("mala", ["http://admin:SECRETO@qbit.lan:8080", "https://admin@qbit.lan", "http://@qbit.lan"])
+def test_la_url_de_qbit_no_puede_llevar_usuario_ni_clave(client, auth_headers, mala):
+    """GET /settings returns it verbatim and the backups without keys keep it: the username and password have
+    their own fields."""
+    resp = client.put("/api/settings", json={"qbit_url": mala}, headers=auth_headers)
+    assert resp.status_code == 422 and "SECRETO" not in resp.text
+    assert "usuario ni contraseña" in resp.json()["detail"]
+    assert client.get("/api/settings", headers=auth_headers).json()["qbit_url"] is None
+    resp = client.post("/api/setup/qbit", json={"url": mala}, headers=auth_headers)
+    assert resp.status_code == 400 and "SECRETO" not in resp.text
+    assert client.get("/api/settings", headers=auth_headers).json()["qbit_url"] is None
+
+
+def test_una_url_de_qbit_con_credenciales_ya_guardada_no_impide_guardar_lo_demas(client, auth_headers):
+    """One saved by an earlier version: the settings form sends it back with every save, which must still work."""
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services.settings import set_setting
+    conn = connect()
+    init_db(conn)
+    set_setting(conn, "qbit.url", "http://admin:clave@qbit.lan:8080")
+    conn.commit()
+    conn.close()
+    resp = client.put("/api/settings", json={"qbit_url": "http://admin:clave@qbit.lan:8080", "qbit_tag": "mio"},
+                      headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["qbit_tag"] == "mio"
+
+
 def test_la_url_publica_de_qbit_no_es_un_secreto_ni_hay_que_pedirla_con_clear(client, auth_headers):
     from emuwarez_uploadrr.services.settings import es_secreto
     assert not es_secreto("qbit.public_url")

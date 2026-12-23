@@ -10,7 +10,9 @@ from typing import Optional
 from ..database import borrar_biblioteca
 from ..i18n import N_, t
 from ..integrations import radarr, sonarr
-from ..integrations.base import IntegrationError, normalize_base_url, texto_de_error
+from ..integrations.base import (
+    ERROR_URL_CON_CREDENCIALES, IntegrationError, lleva_credenciales, normalize_base_url, texto_de_error,
+)
 from ..models import InstanceConfig, InstanceType
 
 logger = logging.getLogger(__name__)
@@ -58,6 +60,9 @@ def add_instance(
     if existing:
         raise ValueError(t("Ya existe una instancia con el nombre '{name}'.", name=name))
     url = _destino(instance_type, url)
+    # Stored and shown verbatim (the instance list, Settings): no `user:password@` in a new one.
+    if instance_type != InstanceType.CARPETA.value and lleva_credenciales(url):
+        raise ValueError(t(ERROR_URL_CON_CREDENCIALES))
     if test_connection:
         result = test_connection_params(instance_type, url, api_key, name)
         if not result.get("ok"):
@@ -98,6 +103,10 @@ def update_instance(
         actual = get_instance(conn, instance_id)
         sets.append("url = ?")
         params.append(_destino(actual.type if actual else "", url))
+        # One saved by an earlier version with `user:password@` still saves unchanged (the edit form sends it back).
+        if (actual is not None and actual.type != InstanceType.CARPETA.value and params[-1] != actual.url
+                and lleva_credenciales(params[-1])):
+            raise ValueError(t(ERROR_URL_CON_CREDENCIALES))
         if actual is not None and actual.type == InstanceType.CARPETA.value and params[-1] != actual.url:
             from .intake_folder import root_identity, snapshot
             # Read before the transaction (it walks the disk), and only when the path changes: a pause or a rename
