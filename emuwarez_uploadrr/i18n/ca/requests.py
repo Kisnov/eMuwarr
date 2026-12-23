@@ -80,4 +80,7 @@ requests: dict[str, str] = {
     'El resumen diario está desactivado (Ajustes → Notificaciones)': 'El resum diari està desactivat (Configuració → Notificacions)',
     'Ningún canal tiene marcado un aviso de peticiones: no se ha enviado': "Cap canal no té marcat un avís de peticions: no s'ha enviat",
     'Discord y Telegram no aceptaron el resumen: se reintentará en el siguiente': 'Discord i Telegram no han acceptat el resum: es tornarà a provar amb el següent',
+    'te falta 1 capítulo: {lista}': 'et falta 1 capítol: {lista}',
+    'te faltan {n} capítulos: {lista}': 'et falten {n} capítols: {lista}',
+    'temporada {season}: {episodes}': 'temporada {season}: {episodes}',
 }

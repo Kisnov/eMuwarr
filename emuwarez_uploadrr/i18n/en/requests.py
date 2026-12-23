@@ -101,4 +101,7 @@ requests: dict[str, str] = {
         "No channel has a request notice ticked: nothing was sent",
     "Discord y Telegram no aceptaron el resumen: se reintentará en el siguiente":
         "Discord and Telegram did not take the digest: it will be retried with the next one",
+    'te falta 1 capítulo: {lista}': 'you are missing 1 episode: {lista}',
+    'te faltan {n} capítulos: {lista}': 'you are missing {n} episodes: {lista}',
+    'temporada {season}: {episodes}': 'season {season}: {episodes}',
 }
