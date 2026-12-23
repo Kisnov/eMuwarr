@@ -22,10 +22,11 @@ def _in_groups(column: str, groups: set[str]) -> tuple[str, list]:
 
 def _episodes_on_disk(row: str, condition: str) -> str:
     """EXISTS: an episode of `row` (a season, or a series through its seasons) that is on disk and meets `condition`
-    (on alias `d`)."""
+    (on alias `d`). `+local_status` keeps its index out: SQLite, without statistics, chose it over parent_id's and read
+    every episode on disk for each season and series."""
     return f"""EXISTS (SELECT 1 FROM library_items d WHERE d.item_type = 'episode'
         AND (d.parent_id = {row}.id OR d.parent_id IN (SELECT s.id FROM library_items s WHERE s.parent_id = {row}.id))
-        AND d.local_status IN ('Disponible', 'Subiendo', 'Subido') AND {condition})"""
+        AND +d.local_status IN ('Disponible', 'Subiendo', 'Subido') AND {condition})"""
 
 
 def has_excluded_copy_sql(row: str, groups: set[str]) -> tuple[str, list]:

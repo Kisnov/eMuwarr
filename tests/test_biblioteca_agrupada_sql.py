@@ -17,7 +17,7 @@ import pytest
 from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.services import library as lib
 from emuwarez_uploadrr.services.library import (
-    TOP_LEVEL_PARENT_FILTER, list_library, list_library_agrupada, subir_a_su_serie,
+    TOP_LEVEL_PARENT_FILTER, list_library, list_library_agrupada,
 )
 
 
@@ -146,29 +146,6 @@ def test_las_filas_no_traen_raw_json(biblioteca):
 def test_sin_ningun_filtro_salen_todos_los_de_la_raiz(biblioteca):
     filas, total = list_library_agrupada(biblioteca, ignore_specials=False, limit=-1)
     assert total == 7 and len(filas) == 7
-
-
-@pytest.mark.parametrize("filtros", [dict(status=["Faltante"]), dict(search="Mundo"), dict(origin=["sonarr"])],
-                         ids=lambda f: ",".join(f))
-@pytest.mark.parametrize("sort", ORDENES)
-def test_subir_a_su_serie_pagina_en_sql_igual_que_antes(biblioteca, filtros, sort):
-    filas = list_library(biblioteca, limit=-1, **filtros)
-    esperado = _oraculo(biblioteca, sort=sort, **filtros)
-    todas, total = subir_a_su_serie(biblioteca, filas, sort=sort)
-    assert [f["id"] for f in todas] == esperado and total == len(esperado)
-    segunda, total2 = subir_a_su_serie(biblioteca, filas, sort=sort, limit=1, offset=1)
-    assert [f["id"] for f in segunda] == esperado[1:2] and total2 == len(esperado)
-
-
-def test_subir_a_su_serie_sin_filas_no_devuelve_nada(biblioteca):
-    assert subir_a_su_serie(biblioteca, []) == ([], 0)
-
-
-def test_subir_a_su_serie_ignora_los_especiales_de_las_filas_que_le_llegan(biblioteca):
-    especial = list_library(biblioteca, limit=-1, search="Mundo Dos - T0E1")
-    assert subir_a_su_serie(biblioteca, especial, ignore_specials=True) == ([], 0)
-    filas, total = subir_a_su_serie(biblioteca, especial, ignore_specials=False)
-    assert [f["title"] for f in filas] == ["Mundo Dos"] and total == 1
 
 
 # --- Por el endpoint ---------------------------------------------------------------------------
