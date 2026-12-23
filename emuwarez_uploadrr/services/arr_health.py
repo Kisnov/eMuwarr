@@ -6,9 +6,10 @@ initiates searches, never triggers imports or metadata refreshes.
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
+from ..database import get_json_state, set_json_state
 from ..i18n import N_, t
 from ..integrations.arr_base import ArrClientError
 from ..integrations.base import error_inesperado, texto_de_error
@@ -61,12 +62,69 @@ def _instance_dict(inst) -> dict:
     return {"url": inst.url, "api_key": inst.api_key, "name": inst.name}
 
 
+# When each instance's queue and history were last read here, by hand («Diagnóstico» or the CLI): {"<id>": {"cola": iso,
+# "historial": iso}}. The arr_queue_*/arr_history_* columns are a snapshot of that moment and nothing refreshes them
+# on its own, so past DIAGNOSTICO_VIGENCIA request readiness stops reading them (`sin_diagnostico_viejo`): a download
+# that finished, or an import error fixed in Radarr, would otherwise block a request forever. The library sync keeps
+# its own live queue in local_status.
+DIAGNOSTICO_STATE_KEY = "arr.diagnostico"
+DIAGNOSTICO_VIGENCIA = timedelta(hours=6)
+_CAMPOS_DIAGNOSTICO = {
+    "cola": ("arr_queue_status", "arr_queue_title", "arr_queue_progress", "arr_queue_timeleft", "arr_queue_error"),
+    "historial": ("arr_history_status", "arr_history_event_type", "arr_history_error", "arr_history_source_title"),
+}
+
+
+def _anotar_diagnostico(conn: sqlite3.Connection, instance_id: int, que: str) -> None:
+    estado = get_json_state(conn, DIAGNOSTICO_STATE_KEY) or {}
+    if not isinstance(estado, dict):
+        estado = {}
+    estado.setdefault(str(instance_id), {})[que] = _now_utc()
+    set_json_state(conn, DIAGNOSTICO_STATE_KEY, estado)
+
+
+def diagnosticos_vigentes(conn: sqlite3.Connection, ahora: Optional[datetime] = None) -> dict[str, frozenset[int]]:
+    """The instances whose queue («cola») and history («historial») diagnosis is younger than DIAGNOSTICO_VIGENCIA."""
+    ahora = ahora or datetime.now(timezone.utc)
+    estado = get_json_state(conn, DIAGNOSTICO_STATE_KEY) or {}
+    vigentes: dict[str, set[int]] = {que: set() for que in _CAMPOS_DIAGNOSTICO}
+    for instancia, momentos in (estado.items() if isinstance(estado, dict) else ()):
+        for que in _CAMPOS_DIAGNOSTICO:
+            try:
+                if ahora - datetime.fromisoformat(momentos[que]) < DIAGNOSTICO_VIGENCIA:
+                    vigentes[que].add(int(instancia))
+            except (KeyError, TypeError, ValueError):
+                continue
+    return {que: frozenset(ids) for que, ids in vigentes.items()}
+
+
+def sin_diagnostico_viejo(fila: dict, vigentes: dict[str, frozenset[int]]) -> dict:
+    """`fila` (a library_items row as a dict, with its instance_id) without the queue or history diagnosis that is
+    too old (or from before its time was kept): those fields become None. Changes and returns `fila`."""
+    for que, campos in _CAMPOS_DIAGNOSTICO.items():
+        if fila.get("instance_id") not in vigentes[que]:
+            for campo in campos:
+                if campo in fila:
+                    fila[campo] = None
+    return fila
+
+
 def _limpiar_cola(conn: sqlite3.Connection, instance_id: int) -> None:
     """La cola de la instancia es lo que Radarr/Sonarr dicen ahora: lo que ya no está en ella deja de figurar."""
     conn.execute(
         "UPDATE library_items SET arr_queue_status = NULL, arr_queue_title = NULL, arr_queue_progress = NULL, "
         "arr_queue_timeleft = NULL, arr_queue_error = NULL "
         "WHERE instance_id = ? AND arr_queue_status IS NOT NULL",
+        (instance_id,),
+    )
+
+
+def _limpiar_historial(conn: sqlite3.Connection, instance_id: int) -> None:
+    """Like the queue: the history read is what Radarr/Sonarr say now, so an older diagnosis of an item that is no
+    longer in it doesn't pass for a fresh one."""
+    conn.execute(
+        "UPDATE library_items SET arr_history_status = NULL, arr_history_event_type = NULL, arr_history_error = NULL, "
+        "arr_history_source_title = NULL WHERE instance_id = ? AND arr_history_status IS NOT NULL",
         (instance_id,),
     )
 
@@ -174,12 +232,14 @@ def refresh_arr_queue_diagnostics(
                 mapped = _map_radarr_queue(queue, inst.id, conn)
                 updated += mapped
                 queue_items_total += len(queue)
+                _anotar_diagnostico(conn, inst.id, "cola")
             elif inst.type == "sonarr":
                 queue = sonarr_get_queue(inst_dict)
                 _limpiar_cola(conn, inst.id)
                 mapped = _map_sonarr_queue(queue, inst.id, conn)
                 updated += mapped
                 queue_items_total += len(queue)
+                _anotar_diagnostico(conn, inst.id, "cola")
         except ArrClientError as exc:
             errors.append({"instance": inst.name, "error": texto_de_error(exc, inst.api_key)})
         except Exception as exc:
@@ -214,14 +274,18 @@ def refresh_arr_history_diagnostics(
         try:
             if inst.type == "radarr":
                 history = radarr_get_history(inst_dict, page_size=page_size)
+                _limpiar_historial(conn, inst.id)
                 mapped = _map_radarr_history(history, inst.id, conn)
                 updated += mapped
                 history_total += len(history)
+                _anotar_diagnostico(conn, inst.id, "historial")
             elif inst.type == "sonarr":
                 history = sonarr_get_history(inst_dict, page_size=page_size)
+                _limpiar_historial(conn, inst.id)
                 mapped = _map_sonarr_history(history, inst.id, conn)
                 updated += mapped
                 history_total += len(history)
+                _anotar_diagnostico(conn, inst.id, "historial")
         except ArrClientError as exc:
             errors.append({"instance": inst.name, "error": texto_de_error(exc, inst.api_key)})
         except Exception as exc:

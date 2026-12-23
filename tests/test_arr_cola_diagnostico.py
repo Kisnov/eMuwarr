@@ -90,3 +90,43 @@ def test_al_migrar_se_borra_el_registro_que_ya_se_guardo(conn):
 
     fila = dict(conn.execute("SELECT * FROM library_items").fetchone())
     assert fila["title"] == "M" and not {"arr_queue_raw_json", "arr_history_raw_json"} & set(fila)
+
+
+# --- How old the diagnosis is ---------------------------------------------------------------------------------
+
+def test_a_read_queue_or_history_is_dated_and_a_failed_one_is_not(conn, monkeypatch):
+    """Request readiness only trusts a diagnosis younger than DIAGNOSTICO_VIGENCIA: each successful read records when."""
+    from emuwarez_uploadrr.services import arr_health
+    monkeypatch.setattr(arr_health, "radarr_get_queue", lambda _i: [])
+    monkeypatch.setattr(arr_health, "radarr_get_history", lambda _i, page_size=100: [])
+    assert arr_health.diagnosticos_vigentes(conn) == {"cola": frozenset(), "historial": frozenset()}
+
+    arr_health.refresh_arr_queue_diagnostics(conn, instance_id=RADARR)
+    assert arr_health.diagnosticos_vigentes(conn) == {"cola": frozenset({RADARR}), "historial": frozenset()}
+    arr_health.refresh_arr_history_diagnostics(conn, instance_id=RADARR)
+    assert arr_health.diagnosticos_vigentes(conn)["historial"] == frozenset({RADARR})
+
+    from datetime import datetime, timezone
+    despues = datetime.now(timezone.utc) + arr_health.DIAGNOSTICO_VIGENCIA
+    assert arr_health.diagnosticos_vigentes(conn, despues) == {"cola": frozenset(), "historial": frozenset()}
+
+    def apagada(_i):
+        raise ArrConnectionError("No se pudo conectar")
+
+    monkeypatch.setattr(arr_health, "sonarr_get_queue", apagada)
+    arr_health.refresh_arr_queue_diagnostics(conn, instance_id=SONARR)
+    assert SONARR not in arr_health.diagnosticos_vigentes(conn)["cola"]
+
+
+def test_an_item_no_longer_in_the_history_loses_its_old_history_diagnosis(conn, monkeypatch):
+    """Like the queue: a fresh history read must not let an older error pass for a fresh one."""
+    from emuwarez_uploadrr.services import arr_health
+    conn.execute("INSERT INTO library_items (item_type, title, instance_id, external_id, local_status, instance_type,"
+                 " arr_history_status, arr_history_event_type, arr_history_error) VALUES ('movie', 'M', ?, '42',"
+                 " 'Faltante', 'radarr', 'error', 'downloadFailed', 'viejo')", (RADARR,))
+    conn.commit()
+    monkeypatch.setattr(arr_health, "radarr_get_history", lambda _i, page_size=100: [])
+
+    assert arr_health.refresh_arr_history_diagnostics(conn, instance_id=RADARR)["ok"] is True
+    fila = conn.execute("SELECT arr_history_status, arr_history_event_type, arr_history_error FROM library_items")
+    assert tuple(fila.fetchone()) == (None, None, None)

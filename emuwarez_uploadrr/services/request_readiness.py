@@ -431,19 +431,22 @@ def select_best_candidate(candidates: list[dict]) -> Optional[dict]:
 _LEER_FILA_PEDIDA = (
     "SELECT item_type, local_status, resolution, source, nomenclature_status, prepared_path, file_exists, "
     "arr_queue_status, arr_history_status, arr_history_event_type, arr_history_error, emu_in_catalog, emu_aportes, "
-    "has_spanish_ok FROM library_items WHERE id = ?"
+    "has_spanish_ok, instance_id FROM library_items WHERE id = ?"
 )
 
 
 def _biblioteca(conn: sqlite3.Connection) -> list[dict]:
-    """Las filas candidatas, sin los capítulos ni el raw_json. Recorre la tabla entera: un refresco la lee una vez."""
-    return [dict(r) for r in conn.execute(
+    """Las filas candidatas, sin los capítulos ni el raw_json. Recorre la tabla entera: un refresco la lee una vez.
+    Without the *Arr queue/history diagnosis that is too old to trust (arr_health.sin_diagnostico_viejo)."""
+    from .arr_health import diagnosticos_vigentes, sin_diagnostico_viejo
+    vigentes = diagnosticos_vigentes(conn)
+    return [sin_diagnostico_viejo(dict(r), vigentes) for r in conn.execute(
         """
         SELECT id, item_type, title, year, tmdb_id, imdb_id, tvdb_id, local_status,
                resolution, source, nomenclature_status, prepared_path,
                file_exists, arr_queue_status, arr_history_status,
                arr_history_event_type, arr_history_error, season_number,
-               emu_in_catalog, emu_aportes, has_spanish_ok, release_group
+               emu_in_catalog, emu_aportes, has_spanish_ok, release_group, instance_id
         FROM library_items
         WHERE item_type != 'episode'
         ORDER BY updated_at DESC
@@ -466,11 +469,13 @@ def build_request_candidates(
     if not raw_matches:
         return []
 
+    from .arr_health import diagnosticos_vigentes, sin_diagnostico_viejo
     from .emu_catalog import catalogo_cubre, get_item_comparison
     from .tracker_rules import rules_for_upload
     from .requests import _scoped_library_id, clasificar_peticion, mis_usuarios
 
     mi_usuario = mis_usuarios(conn)
+    vigentes = diagnosticos_vigentes(conn)
     tracker = obtener(req.get("tracker") or POR_DEFECTO)
 
     candidates = []
@@ -478,7 +483,8 @@ def build_request_candidates(
         lib = dict(m["item"])
         # La temporada o el capítulo pedidos se puntúan con sus propios datos, no con el resumen de la serie.
         destino = _scoped_library_id(conn, lib, req)
-        pedida = dict(conn.execute(_LEER_FILA_PEDIDA, (destino,)).fetchone())
+        pedida = sin_diagnostico_viejo(dict(conn.execute(_LEER_FILA_PEDIDA, (destino,)).fetchone()), vigentes)
+        del pedida["instance_id"]  # only read to tell the diagnosis' age
         fuera_de_alcance = req.get("req_scope") in ("season", "episode") and pedida["item_type"] != req["req_scope"]
         if tracker is not EMU and not fuera_de_alcance:
             # Las columnas de la biblioteca son de eMuwarez: lo que ya hay sale del catálogo local de ese tracker
