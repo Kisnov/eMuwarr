@@ -47,8 +47,8 @@ def get_upload_job(job_id: int, conn=None) -> dict | None:
 
 
 # Una fila es la punta de su cadena de reintentos si ninguna otra la reintenta (la misma regla que
-# upload_queue._find_latest_job_for_item, which also skips preparatory rows). Siempre sobre toda la tabla: un intento
-# posterior de otro lote o suelto también la deja atrás.
+# upload_queue._find_latest_job_for_item, which also skips preparatory rows that retry nothing). Siempre sobre toda
+# la tabla: un intento posterior de otro lote o suelto también la deja atrás.
 CONDICION_PUNTA = "id NOT IN (SELECT retry_of_job_id FROM upload_jobs WHERE retry_of_job_id IS NOT NULL)"
 
 

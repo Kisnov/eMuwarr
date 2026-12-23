@@ -717,6 +717,43 @@ def test_find_latest_job_for_item_skips_hidden_preparatory_rows(db_conn):
     assert uq._find_latest_job_for_item(db_conn, iid)["id"] == visible
 
 
+def _hidden_retry_of(conn, item_id: int, parent: int) -> int:
+    child = _failed_job_row(conn, item_id, status="ready")
+    conn.execute("UPDATE upload_jobs SET retry_of_job_id = ?, stage = 'preflight' WHERE id = ?", (parent, child))
+    conn.commit()
+    return child
+
+
+def test_a_new_upload_chains_after_a_hidden_preparatory_retry(db_conn, tmp_path):
+    """A hidden 'ready' retry of a failed attempt nothing started: the failed parent was taken as the tip again, and
+    the insert refused «Ya se reintentó (subida #B)», pointing at a row the interface hides."""
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 100)
+    iid = _movie_with_path(db_conn, str(f))
+    parent = _failed_job_row(db_conn, iid, status="failed")
+    hidden = _hidden_retry_of(db_conn, iid, parent)
+
+    assert uq._find_latest_job_for_item(db_conn, iid)["id"] == hidden
+    result = uq.queue_upload_for_item(iid, conn=db_conn)
+
+    assert result["status"] == "queued", result.get("errors")
+    assert result["job"]["retry_of_job_id"] == hidden  # one linear chain, never two retries of the parent
+
+
+def test_a_live_hidden_preparatory_retry_still_blocks_a_new_upload(db_conn, tmp_path):
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 100)
+    iid = _movie_with_path(db_conn, str(f))
+    parent = _failed_job_row(db_conn, iid, status="failed")
+    hidden = _hidden_retry_of(db_conn, iid, parent)
+
+    with patch.object(uq, "_local_content_owners", return_value={hidden}):  # its pipeline thread still runs
+        result = uq.queue_upload_for_item(iid, conn=db_conn)
+
+    assert result["status"] == "blocked"
+    assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs WHERE library_item_id = ?", (iid,)).fetchone()[0] == 2
+
+
 def test_queue_upload_chains_onto_terminal_job_including_completed(db_conn, tmp_path):
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 100)

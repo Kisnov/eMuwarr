@@ -104,16 +104,19 @@ def _find_latest_job_for_item(conn, item_id: int, tracker: str = trackers.POR_DE
 
     Una cadena por tracker: la subida a N.O.B.S de un elemento no reintenta la de eMuwarez.
 
-    Preparatory rows (PREPARATORY_STATUSES: a CLI `upload preflight`, a 'ready' row nothing started) are skipped,
-    as tips and as retries: the interface hides them, so a new upload chained onto one hung from a row nobody
-    sees. (The batch's own tip rule, consultas.CONDICION_PUNTA, keeps them: there a 'ready' attempt is still running.)"""
+    A preparatory row (PREPARATORY_STATUSES: a CLI `upload preflight`, a 'ready' row nothing started) that retries
+    nothing is skipped as a tip: the interface hides it, so a new upload chained onto it hung from a row nobody sees.
+    One that retries an attempt stays the tip, and its parent is not: the parent is already retried, and
+    _insert_and_start_queued_job refuses a second retry of it (a live one must keep blocking; a forked chain would
+    have two tips). (The batch's own tip rule, consultas.CONDICION_PUNTA, keeps them all: there a 'ready' attempt is
+    still running.)"""
     preparatorios = sorted(PREPARATORY_STATUSES)
-    marcas = ",".join("?" * len(preparatorios))
     row = conn.execute(
-        f"SELECT * FROM upload_jobs WHERE library_item_id = ? AND tracker = ? AND status NOT IN ({marcas}) "
+        "SELECT * FROM upload_jobs WHERE library_item_id = ? AND tracker = ? "
+        f"AND (retry_of_job_id IS NOT NULL OR status NOT IN ({','.join('?' * len(preparatorios))})) "
         "AND id NOT IN (SELECT retry_of_job_id FROM upload_jobs "
-        f"WHERE retry_of_job_id IS NOT NULL AND status NOT IN ({marcas})) ORDER BY id DESC LIMIT 1",
-        (item_id, tracker, *preparatorios, *preparatorios),
+        "WHERE retry_of_job_id IS NOT NULL) ORDER BY id DESC LIMIT 1",
+        (item_id, tracker, *preparatorios),
     ).fetchone()
     return row_to_dict(row)
 
