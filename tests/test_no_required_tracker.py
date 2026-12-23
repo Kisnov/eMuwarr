@@ -85,6 +85,13 @@ def test_automatic_requests_go_back_to_the_chosen_tracker_when_its_key_returns(c
     assert (config["tracker"], config["days"]) == ("emu", 3)
 
 
+def test_automatic_requests_set_up_on_the_only_tracker_stay_there_when_eMuwarez_gets_a_key(conn):
+    _key(conn, "nobs")
+    auto_requests.save_config(conn, {"days": 3})  # the only one in the list: there is nothing to choose
+    _key(conn, "emu")
+    assert auto_requests.read_config(conn)["tracker"] == "nobs"
+
+
 def test_an_intake_folder_keeps_the_trackers_it_was_saved_with(conn):
     set_setting(conn, intake_folder._key(1), '{"trackers": ["emu"]}')
     _key(conn, "nobs")

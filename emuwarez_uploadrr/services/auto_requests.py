@@ -131,7 +131,8 @@ def save_config(conn: sqlite3.Connection, changes: dict[str, Any]) -> dict[str, 
     with _SAVE_LOCK:
         config = validate(changes, read_config(conn), {tracker.id for tracker in _usable(conn)})
         # Only what was changed: a tracker shown because the chosen one has no key now doesn't replace it for good.
-        stored = {**_saved(conn), **{key: config[key] for key in changes}}
+        # With none chosen yet, the one shown is the choice.
+        stored = {"tracker": config["tracker"], **_saved(conn), **{key: config[key] for key in changes}}
         set_setting_canonical(conn, SETTING_KEY, json.dumps(stored, ensure_ascii=False))
         conn.commit()
     return config
