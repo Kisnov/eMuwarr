@@ -882,12 +882,14 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
       setKeptIds(prev => (kept.size || prev.size ? new Set(kept.keys()) : prev))
       if (kept.size) setBaseJobs(prev => (prev ? fundirPorId(prev, [...kept.values()]) : prev))
     } catch {
-      if (!opts?.silent) setError(t('Error al cargar los trabajos de subida.'))
+      // Only the newest read speaks: an older one that fails must not lay its error over the fresh list.
+      if (!opts?.silent && seq === loadSeqRef.current) setError(t('Error al cargar los trabajos de subida.'))
     }
     finally {
       if (!released) {
         cargasEnVuelo.current--
-        if (!opts?.silent) setLoading(false)
+        // An older read that ends (or gave way) leaves the spinner to the newer one still on its way.
+        if (!opts?.silent && seq === loadSeqRef.current) setLoading(false)
       }
     }
   }, [statusFilter, limite, loteFiltro, soloSinTrailer])

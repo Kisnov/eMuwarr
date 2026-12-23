@@ -1446,3 +1446,47 @@ describe('opening a detail', () => {
     expect(document.title).not.toContain('Película suelta')
   })
 })
+
+describe('reads that cross', () => {
+  afterEach(() => { window.history.replaceState({}, '', '/') })
+  const otroFiltro = () => act(async () => {
+    window.history.pushState({}, '', '/uploads?status=failed')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+
+  it('an older read that fails late lays no error over the newer list', async () => {
+    window.history.replaceState({}, '', '/uploads')
+    const vieja = diferida<UploadJob[]>()
+    vi.mocked(getUploads).mockImplementationOnce(() => vieja.promesa)
+    await pagina(false)
+    await otroFiltro()
+    await esperar(() => document.querySelectorAll('tbody tr').length > 0)
+    await act(async () => { vieja.rechazar(new Error('503')) })
+    expect(texto()).not.toContain('Error al cargar los trabajos de subida.')
+    expect(document.querySelectorAll('tbody tr').length).toBeGreaterThan(0)
+  })
+
+  it('an older read that ends first does not take the spinner off the newer one still on its way', async () => {
+    window.history.replaceState({}, '', '/uploads?status=failed')
+    const vieja = diferida<UploadJob[]>()
+    const nueva = diferida<UploadJob[]>()
+    vi.mocked(getUploads)
+      // The filtered read asks for the unfiltered summary first, then its list.
+      .mockImplementationOnce(async () => [TANDA, LOTE_DE_UNO, SUELTA])
+      .mockImplementationOnce(() => vieja.promesa)
+      .mockImplementationOnce(() => nueva.promesa)
+    await pagina(false)
+    // Back to the list without filters: a new read while the filtered one is still out.
+    await act(async () => {
+      window.history.pushState({}, '', '/uploads')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(texto()).toContain('Cargando Subidas…')
+    await act(async () => { vieja.rechazar(new Error('503')) })
+    expect(texto()).toContain('Cargando Subidas…')
+    expect(texto()).not.toContain('Error al cargar los trabajos de subida.')
+    await act(async () => { nueva.resolver([SUELTA]) })
+    await esperar(() => document.querySelectorAll('tbody tr').length > 0)
+    expect(texto()).not.toContain('Cargando Subidas…')
+  })
+})
