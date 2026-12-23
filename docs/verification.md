@@ -38,7 +38,7 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
 
 - CI (`.github/workflows/ci.yml`) runs pytest, ruff (`--select E9,F`: syntax errors and pyflakes, so no unused imports or variables),
   the Uploadrr suite (job `uploadrr`), the browser journeys (job `browser`) and the frontend checks on every PR, and from
-  `publicar.yml` before a release; it uploads coverage, test results and the frontend bundle size to Codecov
+  `publicar.yml` before a release (an older `ref` is published without the journeys: they ran on its PR, if that came after #402); it uploads coverage, test results and the frontend bundle size to Codecov
   (`.github/codecov.yml`: the changed `emuwarez_uploadrr/` lines of a PR need 70 % coverage or `codecov/patch` fails; for
   `uploadrr/` it is informational, but its job fails below 55 % total, without the inherited code its `pyproject.toml` omits; the frontend is not measured; the total is informational;
   needs the `CODECOV_TOKEN` secret). On pushes to `dev` CI runs the backend only, on every commit and without
