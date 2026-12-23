@@ -264,6 +264,25 @@ def test_el_disco_que_vuelve_antes_del_primer_vistazo_no_trae_nada_nuevo(
     assert len(_avisos(conn)) == int(sustituido)
 
 
+@pytest.mark.parametrize("todo_fuera", [True, False])
+def test_lo_que_la_biblioteca_aun_daba_por_disponible_y_no_se_veia_al_activarla_no_es_nuevo(
+        conn, raiz, instancia, falsos, tmp_path, earlier_intake_clock, todo_fuera):
+    """Its storage went out with no sync since, so nothing was held, and it is back before the first check."""
+    from emuwarez_uploadrr.services import library
+    _dejar(raiz, "Pack/" + SIN_ID)
+    (raiz / "leeme.txt").write_text("x")
+    if not todo_fuera:
+        _dejar(raiz, "Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv")
+    library.sync_instance(conn, instancia)
+    os.rename(raiz / "Pack", tmp_path / "fuera")
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    os.rename(tmp_path / "fuera", raiz / "Pack")
+    for _ in range(3):
+        _vigilar(conn)
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is False
+    assert _marca(conn, "Oppenheimer")["estado"] == "previo" and _avisos(conn) == []
+
+
 def test_lo_que_llega_tras_activarla_y_se_va_antes_del_primer_vistazo_es_nuevo_al_volver(
         conn, raiz, instancia, falsos, tmp_path, earlier_intake_clock):
     """An ordinary sync saw it arrive, and its storage was out at the first check: held by the library, but not there

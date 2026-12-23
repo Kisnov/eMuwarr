@@ -241,7 +241,7 @@ def _store_base(conn: sqlite3.Connection, instance_id: int, present: Optional[di
     held = {p: ident for p, ident in _held(conn, instance_id).items() if p.startswith(inside)}
     value = ({"desde": time.time()} if present is None or (held and not present)
              else {"ficheros": present, "dispositivo": device})
-    if present:
+    if present is not None:
         held.update({p: ident for p, ident in _held(conn, instance_id, every=True).items()
                      if p.startswith(inside) and p not in present})
     if held:
