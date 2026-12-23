@@ -31,12 +31,12 @@ def test_next_step_order_after_admin(client, auth_headers):
 
 
 def test_complete_fails_with_nothing_else_configured(client, auth_headers):
-    """eMuwarez and TMDb are mandatory — completing setup right after admin
+    """A tracker and TMDb are mandatory — completing setup right after admin
     creation, with them left unconfigured, must be blocked with 'Pasos
     pendientes', not succeed. Instances/Uploadrr stay optional."""
     resp = client.post("/api/setup/complete", headers=auth_headers)
     assert resp.status_code == 400
-    assert "emu" in resp.json()["detail"]
+    assert "tracker" in resp.json()["detail"]
     assert "tmdb" in resp.json()["detail"]
 
     status_resp = client.get("/api/setup/status")

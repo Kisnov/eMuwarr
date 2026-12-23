@@ -18,7 +18,7 @@ def cmd_web_setup_status() -> int:
     flags = [
         ("Admin configurado", state["admin_configured"]),
         ("TMDb configurado", state["tmdb_configured"]),
-        ("eMuwarez configurado", state["emu_configured"]),
+        ("Tracker configurado", state["tracker_configured"]),
         ("Instancias Radarr", state["radarr_instances"]),
         ("Instancias Sonarr", state["sonarr_instances"]),
         ("Inicializado", state["initialized"]),

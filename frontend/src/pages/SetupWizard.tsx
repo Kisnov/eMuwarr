@@ -7,9 +7,10 @@ import { t, tj } from '../i18n'
 import { login } from '../api/auth'
 import { startLibrarySync } from '../api/library'
 import { fetchSettings, updateSettings } from '../api/settings'
-import { testTmdbConnection, testEmuwarezConnection, testArrConnection, testQbitConnection, testImghostConnection, type IntegrationTestResult } from '../api/integrationTests'
+import { testTmdbConnection, testEmuwarezConnection, testTrackerConnection, testArrConnection, testQbitConnection, testImghostConnection, type IntegrationTestResult } from '../api/integrationTests'
 import { AppLogo } from '../components/AppLogo'
 import { ServiceIcon } from '../components/ServiceIcon'
+import { LogoTracker } from '../components/LogoTracker'
 import { Favicon, domainOf } from '../components/Favicon'
 import { ProviderPriorityPicker } from '../components/ProviderPriorityPicker'
 import { SortableList, DragHandleIcon, PistaReordenar, type DragHandleProps } from '../components/SortableList'
@@ -93,11 +94,9 @@ interface InstanceDraft {
   is_anime: boolean
 }
 
-// Same icon as its Configuración counterpart, for the steps that also exist
-// as their own card there (Cuenta, TMDb, qBittorrent, Proveedores de vídeo,
-// Proveedores de imágenes) — the other steps (bienvenida, eMuwarez,
-// instancias, completado) don't have a matching Settings card, so no icon.
-function StepTitleIcon({ step }: { step: string }) {
+// The icon of the matching Configuración card (Cuenta, TMDb, qBittorrent, the video and image providers). The other
+// steps (bienvenida, tracker, instancias, completado) have no card there, so no icon.
+function StepTitleIcon({ step, tracker }: { step: string; tracker: { id: string; name: string } }) {
   if (step === 'admin') {
     // Same person shape (and colour) as the Configuración > Cuenta card's own
     // icon (pages/ajustes/config/AccountCard.tsx) — this step IS that same card (creating/
@@ -106,7 +105,7 @@ function StepTitleIcon({ step }: { step: string }) {
     // IconoUsuario solo admite el color como objeto de estilo.
     return <IconoUsuario size={20} style={{ color: 'var(--text-accent)' }} />
   }
-  if (step === 'emu') return <ServiceIcon type="emu" size={20} />
+  if (step === 'emu') return <LogoTracker tracker={tracker.id} nombre={tracker.name} size={20} />
   if (step === 'instances') {
     return (
       <span className="setup-iconos-par">
@@ -226,14 +225,18 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
   const [adminPass2, setAdminPass2] = useState('')
 
   // TMDb step state — no skip option: a validated key is mandatory to
-  // finish setup (see tmdbCanContinue below), same as eMuwarez.
+  // finish setup (see tmdbCanContinue below), same as the tracker's.
   const [tmdbKey, setTmdbKey] = useState('')
   const [tmdbRegion, setTmdbRegion] = useState('ES')
 
-  // EMU step state — no skip option: eMuwarez integration is the core of
-  // this app, so a validated key is mandatory to finish setup (see
-  // emuCanContinue below).
-  const [emuKey, setEmuKey] = useState('')
+  // Tracker step state — no skip option: without any tracker the app has
+  // nowhere to upload, so one validated key is mandatory to finish setup (see
+  // trackerCanContinue below). Any tracker will do; eMuwarez comes chosen.
+  const trackers = setupStatus.trackers?.length ? setupStatus.trackers : [{ id: 'emu', name: 'eMuwarez', url: EMU_URL }]
+  const [trackerId, setTrackerId] = useState('emu')
+  const tracker = trackers.find(x => x.id === trackerId) ?? trackers[0]
+  const isEmu = tracker.id === 'emu'
+  const [trackerKey, setTrackerKey] = useState('')
   const [emuUsername, setEmuUsername] = useState('')
 
   // qBittorrent step state
@@ -328,8 +331,9 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
   const [instAckSkip, setInstAckSkip] = useState(false)
   const [instPathAckSkip, setInstPathAckSkip] = useState(false)
 
-  // Upload tag — set on the eMuwarez step now (see handleEmu).
-  const [nomTag, setNomTag] = useState('EMUWAREZ')
+  // Upload tag — set on the tracker step (see handleTracker). Until it is typed, eMuwarez's own, and none elsewhere.
+  const [typedTag, setTypedTag] = useState<string | null>(null)
+  const nomTag = typedTag ?? (isEmu ? 'EMUWAREZ' : '')
   // Providers step state. Same default as the backend's provider_priority_order
   // setting (web/api/settings.py::_DEFAULT_PRIORITY) — offered here too so it's
   // configured from the start instead of only reachable via Settings later.
@@ -338,8 +342,8 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
   // Connection test state
   const [tmdbTestResult, setTmdbTestResult] = useState<IntegrationTestResult | null>(null)
   const [tmdbTesting, setTmdbTesting] = useState(false)
-  const [emuTestResult, setEmuTestResult] = useState<IntegrationTestResult | null>(null)
-  const [emuTesting, setEmuTesting] = useState(false)
+  const [trackerTestResult, setTrackerTestResult] = useState<IntegrationTestResult | null>(null)
+  const [trackerTesting, setTrackerTesting] = useState(false)
   const [instTestResult, setInstTestResult] = useState<IntegrationTestResult | null>(null)
   const [instTesting, setInstTesting] = useState(false)
 
@@ -370,16 +374,16 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
     }
   }
 
-  async function handleTestEmu() {
-    setEmuTesting(true)
-    setEmuTestResult(null)
+  async function handleTestTracker() {
+    setTrackerTesting(true)
+    setTrackerTestResult(null)
     try {
-      const r = await testEmuwarezConnection({ api_key: emuKey || undefined })
-      setEmuTestResult(r)
+      const key = trackerKey || undefined
+      setTrackerTestResult(await (isEmu ? testEmuwarezConnection({ api_key: key }) : testTrackerConnection(tracker.id, key)))
     } catch {
-      setEmuTestResult({ ok: false, service: 'emuwarez', status: 'connection_error', message: t('Error al contactar con el servidor') })
+      setTrackerTestResult({ ok: false, service: tracker.id, status: 'connection_error', message: t('Error al contactar con el servidor') })
     } finally {
-      setEmuTesting(false)
+      setTrackerTesting(false)
     }
   }
 
@@ -413,23 +417,16 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
     setStep('emu')
   })
 
-  const handleEmu = wrap(async () => {
-    // Persist the key only when there's text AND the user is NOT explicitly
-    // skipping. Ticking "continuar sin verificar" means "I'm not really
-    // configuring this now", so whatever was typed must be discarded — it
-    // must not show up as configured later in Settings. (setup_emu also
-    // rejects an empty string, which would block skipping entirely.)
-    if (emuKey.trim()) {
-      await setupEmu(emuKey)
-    }
-    // Username/tag are independent of the API key itself — worth keeping
-    // even if the key is being skipped for now.
-    if (emuUsername.trim() || nomTag.trim()) {
-      await updateSettings({
-        emu_username: emuUsername.trim() || undefined,
-        default_release_tag: nomTag.trim() || undefined,
-      })
-    }
+  const handleTracker = wrap(async () => {
+    // Empty only when the test passed with the key already saved (back to this step, tracker changed and changed back).
+    if (trackerKey.trim()) await setupEmu(trackerKey, tracker.id)
+    await updateSettings({
+      // The other trackers' user is read with their key.
+      emu_username: (isEmu && emuUsername.trim()) || undefined,
+      default_release_tag: nomTag.trim() || undefined,
+      // Elsewhere an empty group means none: the setting's default is eMuwarez's own.
+      upload_sin_grupo: !isEmu && !nomTag.trim(),
+    })
     setStep('instances')
   })
 
@@ -544,7 +541,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
     pasoAnterior.current = step
     tituloPaso.current?.focus({ preventScroll: true })
   }, [step])
-  // «Atrás» desde el paso siguiente a eMuwarez: el admin ya está creado y no se deshace. Solo a pasos vistos en esta
+  // «Atrás» desde el paso siguiente al del tracker: el admin ya está creado y no se deshace. Solo a pasos vistos en esta
   // visita (se avanza de uno en uno desde el inicial): tras recargar, el anterior tendría la prueba de la key sin hacer.
   const anterior = SETUP_STEPS[stepIdx - 1]
   const puedeVolver = stepIdx - 1 >= Math.max(SETUP_STEPS.indexOf(initialStep), SETUP_STEPS.indexOf('emu'))
@@ -553,9 +550,9 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
     : <span />
   const adminPasswordValid = PASSWORD_RULES.every(rule => rule.test(adminPass))
   // No skip escape hatch here (unlike TMDb/instances/qBit below) — an
-  // unverified or invalid eMuwarez key would let setup finish while every
-  // eMuwarez-dependent feature (sync, requests, catalog) silently can't work.
-  const emuCanContinue = Boolean(emuTestResult?.ok)
+  // unverified or invalid tracker key would let setup finish while everything
+  // that needs one (uploads, requests, catalog) silently can't work.
+  const trackerCanContinue = Boolean(trackerTestResult?.ok)
   // Las ya guardadas cuentan: al volver atrás a este paso salen del borrador, pero existen.
   const hayInstancias = instances.length > 0 || instancesGuardadas > 0
     || setupStatus.radarr_instances + setupStatus.sonarr_instances > 0
@@ -577,7 +574,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
 
         <div className="wizard-card">
           <h2 className="wizard-step-title setup-titulo-paso" ref={tituloPaso} tabIndex={-1}>
-            <StepTitleIcon step={step} />
+            <StepTitleIcon step={step} tracker={tracker} />
             <span>
               {SETUP_STEP_LABELS[step]}
               <span className="setup-paso-de">{t(' · paso {n} de {total}', { n: stepIdx + 1, total: SETUP_STEPS.length })}</span>
@@ -592,11 +589,11 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
               </div>
               <div className="wizard-feature-grid">
                 <FeatureCard icon={FEATURE_ICONS.sync} text={t('Gestiona y sincroniza tus bibliotecas de Radarr y Sonarr')} />
-                <FeatureCard icon={FEATURE_ICONS.upload} text={t('Prepara y sube contenido siguiendo la nomenclatura de eMuwarez')} />
+                <FeatureCard icon={FEATURE_ICONS.upload} text={t('Prepara y sube contenido siguiendo la nomenclatura de cada tracker')} />
                 <FeatureCard icon={FEATURE_ICONS.audio} text={t('Reordena y renombra las pistas de vídeo, audio y subtítulos adecuadamente')} />
                 <FeatureCard icon={FEATURE_ICONS.parallel} text={t('Cualquier subida se puede ejecutar en paralelo')} />
                 <FeatureCard icon={FEATURE_ICONS.unique} text={t('Muestra el contenido único que aún no está en eMuwarez')} />
-                <FeatureCard icon={FEATURE_ICONS.requests} text={t('Se conecta con eMuwarez para listar las peticiones actuales')} />
+                <FeatureCard icon={FEATURE_ICONS.requests} text={t('Se conecta con tus trackers para listar las peticiones actuales')} />
                 <FeatureCard icon={FEATURE_ICONS.recommendUpload} text={t('Recomienda subir contenido compatible con una petición existente')} />
                 <FeatureCard icon={FEATURE_ICONS.recommendRequest} text={t('Te recomienda crear una petición si tienes contenido faltante nuevo')} />
               </div>
@@ -646,56 +643,67 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
             </>
           )}
 
-          {/* EMU step */}
+          {/* Tracker step */}
           {step === 'emu' && (
             <>
-              <div className="wizard-step-desc">{t('Credenciales de eMuwarez.')}</div>
+              <div className="wizard-step-desc">{t('El primer tracker al que subirás. Los demás se añaden después en Configuración.')}</div>
               <div className="wizard-fields">
+                {trackers.length > 1 && (
+                  <div className="form-group">
+                    <label htmlFor="setup-tracker" className="form-label">{t('Tracker')}</label>
+                    <select id="setup-tracker" className="form-input form-select" value={tracker.id} disabled={trackerTesting || loading}
+                      onChange={e => { setTrackerId(e.target.value); setTrackerKey(''); setTrackerTestResult(null); setError(null) }}>
+                      {trackers.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    </select>
+                  </div>
+                )}
                 <div className="form-group">
                   <label htmlFor="setup-campo-4" className="form-label setup-label-enlace">
-                    {t('API key eMuwarez')}
+                    {t('API key de {name}', { name: tracker.name })}
                     <a
-                      href={EMU_URL}
+                      href={tracker.url}
                       target="_blank" rel="noreferrer" className="hover-link setup-enlace-icono"
-                      title={t('Abrir eMuwarez')}
+                      title={t('Abrir {name}', { name: tracker.name })}
                     >
                       <ExternalLinkButtonIcon />
                     </a>
                   </label>
-                  <CampoClave id="setup-campo-4" value={emuKey} onChange={v => { setEmuKey(v); setEmuTestResult(null) }} placeholder={t('Tu API key de eMuwarez')} />
+                  <CampoClave id="setup-campo-4" value={trackerKey} onChange={v => { setTrackerKey(v); setTrackerTestResult(null) }} placeholder={t('API key de {name}', { name: tracker.name })} />
                 </div>
-                <div className="form-group">
-                  <label htmlFor="setup-campo-5" className="form-label">{t('Mi usuario de eMuwarez')}</label>
-                  <input id="setup-campo-5" className="form-input" autoComplete="off" spellCheck={false} value={emuUsername} onChange={e => setEmuUsername(e.target.value)} placeholder={t('Tu nombre de usuario en eMuwarez')} />
-                  <span className="form-hint">{t('Se usa para reconocer cuáles de todas las peticiones descargadas las has creado tú.')}</span>
-                </div>
+                {isEmu && (
+                  <div className="form-group">
+                    <label htmlFor="setup-campo-5" className="form-label">{t('Mi usuario de eMuwarez')}</label>
+                    <input id="setup-campo-5" className="form-input" autoComplete="off" spellCheck={false} value={emuUsername} onChange={e => setEmuUsername(e.target.value)} placeholder={t('Tu nombre de usuario en eMuwarez')} />
+                    <span className="form-hint">{t('Se usa para reconocer cuáles de todas las peticiones descargadas las has creado tú.')}</span>
+                  </div>
+                )}
                 <div className="form-group">
                   <label htmlFor="setup-campo-6" className="form-label">{t('Tag del grupo de subida')}</label>
-                  <input id="setup-campo-6" className="form-input" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={nomTag} onChange={e => setNomTag(e.target.value)} placeholder="EMUWAREZ" />
+                  <input id="setup-campo-6" className="form-input" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={nomTag} onChange={e => setTypedTag(e.target.value)} placeholder={isEmu ? 'EMUWAREZ' : t('Sin grupo')} />
                   <span className="form-hint">{t('El tag que va tras el último «-» en el nombre del torrent (tu grupo/usuario).')}</span>
                 </div>
               </div>
               {error && <div role="alert" className="alert alert-error setup-mt-14">{error}</div>}
               <div className="setup-fila-prueba">
-                <button className="btn btn-secondary btn-sm" onClick={handleTestEmu} disabled={emuTesting || loading} type="button">
-                  {emuTesting ? t('Probando…') : t('Probar conexión')}
+                <button className="btn btn-secondary btn-sm" onClick={handleTestTracker} disabled={trackerTesting || loading} type="button">
+                  {trackerTesting ? t('Probando…') : t('Probar conexión')}
                 </button>
-                <ResultadoPrueba resultado={emuTestResult} />
+                <ResultadoPrueba resultado={trackerTestResult} />
               </div>
               {/* Antes de probar es una indicación, no un error: el usuario aún no ha hecho nada mal. Probar con la
                   key vacía tampoco lo es: el resultado ya dice «Sin configurar» en ámbar. */}
-              {!emuCanContinue && (emuTestResult?.ok === false && emuTestResult.status !== 'not_configured' ? (
+              {!trackerCanContinue && (trackerTestResult?.ok === false && trackerTestResult.status !== 'not_configured' ? (
                 <div role="alert" className="alert alert-error setup-mt-10">
-                  {t('La key no ha pasado la prueba. Sin una key de eMuwarez válida no se puede continuar: revísala y vuelve a pulsar «Probar conexión».')}
+                  {t('La key no ha pasado la prueba. Sin una key válida no se puede continuar: revísala y vuelve a pulsar «Probar conexión».')}
                 </div>
               ) : (
                 <p className="form-hint setup-mt-10">
-                  {t('Pulsa «Probar conexión»: hace falta una key de eMuwarez válida para seguir.')}
+                  {t('Pulsa «Probar conexión»: hace falta una key válida para seguir.')}
                 </p>
               ))}
               <div className="wizard-actions">
                 <span />
-                <button className="btn btn-primary" onClick={handleEmu} disabled={loading || !emuCanContinue}>
+                <button className="btn btn-primary" onClick={handleTracker} disabled={loading || !trackerCanContinue}>
                   {loading ? t('Guardando…') : t('Continuar')}
                 </button>
               </div>

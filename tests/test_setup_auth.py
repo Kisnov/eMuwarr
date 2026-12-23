@@ -426,7 +426,7 @@ def test_setup_emu_success(client, auth_headers, monkeypatch):
     assert resp.json()["ok"] is True
 
     status_resp = client.get("/api/setup/status")
-    assert status_resp.json()["emu_configured"] is True
+    assert status_resp.json()["tracker_configured"] is True
 
 
 def test_setup_emu_no_guarda_una_url_propia(client, auth_headers, monkeypatch):
@@ -454,7 +454,7 @@ def test_setup_emu_rejects_invalid_key(client, auth_headers, monkeypatch):
     assert resp.status_code == 400
 
     status_resp = client.get("/api/setup/status")
-    assert status_resp.json()["emu_configured"] is False
+    assert status_resp.json()["tracker_configured"] is False
 
 
 def test_setup_instance_success(client, auth_headers):
@@ -480,12 +480,43 @@ def test_setup_instance_invalid_type(client, auth_headers):
 
 
 def test_setup_complete_fails_without_tmdb_or_emu(client, auth_headers):
-    # TMDb and eMuwarez are mandatory — instances/Uploadrr stay skippable,
-    # but completing without a validated TMDb/eMuwarez key must be blocked.
+    # TMDb and one tracker are mandatory — instances/Uploadrr stay skippable,
+    # but completing without a validated TMDb/tracker key must be blocked.
     resp = client.post("/api/setup/complete", headers=auth_headers)
     assert resp.status_code == 400
-    assert "emu" in resp.json()["detail"]
+    assert "tracker" in resp.json()["detail"]
     assert "tmdb" in resp.json()["detail"]
+
+
+def test_any_tracker_finishes_the_setup(client, auth_headers, monkeypatch):
+    tested = []
+
+    def _probe(*_a, **kwargs):
+        tested.append(kwargs["tracker"])
+        return _ok_test_result("nobs")
+
+    monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection", _probe)
+    monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_tmdb_connection",
+                        lambda *a, **k: _ok_test_result("tmdb"))
+    offered = client.get("/api/setup/status").json()["trackers"]
+    assert offered[0]["id"] == "emu" and "nobs" in {t["id"] for t in offered}
+    assert "lt" not in {t["id"] for t in offered}  # nothing can be uploaded there yet
+
+    saved = client.post("/api/setup/emu", json={"api_key": "clave-nobs", "tracker": "nobs"}, headers=auth_headers)
+    assert saved.status_code == 200 and tested == ["nobs"]
+    client.post("/api/setup/tmdb", json={"api_key": "tmdb_key"}, headers=auth_headers)
+    assert client.post("/api/setup/complete", headers=auth_headers).status_code == 200
+
+    settings = client.get("/api/settings", headers=auth_headers).json()
+    assert settings["emu_api_key_configured"] is False
+    assert next(t for t in settings["other_trackers"] if t["id"] == "nobs")["configured"] is True
+
+
+@pytest.mark.parametrize("tracker", ["lt", "nope"])
+def test_setup_refuses_a_tracker_it_can_not_upload_to(client, auth_headers, tracker):
+    resp = client.post("/api/setup/emu", json={"api_key": "clave", "tracker": tracker}, headers=auth_headers)
+    assert resp.status_code == 400
+    assert client.get("/api/setup/status").json()["tracker_configured"] is False
 
 
 def test_full_setup_flow(client, auth_headers, monkeypatch):

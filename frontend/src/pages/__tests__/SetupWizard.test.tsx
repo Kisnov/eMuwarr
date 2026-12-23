@@ -14,19 +14,19 @@ vi.mock('../../api/auth', () => ({ login: vi.fn() }))
 vi.mock('../../api/library', () => ({ startLibrarySync: vi.fn() }))
 vi.mock('../../api/settings', () => ({ fetchSettings: vi.fn(), updateSettings: vi.fn() }))
 vi.mock('../../api/integrationTests', () => ({
-  testTmdbConnection: vi.fn(), testEmuwarezConnection: vi.fn(), testArrConnection: vi.fn(),
+  testTmdbConnection: vi.fn(), testEmuwarezConnection: vi.fn(), testTrackerConnection: vi.fn(), testArrConnection: vi.fn(),
   testQbitConnection: vi.fn(), testImghostConnection: vi.fn(),
 }))
 
 import { setupEmu, setupProviders } from '../../api/setup'
 import { fetchSettings, updateSettings } from '../../api/settings'
-import { testArrConnection, testEmuwarezConnection } from '../../api/integrationTests'
+import { testArrConnection, testEmuwarezConnection, testTrackerConnection } from '../../api/integrationTests'
 import { SetupWizard } from '../SetupWizard'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const ESTADO: SetupStatusResponse = {
-  initialized: false, admin_configured: true, tmdb_configured: false, emu_configured: false,
+  initialized: false, admin_configured: true, tmdb_configured: false, tracker_configured: false,
   radarr_instances: 0, sonarr_instances: 0, next_step: 'emu',
 }
 
@@ -83,7 +83,7 @@ describe('Asistente de primera configuración', () => {
     await montar()
     expect(contenedor.querySelector('.wizard-logo img')?.getAttribute('src')).toBe('/favicon.svg?v=2')
     expect(contenedor.querySelector('h2 img')?.getAttribute('alt')).toBe('eMuwarez')
-    expect(titulo()).toBe('eMuwarez · paso 3 de 9')
+    expect(titulo()).toBe('Tu tracker · paso 3 de 9')
   })
 
   it('la key de eMuwarez va oculta y se puede mostrar; lo que se envía no cambia', async () => {
@@ -98,14 +98,68 @@ describe('Asistente de primera configuración', () => {
     await pulsar(boton('Probar conexión')!)
     expect(testEmuwarezConnection).toHaveBeenCalledWith({ api_key: 'clave-123' })
     await pulsar(boton('Continuar')!)
-    expect(setupEmu).toHaveBeenCalledWith('clave-123')
+    expect(setupEmu).toHaveBeenCalledWith('clave-123', 'emu')
+  })
+
+  describe('with several trackers to choose from', () => {
+    const TRACKERS = [
+      { id: 'emu', name: 'eMuwarez', url: 'https://emu-warez.com' }, { id: 'nobs', name: 'N.O.B.S', url: 'https://nobs.rawsmoke.net' },
+    ]
+    const elegir = async (id: string) => {
+      const lista = contenedor.querySelector<HTMLSelectElement>('#setup-tracker')!
+      await act(async () => { lista.value = id; lista.dispatchEvent(new Event('change', { bubbles: true })) })
+      await esperar()
+    }
+
+    it('any tracker will do: its key is tested and saved, with no eMuwarez user nor group', async () => {
+      vi.mocked(testTrackerConnection).mockResolvedValue({ ok: true, service: 'nobs', status: 'ok', message: '' })
+      await montar({ ...ESTADO, trackers: TRACKERS })
+      expect(contenedor.querySelector<HTMLSelectElement>('#setup-tracker')!.value).toBe('emu')
+      await elegir('nobs')
+      expect(contenedor.querySelector('h2 img')?.getAttribute('alt')).toBe('N.O.B.S')
+      expect(contenedor.querySelector('label[for="setup-campo-4"]')?.textContent).toContain('API key de N.O.B.S')
+      expect(contenedor.querySelector('#setup-campo-5')).toBeNull()
+      expect(contenedor.querySelector<HTMLInputElement>('#setup-campo-6')!.value).toBe('')
+      await escribir(contenedor.querySelector<HTMLInputElement>('#setup-campo-4')!, 'clave-nobs')
+      await pulsar(boton('Probar conexión')!)
+      expect(testTrackerConnection).toHaveBeenCalledWith('nobs', 'clave-nobs')
+      expect(testEmuwarezConnection).not.toHaveBeenCalled()
+      await pulsar(boton('Continuar')!)
+      expect(setupEmu).toHaveBeenCalledWith('clave-nobs', 'nobs')
+      // «Sin grupo» is saved: the default tag is eMuwarez's.
+      expect(updateSettings).toHaveBeenCalledWith({ upload_sin_grupo: true })
+      expect(titulo()).toContain('Instancias')
+    })
+
+    it('back from another tracker, a key already saved that passes the test is enough, and the group is back', async () => {
+      vi.mocked(testEmuwarezConnection).mockResolvedValue({ ok: true, service: 'emuwarez', status: 'ok', message: '' })
+      await montar({ ...ESTADO, trackers: TRACKERS })
+      await elegir('nobs')
+      await elegir('emu')
+      await pulsar(boton('Probar conexión')!)
+      await pulsar(boton('Continuar')!)
+      expect(setupEmu).not.toHaveBeenCalled()
+      expect(updateSettings).toHaveBeenCalledWith({ default_release_tag: 'EMUWAREZ', upload_sin_grupo: false })
+      expect(titulo()).toContain('Instancias')
+    })
+
+    it("changing tracker forgets the other one's key and its test", async () => {
+      vi.mocked(testEmuwarezConnection).mockResolvedValue({ ok: true, service: 'emuwarez', status: 'ok', message: '' })
+      await montar({ ...ESTADO, trackers: TRACKERS })
+      await escribir(contenedor.querySelector<HTMLInputElement>('#setup-campo-4')!, 'clave-emu')
+      await pulsar(boton('Probar conexión')!)
+      expect(boton('Continuar')!.disabled).toBe(false)
+      await elegir('nobs')
+      expect(contenedor.querySelector<HTMLInputElement>('#setup-campo-4')!.value).toBe('')
+      expect(boton('Continuar')!.disabled).toBe(true)
+    })
   })
 
   it('antes de probar la key no hay ningún error; si la prueba falla, sí', async () => {
     vi.mocked(testEmuwarezConnection).mockResolvedValue({ ok: false, service: 'emuwarez', status: 'invalid_key', message: '' })
     await montar()
     expect(alertas()).toEqual([])
-    expect(contenedor.textContent).toContain('Pulsa «Probar conexión»: hace falta una key de eMuwarez válida para seguir.')
+    expect(contenedor.textContent).toContain('Pulsa «Probar conexión»: hace falta una key válida para seguir.')
     expect(boton('Continuar')!.disabled).toBe(true)
     await escribir(contenedor.querySelector<HTMLInputElement>('#setup-campo-4')!, 'mala')
     await pulsar(boton('Probar conexión')!)
@@ -123,7 +177,7 @@ describe('Asistente de primera configuración', () => {
     await pulsar(boton('Continuar')!)
     expect(titulo()).toContain('Instancias')
     await pulsar(boton('Atrás')!)
-    expect(titulo()).toContain('eMuwarez')
+    expect(titulo()).toContain('Tu tracker')
     expect(contenedor.querySelector<HTMLInputElement>('#setup-campo-4')!.value).toBe('clave-123')
     // La prueba ya hecha sigue valiendo: se puede continuar sin repetirla.
     expect(boton('Continuar')!.disabled).toBe(false)
@@ -140,7 +194,7 @@ describe('Asistente de primera configuración', () => {
     expect(titulo()).toContain('Instancias')
     expect(document.activeElement).toBe(h2())
     await pulsar(boton('Atrás')!)
-    expect(titulo()).toContain('eMuwarez')
+    expect(titulo()).toContain('Tu tracker')
     expect(document.activeElement).toBe(h2())
   })
 
@@ -156,7 +210,7 @@ describe('Asistente de primera configuración', () => {
   })
 
   it('«Entiendo, continuar sin añadir instancias» habilita Continuar y se queda para poder desmarcarla', async () => {
-    await montar({ ...ESTADO, emu_configured: true, next_step: 'instances' })
+    await montar({ ...ESTADO, tracker_configured: true, next_step: 'instances' })
     expect(titulo()).toContain('Instancias')
     expect(boton('Continuar')!.disabled).toBe(true)
     const casilla = () => [...contenedor.querySelectorAll('label')]
@@ -169,7 +223,7 @@ describe('Asistente de primera configuración', () => {
   })
 
   it('al añadir una instancia, cada error sale en su campo, marcado como inválido', async () => {
-    await montar({ ...ESTADO, emu_configured: true, next_step: 'instances' })
+    await montar({ ...ESTADO, tracker_configured: true, next_step: 'instances' })
     await escribir(contenedor.querySelector<HTMLInputElement>('#setup-campo-8')!, 'ftp://mal')
     await pulsar(boton('+ Añadir instancia')!)
     const nombre = contenedor.querySelector<HTMLInputElement>('#setup-campo-7')!
@@ -187,23 +241,23 @@ describe('Asistente de primera configuración', () => {
     await pulsar(boton('Probar conexión')!)
     expect(contenedor.textContent).toContain('Sin configurar')
     expect(alertas().join(' ')).not.toContain('La key no ha pasado la prueba.')
-    expect(contenedor.textContent).toContain('Pulsa «Probar conexión»: hace falta una key de eMuwarez válida para seguir.')
+    expect(contenedor.textContent).toContain('Pulsa «Probar conexión»: hace falta una key válida para seguir.')
   })
 
   it('tras recargar en un paso posterior no ofrece volver a uno sin su prueba hecha', async () => {
-    await montar({ ...ESTADO, emu_configured: true, next_step: 'tmdb' })
+    await montar({ ...ESTADO, tracker_configured: true, next_step: 'tmdb' })
     expect(titulo()).toContain('TMDb')
     expect(boton('Atrás')).toBeUndefined()
   })
 
   it.each([['emu', 0], ['providers', 1]] as const)('at the step «%s» asks for the settings %i times: the first run has no session until later (401)', async (next_step, times) => {
     vi.mocked(fetchSettings).mockClear()
-    await montar({ ...ESTADO, emu_configured: times > 0, tmdb_configured: times > 0, next_step })
+    await montar({ ...ESTADO, tracker_configured: times > 0, tmdb_configured: times > 0, next_step })
     expect(fetchSettings).toHaveBeenCalledTimes(times)
   })
 
   it('«Continuar» en proveedores guarda el orden y apunta el paso en el servidor, para que recargar retome en Imágenes', async () => {
-    await montar({ ...ESTADO, emu_configured: true, tmdb_configured: true, next_step: 'providers' })
+    await montar({ ...ESTADO, tracker_configured: true, tmdb_configured: true, next_step: 'providers' })
     expect(titulo()).toContain('Proveedores de vídeo')
     await pulsar(boton('Continuar')!)
     expect(updateSettings).toHaveBeenCalledWith({ provider_priority_order: expect.arrayContaining(['MAX']) })
@@ -216,7 +270,7 @@ describe('Asistente de primera configuración', () => {
   it('«Continuar» before the saved order arrives does not write the built-in one over it', async () => {
     vi.mocked(updateSettings).mockClear()
     vi.mocked(fetchSettings).mockReturnValueOnce(new Promise(() => {}))
-    await montar({ ...ESTADO, emu_configured: true, tmdb_configured: true, next_step: 'providers' })
+    await montar({ ...ESTADO, tracker_configured: true, tmdb_configured: true, next_step: 'providers' })
     await pulsar(boton('Continuar')!)
     expect(updateSettings).not.toHaveBeenCalled()
     expect(titulo()).toContain('Imágenes')
@@ -224,7 +278,7 @@ describe('Asistente de primera configuración', () => {
 
   it('si el servidor no apunta el paso de proveedores, se queda en él con el error', async () => {
     vi.mocked(setupProviders).mockRejectedValueOnce(new Error('No se pudo guardar el paso'))
-    await montar({ ...ESTADO, emu_configured: true, tmdb_configured: true, next_step: 'providers' })
+    await montar({ ...ESTADO, tracker_configured: true, tmdb_configured: true, next_step: 'providers' })
     await pulsar(boton('Continuar')!)
     expect(titulo()).toContain('Proveedores de vídeo')
     expect(alertas().join(' ')).toContain('No se pudo guardar el paso')

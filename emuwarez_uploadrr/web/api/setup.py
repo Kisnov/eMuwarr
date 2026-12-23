@@ -3,7 +3,7 @@
 GET  /api/setup/status         — current wizard state (public)
 POST /api/setup/admin          — create first admin user (public — only before admin exists)
 POST /api/setup/tmdb           — TMDb API key (requires auth)
-POST /api/setup/emu            — eMuwarez API key + optional endpoint (requires auth)
+POST /api/setup/emu            — the first tracker's API key, eMuwarez's unless told another (requires auth)
 POST /api/setup/providers      — marks the providers step as done (requires auth)
 POST /api/setup/instances      — add Radarr/Sonarr instance (requires auth)
 POST /api/setup/complete       — finalize setup (requires auth)
@@ -38,14 +38,15 @@ router = APIRouter(tags=["setup"])
 @router.get("/setup/status", response_model=SetupStatusResponse)
 def setup_status(conn: sqlite3.Connection = Depends(get_db)) -> SetupStatusResponse:
     from ...services.settings import leer_ajuste
-    from ..services.setup_service import get_setup_state, next_step
+    from ..services.setup_service import get_setup_state, next_step, tracker_options
     try:
         state = get_setup_state(conn)
         language = leer_ajuste(conn, "ui_language")
     except DB_ERRORS:
         # Un error de la base no es «aún no hay admin»: eso mandaría al asistente de primer arranque.
         raise db_unavailable("setup/status")
-    return SetupStatusResponse(**state, next_step=next_step(state), language=language)
+    return SetupStatusResponse(**state, next_step=next_step(state), language=language,
+                               trackers=tracker_options())
 
 
 # ---------------------------------------------------------------------------
@@ -144,11 +145,11 @@ def setup_emu(
     from ..services.setup_service import SetupError, setup_emu as _setup_emu
     with open_db() as conn:
         try:
-            _setup_emu(conn, body.api_key)
+            _setup_emu(conn, body.api_key, body.tracker)
             conn.commit()
         except SetupError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=texto_de_error(exc, body.api_key))
-    return OkResponse(message=t("Configuración de eMuwarez guardada correctamente"))
+    return OkResponse(message=t("API key guardada correctamente"))
 
 
 # ---------------------------------------------------------------------------
