@@ -2,7 +2,8 @@
 (services/emu_catalog._notify_if_unique_content_changed) — fires after an
 eMuwarez catalog sync with the {movies, seasons, episodes} "contenido único"
 totals (same numbers as the Dashboard's get_dashboard_summary), but only when
-they changed since the last time, so a resync with no changes doesn't spam.
+one of them grew since the last time, so a resync with no changes (or after an
+upload, with fewer) doesn't spam.
 """
 from __future__ import annotations
 
@@ -71,14 +72,45 @@ def test_changed_counts_notify_again(db_conn):
 
 def test_zero_unique_content_does_not_notify_on_first_run(db_conn):
     """Nothing unique at all (e.g. a fresh library with everything already on
-    eMuwarez) — baseline is {0,0,0} vs the stored default (also None/{}), and
-    since there's nothing noteworthy to report, still notifies once so the
-    user gets a real zero baseline... but a SECOND identical zero-run must not."""
+    eMuwarez): there is no new content to announce, then or on later runs."""
     _movie(db_conn, "Already On eMuwarez", emu_in_catalog=1)
     _notify_if_unique_content_changed(db_conn)
     _notify_if_unique_content_changed(db_conn)
-    # However many times it fired on the very first computation, a second
-    # identical (zero) run must not add another.
-    first_count = len(list_notifications(db_conn))
+    assert list_notifications(db_conn) == []
+
+
+def test_fewer_unique_items_do_not_notify(db_conn):
+    """After an upload the unique count drops: that is not new content, so no notice (but the new count is kept)."""
+    _movie(db_conn, "Unique Movie", emu_in_catalog=0)
+    _movie(db_conn, "Another Unique Movie", emu_in_catalog=0)
     _notify_if_unique_content_changed(db_conn)
-    assert len(list_notifications(db_conn)) == first_count
+    assert len(list_notifications(db_conn)) == 1
+
+    db_conn.execute("UPDATE library_items SET emu_in_catalog = 1 WHERE title = 'Another Unique Movie'")
+    db_conn.commit()
+    _notify_if_unique_content_changed(db_conn)
+    assert len(list_notifications(db_conn)) == 1
+
+    # Back up to 2 from the stored 1: that is new again.
+    db_conn.execute("UPDATE library_items SET emu_in_catalog = 0")
+    db_conn.commit()
+    _notify_if_unique_content_changed(db_conn)
+    notes = list_notifications(db_conn)
+    assert len(notes) == 2
+    assert "2 películas" in notes[0]["body"]
+
+
+def test_discord_only_notice_commits_before_posting(db_conn, monkeypatch):
+    """With the bell not keeping the event and Discord taking it, the caller's pending writes (the stored counts) are
+    committed before the post: the write lock is not held during the network call."""
+    from emuwarez_uploadrr.services import notification_center as nc
+
+    in_transaction: list[bool] = []
+    monkeypatch.setattr(nc, "_ui_stores", lambda conn, event: False)
+    monkeypatch.setattr(nc, "_channel_enabled", lambda conn, channel: channel == "discord")
+    monkeypatch.setattr(nc, "send_discord",
+                        lambda *a, **k: in_transaction.append(db_conn.in_transaction) or {"ok": True})
+    _movie(db_conn, "Unique Movie", emu_in_catalog=0)
+    _notify_if_unique_content_changed(db_conn)
+    assert in_transaction == [False]
+    assert list_notifications(db_conn) == []
