@@ -113,6 +113,10 @@ puede crear ni cambiar de dueño nada dentro de una carpeta que no sea suya. Por
 de arrancar y con ese dueño. El mismo usuario tiene que ser dueño de la media, o al menos poder escribir en ella: si no
 puede, no edita las pistas de un MKV de la biblioteca (usa una copia o lo omite).
 
+La base de datos (`/config/emuwarez_uploadrr.db` y sus `-wal`/`-shm`) solo la puede leer su dueño (permisos `0600`).
+Una herramienta del host que la lea con otro usuario (una copia de seguridad del NAS, un visor de SQLite) pierde el
+acceso: ejecútala como `PUID:PGID`.
+
 ## 4. El compose
 
 [`docker-compose.yml`](../docker-compose.yml) usa la imagen publicada en `ghcr.io/kisnov/emuwarr`, así que
