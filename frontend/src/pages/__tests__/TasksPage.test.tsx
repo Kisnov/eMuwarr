@@ -32,7 +32,20 @@ const TAREA: ScheduledTask = {
   interval_minutes: 60, min_interval_minutes: 60, run_at: null, timezone: 'Europe/Madrid',
   opciones: [{ clave: 'dias', etiqueta: 'Días que se conservan', valor: 7, minimo: 1, maximo: 30, nota: '' }],
   manual_allowed: false, enabled: true, last_run_at: null, last_status: 'failed',
-  last_summary: 'No hay API key de eMuwarez configurada', next_run_at: null,
+  last_summary: 'Ningún tracker con peticiones tiene su API key en Configuración', next_run_at: null,
+}
+
+/** A run by hand as the server lists it: going on, or how it ended. */
+const goingOn = { id: 'r1', running: true, result: null, error: null, finished_at: null }
+const ended = (summary: string, status = 'success') =>
+  ({ ...goingOn, running: false, result: { status, summary }, finished_at: '2026-12-12T10:00:00+00:00' })
+const launched = { status: 'started', run: goingOn }
+/** «Ejecutar ahora» answers at once, and from then on the server lists `after`. */
+function runThenList(after: ScheduledTask[]) {
+  vi.mocked(runScheduledTaskNow).mockImplementation(async () => {
+    vi.mocked(getScheduledTasks).mockResolvedValue(after)
+    return launched
+  })
 }
 
 let raiz: Root
@@ -120,10 +133,10 @@ describe('Tareas', () => {
     expect(texto()).toContain('✓ Guardado')
   })
 
-  it('si falla por la clave de eMuwarez, enlaza a Configuración', async () => {
+  it('si falla por la clave de un tracker, enlaza a Configuración', async () => {
     const navegar = vi.fn()
     await montar(navegar)
-    const enlace = [...contenedor.querySelectorAll('a')].find(a => a.textContent?.includes('Revisar eMuwarez en Configuración'))!
+    const enlace = [...contenedor.querySelectorAll('a')].find(a => a.textContent?.includes('Revisar tus trackers en Configuración'))!
     expect(enlace.getAttribute('href')).toBe('/settings')
     await act(async () => { enlace.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })) })
     expect(navegar).toHaveBeenCalledWith('settings')
@@ -192,11 +205,11 @@ describe('Tareas: the list and the open task\'s panel', () => {
     ])
     await montar(vi.fn())
     expect(datos(fila('Sincronizar peticiones'))).toEqual({
-      linea: 'No hay API key de eMuwarez configurada', error: true, cuando: 'Cada 1h', selected: true,
+      linea: 'Ningún tracker con peticiones tiene su API key en Configuración', error: true, cuando: 'Cada 1h', selected: true,
     })
     expect(panelName()).toBe('Sincronizar peticiones')
-    expect(panel().querySelector('.task-panel__line--error')!.textContent).toBe('No hay API key de eMuwarez configurada')
-    expect(panel().textContent).toContain('Revisar eMuwarez en Configuración')
+    expect(panel().querySelector('.task-panel__line--error')!.textContent).toBe('Ningún tracker con peticiones tiene su API key en Configuración')
+    expect(panel().textContent).toContain('Revisar tus trackers en Configuración')
     expect(datos(fila('Sincronizar bibliotecas'))).toEqual({
       linea: '3 elementos importados', error: false, cuando: 'Cada día a las 03:00', selected: false,
     })
@@ -352,7 +365,8 @@ describe('Tareas: the list and the open task\'s panel', () => {
     await act(async () => { ejecutar.click(); rowRun.click() })
     expect(runScheduledTaskNow).toHaveBeenCalledTimes(1)
 
-    await act(async () => { finish({ status: 'success', summary: '12 peticiones leídas' } as Awaited<ReturnType<typeof runScheduledTaskNow>>) })
+    vi.mocked(getScheduledTasks).mockResolvedValue([{ ...tarea, manual_run: ended('12 peticiones leídas') }])
+    await act(async () => { finish(launched) })
     await esperar()
     expect(ejecutar.getAttribute('aria-disabled')).toBeNull()
     expect(ejecutar.textContent).toBe('Ejecutar ahora')
@@ -364,7 +378,7 @@ describe('Tareas: the list and the open task\'s panel', () => {
     const runnableHealthy = { ...healthy, manual_allowed: true }
     const notManual = { ...healthy, task_key: 'leer-cuenta-emu', name: 'Leer tu cuenta', manual_allowed: false }
     vi.mocked(getScheduledTasks).mockResolvedValue([runnableHealthy, tarea, notManual])
-    vi.mocked(runScheduledTaskNow).mockResolvedValue({ status: 'success', summary: '5 elementos importados' } as Awaited<ReturnType<typeof runScheduledTaskNow>>)
+    runThenList([{ ...runnableHealthy, manual_run: ended('5 elementos importados') }, tarea, notManual])
     await montar()
     // A task that can't be run by hand has no button on its row.
     expect(rowRunButton('Leer tu cuenta')).toBeNull()
@@ -397,7 +411,7 @@ describe('Tareas: the list and the open task\'s panel', () => {
   it('«Ejecutar ahora» puts its result on the row until a later run of the task replaces it', async () => {
     const tarea = { ...structuredClone(TAREA), manual_allowed: true, last_run_at: '2026-12-12T10:00:00Z' }
     vi.mocked(getScheduledTasks).mockResolvedValue([tarea, healthy])
-    vi.mocked(runScheduledTaskNow).mockResolvedValue({ status: 'success', summary: '12 peticiones leídas' } as Awaited<ReturnType<typeof runScheduledTaskNow>>)
+    runThenList([{ ...tarea, manual_run: ended('12 peticiones leídas') }, healthy])
     await montar()
     const ejecutar = panel().querySelector<HTMLButtonElement>('.task-panel__run')!
     await act(async () => { ejecutar.click() })
@@ -444,18 +458,13 @@ describe('Tareas: the list and the open task\'s panel', () => {
   })
 
   describe('the panel stays on the task on screen when it recovers', () => {
-    type RunResponse = Awaited<ReturnType<typeof runScheduledTaskNow>>
     const failing = () => ({ ...structuredClone(TAREA), manual_allowed: true, last_run_at: '2026-12-12T10:00:00Z' })
     const uploads = () => ({ ...failing(), task_key: 'leer-mis-subidas-emu', name: 'Leer tus subidas', last_summary: 'Tracker caído' })
     // The run succeeds, and the reload that follows reports the task as completed.
-    const runFixes = () => {
-      vi.mocked(runScheduledTaskNow).mockImplementation(async () => {
-        vi.mocked(getScheduledTasks).mockResolvedValue([
-          healthy, { ...failing(), last_status: 'success', last_summary: '12 peticiones leídas' }, uploads(),
-        ])
-        return { status: 'success', summary: '12 peticiones leídas' } as RunResponse
-      })
-    }
+    const runFixes = () => runThenList([
+      healthy, { ...failing(), last_status: 'success', last_summary: '12 peticiones leídas', manual_run: ended('12 peticiones leídas') },
+      uploads(),
+    ])
 
     it('after «Ejecutar ahora» in the panel: same task, its result, focus on the button', async () => {
       vi.mocked(getScheduledTasks).mockResolvedValue([healthy, failing(), uploads()])
@@ -589,6 +598,79 @@ describe('Tareas: the list and the open task\'s panel', () => {
     expect(texto()).not.toContain('en curso')
     await act(async () => { rowRunButton('Sincronizar bibliotecas')!.click() })
     expect(texto()).toContain('1 en curso')
+  })
+
+  describe('a run that outlasts its request', () => {
+    const runnable = () => ({ ...healthy, manual_allowed: true })
+    const row = () => datos(fila('Sincronizar bibliotecas'))
+    const busy = () => rowRunButton('Sincronizar bibliotecas')!.getAttribute('aria-disabled')
+
+    it('stays running after the request answers, and the event brings its result', async () => {
+      vi.mocked(getScheduledTasks).mockResolvedValue([runnable()])
+      runThenList([{ ...runnable(), running: true, manual_run: goingOn }])
+      await montar()
+      await act(async () => { rowRunButton('Sincronizar bibliotecas')!.click() })
+      await esperar()
+      expect(busy()).toBe('true')
+      expect(avisosEscuchados).toContain('tarea-terminada')
+
+      vi.mocked(getScheduledTasks).mockResolvedValue([{ ...runnable(), manual_run: ended('5 elementos importados') }])
+      await act(async () => { await recargarPorAviso() })
+      expect(busy()).toBeNull()
+      expect(row()).toMatchObject({ linea: '5 elementos importados', error: false })
+    })
+
+    it('one found running when the page opens shows how it ended too', async () => {
+      vi.mocked(getScheduledTasks).mockResolvedValue([{ ...runnable(), running: true, manual_run: goingOn }])
+      await montar()
+      expect(busy()).toBe('true')
+      vi.mocked(getScheduledTasks).mockResolvedValue([{ ...runnable(), manual_run: ended('Radarr no responde', 'failed') }])
+      await act(async () => { await recargarPorAviso() })
+      expect(busy()).toBeNull()
+      expect(row()).toMatchObject({ linea: 'Radarr no responde', error: true })
+    })
+
+    it('an error that cut it short is shown, and so is a server that restarted meanwhile', async () => {
+      vi.mocked(getScheduledTasks).mockResolvedValue([runnable()])
+      runThenList([{ ...runnable(), manual_run: { ...goingOn, running: false, error: 'Disco lleno' } }])
+      await montar()
+      await act(async () => { rowRunButton('Sincronizar bibliotecas')!.click() })
+      await esperar()
+      expect(row()).toMatchObject({ linea: 'Disco lleno', error: true })
+
+      runThenList([{ ...runnable(), manual_run: null }])
+      await act(async () => { rowRunButton('Sincronizar bibliotecas')!.click() })
+      await esperar()
+      expect(busy()).toBeNull()
+      expect(row()).toMatchObject({ linea: 'El servidor se reinició antes de que terminara.', error: true })
+    })
+  })
+
+  describe('a run by hand and a later run of the same task', () => {
+    const at = (last_run_at: string) => ({ ...structuredClone(TAREA), manual_allowed: true, last_run_at })
+    const row = () => datos(fila('Sincronizar peticiones'))
+    const runNow = async () => {
+      await act(async () => { rowRunButton('Sincronizar peticiones')!.click() })
+      await esperar()
+    }
+
+    it('its result read late does not hide the scheduled run that failed after it', async () => {
+      vi.mocked(getScheduledTasks).mockResolvedValue([at('2026-12-12T09:00:00+00:00')])
+      runThenList([{ ...at('2026-12-12T10:05:00+00:00'), last_summary: 'Tiempo de espera agotado',
+        manual_run: ended('12 peticiones leídas') }])
+      await montar()
+      await runNow()
+      expect(row()).toMatchObject({ linea: 'Tiempo de espera agotado', error: true })
+    })
+
+    it('forgotten in a restart after the task noted its end, the task\'s own line says how it went', async () => {
+      vi.mocked(getScheduledTasks).mockResolvedValue([at('2026-12-12T09:00:00+00:00')])
+      runThenList([{ ...at('2026-12-12T10:05:00+00:00'), last_status: 'completed', last_summary: '12 peticiones leídas',
+        manual_run: null }])
+      await montar()
+      await runNow()
+      expect(row()).toMatchObject({ linea: '12 peticiones leídas', error: false })
+    })
   })
 
   it('an older read of the list that answers last does not replace a newer one', async () => {

@@ -1,4 +1,4 @@
-"""eMuwarez request synchronization and matching."""
+"""Tracker request synchronization and matching."""
 from __future__ import annotations
 
 import datetime as dt
@@ -27,7 +27,7 @@ from .request_readiness import _biblioteca, evaluate_request_readiness, refresh_
 from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .tasks import start_task, finish_task
 from .tmdb_titles import tmdb_configured
-from .trackers import EMU, TRACKERS, Tracker, tiene_clave
+from .trackers import EMU, TRACKERS, Tracker
 from .settings import ajuste_de_tracker
 from .compatibility import (
     match_request_to_library,
@@ -173,6 +173,19 @@ def _resolve_emu_api_key(conn: sqlite3.Connection) -> Optional[str]:
     return cli_config.emu_api_key()
 
 
+def trackers_to_read(conn: sqlite3.Connection) -> list[tuple[Tracker, str]]:
+    """The trackers whose open requests are read now, in order, each with its API key: those with a key (eMuwarez's may
+    still come from the old CLI config) and a requests API."""
+    keys = ((tr, _resolve_emu_api_key(conn) if tr is EMU else ajuste_de_tracker(conn, "api_key", tr.id))
+            for tr in TRACKERS.values() if tr.has_requests_api)
+    return [(tr, key) for tr, key in keys if (key or "").strip()]
+
+
+def reason_nothing_to_read(conn: sqlite3.Connection) -> Optional[str]:
+    """Why there are no requests to read, or None if some tracker has them."""
+    return None if trackers_to_read(conn) else t("Ningún tracker con peticiones tiene su API key en Configuración")
+
+
 _SYNC_EN_CURSO = threading.Lock()
 # El cruce y la preparación, de uno en uno: el que entra segundo lee la biblioteca que dejó el primero.
 _CRUZANDO = threading.Lock()
@@ -181,7 +194,7 @@ _CRUZANDO = threading.Lock()
 def _motivo_ocupado(conn: sqlite3.Connection) -> Optional[str]:
     """Por qué ahora no toca sincronizar: el catálogo y las subidas gastan las mismas 30 llamadas por minuto de la clave."""
     if emu_catalog.get_sync_progress().get("active"):
-        return t("Se está sincronizando el catálogo de eMuwarez; vuelve a probar cuando termine.")
+        return t("Se está sincronizando el catálogo; vuelve a probar cuando termine.")
     return emu_catalog.motivo_subida_en_marcha(conn)
 
 
@@ -190,7 +203,7 @@ def sync_emu_requests(
     *,
     force: bool = False,
 ) -> dict[str, int | str]:
-    """Sync EMU requests using UNIT3D ?api_token= auth. Rate-limited to 1/hour.
+    """Sync the open requests of every tracker with a key. Rate-limited to 1/hour.
 
     Nunca a la vez que otra sincronización de peticiones, que la del catálogo o que una subida:
     devuelve {"status": "busy", "message": ...} sin tocar nada.
@@ -212,7 +225,7 @@ def sync_emu_requests(
 # Progreso de la sincronización de peticiones, para que la interfaz enseñe la barra y no tenga una petición HTTP
 # colgada durante minutos. Un solo proceso: un dict en memoria basta, igual que en el catálogo (emu_catalog).
 _PROGRESO_LOCK = threading.Lock()
-# `error_otros`: lo que falló al leer las peticiones de otro tracker (lo de los demás vale igual).
+# `error`: nothing could be read. `error_otros`: the trackers that failed while others were read (theirs are saved).
 _PROGRESO: dict = {"active": False, "done": False, "phase": "", "page": 0, "total_pages": None,
                    "imported": 0, "message": "", "error": None, "error_otros": None}
 
@@ -289,8 +302,9 @@ def start_requests_sync_background(force: bool = False) -> dict:
         motivo = _motivo_ocupado(conn)
         if motivo:
             return {"status": "busy", "message": motivo}
-        if not _resolve_emu_api_key(conn):
-            raise IntegrationError(t("No hay API key de eMuwarez configurada"))
+        sin_nada = reason_nothing_to_read(conn)
+        if sin_nada:
+            raise IntegrationError(sin_nada)
         # Activa antes de que el hilo arranque: la interfaz la sigue desde que esta respuesta llega.
         _set_progress(active=True, done=False, phase=t("Iniciando…"), page=0, total_pages=None, imported=0, message="",
                       error=None, error_otros=None)
@@ -308,11 +322,12 @@ def start_requests_sync_background(force: bool = False) -> dict:
 
 
 def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
-    task_id = start_task(conn, "sync-emu-requests", t("Sincronizando peticiones EMU"))
-    api_key = _resolve_emu_api_key(conn)
-    if not api_key:
-        finish_task(conn, task_id, TaskStatus.FAILED.value, t("No hay API key de eMuwarez configurada"))
-        raise IntegrationError(t("No hay API key de eMuwarez configurada"))
+    task_id = start_task(conn, "sync-emu-requests", t("Sincronizando peticiones"))
+    a_leer = trackers_to_read(conn)
+    if not a_leer:
+        motivo = reason_nothing_to_read(conn) or ""
+        finish_task(conn, task_id, TaskStatus.FAILED.value, motivo)
+        raise IntegrationError(motivo)
 
     # Record the throttle at START (not at the end), so a slow fetch or a page
     # refresh mid-sync can't relaunch it. Restored if the sync fails, so a
@@ -333,41 +348,31 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
 
     logger.info("Sincronización de peticiones iniciada")
     try:
-        # eMuwarez y luego cada otro tracker con clave, de uno en uno: el fallo de uno no frena a los demás ni borra
-        # sus peticiones.
-        otros = [t for t in TRACKERS.values() if t is not EMU and t.has_requests_api and tiene_clave(conn, t)]
         # Las de un tracker cuya clave se ha quitado ya no se pueden refrescar: se borran.
-        sin_clave = [t for t in TRACKERS.values() if t is not EMU and t not in otros]
-        removed_sin_clave = sum(borrar_peticiones(conn, "tracker = ?", (t.id,)) for t in sin_clave)
+        con_clave = {tracker.id for tracker, _ in a_leer}
+        sin_clave = [tr for tr in TRACKERS.values() if tr.id not in con_clave]
+        imported, removed = 0, sum(borrar_peticiones(conn, "tracker = ?", (tr.id,)) for tr in sin_clave)
         for quitado in sin_clave:
             # Sin base: al volver a poner la clave, sus peticiones no son nuevas y no se avisa de todas.
             if get_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, quitado)) == "1":
                 set_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, quitado), "")
         conn.commit()  # el fallo de un tracker que sí tiene clave no la deshace
-        error_emu = None
-        try:
-            imported, removed = _leer_peticiones_de(conn, EMU, api_key)
-        except Exception as exc:
-            if not otros:
-                raise
-            conn.rollback()
-            error_emu, imported, removed = exc, 0, 0
-            if getattr(exc, "status", None) == 429:
-                limitado.append(EMU.id)
-        removed += removed_sin_clave
+        # Los trackers con clave, por orden y de uno en uno: el fallo de uno no frena a los demás ni borra sus peticiones.
         fallos: list[str] = []
-        for tracker in otros:
+        for tracker, api_key in a_leer:
             try:
-                n, r = _leer_peticiones_de(conn, tracker, ajuste_de_tracker(conn, "api_key", tracker.id))
+                n, r = _leer_peticiones_de(conn, tracker, api_key)
                 imported, removed = imported + n, removed + r
             except Exception as exc:  # noqa: BLE001 — se cuenta en el progreso y en la tarea
+                if len(a_leer) == 1:
+                    raise
                 conn.rollback()
                 if getattr(exc, "status", None) == 429:
                     limitado.append(tracker.id)
-                # Los errores de la API ya dicen de qué tracker son.
-                texto = texto_de_error(exc)
-                fallos.append(texto if tracker.nombre in texto else f"{tracker.nombre}: {texto}")
+                fallos.append(emu_catalog.failure_text(tracker, exc))
                 logger.warning("No se pudieron sincronizar las peticiones de %s: %s", tracker.nombre, texto_de_error(exc))
+        if len(fallos) == len(a_leer):  # none could be read: the run fails, as with a single tracker
+            raise IntegrationError("; ".join(fallos))
         _set_progress(error_otros="; ".join(fallos) or None)
         set_state(conn, SYNC_STATE_KEY, _utcnow().isoformat())
         conn.commit()
@@ -388,9 +393,6 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
         except Exception:
             conn.rollback()
             logger.exception("No se pudieron traer los pósters de TMDb")
-        # eMuwarez falló pero los demás se leyeron: la sincronización falla como siempre, sin perder lo de los demás.
-        if error_emu is not None:
-            raise error_emu
         summary = t("{imported} peticiones importadas, {matched} cruces", imported=imported, matched=matched)
         if removed:
             summary += t(", {n} retiradas", n=removed)
@@ -403,7 +405,8 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
         finish_task(conn, task_id, TaskStatus.COMPLETED.value, summary)
         logger.info("Sincronización de peticiones terminada: %d importadas, %d retiradas, %d cruzadas con tu biblioteca",
                     imported, removed, matched)
-        return {"status": "ok", "imported": imported, "matched": matched, "removed": removed}
+        return {"status": "ok", "imported": imported, "matched": matched, "removed": removed,
+                "failures": "; ".join(fallos)}
     except IntegrationError as exc:
         _restore_throttle(exc)
         finish_task(conn, task_id, TaskStatus.FAILED.value, texto_de_error(exc))
@@ -423,8 +426,7 @@ def _leer_peticiones_de(conn: sqlite3.Connection, tracker: Tracker, api_key: str
     # Sin un recorrido previo completo (la primera vez, o tras uno cortado) todo lo que llega ya estaba ahí: no se avisa.
     conocidas = ({r[0] for r in conn.execute("SELECT emu_id FROM request_items WHERE tracker = ?", (tracker.id,))}
                  if get_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, tracker)) == "1" else None)
-    _set_progress(phase=t("Descargando peticiones…") if tracker is EMU else t("Descargando peticiones de {nombre}…", nombre=nombre),
-                  page=0, total_pages=None)
+    _set_progress(phase=t("Descargando peticiones de {nombre}…", nombre=nombre), page=0, total_pages=None)
     url = tracker.url
     raw_items, total = emu.emu_fetch_all_pages(
         api_key, url, progress=lambda pagina, ultima, filas: _set_progress(page=pagina, total_pages=ultima, imported=filas),
@@ -1554,6 +1556,36 @@ def _comparison_content_name(conn, lib: dict, req: dict) -> str:
     return name
 
 
+_ETIQUETA_BBCODE = re.compile(r"\[/?[a-zA-Z*][a-zA-Z0-9]*(?:=[^\]\[]*)?\]")
+MAX_DESCRIPCION = 4000
+
+
+def _sin_controles(texto: str) -> str:
+    """Drop control and format characters (NUL, zero-width, bidi overrides, BOM) but keep newlines and tabs."""
+    return "".join(c for c in texto if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf"))
+
+
+def descripcion_de_la_peticion(req: dict) -> Optional[str]:
+    """The description the requester wrote, as capped plain text (no BBCode tags); None when there is none.
+
+    It is text from a stranger: never interpreted, the client renders it as text."""
+    try:
+        raw = json.loads(req.get("raw_json") or "null")
+    except (TypeError, ValueError):
+        return None
+    texto = raw.get("description") if isinstance(raw, dict) else None
+    if not isinstance(texto, str):
+        return None
+    anterior = None
+    while anterior != texto:  # `[[b]b]` becomes `[b]` after one pass
+        anterior, texto = texto, _ETIQUETA_BBCODE.sub("", texto)
+    texto = _sin_controles(texto.replace("\r\n", "\n").replace("\r", "\n"))
+    texto = re.sub(r"[ \t]*\n(?:[ \t]*\n){2,}", "\n\n", texto).strip()
+    if len(texto) > MAX_DESCRIPCION:
+        texto = texto[:MAX_DESCRIPCION].rstrip() + "…"
+    return texto or None
+
+
 def get_request_detail(conn: sqlite3.Connection, request_id: int) -> Optional[dict]:
     """Return request + best match info."""
     req_row = conn.execute("SELECT * FROM request_items WHERE id = ?", (request_id,)).fetchone()
@@ -1561,6 +1593,7 @@ def get_request_detail(conn: sqlite3.Connection, request_id: int) -> Optional[di
         return None
     mi_usuario = mis_usuarios(conn)
     result = _safe_request_dict(dict(req_row), mi_usuario)
+    result["description"] = descripcion_de_la_peticion(result)
     # El de TMDb ('' = no tiene); el de la biblioteca, si hay cruce con póster, va delante.
     result["poster_url"] = result.get("tmdb_poster_url") or None
     result["backdrop_url"] = result.get("tmdb_backdrop_url") or None

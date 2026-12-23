@@ -72,6 +72,33 @@ def test_protected_endpoints_require_auth(client, path):
     assert response.status_code == 401
 
 
+# The only /api routes that answer without a session. Each one guards itself: the setup wizard's first steps and the
+# login, health, and the home-screen widget with its own key (/mcp is outside /api, with its own tokens).
+PUBLIC_API_ROUTES = {
+    ("GET", "/api/health"),
+    ("GET", "/api/setup/status"),
+    ("POST", "/api/setup/admin"),
+    ("POST", "/api/auth/login"),
+    ("GET", "/api/widget"),
+}
+
+
+def test_every_api_route_requires_a_session_except_the_public_ones(client, admin_token):
+    """Walk every route the app serves: a new endpoint that forgets require_auth fails here, not in production."""
+    import re
+
+    routes = {(method.upper(), path) for path, operations in client.app.openapi()["paths"].items()
+              for method in operations if path.startswith("/api/")}
+    assert len(routes) > 100, "the route walk found too few routes"
+    assert PUBLIC_API_ROUTES <= routes, "a public route in the list no longer exists"
+    open_routes = []
+    for method, path in sorted(routes - PUBLIC_API_ROUTES):
+        status = client.request(method, re.sub(r"\{[^}]+\}", "1", path)).status_code
+        if status != 401:
+            open_routes.append(f"{method} {path} -> {status}")
+    assert not open_routes, "Routes that answer without a session:\n  " + "\n  ".join(open_routes)
+
+
 # Phase 4+5B+6A: these are now real endpoints (no longer placeholders)
 @pytest.mark.parametrize("path", [
     "/api/dashboard/summary",

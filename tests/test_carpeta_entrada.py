@@ -876,6 +876,7 @@ def test_la_lista_al_activar_no_depende_de_leer_el_tamano(raiz, monkeypatch):
 def test_un_enlace_a_un_archivo_de_fuera_no_se_sube_solo(conn, raiz, instancia, falsos, tmp_path):
     fuera = _dejar(tmp_path / "biblioteca", "Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
     _activar(conn, instancia, auto_upload=True)
+    os.utime(fuera)   # not older than the activation, even if a second passed in between
     destino = raiz / CON_ID
     destino.parent.mkdir(parents=True)
     os.symlink(fuera, destino)

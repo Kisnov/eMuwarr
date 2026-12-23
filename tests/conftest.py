@@ -228,8 +228,10 @@ def _login_sin_memoria():
     """El bloqueo del login y el apunte de uso de las sesiones viven en memoria: que no pasen de un test a otro."""
     from emuwarez_uploadrr.web.services import auth_service
     auth_service._failures.clear()
+    auth_service._password_check_failures.clear()
     auth_service._recorded.clear()
     auth_service._last_prune = float("-inf")
+    auth_service._last_password_check_prune = float("-inf")
     yield
 
 
@@ -238,6 +240,19 @@ def isolated_db(tmp_path, monkeypatch):
     """Point CONFIG_DIR to a per-test temp dir so each test starts with a fresh DB."""
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
     yield tmp_path
+
+
+@pytest.fixture(autouse=True)
+def _hilos_de_subida_terminados(isolated_db):
+    """An upload's thread still restores its config and writes logs after the job is terminal. Join it before this
+    test's CONFIG_DIR goes away (this fixture tears down before isolated_db), or it writes into the next test's
+    database. Only threads this test started; one that never ends is left to its daemon flag, as before."""
+    from tests.hilos_de_subida import hilos_de_subida
+    antes = set(hilos_de_subida())
+    yield
+    for hilo in hilos_de_subida():
+        if hilo not in antes:
+            hilo.join(15)
 
 
 @pytest.fixture(autouse=True)

@@ -54,7 +54,7 @@ def ejecutores(monkeypatch):
 
 TAREAS_SIN_TRABAJO = [
     (scheduler.TASK_LIBRARY_SYNC, "No hay instancias activas que sincronizar"),
-    (scheduler.TASK_EMU_SYNC, "Sin API key de eMuwarez en Configuración"),
+    (scheduler.TASK_EMU_SYNC, "Ningún tracker con peticiones tiene su API key en Configuración"),
     (scheduler.TASK_EMU_CATALOG_FULL, "Sin ninguna API key de tracker en Configuración"),
     (scheduler.TASK_EMU_CATALOG_NEW, "Sin ninguna API key de tracker en Configuración"),
     (scheduler.TASK_EMU_CUENTA, "Sin ninguna API key de tracker en Configuración"),
@@ -117,7 +117,7 @@ def test_sin_carpetas_de_entrada_olvida_lo_visto(conn):
     assert intake_folder._OBSERVED == {}
 
 
-@pytest.mark.parametrize("task_key", [scheduler.TASK_EMU_CATALOG_FULL,
+@pytest.mark.parametrize("task_key", [scheduler.TASK_EMU_SYNC, scheduler.TASK_EMU_CATALOG_FULL,
                                       scheduler.TASK_EMU_CATALOG_NEW, scheduler.TASK_EMU_CUENTA,
                                       scheduler.TASK_EMU_MIS_SUBIDAS])
 @pytest.mark.parametrize("ajuste", ["emu.api_key", "nobs.api_key"])
@@ -130,12 +130,12 @@ def test_con_la_clave_de_cualquier_tracker_las_tareas_de_trackers_corren(conn, e
     assert llamadas == [task_key]
 
 
-def test_la_sincronizacion_de_peticiones_pide_la_clave_de_emuwarez_y_no_la_de_otro_tracker(conn, ejecutores):
+def test_a_key_of_a_tracker_without_a_requests_api_gives_the_request_sync_nothing_to_read(conn, ejecutores):
     llamadas, _ = ejecutores
-    set_setting(conn, "nobs.api_key", "clave")
+    set_setting(conn, "oe.api_key", "clave")  # OnlyEncodes+ has no requests API
     conn.commit()
     assert scheduler.run_scheduled_task(conn, scheduler.TASK_EMU_SYNC)["status"] == "skipped"
-    set_setting(conn, "emu.api_key", "clave")
+    set_setting(conn, "nobs.api_key", "clave")
     conn.commit()
     assert scheduler.run_scheduled_task(conn, scheduler.TASK_EMU_SYNC)["status"] == "completed"
     assert llamadas == [scheduler.TASK_EMU_SYNC]

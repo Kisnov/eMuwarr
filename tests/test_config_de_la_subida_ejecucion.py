@@ -11,6 +11,8 @@ import time
 
 import pytest
 
+from tests.hilos_de_subida import esperar_hilo_de_subida
+
 from emuwarez_uploadrr.database import connect, init_db, db_path
 from emuwarez_uploadrr.services.upload_execution import (
     CONFIRMATION_TOKEN,
@@ -64,11 +66,10 @@ def _wait_for_terminal(job_id, conn, timeout=10):
     while time.monotonic() < deadline:
         job = get_upload_job(job_id, conn=conn)
         if job["status"] in ("completed", "failed", "cancelled"):
-            # Grace period: let the background thread's `finally` block
-            # (config restore + its own log writes) finish before the
-            # caller's isolated_db tmp_path is torn down.
-            time.sleep(0.3)
-            return job
+            # The background thread's `finally` block (config restore + its own
+            # log writes) runs right after the terminal status.
+            esperar_hilo_de_subida(job_id)
+            return get_upload_job(job_id, conn=conn)
         time.sleep(0.1)
     raise AssertionError(f"Job {job_id} never reached a terminal status (last: {job['status'] if job else '?'})")
 

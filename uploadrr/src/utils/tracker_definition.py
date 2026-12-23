@@ -7,12 +7,17 @@ What a file holds (version 2):
 - `tracker`: its name in Uploadrr (`-tk`, `TRACKERS.<name>`), the same as the file's name.
 - `site`: who it is. `id` (stored in every `tracker` column and the prefix of its settings, so short and for ever),
   `name`, `url` (its fixed origin, the only place its key is sent to), `platform` and, optionally, `order` (where it
-  goes in every list), `ids_checked` (false: nothing is uploaded there yet) and `requests_api`.
+  goes in every list), `ids_checked` (true once its ids were read from its upload form; left out or false, nothing is
+  uploaded there) and `requests_api`.
 - `rules`: what it accepts. `language` picks the family of language rules (services/tracker_rules.py) and the rest
   adjusts it or refuses a copy outright (banned groups, films only, a minimum resolution, types that need a group).
   `prefers_1080` (or `prefers_1080_series`, for series only): it takes a copy below 1080 only while it has no 1080p,
   so the duplicate check still compares the two.
   `bans_adult` makes Uploadrr refuse adult content there.
+  The `english` family reads three more: `accepts_nordic` (Nordic audio or subtitles count as English),
+  `english_subtitles` (`or_audio`: English audio or English subtitles; `required`: English subtitles on anything not
+  in English; `advisory`: neither blocks, it only warns) and `original_audio` (`required` without English audio,
+  `advisory` or `none`).
 - `naming`: whose name the upload carries on the tracker (`style`: eMuwarez's or the one Uploadrr makes) and how
   Uploadrr writes its own: `format` (`standard`, or `latino`: no AKA and [SUBS] / [CAST] before the group) and
   `replace` (whole words it spells differently: `{"DUAL": "Dual-Audio"}`). Both are for `style` `uploadrr` only.
@@ -41,15 +46,19 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 VERSION = 2
 PLATFORMS = ("unit3d",)
 LANGUAGE_RULES = ("emu", "spanish", "english", "latin")
+ENGLISH_SUBTITLES = ("or_audio", "required", "advisory")
+ORIGINAL_AUDIO = ("required", "advisory", "none")
 NAMING_STYLES = ("emu", "uploadrr")
 NAMING_FORMATS = ("standard", "latino")
 ANY_CODEC = "*"
 ID_SECTIONS = ("categories", "types", "resolutions")
 LAST = 1000  # `site.order` of a file that doesn't say
-# The app's own settings namespaces (`tmdb.api_key`, `qbit.host`…). A tracker's id prefixes its settings, so one of
-# these as an id would read and overwrite another service's key (tests/test_tracker_definition.py keeps it complete).
-RESERVED_IDS = frozenset({"biblioteca", "dashboard", "notify", "qbit", "remux", "requests", "series", "subida",
-                          "tmdb", "ui", "upload", "uploadrr", "uploads"})
+# The app's own settings and state namespaces (`tmdb.api_key`, `qbit.host`, `seeding.vigilancia`…). A tracker's id
+# prefixes its settings and state (`<id>.api_key`, `<id>.perfil`), so one of these as an id would read and overwrite
+# another service's key (tests/test_tracker_definition.py keeps it complete).
+RESERVED_IDS = frozenset({"ai", "biblioteca", "carpetas", "copias", "dashboard", "estadisticas", "imghost", "library",
+                          "mantenimiento", "mcp", "notify", "qbit", "remux", "requests", "scheduler", "seeding",
+                          "series", "subida", "tmdb", "ui", "upload", "uploadrr", "uploads", "widget"})
 
 _SITE_ID = re.compile(r"[a-z][a-z0-9]{1,15}")
 _UPLOADRR_NAME = re.compile(r"[A-Z][A-Z0-9]{1,15}")
@@ -174,7 +183,7 @@ _SITE = {
     "url": (_matching(_ORIGIN, "an https origin with no path or trailing slash", show=False), _REQUIRED),
     "platform": (_one_of(PLATFORMS), _REQUIRED),
     "order": (_count, LAST),
-    "ids_checked": (_flag, True),
+    "ids_checked": (_flag, False),  # fail closed: a file must say its ids were checked before anything goes there
     "requests_api": (_flag, True),
 }
 _RULES = {
@@ -184,6 +193,9 @@ _RULES = {
     "accepts_catalan": (_flag, False),
     "latino_category": (_flag, False),
     "accepts_vose": (_flag, True),
+    "accepts_nordic": (_flag, False),
+    "english_subtitles": (_one_of(ENGLISH_SUBTITLES), "or_audio"),
+    "original_audio": (_one_of(ORIGINAL_AUDIO), "advisory"),
     "prefers_1080": (_flag, False),
     "prefers_1080_series": (_flag, False),
     "movies_only": (_flag, False),
@@ -420,5 +432,6 @@ def load_all(directory: Path, raw: Optional[Dict[str, bytes]] = None) -> List[Di
     return definitions
 
 
-__all__ = ["VERSION", "PLATFORMS", "LANGUAGE_RULES", "NAMING_STYLES", "NAMING_FORMATS", "ANY_CODEC", "ID_SECTIONS",
-           "RESERVED_IDS", "DefinitionError", "token_key", "validate", "load", "load_all"]
+__all__ = ["VERSION", "PLATFORMS", "LANGUAGE_RULES", "ENGLISH_SUBTITLES", "ORIGINAL_AUDIO", "NAMING_STYLES",
+           "NAMING_FORMATS", "ANY_CODEC", "ID_SECTIONS", "RESERVED_IDS", "DefinitionError", "token_key", "validate",
+           "load", "load_all"]

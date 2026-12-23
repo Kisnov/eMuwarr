@@ -34,7 +34,10 @@ KNOWN_VERSIONS = (1,)
 # Raised on both sides, in the same change, whenever Uploadrr reads something else from a file or acts on it another way.
 # 4: accepts the optional validation rules shown in the upload summary.
 # 5: the description keeps only screenshots on the file's `image_hosts` (rehosted ones included).
-TRACKER_FILES_READER = 5
+# 6: a file that leaves out `site.ids_checked` uploads nothing (it used to mean true).
+# 7: accepts the language rule keys (`accepts_nordic`, `english_subtitles`, `original_audio`); an older validator
+# refuses a file that has them.
+TRACKER_FILES_READER = 7
 
 
 def _contract(uploadrr_dir: str | os.PathLike | None) -> dict:
