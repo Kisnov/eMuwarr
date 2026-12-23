@@ -132,6 +132,23 @@ def test_the_cli_match_announces_only_the_new_ones(db_conn, isolated_db):
     assert announced() == []
 
 
+def test_the_cli_marks_a_request_as_reviewed(db_conn, isolated_db):
+    from argparse import Namespace
+    from emuwarez_uploadrr import cli
+    req_id = upsert_request(db_conn, RequestItem(id=None, emu_id="review-1", title="Review Me"))
+    db_conn.commit()
+
+    def mark(request_id):
+        return cli.cmd_requests(Namespace(
+            db=str(isolated_db / "emuwarez_uploadrr.db"), requests_command="mark-reviewed", id=request_id))
+
+    assert mark(99999) == 1
+    reviewed = "SELECT reviewed_at FROM request_items WHERE id = ?"
+    assert db_conn.execute(reviewed, (req_id,)).fetchone()[0] is None
+    assert mark(req_id) == 0
+    assert db_conn.execute(reviewed, (req_id,)).fetchone()[0]
+
+
 def test_the_notice_only_announces_requests_you_can_fill(db_conn):
     """The sync's «Contenido compatible» is computed after the readiness: an incomplete season is not announced."""
     from emuwarez_uploadrr.services import notification_center as nc
