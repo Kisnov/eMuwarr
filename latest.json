@@ -2,52 +2,74 @@
   "novedades": {
     "es": [
       {
-        "titulo": "Carpeta de entrada",
-        "detalle": "Prepara lo nuevo y avisa cuando está listo para subir."
+        "titulo": "Interfaz en catalán",
+        "detalle": "Elige el idioma en Ajustes: castellano, inglés o catalán."
       },
       {
-        "titulo": "Novedades al actualizar",
-        "detalle": "Esta ventana: la primera vez que abres la web tras actualizar, te cuenta qué ha cambiado."
+        "titulo": "Subir también a otros trackers",
+        "detalle": "En Subidas, la vista «Subidas hechas fuera» lleva cada subida a otros trackers con el mismo fichero."
       },
       {
-        "titulo": "Subir a otros trackers lo subido fuera",
-        "detalle": "En «Subidas hechas fuera» marcas las que quieras y se suben a otros trackers con el mismo fichero, en un lote."
+        "titulo": "Avisos de tus subidas",
+        "detalle": "Te avisa cuando el tracker aprueba una subida o la quita, y si qBittorrent no ve la carpeta de subidas."
       },
       {
-        "titulo": "Aviso de capturas que ya no cargan",
-        "detalle": "Una tarea semanal te avisa de las capturas de subidas antiguas que han dejado de funcionar."
+        "titulo": "Resumen más claro",
+        "detalle": "Antes de subir ves qué incumple cada tracker y puedes revisar el nombre y la descripción de cada uno."
       },
       {
         "titulo": "Menos fallos",
-        "detalle": "Las tareas sin nada que hacer ya no se ejecutan, el Panel no falla con el perfil de algunos trackers e Ideas muestra el grupo de release de las temporadas."
+        "detalle": "Nombres rehechos sin MediaInfo, capturas de archivos enlazados y una subida ya publicada no se reintenta."
       }
     ],
     "en": [
       {
-        "titulo": "Intake folder",
-        "detalle": "Prepares what is new and tells you when it is ready to upload."
+        "titulo": "Interface in Catalan",
+        "detalle": "Pick the language in Settings: Spanish, English or Catalan."
       },
       {
-        "titulo": "What's new after updating",
-        "detalle": "This window: the first time you open the web UI after updating, it tells you what changed."
+        "titulo": "Upload also to other trackers",
+        "detalle": "In Uploads, the «Subidas hechas fuera» view takes each upload to other trackers with the same file."
       },
       {
-        "titulo": "Upload to other trackers what was uploaded elsewhere",
-        "detalle": "In «Subidas hechas fuera» tick the ones you want and they are uploaded to other trackers with the same file, in one batch."
+        "titulo": "Notices about your uploads",
+        "detalle": "Tells you when the tracker approves or removes an upload, and if qBittorrent cannot see the uploads folder."
       },
       {
-        "titulo": "Notice of screenshots that no longer load",
-        "detalle": "A weekly task warns you about screenshots of old uploads that stopped working."
+        "titulo": "Clearer summary",
+        "detalle": "Before uploading you see what each tracker's rules are broken by, and you can review the name and description for each one."
       },
       {
         "titulo": "Fewer bugs",
-        "detalle": "Tasks with nothing to do no longer run, the Panel no longer fails on some trackers' profile and Ideas shows the release group of seasons."
+        "detalle": "Names rebuilt without MediaInfo, screenshots of linked files, and an upload already published is not retried."
+      }
+    ],
+    "ca": [
+      {
+        "titulo": "Interfície en català",
+        "detalle": "Tria la llengua a Configuració: castellà, anglès o català."
+      },
+      {
+        "titulo": "Puja també a altres trackers",
+        "detalle": "A Pujades, la vista «Pujades fetes fora» porta cada pujada a altres trackers amb el mateix fitxer."
+      },
+      {
+        "titulo": "Avisos de les teves pujades",
+        "detalle": "T'avisa quan el tracker aprova una pujada o la treu, i si qBittorrent no veu la carpeta de pujades."
+      },
+      {
+        "titulo": "Resum més clar",
+        "detalle": "Abans de pujar veus què incompleix cada tracker i pots revisar el nom i la descripció de cadascun."
+      },
+      {
+        "titulo": "Menys errors",
+        "detalle": "Noms refets sense MediaInfo, captures d'arxius enllaçats i una pujada ja publicada no es reintenta."
       }
     ]
   },
-  "commit": "1843da6f5ea8414cfd617dde5f5f7bc10d5d17b1",
-  "fecha": "2026-12-20 06:07 UTC",
-  "digest": "sha256:5a49d8f88f3a50b62bc09e431472d21a29091dc65116e1aa12ea5d5c98420d49",
-  "notas": "Carpeta de entrada, aviso de novedades al actualizar, subir a otros trackers lo subido fuera, aviso de capturas caídas y varias correcciones.",
-  "version": "2.10.0"
+  "commit": "155246c860d03ddee0e32c955fedfbdb8d45893a",
+  "fecha": "2026-12-23 00:27 UTC",
+  "digest": "sha256:247079b38050a7f9953dfc2e5d8f5ef71c1640b9844a45ee4ad6734071294252",
+  "notas": "Correcciones y mejoras",
+  "version": "2.11.0"
 }
