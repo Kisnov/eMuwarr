@@ -240,6 +240,42 @@ def test_two_tabs_at_once_make_a_single_call(conn, monkeypatch):
     assert resultados["primera"]["ratio"] == resultados["segunda"]["ratio"] == "4.1"
 
 
+def test_a_key_changed_during_the_read_does_not_bring_the_old_account_back(conn, monkeypatch):
+    """The new key is read at once, without waiting for the old one's read, which then saves nothing."""
+    dentro, seguir = threading.Event(), threading.Event()
+
+    def lee(api_key, base_url=None, **kw):
+        if api_key == "clave":
+            dentro.set()
+            assert seguir.wait(10)
+            return {**USUARIO, "username": "CuentaVieja"}
+        return {**USUARIO, "username": "CuentaNueva"}
+
+    monkeypatch.setattr(emu_profile, "emu_get_user", lee)
+    vieja = {}
+
+    def pestana():
+        c = connect(db_path())
+        try:
+            vieja.update(get_profile(c))
+        finally:
+            c.close()
+
+    hilo = threading.Thread(target=pestana)
+    hilo.start()
+    try:
+        assert dentro.wait(5)
+        set_setting(conn, "emu.api_key", "nueva")
+        conn.commit()
+        assert get_profile(conn)["username"] == "CuentaNueva"
+    finally:
+        seguir.set()
+        hilo.join(10)
+    assert vieja["ratio"] is None  # the replaced key's profile isn't shown either
+    assert get_setting_canonical(conn, "emu.username") == "CuentaNueva"
+    assert get_profile(conn)["username"] == "CuentaNueva"
+
+
 def test_other_key_does_not_show_the_previous_profile(conn, llamadas, monkeypatch):
     get_profile(conn)
     set_setting(conn, "emu.api_key", "nueva")

@@ -130,11 +130,23 @@ def diagnosticos_vigentes(conn: sqlite3.Connection, ahora: Optional[datetime] = 
     return {"cola": frozenset(colas), "historial": frozenset(historiales)}
 
 
+# The recommendations that come out of an *Arr diagnosis alone (recommendations._compute_recommendation): with it expired,
+# what was stored from it is no longer true either.
+_DIAGNOSTICO_DERIVADO = {
+    "cola": frozenset({"downloading", "queued", "pending_import", "import_error"}),
+    "historial": frozenset({"history_error"}),
+}
+_CAMPOS_DERIVADOS = ("diagnostic_status", "diagnostic_summary", "recommended_action", "recommendation_reasons_json")
+
+
 def sin_diagnostico_viejo(fila: dict, vigentes: dict[str, frozenset[int]]) -> dict:
     """`fila` (a library_items row as a dict, with its id and instance_id) without the queue or history diagnosis that
-    is too old (or from before its time was kept): those fields become None. Changes and returns `fila`."""
+    is too old (or from before its time was kept): those fields become None, and so does the recommendation stored from
+    it. Changes and returns `fila`."""
     for que, campos in _CAMPOS_DIAGNOSTICO.items():
         if fila[_DE_QUIEN[que]] not in vigentes[que]:
+            if fila.get("diagnostic_status") in _DIAGNOSTICO_DERIVADO[que]:
+                campos = (*campos, *_CAMPOS_DERIVADOS)
             for campo in campos:
                 if campo in fila:
                     fila[campo] = None
@@ -271,12 +283,14 @@ def refresh_arr_queue_diagnostics(
                 updated += mapped
                 queue_items_total += len(queue)
                 _anotar_cola(conn, inst.id)
+            conn.commit()  # before reading the next instance: its answer can take a minute
         except ArrClientError as exc:
+            conn.rollback()
             errors.append({"instance": inst.name, "error": texto_de_error(exc, inst.api_key)})
         except Exception as exc:
+            conn.rollback()
             errors.append({"instance": inst.name, "error": error_inesperado(exc, N_("No se pudo leer la cola"))})
 
-    conn.commit()
     return {
         "ok": not errors,
         "instances_checked": len(instances),
@@ -318,12 +332,14 @@ def refresh_arr_history_diagnostics(
                 updated += len(mapped)
                 history_total += len(history)
                 _anotar_historial(conn, inst.id, mapped)
+            conn.commit()  # before reading the next instance: its answer can take a minute
         except ArrClientError as exc:
+            conn.rollback()
             errors.append({"instance": inst.name, "error": texto_de_error(exc, inst.api_key)})
         except Exception as exc:
+            conn.rollback()
             errors.append({"instance": inst.name, "error": error_inesperado(exc, N_("No se pudo leer el historial"))})
 
-    conn.commit()
     return {
         "ok": not errors,
         "instances_checked": len(instances),

@@ -19,13 +19,14 @@ logger = logging.getLogger(__name__)
 
 class IntegrationError(RuntimeError):
     def __init__(self, mensaje: str = "", *, status: Optional[int] = None, retry_after: Optional[str] = None,
-                 tipo_respuesta: Optional[str] = None, detalle: Optional[str] = None):
+                 tipo_respuesta: Optional[str] = None, detalle: Optional[str] = None, agotado: bool = False):
         super().__init__(mensaje)
         self.status = status  # código HTTP, si la respuesta llegó
         self.retry_after = retry_after  # cabecera Retry-After de esa respuesta, tal cual
         self.tipo_respuesta = tipo_respuesta  # la de http_cliente.ErrorHTTP: JSON, reto anti-bot u otra
         # The start of an HTTP error's body, keys masked: for code that tells failures apart, never shown in the UI.
         self.detalle = detalle
+        self.agotado = agotado  # no answer in time: the server may be hung, not just refusing
 
 
 def es_lista_de_fichas(data: Any) -> bool:
@@ -239,7 +240,7 @@ def request_json(
         return http_cliente.con_plazo(_do_request, plazo)
     except http_cliente.PlazoAgotado:
         logger.warning("%s %s: plazo de %s s agotado", method, safe_url, plazo)
-        raise IntegrationError(connection_error_message(sitio, timed_out=True)) from None
+        raise IntegrationError(connection_error_message(sitio, timed_out=True), agotado=True) from None
     except http_cliente.ErrorHTTP as exc:
         # El cuerpo de error puede repetir la URL pedida, clave incluida.
         # A 4xx is often expected (a 404 lookup, a 429 the limiter waits out): INFO, not WARNING.
@@ -251,7 +252,7 @@ def request_json(
                                detalle=_tapar(exc.texto())[:500]) from None
     except http_cliente.ErrorConexion as exc:
         logger.warning("%s %s: sin respuesta: %s", method, safe_url, _tapar(exc.motivo))
-        raise IntegrationError(connection_failure_message(sitio, exc)) from None
+        raise IntegrationError(connection_failure_message(sitio, exc), agotado=exc.tiempo_agotado) from None
     except json.JSONDecodeError:
         logger.warning("%s %s: respuesta no JSON", method, safe_url)
         raise IntegrationError(bad_response_message(sitio)) from None

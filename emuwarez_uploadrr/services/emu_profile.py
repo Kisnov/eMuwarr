@@ -37,7 +37,7 @@ FIELDS = ("username", "group", "uploaded", "downloaded", "ratio", "buffer",
 # llevan lo que guarde (o lo último guardado). The lock only guards the decision and `_EN_CURSO`, never the tracker
 # call: a read stuck on DNS or on the limiter must not hold every Panel request behind it.
 _FETCHING = threading.Lock()
-_EN_CURSO: dict[str, threading.Event] = {}  # tracker id -> the read in flight
+_EN_CURSO: dict[tuple[str, str], threading.Event] = {}  # (tracker id, key fingerprint) -> the read in flight
 ESPERA_A_OTRA = 5  # seconds; for a whole profiles() call, not for each tracker
 
 
@@ -65,6 +65,7 @@ def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tra
             saved = {}
     elif key:
         mia = otra = None
+        lectura = (tracker.id, _fingerprint(key))  # a read with a key replaced since is no use to this one
         with _FETCHING:
             saved = get_json_state(conn, f"{tracker.id}.perfil") or {}
             if saved.get("huella") != _fingerprint(key):
@@ -79,9 +80,9 @@ def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tra
             unsaid = rejected and not saved.get("rechazada")
             soon = refresh or (unsaid and not saved.get("rechazo_consultado"))
             if _expired(saved, REFRESH_WAIT if soon else TTL) and (refresh or unsaid or not rejected):
-                otra = _EN_CURSO.get(tracker.id)
+                otra = _EN_CURSO.get(lectura)
                 if otra is None:
-                    mia = _EN_CURSO[tracker.id] = threading.Event()
+                    mia = _EN_CURSO[lectura] = threading.Event()
         if otra is not None:
             espera = ESPERA_A_OTRA if limite is None else min(ESPERA_A_OTRA, limite - time.monotonic())
             if espera > 0:
@@ -94,7 +95,7 @@ def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tra
                 saved = _fetch(conn, key, saved, tracker, rejected=rejected)
             finally:
                 with _FETCHING:
-                    _EN_CURSO.pop(tracker.id, None)
+                    _EN_CURSO.pop(lectura, None)
                 mia.set()
     shown = _shown(saved.get("perfil") or {})
     return {
@@ -172,9 +173,11 @@ def _fingerprint(key: str) -> str:
 
 def _fetch(conn: sqlite3.Connection, key: str, saved: dict[str, Any], tracker: Tracker, *,
            rejected: bool) -> dict[str, Any]:
+    """Read the profile and save it. Nothing is saved (and {} returned) if the key was changed during the read: it would
+    bring back the account of the old key, its username in Ajustes included."""
     new = {**saved, "intento_at": datetime.now(timezone.utc).isoformat(), "huella": _fingerprint(key),
            "rechazada": False, "rechazo_consultado": False}
-    changes = None
+    changes = data = None
     try:
         data = emu_get_user(key, tracker.url, tracker=tracker.uploadrr, nombre=tracker.nombre)
         # The group is saved by name everywhere (history, account alerts), whatever shape the tracker sent.
@@ -184,7 +187,12 @@ def _fetch(conn: sqlite3.Connection, key: str, saved: dict[str, Any], tracker: T
         new["error"] = texto_de_error(exc)
         new["rechazada"] = exc.status == 401
         new["rechazo_consultado"] = rejected
-    else:
+    if not conn.in_transaction:  # the key can't change between this check and the commit
+        conn.execute("BEGIN IMMEDIATE")
+    if (ajuste_de_tracker(conn, "api_key", tracker.id) or "").strip() != key:
+        conn.rollback()
+        return {}
+    if data is not None:
         new.update(perfil={field: data.get(field) for field in FIELDS}, leido_at=new["intento_at"], error=None)
         # «Mis peticiones» y «Tus subidas» cuentan por este nombre: si no está en Ajustes, se pone el de la cuenta. El de
         # los otros no se edita en Ajustes: sigue siempre a su clave.

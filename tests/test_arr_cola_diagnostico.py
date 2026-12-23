@@ -1,6 +1,8 @@
 """La cola de diagnóstico se limpia con lo que Radarr/Sonarr dicen ahora, y una instancia caída no cuenta como vacía."""
 from __future__ import annotations
 
+import pytest
+
 from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError
 
 from tests import arr_falso
@@ -159,6 +161,44 @@ def test_a_history_read_only_renews_the_items_it_brings(conn, monkeypatch):
         monkeypatch.setattr(arr_health, "radarr_get_history", lambda _i, page_size=100, m=movie_id: [_FALLO | {"movieId": m}])
         assert arr_health.refresh_arr_history_diagnostics(conn, instance_id=RADARR)["library_items_updated"] == 1
         assert arr_health.diagnosticos_vigentes(conn, momento)["historial"] == vigentes, horas
+
+
+@pytest.mark.parametrize("que", ["queue", "history"])
+def test_an_instance_is_saved_before_the_next_one_is_read(conn, isolated_db, monkeypatch, que):
+    """The next instance's answer can take a minute: with the write still open, every other write would fail."""
+    from emuwarez_uploadrr.database import connect
+    from emuwarez_uploadrr.services import arr_health
+    _pelicula(conn, "42")
+    escrito = []
+
+    def lee_sonarr(_i, page_size=100):
+        otra = connect(isolated_db / "emuwarez_uploadrr.db")
+        try:
+            otra.execute("PRAGMA busy_timeout = 0")
+            otra.execute("UPDATE library_items SET title = 'otra'")
+            otra.commit()
+            escrito.append(True)
+        finally:
+            otra.close()
+        return []
+
+    monkeypatch.setattr(arr_health, "radarr_get_queue", lambda _i: [])
+    monkeypatch.setattr(arr_health, "radarr_get_history", lambda _i, page_size=100: [_FALLO | {"movieId": 42}])
+    monkeypatch.setattr(arr_health, f"sonarr_get_{que}", lee_sonarr)
+    resultado = getattr(arr_health, f"refresh_arr_{que}_diagnostics")(conn)
+    assert resultado["ok"] is True and escrito == [True]
+
+
+def test_a_recommendation_stored_from_a_stale_diagnosis_is_dropped_with_it():
+    from emuwarez_uploadrr.services.arr_health import sin_diagnostico_viejo
+    derivado = {"diagnostic_summary": "x", "recommended_action": "x", "recommendation_reasons_json": "[]"}
+    nada = {"cola": frozenset(), "historial": frozenset()}
+    for estado, vigentes, sigue in (("downloading", nada, False), ("history_error", nada, False),
+                                    ("downloading", {**nada, "cola": frozenset({RADARR})}, True),
+                                    ("history_error", {**nada, "historial": frozenset({1})}, True),
+                                    ("missing", nada, True)):  # not from the queue nor the history: still true
+        fila = sin_diagnostico_viejo({"id": 1, "instance_id": RADARR, "diagnostic_status": estado, **derivado}, vigentes)
+        assert (fila["diagnostic_status"], fila["recommended_action"]) == ((estado, "x") if sigue else (None, None))
 
 
 def test_the_dashboard_and_the_diagnosis_lists_drop_a_stale_diagnosis_too(conn):

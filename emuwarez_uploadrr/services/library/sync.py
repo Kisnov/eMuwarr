@@ -719,6 +719,8 @@ _TITLES_BEFORE = "library_titles_before_{}"
 # Marca de la instancia cuyo primer recorrido no ha acabado: sin filas aún, o cortado por un error o una parada.
 _PRIMERA_SYNC_SIN_ACABAR = "biblioteca_primera_sync_sin_acabar_{}"
 
+MAX_SERIES_SIN_RESPUESTA = 3  # in a row: then the sync stops asking Sonarr for the rest
+
 
 def _marcar_serie_vista(conn: sqlite3.Connection, instance_id: int, series_id, visto: str) -> None:
     """Que su recorrido fallara no es que ya no estén: la serie y lo que cuelga de ella cuentan como vistos."""
@@ -890,7 +892,8 @@ def sync_instance(
             if reached is not None:
                 reached["missing"] = missing
 
-        for series in series_list:
+        seguidas = 0  # series in a row that Sonarr left without an answer
+        for pos, series in enumerate(series_list):
             # Una serie que falla (un error de Sonarr con sus capítulos) no frena a las demás.
             try:
                 _sync_one_series(
@@ -900,6 +903,7 @@ def sync_instance(
                     notify_missing=notify_missing, seen_at=visto, cola_desconocida=cola_desconocida,
                     on_missing=_count_missing,
                 )
+                seguidas = 0
             except sqlite3.Error:
                 raise
             except Exception as exc:
@@ -910,6 +914,17 @@ def sync_instance(
                                texto_de_error(exc, instance.api_key))
                 _marcar_serie_vista(conn, instance.id, series.get("id"), visto)
                 conn.commit()  # before the next series' requests
+                seguidas = seguidas + 1 if isinstance(exc, IntegrationError) and exc.agotado else 0
+                resto = series_list[pos + 1:]
+                if seguidas >= MAX_SERIES_SIN_RESPUESTA and resto:
+                    # Sonarr is hung: waiting over a minute for each remaining series would take hours.
+                    logger.warning("«%s» no ha contestado en %d series seguidas: las %d que faltan quedan como estaban "
+                                   "hasta la próxima sincronización", instance.name, seguidas, len(resto))
+                    for otra in resto:
+                        fallos.append(f"{otra.get('title') or otra.get('id')}: {texto_de_error(exc, instance.api_key)}")
+                        _marcar_serie_vista(conn, instance.id, otra.get("id"), visto)
+                    conn.commit()
+                    break
 
     elif instance.type == "carpeta":
         from .carpeta import escanear
