@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from unittest.mock import patch
 
 import pytest
@@ -1059,3 +1060,74 @@ def test_a_source_deleted_during_the_reorder_leaves_no_part_behind(tmp_path):
     assert result["status"] == "error" and "cambió mientras se reordenaba" in result["errors"][0]
     assert not [p for p in tmp_path.iterdir() if p.name.endswith(".part")]
     conn.close()
+
+
+# ---------------------------------------------------------------------------
+# mkvmerge / mkvpropedit that fail: the result says so, and mkvmerge's half-written output is dropped
+# ---------------------------------------------------------------------------
+
+def _apply_with(conn, item_id, **patches):
+    from emuwarez_uploadrr.services.mkv_remux import REMUX_CONFIRMATION_TOKEN, apply_remux
+    mod = "emuwarez_uploadrr.services.mkv_remux."
+    with (
+        patch(mod + "check_mkvmerge_available", return_value={"available": True, "path": "/usr/bin/mkvmerge"}),
+        patch(mod + "read_tracks_json", return_value={"ok": True, "data": _SAMPLE_MKV_JSON}),
+        patch(mod + "subprocess." + next(iter(patches)), side_effect=next(iter(patches.values()))),
+    ):
+        return apply_remux(item_id, conn=conn, dry_run=False, apply=True, confirmation=REMUX_CONFIRMATION_TOKEN)
+
+
+@pytest.mark.parametrize("exit_code, status, content", [
+    (0, "applied", b"rewritten"),
+    (1, "applied", b"rewritten"),  # done, with warnings
+    (2, "error", b"original"),
+    (-9, "error", b"original"),  # killed halfway (out of memory)
+])
+def test_a_half_written_reorder_never_replaces_the_file(tmp_path, exit_code, status, content):
+    """mkvmerge can fail after writing part of its output: that part must not take the file's place."""
+    mkv_file = tmp_path / "Film.2024.mkv"
+    mkv_file.write_bytes(b"original")
+    conn = _make_conn(tmp_path)
+    item_id = _insert_library_item(conn, prepared_path=str(mkv_file))
+    _enable_reorder(conn)
+
+    class _Popen:
+        def __init__(self, args, **kwargs):
+            with open(args[args.index("-o") + 1], "wb") as fh:
+                fh.write(b"rewritten")
+            self.stdout = iter(["Error: could not write\n"])
+
+        def wait(self, timeout=None):
+            return exit_code
+
+    result = _apply_with(conn, item_id, Popen=_Popen)
+
+    assert result["status"] == status
+    assert mkv_file.read_bytes() == content
+    assert not list(tmp_path.glob("*.part"))
+    row = conn.execute("SELECT track_remux_status FROM library_items WHERE id=?", (item_id,)).fetchone()
+    assert row["track_remux_status"] == ("aplicado" if status == "applied" else "error")
+    if status == "error":
+        assert any("could not write" in e for e in result["errors"])
+
+
+@pytest.mark.parametrize("failure, said", [
+    (lambda args, **kw: subprocess.CompletedProcess(args, 2, stdout="Error: not a Matroska file", stderr=""),
+     "not a Matroska file"),
+    (subprocess.TimeoutExpired("mkvpropedit", 300), "300s"),
+    (FileNotFoundError("mkvpropedit"), "mkvpropedit"),
+], ids=["exit-2", "timeout", "missing"])
+def test_a_failed_rename_of_the_tracks_is_an_error(tmp_path, failure, said):
+    """Only names change (no reordering), so mkvpropedit edits the header: its failure can't count as applied."""
+    mkv_file = tmp_path / "Film.2024.mkv"
+    mkv_file.write_bytes(b"original")
+    conn = _make_conn(tmp_path)
+    item_id = _insert_library_item(conn, prepared_path=str(mkv_file))
+
+    result = _apply_with(conn, item_id, run=failure)
+
+    assert result["status"] == "error"
+    assert not result.get("escrito")
+    assert any(said in e for e in result["errors"])
+    row = conn.execute("SELECT track_remux_status FROM library_items WHERE id=?", (item_id,)).fetchone()
+    assert row["track_remux_status"] != "aplicado"
