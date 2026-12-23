@@ -11,7 +11,8 @@ from ..database import borrar_biblioteca
 from ..i18n import N_, t
 from ..integrations import radarr, sonarr
 from ..integrations.base import (
-    ERROR_URL_CON_CREDENCIALES, IntegrationError, lleva_credenciales, normalize_base_url, texto_de_error, url_ilegible,
+    ERROR_URL_CON_CREDENCIALES, ERROR_URL_CON_PARAMETROS, IntegrationError, has_query_or_fragment, lleva_credenciales,
+    normalize_base_url, texto_de_error, url_ilegible,
 )
 from ..models import InstanceConfig, InstanceType
 
@@ -34,10 +35,12 @@ def _destino(instance_type: str, url: str) -> str:
 
 
 def _url_nueva_valida(escrita: str, normalizada: str) -> None:
-    """ValueError if a new Radarr/Sonarr URL carries `user:password@` or has an unreadable host part, either as typed
-    or as stored (normalize_base_url only adds `http://` when it doesn't start with http(s)://)."""
+    """ValueError if a new Radarr/Sonarr URL carries `user:password@`, a query or a fragment, or has an unreadable host
+    part, either as typed or as stored (normalize_base_url only adds `http://` when it doesn't start with http(s)://)."""
     if lleva_credenciales(escrita) or lleva_credenciales(normalizada):
         raise ValueError(t(ERROR_URL_CON_CREDENCIALES))
+    if has_query_or_fragment(escrita):
+        raise ValueError(t(ERROR_URL_CON_PARAMETROS))
     if url_ilegible(escrita) or url_ilegible(normalizada):
         raise ValueError(t(ERROR_URL_NO_VALIDA))
 

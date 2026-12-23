@@ -33,7 +33,7 @@ from ...services.tracker_options import (
 )
 from ...services.trackers import EMU, TRACKERS
 from ...services.integration_tests import test_tmdb_connection, test_emuwarez_connection
-from ...integrations.base import lleva_credenciales, url_ilegible
+from ...integrations.base import ERROR_URL_CON_PARAMETROS, has_query_or_fragment, lleva_credenciales, url_ilegible
 from ...integrations.qbittorrent import misma_webui
 
 router = APIRouter(tags=["settings"])
@@ -473,9 +473,13 @@ def update_settings(
         if body.qbit_url is not None and body.qbit_url.strip() != qbit_antes.strip():
             if lleva_credenciales(body.qbit_url):
                 raise HTTPException(status_code=422, detail=i18n.t(ERROR_URL_QBIT_CON_CREDENCIALES))
+            if has_query_or_fragment(body.qbit_url):
+                raise HTTPException(status_code=422, detail=i18n.t(ERROR_URL_CON_PARAMETROS))
             if url_ilegible(body.qbit_url):
                 raise HTTPException(status_code=422, detail=i18n.t(
                     "La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido"))
+        if has_query_or_fragment(body.qbit_qui_proxy_url):  # a secret: the form only sends it when it is typed anew
+            raise HTTPException(status_code=422, detail=i18n.t(ERROR_URL_CON_PARAMETROS))
         qbit_movido = (body.qbit_url is not None and bool(body.qbit_url.strip() or qbit_antes.strip())
                        and not misma_webui(body.qbit_url, qbit_antes))
         if (qbit_movido and body.qbit_url.strip() and not (body.qbit_password or "").strip()

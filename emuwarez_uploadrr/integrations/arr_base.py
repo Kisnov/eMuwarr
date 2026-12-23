@@ -17,7 +17,7 @@ import urllib.parse
 from typing import Any, Callable, Optional
 
 from . import http_cliente
-from .base import IntegrationError, tapar_claves, url_sin_claves
+from .base import ERROR_URL_CON_PARAMETROS, IntegrationError, has_query_or_fragment, tapar_claves, url_sin_claves
 from .error_messages import (
     bad_response_message, connection_error_message, connection_failure_message, http_error_message, one_line,
     site_of,
@@ -58,6 +58,8 @@ def normalize_base_url(url: str) -> str:
     url = (url or "").strip().rstrip("/")
     if not url:
         raise ArrClientError(t("URL vacía"))
+    if has_query_or_fragment(url):
+        raise ArrClientError(t(ERROR_URL_CON_PARAMETROS))
     if not url.startswith(("http://", "https://")):
         url = "http://" + url
     return url
