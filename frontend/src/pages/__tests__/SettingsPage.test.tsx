@@ -2205,6 +2205,7 @@ describe('Configuración: focus, optional states and what an upload needs', () =
 
   it('on the narrow-screen picker the focus stays on it after a change, so the arrows reach every area', async () => {
     await montar(false, '/settings/emuwarez')
+    await frames()  // the area opened by its address takes the focus first
     const selector = document.querySelector<HTMLSelectElement>('.aj-lateral__selector select')!
     selector.focus()
     for (const id of ['otros-trackers', 'tmdb', 'diagnostico', 'backup']) {
@@ -2217,6 +2218,27 @@ describe('Configuración: focus, optional states and what an upload needs', () =
     await openArea('tmdb')
     await frames()
     expect(document.activeElement).toBe(within('tmdb'))
+  })
+
+  it('areas changed in the picker faster than the screen paints keep the focus on it too', async () => {
+    await montar(false, '/settings/emuwarez')
+    await frames()
+    const selector = document.querySelector<HTMLSelectElement>('.aj-lateral__selector select')!
+    selector.focus()
+    const queued = new Map<number, FrameRequestCallback>()
+    let last = 0
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { queued.set(++last, cb); return last })
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => { queued.delete(id) })
+    try {
+      await escribir(selector, 'otros-trackers')
+      await escribir(selector, 'tmdb')
+      await act(async () => { for (const cb of [...queued.values()]) cb(0) })
+    } finally {
+      raf.mockRestore()
+      cancel.mockRestore()
+    }
+    expect(openAreas()).toEqual(['tmdb'])
+    expect(document.activeElement).toBe(selector)
   })
 
   it('a side-list name cut by its ellipsis shows the whole name on hover; one that fits gets no tooltip', async () => {

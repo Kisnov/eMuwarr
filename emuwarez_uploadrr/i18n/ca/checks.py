@@ -13,7 +13,7 @@ checks: dict[str, str] = {
     'No se puede renombrar': 'No es pot reanomenar',
     'Elemento no encontrado': "No s'ha trobat l'element",
     'Disco completo: subida en beta': 'Disc complet: pujada en beta',
-    'Subir un disco completo (Full BluRay o FDVD) es nuevo y solo se ha probado con discos de prueba, no con uno real. Revisa el nombre antes de subirlo y, ya en el tracker, el BDInfo o el MediaInfo, las capturas y el torrent.': "Pujar un disc complet (Full BluRay o FDVD) és nou i només s'ha provat amb discos de prova, no amb un de real. Revisa el nom abans de pujar-lo i, un cop al tracker, el BDInfo o el MediaInfo, les captures i el torrent.",
+    'Subir un disco completo (Full BluRay o FDVD) es nuevo y solo se ha probado con discos de prueba, no con uno real. Revisa el nombre antes de subirlo y, ya en el tracker, el BDInfo o el MediaInfo, las capturas y el torrent. No renombres ni organices la carpeta del disco desde Radarr: cambiaría el nombre de sus ficheros y el disco dejaría de valer.': "Pujar un disc complet (Full BluRay o FDVD) és nou i només s'ha provat amb discos de prova, no amb un de real. Revisa el nom abans de pujar-lo i, un cop al tracker, el BDInfo o el MediaInfo, les captures i el torrent. No reanomenis ni organitzis la carpeta del disc des de Radarr: canviaria el nom dels seus fitxers i el disc deixaria de valdre.",
     ' Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se puede poner: cámbialo para elegirlo.': ' Amb «Reanomenar/Ordenar pistes» a «Cap» (Configuració) no es pot posar: canvia-ho per poder triar-lo.',
     'Se puede preparar el pack de temporada': 'Es pot preparar el pack de temporada',
     'No se puede preparar el pack de temporada': 'No es pot preparar el pack de temporada',

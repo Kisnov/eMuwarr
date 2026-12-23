@@ -157,7 +157,6 @@ qBittorrent" adds it again without uploading anything.
 ### And also
 
 - **Stats**: your ratio, uploaded, downloaded and bonus, day by day.
-- **Guide**: every field of eMuwarez's naming rules, with examples.
 - **Tasks**: periodic sync, instance watching, automatic backups and new-version notices.
 - **Instances**: your Radarr and Sonarr, and your manual folders.
 - **Logs**: the app's logs and each upload's, with secrets masked.
@@ -209,7 +208,6 @@ qBittorrent" adds it again without uploading anything.
   when it finishes, with the summary.
 - **Stats**: your ratio, uploaded, downloaded and bonus in charts, day by day (with several trackers, you choose
   which), next to the library and requests figures, and "Your uploads" on each tracker.
-- **Guide**: every field of eMuwarez's naming rules, with examples and where the app takes it from.
 - **Tasks**: periodic library and requests sync, instance watching (it syncs a Radarr or Sonarr when it answers
   again), nightly maintenance with automatic backups and a new-version notice in the bell.
 - **Instances**: your Radarr and Sonarr, and your manual folders.

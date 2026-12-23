@@ -1,15 +1,13 @@
 """La resolución en el nombre, y el valenciano.
 
 Dos cambios que se piden juntos y comparten un test porque comparten el mismo
-riesgo: la tabla de resoluciones está escrita en el código Y en la Guía, y los
-idiomas se resuelven en dos capas distintas (el nombre del torrent y la columna
-Idioma de "Ver Pistas"). Si una copia se mueve sin la otra, nada falla: solo
-dicen cosas distintas.
+riesgo: los idiomas se resuelven en dos capas distintas (el nombre del torrent y
+la columna Idioma de "Ver Pistas"), y si una se mueve sin la otra nada falla:
+solo dicen cosas distintas.
 """
 from __future__ import annotations
 
 import pathlib
-import re
 
 import pytest
 
@@ -54,16 +52,6 @@ def test_las_bajas_ya_no_llevan_SD(baja):
 def test_una_resolucion_rara_sale_tal_cual(baja="1440p"):
     """Sin inventarse un token que eMuwarez no tiene."""
     assert format_resolution("1440p") == "1440p"
-
-
-def test_la_guia_dice_lo_mismo_que_el_codigo():
-    """RESOLUTION_ROWS es una copia literal de esta tabla, y la Guía es lo que
-    el usuario lee antes de subir: si se separan, una de las dos miente."""
-    fuente = (RAIZ / "frontend/src/pages/GuidePage.tsx").read_text()
-    m = re.search(r"const RESOLUTION_ROWS: \[string, string\]\[\] = \[(.*?)\n\]", fuente, re.S)
-    assert m, "no se encontró RESOLUTION_ROWS"
-    de_la_guia = re.findall(r"'[^']*', '([^']+)'", m.group(1))
-    assert de_la_guia == [token for _, token in RESOLUCIONES]
 
 
 # --- Valenciano --------------------------------------------------------------
