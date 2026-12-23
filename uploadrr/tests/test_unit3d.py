@@ -1215,10 +1215,22 @@ def test_un_duplicado_con_200_tras_un_intento_sin_respuesta_deja_el_envio_abiert
     assert _envio(emu, upload_meta, tmp_path)[:2] == (False, ["empieza"])
 
 
-@pytest.mark.parametrize("cuerpo, cerrado", [({}, False), ({"success": True}, True)], ids=["sin-success", "si-sin-enlace"])
-def test_un_200_solo_cierra_el_envio_si_dice_que_si_o_que_no(tracker, emu, upload_meta, tmp_path, capsys, cuerpo, cerrado):
+@pytest.mark.parametrize("cuerpo, resultado", [({}, False), ({"success": True}, True)], ids=["sin-success", "si-sin-enlace"])
+def test_un_200_sin_ficha_no_cierra_el_envio(tracker, emu, upload_meta, tmp_path, capsys, cuerpo, resultado):
     tracker.routes[("POST", UPLOAD)] = lambda q: (200, cuerpo)
-    assert _envio(emu, upload_meta, tmp_path)[1] == (["empieza", "hecha"] if cerrado else ["empieza"])
+    assert _envio(emu, upload_meta, tmp_path)[:2] == (resultado, ["empieza"])
+
+
+def test_un_si_con_un_enlace_sin_id_deja_el_envio_abierto(tracker, emu, upload_meta, signed_torrent, tmp_path, capsys):
+    """Closed without `subido`, a run cancelled right after would pass for one that never got in: the app would send it
+    again without asking. A run that ends well is completed by its `resultado` anyway."""
+    tracker.routes[("POST", UPLOAD)] = lambda q: (200, {"success": True, "data": f"{tracker.url}/torrent/download/x.rsskey"})
+    tracker.routes[("GET", "/torrent/download/x.rsskey")] = lambda q: (200, signed_torrent)
+
+    ok, envio, orden = _envio(emu, upload_meta, tmp_path)
+    assert ok is True and envio == ["empieza"]
+    assert "subido" not in orden
+    assert "Torrent URL:" not in capsys.readouterr().out
 
 
 def test_un_429_no_deja_duda_porque_el_tracker_no_lo_proceso(tracker, emu, upload_meta, sleeps, tmp_path):
