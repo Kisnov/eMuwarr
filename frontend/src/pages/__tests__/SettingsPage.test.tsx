@@ -1230,6 +1230,30 @@ describe('Configuración: search and save bar', () => {
     expect(plantilla.value).toBe('Firma')
   })
 
+  it('a toggle changed while the save is on its way keeps the new value and stays a pending change', async () => {
+    // The page locks its areas while saving; the form itself must still not drop a later edit for the saved value.
+    await montar()
+    await openArea('subida')
+    const logo = campo('Subir el logo del contenido', 'subida')
+    expect(logo.checked).toBe(true)
+    await pulsar(logo)
+    expect(cambios()).toBe('1 campo ha cambiado')
+    let answer: () => void = () => {}
+    const real = vi.mocked(updateSettings).getMockImplementation()!
+    vi.mocked(updateSettings).mockImplementationOnce(p => new Promise(resolve => { answer = () => resolve(real(p)) }))
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[0][0].emu_add_logo).toBe(false)
+    await pulsar(logo)
+    expect(logo.checked).toBe(true)
+    await act(async () => { answer() })
+    await esperar()
+    expect(logo.checked).toBe(true)
+    expect(cambios()).toBe('1 campo ha cambiado')
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[1][0].emu_add_logo).toBe(true)
+    expect(cambios()).toBeUndefined()
+  })
+
   it('one bar saves both the form changes and the notification changes', async () => {
     await montar()
     await escribir(campo('Tag'), 'Nuevo')
