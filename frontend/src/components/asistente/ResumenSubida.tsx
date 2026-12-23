@@ -416,24 +416,28 @@ type ItemYaHay = { id: string; tracker: string; esEmu: boolean; yaHay: YaHay }
 // desmontarse hasta acabar) para que el resto de la pantalla no pegue un salto.
 const MS_PANEL = 220
 export function PanelesYaHay({ items }: { items: ItemYaHay[] }) {
-  const [saliendo, setSaliendo] = useState<ItemYaHay[]>([])
+  const [, repintar] = useState(0)
   const ultimos = useRef<ItemYaHay[]>(items)
+  const salen = useRef(new Map<string, { item: ItemYaHay; idx: number }>())
   const entrantes = useRef(new Set<string>())
   const vistos = useRef<Set<string> | null>(null)
   const ids = items.map(i => i.id).join('|')
-  // Solo los que aparecen después del primer pintado animan su entrada; el resto no repite nada.
-  if (vistos.current) for (const i of items) if (!vistos.current.has(i.id)) entrantes.current.add(i.id)
-  useEffect(() => { vistos.current = new Set(items.map(i => i.id)) })
-  useEffect(() => {
-    const quitados = ultimos.current.filter(p => !items.some(i => i.id === p.id))
-    setSaliendo(s => [...s.filter(x => !items.some(i => i.id === x.id) && !quitados.some(q => q.id === x.id)), ...quitados])
-    const timer = window.setTimeout(() => setSaliendo(s => (s.length ? [] : s)), MS_PANEL)
-    return () => window.clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids])
-  useEffect(() => { ultimos.current = items })
   const vivos = new Set(items.map(i => i.id))
-  const todos = [...items.map(i => ({ ...i, sale: false })), ...saliendo.filter(x => !vivos.has(x.id)).map(i => ({ ...i, sale: true }))]
+  // Se decide en el mismo pintado en que desaparece de la lista, para que el nodo siga en el DOM y pueda encogerse
+  // (si no, React lo desmonta y se monta uno nuevo ya encogido: salto igual). Solo animan los que aparecen tras
+  // el primer pintado.
+  ultimos.current.forEach((p, idx) => { if (!vivos.has(p.id) && !salen.current.has(p.id)) salen.current.set(p.id, { item: p, idx }) })
+  for (const id of vivos) salen.current.delete(id)
+  if (vistos.current) for (const i of items) if (!vistos.current.has(i.id)) entrantes.current.add(i.id)
+  useEffect(() => { vistos.current = new Set(items.map(i => i.id)); ultimos.current = items })
+  useEffect(() => {
+    if (!salen.current.size) return
+    const timer = window.setTimeout(() => { salen.current.clear(); repintar(n => n + 1) }, MS_PANEL)
+    return () => window.clearTimeout(timer)
+  }, [ids])
+  const todos = items.map(i => ({ ...i, sale: false }))
+  const fuera = [...salen.current.values()].sort((x, y) => x.idx - y.idx)
+  for (const f of fuera) todos.splice(Math.min(f.idx, todos.length), 0, { ...f.item, sale: true })
   return (
     <>
       {todos.map(i => (

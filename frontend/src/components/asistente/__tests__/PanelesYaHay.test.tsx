@@ -18,8 +18,11 @@ describe('PanelesYaHay (frontend)', () => {
     expect(caja.querySelector('.asist-yahay-entra')).toBeNull()
     await pintar(['a', 'b'])
     expect(caja.querySelectorAll('.asist-yahay-entra')).toHaveLength(1)
+    const nodoB = caja.querySelectorAll('.asist-yahay-envoltorio')[1]
     await pintar(['a'])
     expect(caja.querySelectorAll('.asist-yahay-sale')).toHaveLength(1)
+    // The very same DOM node shrinks: it is not remounted already collapsed.
+    expect(caja.querySelectorAll('.asist-yahay-envoltorio')[1]).toBe(nodoB)
     await act(async () => { vi.advanceTimersByTime(300) })
     expect(caja.querySelectorAll('.asist-yahay-envoltorio')).toHaveLength(1)
     await act(async () => { raiz.unmount() })
