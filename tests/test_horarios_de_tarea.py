@@ -375,6 +375,6 @@ def test_opciones_piden_sesion(client):
 
 def test_ejecutar_a_mano_el_mantenimiento_por_la_api(client, auth_headers):
     run = lanzar(client, auth_headers, f"/api/tasks/scheduled/{TASK_MAINTENANCE}/run")
-    assert run["result"]["status"] == "completed"
+    assert run["result"]["status"] == "completed", run["result"]["summary"]
     logs = client.get(f"/api/tasks/scheduled/{TASK_MAINTENANCE}/logs", headers=auth_headers).json()["logs"]
     assert [l["status"] for l in logs] == ["completed"]

@@ -91,7 +91,7 @@ tasks: dict[str, str] = {
     'temporales de remux abandonados': 'temporals de remux abandonats',
     'Borradas {list}': "S'ha esborrat: {list}",
     'No se ha borrado nada': "No s'ha esborrat res",
-    '. WAL pendiente de vaciar: hay lecturas en curso': '. WAL pendent de buidar: hi ha lectures en curs',
+    '. Base ocupada: se acabará de optimizar la próxima vez': ". Base ocupada: s'acabarà d'optimitzar la pròxima vegada",
     'optimizar': 'optimitzar',
     '{summary}. Fallos: {failures}': '{summary}. Errors: {failures}',
     'Sincronizando Radarr/Sonarr': "S'està sincronitzant Radarr/Sonarr",

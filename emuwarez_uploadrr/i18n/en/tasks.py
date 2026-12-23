@@ -124,7 +124,7 @@ tasks: dict[str, str] = {
     "temporales de remux abandonados": "abandoned remux temporary files",
     "Borradas {list}": "Deleted {list}",
     "No se ha borrado nada": "Nothing was deleted",
-    ". WAL pendiente de vaciar: hay lecturas en curso": ". WAL not emptied yet: reads in progress",
+    ". Base ocupada: se acabará de optimizar la próxima vez": ". Database busy: optimizing it will finish next time",
     "optimizar": "optimise",
     "{summary}. Fallos: {failures}": "{summary}. Failures: {failures}",
     "Sincronizando Radarr/Sonarr": "Syncing Radarr/Sonarr",
