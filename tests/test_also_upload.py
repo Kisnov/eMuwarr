@@ -226,6 +226,39 @@ def test_base_from_without_qbittorrent_still_lists_every_tracker(db_conn, tmp_pa
     assert _fuentes(_comando(db_conn, nobs)) == ["EMU:42", "MNV:7"]
 
 
+@pytest.mark.parametrize("withheld", ["paused", "key removed"])
+def test_a_withheld_tracker_is_not_a_source_and_alone_it_stops_the_upload(db_conn, tmp_path, monkeypatch, withheld):
+    """Without any source Uploadrr would hash the file again, into other pieces: the upload stops and says why."""
+    from emuwarez_uploadrr.services import trackers
+    from emuwarez_uploadrr.services.settings import set_paused, set_setting
+    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarez_uploadrr.services.upload_execution.consultas import base_only_in_withheld
+    uploadrr = _uploadrr_con_varias_fuentes(db_conn, tmp_path)
+    iid, _emu, ruta = _emu_completada(db_conn, tmp_path)
+    mnv = _trabajo(db_conn, iid, tracker="mnv", status="completed", prepared_path=str(ruta), result_torrent_id="7")
+    nobs = _trabajo(db_conn, iid, tracker="nobs", status="ready", prepared_path=str(ruta), reanuda_uploadrr=1)
+    for tracker in ("emu", "nobs", "mnv"):
+        set_setting(db_conn, f"{tracker}.api_key", f"clave-{tracker}")
+    if withheld == "paused":
+        set_paused(db_conn, trackers.EMU, True)
+    else:
+        set_setting(db_conn, "emu.api_key", "")
+    db_conn.commit()
+
+    def reason():
+        return base_only_in_withheld(get_upload_job(nobs, conn=db_conn), db_conn, str(uploadrr))
+
+    assert _fuentes(_comando(db_conn, nobs)) == ["MNV:7"] and reason() is None
+    db_conn.execute("DELETE FROM upload_jobs WHERE id = ?", (mnv,))
+    db_conn.commit()
+    assert _fuentes(_comando(db_conn, nobs)) == [] and "eMuwarez, en pausa" in reason()
+    from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
+    assert reason() in validate_upload_job_start(nobs, conn=db_conn)["errors"]
+    # qBittorrent has it whole: no tracker needed.
+    _qbit(monkeypatch, db_conn, [{**_entero(ruta), "hash": HASH_EMU}])
+    assert _fuentes(_comando(db_conn, nobs)) == [f"QBIT:{HASH_EMU}"] and reason() is None
+
+
 def test_old_uploadrr_gets_a_single_tracker_source(db_conn, tmp_path, monkeypatch):
     """A checkout without `base_desde_varias` takes one TRACKER:ID (a second one, or QBIT:, would fail its argv)."""
     from emuwarez_uploadrr.services.settings import set_setting

@@ -26,7 +26,7 @@ from ..database import get_state
 from .emu_catalog import _clave, catalogo_cubre, catalogo_leido
 from .requests import FILLED_STATUSES, SYNC_COMPLETA_KEY, trackers_to_read
 from .library.panel import _rec_content_name
-from .settings import get_setting_canonical, leer_ajuste, set_setting_canonical
+from .settings import get_setting_canonical, is_paused, leer_ajuste, set_setting_canonical
 from .trackers import EMU, TRACKERS, Tracker, default_among
 from ..integrations import emu
 
@@ -74,15 +74,20 @@ def read_config(conn: sqlite3.Connection) -> dict[str, Any]:
         if value is not None and isinstance(value, type(default)):
             config[key] = value
     # A tracker whose key was removed since, or without a requests API, is not read: back to the one a new choice
-    # starts with.
+    # starts with. A paused one stays chosen, with its type and resolution, for when it is resumed.
     usable = _usable(conn)
-    if config["tracker"] not in {tracker.id for tracker in usable}:
+    if config["tracker"] not in {tracker.id for tracker in usable} and not _paused(conn, config["tracker"]):
         config["tracker"] = default_among(usable).id
     table = emu.tabla_de_peticiones(TRACKERS[config["tracker"]].uploadrr)
     for key, labels in (("type", table["types"]), ("resolution", table["resolutions"])):
         if config[key] and config[key] not in labels:
             config[key] = DEFAULTS[key] if DEFAULTS[key] in labels else ""
     return config
+
+
+def _paused(conn: sqlite3.Connection, tracker_id: str) -> bool:
+    tracker = TRACKERS.get(tracker_id)
+    return tracker is not None and is_paused(conn, tracker)
 
 
 def _usable(conn: sqlite3.Connection) -> list[Tracker]:
@@ -129,7 +134,11 @@ _SAVE_LOCK = threading.Lock()
 
 def save_config(conn: sqlite3.Connection, changes: dict[str, Any]) -> dict[str, Any]:
     with _SAVE_LOCK:
-        config = validate(changes, read_config(conn), {tracker.id for tracker in _usable(conn)})
+        current = read_config(conn)
+        usable = {tracker.id for tracker in _usable(conn)}
+        if _paused(conn, current["tracker"]):
+            usable.add(current["tracker"])  # already chosen: saving anything else leaves it
+        config = validate(changes, current, usable)
         # Only what was changed: a tracker shown because the chosen one has no key now doesn't replace it for good.
         # With none chosen yet, the one shown is the choice.
         stored = {"tracker": config["tracker"], **_saved(conn), **{key: config[key] for key in changes}}
@@ -235,9 +244,11 @@ def create_url(tracker: Tracker, candidate: dict) -> str:
 
 
 def options(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """The trackers a request can go to (`_usable`) with the types and resolutions their form offers."""
+    """The trackers a request can go to (`_usable`), and the chosen one while it is paused, with the types and
+    resolutions their form offers."""
     result = []
-    for tracker in _usable(conn):
+    chosen = TRACKERS[read_config(conn)["tracker"]]
+    for tracker in _usable(conn) + ([chosen] if is_paused(conn, chosen) else []):
         table = emu.tabla_de_peticiones(tracker.uploadrr)
         result.append({"id": tracker.id, "name": tracker.nombre, "types": table["types"],
                        "resolutions": table["resolutions"], "series": table["tv"] is not None
@@ -296,12 +307,16 @@ def find_candidates(conn: sqlite3.Connection, config: Optional[dict] = None, *,
     """What the automatic requests would ask for now, and what each one is waiting on.
 
     `candidates` are due (wanted for at least `days`); `waiting` are the rest of the eligible ones, with the date
-    they become due. `blocked` says why nothing can be decided yet (the tracker's catalog was never read)."""
+    they become due. `blocked` says why nothing can be decided yet (the tracker is paused, or its catalog
+    was never read)."""
     config = config or read_config(conn)
     now = now or dt.datetime.now(dt.timezone.utc)
     tracker = TRACKERS[config["tracker"]]
     result: dict[str, Any] = {"tracker": tracker.id, "tracker_name": tracker.nombre, "candidates": [],
                               "waiting": [], "blocked": None}
+    if is_paused(conn, tracker):
+        result["blocked"] = "paused"
+        return result
     if catalogo_leido(conn, tracker) is None:
         result["blocked"] = "catalog_not_read"
         return result

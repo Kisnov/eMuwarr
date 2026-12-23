@@ -3,6 +3,10 @@
 
 trackers: dict[str, str] = {
     # trackers.py
+    "El .torrent de la subida anterior solo está en {trackers}, en pausa o sin su clave: míralo en Configuración.":
+        "The previous upload's .torrent is only on {trackers}, paused or without its key: check it in Settings.",
+    "{nombre} está en pausa: reanúdalo en Configuración.": "{nombre} is paused: resume it in Settings.",
+    "Los trackers con clave están en pausa en Configuración": "The trackers with a key are paused in Settings",
     "Tracker desconocido: {tracker}.": "Unknown tracker: {tracker}.",
     "Todavía no se sube a {nombre}: faltan por comprobar los ids de su formulario de subida.":
         "Uploads to {nombre} are not enabled yet: the ids of its upload form still have to be checked.",

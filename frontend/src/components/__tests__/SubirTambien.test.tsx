@@ -418,7 +418,7 @@ describe('LoadedView', () => {
   it('sin la clave de otro tracker lo dice', async () => {
     vi.mocked(getSubirTambien).mockResolvedValue({ trackers: [], subidas: [] })
     await montar(<LoadedView onClose={() => {}} onEncolado={() => {}} />)
-    await esperar(() => texto().includes('Otros trackers'))
+    await esperar(() => texto().includes('Pon la clave de otro tracker'))
     expect(subirTambien).not.toHaveBeenCalled()
   })
 })

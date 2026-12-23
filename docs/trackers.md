@@ -32,6 +32,9 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   checked (`trackers.para_subir`), an upload asks for its own tracker's key (`trackers.motivo_para_no_subir`), and what
   needs one tracker when none was chosen takes `trackers.default_among` (eMuwarez if it is there, else the first).
   Removing a key goes through `settings.clear_setting`, which empties the old-name row too: otherwise it would come back.
+  «Pausar» (`settings.is_paused`, `<prefix>.paused`) makes `settings.ajuste_de_tracker(..., "api_key")` read as missing,
+  so a paused tracker is neither read nor offered anywhere; its key and data stay. Read a tracker's key only through that
+  function (`saved_tracker_key` only says whether there is one), and say why with `trackers.pause_reason`.
   `tests/test_tracker_special_cases.py` counts the places that name eMuwarez apart: that number never goes up.
 
 ## Client and rate limits

@@ -412,6 +412,35 @@ describe('Configuración: the shared form', () => {
     expect(payload).not.toHaveProperty('emu_api_key')
   })
 
+  it('«Pausar» of a tracker travels alone, marks its own area, and its state says so', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), paused_trackers: ['nobs'] }))
+    vi.mocked(updateSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), paused_trackers: ['emu'] }))
+    await montar()
+    const pausar = (area: string) => [...document.querySelectorAll<HTMLInputElement>(`[data-area="${area}"] input[role="switch"]`)]
+      .filter(x => document.querySelector(`label[for="${x.id}"]`)?.textContent?.startsWith('Pausar'))
+    const unsaved = (id: string) => !!document.querySelector(`a.aj-lateral__enlace[href="/settings/${id}"] .aj-lateral__cambio`)
+    // Milnueve has no key: nothing to pause.
+    expect(pausar('otros-trackers')).toHaveLength(1)
+    expect(pausar('otros-trackers')[0].checked).toBe(true)
+    expect(document.querySelector('.aj-tracker[data-name="N.O.B.S"] .aj-tracker__estado')?.textContent).toBe('En pausa')
+    expect(hayCambios()).toBe(false)
+
+    await pulsar(pausar('otros-trackers')[0])
+    expect([unsaved('emuwarez'), unsaved('otros-trackers')]).toEqual([false, true])
+    await pulsar(pausar('emuwarez')[0])
+    expect(unsaved('emuwarez')).toBe(true)
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[0][0].tracker_paused).toEqual({ emu: true, nobs: false })
+    expect(document.querySelector('[data-area="emuwarez"] .aj-cab .aj-estado')?.textContent).toBe('En pausa')
+    expect(document.querySelector('.aj-tracker[data-name="N.O.B.S"] .aj-tracker__estado')?.textContent).toBe('Configurada')
+    expect(hayCambios()).toBe(false)
+
+    // Saving anything else leaves the pauses alone: another tab may have changed them since.
+    await escribir(campo('URL del WebUI'), 'http://qbit.local:8080')
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[1][0]).not.toHaveProperty('tracker_paused')
+  })
+
   it('una URL de qBittorrent inválida no se guarda', async () => {
     await montar()
     await escribir(campo('URL del WebUI'), 'qbit.local')

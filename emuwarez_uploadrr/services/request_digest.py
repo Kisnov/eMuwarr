@@ -125,6 +125,9 @@ def enviar_resumen(conn: sqlite3.Connection) -> tuple[str, str]:
         return "completed", t("No hay peticiones nuevas que resumir")
     # Only what is still open (a closed request is deleted at the next sync) and still yours to fill.
     vigentes = _compatible_request_ids(conn)
+    # Those of a paused tracker wait for the first digest after it is resumed.
+    waiting = _compatible_request_ids(conn, with_paused=True) - vigentes
+    apuntar(conn, [i for i in ids if i in waiting])
     filas = conn.execute(
         "SELECT id, title, tracker FROM request_items WHERE id IN (SELECT value FROM json_each(?))",
         (json.dumps([i for i in ids if i in vigentes]),),

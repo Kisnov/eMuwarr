@@ -667,10 +667,8 @@ def _sin_instancias(conn: sqlite3.Connection) -> Optional[str]:
 def _sin_claves(conn: sqlite3.Connection) -> Optional[str]:
     """No tracker has its API key set in Configuración (the old CLI config's key is read by the request sync only):
     nothing to read from any."""
-    from .trackers import TRACKERS, tiene_clave
-    if any(tiene_clave(conn, tr) for tr in TRACKERS.values()):
-        return None
-    return t("Sin ninguna API key de tracker en Configuración")
+    from .trackers import no_key_reason, with_key
+    return None if with_key(conn) else no_key_reason(conn)
 
 
 def _sin_peticiones_que_leer(conn: sqlite3.Connection) -> Optional[str]:

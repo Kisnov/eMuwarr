@@ -19,7 +19,8 @@ from ...i18n import t
 from .. import seeding_qbit
 from ..events import EVENT_UPLOAD_STATUS, publish
 from ..upload_states import RETRYABLE_STATUSES
-from ..trackers import EMU
+from ..settings import key_withheld
+from ..trackers import EMU, motivo_para_no_subir, pause_reason
 from ..uploadrr_contract import RUNTIME_EMU, get_runtime_settings
 from ..uploadrr_events import (
     EventState, EventFollower, delete_file, failure_message, prepare_file, without_events,
@@ -126,6 +127,12 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
     try:
         job = get_upload_job(job_id, conn=conn)
         motivo = _motivo_para_no_reenviar(job)
+        if motivo is None:  # Uploadrr downloads the .torrent from the tracker
+            tracker = tracker_del_trabajo(job)
+            if paused := pause_reason(conn, tracker):
+                motivo = "en_pausa", paused
+            elif key_withheld(conn, tracker):
+                motivo = "sin_clave", motivo_para_no_subir(conn, tracker.id)
         if motivo is None and get_runtime_settings(conn)["runtime_type"] != RUNTIME_EMU:
             motivo = "unsupported_runtime", t("Reenviar a qBittorrent necesita runtime_type={runtime}.", runtime=RUNTIME_EMU)
         if motivo is None:

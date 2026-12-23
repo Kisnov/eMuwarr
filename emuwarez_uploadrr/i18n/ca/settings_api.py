@@ -16,6 +16,7 @@ settings_api: dict[str, str] = {
     'provider_priority_order contiene duplicados': 'provider_priority_order conté duplicats',
     'marcas_por_tracker: trackers desconocidos: {trackers}': 'marcas_por_tracker: trackers desconeguts: {trackers}',
     'La API key de TMDb es obligatoria: no se puede guardar vacía': "L'API key de TMDb és obligatòria: no es pot desar buida",
+    'tracker_paused: trackers desconocidos: {trackers}': 'tracker_paused: trackers desconeguts: {trackers}',
     'tracker_api_keys: trackers desconocidos: {trackers}': 'tracker_api_keys: trackers desconeguts: {trackers}',
     'No se puede quitar: {nombres}': 'No es pot treure: {nombres}',
     'API key de TMDb inválida: {motivo}': 'API key de TMDb no vàlida: {motivo}',

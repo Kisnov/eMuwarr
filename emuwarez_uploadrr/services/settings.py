@@ -24,7 +24,7 @@ from typing import Any, Optional
 from ..database import CANONICAL_SETTING_ALIASES
 from ..database import get_setting_canonical as _get_setting_canonical
 from .ajustes_registro import AJUSTES, CLAVES_SECRETAS, a_texto, desde_texto
-from .trackers import POR_DEFECTO
+from .trackers import POR_DEFECTO, Tracker
 from .trackers import obtener as obtener_tracker
 
 # Las claves secretas que expone Configuración están en el registro
@@ -107,8 +107,36 @@ def ajuste_de_tracker(conn: sqlite3.Connection, nombre: str, tracker: str = POR_
                       default: Optional[str] = None) -> Optional[str]:
     """El ajuste `nombre` (`api_key`, `username`…) de un tracker; el de eMuwarez es `emu.<nombre>`. Las credenciales
     de un tracker se leen siempre por aquí, no con la clave escrita a mano (test_ajustes_de_tracker.py): así el
-    segundo adaptador solo tiene que dar su prefijo."""
-    return get_setting_canonical(conn, obtener_tracker(tracker).clave(nombre), default)
+    segundo adaptador solo tiene que dar su prefijo. The key of a paused tracker reads as missing, so nothing can talk
+    to it: the saved one stays (`saved_tracker_key`)."""
+    chosen = obtener_tracker(tracker)
+    if nombre == "api_key" and is_paused(conn, chosen):
+        return default
+    return get_setting_canonical(conn, chosen.clave(nombre), default)
+
+
+def is_paused(conn: sqlite3.Connection, tracker: Tracker) -> bool:
+    """«Pausar» in Configuración: the tracker keeps its key and its data, but is neither read nor uploaded to."""
+    return get_setting_canonical(conn, tracker.clave("paused")) == "true"
+
+
+def set_paused(conn: sqlite3.Connection, tracker: Tracker, paused: bool) -> None:
+    set_setting(conn, tracker.clave("paused"), "true" if paused else "")
+
+
+def saved_tracker_key(conn: sqlite3.Connection, tracker: Tracker) -> str:
+    """The tracker's saved API key, paused or not: to say whether there is one, never to call the tracker."""
+    return (get_setting_canonical(conn, tracker.clave("api_key")) or "").strip()
+
+
+def tracker_key_removed(conn: sqlite3.Connection, tracker: Tracker) -> bool:
+    """Whether the key was taken out in Configuración («Quitar» leaves its row empty), unlike one never set there."""
+    return get_setting_raw(conn, tracker.clave("api_key")) is not None and not saved_tracker_key(conn, tracker)
+
+
+def key_withheld(conn: sqlite3.Connection, tracker: Tracker) -> bool:
+    """Paused, or its key removed: Uploadrr must not use one its own config.yaml may still have."""
+    return is_paused(conn, tracker) or tracker_key_removed(conn, tracker)
 
 
 def begin_write_if_same(conn: sqlite3.Connection, name: str, seen: str) -> bool:

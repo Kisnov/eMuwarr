@@ -1,6 +1,10 @@
 """Catalan texts for this area, mirroring en/trackers.py, keyed by the Spanish text."""
 
 trackers: dict[str, str] = {
+    'El .torrent de la subida anterior solo está en {trackers}, en pausa o sin su clave: míralo en Configuración.':
+        "El .torrent de la pujada anterior només és a {trackers}, en pausa o sense la seva clau: mira-ho a Configuració.",
+    '{nombre} está en pausa: reanúdalo en Configuración.': "{nombre} està en pausa: reprèn-lo a Configuració.",
+    'Los trackers con clave están en pausa en Configuración': 'Els trackers amb clau estan en pausa a Configuració',
     'Tracker desconocido: {tracker}.': 'Tracker desconegut: {tracker}.',
     'Todavía no se sube a {nombre}: faltan por comprobar los ids de su formulario de subida.': 'Encara no es puja a {nombre}: falta comprovar els ids del seu formulari de pujada.',
     'Falta la clave de API de {nombre}: ponla en Configuración → Otros trackers.': "Falta la clau d'API de {nombre}: posa-la a Configuració → Altres trackers.",

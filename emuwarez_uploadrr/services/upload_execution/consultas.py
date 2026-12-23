@@ -29,6 +29,7 @@ from ..uploadrr_contract import (
     render_command_preview,
 )
 from .. import trackers
+from ..settings import key_withheld
 from .comun import _get_db_conn
 from .config import ruta_config, ruta_descripcion, tracker_files_path
 
@@ -204,7 +205,10 @@ def validate_upload_job_start(job_id: int, conn=None) -> dict:
 
         destino = tracker_del_trabajo(job)
         if not trackers.tiene_clave(conn, destino):
-            errors.append(t("API key de {tracker} no configurada.", tracker=destino.nombre))
+            errors.append(trackers.pause_reason(conn, destino)
+                          or t("API key de {tracker} no configurada.", tracker=destino.nombre))
+        elif base_reason := base_only_in_withheld(job, conn, uploadrr_path):
+            errors.append(base_reason)
 
         tmdb_key = get_setting_canonical(conn, "tmdb.api_key")
         if not tmdb_key:
@@ -355,10 +359,28 @@ def base_desde_para(job: dict, conn, uploadrr_path: str) -> list[str] | None:
     the `torrent` mark): without one, Uploadrr would hash it again, and another piece size would make a torrent that
     is not seeded alongside the other. In order: «QBIT:<info-hash>» for each torrent qBittorrent has whole with that
     file (no tracker needed), then «<TK>:<id>» for each completed upload of that file to another tracker, so one
-    tracker being down doesn't stop it. An Uploadrr checkout that takes a single TRACKER:ID gets only the first upload.
+    tracker being down doesn't stop it. One paused or without its key is never asked (base_only_in_withheld). An Uploadrr checkout
+    that takes a single TRACKER:ID gets only the first upload.
     None if not needed."""
-    if not job.get("reanuda_uploadrr") or not uploadrr_path or not job.get("prepared_path"):
+    return _base_sources(job, conn, uploadrr_path)[0]
+
+
+def base_only_in_withheld(job: dict, conn, uploadrr_path: str) -> str | None:
+    """Why an upload that reuses another one's preparation can't start: only trackers paused or without key have its .torrent.
+    Without it Uploadrr would hash the file again, into a torrent that may not be seeded alongside the other."""
+    if not any(key_withheld(conn, tracker) for tracker in trackers.TRACKERS.values()):
         return None
+    sources, withheld = _base_sources(job, conn, uploadrr_path)
+    if sources or not withheld:
+        return None
+    return t("El .torrent de la subida anterior solo está en {trackers}, en pausa o sin su clave: míralo en Configuración.",
+             trackers=", ".join(withheld))
+
+
+def _base_sources(job: dict, conn, uploadrr_path: str) -> tuple[list[str] | None, list[str]]:
+    """base_desde_para's sources, and the names of the trackers left out of them (key_withheld)."""
+    if not job.get("reanuda_uploadrr") or not uploadrr_path or not job.get("prepared_path"):
+        return None, []
     from ..upload_queue import adopted_ancestor_id
     otras = uploads_with_same_file(job, conn)
     # An upload made outside eMuwarr (external_uploads._adopt_row) seeds from its own torrent. A copy that comes from
@@ -378,15 +400,24 @@ def base_desde_para(job: dict, conn, uploadrr_path: str) -> list[str] | None:
         fila = conn.execute("SELECT adoptada_qbit_hash FROM upload_jobs WHERE id = ?", (root,)).fetchone()
         adoptada = str(fila[0]).lower() if fila and fila[0] else None
     if not adoptada and base_reutilizable(uploadrr_path, job["prepared_path"]):
-        return None
+        return None, []
     if not otras:
-        return None
-    fuentes = [f"{tracker_del_trabajo(otra).uploadrr}:{str(otra['result_torrent_id']).strip()}"
-               for otra in otras if str(otra["result_torrent_id"]).strip().isdecimal()]
+        return None, []
+    fuentes, withheld = [], []
+    for otra in otras:
+        torrent_id = str(otra["result_torrent_id"]).strip()
+        if not torrent_id.isdecimal():
+            continue
+        tracker = tracker_del_trabajo(otra)
+        if key_withheld(conn, tracker):
+            withheld.append(tracker.nombre)
+        else:
+            fuentes.append(f"{tracker.uploadrr}:{torrent_id}")
+    withheld = list(dict.fromkeys(withheld))
     if not supports_several_base_sources(uploadrr_path):
-        return fuentes[:1] or None
+        return fuentes[:1] or None, withheld
     if adoptada:
-        return [f"QBIT:{adoptada}"] + fuentes
+        return [f"QBIT:{adoptada}"] + fuentes, withheld
     from ..seeding_qbit import content_infohashes_by_path
     try:
         rutas = paths_with_same_content(job, conn)
@@ -395,7 +426,7 @@ def base_desde_para(job: dict, conn, uploadrr_path: str) -> list[str] | None:
     except Exception:  # the trackers can still give it; a defect here must not stop the upload, but is logged
         logger.exception("Subida %s: no se pudieron leer de qBittorrent los torrents del fichero", job.get("id"))
         en_qbit = []
-    return [f"QBIT:{h}" for h in en_qbit[:3]] + fuentes or None
+    return [f"QBIT:{h}" for h in en_qbit[:3]] + fuentes or None, withheld
 
 
 def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str | None = None) -> dict:

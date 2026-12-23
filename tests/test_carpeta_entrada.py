@@ -503,6 +503,53 @@ def test_el_aviso_dice_por_que_no_fue_a_un_tracker_bloqueado(conn, raiz, instanc
 _AVISOS = "tiene avisos en las comprobaciones, falta leer el catálogo del tracker o ya hay algo de este título"
 
 
+@pytest.mark.parametrize("targets", [["emu"], ["emu", "nobs"]])   # N.O.B.S has no key: it can't take it either
+def test_what_was_blocked_by_a_pause_is_judged_again_once_resumed(conn, raiz, instancia, falsos, targets):
+    from emuwarez_uploadrr.services import trackers
+    from emuwarez_uploadrr.services.settings import set_paused, set_setting
+    set_setting(conn, "emu.api_key", "clave")
+    _activar(conn, instancia, auto_upload=True, trackers=targets)
+    set_paused(conn, trackers.EMU, True)
+    conn.commit()
+    _dejar(raiz, CON_ID)
+    for _ in range(3):
+        _vigilar(conn)
+    assert _marca(conn, "Oppenheimer")["estado"] == "bloqueado" and not falsos["encolados"]
+    (aviso,) = _avisos(conn)   # once, not at every check
+    assert "eMuwarez está en pausa" in aviso["body"]
+    set_paused(conn, trackers.EMU, False)
+    conn.commit()
+    for _ in range(2):
+        _vigilar(conn)
+    assert _marca(conn, "Oppenheimer")["estado"] == "encolado" and len(falsos["encolados"]) == 1
+    assert len(_avisos(conn)) == 2
+
+
+def test_a_pause_that_comes_during_the_check_does_not_block_the_file_for_good(conn, raiz, instancia, falsos, monkeypatch):
+    from emuwarez_uploadrr.services import intake_folder, trackers
+    from emuwarez_uploadrr.services.settings import set_paused, set_setting
+    set_setting(conn, "emu.api_key", "clave")
+    _activar(conn, instancia, auto_upload=True, trackers=["emu"])
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    evaluate = intake_folder.evaluate
+
+    def paused_meanwhile(c, row, rules):
+        set_paused(c, trackers.EMU, True)
+        c.commit()
+        return evaluate(c, row, rules)
+
+    monkeypatch.setattr(intake_folder, "evaluate", paused_meanwhile)
+    _vigilar(conn)
+    assert _marca(conn, "Oppenheimer")["estado"] == "bloqueado"
+    monkeypatch.setattr(intake_folder, "evaluate", evaluate)
+    set_paused(conn, trackers.EMU, False)
+    conn.commit()
+    for _ in range(2):
+        _vigilar(conn)
+    assert _marca(conn, "Oppenheimer")["estado"] == "encolado"
+
+
 def _listo_sin_subir(motivo: str) -> str:
     return f"Nuevo en «Entrada»: se puede subir a eMuwarez. No se ha subido solo: {motivo}."
 

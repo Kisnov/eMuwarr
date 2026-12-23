@@ -423,7 +423,7 @@ export function SubirTambienView({ inicial, onClose, onVerLote, candidates, send
       )}
       {!datos ? (!fallo && <p className="sub-muted" role="status">{t('Cargando…')}</p>)
         : datos.trackers.length === 0 ? (
-          <p>{t('Pon la clave de otro tracker en Configuración → Otros trackers para subir también a él.')}</p>
+          <p>{t('Pon la clave de otro tracker en Configuración, o reanuda el que tengas en pausa, para subir también a él.')}</p>
         ) : subidas.length === 0 ? (
           <p className="st-empty">{t('No hay subidas completadas que falten en otro tracker.')}</p>
         ) : (

@@ -20,7 +20,8 @@ from ..dependencies import open_db, require_auth
 from ... import i18n
 from ...i18n import set_language, t
 from ...services.settings import (
-    begin_write_if_same, clear_setting, escribir_ajuste, estado_secreto, get_setting_canonical, leer_ajuste, set_setting,
+    begin_write_if_same, clear_setting, escribir_ajuste, estado_secreto, get_setting_canonical, is_paused, leer_ajuste,
+    saved_tracker_key, set_paused, set_setting,
 )
 from ...services.library.excluded_groups import excluded_groups
 from ...services.ajustes_registro import (
@@ -52,6 +53,8 @@ OUTSIDE_REGISTRY: frozenset[str] = frozenset({
     "image_hosts_available", "image_hosts_enabled", "image_host_keys_configured", "image_host_keys",
     # The other trackers' API keys (ajustes_registro, `tracker`): a list in the GET, a dict in the PUT.
     "other_trackers", "tracker_api_keys",
+    # The trackers paused in Configuración, eMuwarez too: their ids in the GET, only the switches changed in the PUT.
+    "paused_trackers", "tracker_paused",
     "notify_event_types", "notify_ui_events", "notify_discord_events", "notify_telegram_events",
     # Calculado: hay host de qBittorrent o proxy de qui.
     "qbit_configured",
@@ -90,6 +93,8 @@ class SettingsResponse(BaseModel):
     # Otros trackers (fase B del plan multitracker): opcionales.
     # Every tracker but eMuwarez, in services/trackers.py order: [{id, nombre, url, configured, masked}].
     other_trackers: list[dict] = []
+    # The trackers paused («Pausar»), eMuwarez too: with their key kept, but neither read nor uploaded to.
+    paused_trackers: list[str] = []
     # Las marcas de los grupos en cada otro tracker ({id: {personal_release, anonimos}}); None: las de eMuwarez.
     marcas_por_tracker: dict[str, Optional[TrackerTags]] = {}
     # qBittorrent (torrent client used by Uploadrr)
@@ -178,6 +183,8 @@ class SettingsUpdateRequest(BaseModel):
     emu_api_key: Optional[str] = None
     # {tracker id: API key} of the other trackers; empty leaves the saved one (removing it is `clear`).
     tracker_api_keys: Optional[dict[str, str]] = None
+    # {tracker id: paused}, only the switches that changed: an old tab must not resume what another one paused.
+    tracker_paused: Optional[dict[str, bool]] = None
     # Los trackers que llegan cambian sus marcas; None: vuelven a las de eMuwarez.
     marcas_por_tracker: Optional[dict[str, Optional[TrackerTags]]] = None
     # qBittorrent
@@ -357,6 +364,7 @@ def _build_response(conn) -> SettingsResponse:
     return SettingsResponse(
         **plain,
         other_trackers=other_trackers,
+        paused_trackers=[tr.id for tr in TRACKERS.values() if is_paused(conn, tr)],
         upload_tags=_read_upload_tags(conn),
         upload_tags_personal_release=personal_release_groups(conn),
         upload_tags_anonimos=anonymous_groups(conn),
@@ -446,6 +454,10 @@ def update_settings(
         errors.append(i18n.t("tracker_api_keys: trackers desconocidos: {trackers}",
                              trackers=", ".join(sorted(without_key))))
 
+    not_trackers = set(body.tracker_paused or ()) - set(TRACKERS)
+    if not_trackers:
+        errors.append(i18n.t("tracker_paused: trackers desconocidos: {trackers}", trackers=", ".join(sorted(not_trackers))))
+
     unknown = [n for n in body.clear or [] if _setting_to_clear(n) is None]
     if unknown:
         errors.append(i18n.t("No se puede quitar: {nombres}", nombres=", ".join(unknown)))
@@ -515,6 +527,7 @@ def update_settings(
                 "Otro cambio ha guardado otra URL de qBittorrent mientras tanto: no se ha guardado nada. Recarga la "
                 "página y vuelve a intentarlo."))
 
+        had_key = {tr.id for tr in TRACKERS.values() if saved_tracker_key(conn, tr)}
         # Antes que las escrituras: si llega a la vez un valor nuevo, gana ese.
         for name in body.clear or []:
             clear_setting(conn, _setting_to_clear(name))
@@ -526,6 +539,15 @@ def update_settings(
             if setting_value is None or (setting.tipo == SECRET and not setting_value.strip()):
                 continue
             escribir_ajuste(conn, field, setting_value)
+        for tr in TRACKERS.values():
+            paused = is_paused(conn, tr)
+            wanted = (body.tracker_paused or {}).get(tr.id, paused)
+            # Without a key there is nothing to pause: a new one must not start paused by a leftover (a restored backup
+            # keeps the switch but not the key).
+            asked = wanted and (tr.id in had_key or not paused)
+            wanted = asked and bool(saved_tracker_key(conn, tr))
+            if wanted != paused:
+                set_paused(conn, tr, wanted)
         if qbit_movido and not (body.qbit_password or "").strip():
             set_setting(conn, "qbit.password", "")
 

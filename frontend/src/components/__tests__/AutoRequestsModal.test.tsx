@@ -141,4 +141,9 @@ describe('AutoRequestsModal', () => {
     await montar(<AutoRequestsModal onClose={() => {}} />)
     await esperar(() => texto().includes('Aún no se han leído enteras las peticiones de eMuwarez'))
   })
+  it('says when the chosen tracker is paused', async () => {
+    vi.mocked(getAutoRequestCandidates).mockResolvedValue({ ...found, blocked: 'paused', candidates: [], waiting: [] })
+    await montar(<AutoRequestsModal onClose={() => {}} />)
+    await esperar(() => texto().includes('eMuwarez está en pausa: reanúdalo en Configuración o elige otro.'))
+  })
 })

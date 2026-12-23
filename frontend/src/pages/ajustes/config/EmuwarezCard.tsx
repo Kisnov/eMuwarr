@@ -5,7 +5,8 @@ import { IconoCerrar } from '../../../components/Iconos'
 import { InfoIcon } from '../../../components/InfoIcon'
 import { Campo, EstadoSecreto, Interruptor, QuitarClave, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
-import { alternar, otherTrackerHasKey, type ConfigForm } from './useConfigForm'
+import { PausarTracker } from './PausarTracker'
+import { alternar, isPaused, otherTrackerHasKey, type ConfigForm } from './useConfigForm'
 import { t } from '../../../i18n'
 
 export function EmuwarezCard({ form }: { form: ConfigForm }) {
@@ -30,7 +31,8 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
       <CabeceraTarjeta
         icono={<ServiceIcon type="emu" size={18} />}
         titulo="eMuwarez"
-        lateral={<EstadoSecreto configurado={configurada} enmascarado={settings?.emu_api_key_masked} optional={otherTrackerHasKey(settings)} />}
+        lateral={<EstadoSecreto configurado={configurada} enmascarado={settings?.emu_api_key_masked} optional={otherTrackerHasKey(settings)}
+          paused={isPaused(settings, 'emu')} />}
         descripcion={t('El tracker principal: su clave para subir y leer peticiones, tu usuario y los grupos con los que subes.')}
       />
       <Campo
@@ -64,6 +66,7 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
           </>
         )}
       </Campo>
+      {configurada && !quitar && <PausarTracker id="emu" nombre="eMuwarez" form={form} />}
       <Campo
         etiqueta={t('Mi usuario de eMuwarez')}
         ayuda={t('Para reconocer tus peticiones en «Mis peticiones».')}

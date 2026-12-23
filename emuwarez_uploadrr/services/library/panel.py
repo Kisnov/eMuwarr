@@ -10,6 +10,7 @@ from ...i18n import t
 from ...models import LocalStatus
 
 from ..emu_format import _split_languages
+from ..settings import is_paused
 from ..trackers import TRACKERS
 from .excluded_groups import excluded_groups, has_excluded_copy_sql
 from .listado import _MISSING_STATUSES
@@ -414,9 +415,11 @@ def get_dashboard_recommendations(
         WHERE (SELECT rm.status FROM request_matches rm
                WHERE rm.request_item_id = ri.id ORDER BY rm.confidence DESC LIMIT 1) = 'Compatible'
           AND (ri.readiness_status IS NULL OR ri.readiness_status IN (SELECT value FROM json_each(?)))
+          AND ri.tracker NOT IN (SELECT value FROM json_each(?))
         ORDER BY ri.points IS NULL, ri.points DESC, ri.created_at DESC, ri.id DESC
         """,
-        (json.dumps(sorted(READY_STATUSES)),),
+        (json.dumps(sorted(READY_STATUSES)),
+         json.dumps([tr.id for tr in TRACKERS.values() if is_paused(conn, tr)])),   # can't be uploaded to now
     ).fetchall()
     for r in g1:
         lib_id = r["lib_id"]

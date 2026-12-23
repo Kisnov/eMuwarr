@@ -53,6 +53,8 @@ export interface SettingsData {
   emu_api_key_masked: string | null
   // Every tracker but eMuwarez (services/trackers.py), with the state of its optional API key.
   other_trackers: OtherTracker[]
+  // The trackers paused, eMuwarez too: they keep their key, but are neither read nor uploaded to.
+  paused_trackers?: string[]
   marcas_por_tracker?: Record<string, MarcasTracker>
   emu_username: string | null
   uploadrr_path: string | null
@@ -115,6 +117,8 @@ export interface SettingsUpdatePayload {
   image_host_keys?: Record<string, string>
   tmdb_api_key?: string
   emu_api_key?: string
+  // {tracker id: paused}, only the switches that changed.
+  tracker_paused?: Record<string, boolean>
   // {tracker id: API key}; an empty one leaves the saved key (removing it is `clear: ['<id>_api_key']`).
   tracker_api_keys?: Record<string, string>
   marcas_por_tracker?: Record<string, MarcasTracker>

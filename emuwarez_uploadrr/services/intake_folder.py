@@ -1528,6 +1528,11 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
     absent = _absent(conn, instance.id)
     by_date = _paths(conn, _by_date_key(instance.id))
     failure: Optional[Exception] = None
+
+    def paused_targets() -> list[str]:
+        return [t for t in rules["trackers"] if trackers.pause_reason(conn, trackers.obtener(t))]
+
+    paused = paused_targets()
     try:
         for row in _files(conn, instance.id):
             signature = _signature(row)
@@ -1564,7 +1569,10 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                 if settled.get("encolado") or mark.get("generacion") == rules["generacion"]:
                     done.append((row, settled))
                     continue
-            if mark.get("firma") == signature and not mark.get("aviso_pendiente") and (
+            # Blocked while a target was paused: judged again once it is resumed, not blocked for good.
+            resumed = mark.get("estado") == BLOCKED and any(
+                t in rules["trackers"] and t not in paused for t in mark.get("en_pausa") or [])
+            if mark.get("firma") == signature and not mark.get("aviso_pendiente") and not resumed and (
                     mark.get("estado") != UNIDENTIFIED or not row["tmdb_id"]):
                 continue
             if _identification_owed(conn, row):
@@ -1587,6 +1595,9 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
                         "generacion": rules["generacion"]}
             if result.get("trackers"):
                 new_mark["trackers"] = result["trackers"]
+            # Read again: a pause that came during this check may be what blocked the file.
+            if result["estado"] == BLOCKED and (on_hold := list(dict.fromkeys([*paused, *paused_targets()]))):
+                new_mark["en_pausa"] = on_hold
             by_date_only = rules.get("auto_upload") and result["estado"] == READY and row["path"] in by_date
             if by_date_only:
                 new_mark["sin_subir_solo"] = i18n.t(

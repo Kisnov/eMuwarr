@@ -32,12 +32,12 @@ from ..uploadrr_config import (
     stage_tracker_config,
     staged_config_text,
 )
-from ..trackers import EMU, TRACKERS, files_as_read
+from ..trackers import EMU, TRACKERS, files_as_read, motivo_para_no_subir
 from ..uploadrr_contract import get_runtime_settings
 from ..uploadrr_events import reads_tracker_files
 from .comun import _get_db_conn, logger
 from .registro import append_upload_log
-from ..settings import ajuste_de_tracker
+from ..settings import ajuste_de_tracker, key_withheld
 
 
 class ConfigNoPreparada(RuntimeError):
@@ -84,9 +84,14 @@ def _lineas_preparadas(job_id: int, cwd: str, *, solo_cliente: bool = False) -> 
         qbit_qui = get_setting_canonical(conn, "qbit.qui_proxy_url")
         fila = conn.execute("SELECT tracker, personal_signature FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
         destination = TRACKERS.get(fila[0]) if fila and fila[0] else EMU
+        # Paused, or its key removed, while the upload waited for its turn: config.yaml may still have an old one.
+        refused = destination and key_withheld(conn, destination) and motivo_para_no_subir(conn, destination.id)
+        withheld = [t.uploadrr for t in TRACKERS.values() if key_withheld(conn, t)]
     finally:
         conn.close()
 
+    if refused:
+        raise ConfigNoPreparada(refused)
     if not img_hosts:
         # La comprobación previa ya lo para, pero la lista puede cambiar entre ella y el lanzamiento: sin esto,
         # Uploadrr tiraría de los proveedores de su config.yaml, que el usuario quitó.
@@ -105,6 +110,11 @@ def _lineas_preparadas(job_id: int, cwd: str, *, solo_cliente: bool = False) -> 
             changed = True
         for tracker, clave in claves_otros.items():
             lines, _msg = stage_tracker_config(lines, tracker, api_key=clave)
+        for tracker in withheld:  # nor with a key of its own in config.yaml
+            try:
+                lines, _msg = stage_tracker_config(lines, tracker, api_key="")
+            except ValueError:   # a block written some other way: this upload neither goes there nor reads from it
+                logger.warning("Subida %s: no se pudo quitar la clave de %s del config", job_id, tracker)
         # A tracker's own rules win over the user's settings.
         lines, _msg = stage_add_logo(lines, add_logo and (destination is None or destination.logo))
         lines, _msg = stage_per_episode_screens(

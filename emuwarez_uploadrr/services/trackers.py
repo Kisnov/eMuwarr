@@ -173,13 +173,28 @@ def nombre_de(uploadrr: str) -> str:
 
 
 def tiene_clave(conn, tracker: Tracker) -> bool:
-    """Si su clave de API está puesta en Configuración (`<prefijo>.api_key`)."""
+    """Si su clave de API está puesta en Configuración (`<prefijo>.api_key`) and the tracker is not paused."""
     from .settings import ajuste_de_tracker  # settings importa este módulo: aquí, no arriba
     return bool((ajuste_de_tracker(conn, "api_key", tracker.id) or "").strip())
 
 
+def pause_reason(conn, tracker: Tracker) -> str | None:
+    """What to say instead of «falta su clave» when the tracker has one but is paused; None if it is not paused."""
+    from .settings import is_paused, saved_tracker_key
+    if not is_paused(conn, tracker) or not saved_tracker_key(conn, tracker):   # a restored backup keeps only the switch
+        return None
+    return t("{nombre} está en pausa: reanúdalo en Configuración.", nombre=tracker.nombre)
+
+
+def no_key_reason(conn) -> str:
+    """Why no tracker is read: none has a key, or the ones that have it are paused."""
+    if any(pause_reason(conn, tracker) for tracker in TRACKERS.values()):
+        return t("Los trackers con clave están en pausa en Configuración")
+    return t("Sin ninguna API key de tracker en Configuración")
+
+
 def with_key(conn) -> list[Tracker]:
-    """The trackers whose account the app can read: those with their key set, whichever they are. Unlike para_subir, a
+    """The trackers whose account the app can read: those with their key set and not paused, whichever they are. Unlike para_subir, a
     tracker whose ids are not checked yet is here, so its existing uploads keep being read."""
     return [t for t in TRACKERS.values() if tiene_clave(conn, t)]
 
@@ -204,6 +219,8 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     if not tracker.ids_checked:
         return t("Todavía no se sube a {nombre}: faltan por comprobar los ids de su formulario de subida.",
                  nombre=tracker.nombre)
+    if paused := pause_reason(conn, tracker):
+        return paused
     if not tiene_clave(conn, tracker):
         if tracker is EMU:  # its key has its own area in Configuración
             return t("Falta la clave de API de {nombre}: ponla en Configuración.", nombre=tracker.nombre)
@@ -214,4 +231,5 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
 __all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR",
            "definitions_dir", "from_definition", "load_trackers", "file_as_read", "files_as_read", "EMU",
            "TRACKERS", "POR_DEFECTO", "obtener", "id_of",
-           "tiene_clave", "with_key", "para_subir", "default_among", "motivo_para_no_subir"]
+           "tiene_clave", "with_key", "para_subir", "default_among", "motivo_para_no_subir", "pause_reason",
+           "no_key_reason"]

@@ -139,8 +139,8 @@ def test_el_config_de_la_subida_es_el_dorado_y_el_del_usuario_no_se_toca(tmp_pat
 
 
 def test_las_claves_de_nobs_y_milnueve_van_en_su_bloque(tmp_path, sin_registro):
-    """Fase B: la clave de cada tracker con clave, con `anon: false`; el bloque que ya tenía el usuario se reescribe y
-    un tracker sin clave (o con solo espacios) no aparece."""
+    """Fase B: la clave de cada tracker con clave, con `anon: false`; el bloque que ya tenía el usuario se reescribe.
+    One whose key was removed in Configuración goes without it, whatever config.yaml says; one never set there is left."""
     import yaml
 
     uploadrr = _uploadrr(tmp_path, "completo")
@@ -160,7 +160,54 @@ def test_las_claves_de_nobs_y_milnueve_van_en_su_bloque(tmp_path, sin_registro):
     _ajustes(nobs__api_key="", mnv__api_key="   ")
     ue.preparar_config_de_la_subida(9, str(uploadrr), ue.ruta_config(9))
     trackers = yaml.safe_load(ue.ruta_config(9).read_text(encoding="utf-8"))["TRACKERS"]
-    assert "MNV" not in trackers and trackers["NOBS"] == {"api_key": "NOBS_VIEJA", "anon": True}
+    assert trackers["MNV"]["api_key"] == "" and trackers["NOBS"] == {"api_key": "", "anon": False}
+
+    from emuwarez_uploadrr.database import connect, db_path
+    with connect(db_path()) as conn:
+        conn.execute("DELETE FROM settings WHERE key = 'nobs.api_key'")
+    ue.preparar_config_de_la_subida(10, str(uploadrr), ue.ruta_config(10))
+    trackers = yaml.safe_load(ue.ruta_config(10).read_text(encoding="utf-8"))["TRACKERS"]
+    assert trackers["NOBS"] == {"api_key": "NOBS_VIEJA", "anon": True}
+
+
+def test_a_withheld_trackers_odd_block_does_not_stop_the_others(tmp_path, sin_registro):
+    uploadrr = _uploadrr(tmp_path, "completo")
+    (uploadrr / "data" / "config.yaml").write_text(
+        BASE_COMPLETA.replace("TORRENT_CLIENTS:", "  NOBS: {api_key: NOBS_VIEJA}\n\nTORRENT_CLIENTS:"), encoding="utf-8")
+    _ajustes(nobs__api_key="")
+    ue.preparar_config_de_la_subida(8, str(uploadrr), ue.ruta_config(8))
+    assert ue.ruta_config(8).exists()
+
+
+def test_a_paused_tracker_never_lends_its_key(tmp_path, sin_registro):
+    """Paused while the upload waited its turn: it isn't launched. For an upload to another tracker the paused one's
+    block goes without a key, not even the one config.yaml has of its own."""
+    import yaml
+
+    uploadrr = _uploadrr(tmp_path, "completo")
+    (uploadrr / "data" / "config.yaml").write_text(
+        BASE_COMPLETA.replace("TORRENT_CLIENTS:", "  NOBS:\n    api_key: NOBS_VIEJA\n    anon: true\n\nTORRENT_CLIENTS:"),
+        encoding="utf-8")
+    _ajustes(nobs__api_key="NOBS_NUEVA", nobs__paused="true")
+    ue.preparar_config_de_la_subida(8, str(uploadrr), ue.ruta_config(8))
+    texto = ue.ruta_config(8).read_text(encoding="utf-8")
+    assert yaml.safe_load(texto)["TRACKERS"]["NOBS"] == {"api_key": "", "anon": False}
+    assert "NOBS_NUEVA" not in texto and "NOBS_VIEJA" not in texto
+
+    _ajustes(nobs__paused="", emu__paused="true")
+    with pytest.raises(ue.ConfigNoPreparada, match="eMuwarez está en pausa"):
+        ue.preparar_config_de_la_subida(9, str(uploadrr), ue.ruta_config(9))
+    assert not ue.ruta_config(9).exists()
+
+
+@pytest.mark.parametrize("solo_cliente", [False, True])   # a resend downloads the .torrent with the key
+def test_an_upload_waiting_when_the_key_is_removed_is_not_launched(tmp_path, sin_registro, solo_cliente):
+    """config.yaml still has a key of its own: without this, Uploadrr would use it."""
+    uploadrr = _uploadrr(tmp_path, "completo")
+    _ajustes(emu__api_key="")
+    with pytest.raises(ue.ConfigNoPreparada, match="Falta la clave de API de eMuwarez"):
+        ue.preparar_config_de_la_subida(9, str(uploadrr), ue.ruta_config(9), solo_cliente=solo_cliente)
+    assert not ue.ruta_config(9).exists()
 
 
 def test_cada_subida_tiene_el_suyo(tmp_path, sin_registro):

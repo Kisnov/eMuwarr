@@ -180,7 +180,7 @@ def test_el_resumen_va_a_los_canales_con_algun_aviso_de_peticiones(db_conn, envi
     # Telegram sends only «Petición nueva lista para subir»: the digest goes there too.
     set_setting(db_conn, "notify.telegram.events", "request_new_ready")
     db_conn.commit()
-    monkeypatch.setattr(reqs, "_compatible_request_ids", lambda conn: {1})
+    monkeypatch.setattr(reqs, "_compatible_request_ids", lambda conn, **_: {1})
     resumen.enviar_resumen(db_conn)
     assert len(enviados) == 1 and "«Dune»" in enviados[0]
     # A channel with neither selected doesn't get it.
@@ -215,7 +215,7 @@ def test_un_resumen_largo_cabe_en_un_mensaje_de_discord(db_conn, enviados, monke
         db_conn.execute("INSERT INTO request_items (id, tracker, emu_id, title) VALUES (?, 'emu', ?, ?)",
                         (i, str(i), "T" * 150))
     db_conn.commit()
-    monkeypatch.setattr(reqs, "_compatible_request_ids", lambda conn: set(range(1, 13)))
+    monkeypatch.setattr(reqs, "_compatible_request_ids", lambda conn, **_: set(range(1, 13)))
     resumen.apuntar(db_conn, range(1, 13))
     resumen.enviar_resumen(db_conn)
     [mensaje] = enviados
@@ -252,7 +252,7 @@ def test_un_resumen_que_nadie_acepta_se_reintenta(db_conn, monkeypatch):
     set_setting(db_conn, "notify.peticiones.modo", "resumen")
     db_conn.execute("INSERT INTO request_items (id, tracker, emu_id, title) VALUES (1, 'emu', '1', 'Dune')")
     db_conn.commit()
-    monkeypatch.setattr(reqs, "_compatible_request_ids", lambda conn: {1})
+    monkeypatch.setattr(reqs, "_compatible_request_ids", lambda conn, **_: {1})
     monkeypatch.setattr(nc, "send_telegram", lambda *a, **k: {"ok": False, "message": "caído"})
     resumen.apuntar(db_conn, [1])
     assert resumen.enviar_resumen(db_conn) == (
