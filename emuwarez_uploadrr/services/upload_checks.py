@@ -95,7 +95,8 @@ _EN_NINGUNO = N_(" Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuraci�
 # Uploading a full disc (Full BluRay, FDVD) is in beta: tried on synthetic discs only, never on a real one.
 _DISCO_BETA = N_("Subir un disco completo (Full BluRay o FDVD) es nuevo y solo se ha probado con discos de prueba, no con "
                  "uno real. Revisa el nombre antes de subirlo y, ya en el tracker, el BDInfo o el MediaInfo, las "
-                 "capturas y el torrent.")
+                 "capturas y el torrent. No renombres ni organices la carpeta del disco desde Radarr: cambiaría el "
+                 "nombre de sus ficheros y el disco dejaría de valer.")
 
 
 def _track_label(finding: dict) -> str:

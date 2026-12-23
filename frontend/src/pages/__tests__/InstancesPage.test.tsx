@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { InstanceSafeResponse } from '../../types/api'
+import type { InstanceSafeResponse, SyncResponse } from '../../types/api'
 
 vi.mock('../../api/instances', () => ({
   getInstances: vi.fn(), addInstance: vi.fn(), updateInstance: vi.fn(), testInstance: vi.fn(),
@@ -16,7 +16,10 @@ vi.mock('../../api/instances', () => ({
 }))
 vi.mock('../../api/dashboard', () => ({ getDashboardSummary: vi.fn() }))
 vi.mock('../../api/integrationTests', () => ({ testArrConnection: vi.fn() }))
-vi.mock('../../hooks/useRefrescoPorAvisos', () => ({ useRefrescoPorAvisos: () => {} }))
+let onEvent: () => unknown = () => {}
+vi.mock('../../hooks/useRefrescoPorAvisos', () => ({
+  useRefrescoPorAvisos: (_types: string[], reload: () => unknown) => { onEvent = reload },
+}))
 vi.mock('../../api/scheduledTasks', () => ({ getScheduledTasks: vi.fn() }))
 
 import { addInstance, deleteInstance, getInstances, syncInstance, testInstance, updateInstance } from '../../api/instances'
@@ -31,6 +34,18 @@ import { elegir, escribir } from '../../components/__tests__/dom'
 const INSTANCIA: InstanceSafeResponse = {
   id: 7, type: 'radarr', name: 'Radarr HD', url: 'http://radarr:7878', api_key_masked: 'abcd****', enabled: true,
   is_4k: false, is_anime: false, last_test_status: null, last_test_at: null, created_at: '2026-11-01T10:00:00', updated_at: null,
+}
+
+/** A sync as the server lists it: going on, or how it ended. */
+const goingOn = { id: 'r1', running: true, result: null, error: null, finished_at: null }
+const synced = (result: SyncResponse) => ({ ...goingOn, running: false, result, finished_at: '2026-12-12T10:00:00+00:00' })
+const launched = { status: 'started', run: goingOn }
+/** «Sincronizar» answers at once, and from then on the server lists `after`. */
+function syncThenList(after: InstanceSafeResponse) {
+  vi.mocked(syncInstance).mockImplementation(async () => {
+    vi.mocked(getInstances).mockResolvedValue([after])
+    return launched
+  })
 }
 
 let raiz: Root
@@ -191,10 +206,9 @@ describe('Carpeta manual', () => {
     vi.mocked(testInstance).mockResolvedValue({
       ok: true, instance_id: 8, instance_name: 'Manual', version: null, username: null, error: null, message: '12 vídeos en la carpeta',
     })
-    vi.mocked(syncInstance).mockResolvedValue({
-      ok: true, imported: 12, missing: 0, instances: 1, errors: [],
-      message: "Carpeta 'Manual' escaneada: 12 vídeos, 3 por identificar en TMDb",
-    })
+    syncThenList({ ...structuredClone(CARPETA), sync_run: synced({
+      imported: 12, missing: 0, errors: [], message: "Carpeta 'Manual' escaneada: 12 vídeos, 3 por identificar en TMDb",
+    }) })
     await montar()
     const tarjeta = contenedor.querySelector('.inst-tarjeta')!
     expect(tarjeta.querySelector('.instance-card-url')!.textContent).toBe('/data/torrents/manual')
@@ -212,7 +226,7 @@ describe('Carpeta manual', () => {
     expect(panel().textContent).toContain('12 vídeos en la carpeta')
     expect(tarjeta.textContent).not.toContain('12 vídeos en la carpeta')
     await pulsar(boton('Escanear'))
-    expect(syncInstance).toHaveBeenCalledWith(8, 0)
+    expect(syncInstance).toHaveBeenCalledWith(8, undefined)
     expect(panel().textContent).toContain('12 vídeos, 3 por identificar en TMDb')
     expect(tarjeta.textContent).not.toContain('por identificar en TMDb')
   })
@@ -385,10 +399,67 @@ describe('List and panel', () => {
     await pulsar(sync)
     expect(document.activeElement?.textContent).toBe('Sincronizando…')
     expect(document.activeElement?.getAttribute('aria-disabled')).toBe('true')
-    await act(async () => { finish({ ok: true, imported: 1, missing: 1, instances: 1, errors: [], message: '' }) })
+    vi.mocked(getInstances).mockResolvedValue([
+      { ...structuredClone(INSTANCIA), sync_run: synced({ imported: 1, missing: 1, errors: [], message: '' }) },
+    ])
+    await act(async () => { finish(launched) })
     await esperar()
     expect(document.activeElement).toBe(boton('Sincronizar'))
     expect(contenedor.querySelector('.inst-resultado--ok')!.textContent).toBe('Sincronizada: 1 importado, 1 no disponible')
+  })
+
+  it('a sync that outlasts its request stays running until the event, and its result shows', async () => {
+    syncThenList({ ...structuredClone(INSTANCIA), sync_run: goingOn })
+    await montar()
+    await pulsar(boton('Sincronizar'))
+    expect(boton('Sincronizando…').getAttribute('aria-disabled')).toBe('true')
+    vi.mocked(getInstances).mockResolvedValue([
+      { ...structuredClone(INSTANCIA), sync_run: synced({ imported: 1, missing: 0, errors: [], message: '' }) },
+    ])
+    await act(async () => { onEvent() })
+    await esperar()
+    expect(boton('Sincronizar').hasAttribute('aria-disabled')).toBe(false)
+    expect(contenedor.querySelector('.inst-resultado--ok')!.textContent).toBe('Sincronizada: 1 importado')
+  })
+
+  it('a read that lands before the server answers does not end the sync being asked for', async () => {
+    let answer: (v: typeof launched) => void = () => {}
+    vi.mocked(syncInstance).mockReturnValue(new Promise(r => { answer = r }))
+    await montar()
+    await pulsar(boton('Sincronizar'))
+    // The run is already in the list, and then over, while the request is still on its way.
+    for (const run of [goingOn, synced({ imported: 9, missing: 0, errors: [], message: '' })]) {
+      vi.mocked(getInstances).mockResolvedValue([{ ...structuredClone(INSTANCIA), sync_run: run }])
+      await act(async () => { onEvent() })
+      await esperar()
+      expect(boton('Sincronizando…').getAttribute('aria-disabled')).toBe('true')
+    }
+    await act(async () => { answer(launched) })
+    await esperar()
+    expect(boton('Sincronizar').hasAttribute('aria-disabled')).toBe(false)
+    expect(contenedor.querySelector('.inst-resultado--ok')!.textContent).toBe('Sincronizada: 9 importados')
+  })
+
+  it('a sync found running when the page opens shows it, and then the error that ended it', async () => {
+    vi.mocked(getInstances).mockResolvedValue([{ ...structuredClone(INSTANCIA), sync_run: goingOn }])
+    await montar()
+    await pulsar(boton('Sincronizando…'))
+    expect(syncInstance).not.toHaveBeenCalled()
+    vi.mocked(getInstances).mockResolvedValue([
+      { ...structuredClone(INSTANCIA), sync_run: { ...goingOn, running: false, error: 'Error en sync: Radarr no responde' } },
+    ])
+    await act(async () => { onEvent() })
+    await esperar()
+    expect(contenedor.querySelector('.inst-resultado--error')!.textContent).toBe('Error en sync: Radarr no responde')
+    boton('Sincronizar')
+  })
+
+  it('a sync cut short by a restart of the server says so', async () => {
+    syncThenList({ ...structuredClone(INSTANCIA), sync_run: null })
+    await montar()
+    await pulsar(boton('Sincronizar'))
+    expect(contenedor.querySelector('.inst-resultado--error')!.textContent).toBe('El servidor se reinició antes de que terminara.')
+    boton('Sincronizar')
   })
 
   it('«Eliminar instancia» is named by its own text', async () => {
@@ -424,17 +495,17 @@ describe('List and panel', () => {
   })
 
   it('a partial sync says so as a warning, with the server\'s message, not a green success', async () => {
-    vi.mocked(syncInstance).mockResolvedValue({
-      ok: true, imported: 40, missing: 1, instances: 1, errors: ['timeout en la página 3'],
+    syncThenList({ ...structuredClone(INSTANCIA), sync_run: synced({
+      imported: 40, missing: 1, errors: ['timeout en la página 3'],
       message: "Instancia 'Radarr HD' sincronizada con errores: timeout en la página 3",
-    })
+    }) })
     await montar()
     await pulsar(boton('Sincronizar'))
     expect(contenedor.querySelector('.inst-resultado--ok')).toBeNull()
     expect(contenedor.querySelector('.inst-resultado--aviso')!.textContent)
       .toBe("Instancia 'Radarr HD' sincronizada con errores: timeout en la página 3")
     // Without a message from the server, its own words with the counts.
-    vi.mocked(syncInstance).mockResolvedValue({ ok: true, imported: 40, missing: 0, instances: 1, errors: ['x'], message: '' })
+    syncThenList({ ...structuredClone(INSTANCIA), sync_run: synced({ imported: 40, missing: 0, errors: ['x'], message: '' }) })
     await pulsar(boton('Sincronizar'))
     expect(contenedor.querySelector('.inst-resultado--aviso')!.textContent).toBe('Sincronizada con errores: 40 importados')
   })
@@ -442,7 +513,7 @@ describe('List and panel', () => {
   it('titles held back are removed only after a confirmation, with the count that was shown', async () => {
     const held = { at: ago(5), imported: 1, missing: 0, error: 'Radarr «Radarr HD» ya no lista 99 de los 100 títulos', partial: true, held: 99 }
     vi.mocked(getInstances).mockResolvedValue([{ ...structuredClone(INSTANCIA), last_sync: held }])
-    vi.mocked(syncInstance).mockResolvedValue({ ok: true, imported: 1, missing: 0, instances: 1, errors: [], message: '' })
+    vi.mocked(syncInstance).mockResolvedValue(launched)
     await montar()
     await pulsar(boton('Quitar 99 títulos'))
     const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
@@ -453,13 +524,80 @@ describe('List and panel', () => {
     expect(syncInstance).not.toHaveBeenCalled()
 
     await pulsar(boton('Quitar 99 títulos'))
-    vi.mocked(getInstances).mockResolvedValue([{ ...structuredClone(INSTANCIA), last_sync: { ...held, error: null, partial: false, held: 0 } }])
+    vi.mocked(getInstances).mockResolvedValue([{
+      ...structuredClone(INSTANCIA), last_sync: { ...held, error: null, partial: false, held: 0 },
+      sync_run: synced({ imported: 1, missing: 0, errors: [], message: '' }),
+    }])
     await pulsar(inDialog('Quitar 99 títulos'))
     await fotograma()
-    expect(syncInstance).toHaveBeenCalledExactlyOnceWith(INSTANCIA.id, 99)
+    expect(syncInstance).toHaveBeenCalledExactlyOnceWith(INSTANCIA.id, { held: 99, heldSet: null })
     expect(dialog()).toBeNull()
     expect(botonSiHay('Quitar 99 títulos')).toBeUndefined()
     expect(document.activeElement).toBe(boton('Sincronizar'))
+  })
+
+  it('a manual folder holds back videos, not titles, and removes them with the count that was shown', async () => {
+    const folder: InstanceSafeResponse = { ...structuredClone(INSTANCIA), id: 9, type: 'carpeta', name: 'Manual', url: '/media/manual' }
+    const held = { at: ago(5), imported: 0, missing: 3, error: 'No se ve ningún vídeo en la carpeta «Manual»', partial: true, held: 3, held_set: 'conjunto-a' }
+    vi.mocked(getInstances).mockResolvedValue([{ ...folder, last_sync: held }])
+    vi.mocked(syncInstance).mockResolvedValue(launched)
+    await montar()
+    expect(botonSiHay('Quitar 3 títulos')).toBeUndefined()
+    await pulsar(boton('Quitar 3 vídeos'))
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
+    expect(dialog.textContent).toContain('Quitar 3 vídeos de «Manual»')
+    expect(dialog.textContent).toContain('Se vuelve a escanear la carpeta')
+    await pulsar([...dialog.querySelectorAll('button')].find(b => b.textContent === 'Quitar 3 vídeos')!)
+    await fotograma()
+    expect(syncInstance).toHaveBeenCalledExactlyOnceWith(9, { held: 3, heldSet: 'conjunto-a' })
+  })
+
+  it('a run of another tab that ends while the removal is being asked for does not pass as its result', async () => {
+    const held = { at: ago(5), imported: 1, missing: 0, error: 'Faltan títulos', partial: true, held: 99 }
+    const inst = { ...structuredClone(INSTANCIA), last_sync: held }
+    vi.mocked(getInstances).mockResolvedValue([inst])
+    let answer: (v: typeof launched) => void = () => {}
+    vi.mocked(syncInstance).mockReturnValue(new Promise(r => { answer = r }))
+    await montar()
+    await pulsar(boton('Quitar 99 títulos'))
+    const relist = async (run: InstanceSafeResponse['sync_run']) => {
+      vi.mocked(getInstances).mockResolvedValue([{ ...inst, sync_run: run }])
+      await act(async () => { onEvent() })
+      await esperar()
+    }
+    await relist(goingOn)
+    await pulsar([...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(b => b.textContent === 'Quitar 99 títulos')!)
+    await fotograma()
+    await relist(synced({ imported: 9, missing: 0, errors: [], message: '' }))
+    expect(boton('Sincronizando…').getAttribute('aria-disabled')).toBe('true')
+    expect(contenedor.querySelector('.inst-resultado--ok')).toBeNull()
+    vi.mocked(getInstances).mockResolvedValue([{ ...inst, sync_run: synced({ imported: 1, missing: 0, errors: [], message: '' }) }])
+    await act(async () => { answer(launched) })
+    await esperar()
+    expect(contenedor.querySelector('.inst-resultado--ok')!.textContent).toBe('Sincronizada: 1 importado')
+  })
+
+  it('confirms the videos the dialog showed, not others the list brought behind it, and shows the refusal', async () => {
+    const folder: InstanceSafeResponse = { ...structuredClone(INSTANCIA), id: 9, type: 'carpeta', name: 'Manual', url: '/media/manual' }
+    const held = { at: ago(5), imported: 2, missing: 1, error: '1 vídeo(s) no se ven', partial: true, held: 1, held_set: 'conjunto-a' }
+    vi.mocked(getInstances).mockResolvedValue([{ ...folder, last_sync: held }])
+    await montar()
+    await pulsar(boton('Quitar 1 vídeos'))
+    // Another scan held one other video while the dialog was open: same count, another set.
+    const now = { ...folder, last_sync: { ...held, at: ago(1), held_set: 'conjunto-b' } }
+    vi.mocked(getInstances).mockResolvedValue([now])
+    await act(async () => { onEvent() })
+    await fotograma()
+    syncThenList({ ...now, sync_run: synced({ imported: 2, missing: 1, errors: ['otros'], message: 'Vuelve a confirmarlo' }) })
+    const inDialog = () => [...document.querySelector<HTMLElement>('[role="dialog"]')!.querySelectorAll('button')].find(b => b.textContent === 'Quitar 1 vídeos')!
+    await pulsar(inDialog())
+    await fotograma()
+    expect(syncInstance).toHaveBeenCalledExactlyOnceWith(9, { held: 1, heldSet: 'conjunto-a' })
+    expect(contenedor.querySelector('.inst-resultado--aviso')!.textContent).toBe('Vuelve a confirmarlo')
+    // Asked again, it confirms the ones shown now.
+    await pulsar(boton('Quitar 1 vídeos'))
+    await pulsar(inDialog())
+    expect(syncInstance).toHaveBeenLastCalledWith(9, { held: 1, heldSet: 'conjunto-b' })
   })
 
   it('a save that fails keeps the focus on «Guardar cambios», and Escape still closes the form', async () => {

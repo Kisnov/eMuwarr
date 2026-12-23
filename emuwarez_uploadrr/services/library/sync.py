@@ -6,18 +6,21 @@ import json
 import logging
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Iterator, Optional
 
-from ...database import borrar_biblioteca, delete_state, get_json_state, get_state, set_json_state, set_state
+from ...database import borrar_biblioteca, db, delete_state, get_json_state, get_state, set_json_state, set_state
 from ...i18n import t
 from ...integrations import radarr, sonarr
 from ...integrations.base import IntegrationError, texto_de_error
 from ...models import InstanceConfig, LibraryItem, LocalStatus, MediaKind
+from ..background_runs import BackgroundRuns, Finish
 from ..instances import get_instance, list_instances, record_instance_sync
 from ..tasks import start_task, finish_task
 from ..events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
+from ..structured_log import duration_ms, log_event
 
 from .castellano import recompute_spanish_flags
 from .valores import olvidar_valores_de_filtro
@@ -697,11 +700,13 @@ class SincronizacionParcial(IntegrationError):
 
 class RemovalsHeld(SincronizacionParcial):
     """Radarr/Sonarr no longer lists so many of its titles that none was removed (`held` of them) until the user says
-    so; everything it did list is up to date."""
+    so; everything it did list is up to date. For a manual folder, `held` is the videos it can't see now (kept as
+    Faltante), and `held_set` which ones (carpeta.held_set_id); the rest of the folder is up to date."""
 
-    def __init__(self, message: str, imported: int, missing: int, held: int):
+    def __init__(self, message: str, imported: int, missing: int, held: int, held_set: Optional[str] = None):
         super().__init__(message, imported, missing)
         self.held = held
+        self.held_set = held_set
 
 
 # A list that lacks this many titles at once, and more than half of what the instance had, is not trusted to remove them.
@@ -759,11 +764,14 @@ def sync_instance(
     on_total=None,
     reached: Optional[dict] = None,
     accepted_removals: int = 0,
+    accepted_set: Optional[str] = None,
 ) -> tuple[int, int]:
     """`reached`, when given, holds the unavailable count so far (`missing`): a walk cut by an error keeps it.
-    `accepted_removals`: how many titles the user said it may remove at once (see `RemovalsHeld`)."""
+    `accepted_removals`: how many titles the user said it may remove at once (see `RemovalsHeld`); for a manual folder,
+    how many videos it can't see, and `accepted_set` which ones (`RemovalsHeld.held_set`), needed to remove them."""
     imported = 0
     missing = 0
+    folder_held: dict = {}   # a manual folder's videos not seen now and not removed (carpeta.escanear)
     # Lo que acabe el recorrido sin esta marca ya no está en Radarr/Sonarr.
     visto = datetime.now(timezone.utc).isoformat()
 
@@ -909,9 +917,12 @@ def sync_instance(
                 conn.commit()  # before the next series' requests
 
     elif instance.type == "carpeta":
-        from .carpeta import escanear
+        from .carpeta import escanear, filas_a_podar, marcas_de_filas
+        marcas = marcas_de_filas(conn, instance.id)
         imported, missing = escanear(conn, instance, visto=visto, tiene_filas=tiene_filas,
-                                     on_progress=on_progress, on_total=on_total)
+                                     on_progress=on_progress, on_total=on_total,
+                                     accepted_removals=accepted_removals, accepted_set=accepted_set,
+                                     held=folder_held, marcas=marcas)
 
     # Solo se llega aquí tras recorrer los listados: uno que falla lanza y no se borra nada.
     donde = "instance_id = ? AND (last_seen_at IS NULL OR last_seen_at != ?)"
@@ -931,7 +942,14 @@ def sync_instance(
             held = gone
         else:
             delete_state(conn, titles_key)
-    borrados, peticiones = (0, []) if held else borrar_biblioteca(conn, donde, (instance.id, visto))
+    params: tuple = (instance.id, visto)
+    if instance.type == "carpeta":
+        donde = "id IN (SELECT value FROM json_each(?))"
+        params = (json.dumps(filas_a_podar(conn, instance.id, visto, marcas)),)
+    borrados, peticiones = (0, []) if held else borrar_biblioteca(conn, donde, params)
+    if folder_held:
+        from .carpeta import recalcular_padres
+        recalcular_padres(conn, instance.id)
     # Con series sin sincronizar, sin saber qué se descarga o sin capítulos (`sync` del CLI sin --episodes), el
     # primer recorrido sigue sin acabar: lo que falta saldría como nuevo faltante en el siguiente.
     sin_capitulos = instance.type == "sonarr" and not include_episodes
@@ -942,6 +960,10 @@ def sync_instance(
     volver_a_cruzar_peticiones(conn, peticiones)
     failed = t("{n} serie(s) sin sincronizar, siguen como estaban: {fallos}",
                n=len(fallos), fallos="; ".join(fallos[:3])) if fallos else ""
+    if folder_held:
+        # The folder synced; only the videos it can't see now wait (as Faltante) for the user to confirm removing them.
+        raise RemovalsHeld(f"{folder_held['message']} {failed}".strip(), imported, missing, folder_held["n"],
+                           folder_held["set"])
     if held:
         message = t("{tipo} «{nombre}» ya no lista {n} de los {total} títulos que tenía: no se ha quitado ninguno, por si "
                     "su respuesta no era completa. Míralo en {tipo} y, si es correcto, quítalos desde Instancias.",
@@ -1093,44 +1115,122 @@ def _note(conn: sqlite3.Connection, instance: InstanceConfig, **outcome) -> None
 
 
 def sync_instance_con_candado(conn: sqlite3.Connection, instance_id: int,
-                              accepted_removals: int = 0) -> Optional[tuple[int, int]]:
+                              accepted_removals: int = 0,
+                              accepted_set: Optional[str] = None) -> Optional[tuple[int, int]]:
     """Sincroniza una sola instancia con el mismo candado y la misma barra que la sincronización global: el botón de la
     instancia y la vigilancia de instancias que vuelven entran por aquí. Devuelve (importados, faltantes), o None si la
     instancia se borró antes de empezar; con otra sincronización en marcha lanza SyncAlreadyRunning."""
     with _lib_sync_guard():
-        # Ya con el candado: si se borró mientras, sincronizarla volvería a escribir lo suyo.
-        instance = get_instance(conn, instance_id)
-        if instance is None:
-            return None
-        _set_lib_progress(phase=f"Sincronizando {instance.type.capitalize()}: {instance.name}…",
-                          instance=instance.name, instance_type=instance.type)
-        reached = {"imported": 0, "missing": 0}  # what a walk cut by an error had written: the note keeps it
+        return _sync_guarded_instance(conn, instance_id, accepted_removals, accepted_set)
 
-        def _progress(c: int) -> None:
-            reached["imported"] = c
-            _set_lib_progress(imported=c)
+
+def _sync_guarded_instance(conn: sqlite3.Connection, instance_id: int,
+                           accepted_removals: int, accepted_set: Optional[str]) -> Optional[tuple[int, int]]:
+    """sync_instance_con_candado once the guard is held."""
+    # Ya con el candado: si se borró mientras, sincronizarla volvería a escribir lo suyo.
+    instance = get_instance(conn, instance_id)
+    if instance is None:
+        return None
+    _set_lib_progress(phase=f"Sincronizando {instance.type.capitalize()}: {instance.name}…",
+                      instance=instance.name, instance_type=instance.type)
+    reached = {"imported": 0, "missing": 0}  # what a walk cut by an error had written: the note keeps it
+
+    def _progress(c: int) -> None:
+        reached["imported"] = c
+        _set_lib_progress(imported=c)
+    try:
+        result = sync_instance(
+            conn, instance, include_episodes=True,
+            on_progress=_progress, reached=reached,
+            on_total=lambda t: _set_lib_progress(total=t), accepted_removals=accepted_removals,
+            accepted_set=accepted_set,
+        )
+        _note(conn, instance, imported=result[0], missing=result[1])
+        # The bar's closing message reads these: without them it said «0 no disponibles».
+        _set_lib_progress(imported=result[0], missing=result[1])
+        return result
+    except SincronizacionParcial as exc:
+        _set_lib_progress(imported=exc.imported, missing=exc.missing)
+        _note(conn, instance, imported=exc.imported, missing=exc.missing,
+              error=texto_de_error(exc, instance.api_key), partial=True,
+              held=getattr(exc, "held", 0), held_set=getattr(exc, "held_set", None))
+        raise
+    except Exception as exc:
+        _note(conn, instance, imported=reached["imported"], missing=reached["missing"],
+              error=texto_de_error(exc, instance.api_key))
+        raise
+    finally:
+        recompute_after_sync(conn)
+
+
+# The last sync of each instance started from Instancias (start_instance_sync_background), by its id.
+_INSTANCE_RUNS = BackgroundRuns("sincronizar-instancia")
+
+
+def last_instance_run(instance_id: int) -> Optional[dict]:
+    """Its `result` is {imported, missing, errors, message}, with `errors` when part of it couldn't be read."""
+    return _INSTANCE_RUNS.last(instance_id)
+
+
+def start_instance_sync_background(instance: InstanceConfig, accepted_removals: int = 0,
+                                   accepted_set: Optional[str] = None) -> dict:
+    """«Sincronizar» and «Escanear» of one instance: a big Sonarr or folder takes minutes. Returns the run, to follow
+    with last_instance_run; SyncAlreadyRunning while any library sync is going."""
+    _reserve_lib_sync()
+
+    def _work(finish: Finish) -> None:
+        began = time.monotonic()
+        log_event(logger, "library_sync", "start", "Sincronización de una instancia", instance=instance.name)
+        error: Optional[str] = None
         try:
-            result = sync_instance(
-                conn, instance, include_episodes=True,
-                on_progress=_progress, reached=reached,
-                on_total=lambda t: _set_lib_progress(total=t), accepted_removals=accepted_removals,
-            )
-            _note(conn, instance, imported=result[0], missing=result[1])
-            # The bar's closing message reads these: without them it said «0 no disponibles».
-            _set_lib_progress(imported=result[0], missing=result[1])
-            return result
-        except SincronizacionParcial as exc:
-            _set_lib_progress(imported=exc.imported, missing=exc.missing)
-            _note(conn, instance, imported=exc.imported, missing=exc.missing,
-                                 error=texto_de_error(exc, instance.api_key), partial=True,
-                  held=getattr(exc, "held", 0))
+            with _reserved_lib_sync():
+                try:
+                    with db() as conn:
+                        done = _sync_guarded_instance(conn, instance.id, accepted_removals, accepted_set)
+                        result = None if done is None else {
+                            "imported": done[0], "missing": done[1], "errors": [],
+                            "message": _instance_sync_message(conn, instance, *done)}
+                except SincronizacionParcial as exc:
+                    # Lo demás sí se sincronizó: se cuenta, con el aviso de lo que no.
+                    error = texto_de_error(exc, instance.api_key)
+                    finish(result={"imported": exc.imported, "missing": exc.missing, "errors": [error],
+                                   "message": t("Instancia '{nombre}' sincronizada con errores: {error}",
+                                                nombre=instance.name, error=error)})
+                    raise
+                except Exception as exc:
+                    error = texto_de_error(exc, instance.api_key)
+                    finish(error=t("Error en sync: {error}", error=error))
+                    raise
+                if result is None:
+                    error = t("Instancia no encontrada")
+                finish(result=result, error=error)
+        except Exception:  # noqa: BLE001 - told in the run, in the progress and below
+            logger.debug("Sincronización de una instancia sin completar", exc_info=True)
+        log_event(logger, "library_sync", "fail" if error else "end", "Sincronización de una instancia",
+                  instance=instance.name, durationMs=duration_ms(began), error=error)
+
+    try:
+        return _INSTANCE_RUNS.start(instance.id, _work)
+    except Exception:
+        # No worker took ownership: release the reservation and surface the error.
+        with _reserved_lib_sync():
             raise
-        except Exception as exc:
-            _note(conn, instance, imported=reached["imported"], missing=reached["missing"],
-                                 error=texto_de_error(exc, instance.api_key))
-            raise
-        finally:
-            recompute_after_sync(conn)
+
+
+def _instance_sync_message(conn: sqlite3.Connection, instance: InstanceConfig, imported: int, missing: int) -> str:
+    if instance.type != "carpeta":
+        return t("Instancia '{nombre}' sincronizada: {imported} elementos, {missing} no disponibles",
+                 nombre=instance.name, imported=imported, missing=missing)
+    from .carpeta import contar_por_identificar, pendientes_y_por_que
+    message = t("Carpeta '{nombre}' escaneada: {imported} vídeos, {pendientes} por identificar en TMDb",
+                nombre=instance.name, imported=imported, pendientes=contar_por_identificar(conn, instance.id))
+    left, why = pendientes_y_por_que(conn, instance.id)
+    if left and why == "sin_clave":
+        message += ". " + t("{n} esperan a que pongas la clave de TMDb en Configuración para buscarse.", n=left)
+    elif left:
+        message += ". " + t("La tarea «Identificar carpetas manuales» sigue en segundo plano con {n} (por su "
+                            "id o buscando el título).", n=left)
+    return message
 
 
 def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dict:
@@ -1183,7 +1283,8 @@ def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dic
                 _set_lib_progress(imported=total, missing=missing)
                 _note(conn, instance, imported=exc.imported, missing=exc.missing,
                                      error=texto_de_error(exc, instance.api_key), partial=True,
-                                     episodes=include_episodes, held=getattr(exc, "held", 0))
+                                     episodes=include_episodes, held=getattr(exc, "held", 0),
+                                     held_set=getattr(exc, "held_set", None))
                 err = f"{instance.type}:{instance.name}: {texto_de_error(exc, instance.api_key)}"
                 errors.append(err)
                 details.append(f"ERROR — {err}")

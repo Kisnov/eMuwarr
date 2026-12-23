@@ -294,13 +294,31 @@ class SetupInstanceRequest(BaseModel):
 
 class InstanceLastSync(BaseModel):
     """How the instance's last library sync ended: `error` set means it failed, or with `partial` was read in part.
-    `held`: titles it no longer lists, kept until the user confirms their removal."""
+    `held`: titles it no longer lists (videos a manual folder can't see), kept until the user confirms their removal.
+    `held_set`: which videos those are (a manual folder's only); the confirmation sends it back (`accepted_set`)."""
     at: str
     imported: int = 0
     missing: int = 0
     error: Optional[str] = None
     partial: bool = False
     held: int = 0
+    held_set: Optional[str] = None
+
+
+class BackgroundRun(BaseModel):
+    """Work that outlives its request (services/background_runs.py). `result` is what the endpoint used to answer when
+    it waited for it; `error`, why it didn't get that far."""
+    id: str
+    running: bool
+    result: Optional[dict[str, Any]] = None
+    error: Optional[str] = None
+    finished_at: Optional[str] = None  # UTC, ISO
+
+
+class RunStartedResponse(BaseModel):
+    ok: bool = True
+    status: str = "started"
+    run: BackgroundRun
 
 
 class InstanceSafeResponse(BaseModel):
@@ -320,6 +338,8 @@ class InstanceSafeResponse(BaseModel):
     # Only in the list: the titles it brings to the library, and how its last library sync ended.
     item_count: Optional[int] = None
     last_sync: Optional[InstanceLastSync] = None
+    # Only in the list: its last sync started from Instancias (`result`: a SyncResponse).
+    sync_run: Optional[BackgroundRun] = None
 
 
 class IntakeRules(BaseModel):
@@ -1985,6 +2005,8 @@ class ScheduledTaskResponse(BaseModel):
     next_run_at: Optional[str] = None
     # A run of it started in this server process and hasn't finished (the scheduler's or a manual one).
     running: bool = False
+    # Its last «Ejecutar ahora» (`result`: {status, summary, ...}).
+    manual_run: Optional[BackgroundRun] = None
     opciones: list[TaskOptionResponse] = []
 
 
@@ -2001,8 +2023,7 @@ class UpdateTaskOptionsRequest(BaseModel):
 class RunScheduledTaskResponse(BaseModel):
     task_key: str
     status: str
-    summary: str
-    next_run_at: Optional[str] = None
+    run: BackgroundRun
 
 
 class TaskRunLogEntry(BaseModel):

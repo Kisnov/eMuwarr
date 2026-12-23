@@ -35,7 +35,8 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   `publicar.yml` before a release; it uploads coverage, test results and the frontend bundle size to Codecov
   (`.github/codecov.yml`: the changed `emuwarez_uploadrr/` lines of a PR need 70 % coverage or `codecov/patch` fails; for
   `uploadrr/` it is informational, but its job fails below 55 % total, without the inherited code its `pyproject.toml` omits; the frontend is not measured; the total is informational;
-  needs the `CODECOV_TOKEN` secret). On pushes to `dev` CI runs the backend only; `bundle.yml`
+  needs the `CODECOV_TOKEN` secret). On pushes to `dev` CI runs the backend only, on every commit and without
+  cancelling earlier runs (the README's CI badge shows a cancelled run as failing, and Codecov's says unknown when the tip has no coverage); `bundle.yml`
   builds the frontend on every push to `dev` (~40 s), even one that doesn't touch `frontend/`: Codecov compares a PR with
   dev's tip when it was opened, and without a size there it reports a +100% bundle.
 - `imagen-pr.yml` builds `ghcr.io/kisnov/emuwarr:pr-<n>` (amd64) only for PRs from this repo's branches that carry the `imagen` label (add it when a change must be tried on the NAS before merging, e.g. a migration that rewrites data; everything else is tried on `:dev`), and deletes it when the PR closes or loses the label; `limpieza-ghcr.yml` (daily) deletes untagged versions after 2 days and leftover `:pr-<n>` after 14; `etiquetas.yml` labels

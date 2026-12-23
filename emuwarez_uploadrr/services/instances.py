@@ -10,12 +10,17 @@ from typing import Optional
 from ..database import borrar_biblioteca
 from ..i18n import N_, t
 from ..integrations import radarr, sonarr
-from ..integrations.base import IntegrationError, normalize_base_url, texto_de_error
+from ..integrations.base import (
+    ERROR_URL_CON_CREDENCIALES, IntegrationError, lleva_credenciales, normalize_base_url, texto_de_error, url_ilegible,
+)
 from ..models import InstanceConfig, InstanceType
 
 logger = logging.getLogger(__name__)
 
 _VALID_INSTANCE_TYPES = (InstanceType.RADARR.value, InstanceType.SONARR.value, InstanceType.CARPETA.value)
+
+
+ERROR_URL_NO_VALIDA = N_("La URL debe empezar por http:// o https:// e incluir un host válido")
 
 
 def _destino(instance_type: str, url: str) -> str:
@@ -24,8 +29,17 @@ def _destino(instance_type: str, url: str) -> str:
         from .library.carpeta import ruta_de_carpeta
         return ruta_de_carpeta(url)
     if (url or "").strip().startswith("/"):
-        raise ValueError(t("La URL debe empezar por http:// o https:// e incluir un host válido"))
+        raise ValueError(t(ERROR_URL_NO_VALIDA))
     return normalize_base_url(url)
+
+
+def _url_nueva_valida(escrita: str, normalizada: str) -> None:
+    """ValueError if a new Radarr/Sonarr URL carries `user:password@` or has an unreadable host part, either as typed
+    or as stored (normalize_base_url only adds `http://` when it doesn't start with http(s)://)."""
+    if lleva_credenciales(escrita) or lleva_credenciales(normalizada):
+        raise ValueError(t(ERROR_URL_CON_CREDENCIALES))
+    if url_ilegible(escrita) or url_ilegible(normalizada):
+        raise ValueError(t(ERROR_URL_NO_VALIDA))
 
 
 def add_instance(
@@ -57,7 +71,11 @@ def add_instance(
     existing = conn.execute("SELECT id FROM instances WHERE name = ?", (name,)).fetchone()
     if existing:
         raise ValueError(t("Ya existe una instancia con el nombre '{name}'.", name=name))
-    url = _destino(instance_type, url)
+    escrita, url = url, _destino(instance_type, url)
+    # Stored and shown verbatim (the instance list, Settings): no `user:password@` in a new one. Checked as typed too:
+    # `ftp://u:p@host` comes out of _destino as `http://ftp://u:p@host`, whose host part is `ftp:`.
+    if instance_type != InstanceType.CARPETA.value:
+        _url_nueva_valida(escrita, url)
     if test_connection:
         result = test_connection_params(instance_type, url, api_key, name)
         if not result.get("ok"):
@@ -88,8 +106,11 @@ def update_instance(
     enabled: Optional[bool] = None,
     is_4k: Optional[bool] = None,
     is_anime: Optional[bool] = None,
+    seen_url: Optional[str] = None,
     _retries: int = 2,
 ) -> bool:
+    """`seen_url`: a Radarr/Sonarr's URL as it was when the edit was checked (clave_para_el_destino), if that was before
+    this call. ValueError if another edit has changed it since."""
     sets = []
     params = []
     present = moved_to = None
@@ -98,6 +119,9 @@ def update_instance(
         actual = get_instance(conn, instance_id)
         sets.append("url = ?")
         params.append(_destino(actual.type if actual else "", url))
+        # One saved by an earlier version with `user:password@` still saves unchanged (the edit form sends it back).
+        if actual is not None and actual.type != InstanceType.CARPETA.value and params[-1] != actual.url:
+            _url_nueva_valida(url, params[-1])
         if actual is not None and actual.type == InstanceType.CARPETA.value and params[-1] != actual.url:
             from .intake_folder import root_identity, snapshot
             # Read before the transaction (it walks the disk), and only when the path changes: a pause or a rename
@@ -142,13 +166,22 @@ def update_instance(
                 # The write lock first, then the read: another edit can't commit between what we read as «before» and
                 # our UPDATE, so a change of server is always seen and the note of the old one dropped.
                 conn.execute("BEGIN IMMEDIATE")
-            before_row = conn.execute("SELECT url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
+            before_row = conn.execute("SELECT type, url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
             before = (before_row["url"], before_row["api_key"]) if before_row is not None else None
             if (began and _retries > 0 and actual is not None and actual.type == InstanceType.CARPETA.value
                     and before is not None and before[0] != actual.url):
                 # Another edit moved it after the list above was taken (or decided not to take one): read it again.
                 conn.rollback()
                 raise _MovedMeanwhile()
+            seen = seen_url if seen_url is not None else actual.url if actual is not None else None
+            if ((url is not None or api_key is not None) and seen is not None and before is not None
+                    and before_row["type"] != InstanceType.CARPETA.value and before[0] != seen):
+                # Everything was decided for the old URL (kept as it is, or whose key stays): writing it now would bring
+                # it back, or join it to the key of the new one.
+                if began:
+                    conn.rollback()
+                raise ValueError(t("Otro cambio ha guardado otra URL mientras tanto: no se ha cambiado nada. Vuelve a "
+                                   "abrir la instancia."))
             cur = conn.execute(
                 f"UPDATE instances SET {', '.join(sets)} WHERE id = ?",
                 params,
@@ -168,7 +201,7 @@ def update_instance(
             conn.commit()
     except _MovedMeanwhile:
         return update_instance(conn, instance_id, url=url, api_key=api_key, name=name, enabled=enabled,
-                               is_4k=is_4k, is_anime=is_anime, _retries=_retries - 1)
+                               is_4k=is_4k, is_anime=is_anime, seen_url=seen_url, _retries=_retries - 1)
     if dropped:
         from .intake_folder import after_move_cancelled
         moved = get_instance(conn, instance_id)
@@ -225,6 +258,8 @@ def remove_instance(conn: sqlite3.Connection, instance_id: int) -> bool:
         _, peticiones = borrar_biblioteca(conn, "instance_id = ?", (instance_id,))
         cur = conn.execute("DELETE FROM instances WHERE id = ?", (instance_id,))
         conn.execute("DELETE FROM app_state WHERE key = ?", (_last_sync_key(instance_id),))
+        from .library.carpeta import RETENIDOS
+        conn.execute("DELETE FROM app_state WHERE key = ?", (RETENIDOS.format(instance_id),))
         from .intake_folder import forget_rules
         forget_rules(conn, instance_id)
         conn.commit()
@@ -375,13 +410,14 @@ def _last_sync_key(instance_id: int) -> str:
 
 def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported: int, missing: int,
                          error: Optional[str] = None, partial: bool = False, episodes: bool = True,
-                         held: int = 0,
+                         held: int = 0, held_set: Optional[str] = None,
                          destination: Optional[tuple[str, str]] = None) -> None:
     """Store how an instance's sync just ended. `error` is the user-facing reason, already masked; `partial` says the
     walk ended but some items failed (counts are what it reached either way). `episodes` is the scope: a run
     without episodes, whether it worked or not, doesn't replace a failure with them (a CLI run without --episodes
     didn't redo that work, so the wider failure stays until a run with episodes settles it). `held`: titles the server
-    no longer lists that weren't removed (library.RemovalsHeld), for the user to confirm.
+    no longer lists, or videos a manual folder can't see, that weren't removed (library.RemovalsHeld), for the user to
+    confirm; `held_set` identifies which videos (carpeta.held_set_id), so the confirmation is for those.
     `destination` is the (url, api_key) the sync read: if the instance was pointed elsewhere meanwhile, nothing is
     written, since the note would speak of the old server."""
     try:
@@ -389,6 +425,7 @@ def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "imported": int(imported), "missing": int(missing), "error": error,
             "partial": bool(partial and error), "episodes": bool(episodes), "held": int(held),
+            "held_set": held_set,
         }, narrower=not episodes, destination=destination)
         conn.commit()
     except Exception:

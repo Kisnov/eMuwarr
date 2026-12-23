@@ -117,7 +117,7 @@ disco real:
   capa de mejora va en otra pista) y el audio Atmos o DTS:X; y el nombre que pone Uploadrr en N.O.B.S y Milnueve.
 - Radarr: qué fichero guarda al reescanear una carpeta `BDMV` (un `.m2ts` de `BDMV/STREAM`) o `VIDEO_TS` (un `.VOB`), y
   si la importación de una **descarga** BR-DISK mueve solo el `.m2ts`. «Organizar/Renombrar» o una mejora en Radarr
-  rompen el disco: la guía avisa.
+  rompen el disco: el aviso de beta del asistente lo dice.
 - Que qBittorrent siembre la carpeta enlazada. «Subir también a…» de un disco sin su `tmp/<nombre>` rehace las
   capturas (`capturas_alojadas.huellas` solo mira ficheros sueltos).
 

@@ -11,6 +11,7 @@ import tarfile
 import pytest
 
 from emuwarez_uploadrr.services import backup_service as bs
+from tests.segundo_plano import lanzar
 
 
 
@@ -57,7 +58,7 @@ def test_descargar_pide_sesion(client):
 
 
 def test_se_descarga_el_backup_tal_cual_y_sin_comprimirlo_otra_vez(client, auth_headers):
-    creado = client.post("/api/maintenance/backup", json={}, headers=auth_headers).json()
+    creado = lanzar(client, auth_headers, "/api/maintenance/backup", json={})["result"]
     original = open(creado["archive_path"], "rb").read()
 
     # httpx pide gzip por defecto: el middleware de compresión no puede comprimirlo de nuevo.

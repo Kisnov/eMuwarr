@@ -161,6 +161,188 @@ def test_un_fichero_se_toma_cuando_no_cambia_en_dos_vistazos(conn, raiz, instanc
     assert len(_avisos(conn)) == 1
 
 
+def test_videos_retenidos_en_el_escaneo_no_paran_la_comprobacion(conn, raiz, instancia, falsos, monkeypatch):
+    """A scan that holds back videos it can't see (library.RemovalsHeld, for the user to confirm in Instancias) did
+    scan the rest: a new file is still announced."""
+    from emuwarez_uploadrr.services import library
+    real = library.sync_instance_con_candado
+
+    def con_retenidos(c, instance_id, *a):
+        real(c, instance_id, *a)
+        raise library.RemovalsHeld("retenidos", 0, 1, 1)
+
+    monkeypatch.setattr(library, "sync_instance_con_candado", con_retenidos)
+    _activar(conn, instancia)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    estado, resumen, _ = _vigilar(conn)
+    assert estado == "completed" and "1 nuevos (1 listos" in resumen
+    assert len(_avisos(conn)) == 1
+
+
+@pytest.mark.parametrize("todo_fuera", [True, False])
+def test_lo_que_vuelve_tras_activarla_con_el_disco_fuera_no_es_nuevo(conn, raiz, instancia, falsos, tmp_path, todo_fuera):
+    """Turned on while the storage of videos the library has is out (a pool: same root): they come back later and are
+    not new, nor is one the library never saw. With none to be seen, what was there is still to be recorded."""
+    from emuwarez_uploadrr.services import library
+    dentro = "Pack/" + SIN_ID
+    f = _dejar(raiz, dentro)
+    if not todo_fuera:
+        _dejar(raiz, "Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv")
+    library.sync_instance(conn, instancia)
+    if todo_fuera:
+        _dejar(raiz, "Pack/Arrival.2016.1080p.WEB-DL.H.264-GRUPO.mkv")
+    conn.execute("UPDATE library_items SET raw_json = json_set(raw_json, '$.file_id[0]', 1) WHERE path = ?", (str(f),))
+    conn.commit()
+    os.rename(raiz / "Pack", tmp_path / "fuera")
+    _activar(conn, instancia, auto_upload=True)
+    _vigilar(conn)
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is todo_fuera
+    os.rename(tmp_path / "fuera", raiz / "Pack")
+    for _ in range(4):
+        _vigilar(conn)
+    assert _avisos(conn) == [] and falsos["encolados"] == []
+    assert _marca(conn, "Oppenheimer")["estado"] == "previo"
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is False
+    # What arrives from then on is announced.
+    _dejar(raiz, CON_ID)
+    for _ in range(3):
+        _vigilar(conn)
+    assert len(_avisos(conn)) == 1
+
+
+def _con_el_disco_fuera(conn, raiz, instancia, tmp_path, todo_fuera):
+    """A video the library holds (Faltante) because its storage is out; with `todo_fuera`, the only one it has."""
+    from emuwarez_uploadrr.models import LocalStatus
+    from emuwarez_uploadrr.services import library
+    f = _dejar(raiz, "Pack/" + SIN_ID)
+    if not todo_fuera:
+        _dejar(raiz, "Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv")
+    library.sync_instance(conn, instancia)
+    conn.execute("UPDATE library_items SET raw_json = json_set(raw_json, '$.file_id[0]', 1) WHERE path = ?", (str(f),))
+    conn.commit()
+    os.rename(raiz / "Pack", tmp_path / "fuera")
+    with pytest.raises(library.RemovalsHeld):
+        library.sync_instance(conn, instancia)
+    assert conn.execute("SELECT local_status FROM library_items WHERE path = ?", (str(f),)
+                        ).fetchone()[0] == LocalStatus.MISSING.value
+    return f
+
+
+@pytest.mark.parametrize("base_antigua", [False, True])
+@pytest.mark.parametrize("sustituido", [False, True])
+@pytest.mark.parametrize("movida", [False, True])
+@pytest.mark.parametrize("todo_fuera", [True, False])
+def test_el_disco_que_vuelve_antes_del_primer_vistazo_no_trae_nada_nuevo(
+        conn, raiz, instancia, falsos, tmp_path, earlier_intake_clock, todo_fuera, movida, sustituido, base_antigua):
+    """Turned on (or moved to a folder that holds the same paths) with a held video's storage out, and back before the
+    first check, whose scan makes the video available again: it isn't new, but another file put at its path is. A base
+    stored before the held videos were kept is still taken."""
+    f = _con_el_disco_fuera(conn, raiz, instancia, tmp_path, todo_fuera)
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    if movida:
+        intake_folder.folder_moved(conn, instancia.id, intake_folder.snapshot(str(raiz)),
+                                   intake_folder._device(str(raiz)))
+        conn.commit()
+    clave = intake_folder._base_key(instancia.id)
+    base = json.loads(intake_folder.get_setting_raw(conn, clave))
+    assert list(base["retenidos"]) == [str(f)]
+    if base_antigua:
+        del base["retenidos"]
+        intake_folder.set_setting(conn, clave, json.dumps(base))
+        conn.commit()
+    os.rename(tmp_path / "fuera", raiz / "Pack")
+    if sustituido:
+        otro = _dejar(raiz, "otro.tmp", 25)
+        os.replace(otro, f)
+    for _ in range(4):
+        _vigilar(conn)
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is False
+    if base_antigua:
+        return   # nothing to tell it by, as before: only that it is taken
+    assert (_marca(conn, "Oppenheimer")["estado"] == "previo") is not sustituido
+    assert len(_avisos(conn)) == int(sustituido)
+
+
+@pytest.mark.parametrize("todo_fuera", [True, False, "sin lista"])
+def test_lo_que_la_biblioteca_aun_daba_por_disponible_y_no_se_veia_al_activarla_no_es_nuevo(
+        conn, raiz, instancia, falsos, tmp_path, earlier_intake_clock, todo_fuera):
+    """Its storage went out with no sync since, so nothing was held, and it is back before the first check."""
+    from emuwarez_uploadrr.services import library
+    _dejar(raiz, "Pack/" + SIN_ID)
+    (raiz / "leeme.txt").write_text("x")
+    if not todo_fuera:
+        _dejar(raiz, "Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv")
+    library.sync_instance(conn, instancia)
+    os.rename(raiz / "Pack", tmp_path / "fuera")
+    if todo_fuera == "sin lista":
+        (raiz / "leeme.txt").unlink()
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    os.rename(tmp_path / "fuera", raiz / "Pack")
+    for _ in range(3):
+        _vigilar(conn)
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is False
+    assert _marca(conn, "Oppenheimer")["estado"] == "previo" and _avisos(conn) == []
+
+
+@pytest.mark.parametrize("vacia", [False, True])
+def test_lo_que_llega_tras_activarla_y_se_va_antes_del_primer_vistazo_es_nuevo_al_volver(
+        conn, raiz, instancia, falsos, tmp_path, earlier_intake_clock, vacia):
+    """An ordinary sync saw it arrive, and its storage was out at the first check: held by the library, but not there
+    when the folder was turned on. An empty folder may have been an unmounted share: announced, never uploaded alone."""
+    from emuwarez_uploadrr.services import library
+    dune = "Dune (2021) {tmdb-438631}/Dune.2021.1080p.WEB-DL.mkv"
+    if vacia:
+        (raiz / "leeme.txt").unlink()
+    else:
+        _dejar(raiz, dune)
+        library.sync_instance(conn, instancia)
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"], "auto_upload": vacia})
+    assert ("desde" in json.loads(intake_folder.get_setting_raw(conn, intake_folder._base_key(instancia.id)))) is vacia
+    if vacia:
+        _dejar(raiz, dune)
+    f = _con_el_disco_fuera(conn, raiz, instancia, tmp_path, True)   # the only one of the two whose storage is out
+    _vigilar(conn)
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is False
+    os.rename(tmp_path / "fuera", raiz / "Pack")
+    assert f.exists()
+    for _ in range(4):
+        _vigilar(conn)
+    assert (_marca(conn, "Dune")["estado"] == "previo") is not vacia
+    assert _marca(conn, "Oppenheimer")["estado"] != "previo"
+    assert _avisos(conn) and falsos["encolados"] == []
+
+
+def test_lo_que_seguia_fuera_al_volver_a_montar_la_raiz_no_es_nuevo_cuando_vuelve(
+        conn, raiz, instancia, falsos, tmp_path, monkeypatch, earlier_intake_clock):
+    """Turned on with part of its storage out; the root then gets another device (a reboot) with that part still out:
+    what the first baseline recorded as already there still counts when it comes back."""
+    _con_el_disco_fuera(conn, raiz, instancia, tmp_path, False)
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    for _ in range(2):
+        _vigilar(conn)
+    real = intake_folder._device
+    monkeypatch.setattr(intake_folder, "_device", lambda root: [real(root)[0] + 1, real(root)[1]])
+    for _ in range(3):
+        _vigilar(conn)
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is False
+    os.rename(tmp_path / "fuera", raiz / "Pack")
+    for _ in range(4):
+        _vigilar(conn)
+    assert _marca(conn, "Oppenheimer")["estado"] == "previo" and _avisos(conn) == []
+
+
+def test_al_mover_la_carpeta_no_cuentan_los_retenidos_de_la_ruta_anterior(conn, raiz, instancia, falsos, tmp_path):
+    from emuwarez_uploadrr.services.instances import update_instance
+    _con_el_disco_fuera(conn, raiz, instancia, tmp_path, True)
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    otra = tmp_path / "entrada2"
+    (otra / "sub").mkdir(parents=True)
+    update_instance(conn, instancia.id, url=str(otra))
+    base = json.loads(intake_folder.get_setting_raw(conn, intake_folder._base_key(instancia.id)))
+    assert base == {"ficheros": {}, "dispositivo": intake_folder._device(str(otra))}
+
+
 def test_lo_que_ya_habia_al_activarla_no_se_anuncia(conn, raiz, instancia, falsos):
     from emuwarez_uploadrr.services import library
     _dejar(raiz, CON_ID)
@@ -876,6 +1058,7 @@ def test_la_lista_al_activar_no_depende_de_leer_el_tamano(raiz, monkeypatch):
 def test_un_enlace_a_un_archivo_de_fuera_no_se_sube_solo(conn, raiz, instancia, falsos, tmp_path):
     fuera = _dejar(tmp_path / "biblioteca", "Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv")
     _activar(conn, instancia, auto_upload=True)
+    os.utime(fuera)   # not older than the activation, even if a second passed in between
     destino = raiz / CON_ID
     destino.parent.mkdir(parents=True)
     os.symlink(fuera, destino)

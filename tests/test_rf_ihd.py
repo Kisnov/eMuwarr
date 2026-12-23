@@ -46,8 +46,11 @@ def test_the_rows():
 @pytest.mark.parametrize("tracker", ["rf", "ihd"])
 def test_the_english_rule_applies(tracker):
     assert rules_for(tracker, _movie(audio_languages="spa / eng")).permitido
-    assert not rules_for(tracker, _movie(original_language="Japanese", audio_languages="jpn")).permitido
-    assert not rules_for(tracker, _movie(original_language=None)).permitido
+    assert rules_for(tracker, _movie(original_language="Japanese", audio_languages="jpn",
+                                     subtitle_languages="eng")).permitido
+    # Without English subtitles a Japanese film is refused on InfinityHD and only trumpable on ReelFliX.
+    reglas = rules_for(tracker, _movie(original_language="Japanese", audio_languages="jpn"))
+    assert reglas.permitido is (tracker == "rf")
 
 
 @pytest.mark.parametrize("tracker, tk", [("rf", "RF"), ("ihd", "IHD")])
