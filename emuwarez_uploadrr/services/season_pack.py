@@ -1071,6 +1071,14 @@ def _calcular_plan(
             for e in available_episodes
         }
 
+        # A multi-episode file (S01E01E02) is one file for two episode rows: it goes in the pack once, with the
+        # first episode's row (the list is in episode order).
+        por_fichero: dict[str, dict] = {}
+        for e in available_episodes:
+            ruta = local_paths.get(e["id"])
+            por_fichero.setdefault(os.path.normpath(ruta) if ruta else f"#{e['id']}", e)
+        available_episodes = list(por_fichero.values())
+
         dirs = {os.path.dirname(p or "") for p in local_paths.values()}
         dirs.discard("")
         if len(dirs) != 1:

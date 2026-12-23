@@ -1610,3 +1610,23 @@ def test_a_codec_with_unknown_channels_keeps_its_whole_name(monkeypatch):
     assert texto == "ESP DTS-HD MA"
     texto, _ = _audios(monkeypatch, [{"ESP": "DTS-HD MA 5.1"}, {"ESP": "DTS-HD MA 5.1"}])
     assert texto == "ESP DTS-HD MA 5.1"
+
+
+def test_un_fichero_con_dos_capitulos_entra_una_vez_en_el_pack(isolated_db, tmp_path):
+    """Sonarr gives a multi-episode file (S01E02E03) to two episode rows with the same path: the pack links it once."""
+    conn = _open(isolated_db)
+    _series_id, season_id = _seed_series_season(conn)
+    uno = tmp_path / "S01E01.mkv"
+    uno.write_bytes(b"video")
+    doble = tmp_path / "S01E02E03.mkv"
+    doble.write_bytes(b"video")
+    _seed_episode(conn, season_id, number=1, title="One Piece S01E01", path=str(uno), quality="WEBDL-1080p")
+    segundo = _seed_episode(conn, season_id, number=2, title="One Piece S01E02", path=str(doble), quality="WEBDL-1080p")
+    _seed_episode(conn, season_id, number=3, title="One Piece S01E03", path=str(doble), quality="WEBDL-1080p")
+
+    plan = build_season_pack_plan(season_id, conn=conn)
+
+    assert plan["status"] == "valid"
+    assert [ep["source_path"] for ep in plan["episodes"]] == [str(uno), str(doble)]
+    assert plan["episodes"][1]["episode_id"] == segundo
+    conn.close()
