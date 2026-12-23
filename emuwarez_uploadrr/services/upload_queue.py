@@ -2355,6 +2355,7 @@ class _Trabajo:
     # Lo deja el paso de nomenclatura: (id del elemento, ruta de origen, nombre de eMuwarez) por fichero.
     ficheros: list[tuple[int, str, str]] = field(default_factory=list)
     renombrados: list[str] = field(default_factory=list)
+    arr_avisado: bool = False                 # _releer_en_arr
     plan_pack: dict | None = None
     plan_nombre: dict | None = None
     # Lo deja el paso de preparación, para el resumen y la relectura en Radarr/Sonarr.
@@ -2745,7 +2746,6 @@ def _paso_preparar(t: _Trabajo) -> bool:
     if cancelada:
         append_upload_log(job_id, "info", i18n.t("Subida cancelada; se detiene la preparación."), stream="system",
                           conn=conn)
-        _releer_en_arr(t)
         return False
     if preparada["status"] != "ready":
         _fail(job_id, i18n.t("No se pudo preparar la subida en la carpeta de subidas: {errors}",
@@ -2807,9 +2807,11 @@ def _tras_preparar(t: _Trabajo) -> None:
 
 
 def _releer_en_arr(t: _Trabajo) -> None:
-    """Radarr/Sonarr solo tiene algo que releer si se renombró o se escribió en el original."""
+    """Radarr/Sonarr solo tiene algo que releer si se renombró o se escribió en el original. Una vez por subida: al
+    preparar, o al acabar si no llegó (falló o se canceló con algún capítulo ya cambiado)."""
     from .upload_execution import append_upload_log
-    if t.renombrados or any(r["original_editado"] for r in t.resultados):
+    if not t.arr_avisado and (t.renombrados or any(r["original_editado"] for r in t.resultados)):
+        t.arr_avisado = True
         from .library import refresh_arr_and_resync
         refresh_arr_and_resync(
             t.conn, t.item_id,
@@ -2968,6 +2970,11 @@ def _run_queued_job(job_id: int) -> None:
         if not (trabajo and trabajo.puerta_traspasada):
             _upload_concurrency_gate.release()  # before the log line, so a slow log never holds the slot
         if conn is not None:
+            if trabajo:
+                try:
+                    _releer_en_arr(trabajo)
+                except Exception:
+                    logger.exception("Job %s: no se pudo avisar a Radarr/Sonarr de lo ya cambiado", job_id)
             _log_fin_de_preparacion(conn, job_id, lanzada, paso_actual, empezada)
             conn.close()
 

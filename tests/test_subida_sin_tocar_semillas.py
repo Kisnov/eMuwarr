@@ -1529,6 +1529,28 @@ def test_una_subida_cancelada_mientras_espera_su_turno_no_edita_el_archivo(entor
     assert _sha(peli["f"]) == antes and not list(entorno["uploads"].glob("*")) and r["refrescos"] == []
 
 
+@pytest.mark.parametrize("fallo", [OSError(28, "No space left on device"), RuntimeError("boom")])
+def test_un_pack_que_falla_a_medias_avisa_a_sonarr_de_lo_que_ya_edito(entorno, mkv_base, monkeypatch, fallo):
+    """One chapter is already rewritten when the next one fails: Sonarr rereads it, once, whichever way it ends."""
+    _modo(entorno, "solo_renombrar")
+    temporada = _temporada(entorno, mkv_base)
+    primero, segundo = temporada["capitulos"]
+    for capitulo in (primero, segundo):
+        capitulo["seed"].unlink()
+    real = uq._preparar_fichero
+
+    def falla_el_segundo(job_id, item_id, origen, *a, **kw):
+        if origen == str(segundo["f"]):
+            raise fallo
+        return real(job_id, item_id, origen, *a, **kw)
+
+    monkeypatch.setattr(uq, "_preparar_fichero", falla_el_segundo)
+    r = _subir(entorno, temporada["id"])
+
+    assert r["job"]["status"] == "failed" and _sha(primero["f"]) != primero["sha"]
+    assert r["refrescos"] == [temporada["id"]]
+
+
 def test_un_pack_cancelado_mientras_espera_avisa_a_sonarr_de_lo_que_ya_edito(entorno, mkv_base):
     _modo(entorno, "solo_renombrar")
     temporada = _temporada(entorno, mkv_base)
