@@ -213,13 +213,24 @@ def _titulo_unicode(value: str | None) -> str:
                    if unicodedata.category(ch)[0] in "LMN")
 
 
+@functools.lru_cache(maxsize=4096)
+def _pierde_letras(value: str | None) -> bool:
+    """Whether normalize_title drops any of the title's letters: one outside a-z once accents are stripped (Cyrillic,
+    kana, ø…). «Amélie» keeps them all (é is e plus an accent)."""
+    if not value:
+        return False
+    sin_acentos = "".join(ch for ch in unicodedata.normalize("NFKD", value) if not unicodedata.combining(ch))
+    return any(ch.isalpha() and not ("a" <= ch <= "z") for ch in sin_acentos.casefold())
+
+
 def _comparar_titulos(req_title: str | None, req_norm: str, req_compact: str, req_words: frozenset,
                       item: dict) -> tuple[bool, float]:
     """(¿mismo título?, parecido por palabras) entre el de la petición y el de una fila de la biblioteca."""
     norm, compact, words = _titulos(item.get("title"))
-    if not req_norm and not norm:
-        # Normalising keeps only a-z and 0-9, so titles in other scripts (Japanese, Russian…) both end up empty:
-        # compare them as written instead, and two empty ones are not the same title.
+    if (not req_norm and not norm) or _pierde_letras(req_title) or _pierde_letras(item.get("title")):
+        # Normalising keeps only a-z and 0-9, so a title in another script (Japanese, Russian…) keeps only its digits
+        # or nothing: «Брат 2» and «Сестры 2» would both be «2». Compare them as written instead, whole titles only
+        # (no word overlap), and two empty ones are not the same title.
         req_unicode = _titulo_unicode(req_title)
         return bool(req_unicode and req_unicode == _titulo_unicode(item.get("title"))), 0.0
     same = bool((req_compact and req_compact == compact) or (req_norm and req_norm == norm))

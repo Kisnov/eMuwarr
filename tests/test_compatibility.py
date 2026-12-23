@@ -294,6 +294,27 @@ def test_different_titles_in_other_scripts_do_not_match_without_ids():
     assert match_request_to_library(_make_req(title="!!!"), [_make_item(title="???")]) == []
 
 
+def test_titles_in_other_scripts_sharing_only_a_number_do_not_match():
+    """Normalised to a-z and 0-9 both would be «2»: titles that lose letters are compared whole, as written."""
+    req = _make_req(title="Брат 2")
+    assert match_request_to_library(req, [_make_item(id=31, title="Сестры 2")]) == []
+    assert match_request_to_library(_make_req(title="Сестры 2"), [_make_item(id=32, title="Брат 2")]) == []
+    assert match_request_to_library(req, [_make_item(id=33, title="Brat 2")]) == []
+
+    req = _make_req(title="攻殻機動隊 2")
+    library = [_make_item(id=41, title="攻殻機動隊 2"), _make_item(id=42, title="もののけ姫 2")]
+    assert [(r["item"]["id"], r["title_match"], r["confidence"]) for r in match_request_to_library(req, library)] \
+        == [(41, True, 0.90)]
+
+
+def test_accented_latin_titles_still_match_their_plain_spelling():
+    resultado = match_request_to_library(_make_req(title="Amélie"), [_make_item(id=51, title="Amelie")])
+    assert [(r["item"]["id"], r["confidence"]) for r in resultado] == [(51, 0.90)]
+    req = _make_req(title="El Niño y la garza")
+    assert [r["item"]["id"] for r in match_request_to_library(req, [_make_item(id=52, title="El nino y la Garza")])] \
+        == [52]
+
+
 def test_no_match():
     req = _make_req(title="Completely Different Film")
     library = [_make_item(title="Some Other Movie")]
