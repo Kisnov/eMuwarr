@@ -201,7 +201,7 @@ def get_request_detail(
     if not data:
         raise HTTPException(status_code=404, detail=t("Petición no encontrada"))
     match_data = data.pop("match", None)
-    return RequestDetailResponse(**_row_to_item(data, my_username).model_dump(), match=_match_dict_to_response(match_data))
+    return RequestDetailResponse(**_row_to_item(data, my_username).model_dump(), description=data.get("description"), match=_match_dict_to_response(match_data))
 
 
 @router.post("/{request_id}/match", response_model=RequestDetailResponse)
@@ -217,7 +217,7 @@ def rematch_request(
     if not data:
         raise HTTPException(status_code=404, detail=t("Petición no encontrada"))
     match_data = data.pop("match", None)
-    return RequestDetailResponse(**_row_to_item(data, my_username).model_dump(), match=_match_dict_to_response(match_data))
+    return RequestDetailResponse(**_row_to_item(data, my_username).model_dump(), description=data.get("description"), match=_match_dict_to_response(match_data))
 
 
 @router.post("/{request_id}/mark-reviewed", response_model=OkResponse)

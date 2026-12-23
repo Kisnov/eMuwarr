@@ -1554,6 +1554,34 @@ def _comparison_content_name(conn, lib: dict, req: dict) -> str:
     return name
 
 
+_ETIQUETA_BBCODE = re.compile(r"\[/?[a-zA-Z*][a-zA-Z0-9]*(?:=[^\]\[]*)?\]")
+MAX_DESCRIPCION = 4000
+# Controles, ceros de ancho y las marcas de dirección (U+202A-202E, U+2066-2069) que disfrazan el texto de un desconocido.
+_CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+
+
+def descripcion_de_la_peticion(raw_json: Optional[str]) -> Optional[str]:
+    """La descripción que escribió quien pidió, como texto plano (sin etiquetas BBCode) y acotada; None si no hay.
+
+    Es texto de un desconocido: nunca se interpreta, el cliente lo pinta como texto."""
+    try:
+        raw = json.loads(raw_json) if raw_json else None
+    except (TypeError, ValueError):
+        return None
+    texto = raw.get("description") if isinstance(raw, dict) else None
+    if not isinstance(texto, str):
+        return None
+    anterior = None
+    while anterior != texto:  # `[[b]b]` queda en `[b]` tras una pasada
+        anterior, texto = texto, _ETIQUETA_BBCODE.sub("", texto)
+    texto = texto.replace("\r\n", "\n").replace("\r", "\n")
+    texto = _CONTROL.sub("", texto)
+    texto = re.sub(r"[ \t]*\n(?:[ \t]*\n){2,}", "\n\n", texto).strip()
+    if len(texto) > MAX_DESCRIPCION:
+        texto = texto[:MAX_DESCRIPCION].rstrip() + "…"
+    return texto or None
+
+
 def get_request_detail(conn: sqlite3.Connection, request_id: int) -> Optional[dict]:
     """Return request + best match info."""
     req_row = conn.execute("SELECT * FROM request_items WHERE id = ?", (request_id,)).fetchone()
@@ -1561,6 +1589,7 @@ def get_request_detail(conn: sqlite3.Connection, request_id: int) -> Optional[di
         return None
     mi_usuario = mis_usuarios(conn)
     result = _safe_request_dict(dict(req_row), mi_usuario)
+    result["description"] = descripcion_de_la_peticion(result.get("raw_json"))
     # El de TMDb ('' = no tiene); el de la biblioteca, si hay cruce con póster, va delante.
     result["poster_url"] = result.get("tmdb_poster_url") or None
     result["backdrop_url"] = result.get("tmdb_backdrop_url") or None

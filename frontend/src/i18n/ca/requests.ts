@@ -111,6 +111,8 @@ export const requests: Record<string, string> = {
   'Votos': 'Vots',
   'Comentarios': 'Comentaris',
   'Identificadores externos': 'Identificadors externs',
+  'Descripción de la petición': 'Descripció de la petició',
+  'Lo escribió quien la pidió: léelo antes de subir (audio, códec y otros detalles).': 'Ho va escriure qui la va demanar: llegeix-ho abans de pujar (àudio, còdec i altres detalls).',
   'Petición vs. tu biblioteca': 'Petició vs. la teva biblioteca',
   'Sin coincidencia en tu biblioteca local, no tienes este contenido importado en tus instancias de Radarr o Sonarr.': 'Sense coincidència a la teva biblioteca local: no tens aquest contingut importat a les teves instàncies de Radarr o Sonarr.',
   'Contenido': 'Contingut',
