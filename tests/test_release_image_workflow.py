@@ -220,8 +220,7 @@ def decide(tmp_path):
     (repo / "emuwarez_uploadrr").mkdir()
     # The step only greps it for the manifest branch and runs its preflight, which here does nothing.
     (repo / "scripts" / "publicar_version.py").write_text('RAMA = "version"\n')
-    (repo / "tests" / "browser").mkdir(parents=True)
-    (repo / "tests" / "browser" / "test_journeys.py").touch()
+    (repo / "scripts" / "paquetes-ci.sh").touch()
     git("init", "-q", "-b", "dev")
     commit("chore: versión 1.0.0", version="1.0.0")
     git("init", "-q", "--bare", str(tmp_path / "origin.git"))
@@ -259,14 +258,14 @@ def test_a_ref_outside_dev_never_publishes(decide):
     assert "accion" not in output
 
 
-def test_a_ref_older_than_the_browser_journeys_stops_before_the_ci(decide):
-    decide.git("rm", "-rq", "tests/browser")
+def test_a_ref_older_than_a_script_the_ci_runs_stops_before_it(decide):
+    decide.git("rm", "-q", "scripts/paquetes-ci.sh")
     old = decide.commit("fix: arreglo", extra="a.txt")
     decide.git("push", "-q", "origin", "dev")
 
     result, output = decide.run(old)
     assert result.returncode == 1
-    assert "no tiene los recorridos en el navegador" in result.stdout
+    assert "no tiene el scripts/paquetes-ci.sh" in result.stdout
     assert "accion" not in output
 
 
