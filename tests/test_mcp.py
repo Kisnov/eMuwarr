@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from emuwarez_uploadrr.database import connect, db, db_path, init_db
 from emuwarez_uploadrr.services import mcp_tokens
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarez_uploadrr.services.settings import clear_setting, set_setting
 from emuwarez_uploadrr.web.mcp import http as mcp_http
 from emuwarez_uploadrr.web.mcp import protocol, stdio, tools
 
@@ -285,6 +285,17 @@ def test_buscar_pagina(local, token, datos):
         assert primera["next_offset"] is None
     vacia = _call(local, token, "search_library", {"query": "no-existe-nada-así"})["structuredContent"]
     assert vacia["items"] == [] and vacia["next_offset"] is None
+
+
+def test_get_item_only_compares_with_trackers_that_have_a_key(local, token, datos):
+    def compared():
+        item = _call(local, token, "get_item", {"item_id": datos["item_id"]})["structuredContent"]
+        return [tracker["tracker"] for tracker in item["trackers"]]
+    assert "emu" in compared()
+    with db() as conn:
+        clear_setting(conn, "emu.api_key")
+        conn.commit()
+    assert "emu" not in compared()
 
 
 def test_lo_que_no_existe_lo_dice(local, token):

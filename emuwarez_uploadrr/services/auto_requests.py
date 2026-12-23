@@ -70,7 +70,7 @@ def read_config(conn: sqlite3.Connection) -> dict[str, Any]:
         if value is not None and isinstance(value, type(default)):
             config[key] = value
     # A tracker whose key was removed since is no longer read: back to the one a new choice starts with.
-    readable = with_key(conn)
+    readable = _readable(conn)
     if config["tracker"] not in {tracker.id for tracker in readable}:
         config["tracker"] = default_among(readable).id
     table = emu.tabla_de_peticiones(TRACKERS[config["tracker"]].uploadrr)
@@ -80,9 +80,14 @@ def read_config(conn: sqlite3.Connection) -> dict[str, Any]:
     return config
 
 
+def _readable(conn: sqlite3.Connection) -> list[Tracker]:
+    """The trackers a request can go to: the ones whose requests the app reads (with a key and a requests API)."""
+    return [tracker for tracker in with_key(conn) if tracker.has_requests_api]
+
+
 def _usable(conn: sqlite3.Connection) -> set[str]:
-    """The trackers a request can go to: the ones the app reads (those with a key)."""
-    return {tracker.id for tracker in with_key(conn)}
+    """The ids of the trackers a request can go to."""
+    return {tracker.id for tracker in _readable(conn)}
 
 
 def validate(changes: dict[str, Any], current: dict[str, Any], usable: set[str]) -> dict[str, Any]:
@@ -225,10 +230,10 @@ def create_url(tracker: Tracker, candidate: dict) -> str:
 
 
 def options(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """The trackers a request can go to (those the app reads: the ones with a key) with the types and
-    resolutions their form offers."""
+    """The trackers a request can go to (those whose requests the app reads) with the types and resolutions their
+    form offers."""
     result = []
-    for tracker in with_key(conn):
+    for tracker in _readable(conn):
         table = emu.tabla_de_peticiones(tracker.uploadrr)
         result.append({"id": tracker.id, "name": tracker.nombre, "types": table["types"],
                        "resolutions": table["resolutions"], "series": table["tv"] is not None

@@ -56,6 +56,15 @@ def test_new_choices_start_with_a_tracker_that_can_be_used(conn):
     assert chosen() == ("emu", ["emu"])
 
 
+def test_automatic_requests_leave_out_a_tracker_without_a_requests_api(conn):
+    _key(conn, "oe")  # its requests can't be read: choosing it would ask to sync them forever
+    _key(conn, "rf")
+    assert auto_requests.read_config(conn)["tracker"] == "rf"
+    assert [o["id"] for o in auto_requests.options(conn)] == ["rf"]
+    with pytest.raises(auto_requests.ConfigError):
+        auto_requests.save_config(conn, {"tracker": "oe"})
+
+
 def test_an_intake_folder_keeps_the_trackers_it_was_saved_with(conn):
     set_setting(conn, intake_folder._key(1), '{"trackers": ["emu"]}')
     _key(conn, "nobs")

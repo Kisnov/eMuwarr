@@ -159,7 +159,7 @@ def get_item(args: GetItemArgs) -> dict:
 
     from ...database import db
     from ...services.emu_catalog import get_item_comparison
-    from ...services.trackers import EMU, TRACKERS
+    from ...services.trackers import TRACKERS
     from ...services.trackers import tiene_clave
     from ..api.library import library_detail
     try:
@@ -174,7 +174,7 @@ def get_item(args: GetItemArgs) -> dict:
     comparisons = []
     with db() as conn:
         for tracker in TRACKERS.values():
-            if tracker is not EMU and not tiene_clave(conn, tracker):
+            if not tiene_clave(conn, tracker):
                 continue
             comp = get_item_comparison(conn, args.item_id, tracker=tracker)
             comparisons.append({
