@@ -191,20 +191,52 @@ def test_an_episode_sonarr_no_longer_lists_is_still_pruned(sonarr_conn):
     assert sonarr_conn.execute("SELECT COUNT(*) FROM library_items WHERE item_type = 'episode'").fetchone()[0] == 2
 
 
+def _falla_en_el_capitulo(n: int):
+    """episode_to_library_item that raises on its n-th call, after the earlier episodes were upserted."""
+    from emuwarez_uploadrr.integrations import sonarr
+    real = sonarr.episode_to_library_item
+    llamadas = []
+
+    def _convertir(*a, **k):
+        llamadas.append(1)
+        if len(llamadas) == n:
+            raise RuntimeError("Sonarr caído")
+        return real(*a, **k)
+
+    return patch("emuwarez_uploadrr.integrations.sonarr.episode_to_library_item", side_effect=_convertir)
+
+
 def test_a_series_failing_halfway_keeps_its_rows_and_leaves_no_open_transaction(sonarr_conn):
     from emuwarez_uploadrr.services.library import SincronizacionParcial
     episodes, files = [_episode(i) for i in (1, 2, 3)], [_file(i) for i in (1, 2, 3)]
     _sync_sonarr(sonarr_conn, episodes, files)
 
-    def _falla(*_a, **_k):
-        raise RuntimeError("Sonarr caído")
-
-    with pytest.raises(SincronizacionParcial):
-        _sync_sonarr(sonarr_conn, episodes, files, get_episodes=_falla)
+    # Episodes 1 and 2 come with new sizes and are upserted; episode 3 fails before its own upsert.
+    nuevos = [_file(1, size=700000), _file(2, size=800000), _file(3)]
+    with _falla_en_el_capitulo(3), pytest.raises(SincronizacionParcial):
+        _sync_sonarr(sonarr_conn, episodes, nuevos)
 
     assert not sonarr_conn.in_transaction
+    tamanos = sonarr_conn.execute(
+        "SELECT size_bytes FROM library_items WHERE item_type = 'episode' ORDER BY episode_number").fetchall()
+    assert [r[0] for r in tamanos] == [500000, 500000, 500000]  # the half-written series was rolled back
+    assert sonarr_conn.execute(
+        "SELECT size_bytes FROM library_items WHERE item_type = 'season'").fetchone()[0] == 1500000
     assert sonarr_conn.execute("SELECT COUNT(*) FROM library_items").fetchone()[0] == 5
     assert len(_marcas(sonarr_conn)) == 1  # the failed series' branch still counts as seen
+
+
+def test_a_series_failing_halfway_counts_only_its_committed_rows(sonarr_conn):
+    """The rolled-back seasons and episodes are neither imported nor missing in the walk's counts."""
+    from emuwarez_uploadrr.services.library import SincronizacionParcial
+    episodes, files = [_episode(i) for i in (1, 2, 3)], [_file(i) for i in (1, 2, 3)]
+    _sync_sonarr(sonarr_conn, episodes, files)
+
+    sin_fichero = [{**e, "hasFile": False, "episodeFileId": 0} for e in episodes]
+    with _falla_en_el_capitulo(3), pytest.raises(SincronizacionParcial) as error:
+        _sync_sonarr(sonarr_conn, sin_fichero, [])
+
+    assert (error.value.imported, error.value.missing) == (1, 0)  # the series row alone was committed
 
 
 def test_seasons_and_episodes_are_committed_once_per_series(sonarr_conn, monkeypatch):
@@ -224,3 +256,25 @@ def test_seasons_and_episodes_are_committed_once_per_series(sonarr_conn, monkeyp
 
     assert seen_open == [False]  # nothing pending when Sonarr is asked for the episodes
     assert len(commits) < 20
+
+
+def test_a_single_series_resync_failing_halfway_rolls_its_episodes_back(sonarr_conn):
+    from emuwarez_uploadrr.services.library.resync import resync_single_item
+    episodes, files = [_episode(i) for i in (1, 2, 3)], [_file(i) for i in (1, 2, 3)]
+    _sync_sonarr(sonarr_conn, episodes, files)
+    serie_id = sonarr_conn.execute("SELECT id FROM library_items WHERE item_type = 'series'").fetchone()[0]
+
+    nuevos = [_file(1, size=700000), _file(2, size=800000), _file(3)]
+    with (
+        _falla_en_el_capitulo(3),
+        patch("emuwarez_uploadrr.integrations.sonarr.get_series_by_id", return_value=_series()),
+        patch("emuwarez_uploadrr.integrations.sonarr.get_episodes", return_value=episodes),
+        patch("emuwarez_uploadrr.integrations.sonarr.get_episode_files", return_value=nuevos),
+    ):
+        resultado = resync_single_item(sonarr_conn, serie_id)
+
+    assert resultado["ok"] is False
+    assert not sonarr_conn.in_transaction
+    tamanos = sonarr_conn.execute(
+        "SELECT size_bytes FROM library_items WHERE item_type = 'episode' ORDER BY episode_number").fetchall()
+    assert [r[0] for r in tamanos] == [500000, 500000, 500000]
