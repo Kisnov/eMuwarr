@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import types
 from pathlib import Path
 
 import pytest
@@ -188,3 +189,91 @@ def test_cleanup_preserves_a_candidate_digest_if_it_was_checked_or_promoted():
     delete = jobs["limpiar"]["steps"][-1]["with"]["delete-tags"]
     assert re.search(delete, "candidate-10-3")
     assert not re.search(delete, f"checked-{COMMIT}-{VERSION}")
+
+
+DECIDE = next(s for s in PUBLISH["jobs"]["decidir"]["steps"] if s.get("id") == "d")
+
+
+@pytest.fixture
+def decide(tmp_path):
+    """Run the `decidir` step on a checkout of a local repo whose origin has `dev`."""
+    if not shutil.which("bash") or not shutil.which("git"):
+        pytest.skip("workflow simulation needs bash and git")
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t",
+           "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    repo = tmp_path / "repo"
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    def commit(message, version=None, extra=None):
+        if version:
+            (repo / "emuwarez_uploadrr" / "__init__.py").write_text(f'__version__ = "{version}"\n')
+        if extra:
+            (repo / extra).write_text(message)
+        git("add", ".")
+        git("commit", "-qm", message)
+        return git("rev-parse", "HEAD")
+
+    (repo / "scripts").mkdir(parents=True)
+    (repo / "emuwarez_uploadrr").mkdir()
+    # The step only greps it for the manifest branch and runs its preflight, which here does nothing.
+    (repo / "scripts" / "publicar_version.py").write_text('RAMA = "version"\n')
+    git("init", "-q", "-b", "dev")
+    commit("chore: versión 1.0.0", version="1.0.0")
+    git("init", "-q", "--bare", str(tmp_path / "origin.git"))
+    git("remote", "add", "origin", str(tmp_path / "origin.git"))
+
+    def run(ref):
+        git("checkout", "-q", "--detach", ref)
+        output = tmp_path / "output"
+        output.write_text("")
+        result = subprocess.run(
+            ["bash", "-e", "-c", DECIDE["run"]], cwd=repo, capture_output=True, text=True, check=False,
+            env={**env, "GITHUB_OUTPUT": str(output), "EVENTO": "workflow_dispatch", "RAMA": "dev",
+                 "ESCALA": "auto", "PRUEBA": "false", "REF": ref, "NOTAS": "Fixture"},
+        )
+        return result, output.read_text()
+
+    return types.SimpleNamespace(git=git, commit=commit, run=run)
+
+
+def test_a_ref_outside_dev_never_publishes(decide):
+    in_dev = decide.commit("fix: arreglo", extra="a.txt")
+    decide.git("push", "-q", "origin", "dev")
+    decide.git("checkout", "-q", "-b", "multitracker")
+    elsewhere = decide.commit("feat: otra rama", extra="b.txt")
+
+    result, output = decide.run(in_dev)
+    assert result.returncode == 0, result.stderr
+    assert "accion=publicar" in output
+
+    result, output = decide.run(elsewhere)
+    assert result.returncode == 1
+    assert "no está en dev" in result.stdout
+    assert "accion" not in output
+
+
+def test_resuming_a_ref_release_accepts_only_its_version_commit(decide):
+    base = decide.commit("fix: arreglo", extra="a.txt")
+    decide.git("push", "-q", "origin", "dev")
+    decide.git("checkout", "-q", "-b", "release/v1.0.1")
+    resume = decide.commit("chore: versión 1.0.1", version="1.0.1")
+
+    result, output = decide.run(resume)
+    assert result.returncode == 0, result.stderr
+    assert "accion=publicar" in output
+
+    # A commit that only looks like a version commit but carries other changes is not one.
+    decide.git("checkout", "-q", "--detach", base)
+    disguised = decide.commit("chore: versión 1.0.1", version="1.0.1", extra="c.txt")
+    result, _ = decide.run(disguised)
+    assert result.returncode == 1
+    assert "no está en dev" in result.stdout
+
+
+def test_publication_runs_queue_instead_of_replacing_a_pending_release():
+    for name in ("publicar.yml", "limpieza-ghcr.yml"):
+        workflow = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+        assert workflow["concurrency"] == {"group": "publicar", "queue": "max", "cancel-in-progress": False}, name

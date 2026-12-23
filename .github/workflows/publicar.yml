@@ -38,8 +38,11 @@ on:
 
 permissions: {}
 
+# One at a time, and every pending run waits its turn: without the queue a later push to dev (or the daily ghcr
+# cleanup) would replace a pending, hand-started release.
 concurrency:
   group: publicar
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -72,6 +75,20 @@ jobs:
           if [ "$PRUEBA" = true ] && [ -n "$REF" ]; then
             echo "::error::solo_prueba y ref no se combinan: :dev es la punta de dev."
             exit 1
+          fi
+          # A ref publishes only code dev already has (never multitracker or another branch). Resuming with
+          # ref=release/vX.Y.Z is the version commit on top of one from dev, and it changes only __version__.
+          if [ -n "$REF" ]; then
+            git fetch -q origin refs/heads/dev:refs/remotes/origin/dev
+            probado=HEAD
+            if git log -1 --format=%s | grep -q '^chore: versión ' &&
+               [ "$(git diff --name-only HEAD^ HEAD)" = emuwarez_uploadrr/__init__.py ]; then
+              probado=HEAD^
+            fi
+            if ! git merge-base --is-ancestor "$probado" origin/dev; then
+              echo "::error::El commit de ref no está en dev: solo se publican versiones de commits de dev."
+              exit 1
+            fi
           fi
           # El flujo ejecuta los scripts del commit elegido: uno que no publica el manifiesto en la rama version no sirve.
           if [ -n "$REF" ] && ! grep -q '^RAMA = "version"' scripts/publicar_version.py 2>/dev/null; then
