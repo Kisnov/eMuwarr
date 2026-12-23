@@ -231,6 +231,9 @@ def test_la_api_dice_cuantas_capturas_hace_uploadrr(client, auth_headers, db_con
     db_conn.commit()
     (emu,) = client.get("/api/upload/trackers", headers=auth_headers).json()
     assert (emu["capturas"], emu["capturas_por_capitulo"]) == (capturas, por_capitulo)
+    _clave(db_conn, "oe")  # only takes the first episode's, whatever the setting
+    oe = client.get("/api/upload/trackers", headers=auth_headers).json()[1]
+    assert (oe["id"], oe["capturas_por_capitulo"]) == ("oe", False)
 
 
 # ---------------------------------------------------------------------------

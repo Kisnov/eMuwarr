@@ -378,7 +378,7 @@ def upload_trackers(current_user: dict = Depends(require_auth)):
     with _get_conn() as conn:
         screenshots, every_episode = automatic_screenshots(conn)
         return [SummaryTarget(**_upload_tracker(t).model_dump(), validation=t.validation, capturas=screenshots,
-                              capturas_por_capitulo=every_episode)
+                              capturas_por_capitulo=every_episode and t.episode_screens)
                 for t in trackers.para_subir(conn)]
 
 

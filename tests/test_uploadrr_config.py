@@ -276,6 +276,27 @@ def test_la_subida_captura_solo_el_primer_capitulo_salvo_que_se_pida(tmp_path, m
     assert _per_episode(_preparar(tmp_path, monkeypatch, base, job_id=2)) == "3"
 
 
+@pytest.mark.parametrize("tracker, logo, per_episode, width", [
+    ("emu", "true", "3", "500"),
+    ("oe", "false", "0", "500"),  # neither the title logo nor the other episodes' screenshots, whatever the settings
+    ("dark", "true", "3", "350"),
+    ("gone", "true", "3", "500"),  # a tracker without a file keeps the settings
+])
+def test_the_trackers_description_rules_win_over_the_settings(tmp_path, monkeypatch, tracker, logo, per_episode, width):
+    from emuwarez_uploadrr.database import connect, init_db
+    conn = connect()
+    init_db(conn)
+    conn.execute("INSERT INTO upload_jobs (id, title, path, tracker, status) VALUES (1, 'Peli', '/m/a.mkv', ?, 'queued')", (tracker,))
+    conn.commit()
+    conn.close()
+    _poner_ajuste("emu.per_episode_screens", "true")
+    lines = read_config_lines(_preparar(
+        tmp_path, monkeypatch, "DEFAULT:\n  tmdb: ''\n  img_size: 500\nSCREENS:\n  per_episode: 3\n"))
+    assert get_block_key(lines, "DEFAULT", "add_logo") == logo
+    assert get_block_key(lines, "SCREENS", "per_episode") == per_episode
+    assert get_block_key(lines, "DEFAULT", "img_size") == width
+
+
 def test_la_subida_no_se_prepara_sin_proveedores_de_imagenes(tmp_path, monkeypatch):
     """Si el usuario quita todos los proveedores entre la comprobación previa y el lanzamiento, Uploadrr no arranca
     con los de su propio config.yaml: el trabajo falla con el motivo y no se escribe nada."""

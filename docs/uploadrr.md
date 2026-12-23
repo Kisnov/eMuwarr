@@ -55,11 +55,12 @@ file and a logo), not revived from git history.
   needs the config. Without it nothing changes. `"config": true` in `contrato_eventos.json` says it is supported: only then does
   the app pass it, with the absolute path of a per-job file it creates before launching and deletes afterwards.
 - `config.yaml` keys the app writes into that per-job file (it no longer launches a checkout without `--config`): `DEFAULT.tmdb`,
-  `DEFAULT.add_logo`, `DEFAULT.always_anon`, `TRACKERS.EMU.anon` and `AUTO.keep_quiet` (all three forced to `false`: only `-a` makes an upload
+  `DEFAULT.add_logo` (`false` too where the tracker's file says `upload.logo` false), `DEFAULT.img_size` (only the file's
+  `upload.thumbnail_width`), `DEFAULT.always_anon`, `TRACKERS.EMU.anon` and `AUTO.keep_quiet` (all three forced to `false`: only `-a` makes an upload
   anonymous, and the app needs the console output), `TRACKERS.EMU.api_key`, `TRACKERS.<NOBS|MNV>.api_key` / `anon` (`false`),
   `SCREENS.img_hosts`,
   `SCREENS.API_KEYS`, `SCREENS.per_episode` (`0`, only the first episode of a pack, unless the app is set to screenshot
-  every episode), `SCREENS.use_oxipng` (`true`) and `SCREENS.oxipng_level` (`2`; lossless PNG optimisation, falls back to ffmpeg when the `oxipng` binary is not in PATH; the image installs it), `TORRENT_CLIENTS.qbit.*`. When `torrent_storage_dir` doesn't exist (it resolves against this
+  every episode and the tracker's file allows it, `upload.episode_screens`), `SCREENS.use_oxipng` (`true`) and `SCREENS.oxipng_level` (`2`; lossless PNG optimisation, falls back to ffmpeg when the `oxipng` binary is not in PATH; the image installs it), `TORRENT_CLIENTS.qbit.*`. When `torrent_storage_dir` doesn't exist (it resolves against this
   repo's cwd), the app drops it from `TORRENT_CLIENTS.qbit` and sets `enable_search: False`.
 
 ## Item options
