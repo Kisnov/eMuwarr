@@ -498,16 +498,22 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         else:
             result = classify_upload_result(stdout_text, stderr_text, returncode)
 
-        # Transient progress marker only, applied atomically and only while
-        # still "running" — must never clobber a "cancelled" status that
-        # cancel_upload_job() may have set concurrently while this process
-        # was still exiting after SIGTERM. Best-effort: the outcome is already decided.
-        hay_qbit = False
+        # Whether qBittorrent is configured, read on its own: unknown (the settings could not be read) counts as
+        # configured, so a torrent nothing confirmed was added leaves the phase failed and «Reenviar» available.
         try:
             with closing(_get_db_conn()) as conn:
                 hay_qbit = qbit_configurado(
                     get_setting_canonical(conn, "qbit.url"), get_setting_canonical(conn, "qbit.qui_proxy_url"),
                 )
+        except Exception:
+            logger.exception("Subida %s: no se pudo leer si qBittorrent está configurado", job_id)
+            hay_qbit = True
+        # Transient progress marker only, applied atomically and only while
+        # still "running" — must never clobber a "cancelled" status that
+        # cancel_upload_job() may have set concurrently while this process
+        # was still exiting after SIGTERM. Best-effort: the outcome is already decided.
+        try:
+            with closing(_get_db_conn()) as conn:
                 conn.execute(
                     "UPDATE upload_jobs SET stage = 'finalizing', updated_at = ? WHERE id = ? AND status = 'running'",
                     (_now(), job_id),

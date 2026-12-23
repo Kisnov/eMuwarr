@@ -1171,6 +1171,22 @@ def test_run_subprocess_qbittorrent_not_configured_still_marks_done(db_conn, tmp
     assert fase == "done"
 
 
+def test_run_subprocess_unreadable_qbittorrent_settings_do_not_mark_the_add_done(db_conn, tmp_path):
+    """Whether qBittorrent is configured could not be read (a database locked past its timeout): unknown counts as
+    configured, so with no `Added to:` the phase is failed and the warning logged instead of a green «done»."""
+    import sqlite3
+
+    from emuwarez_uploadrr.services.upload_execution import ejecucion
+
+    with patch.object(ejecucion, "qbit_configurado", side_effect=sqlite3.OperationalError("database is locked")):
+        jid, fase = _lanzar_sin_added_to(db_conn, tmp_path, True)
+
+    job = get_upload_job(jid, conn=db_conn)
+    assert (job["status"], job["stage"]) == ("completed", "finished")
+    assert fase == "failed"
+    assert any("sin confirmar" in log["message"] for log in get_upload_job_logs(jid, conn=db_conn)["logs"])
+
+
 def test_advancing_the_running_phase_from_two_threads_loses_no_update(db_conn, monkeypatch):
     """Uploadrr's stdout and stderr readers (and the event follower) advance the phases from their own threads. Here
     the 90 % write lands first and the 10 % one, read before it, lands after: without serializing the read-modify-
