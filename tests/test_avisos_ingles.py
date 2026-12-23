@@ -95,13 +95,18 @@ def test_library_and_catalogue_notices_in_english(conn):
     )
 
     set_language("en")
+    # Only a count that grows is announced: one uploadable film that eMuwarez lacks.
+    conn.execute("INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status, "
+                 "emu_in_catalog, has_spanish_ok, updated_at) VALUES ('movie', 'Unique', 'Disponible', 'Sin petición', "
+                 "'N/A', 0, 1, CURRENT_TIMESTAMP)")
+    conn.commit()
     _notify_if_unique_content_changed(conn)
     _notify_new_missing_series(conn, LibraryItem(id=1, item_type="series", title="Frieren", year=2023), 1, 2, 28)
     _notify_new_missing_season(conn, "Frieren", 2023, 2, 2, None, 10)
     _notify_new_missing(conn, LibraryItem(id=3, item_type="movie", title=""), 3)
     assert _feed(conn) == [
         ("content_unique_changed", "New unique content",
-         "Your library has 0 movies, 0 seasons and 0 episodes that are not on eMuwarez yet.", None),
+         "Your library has 1 movies, 0 seasons and 0 episodes that are not on eMuwarez yet.", None),
         ("content_missing_new", "New missing series",
          "You have none of its 2 seasons (28 episodes in total). You may want to create a request on eMuwarez.",
          "Frieren (2023)"),

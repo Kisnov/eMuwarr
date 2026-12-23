@@ -69,6 +69,29 @@ describe('uploadBackup', () => {
     expect(quitados).toHaveBeenCalled()
   })
 
+  it('un 401 avisa a la app como cualquier otro, y durante una restauración que cerró las sesiones se retiene', async () => {
+    pedir.mockResolvedValue(json({ detail: 'x' }, 401))
+    const { uploadBackup } = await cargar()
+    const { setUnauthorizedHandler, retainClosedSession, releaseClosedSession } = await import('../client')
+    const salir = vi.fn()
+    setUnauthorizedHandler(salir)
+    await uploadBackup(new File(['x'], 'a.tar.gz')).catch(() => {})
+    expect(salir).toHaveBeenCalledTimes(1)
+
+    retainClosedSession()
+    await uploadBackup(new File(['x'], 'a.tar.gz')).catch(() => {})
+    expect(salir).toHaveBeenCalledTimes(1)
+    releaseClosedSession()
+    expect(salir).toHaveBeenCalledTimes(2)
+    setUnauthorizedHandler(null)
+  })
+
+  it('un 422 con la lista de errores de validación llega legible, no como [object Object]', async () => {
+    pedir.mockResolvedValue(json({ detail: [{ loc: ['body'], msg: 'Value error, Nombre no válido', type: 'value_error' }] }, 422))
+    const { uploadBackup } = await cargar()
+    await expect(uploadBackup(new File(['x'], 'a.tar.gz'))).rejects.toMatchObject({ message: 'Nombre no válido', status: 422 })
+  })
+
   it('si la petición no llega a completarse, estado 0', async () => {
     pedir.mockRejectedValue(new TypeError('Failed to fetch'))
     const { uploadBackup } = await cargar()

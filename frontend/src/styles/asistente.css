@@ -694,17 +694,28 @@
 /* The strip's title goes beside it only from 900 px of sheet: narrower (1440 with the rail beside it), beside it the
    torrent names wrapped to two lines each; above it, they fit on one. */
 @container asist-hoja (min-width: 900px) {
-  .asist-resumen-yahay > .asist-panel {
+  .asist-resumen-yahay .asist-panel {
     display: grid;
     grid-template-columns: 150px minmax(0, 1fr);
     column-gap: 16px;
     align-items: baseline;
   }
-  .asist-resumen-yahay > .asist-panel > * { grid-column: 2; }
-  .asist-resumen-yahay > .asist-panel > .asist-panel-titulo { grid-column: 1; grid-row: 1 / span 4; margin: 0; }
-  .asist-resumen-yahay > .asist-panel > p:first-of-type { margin-top: 0; }
+  .asist-resumen-yahay .asist-panel > * { grid-column: 2; }
+  .asist-resumen-yahay .asist-panel > .asist-panel-titulo { grid-column: 1; grid-row: 1 / span 4; margin: 0; }
+  .asist-resumen-yahay .asist-panel > p:first-of-type { margin-top: 0; }
 }
-.asist-resumen-yahay { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.asist-resumen-yahay { display: flex; flex-direction: column; min-width: 0; }
+.asist-resumen-yahay:not(:empty) { margin-bottom: -12px; }
+/* Cada panel crece/encoge su altura (grid 0fr↔1fr) y lleva su hueco de 12 px dentro, para que no haya salto. */
+.asist-yahay-envoltorio { display: grid; grid-template-rows: 1fr; min-width: 0; }
+.asist-yahay-interior { overflow: hidden; min-height: 0; min-width: 0; }
+.asist-yahay-hueco { padding-bottom: 12px; }
+.asist-yahay-entra { animation: asist-yahay-entra 220ms ease-out; }
+.asist-yahay-sale { grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 220ms ease-in, opacity 180ms ease-in; pointer-events: none; }
+@keyframes asist-yahay-entra { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .asist-yahay-entra, .asist-yahay-sale { animation: none; transition: none; }
+}
 .detail-card.asist-panel { padding: 12px 14px; border-radius: var(--radius-card); min-width: 0; }
 .asist-panel-titulo { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
 .asist-nombre-torrent {

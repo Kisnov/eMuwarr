@@ -10,6 +10,16 @@ const ENFOCABLES = 'a[href], button:not([disabled]), input:not([disabled]):not([
 // MediaInfo encima de sí mismo, y Escape o Tab solo son para el de arriba.
 const abiertos: HTMLElement[] = []
 
+// Whether a dialog panel sits inside something hidden: a [hidden] region or an ancestor with display:none (AppShell
+// hides the sections it keeps mounted with an inline style). Walks the ancestors instead of measuring the panel, so it
+// also holds where there is no layout.
+function oculto(el: HTMLElement): boolean {
+  for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+    if (n.hidden || getComputedStyle(n).display === 'none') return true
+  }
+  return false
+}
+
 // Adónde devolvía el foco cada modal ya cerrado, por su panel. Si un modal se
 // abre desde un botón de otro que se cierra en ese mismo paso, al cerrarse
 // el segundo el foco vuelve a donde lo habría devuelto el primero.
@@ -46,9 +56,10 @@ export function Modal({ titulo, onClose, className, style, tituloStyle, children
     if (!el.contains(document.activeElement)) el.focus()
     const teclas = (e: KeyboardEvent) => {
       // The top dialog on screen takes the keys. One inside a region that is hidden now (an area of Configuración
-      // left with its dialog open) is not on screen, even if it opened later: it skips its turn, and Tab and Escape
-      // go to the one below or to the page. Back in that area the dialog is there again, as it was left.
-      const enPantalla = abiertos.filter(m => !m.closest('[hidden]'))
+      // left with its dialog open, or a section AppShell keeps mounted with display:none) is not on screen, even if
+      // it opened later: it skips its turn, and Tab and Escape go to the one below or to the page. Back in that area
+      // the dialog is there again, as it was left.
+      const enPantalla = abiertos.filter(m => !oculto(m))
       if (e.defaultPrevented || enPantalla[enPantalla.length - 1] !== el) return
       if (e.key === 'Escape') {
         e.preventDefault()

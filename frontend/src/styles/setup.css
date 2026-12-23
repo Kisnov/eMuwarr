@@ -236,3 +236,6 @@ html:has(.setup-wizard) { scrollbar-gutter: stable; }
   .setup-dos-col { grid-template-columns: 1fr; }
   .wizard-actions .btn { min-height: var(--tap-min); }
 }
+/* The step's title takes the focus on a step change (for a screen reader and the next Tab), but it is no control: the
+   app's ring only when the keyboard brought it there. */
+.setup-titulo-paso:focus:not(:focus-visible) { outline: none; }
