@@ -63,6 +63,10 @@ tasks: dict[str, str] = {
     "Indica un intervalo o una hora fija": "Set an interval or a fixed time",
     "El intervalo mínimo para esta tarea es {n} minutos": "The minimum interval for this task is {n} minutes",
     "Esta tarea no tiene la opción: {option}": "This task has no option: {option}",
+    "Esta tarea ya se está ejecutando.": "This task is already running.",
+    "Terminó sin decir cómo: mira el registro.": "It ended without saying how: check the log.",
+    "Ya hay una operación de mantenimiento en marcha. Espera a que termine.":
+        "Another maintenance operation is running. Wait for it to finish.",
     "Esta tarea no admite ejecución manual, para no saturar el servicio.":
         "This task can't be run manually, so as not to overload the service.",
     "Sin ejecutor registrado para: {task}": "No runner registered for: {task}",

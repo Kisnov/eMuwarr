@@ -14,6 +14,7 @@ from emuwarez_uploadrr.services import library, media_info_service, scheduler
 from emuwarez_uploadrr.services.instances import add_instance, get_instance
 from emuwarez_uploadrr.services.library import carpeta
 from emuwarez_uploadrr.services.settings import set_setting_canonical
+from tests.segundo_plano import lanzar
 
 MEDIA = {"video_codec": "H.264", "audio_codec": "EAC3", "audio_languages": "ESP / ENG", "subtitle_languages": "ESP"}
 PELI_ID = "Oppenheimer (2023) {tmdb-872585}/Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
@@ -527,7 +528,7 @@ def test_un_titulo_que_tmdb_rechaza_no_para_a_los_demas(conn, raiz, lecturas, ll
 def test_ver_logs_ensena_la_ultima_pasada(client, auth_headers):
     url = f"/api/tasks/scheduled/{scheduler.TASK_CARPETAS}/logs"
     assert client.get(url, headers=auth_headers).json()["logs"] == []
-    client.post(f"/api/tasks/scheduled/{scheduler.TASK_CARPETAS}/run", headers=auth_headers)
+    lanzar(client, auth_headers, f"/api/tasks/scheduled/{scheduler.TASK_CARPETAS}/run")
     datos = client.get(url, headers=auth_headers).json()
     assert datos["sin_historial"] is True
     assert [(r["status"], r["summary"]) for r in datos["logs"]] == [
@@ -566,8 +567,7 @@ def test_el_escaneo_dice_si_la_tarea_va_a_poder_seguir(client, auth_headers, tmp
     c.commit()
     instancia = add_instance(c, "carpeta", "Manual", str(tmp_path / "m"), "")
     c.close()
-    r = client.post(f"/api/instances/{instancia}/sync", headers=auth_headers)
-    assert r.status_code == 200 and frase in r.json()["message"]
+    assert frase in lanzar(client, auth_headers, f"/api/instances/{instancia}/sync")["result"]["message"]
 
 
 def test_lo_pedido_entre_leer_el_horario_y_guardarlo_no_se_pierde(conn, monkeypatch):

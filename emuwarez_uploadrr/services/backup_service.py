@@ -623,7 +623,8 @@ def restore_config_backup(
 @contextmanager
 def background_db_writer():
     """Held by a background thread of this process (no sync, no task, no upload) while it writes into the database,
-    so a restore waits for it instead of having it write into the restored copy."""
+    so a restore waits for it instead of having it write into the restored copy. The maintenance operations hold it
+    too (services/maintenance_runs.py), a backup being made would mix both databases."""
     global _background_writers
     with _background_writers_lock:
         _background_writers += 1
@@ -653,8 +654,8 @@ def _rechazo_por_trabajo_en_marcha(config_dir: Path) -> dict | None:
     as a conflict that goes away by waiting (409 in the API)."""
     if _sincronizacion_o_tarea_en_marcha():
         return {"ok": False, "dry_run": False, "en_marcha": True,
-                "error": t("No se ha restaurado nada: hay una sincronización o una tarea programada en marcha. Espera "
-                           "a que termine y vuelve a restaurar.")}
+                "error": t("No se ha restaurado nada: hay una sincronización, una tarea programada o una operación de "
+                           "mantenimiento en marcha. Espera a que termine y vuelve a restaurar.")}
     return _rechazo_por_subidas_en_marcha(config_dir)
 
 

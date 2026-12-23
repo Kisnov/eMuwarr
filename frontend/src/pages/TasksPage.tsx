@@ -225,6 +225,9 @@ const SETTLE_MS = 250
 // Narrower than this the list and the panel don't fit side by side: the panel opens under its row instead.
 const STACKED_QUERY = '(max-width: 900px)'
 
+// The server forgets its runs when it restarts: one this page was waiting for is no longer there.
+const lostRun = () => t('El servidor se reinició antes de que terminara.')
+
 type RunResult = { ok: boolean; text: string; at: number }
 type RunState = { running: boolean; result: RunResult | null }
 type RecentRunsState = { logs: TaskRunLogEntry[] | null; noHistory: boolean; error: string | null }
@@ -722,6 +725,9 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   // «Ejecutar ahora» per task, kept here so its result stays on the row when another task is opened.
   const [runs, setRuns] = useState<Record<string, RunState>>({})
   const startedRuns = useRef(new Set<string>())
+  // The runs by hand the server goes on with, started here or found running (after coming back to the page), each with
+  // the last read of the list asked for before it: only a later one can say how it ended.
+  const followedRuns = useRef(new Map<string, number>())
   // Each task's last runs as last read. A push event or a run moves the generation on, so they are read again.
   const [recentRuns, setRecentRuns] = useState<Record<string, CachedRuns>>({})
   const [runsGeneration, setRunsGeneration] = useState(0)
@@ -753,6 +759,21 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   const lastRead = useRef(0)
   // Until a list has arrived, a quiet read that fails is not quiet: there is nothing on screen to keep.
   const loadedOnce = useRef(false)
+  const settleRuns = useCallback((list: ScheduledTask[], read: number) => {
+    for (const [key, since] of [...followedRuns.current]) {
+      const run = list.find(x => x.task_key === key)?.manual_run
+      if (read <= since || run?.running) continue
+      followedRuns.current.delete(key)
+      startedRuns.current.delete(key)
+      const result: RunResult = run?.result
+        ? { ok: run.result.status !== 'failed', text: run.result.summary, at: Date.now() }
+        : { ok: false, text: run?.error || lostRun(), at: Date.now() }
+      setRuns(r => ({ ...r, [key]: { running: false, result } }))
+    }
+    for (const x of list) {
+      if (x.manual_run?.running && !followedRuns.current.has(x.task_key)) followedRuns.current.set(x.task_key, read)
+    }
+  }, [])
   const load = useCallback(async (silencioso = false) => {
     const read = ++lastRead.current
     if (!silencioso) setError(null)
@@ -761,13 +782,14 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
       if (read !== lastRead.current) return
       loadedOnce.current = true
       setTasks(list)
+      settleRuns(list, read)
       setError(null)
     } catch {
       if (read === lastRead.current && (!silencioso || !loadedOnce.current)) setError(t('Error al cargar las tareas automáticas'))
     } finally {
       if (read === lastRead.current) setLoading(false)
     }
-  }, [])
+  }, [settleRuns])
 
   useEffect(() => { load() }, [load])
 
@@ -933,15 +955,15 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
     pin(selected?.task_key)
     startedRuns.current.add(key)
     setRuns(r => ({ ...r, [key]: { running: true, result: null } }))
-    let result: RunResult
     try {
-      const r = await runScheduledTaskNow(key)
-      result = { ok: r.status !== 'failed', text: r.summary, at: Date.now() }
+      // It goes on in the server and may take minutes: `load` says how it ended, now or on the event it publishes.
+      await runScheduledTaskNow(key)
+      followedRuns.current.set(key, lastRead.current)
     } catch (e: unknown) {
-      result = { ok: false, text: e instanceof Error && e.message ? e.message : t('Error al ejecutar la tarea'), at: Date.now() }
+      const text = e instanceof Error && e.message ? e.message : t('Error al ejecutar la tarea')
+      startedRuns.current.delete(key)
+      setRuns(r => ({ ...r, [key]: { running: false, result: { ok: false, text, at: Date.now() } } }))
     }
-    startedRuns.current.delete(key)
-    setRuns(r => ({ ...r, [key]: { running: false, result } }))
     load(true)
   }
 

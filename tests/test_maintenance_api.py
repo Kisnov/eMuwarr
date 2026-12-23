@@ -1,6 +1,7 @@
 """Tests for maintenance API endpoints."""
 from __future__ import annotations
 
+from tests.segundo_plano import lanzar
 
 
 # ---------- /api/maintenance/status ----------
@@ -28,9 +29,7 @@ def test_create_backup_requires_auth(client):
 
 
 def test_create_backup_ok(client, auth_headers):
-    resp = client.post("/api/maintenance/backup", json={}, headers=auth_headers)
-    assert resp.status_code == 200
-    data = resp.json()
+    data = lanzar(client, auth_headers, "/api/maintenance/backup", json={})["result"]
     assert data["ok"] is True
     assert "archive_path" in data
 
@@ -77,9 +76,7 @@ def test_integrity_check_requires_auth(client):
 
 
 def test_integrity_check_ok(client, auth_headers):
-    resp = client.post("/api/maintenance/db/integrity-check", headers=auth_headers)
-    assert resp.status_code == 200
-    data = resp.json()
+    data = lanzar(client, auth_headers, "/api/maintenance/db/integrity-check")["result"]
     assert data["ok"] is True
     assert data["result"] == ["ok"]
 

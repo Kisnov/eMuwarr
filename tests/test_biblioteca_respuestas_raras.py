@@ -17,6 +17,7 @@ from tests import arr_falso
 from tests.arr_falso import (
     RADARR, SONARR, _archivo, _capitulo, _con_serie, _estado, _externos, _peli, _serie, _sincroniza,
 )
+from tests.segundo_plano import lanzar
 
 # Las fixtures de arr_falso (la autouse, solo para que actúe) se ven desde este módulo.
 arr, conn, _progreso_aparte = arr_falso.arr, arr_falso.conn, arr_falso._progreso_aparte
@@ -389,10 +390,8 @@ def test_la_sincronizacion_web_de_una_instancia_con_una_serie_rota_cuenta_lo_dem
     _con_serie(arr, 30, [1])
     arr["capitulos"][30] = IntegrationError("HTTP 500")
 
-    resp = client.post(f"/api/instances/{SONARR}/sync", headers=auth_headers)
+    cuerpo = lanzar(client, auth_headers, f"/api/instances/{SONARR}/sync")["result"]
 
-    assert resp.status_code == 200
-    cuerpo = resp.json()
     assert cuerpo["imported"] > 0 and "Serie 30" in cuerpo["errors"][0]
 
 
@@ -575,12 +574,12 @@ def test_the_api_offers_the_held_count_and_removes_them_once_accepted(conn, arr,
     _full_radarr(conn, arr)
     arr["peliculas"] = _movies(1)
 
-    held = client.post(f"/api/instances/{RADARR}/sync", headers=auth_headers).json()
+    held = lanzar(client, auth_headers, f"/api/instances/{RADARR}/sync")["result"]
     assert "no se ha quitado ninguno" in held["errors"][0]
     listed = client.get("/api/instances", headers=auth_headers).json()
     assert next(i for i in listed if i["id"] == RADARR)["last_sync"]["held"] == 99
 
-    done = client.post(f"/api/instances/{RADARR}/sync?accepted_removals=99", headers=auth_headers).json()
+    done = lanzar(client, auth_headers, f"/api/instances/{RADARR}/sync?accepted_removals=99")["result"]
     assert done["imported"] == 1 and not done["errors"]
     assert _externos(conn, RADARR) == {"1"}
     assert client.post(f"/api/instances/{RADARR}/sync?accepted_removals=-1", headers=auth_headers).status_code == 422
