@@ -16,8 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from ...i18n import t
 from ...integrations.base import texto_de_error
-from ..dependencies import DB_ERRORS, db_unavailable, get_db, require_auth
-from ..runtime import _db_path
+from ..dependencies import DB_ERRORS, db_unavailable, get_db, open_db, require_auth
 from ..schemas import (
     CreateAdminRequest,
     OkResponse,
@@ -30,13 +29,6 @@ from ..schemas import (
 )
 
 router = APIRouter(tags=["setup"])
-
-
-def _get_conn():
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
 
 
 # ---------------------------------------------------------------------------
@@ -64,7 +56,7 @@ def setup_status(conn: sqlite3.Connection = Depends(get_db)) -> SetupStatusRespo
 def setup_admin(body: CreateAdminRequest) -> OkResponse:
     from ..services.auth_service import admin_exists
     from ..services.setup_service import SetupError, setup_admin as _setup_admin
-    with _get_conn() as conn:
+    with open_db() as conn:
         if admin_exists(conn):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -89,7 +81,7 @@ def setup_tmdb(
     current_user: dict = Depends(require_auth),
 ) -> OkResponse:
     from ..services.setup_service import SetupError, setup_tmdb as _setup_tmdb
-    with _get_conn() as conn:
+    with open_db() as conn:
         try:
             _setup_tmdb(conn, body.api_key, body.region or "ES",
                         localize_series_titles=body.localize_series_titles)
@@ -109,7 +101,7 @@ def setup_qbit(
     current_user: dict = Depends(require_auth),
 ) -> OkResponse:
     from ..services.setup_service import SetupError, setup_qbit as _setup_qbit
-    with _get_conn() as conn:
+    with open_db() as conn:
         try:
             _setup_qbit(conn, body.url, body.username, body.password, body.tag)
             conn.commit()
@@ -122,7 +114,7 @@ def setup_qbit(
 def setup_providers(current_user: dict = Depends(require_auth)) -> OkResponse:
     """Sin cuerpo: el orden de los proveedores va por PUT /settings; esto solo apunta que el paso está hecho."""
     from ..services.setup_service import setup_providers as _setup_providers
-    with _get_conn() as conn:
+    with open_db() as conn:
         _setup_providers(conn)
         conn.commit()
     return OkResponse(message=t("Paso de proveedores guardado correctamente"))
@@ -134,7 +126,7 @@ def setup_imghosts(
     current_user: dict = Depends(require_auth),
 ) -> OkResponse:
     from ..services.setup_service import setup_imghosts as _setup_imghosts
-    with _get_conn() as conn:
+    with open_db() as conn:
         _setup_imghosts(conn, body.enabled, body.keys)
         conn.commit()
     return OkResponse(message=t("Proveedores de imágenes guardados correctamente"))
@@ -150,7 +142,7 @@ def setup_emu(
     current_user: dict = Depends(require_auth),
 ) -> OkResponse:
     from ..services.setup_service import SetupError, setup_emu as _setup_emu
-    with _get_conn() as conn:
+    with open_db() as conn:
         try:
             _setup_emu(conn, body.api_key)
             conn.commit()
@@ -169,7 +161,7 @@ def setup_instances(
     current_user: dict = Depends(require_auth),
 ) -> OkResponse:
     from ..services.setup_service import setup_add_instance
-    with _get_conn() as conn:
+    with open_db() as conn:
         try:
             instance_id = setup_add_instance(
                 conn,
@@ -198,7 +190,7 @@ def setup_complete(
     current_user: dict = Depends(require_auth),
 ) -> OkResponse:
     from ..services.setup_service import SetupError, setup_complete as _setup_complete
-    with _get_conn() as conn:
+    with open_db() as conn:
         try:
             _setup_complete(conn)
             conn.commit()

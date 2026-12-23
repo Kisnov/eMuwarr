@@ -596,3 +596,150 @@ def test_si_no_se_pueden_cerrar_las_subidas_la_restauracion_sigue_hecha(cfg, tmp
 
     assert _aplicar(archivo)["ok"] is True
     assert _marca(cfg) == "antes"
+
+
+# ---------------------------------------------------------------------------
+# Ni con una sincronización o una tarea programada en marcha
+# ---------------------------------------------------------------------------
+
+def _en_marcha(monkeypatch, que: str) -> None:
+    """Leave one kind of background work running in this process, as its own code marks it."""
+    from emuwarez_uploadrr.services import emu_catalog, requests, scheduler
+    from emuwarez_uploadrr.services.library import sync
+
+    if que == "biblioteca":
+        monkeypatch.setitem(sync._LIB_SYNC_PROGRESS, "active", True)
+    elif que == "catalogo":
+        monkeypatch.setitem(emu_catalog._SYNC_PROGRESS, "active", True)
+    elif que == "peticiones":
+        monkeypatch.setitem(requests._PROGRESO, "active", True)
+    elif que == "tarea":
+        monkeypatch.setitem(scheduler._RUNNING, scheduler.TASK_MAINTENANCE, 1)
+
+
+@pytest.mark.parametrize("que", ["biblioteca", "catalogo", "peticiones", "tarea"])
+def test_con_una_sincronizacion_o_una_tarea_en_marcha_no_se_restaura(cfg, tmp_path, monkeypatch, que):
+    """It would go on writing into the restored database: its rows under the copy's ids, its timestamps over the
+    copy's. Only uploads were checked."""
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    with db() as conn:
+        set_state(conn, "marca", "despues")
+    _en_marcha(monkeypatch, que)
+
+    r = _aplicar(archivo)
+
+    assert r["ok"] is False and r["en_marcha"] is True
+    assert "sincronización o una tarea programada" in r["error"]
+    assert _marca(cfg) == "despues"
+    assert not list(cfg.glob("backups/emuwarez_config_antes_de_restaurar_*"))
+
+
+def test_una_sincronizacion_de_peticiones_que_aun_arranca_tambien_cuenta(cfg, tmp_path):
+    """Its lock is taken before its progress says active."""
+    from emuwarez_uploadrr.services import requests
+
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    assert requests._SYNC_EN_CURSO.acquire(blocking=False)
+    try:
+        r = _aplicar(archivo)
+    finally:
+        requests._SYNC_EN_CURSO.release()
+
+    assert r["ok"] is False and r["en_marcha"] is True
+
+
+def test_una_sincronizacion_que_empieza_mientras_se_guarda_lo_actual_tampoco_se_pisa(cfg, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import backup_service
+
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    with db() as conn:
+        set_state(conn, "marca", "despues")
+    copiar = backup_service.create_config_backup
+
+    def _copiar_y_sincronizar(*args, **kwargs):
+        previa = copiar(*args, **kwargs)
+        _en_marcha(monkeypatch, "biblioteca")
+        return previa
+
+    monkeypatch.setattr(backup_service, "create_config_backup", _copiar_y_sincronizar)
+
+    r = _aplicar(archivo)
+
+    assert r["ok"] is False and r["en_marcha"] is True
+    assert _marca(cfg) == "despues"
+
+
+def test_el_recalculo_de_peticiones_tras_una_subida_tambien_cuenta(cfg, tmp_path, monkeypatch):
+    """The readiness recompute an upload starts runs in a thread of its own and writes into the database: no sync, no
+    task, no upload marked it, so a restore went ahead under it."""
+    import threading
+
+    from emuwarez_uploadrr.services import backup_service, request_readiness
+
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    with db() as conn:
+        set_state(conn, "marca", "despues")
+    dentro, seguir = threading.Event(), threading.Event()
+
+    def _peticiones_de_la_subida(_conn, _job_id):
+        dentro.set()
+        seguir.wait(5)
+        return set()
+
+    monkeypatch.setattr(request_readiness, "requests_of_upload", _peticiones_de_la_subida)
+    request_readiness.refresh_after_upload(1)
+    try:
+        assert dentro.wait(5)
+        r = _aplicar(archivo)
+    finally:
+        seguir.set()
+
+    assert r["ok"] is False and r["en_marcha"] is True
+    assert _marca(cfg) == "despues"
+    for _ in range(500):  # once it ends, it no longer counts
+        if not backup_service._background_writers:
+            break
+        threading.Event().wait(0.01)
+    assert _aplicar(archivo)["ok"] is True
+
+
+def test_un_escritor_en_segundo_plano_deja_de_contar_aunque_falle(cfg, tmp_path):
+    from emuwarez_uploadrr.services.backup_service import background_db_writer
+
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    with pytest.raises(RuntimeError), background_db_writer():
+        assert _aplicar(archivo)["en_marcha"] is True
+        raise RuntimeError("boom")
+
+    assert _aplicar(archivo)["ok"] is True
+
+
+def test_terminada_la_sincronizacion_se_restaura(cfg, tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import emu_catalog
+
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    monkeypatch.setitem(emu_catalog._SYNC_PROGRESS, "active", False)
+    monkeypatch.setitem(emu_catalog._SYNC_PROGRESS, "done", True)
+
+    assert _aplicar(archivo)["ok"] is True
+
+
+@pytest.mark.parametrize("que", ["sincronizacion", "subida"])
+def test_la_api_contesta_409_con_trabajo_en_marcha(client, auth_headers, monkeypatch, que):
+    nombre = _crear_copia_por_api(client, auth_headers)
+    if que == "sincronizacion":
+        _en_marcha(monkeypatch, "catalogo")
+        esperado = "sincronización o una tarea programada"
+    else:
+        _subida("running")
+        esperado = "subidas en marcha"
+
+    resp = client.post(
+        "/api/maintenance/restore",
+        json={"backup_name": nombre, "dry_run": False, "apply": True, "confirmation": RESTORE_CONFIRMATION},
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == 409, resp.text
+    assert esperado in resp.json()["detail"]
+    assert client.get("/api/auth/me", headers=auth_headers).status_code == 200  # nothing restored, sessions kept

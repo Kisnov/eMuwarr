@@ -15,7 +15,7 @@ import tempfile
 import threading
 import zlib
 from collections.abc import Callable
-from contextlib import closing, suppress
+from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,6 +41,9 @@ PREFIJO_SUBIDA = "emuwarez_config_subida_"
 _COPIAS_ANTES_DE_RESTAURAR = 5
 # Una restauración a la vez: dos se pisarían los ficheros, y la base de una podía quedar dada por migrada sin estarlo.
 _restaurando = threading.Lock()
+# Background threads of this process writing into the database right now (background_db_writer).
+_background_writers = 0
+_background_writers_lock = threading.Lock()
 _NOMBRE_COPIA = re.compile(r"^emuwarez_config_[A-Za-z0-9_]+\.tar\.gz$")
 LIMITE_SUBIDA_BYTES = 1024 ** 3
 # Un .tar.gz truncado (disco lleno, contenedor parado a medias) no da TarError sino estos.
@@ -618,9 +621,47 @@ def restore_config_backup(
         }
 
     with _restaurando:
-        if rechazo := _rechazo_por_subidas_en_marcha(config_dir):
+        if rechazo := _rechazo_por_trabajo_en_marcha(config_dir):
             return rechazo
         return _aplicar_restauracion(path, config_dir, members)
+
+
+@contextmanager
+def background_db_writer():
+    """Held by a background thread of this process (no sync, no task, no upload) while it writes into the database,
+    so a restore waits for it instead of having it write into the restored copy."""
+    global _background_writers
+    with _background_writers_lock:
+        _background_writers += 1
+    try:
+        yield
+    finally:
+        with _background_writers_lock:
+            _background_writers -= 1
+
+
+def _sincronizacion_o_tarea_en_marcha() -> bool:
+    """A library, catalog or requests sync, a scheduled task or another background writer (background_db_writer)
+    running in this process: it would go on writing into the restored database (its rows under other ids, its
+    timestamps over the copy's). Kept in memory by each of them, so the CLI, a process of its own, sees none and relies
+    on the upload check."""
+    from .emu_catalog import get_sync_progress
+    from .library import get_lib_sync_progress
+    from .requests import _SYNC_EN_CURSO, get_request_sync_progress
+    from .scheduler import running_task_keys
+    return bool(get_lib_sync_progress().get("active") or get_sync_progress().get("active")
+                or _SYNC_EN_CURSO.locked() or get_request_sync_progress().get("active") or running_task_keys()
+                or _background_writers)
+
+
+def _rechazo_por_trabajo_en_marcha(config_dir: Path) -> dict | None:
+    """The refusal of a restore while something would keep writing into the database it replaces. `en_marcha` marks it
+    as a conflict that goes away by waiting (409 in the API)."""
+    if _sincronizacion_o_tarea_en_marcha():
+        return {"ok": False, "dry_run": False, "en_marcha": True,
+                "error": t("No se ha restaurado nada: hay una sincronización o una tarea programada en marcha. Espera "
+                           "a que termine y vuelve a restaurar.")}
+    return _rechazo_por_subidas_en_marcha(config_dir)
 
 
 def _rechazo_por_subidas_en_marcha(config_dir: Path) -> dict | None:
@@ -632,7 +673,7 @@ def _rechazo_por_subidas_en_marcha(config_dir: Path) -> dict | None:
                 "error": t("No se ha restaurado nada: no se pudo comprobar si hay subidas en marcha ({motivo})",
                            motivo=texto_de_error(e))}
     if en_marcha:
-        return {"ok": False, "dry_run": False,
+        return {"ok": False, "dry_run": False, "en_marcha": True,
                 "error": t("No se ha restaurado nada: hay subidas en marcha (o un reenvío a qBittorrent). Espera a "
                            "que terminen o cancélalas en Subidas, y vuelve a restaurar.")}
     return None
@@ -756,7 +797,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                           _COPIAS_ANTES_DE_RESTAURAR, salvo=(path.name, previa["archive_name"]))
 
         # Otra vez, ya con la copia hecha (tarda): una subida encolada mientras tanto no se pisa.
-        if rechazo := _rechazo_por_subidas_en_marcha(config_dir):
+        if rechazo := _rechazo_por_trabajo_en_marcha(config_dir):
             return rechazo
 
     # La de antes de restaurar va tal cual: también las claves vacías y los ficheros con claves que no estaban.
@@ -795,7 +836,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                         restaurada, viva, es_sqlite, ajustes_previos if not exacta else None)
                     # The staged migration can take time. Don't overwrite a job
                     # that started after the earlier check.
-                    if rechazo := _rechazo_por_subidas_en_marcha(config_dir):
+                    if rechazo := _rechazo_por_trabajo_en_marcha(config_dir):
                         return rechazo
                     if es_sqlite:
                         # The migration may have created the table, and the live

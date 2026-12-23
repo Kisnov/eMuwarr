@@ -16,10 +16,9 @@ logger = logging.getLogger("emuwarez.settings")
 
 from pydantic import BaseModel, Field, field_validator
 
-from ..dependencies import require_auth
+from ..dependencies import open_db, require_auth
 from ... import i18n
 from ...i18n import set_language, t
-from ..runtime import _db_path
 from ...services.settings import escribir_ajuste, estado_secreto, leer_ajuste, set_setting
 from ...services.library.excluded_groups import excluded_groups
 from ...services.ajustes_registro import (
@@ -305,13 +304,6 @@ def _read_upload_tags(conn) -> list[str]:
     return list(dict.fromkeys([default, *saved]))
 
 
-def _get_conn():
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
-
-
 def _build_response(conn) -> SettingsResponse:
     raw_priority = get_setting_canonical(conn, "provider_priority_order")
     try:
@@ -384,7 +376,7 @@ def _build_response(conn) -> SettingsResponse:
 
 @router.get("/settings", response_model=SettingsResponse)
 def get_settings(current_user: dict = Depends(require_auth)) -> SettingsResponse:
-    with _get_conn() as conn:
+    with open_db() as conn:
         return _build_response(conn)
 
 
@@ -466,7 +458,7 @@ def update_settings(
             detail="; ".join(errors),
         )
 
-    with _get_conn() as conn:
+    with open_db() as conn:
         groups_before = excluded_groups(conn)
         # Live-validate any new TMDb/eMuwarez key BEFORE writing anything else —
         # an invalid key must abort the whole save, not just that field.
