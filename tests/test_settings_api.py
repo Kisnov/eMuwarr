@@ -453,6 +453,16 @@ def test_la_url_de_qbit_no_puede_llevar_usuario_ni_clave(client, auth_headers, m
     assert client.get("/api/settings", headers=auth_headers).json()["qbit_url"] is None
 
 
+def test_una_url_de_qbit_sin_esquema_con_usuario_y_clave_tampoco_se_guarda(client, auth_headers):
+    """Without `http://` the `user:password@` is not seen as such (it parses as a scheme and a path): the wizard and
+    the settings refuse that shape first, before the credentials check, as for any other URL without a scheme."""
+    mala = "admin:SECRETO@qbit.lan:8080"
+    for resp in (client.post("/api/setup/qbit", json={"url": mala}, headers=auth_headers),
+                 client.put("/api/settings", json={"qbit_url": mala}, headers=auth_headers)):
+        assert resp.status_code == 422 and "SECRETO" not in resp.text
+    assert client.get("/api/settings", headers=auth_headers).json()["qbit_url"] is None
+
+
 def test_una_url_de_qbit_con_credenciales_ya_guardada_no_impide_guardar_lo_demas(client, auth_headers):
     """One saved by an earlier version: the settings form sends it back with every save, which must still work."""
     from emuwarez_uploadrr.database import connect, init_db
