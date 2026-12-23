@@ -31,6 +31,10 @@ library: dict[str, str] = {
     "está montado. Si la has vaciado a propósito, quita la instancia.":
         "The folder “{nombre}” has no videos and its library already has items: nothing is deleted, in case the disk "
         "is not mounted. If you emptied it on purpose, remove the instance.",
+    "No se ve ningún vídeo en la carpeta «{nombre}» y lo que tenía estaba en otro disco: no se borra nada, por si no "
+    "está montado. Vuelve a sincronizar cuando lo esté.":
+        "No video can be seen in the folder “{nombre}” and what it held was on another disk: nothing is deleted, in "
+        "case it is not mounted. Sync again once it is.",
     "El elemento {item_id} no es de una carpeta manual": "Item {item_id} is not from a manual folder",
     "Esta ficha es una película: elige una película de TMDb": "This entry is a movie: choose a movie from TMDb",
     "Esta ficha es una serie: elige una serie de TMDb": "This entry is a series: choose a series from TMDb",

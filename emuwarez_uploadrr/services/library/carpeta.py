@@ -84,6 +84,23 @@ def _no_se_puede_leer(exc: OSError) -> None:
     raise IntegrationError(i18n.t("No se puede leer {ruta}: {motivo}", ruta=exc.filename, motivo=exc.strerror)) from exc
 
 
+def _escapada(ruta: str) -> str:
+    """A path for the log: the bytes of a name that isn't valid UTF-8 escaped (\\xed), never lone surrogates."""
+    return os.fsencode(ruta).decode("utf-8", "backslashreplace")
+
+
+def _nombre_legible(carpeta: str, nombre: str) -> bool:
+    """Whether a name is valid UTF-8 (SQLite and JSON can't store it otherwise); one that isn't is logged and skipped,
+    so it doesn't stop the scan of the whole folder."""
+    try:
+        nombre.encode("utf-8")
+    except UnicodeEncodeError:
+        logger.warning("Se salta «%s»: su nombre no es UTF-8 válido; renómbralo para que se escanee",
+                       _escapada(os.path.join(carpeta, nombre)))
+        return False
+    return True
+
+
 def _videos(raiz: str) -> list[str]:
     from ..upload_folder import uploads_roots
     subidas = {os.path.realpath(r) for r in uploads_roots()}
@@ -99,6 +116,7 @@ def _videos(raiz: str) -> list[str]:
     for carpeta, subcarpetas, ficheros in os.walk(raiz, onerror=_no_se_puede_leer):
         # La carpeta de subidas no: sus enlaces son copias de lo que ya está en la biblioteca.
         subcarpetas[:] = sorted(d for d in subcarpetas if not d.startswith(".") and not _RE_MUESTRA.search(d)
+                                and _nombre_legible(carpeta, d)
                                 and os.path.realpath(os.path.join(carpeta, d)) not in subidas)
         # A full disc folder is one film, its largest stream (as Radarr keeps), not one per .m2ts or .VOB.
         # Only a real disc (a stream in BDMV/STREAM, a VOB in VIDEO_TS): a folder that is merely called BDMV is walked
@@ -115,9 +133,73 @@ def _videos(raiz: str) -> list[str]:
             ruta = os.path.join(carpeta, nombre)
             # «._x.mkv» es lo que deja un Mac al copiar; isfile descarta un enlace roto.
             if (os.path.splitext(nombre)[1].lower() in EXTENSIONES_VIDEO and not nombre.startswith(".")
-                    and not _RE_MUESTRA.search(nombre) and os.path.isfile(ruta)):
+                    and not _RE_MUESTRA.search(nombre) and _nombre_legible(carpeta, nombre) and os.path.isfile(ruta)):
                 encontrados.append(ruta)
     return sorted(encontrados)
+
+
+def _sin_montar(conn, instance_id: int, raiz: str, ficheros: list[str]) -> tuple[list[tuple[int, str]], int]:
+    """The stored files a scan didn't find whose filesystem is not there now: ([(id, path)], how many can't be told).
+
+    Each row keeps the device its file was on (raw_json «file_id»). A file that is gone from a filesystem still mounted
+    leaves its nearest folder that still exists on that same device, or other files of that device that the scan found;
+    an unmounted disk leaves its empty mount point (or nothing) on the filesystem below, another device. Those rows are
+    kept: an unmounted sub-mount (or one that can't be read now) is not a removal. Rows outside the folder (it moved)
+    and rows from before the device was kept are not held; the latter are counted, for a folder that shows no video."""
+    encontrados = set(ficheros)
+    base = os.path.normpath(raiz)
+    prefijo = base if base.endswith(os.sep) else base + os.sep
+    dispositivos: dict[str, Optional[int]] = {}
+
+    def dispositivo(carpeta: str) -> Optional[int]:
+        """The folder's device; -1 when it can't be read (held like an unmounted one); None when it isn't there."""
+        if carpeta not in dispositivos:
+            try:
+                dispositivos[carpeta] = os.stat(carpeta).st_dev
+            except (FileNotFoundError, NotADirectoryError):
+                dispositivos[carpeta] = None
+            except OSError:
+                dispositivos[carpeta] = -1
+        return dispositivos[carpeta]
+
+    filas = conn.execute(
+        "SELECT id, path, CASE WHEN json_valid(raw_json) THEN json_extract(raw_json, '$.file_id[0]') END AS dev "
+        "FROM library_items WHERE instance_id = ? AND item_type IN ('movie', 'episode') AND path IS NOT NULL",
+        (instance_id,),
+    ).fetchall()
+    # The devices of what this scan found (as stored): a filesystem with files still there is mounted, wherever it is.
+    vistos = {f["dev"] for f in filas if f["path"] in encontrados and isinstance(f["dev"], int)}
+    retenidas: list[tuple[int, str]] = []
+    sin_huella = 0
+    for fila in filas:
+        ruta = os.path.normpath(fila["path"])
+        if fila["path"] in encontrados or not ruta.startswith(prefijo):
+            continue
+        if not isinstance(fila["dev"], int):
+            sin_huella += 1
+            continue
+        carpeta = os.path.dirname(ruta)
+        while dispositivo(carpeta) is None and carpeta.startswith(prefijo):
+            carpeta = os.path.dirname(carpeta)
+        actual = dispositivo(carpeta)
+        if actual == fila["dev"] or (actual != -1 and fila["dev"] in vistos):
+            continue   # its filesystem is here: the file is gone
+        retenidas.append((fila["id"], fila["path"]))
+    return retenidas, sin_huella
+
+
+def _conservar(conn, retenidas: list[tuple[int, str]], visto: str) -> None:
+    """Marks those rows, and their season and series, as seen by this scan: the prune leaves them. Does NOT commit."""
+    ids = [i for i, _ in retenidas]
+    for desde in range(0, len(ids), 500):
+        lote = ids[desde:desde + 500]
+        conn.execute(
+            "WITH RECURSIVE rama(id, parent_id) AS ("
+            f"SELECT id, parent_id FROM library_items WHERE id IN ({','.join('?' * len(lote))}) "
+            "UNION SELECT p.id, p.parent_id FROM library_items p JOIN rama ON p.id = rama.parent_id) "
+            "UPDATE library_items SET last_seen_at = ? WHERE id IN (SELECT id FROM rama)",
+            (*lote, visto),
+        )
 
 
 def _relative_path(ruta: str, raiz: str) -> str:
@@ -500,10 +582,21 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
     if not os.path.isdir(raiz) or not os.access(raiz, os.R_OK | os.X_OK):
         raise IntegrationError(i18n.t("No existe o no se puede leer la carpeta {ruta}", ruta=raiz))
     ficheros = _videos(raiz)
-    if not ficheros and tiene_filas:
+    retenidas, sin_huella = _sin_montar(conn, instance.id, raiz, ficheros) if tiene_filas else ([], 0)
+    if not ficheros and retenidas:
+        # The whole folder shows nothing and what it had was on another filesystem: the disk is not mounted.
+        raise IntegrationError(i18n.t(
+            "No se ve ningún vídeo en la carpeta «{nombre}» y lo que tenía estaba en otro disco: no se borra nada, "
+            "por si no está montado. Vuelve a sincronizar cuando lo esté.", nombre=instance.name))
+    if not ficheros and sin_huella:
+        # Rows from before their file's device was kept: an empty folder can't be told from an unmounted disk.
         raise IntegrationError(i18n.t(
             "La carpeta «{nombre}» no tiene vídeos y su biblioteca ya tiene elementos: no se borra nada, por si el "
             "disco no está montado. Si la has vaciado a propósito, quita la instancia.", nombre=instance.name))
+    if retenidas:
+        _conservar(conn, retenidas, visto)
+        logger.warning("Carpeta «%s»: %d vídeo(s) no se ven porque su disco no está montado (como %s); se conservan "
+                       "hasta que vuelva", instance.name, len(retenidas), _escapada(retenidas[0][1]))
     if on_total:
         on_total(len(ficheros))
     busquedas = _Busquedas(conn)

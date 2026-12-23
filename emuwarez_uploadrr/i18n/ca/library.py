@@ -20,6 +20,7 @@ library: dict[str, str] = {
     '{n} vídeos en la carpeta': '{n} vídeos a la carpeta',
     'No existe o no se puede leer la carpeta {ruta}': 'La carpeta {ruta} no existeix o no es pot llegir',
     'La carpeta «{nombre}» no tiene vídeos y su biblioteca ya tiene elementos: no se borra nada, por si el disco no está montado. Si la has vaciado a propósito, quita la instancia.': "La carpeta «{nombre}» no té vídeos i la seva biblioteca ja té elements: no s'esborra res, per si el disc no està muntat. Si l'has buidada a propòsit, treu la instància.",
+    'No se ve ningún vídeo en la carpeta «{nombre}» y lo que tenía estaba en otro disco: no se borra nada, por si no está montado. Vuelve a sincronizar cuando lo esté.': "No es veu cap vídeo a la carpeta «{nombre}» i el que tenia era en un altre disc: no s'esborra res, per si no està muntat. Torna a sincronitzar quan ho estigui.",
     'El elemento {item_id} no es de una carpeta manual': "L'element {item_id} no és d'una carpeta manual",
     'Esta ficha es una película: elige una película de TMDb': 'Aquesta fitxa és una pel·lícula: tria una pel·lícula de TMDb',
     'Esta ficha es una serie: elige una serie de TMDb': 'Aquesta fitxa és una sèrie: tria una sèrie de TMDb',

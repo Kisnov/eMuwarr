@@ -3,6 +3,7 @@ y la ficha de TMDb la confirma el usuario antes de subir. TMDb y MediaInfo van d
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
@@ -183,17 +184,83 @@ def test_sin_identificar_no_se_sube(conn, instancia, lecturas, busquedas):
     assert any("Identifica la ficha en TMDb" in e for e in errores)
 
 
-def test_lo_que_sale_de_la_carpeta_se_quita_pero_una_carpeta_vacia_no_borra_nada(
+def _en_otro_disco(conn, instancia, prefijo=""):
+    """As if the stored files under `prefijo` were on another filesystem (a disk mounted there): their device differs
+    from the folder's."""
+    for fila in conn.execute("SELECT id, external_id, raw_json FROM library_items WHERE instance_id = ? AND "
+                             "item_type IN ('movie', 'episode')", (instancia.id,)).fetchall():
+        if fila["external_id"].split(":", 1)[1].startswith(prefijo):
+            raw = json.loads(fila["raw_json"])
+            raw["file_id"] = [raw["file_id"][0] + 1, raw["file_id"][1]]
+            conn.execute("UPDATE library_items SET raw_json = ? WHERE id = ?", (json.dumps(raw), fila["id"]))
+    conn.commit()
+
+
+def test_lo_que_sale_de_la_carpeta_se_quita_y_vaciarla_la_deja_vacia(
         conn, instancia, carpeta_dir, lecturas, busquedas):
     _escanear(conn, instancia)
     (carpeta_dir / CAPITULOS[1]).unlink()
     _escanear(conn, instancia)
     assert f"episode:{CAPITULOS[1]}" not in _filas(conn, instancia)
+    # Emptied on purpose (an intake folder whose files went up): the same disk is there, so it's a normal sync.
     for rel in (PELI, CAPITULOS[0]):
+        (carpeta_dir / rel).unlink()
+    assert _escanear(conn, instancia) == (0, 0)
+    assert _filas(conn, instancia) == {}
+
+
+def test_una_carpeta_vacia_cuyo_disco_no_esta_montado_no_borra_nada(
+        conn, instancia, carpeta_dir, lecturas, busquedas, fichas):
+    _escanear(conn, instancia)
+    peli = _filas(conn, instancia)[f"peli:{PELI}"]
+    carpeta.identificar(conn, peli["id"], "872585", "movie")
+    antes = set(_filas(conn, instancia))
+    _en_otro_disco(conn, instancia)
+    for rel in (PELI, *CAPITULOS):
+        (carpeta_dir / rel).unlink()   # what an unmounted disk leaves: its empty mount point
+    with pytest.raises(IntegrationError, match="estaba en otro disco"):
+        _escanear(conn, instancia)
+    assert set(_filas(conn, instancia)) == antes
+    assert _filas(conn, instancia)[f"peli:{PELI}"]["tmdb_id"] == "872585"
+
+
+def test_una_carpeta_vacia_con_filas_sin_dispositivo_sigue_sin_borrar_nada(
+        conn, instancia, carpeta_dir, lecturas, busquedas):
+    _escanear(conn, instancia)
+    conn.execute("UPDATE library_items SET raw_json = json_remove(raw_json, '$.file_id') WHERE instance_id = ?",
+                 (instancia.id,))
+    conn.commit()
+    for rel in (PELI, *CAPITULOS):
         (carpeta_dir / rel).unlink()
     with pytest.raises(IntegrationError, match="no tiene vídeos"):
         _escanear(conn, instancia)
     assert f"peli:{PELI}" in _filas(conn, instancia)
+
+
+@pytest.mark.parametrize("sin_punto_de_montaje", [False, True])
+def test_un_disco_montado_dentro_que_no_esta_no_se_poda(
+        conn, instancia, carpeta_dir, lecturas, busquedas, fichas, sin_punto_de_montaje):
+    import shutil
+    _escanear(conn, instancia)
+    serie = _filas(conn, instancia)["serie:shogun:2024:1080p"]
+    carpeta.identificar(conn, serie["id"], "126308")
+    _en_otro_disco(conn, instancia, PACK)
+    # The disk mounted at the pack's folder is gone: its mount point is empty, or not there at all.
+    shutil.rmtree(carpeta_dir / PACK)
+    if not sin_punto_de_montaje:
+        (carpeta_dir / PACK).mkdir()
+    (carpeta_dir / "Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv").write_bytes(b"x")
+    _escanear(conn, instancia)
+    filas = _filas(conn, instancia)
+    assert {f"episode:{c}" for c in CAPITULOS} <= filas.keys()
+    assert filas["serie:shogun:2024:1080p"]["tmdb_id"] == "126308"
+    assert "season:shogun:2024:1080p:1" in filas
+    assert "peli:Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv" in filas
+    # What was on the folder's own disk is still removed when it goes.
+    (carpeta_dir / PELI).unlink()
+    _escanear(conn, instancia)
+    assert f"peli:{PELI}" not in _filas(conn, instancia)
+    assert f"episode:{CAPITULOS[0]}" in _filas(conn, instancia)
 
 
 def test_sin_clave_de_tmdb_escanea_sin_buscar(conn, instancia, lecturas, busquedas):
@@ -529,3 +596,27 @@ def test_nombres_que_dan_ids_distintos_no_cuentan_como_identificados(tmp_path):
     assert ids == {"imdb": "tt1"}
     assert carpeta._ids(["Serie {tmdb-1}/S01E01.mkv", "Serie {tmdb-1}/S01E02.mkv"], [], "tv",
                         str(tmp_path)) == {"tmdb": "1"}
+
+
+def test_un_nombre_que_no_es_utf8_se_salta_y_el_resto_se_escanea(
+        conn, instancia, carpeta_dir, lecturas, busquedas, caplog):
+    raiz = os.fsencode(str(carpeta_dir))
+    os.mkdir(raiz + b"/Pel\xedcula.2020.1080p.WEB-DL.H.264-GRUPO")
+    (open(raiz + b"/Pel\xedcula.2020.1080p.WEB-DL.H.264-GRUPO/pelicula.mkv", "wb")).close()
+    (open(raiz + b"/Otra.Pel\xedcula.2021.1080p.WEB-DL.H.264-GRUPO.mkv", "wb")).close()
+    with caplog.at_level("WARNING"):
+        _escanear(conn, instancia)
+    assert f"peli:{PELI}" in _filas(conn, instancia)
+    assert not any(k.startswith("peli:") and k != f"peli:{PELI}" for k in _filas(conn, instancia))
+    avisos = [r.getMessage() for r in caplog.records if "UTF-8" in r.getMessage()]
+    assert len(avisos) == 2 and all("\\xed" in a for a in avisos)
+
+
+def test_un_capitulo_borrado_de_un_disco_montado_dentro_si_se_poda(conn, instancia, carpeta_dir, lecturas, busquedas):
+    _escanear(conn, instancia)
+    _en_otro_disco(conn, instancia, PACK)
+    # The other episode is still found on that disk: it is mounted, so the one that went was removed.
+    (carpeta_dir / CAPITULOS[1]).unlink()
+    _escanear(conn, instancia)
+    filas = _filas(conn, instancia)
+    assert f"episode:{CAPITULOS[1]}" not in filas and f"episode:{CAPITULOS[0]}" in filas
