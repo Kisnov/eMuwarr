@@ -346,3 +346,23 @@ def test_sin_permisos_que_cambiar_la_base_avisa_una_vez_por_fichero(tmp_path, mo
     avisos = [r.getMessage() for r in caplog.records if r.name == "emuwarez_uploadrr.database"]
     assert avisos == [f"No se pudieron restringir al dueño los permisos de {ruta} (Operation not permitted): otros "
                       "usuarios del sistema podrían leerlo"]
+
+
+@solo_posix
+def test_un_fichero_que_desaparece_entre_el_stat_y_el_chmod_no_avisa(tmp_path, monkeypatch, caplog):
+    """SQLite drops -wal/-shm when the last connection closes: one gone since the stat needs no change and no warning."""
+    import errno
+    import logging
+    from emuwarez_uploadrr import database
+    ruta = tmp_path / "emuwarez_uploadrr.db"
+    connect(ruta).close()
+    os.chmod(ruta, 0o644)
+
+    def desaparece(*_a, **_k):
+        raise FileNotFoundError(errno.ENOENT, "No such file or directory")
+    monkeypatch.setattr(os, "chmod", desaparece)
+    monkeypatch.setattr(database, "_sin_permisos_avisados", set())
+    with caplog.at_level(logging.WARNING, logger="emuwarez_uploadrr.database"):
+        database._solo_para_el_dueno(str(ruta))
+    assert [r for r in caplog.records if r.name == "emuwarez_uploadrr.database"] == []
+    assert database._sin_permisos_avisados == set()

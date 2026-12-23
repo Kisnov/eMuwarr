@@ -94,6 +94,8 @@ def _solo_para_el_dueno(ruta: str) -> None:
             continue
         try:
             os.chmod(fichero, 0o600)
+        except FileNotFoundError:  # gone since the stat (SQLite drops -wal/-shm when the last connection closes)
+            continue
         except OSError as exc:
             if fichero not in _sin_permisos_avisados:
                 _sin_permisos_avisados.add(fichero)
