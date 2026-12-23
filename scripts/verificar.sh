@@ -83,6 +83,7 @@ if [ "$modo" = "--rapid" ]; then
     tests/test_tracker_definition.py
     tests/test_limitador_compartido.py
     tests/test_cliente_unit3d.py
+    tests/test_web_abre_la_base.py
   )
   if tiene_python_mod pytest && tiene_python_mod fastapi; then
     paso "pytest i18n y guardas" "$python_bin" -m pytest -q -p no:cacheprovider "${guardas[@]}"
