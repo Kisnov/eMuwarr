@@ -399,3 +399,42 @@ def test_a_stuck_read_does_not_hold_another_tab_past_the_wait(conn, monkeypatch)
     finally:
         seguir.set()
         primera.join(5)
+
+
+def test_several_stuck_reads_hold_the_panel_one_wait_in_all(conn, monkeypatch):
+    """profiles() shares one ESPERA_A_OTRA among its trackers: with eMuwarez and N.O.B.S both stuck in other tabs, the
+    Panel answers after one wait, not one per tracker."""
+    set_setting(conn, "nobs.api_key", "clave-nobs")
+    conn.commit()
+    dentro = {"EMU": threading.Event(), "NOBS": threading.Event()}
+    seguir = threading.Event()
+
+    def colgada(api_key, base_url=None, **kw):
+        dentro[kw["tracker"]].set()
+        seguir.wait(10)
+        return dict(USUARIO)
+
+    monkeypatch.setattr(emu_profile, "emu_get_user", colgada)
+    monkeypatch.setattr(emu_profile, "ESPERA_A_OTRA", 1.0)
+
+    def pestana(tracker):
+        c = connect(db_path())
+        try:
+            get_profile(c, tracker=tracker)
+        finally:
+            c.close()
+
+    from emuwarez_uploadrr.services.trackers import EMU, obtener
+    otras = [threading.Thread(target=pestana, args=(t,), daemon=True) for t in (EMU, obtener("nobs"))]
+    for hilo in otras:
+        hilo.start()
+    try:
+        assert dentro["EMU"].wait(5) and dentro["NOBS"].wait(5)
+        inicio = time.monotonic()
+        perfil = emu_profile.profiles(conn)
+        assert time.monotonic() - inicio < 1.8  # two waits in turn would take 2 s
+        assert perfil["ratio"] is None and perfil["otros"][0]["ratio"] is None  # nothing saved yet
+    finally:
+        seguir.set()
+        for hilo in otras:
+            hilo.join(5)
