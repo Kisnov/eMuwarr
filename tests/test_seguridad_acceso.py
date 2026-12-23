@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
@@ -219,6 +220,47 @@ def test_la_tabla_no_se_recorre_en_cada_fallo(reloj):
     reloj[0] = 1961                               # ya pasó el minuto
     record_failure("6.6.6.6", "x")
     assert len(auth_service._failures) == 6
+
+
+def test_parallel_logins_cannot_pass_the_limit_together(client, admin_token, monkeypatch):
+    """An attempt counts from before its (slow) check: with the limit in flight, one more is refused unchecked."""
+    from threading import Barrier, Event
+    checking, answer = Barrier(MAX_FAILURES + 1), Event()
+    checked = []
+
+    def slow(password, stored_hash):
+        checked.append(password)
+        checking.wait(10)
+        assert answer.wait(10)
+        return False
+
+    monkeypatch.setattr(auth_service, "verify_password", slow)
+    with ThreadPoolExecutor(MAX_FAILURES) as pool:
+        in_flight = [pool.submit(_login, client, clave="Incorrecta1!") for _ in range(MAX_FAILURES)]
+        checking.wait(10)
+        refused = _login(client, clave="Incorrecta1!")
+        answer.set()
+        codes = [f.result().status_code for f in in_flight]
+    assert refused.status_code == 429 and refused.headers["retry-after"] == "1"
+    assert codes == [401] * MAX_FAILURES and len(checked) == MAX_FAILURES
+    assert _login(client).headers["retry-after"] == str(LOCKOUT_SECONDS)
+    assert auth_service._attempts_in_flight == {}
+
+
+def test_correct_logins_and_database_errors_leave_no_attempt_counted(client, admin_token, monkeypatch):
+    for _ in range(MAX_IP_FAILURES + 1):
+        assert auth_service.reserve_login_attempt("1.1.1.1", "ana") == 0
+        auth_service.release_login_attempt("1.1.1.1", "ana")
+    assert _login(client).status_code == 200
+
+    def broken(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+    with monkeypatch.context() as m:
+        m.setattr(auth_service, "authenticate", broken)
+        for _ in range(MAX_FAILURES + 1):
+            assert _login(client).status_code == 503
+    assert _login(client).status_code == 200
+    assert auth_service._attempts_in_flight == {} and auth_service._failures == {}
 
 
 def test_la_clave_del_usuario_se_recorta():

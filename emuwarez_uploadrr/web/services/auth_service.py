@@ -49,17 +49,48 @@ def _keys(ip: Optional[str], login_name: str) -> list[tuple[tuple[str, Optional[
     return [((ip, login_name.strip().casefold()[:_USERNAME_MAX_LEN]), MAX_FAILURES), ((ip, None), MAX_IP_FAILURES)]
 
 
+def _lockout_wait(ip: Optional[str], login_name: str, now: float) -> int:
+    """Seconds left of the lockout; 1 when only the attempts in flight fill the limit. Call it holding `_lock`."""
+    waits = [0]
+    for key, max_failures in _keys(ip, login_name):
+        failures, last = _failures.get(key, (0, now))
+        remaining = LOCKOUT_SECONDS - (now - last)
+        if failures >= max_failures and remaining > 0:
+            waits.append(math.ceil(remaining))
+        elif (failures if remaining > 0 else 0) + _attempts_in_flight.get(key, 0) >= max_failures:
+            waits.append(1)
+    return max(waits)
+
+
 def lockout_seconds(ip: Optional[str], login_name: str) -> int:
     """Lo que falta para que esa IP pueda volver a probar con ese usuario; 0 si puede."""
     with _lock:
-        now = time.monotonic()
-        waits = [0]
-        for key, max_failures in _keys(ip, login_name):
-            failures, last = _failures.get(key, (0, now))
-            remaining = LOCKOUT_SECONDS - (now - last)
-            if failures >= max_failures and remaining > 0:
-                waits.append(math.ceil(remaining))
-        return max(waits)
+        return _lockout_wait(ip, login_name, time.monotonic())
+
+
+# Login attempts whose password is being checked right now. They count towards the maximums, so parallel requests can't
+# all pass the check before the first one fails; released when answered, so a correct login leaves nothing behind.
+_attempts_in_flight: dict[tuple[str, Optional[str]], int] = {}
+
+
+def reserve_login_attempt(ip: Optional[str], login_name: str) -> int:
+    """Reserves one login attempt BEFORE its password is checked, in the same step that looks at the limits. Returns 0
+    and the caller must `release_login_attempt` once it is answered (after `record_failure`, if it failed); or the
+    seconds to wait, and then nothing is reserved."""
+    with _lock:
+        wait = _lockout_wait(ip, login_name, time.monotonic())
+        if not wait:
+            for key, _ in _keys(ip, login_name):
+                _attempts_in_flight[key] = _attempts_in_flight.get(key, 0) + 1
+        return wait
+
+
+def release_login_attempt(ip: Optional[str], login_name: str) -> None:
+    with _lock:
+        for key, _ in _keys(ip, login_name):
+            left = _attempts_in_flight.pop(key, 0) - 1
+            if left > 0:
+                _attempts_in_flight[key] = left
 
 
 def record_failure(ip: Optional[str], login_name: str) -> None:

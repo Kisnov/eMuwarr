@@ -42,35 +42,38 @@ def _base() -> Iterator[sqlite3.Connection]:
 @router.post("/login", response_model=LoginResponse)
 def login(body: LoginRequest, request: Request) -> LoginResponse:
     from ..services.auth_service import (
-        AuthError, authenticate, create_session, forget_failures_older_than, lockout_seconds, record_failure,
-        record_success, seconds_since_password_change,
+        AuthError, authenticate, create_session, forget_failures_older_than, record_failure, record_success,
+        release_login_attempt, reserve_login_attempt, seconds_since_password_change,
     )
     ip = request.client.host if request.client else None
-    wait = lockout_seconds(ip, body.username)
+    wait = reserve_login_attempt(ip, body.username)
     if wait:
         # Failures against a password that has been reset since (from the CLI, another process) don't lock it.
         with _base() as conn:
             since_change = seconds_since_password_change(conn, body.username)
         if since_change is not None:
             forget_failures_older_than(ip, body.username, since_change)
-            wait = lockout_seconds(ip, body.username)
+            wait = reserve_login_attempt(ip, body.username)
     if wait:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=t("Demasiados intentos fallidos. Prueba de nuevo en {min} min.", min=math.ceil(wait / 60)),
             headers={"Retry-After": str(wait)},
         )
-    with _base() as conn:
-        try:
-            user = authenticate(conn, body.username, body.password)
-        except AuthError:
-            record_failure(ip, body.username)
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=t("Usuario o contraseña incorrectos"),
-            )
-        record_success(ip, body.username)
-        token = create_session(conn, user["id"], user_agent=request.headers.get("user-agent"), ip_address=ip)
+    try:
+        with _base() as conn:
+            try:
+                user = authenticate(conn, body.username, body.password)
+            except AuthError:
+                record_failure(ip, body.username)
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=t("Usuario o contraseña incorrectos"),
+                )
+            record_success(ip, body.username)
+            token = create_session(conn, user["id"], user_agent=request.headers.get("user-agent"), ip_address=ip)
+    finally:
+        release_login_attempt(ip, body.username)
     return LoginResponse(
         token=token,
         username=user["username"],
