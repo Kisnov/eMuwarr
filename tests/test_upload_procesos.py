@@ -17,6 +17,8 @@ from unittest.mock import MagicMock, patch
 import psutil
 import pytest
 
+from tests.hilos_de_subida import esperar_hilo_de_subida
+
 from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.services import upload_execution as ue
 from emuwarez_uploadrr.services.upload_execution import concurrencia, config as cfg, ejecucion, estado
@@ -85,7 +87,7 @@ def _vivo(pid: int) -> bool:
 
 def _terminal(conn, jid, plazo=15.0):
     assert _esperar(lambda: _estado(conn, jid)["status"] in ("completed", "failed", "cancelled"), plazo)
-    time.sleep(0.3)  # el finally del hilo (restaurar config, logs) va justo detrás
+    esperar_hilo_de_subida(jid)  # el finally del hilo (restaurar config, logs) va justo detrás
     return _estado(conn, jid)
 
 

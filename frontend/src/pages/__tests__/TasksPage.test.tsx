@@ -32,7 +32,7 @@ const TAREA: ScheduledTask = {
   interval_minutes: 60, min_interval_minutes: 60, run_at: null, timezone: 'Europe/Madrid',
   opciones: [{ clave: 'dias', etiqueta: 'Días que se conservan', valor: 7, minimo: 1, maximo: 30, nota: '' }],
   manual_allowed: false, enabled: true, last_run_at: null, last_status: 'failed',
-  last_summary: 'No hay API key de eMuwarez configurada', next_run_at: null,
+  last_summary: 'Ningún tracker con peticiones tiene su API key en Configuración', next_run_at: null,
 }
 
 let raiz: Root
@@ -120,10 +120,10 @@ describe('Tareas', () => {
     expect(texto()).toContain('✓ Guardado')
   })
 
-  it('si falla por la clave de eMuwarez, enlaza a Configuración', async () => {
+  it('si falla por la clave de un tracker, enlaza a Configuración', async () => {
     const navegar = vi.fn()
     await montar(navegar)
-    const enlace = [...contenedor.querySelectorAll('a')].find(a => a.textContent?.includes('Revisar eMuwarez en Configuración'))!
+    const enlace = [...contenedor.querySelectorAll('a')].find(a => a.textContent?.includes('Revisar tus trackers en Configuración'))!
     expect(enlace.getAttribute('href')).toBe('/settings')
     await act(async () => { enlace.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })) })
     expect(navegar).toHaveBeenCalledWith('settings')
@@ -192,11 +192,11 @@ describe('Tareas: the list and the open task\'s panel', () => {
     ])
     await montar(vi.fn())
     expect(datos(fila('Sincronizar peticiones'))).toEqual({
-      linea: 'No hay API key de eMuwarez configurada', error: true, cuando: 'Cada 1h', selected: true,
+      linea: 'Ningún tracker con peticiones tiene su API key en Configuración', error: true, cuando: 'Cada 1h', selected: true,
     })
     expect(panelName()).toBe('Sincronizar peticiones')
-    expect(panel().querySelector('.task-panel__line--error')!.textContent).toBe('No hay API key de eMuwarez configurada')
-    expect(panel().textContent).toContain('Revisar eMuwarez en Configuración')
+    expect(panel().querySelector('.task-panel__line--error')!.textContent).toBe('Ningún tracker con peticiones tiene su API key en Configuración')
+    expect(panel().textContent).toContain('Revisar tus trackers en Configuración')
     expect(datos(fila('Sincronizar bibliotecas'))).toEqual({
       linea: '3 elementos importados', error: false, cuando: 'Cada día a las 03:00', selected: false,
     })

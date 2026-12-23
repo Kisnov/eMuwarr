@@ -91,7 +91,7 @@ def test_la_comparacion_lee_el_catalogo_del_tracker_pedido(db_conn, descargas):
 
     sin_leer = ec.get_item_comparison(db_conn, item, tracker=NOBS)
     assert sin_leer == {"available": False, "matches": [],
-                        "message": "El catálogo de N.O.B.S se lee al sincronizar el de eMuwarez."}
+                        "message": "Sincroniza el catálogo de N.O.B.S para ver la comparación."}
 
     ec.sync_emu_catalog(db_conn, force=True, tracker=NOBS)
     emu, nobs = (ec.get_item_comparison(db_conn, item, tracker=t) for t in (EMU, NOBS))
@@ -126,7 +126,7 @@ def test_la_tanda_lee_emuwarez_y_luego_los_trackers_con_clave(db_conn, descargas
     assert [c["tracker"] for c in descargas.llamadas] == ["EMU"]  # Milnueve falló al conectar
     progreso = ec.get_sync_progress()
     assert progreso["error"] is None and progreso["error_otros"].startswith("Milnueve: no responde")
-    assert progreso["torrents"] == 1  # el aviso del final cuenta los de eMuwarez
+    assert (progreso["torrents"], progreso["trackers_read"], progreso["tracker"]) == (1, 1, "emu")
     # Lo de eMuwarez vale: su fallo no deshace la marca de la tanda.
     conn = connect(db_path())
     try:
@@ -152,10 +152,39 @@ def test_the_bar_names_the_tracker_being_read(db_conn, descargas, progreso_limpi
     ec.start_emu_sync_background(mode="full")
     _esperar_fin()
 
-    # Each tracker's count starts from zero, not from eMuwarez's.
+    # Each tracker's count starts from zero, not from the previous one's.
     assert vistos == [("emu", "eMuwarez", 1, 3, 0), ("nobs", "N.O.B.S", 2, 3, 0), ("mnv", "Milnueve", 3, 3, 0)]
     progreso = ec.get_sync_progress()
-    assert (progreso["tracker"], progreso["torrents"]) == ("emu", 2)  # the end notice is eMuwarez's
+    assert (progreso["trackers_read"], progreso["torrents"]) == (3, 4)  # the end notice counts them all
+
+
+def test_without_eMuwarez_key_the_run_reads_the_other_trackers(db_conn, descargas, progreso_limpio):
+    set_setting(db_conn, "emu.api_key", "")
+    set_setting(db_conn, "nobs.api_key", "KEY-NOBS")
+    db_conn.commit()
+    descargas.torrents = {"NOBS": [_peli(3, 7)]}
+    assert ec.start_emu_sync_background(mode="full") == {"status": "started"}
+    _esperar_fin()
+
+    assert [c["tracker"] for c in descargas.llamadas] == ["NOBS"]
+    p = ec.get_sync_progress()
+    assert (p["error"], p["error_otros"], p["tracker_nombre"], p["torrents"], p["tracker_n"], p["trackers_total"]) == (
+        None, None, "N.O.B.S", 1, 1, 1)
+    assert ec.seconds_until_next_sync(db_conn, "full") > 0  # it was read: the day counts
+
+
+def test_when_emuwarez_fails_the_others_are_read_and_the_run_is_not_a_failure(db_conn, descargas, progreso_limpio):
+    set_setting(db_conn, "nobs.api_key", "KEY-NOBS")
+    db_conn.commit()
+    descargas.torrents = {"NOBS": [_peli(3, 7)]}
+    descargas.fallo = {"EMU": IntegrationError("no responde")}
+    ec.start_emu_sync_background(mode="full")
+    _esperar_fin()
+
+    p = ec.get_sync_progress()
+    assert p["error"] is None and p["error_otros"].startswith("eMuwarez: no responde")
+    assert (p["tracker"], p["torrents"], p["trackers_read"]) == ("nobs", 1, 1)
+    assert ec.seconds_until_next_sync(db_conn, "full") > 0
 
 
 def test_a_tracker_keyed_during_the_run_is_read_too(db_conn, descargas, progreso_limpio, monkeypatch):

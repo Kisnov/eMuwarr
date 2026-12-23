@@ -401,5 +401,5 @@ def test_el_nombre_de_una_tarea_ya_instalada_se_pone_al_dia_sin_tocar_cada_cuant
     db_conn.commit()
     ensure_default_tasks(db_conn)
     tarea = {t["task_key"]: t for t in list_scheduled_tasks(db_conn)}[TASK_EMU_SYNC]
-    assert tarea["name"] == "Sincronizar peticiones" and "cada otro tracker con clave" in tarea["description"]
+    assert tarea["name"] == "Sincronizar peticiones" and "de cada tracker con clave" in tarea["description"]
     assert tarea["interval_minutes"] == 720

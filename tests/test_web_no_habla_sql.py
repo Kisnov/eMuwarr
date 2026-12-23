@@ -18,10 +18,10 @@ import pathlib
 import re
 import tokenize
 
-# Solo los ENDPOINTS. web/services/auth_service.py se queda fuera a
-# propósito: la tabla `users` es de la capa web (sesiones y login), no del
-# dominio de medios, y ahí el SQL está en su sitio.
-API = pathlib.Path(__file__).resolve().parents[1] / "emuwarez_uploadrr" / "web" / "api"
+# All of web/, not just the endpoints: a web service is the same front door. web/services/auth_service.py is the one
+# exception on purpose: the `users` table belongs to the web layer (sessions and login), not to the media domain.
+WEB = pathlib.Path(__file__).resolve().parents[1] / "emuwarez_uploadrr" / "web"
+ALLOWED = {"web/services/auth_service.py"}
 
 _SQL = re.compile(r"\b(SELECT|INSERT\s+INTO|UPDATE|DELETE\s+FROM)\b", re.I)
 
@@ -47,9 +47,10 @@ def test_la_guarda_ve_fstrings_y_executemany():
 
 def test_ningun_endpoint_ejecuta_sql():
     culpables = []
-    for f in sorted(API.rglob("*.py")):
-        if _ejecuta_sql(f.read_text()):
-            culpables.append(str(f.relative_to(API.parent.parent)))
+    for f in sorted(WEB.rglob("*.py")):
+        rel = f.relative_to(WEB.parent).as_posix()
+        if rel not in ALLOWED and _ejecuta_sql(f.read_text()):
+            culpables.append(rel)
     assert not culpables, (
         "\nSQL dentro de la capa web:\n  " + "\n  ".join(culpables)
         + "\n\nMueve la consulta a services/ con un nombre que diga qué pregunta,"

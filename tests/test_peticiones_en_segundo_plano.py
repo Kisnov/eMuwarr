@@ -73,7 +73,7 @@ def test_arranca_en_segundo_plano_y_vuelve_al_instante(db_conn, monkeypatch, avi
         progreso = reqs.get_request_sync_progress()
         # El recorrido sigue a medias y ya se sabe en qué página va.
         assert (progreso["active"], progreso["done"], progreso["page"], progreso["total_pages"]) == (True, False, 1, 3)
-        assert progreso["phase"] == "Descargando peticiones…"
+        assert progreso["phase"] == "Descargando peticiones de eMuwarez…"
     finally:
         estado["seguir"].set()
 
@@ -241,10 +241,10 @@ def test_con_otra_sincronizacion_en_marcha_no_se_toca_su_progreso(db_conn, monke
     estado = _fetch_lento(monkeypatch)
     reqs._SYNC_EN_CURSO.acquire()
     try:
-        reqs._set_progress(active=True, phase="Descargando peticiones…", page=4, total_pages=9)
+        reqs._set_progress(active=True, phase="Descargando peticiones de eMuwarez…", page=4, total_pages=9)
         assert reqs.start_requests_sync_background(force=True) == {"status": "started"}
         progreso = reqs.get_request_sync_progress()
-        assert (progreso["active"], progreso["page"], progreso["phase"]) == (True, 4, "Descargando peticiones…")
+        assert (progreso["active"], progreso["page"], progreso["phase"]) == (True, 4, "Descargando peticiones de eMuwarez…")
         # Y si todavía no ha escrito su progreso, se dice que hay una en marcha en vez de fingir que arranca.
         reqs._set_progress(active=False)
         resultado = reqs.start_requests_sync_background(force=True)
