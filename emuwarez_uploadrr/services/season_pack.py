@@ -757,17 +757,15 @@ def variante_del_pack(episode_entries: list[dict], tracker: str, *, anime: bool 
 
 def _con_idiomas(episode_entries: list[dict], idiomas_audio: dict | None, *, read_file: bool = True) -> list[dict]:
     """Los capítulos con el audio que tendrán con los idiomas elegidos por posición: lo que miran las normas. Each
-    episode with its file's audio languages first (with_file_languages): Sonarr reports es-419 audio as "spa", so
-    without the read a Latin American episode would pass as Castilian. Subtitles stay Sonarr's: Latin American ones
-    count as Spanish for every tracker, so the read can't change the verdict there."""
+    episode with its file's languages first (with_file_languages), as a single upload has: Sonarr reports es-419 audio
+    as "spa", so without the read a Latin American episode would pass as Castilian, and a subtitle track that is no
+    longer in the file would let through an episode that needs it. `read_file` False: a whole list judged without
+    reading any video (also_upload.candidates)."""
     from .media_info_service import with_file_languages
     from .tracker_rules import with_chosen_languages
 
-    def with_file_audio(ep: dict) -> dict:
-        if not read_file:  # a whole list judged without reading any video (also_upload.candidates)
-            return ep
-        return {**ep, "audio_languages": with_file_languages(ep).get("audio_languages")}
-    return [{**e, "episode": with_chosen_languages(with_file_audio(e["episode"]), languages=idiomas_audio)}
+    return [{**e, "episode": with_chosen_languages(with_file_languages(e["episode"]) if read_file else e["episode"],
+                                                   languages=idiomas_audio)}
             for e in episode_entries]
 
 

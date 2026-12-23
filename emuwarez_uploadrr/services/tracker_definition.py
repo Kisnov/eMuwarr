@@ -22,7 +22,9 @@ What a file holds (version 2):
   Uploadrr writes its own: `format` (`standard`, or `latino`: no AKA and [SUBS] / [CAST] before the group) and
   `replace` (whole words it spells differently: `{"DUAL": "Dual-Audio"}`). Both are for `style` `uploadrr` only.
 - `image_hosts`: the screenshot hosts it accepts; empty, any.
-- `upload`: fixed values of its torrents: `torrent_comment` (left out, eMuwarr's).
+- `upload`: fixed values of its torrents: `torrent_comment` (left out, eMuwarr's), and what its description can't have
+  or must: `logo` false (no title logo), `episode_screens` false (a pack's screenshots only from its first episode,
+  whatever the user's setting) and `thumbnail_width` (pixels; left out, the one in Uploadrr's config).
 - `categories`, `types`, `resolutions`, `defaults`, `search`: its UNIT3D ids, read from its upload form.
 - `type_by_codec`: for a tracker with one type per video codec, `{"encode": {"avc": 15, "hevc": 10, "*": 16}}`: the
   id of that type by codec (lowercase, no dots or hyphens), `*` (always there) being any other codec; `*` can be 0:
@@ -224,7 +226,12 @@ _NAMING = {
     "format": (_one_of(NAMING_FORMATS), "standard"),
     "replace": (_words, {}),
 }
-_UPLOAD = {"torrent_comment": (_text, "")}
+_UPLOAD = {
+    "torrent_comment": (_text, ""),
+    "logo": (_flag, True),
+    "episode_screens": (_flag, True),
+    "thumbnail_width": (_count, 0),
+}
 
 
 def token_key(token: str) -> str:
