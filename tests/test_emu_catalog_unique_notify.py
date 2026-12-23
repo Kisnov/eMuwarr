@@ -38,6 +38,11 @@ def _movie(conn, title, emu_in_catalog, *, spanish_ok: int | None = 1):
     conn.commit()
 
 
+def _cuerpo(movies: int) -> str:
+    return (f"Tu biblioteca tiene {movies} películas, 0 temporadas y 0 episodios que todavía no "
+            "están en eMuwarez.")
+
+
 def test_first_computation_notifies(db_conn):
     _movie(db_conn, "Unique Movie", emu_in_catalog=0)
     _notify_if_unique_content_changed(db_conn)
@@ -45,7 +50,7 @@ def test_first_computation_notifies(db_conn):
     notes = list_notifications(db_conn)
     assert len(notes) == 1
     assert notes[0]["event_type"] == "content_unique_changed"
-    assert "1 películas" in notes[0]["body"]
+    assert notes[0]["body"] == _cuerpo(1)
 
 
 def test_unchanged_counts_do_not_renotify(db_conn):
@@ -67,7 +72,7 @@ def test_changed_counts_notify_again(db_conn):
     _notify_if_unique_content_changed(db_conn)
     notes = list_notifications(db_conn)
     assert len(notes) == 2
-    assert "2 películas" in notes[0]["body"]
+    assert notes[0]["body"] == _cuerpo(2)
 
 
 def test_zero_unique_content_does_not_notify_on_first_run(db_conn):
@@ -97,7 +102,7 @@ def test_fewer_unique_items_do_not_notify(db_conn):
     _notify_if_unique_content_changed(db_conn)
     notes = list_notifications(db_conn)
     assert len(notes) == 2
-    assert "2 películas" in notes[0]["body"]
+    assert notes[0]["body"] == _cuerpo(2)
 
 
 def test_discord_only_notice_commits_before_posting(db_conn, monkeypatch):
