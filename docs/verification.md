@@ -51,8 +51,6 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   `sitio/`, `docs/capturas/`, the frontend favicons or the workflow itself, or by hand.
 - `trivy.yml` (daily, or by hand) scans the published `:latest` and `:dev` images with Trivy's official image pinned by
   digest (CRITICAL/HIGH vulnerabilities that already have a fix) and uploads the SARIF to Code scanning, next to CodeQL.
-- `claude.yml` runs Claude Code when Kisnov posts a new comment containing `@claude` on an issue, a PR or a PR's code
-  (one run at a time per issue or PR; needs the `CLAUDE_CODE_OAUTH_TOKEN` secret).
 - `diagnostico-fallos.yml` checks each open `bug` issue on open, edit and reopen: when its «Diagnóstico» field is
   empty, a placeholder or under 40 characters, it adds the `falta-diagnostico` label and asks once in a comment; an edit
   with a real diagnostic removes the label.

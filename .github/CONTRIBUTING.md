@@ -41,7 +41,7 @@ El CI corre en cada PR. Un PR de una rama de este repo con la etiqueta `imagen` 
 `ghcr.io/kisnov/emuwarr:pr-<número>`, para probarlo en un NAS antes de fusionarlo (por ejemplo, una migración que
 reescribe datos); el resto se prueba junto en `:dev` tras fusionarlo. CodeRabbit revisa solo los PR a `dev`; los que
 van sobre otra rama, cuando se le pide con un comentario `@coderabbitai review`.
-Qodo y PR-Agent (con el plan gratuito de Gemini, `.github/workflows/pr-agent.yml`) revisan cada PR al abrirlo.
+Codex y Gitar revisan cada PR al abrirlo.
 
 ## Licencia
 
