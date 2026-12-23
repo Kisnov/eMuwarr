@@ -35,7 +35,7 @@ def test_discord(
     body: TestDiscordRequest,
     current_user: dict = Depends(require_auth),
 ) -> IntegrationTestResult:
-    from emuwarez_uploadrr.database import get_setting_canonical
+    from emuwarez_uploadrr.services.settings import get_setting_canonical
     from emuwarez_uploadrr.services.notifications import send_discord_test
 
     webhook_url = body.webhook_url
@@ -52,7 +52,7 @@ def test_telegram(
     body: TestTelegramRequest,
     current_user: dict = Depends(require_auth),
 ) -> IntegrationTestResult:
-    from emuwarez_uploadrr.database import get_setting_canonical
+    from emuwarez_uploadrr.services.settings import get_setting_canonical
     from emuwarez_uploadrr.services.notifications import send_telegram_test
 
     bot_token = body.bot_token
