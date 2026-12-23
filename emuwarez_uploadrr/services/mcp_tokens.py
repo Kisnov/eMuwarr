@@ -173,6 +173,7 @@ def create_token(conn: sqlite3.Connection, name: str, scope: str) -> tuple[int, 
     if scope not in CREATABLE_SCOPES:
         raise InvalidToken("scope")
     token = _PREFIX + secrets.token_urlsafe(32)
+    _known_hashes.add(_hash(token))
     cur = conn.execute(
         "INSERT INTO mcp_tokens (name, scope, token_hash) VALUES (?, ?, ?)", (name, scope, _hash(token)))
     return int(cur.lastrowid), token
@@ -205,6 +206,23 @@ def find(conn: sqlite3.Connection, candidate: Optional[str]) -> Optional[dict]:
     if found is None or not hmac.compare_digest(found["token_hash"], digest):
         return None
     return {"id": found["id"], "name": found["name"], "scope": found["scope"], "last_used_at": found["last_used_at"]}
+
+
+# The digests of the tokens as last read in this process: lets /mcp tell a real token from a wrong one while an address
+# is held off, without opening the DB. Only a hint: whatever it lets through is still checked by `find`.
+_known_hashes: set[str] = set()
+
+
+def remember_hashes(conn: sqlite3.Connection) -> None:
+    """Refreshes the hint. Called on each bad token, so it is fresh by the time an address is held off; a token created
+    later is added by `create_token`, and a revoked one goes at its next use."""
+    global _known_hashes
+    _known_hashes = {row[0] for row in conn.execute("SELECT token_hash FROM mcp_tokens")}
+
+
+def may_be_valid(candidate: Optional[str]) -> bool:
+    """Whether `candidate` was a token's value the last time this process read them, without the DB."""
+    return bool(candidate) and len(candidate) <= _MAX_CANDIDATE and _hash(candidate) in _known_hashes
 
 
 def record_use(conn: sqlite3.Connection, token: dict) -> None:

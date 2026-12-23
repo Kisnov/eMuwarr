@@ -174,4 +174,4 @@ instalación, vayan donde vayan. De los ficheros solo sale el nombre, nunca la r
 - Cada llamada queda en el registro con el nombre del token que la hizo, y cada petición rechazada (token malo, host u
   origen no permitido, demasiadas peticiones) como aviso, con la dirección de donde vino y nunca el token.
 - Cada token puede hacer 120 llamadas por minuto (en un lote de hasta 20 mensajes cuenta cada uno). Una dirección que
-  insiste con tokens malos se frena un minuto.
+  insiste con tokens malos se frena un minuto; un token válido desde ella sigue entrando.
