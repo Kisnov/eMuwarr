@@ -10,9 +10,9 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 CARPETA = RAIZ / "frontend" / "src" / "assets" / "iconos"
 
-# Sitios sin icono utilizable: Crunchyroll no deja bajarlo y a VRV (cerrado) Google no lo conoce. Salen con el de
-# reserva. Si un día se consigue el de alguno, se quita de aquí.
-SIN_ICONO = {"crunchyroll.com", "vrv.co"}
+# Sitios sin icono utilizable: a VRV (cerrado) Google no lo conoce. Sale con el de reserva. Si un día se consigue,
+# se quita de aquí.
+SIN_ICONO = {"vrv.co"}
 
 
 def _script():

@@ -3,7 +3,7 @@
 # Usa la imagen ya construida en ghcr.io/kisnov/emuwarr, así
 # que "docker compose up -d" no necesita compilar nada (ni el frontend ni
 # clonar Uploadrr en build time). Para construir la imagen tú mismo a
-# partir del código local, usa docker-compose.example.yml en su lugar.
+# partir del código local, mira las líneas comentadas junto a `image:`.
 #
 # NOTAS IMPORTANTES:
 #
@@ -34,6 +34,9 @@
 services:
   emuwarr:
     image: ghcr.io/kisnov/emuwarr:${EMUWARR_TAG:-${EMUWAREZ_UPLOADRR_TAG:-latest}}
+    # Para construirla desde el código clonado, sustituye la línea de arriba por estas dos:
+    # image: emuwarr:local
+    # build: .
     container_name: emuwarr
     restart: unless-stopped
     # El log de Docker lleva una línea por petición y no rota solo: sin esto crece sin límite.

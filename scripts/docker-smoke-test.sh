@@ -9,6 +9,7 @@
 #   PORT=9494                            puerto local a mapear
 #   CONTEXTO=.                           carpeta, o repositorio.git#commit, con el código que se construye
 #   KEEP_CONTAINER=0                     si 1, no limpia el contenedor al salir
+#   SMOKE_UID=1000                       UID (o UID:GID) con que corre el contenedor si el script corre como root
 
 set -euo pipefail
 
@@ -32,10 +33,24 @@ log_info() { echo "  $*"; }
 TMPDIR_SMOKE=$(mktemp -d)
 mkdir -p "$TMPDIR_SMOKE/config" "$TMPDIR_SMOKE/data" "$TMPDIR_SMOKE/uploads" "$TMPDIR_SMOKE/uploadrr-mount"
 
+# Like a NAS install (`user:` in the compose), never as root: the volumes belong to this user, and everything the
+# image needs to write must work with them. As root, the volumes are handed to SMOKE_UID instead.
+if [ "$(id -u)" = "0" ]; then
+    # A bare UID also becomes the GID; a UID:GID value is used as given.
+    case "${SMOKE_UID:=1000}" in
+        *:*) CONTAINER_USER="$SMOKE_UID" ;;
+        *)   CONTAINER_USER="$SMOKE_UID:$SMOKE_UID" ;;
+    esac
+    chown -R "$CONTAINER_USER" "$TMPDIR_SMOKE/config" "$TMPDIR_SMOKE/data" "$TMPDIR_SMOKE/uploads"
+else
+    CONTAINER_USER="$(id -u):$(id -g)"
+fi
+
 cleanup() {
     if [ "${KEEP_CONTAINER:-0}" = "0" ]; then
         docker rm -f "$CONTAINER_NAME" 2>/dev/null || true
-        # El contenedor corre como root y deja ficheros suyos en /config: no poder borrarlos no es un fallo de la imagen.
+        # Files the container left behind are this user's (or SMOKE_UID's as root): failing to delete them is not an
+        # image failure.
         rm -rf "$TMPDIR_SMOKE" 2>/dev/null || log_warn "Quedan ficheros del contenedor en $TMPDIR_SMOKE"
     else
         log_warn "KEEP_CONTAINER=1: contenedor '$CONTAINER_NAME' mantenido"
@@ -96,6 +111,7 @@ fi
 log_info "Arrancando contenedor $CONTAINER_NAME en puerto $PORT..."
 docker run -d \
     --name "$CONTAINER_NAME" \
+    --user "$CONTAINER_USER" \
     -e CONFIG_DIR=/config \
     -e TZ=Europe/Madrid \
     -p "${PORT}:9494" \
@@ -104,7 +120,7 @@ docker run -d \
     -v "${TMPDIR_SMOKE}/uploads:/uploads" \
     "$IMAGE_NAME" >/dev/null
 
-log_ok "Contenedor arrancado"
+log_ok "Contenedor arrancado como $CONTAINER_USER"
 
 # 3. Esperar que la app responda
 log_info "Esperando que la app responda (timeout ${TIMEOUT}s)..."
@@ -208,6 +224,16 @@ if docker exec "$CONTAINER_NAME" test -f /opt/Uploadrr/upload.py 2>/dev/null; th
     PASS=$((PASS + 1))
 else
     log_fail "Uploadrr NO está en la imagen (/opt/Uploadrr/upload.py falta)"
+    FAIL=$((FAIL + 1))
+fi
+# Importing upload.py loads every module Uploadrr needs (src/utils/imports.py checks its dependencies) without
+# starting an upload: a missing package or a broken import fails here, not on the first real upload.
+if docker exec -w /opt/Uploadrr "$CONTAINER_NAME" python -c "import upload" >/dev/null 2>&1; then
+    log_ok "Uploadrr importa sus módulos como $CONTAINER_USER"
+    PASS=$((PASS + 1))
+else
+    log_fail "Uploadrr no arranca en la imagen (python -c 'import upload' falla):"
+    docker exec -w /opt/Uploadrr "$CONTAINER_NAME" python -c "import upload" 2>&1 | tail -10 || true
     FAIL=$((FAIL + 1))
 fi
 

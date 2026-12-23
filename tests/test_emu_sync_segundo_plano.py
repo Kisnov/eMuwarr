@@ -12,12 +12,15 @@ import pytest
 
 from emuwarez_uploadrr.database import connect, db_path, get_state, init_db, set_state
 from emuwarez_uploadrr.services import emu_catalog as ec
+from emuwarez_uploadrr.services.settings import set_setting
 
 
 @pytest.fixture(autouse=True)
 def progreso_limpio(isolated_db):
     conn = connect(db_path())
     init_db(conn)
+    set_setting(conn, "emu.api_key", "clave-emu")
+    conn.commit()
     conn.close()
     ec._set_progress(active=False, done=False, error=None, phase="")
     yield
@@ -177,7 +180,6 @@ def test_tras_un_429_no_se_restaura_la_marca(isolated_db, sync_falsa, eventos):
 
 def test_un_429_de_otro_tracker_tambien_conserva_la_marca(isolated_db, sync_falsa, eventos, monkeypatch):
     from emuwarez_uploadrr.integrations.base import IntegrationError
-    from emuwarez_uploadrr.services.settings import set_setting
 
     conn = connect(db_path())
     set_setting(conn, "nobs.api_key", "clave-nobs")
@@ -185,8 +187,6 @@ def test_un_429_de_otro_tracker_tambien_conserva_la_marca(isolated_db, sync_fals
     conn.close()
 
     def sync(conn, *, force=False, mode="incremental", tracker=None):
-        if tracker is None:
-            raise IntegrationError("eMuwarez no responde", status=503)
         raise IntegrationError("lento", status=429 if tracker.id == "nobs" else 503)
 
     monkeypatch.setattr(ec, "sync_emu_catalog", sync)
@@ -195,6 +195,19 @@ def test_un_429_de_otro_tracker_tambien_conserva_la_marca(isolated_db, sync_fals
     assert _esperar(_terminada)
     # eMuwarez's 503 alone would give the hour back, but NOBS asked us to slow down.
     assert ec.start_emu_sync_background()["status"] == "throttled"
+    assert ec.get_sync_progress()["error"] == "eMuwarez: lento; N.O.B.S: lento"
+
+
+def test_without_any_key_it_says_so_and_gives_the_hour_back(isolated_db, sync_falsa, eventos):
+    conn = connect(db_path())
+    set_setting(conn, "emu.api_key", "")
+    conn.commit()
+    conn.close()
+    assert ec.start_emu_sync_background()["status"] == "started"
+    assert _esperar(_terminada)
+    assert sync_falsa.llamadas == []
+    assert ec.get_sync_progress()["error"] == "Sin ninguna API key de tracker en Configuración"
+    assert not _estado(ec.SYNC_STATE_KEY)
 
 
 # --- las rutas que usa la interfaz ----------------------------------------------------------------------

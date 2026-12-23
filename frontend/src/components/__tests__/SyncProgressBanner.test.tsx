@@ -28,7 +28,8 @@ describe('SyncProgressBanner', () => {
     progreso.catalog = null
   })
 
-  it.each(['Descargando peticiones…', 'Downloading requests…'])('shows the page while "%s"', async fase => {
+  it.each(['Descargando peticiones de eMuwarez…', 'Downloading requests from eMuwarez…',
+    "S'estan baixant les peticions de eMuwarez…"])('shows the page while "%s"', async fase => {
     progreso.phase = fase
     await montar(<SyncProgressBanner />)
     expect(detalle()).toMatch(/2\/5/)
@@ -51,7 +52,7 @@ describe('SyncProgressBanner', () => {
     expect(detalle()).toBe('2/7; pág. 3/10')
   })
 
-  it('keeps eMuwarez for an older server and for its own error', async () => {
+  it('keeps eMuwarez for an older server, and names the tracker of a run that failed', async () => {
     progreso.requests = false
     progreso.catalog = catalog
     await montar(<SyncProgressBanner />)
@@ -60,6 +61,6 @@ describe('SyncProgressBanner', () => {
     await desmontar()
     progreso.catalog = { ...catalog, error: 'boom', tracker: 'nobs', tracker_nombre: 'N.O.B.S', trackers_total: 3 }
     await montar(<SyncProgressBanner />)
-    expect(label()).toBe('eMuwarez')
+    expect(label()).toBe('N.O.B.S')
   })
 })

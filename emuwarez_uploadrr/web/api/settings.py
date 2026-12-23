@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, field_validator
 from ..dependencies import open_db, require_auth
 from ... import i18n
 from ...i18n import set_language, t
-from ...services.settings import escribir_ajuste, estado_secreto, leer_ajuste, set_setting
+from ...services.settings import escribir_ajuste, estado_secreto, get_setting_canonical, leer_ajuste, set_setting
 from ...services.library.excluded_groups import excluded_groups
 from ...services.ajustes_registro import (
     AJUSTES, ERROR_URL_QBIT_CON_CREDENCIALES, SECRET, error_de, error_de_url_app, error_de_url_publica,
@@ -33,7 +33,6 @@ from ...services.tracker_options import (
 )
 from ...services.trackers import EMU, TRACKERS
 from ...services.integration_tests import test_tmdb_connection, test_emuwarez_connection
-from ...database import get_setting_canonical
 from ...integrations.base import lleva_credenciales, url_ilegible
 from ...integrations.qbittorrent import misma_webui
 

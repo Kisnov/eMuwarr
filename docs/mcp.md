@@ -149,7 +149,7 @@ Con un token de «Lectura y sincronizar», además:
 | Herramienta | Qué hace |
 |---|---|
 | `sync_library` | Sincroniza la biblioteca con Radarr y Sonarr, como el botón de la Biblioteca (como mucho una vez cada 10 minutos). |
-| `sync_requests` | Lee las peticiones de eMuwarez, con el mismo freno que el botón (sin «Forzar»). |
+| `sync_requests` | Lee las peticiones de cada tracker con clave, con el mismo freno que el botón (sin «Forzar»). |
 | `sync_catalog` | Lee el catálogo de cada tracker (`incremental` o `full`), con los mismos límites de una vez por hora y por día. |
 | `read_my_uploads` | Lanza ahora la tarea «Tus subidas», si se puede lanzar a mano (como mucho una vez cada 30 minutos). |
 | `get_sync_progress` | Cómo va cada sincronización (biblioteca, peticiones, catálogo) y si está en marcha, y el estado y el último resultado de «Tus subidas». |
