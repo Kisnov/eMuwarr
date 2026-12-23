@@ -239,7 +239,7 @@ def _build_library_filter(
 # detrás de una película de 4 GB en "Tamaño (Más)" — el orden contradecía a la
 # vista (auditoría de tablas).
 #
-# Suma solo capítulos, igual que _size_rollup: la sincronización SÍ guarda en
+# Suma solo capítulos, igual que _aggregate_size: la sincronización SÍ guarda en
 # la temporada la suma de sus capítulos (_update_season_rollup), así que sumar
 # temporadas + capítulos contaba la serie dos veces, y una serie de 54 GB se
 # ordenaba como si tuviera 109 y adelantaba a una película de 76.

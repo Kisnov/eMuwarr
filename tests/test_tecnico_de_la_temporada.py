@@ -26,10 +26,7 @@ def test_un_capitulo_faltante_no_borra_el_audio_ni_el_codec_de_la_temporada(conn
     fila(item_type="episode", title="E3", local_status="Faltante", parent_id=temp, season_number=1, external_id="e3")
     conn.commit()
 
-    for ficha, lista in (
-        (library._child_quality_rollup(conn, temp, "season"), library._batch_rollups(conn, [], [temp], True)[temp]),
-        (library._child_quality_rollup(conn, serie, "series"), library._batch_rollups(conn, [serie], [], True)[serie]),
-    ):
-        assert ficha == lista["quality"]
-        assert ficha["audio_languages"] == "spa" and ficha["video_codec"] == "x265"
-        assert ficha["resolution"] == "1080p" and ficha["provider"] == "AMZN"
+    agregados = library._batch_rollups(conn, [serie], [temp], True)
+    for calidad in (agregados[temp]["quality"], agregados[serie]["quality"]):
+        assert calidad["audio_languages"] == "spa" and calidad["video_codec"] == "x265"
+        assert calidad["resolution"] == "1080p" and calidad["provider"] == "AMZN"

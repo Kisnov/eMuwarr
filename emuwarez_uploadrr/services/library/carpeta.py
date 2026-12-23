@@ -327,7 +327,7 @@ def filas_a_podar(conn, instance_id: int, visto: str, marcas: dict[int, Optional
 def recalcular_padres(conn, instance_id: int) -> None:
     """The status of the seasons and series with held episodes (Faltante), from the episodes they have. After the prune:
     an episode it removes would still count as available. Does NOT commit."""
-    from .rollups import _local_status_rollup
+    from .rollups import _batch_rollups
     temporadas: set[int] = set()
     series: set[int] = set()
     for temporada, serie in conn.execute(
@@ -337,10 +337,8 @@ def recalcular_padres(conn, instance_id: int) -> None:
         temporadas.add(temporada)
         if serie is not None:
             series.add(serie)
-    for tipo, filas in ((MediaKind.SEASON.value, temporadas), (MediaKind.SERIES.value, series)):
-        for fila_id in sorted(filas):
-            if estado := _local_status_rollup(conn, fila_id, tipo):
-                conn.execute("UPDATE library_items SET local_status = ? WHERE id = ?", (estado, fila_id))
+    for fila_id, agregado in sorted(_batch_rollups(conn, list(series), list(temporadas), False).items()):
+        conn.execute("UPDATE library_items SET local_status = ? WHERE id = ?", (agregado["local_status"], fila_id))
 
 
 def _relative_path(ruta: str, raiz: str) -> str:

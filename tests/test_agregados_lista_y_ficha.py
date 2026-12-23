@@ -1,24 +1,12 @@
-"""La lista y la ficha agregan una serie o temporada igual.
-
-La lista calcula los agregados de todas sus filas de golpe (_batch_rollups) y
-la ficha, de una en una con sus propios ayudantes. Son dos copias de la misma
-regla, así que aquí se cruzan: lo que enseña la fila tiene que ser lo que
-enseña la ficha.
-"""
+"""La lista y la ficha enseñan lo mismo de una serie o temporada: el agregado de sus capítulos (_batch_rollups)."""
 from __future__ import annotations
 
 import pytest
 
 from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services.library import (
-    _ROLLUP_EMPTY,
-    _batch_rollups,
-    _child_quality_rollup,
-    _local_status_rollup,
-    _nomenclature_rollup,
-    _rollup_path,
-    _size_rollup,
-)
+from emuwarez_uploadrr.services.library import _batch_rollups
+from emuwarez_uploadrr.services.settings import set_setting
+from emuwarez_uploadrr.web.api.library import _to_lib_response
 
 
 @pytest.fixture
@@ -47,25 +35,48 @@ def conn(tmp_path):
     c.close()
 
 
+CAMPOS = ("local_status", "nomenclature_status", "size_bytes", "path", "provider", "resolution", "source",
+          "release_group", "release_groups", "video_codec", "audio_codec", "audio_languages", "subtitle_languages")
+
+
+def _fichas(conn, ignorar_especiales):
+    """{título: (fila de la lista, ficha)} de todas las series y temporadas, solo con lo que se agrega."""
+    set_setting(conn, "series.ignore_specials", "true" if ignorar_especiales else "false")
+    filas = [dict(f) for f in conn.execute("SELECT * FROM library_items WHERE item_type IN ('series', 'season')")]
+    lista = _batch_rollups(conn, [f["id"] for f in filas if f["item_type"] == "series"],
+                           [f["id"] for f in filas if f["item_type"] == "season"], ignorar_especiales)
+
+    def campos(respuesta):
+        return {c: getattr(respuesta, c) for c in CAMPOS}
+
+    return {f["title"]: (campos(_to_lib_response(f, conn, lista)), campos(_to_lib_response(f, conn))) for f in filas}
+
+
 @pytest.mark.parametrize("ignorar_especiales", [True, False])
 def test_la_lista_agrega_igual_que_la_ficha(conn, ignorar_especiales):
-    filas = conn.execute("SELECT id, item_type FROM library_items WHERE item_type IN ('series', 'season')").fetchall()
-    series = [f["id"] for f in filas if f["item_type"] == "series"]
-    temporadas = [f["id"] for f in filas if f["item_type"] == "season"]
-    lista = _batch_rollups(conn, series, temporadas, ignorar_especiales)
-    for f in filas:
-        i, tipo = f["id"], f["item_type"]
-        ficha = {
-            "nomenclature": _nomenclature_rollup(conn, i, tipo, ignorar_especiales),
-            "size": _size_rollup(conn, i, tipo, ignorar_especiales),
-            "local_status": _local_status_rollup(conn, i, tipo, ignorar_especiales),
-            "quality": _child_quality_rollup(conn, i, tipo, ignorar_especiales),
-            "path": _rollup_path(conn, i, tipo, ignorar_especiales),
-        }
-        fila = dict(lista.get(i, {k: None for k in ficha}))
-        # Sin capítulos la lista no trae calidad; la fila la pinta vacía igual.
-        fila["quality"] = fila["quality"] or dict(_ROLLUP_EMPTY)
-        assert fila == ficha, (tipo, i)
+    for titulo, (fila, ficha) in _fichas(conn, ignorar_especiales).items():
+        assert fila == ficha, titulo
+
+
+def test_la_ficha_resume_los_capitulos_que_se_tienen(conn):
+    temporada = _fichas(conn, True)["S0 T1"][1]
+    assert (temporada["local_status"], temporada["nomenclature_status"]) == ("Parcial", "Parcial")
+    assert (temporada["size_bytes"], temporada["path"]) == (2 * 10**9, "/tv/S0/Season 1")
+    assert (temporada["provider"], temporada["resolution"], temporada["release_group"]) == ("AMZN", "1080p", "G1")
+
+
+def test_la_ficha_de_la_serie_cuenta_los_especiales_solo_si_se_pide(conn):
+    sin, con = _fichas(conn, True)["S0"][1], _fichas(conn, False)["S0"][1]
+    assert (sin["size_bytes"], sin["resolution"], sin["release_groups"]) == (5 * 10**9, "1080p", ["G1", "G2"])
+    assert (con["size_bytes"], con["resolution"], con["release_groups"]) == (7 * 10**9, None, ["G0", "G1", "G2"])
+    assert sin["path"] == con["path"] == "/tv/S0"
+
+
+def test_una_serie_sin_capitulos_que_contar_conserva_lo_guardado(conn):
+    """S2 solo tiene especiales."""
+    sin, con = _fichas(conn, True)["S2"][1], _fichas(conn, False)["S2"][1]
+    assert (sin["local_status"], sin["size_bytes"], sin["path"]) == ("Disponible", None, None)
+    assert (con["local_status"], con["size_bytes"], con["path"]) == ("Parcial", 10**9, "/tv/S2/Season 0")
 
 
 def test_muchos_ids_no_topan_con_el_tope_de_parametros(conn):
