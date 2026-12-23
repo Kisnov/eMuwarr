@@ -86,6 +86,12 @@ def _escanear(conn, instancia):
     return library.sync_instance(conn, get_instance(conn, instancia.id))
 
 
+def _confirmar(conn, instancia, mostrado):
+    """What «Quitar N vídeos» sends: the count and the set of the held removals it showed (a RemovalsHeld)."""
+    return library.sync_instance(conn, get_instance(conn, instancia.id), accepted_removals=mostrado.held,
+                                 accepted_set=mostrado.held_set)
+
+
 def _filas(conn, instancia):
     return {r["external_id"]: dict(r) for r in conn.execute(
         "SELECT * FROM library_items WHERE instance_id = ?", (instancia.id,))}
@@ -217,8 +223,9 @@ def test_lo_que_sale_de_la_carpeta_se_quita_y_vaciarla_pide_confirmacion(
     assert last_syncs(conn)[instancia.id]["held"] == 2
     assert _estado(conn, instancia, f"peli:{PELI}") == "Faltante"
     assert _estado(conn, instancia, f"episode:{CAPITULOS[0]}") == "Faltante"
-    # The confirmation from Instancias (accepted_removals: the count it showed) removes them.
-    assert library.sync_instance(conn, get_instance(conn, instancia.id), accepted_removals=2) == (0, 0)
+    # The confirmation from Instancias (the count and the set it showed) removes them.
+    assert last_syncs(conn)[instancia.id]["held_set"] == retenidas.value.held_set
+    assert _confirmar(conn, instancia, retenidas.value) == (0, 0)
     assert _filas(conn, instancia) == {}
 
 
@@ -296,12 +303,12 @@ def test_un_disco_montado_dentro_que_no_esta_no_se_poda(
     assert plan["status"] == "blocked" and plan["episodes"] == []
     # What was on the folder's own disk is still removed when it goes.
     (carpeta_dir / PELI).unlink()
-    with pytest.raises(library.RemovalsHeld):
+    with pytest.raises(library.RemovalsHeld) as retenidas:
         _escanear(conn, instancia)
     assert f"peli:{PELI}" not in _filas(conn, instancia)
     assert f"episode:{CAPITULOS[0]}" in _filas(conn, instancia)
     # Confirmed in Instancias: the held episodes go, and their season and series with them.
-    library.sync_instance(conn, get_instance(conn, instancia.id), accepted_removals=2)
+    _confirmar(conn, instancia, retenidas.value)
     assert not {k for k in _filas(conn, instancia) if "shogun" in k}
 
 
@@ -309,16 +316,18 @@ def test_confirmar_menos_de_los_que_hay_retenidos_no_quita_ninguno(conn, instanc
     _escanear(conn, instancia)
     for rel in (PELI, *CAPITULOS):
         (carpeta_dir / rel).unlink()
-    with pytest.raises(library.RemovalsHeld) as retenidas:
-        library.sync_instance(conn, get_instance(conn, instancia.id), accepted_removals=2)
-    assert retenidas.value.held == 3
-    assert len([k for k in _filas(conn, instancia) if not k.startswith(("serie:", "season:"))]) == 3
-
+    with pytest.raises(library.RemovalsHeld) as mostrado:
+        _escanear(conn, instancia)
+    for pocos, conjunto in ((2, mostrado.value.held_set), (3, None), (3, "otro")):
+        with pytest.raises(library.RemovalsHeld, match="ya no son los que confirmaste quitar") as retenidas:
+            library.sync_instance(conn, get_instance(conn, instancia.id), accepted_removals=pocos, accepted_set=conjunto)
+        assert retenidas.value.held == 3
+        assert len([k for k in _filas(conn, instancia) if not k.startswith(("serie:", "season:"))]) == 3
 
 
 def _retenidos(conn, instancia):
     from emuwarez_uploadrr.database import get_json_state
-    return get_json_state(conn, carpeta.RETENIDOS.format(instancia.id))
+    return (get_json_state(conn, carpeta.RETENIDOS.format(instancia.id)) or {}).get("ids")
 
 
 def _sin_series(conn, instancia):
@@ -361,11 +370,12 @@ def test_perder_de_golpe_la_mayor_parte_de_la_carpeta_se_retiene(conn, instancia
     assert retenidas.value.held == 10
     filas = _sin_series(conn, instancia)
     assert len(filas) == 15 and sum(f["local_status"] == "Faltante" for f in filas.values()) == 10
-    library.sync_instance(conn, get_instance(conn, instancia.id), accepted_removals=10)
+    _confirmar(conn, instancia, retenidas.value)
     assert len(_sin_series(conn, instancia)) == 5 and _retenidos(conn, instancia) is None
 
 
-def test_confirmar_quita_solo_lo_que_se_retuvo(conn, instancia, carpeta_dir, lecturas, busquedas):
+@pytest.mark.parametrize("otro_escaneo", [False, True])
+def test_confirmar_quita_solo_lo_que_se_retuvo(conn, instancia, carpeta_dir, lecturas, busquedas, otro_escaneo):
     """The confirmation is for the videos Instancias showed, not for a count: others of the same number that stopped
     being seen since are held again."""
     uno, dos = "Uno/Arrival.2016.1080p.WEB-DL.H.264-GRUPO.mkv", "Dos/Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv"
@@ -379,17 +389,23 @@ def test_confirmar_quita_solo_lo_que_se_retuvo(conn, instancia, carpeta_dir, lec
         _escanear(conn, instancia)
     assert retenidas.value.held == 1
     assert _retenidos(conn, instancia) == [_filas(conn, instancia)[f"peli:{uno}"]["id"]]
+    mostrado = retenidas.value
     # Arrival is back and Dune is the one not seen now when the user confirms removing «1 video».
     (carpeta_dir / uno).write_bytes(b"x")
     _en_otro_disco(conn, instancia, "Dos/")
     (carpeta_dir / dos).unlink()
+    if otro_escaneo:
+        # A scan between the dialog and its confirmation already held Dune instead.
+        with pytest.raises(library.RemovalsHeld):
+            _escanear(conn, instancia)
     with pytest.raises(library.RemovalsHeld) as retenidas:
-        library.sync_instance(conn, get_instance(conn, instancia.id), accepted_removals=1)
-    assert retenidas.value.held == 1
+        _confirmar(conn, instancia, mostrado)
+    assert retenidas.value.held == 1 and retenidas.value.held_set != mostrado.held_set
+    assert ("ya no son los que confirmaste quitar" in str(retenidas.value)) is otro_escaneo
     assert _estado(conn, instancia, f"peli:{dos}") == "Faltante"
     assert _estado(conn, instancia, f"peli:{uno}") == "Disponible"
     # Confirming what is shown now removes it.
-    library.sync_instance(conn, get_instance(conn, instancia.id), accepted_removals=1)
+    _confirmar(conn, instancia, retenidas.value)
     assert f"peli:{dos}" not in _filas(conn, instancia) and _retenidos(conn, instancia) is None
 
 
@@ -407,19 +423,24 @@ def test_un_video_sin_dispositivo_guardado_se_retiene_aunque_haya_otros(
     assert _estado(conn, instancia, f"peli:{PELI}") == "Faltante"
 
 
-def test_un_disco_cuyo_stream_principal_cambia_no_se_retiene_sin_dispositivo_guardado(
-        conn, instancia, carpeta_dir, lecturas, busquedas):
+@pytest.mark.parametrize("dispositivo", ["sin guardar", "otro"])
+def test_un_disco_cuyo_stream_principal_cambia_no_se_retiene(
+        conn, instancia, carpeta_dir, lecturas, busquedas, dispositivo):
     """A full disc is named by its folder: when another stream becomes the largest, the scan finds the same film again,
-    so a row from before the device was kept is not held as missing just because its old stream path is gone."""
+    so a row from before the device was kept, or whose disk is now another device, is not held as missing just because
+    its old stream path is gone."""
     stream = carpeta_dir / "Dune.2021.1080p.BluRay-GRUPO" / "BDMV" / "STREAM"
     stream.mkdir(parents=True)
     (stream / "00000.m2ts").write_bytes(b"x" * 20)
     _escanear(conn, instancia)
     clave = "peli:Dune.2021.1080p.BluRay-GRUPO"
     assert _filas(conn, instancia)[clave]["path"] == str(stream / "00000.m2ts")
-    conn.execute("UPDATE library_items SET raw_json = json_remove(raw_json, '$.file_id') WHERE instance_id = ?",
-                 (instancia.id,))
-    conn.commit()
+    if dispositivo == "otro":
+        _en_otro_disco(conn, instancia)
+    else:
+        conn.execute("UPDATE library_items SET raw_json = json_remove(raw_json, '$.file_id') WHERE instance_id = ?",
+                     (instancia.id,))
+        conn.commit()
     (stream / "00000.m2ts").unlink()
     (stream / "00001.m2ts").write_bytes(b"x" * 30)
     assert _escanear(conn, instancia) == (4, 0)
@@ -439,6 +460,133 @@ def test_un_fichero_o_capitulo_con_otra_ruta_guardada_que_el_escaneo_encuentra_n
     assert _escanear(conn, instancia) == (3, 0)
     assert {f["local_status"] for f in _filas(conn, instancia).values()} == {"Disponible"}
     assert _retenidos(conn, instancia) is None
+
+
+def _mover(conn, instancia, ruta):
+    from emuwarez_uploadrr.services.instances import update_instance
+    update_instance(conn, instancia.id, url=str(ruta))
+
+
+def test_al_cambiar_de_carpeta_lo_retenido_de_la_anterior_se_va_como_el_resto(
+        conn, instancia, carpeta_dir, lecturas, busquedas, tmp_path):
+    """With the instance on another folder, what it had in the old one goes: the videos already held too, which were
+    held again on every scan. Back on the first folder before any scan, they are still held."""
+    _escanear(conn, instancia)
+    _en_otro_disco(conn, instancia, PACK)
+    import shutil
+    shutil.rmtree(carpeta_dir / PACK)
+    with pytest.raises(library.RemovalsHeld):
+        _escanear(conn, instancia)
+    otra = tmp_path / "otra"
+    otra.mkdir()
+    (otra / "Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv").write_bytes(b"x")
+    _mover(conn, instancia, otra)
+    _mover(conn, instancia, carpeta_dir)
+    with pytest.raises(library.RemovalsHeld) as retenidas:
+        _escanear(conn, instancia)
+    assert retenidas.value.held == 2
+    _mover(conn, instancia, otra)
+    assert _escanear(conn, instancia) == (1, 0)
+    assert set(_filas(conn, instancia)) == {"peli:Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv"}
+    assert _retenidos(conn, instancia) is None
+
+
+def test_lo_retenido_al_encontrar_vacia_la_carpeta_nueva_sigue_retenido_cuando_vuelve_un_video(
+        conn, instancia, carpeta_dir, lecturas, busquedas, tmp_path):
+    """The new folder's disk was not there and its scan held everything, still with the paths of the old folder: one
+    video coming back doesn't remove the others without the confirmation they were promised."""
+    _escanear(conn, instancia)
+    otra = tmp_path / "otra"
+    otra.mkdir()
+    _mover(conn, instancia, otra)
+    with pytest.raises(library.RemovalsHeld) as retenidas:
+        _escanear(conn, instancia)
+    assert retenidas.value.held == 3
+    (otra / PELI).parent.mkdir(parents=True, exist_ok=True)
+    (otra / PELI).write_bytes(b"x" * 10)
+    for _ in range(2):
+        with pytest.raises(library.RemovalsHeld) as retenidas:
+            _escanear(conn, instancia)
+        assert retenidas.value.held == 2 and retenidas.value.imported == 1
+    assert {k: f["local_status"] for k, f in _sin_series(conn, instancia).items()} == {
+        f"peli:{PELI}": "Disponible", **{f"episode:{c}": "Faltante" for c in CAPITULOS}}
+    _confirmar(conn, instancia, retenidas.value)
+    assert set(_filas(conn, instancia)) == {f"peli:{PELI}"}
+
+
+def test_con_la_carpeta_un_nivel_mas_arriba_no_se_retiene_lo_que_se_encuentra(
+        conn, instancia, carpeta_dir, lecturas, busquedas, tmp_path):
+    """One folder up, every video has another name (its path in the folder) and another row: the old ones, held or many
+    at once, are not missing videos."""
+    for n in range(12):
+        (carpeta_dir / f"Pelicula.{n}.20{10 + n}.1080p.WEB-DL.H.264-GRUPO.mkv").write_bytes(b"x" * 10)
+    _escanear(conn, instancia)
+    conn.execute("UPDATE library_items SET local_status = 'Faltante' WHERE instance_id = ? AND external_id = ?",
+                 (instancia.id, f"peli:{PELI}"))
+    conn.commit()
+    _mover(conn, instancia, tmp_path)
+    assert _escanear(conn, instancia) == (15, 0)
+    filas = _sin_series(conn, instancia)
+    assert len(filas) == 15 and {f["local_status"] for f in filas.values()} == {"Disponible"}
+
+
+def test_la_temporada_de_lo_retenido_no_cuenta_el_capitulo_que_se_quita(
+        conn, instancia, carpeta_dir, lecturas, busquedas, monkeypatch):
+    """One episode held (its disk is gone) and another removed (its disk is there) in the same scan: what stays of the
+    season is Faltante, not the «Parcial» it was with the removed one."""
+    aparte = "Aparte/Shogun.2024.S01E03.1080p.WEB-DL.H.264-GRUPO.mkv"
+    (carpeta_dir / aparte).parent.mkdir()
+    (carpeta_dir / aparte).write_bytes(b"x")
+    _escanear(conn, instancia)
+    _en_otro_disco(conn, instancia, PACK)
+    import shutil
+    shutil.rmtree(carpeta_dir / PACK)
+    (carpeta_dir / aparte).unlink()
+    with pytest.raises(library.RemovalsHeld) as retenidas:
+        _escanear(conn, instancia)
+    assert retenidas.value.held == 2
+    filas = _filas(conn, instancia)
+    assert f"episode:{aparte}" not in filas
+    assert filas["season:shogun:2024:1080p:1"]["local_status"] == "Faltante"
+    assert filas["serie:shogun:2024:1080p"]["local_status"] == "Faltante"
+
+
+def test_la_api_quita_solo_el_conjunto_retenido_que_se_mostro(
+        conn, instancia, carpeta_dir, lecturas, busquedas, client, auth_headers):
+    ruta = f"/api/instances/{instancia.id}/sync"
+
+    def mostrado():
+        lista = client.get("/api/instances", headers=auth_headers).json()
+        nota = next(i for i in lista if i["id"] == instancia.id)["last_sync"]
+        return {"accepted_removals": nota["held"], "accepted_set": nota["held_set"]}
+
+    assert client.post(ruta, headers=auth_headers).json()["imported"] == 3
+    assert mostrado() == {"accepted_removals": 0, "accepted_set": None}
+    conn.execute("UPDATE library_items SET raw_json = json_remove(raw_json, '$.file_id') WHERE instance_id = ?",
+                 (instancia.id,))
+    conn.commit()
+    capitulo = carpeta_dir / CAPITULOS[0]
+    capitulo.unlink()
+    client.post(ruta, headers=auth_headers)
+    abierto = mostrado()
+    # While the dialog is open a scan finds the episode again and holds the film instead: as many videos, others.
+    capitulo.write_bytes(b"x" * 10)
+    conn.execute("UPDATE library_items SET raw_json = json_remove(raw_json, '$.file_id') WHERE instance_id = ?",
+                 (instancia.id,))
+    conn.commit()
+    (carpeta_dir / PELI).unlink()
+    client.post(ruta, headers=auth_headers)
+    ahora = mostrado()
+    assert ahora["accepted_removals"] == abierto["accepted_removals"] == 1
+    for params in (abierto, {"accepted_removals": 1}):
+        negado = client.post(ruta, headers=auth_headers, params=params).json()
+        assert negado["errors"] == [
+            "Los vídeos retenidos ya no son los que confirmaste quitar: no se ha quitado ninguno; vuelve a confirmarlo "
+            "en Instancias. 1 vídeo(s) de la carpeta «Manual» no se ven, quizá porque su disco no está montado o ha "
+            "cambiado: no se ha borrado ninguno y no se suben mientras. Si ya no están, quítalos desde Instancias."]
+        assert set(_sin_series(conn, instancia)) == {f"peli:{PELI}", *(f"episode:{c}" for c in CAPITULOS)}
+    assert not client.post(ruta, headers=auth_headers, params=ahora).json()["errors"]
+    assert set(_sin_series(conn, instancia)) == {f"episode:{c}" for c in CAPITULOS}
 
 
 def test_sin_clave_de_tmdb_escanea_sin_buscar(conn, instancia, lecturas, busquedas):

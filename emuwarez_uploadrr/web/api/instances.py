@@ -1,6 +1,8 @@
 """Real instance management endpoints (Phase 4)."""
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import ValidationError
 
@@ -200,6 +202,10 @@ def test_instance(
 def sync_instance(
     instance_id: int,
     accepted_removals: int = Query(0, ge=0, description="Titles (videos, for a manual folder) the user accepts to remove at once"),
+    accepted_set: Optional[str] = Query(
+        None, max_length=64,
+        description="For a manual folder, which videos: the `last_sync.held_set` the user was shown. If the held videos "
+                    "are others now, none is removed"),
     current_user: dict = Depends(require_auth),
 ) -> SyncResponse:
     from emuwarez_uploadrr.services.instances import get_instance
@@ -215,7 +221,7 @@ def sync_instance(
             )
         try:
             # Mismo candado y barra de progreso que la sincronización global.
-            sync_result = sync_instance_con_candado(conn, instance_id, accepted_removals)
+            sync_result = sync_instance_con_candado(conn, instance_id, accepted_removals, accepted_set)
         except SyncAlreadyRunning:
             raise HTTPException(status_code=429, detail=t("Ya hay una sincronización de biblioteca en marcha"))
         except SincronizacionParcial as exc:

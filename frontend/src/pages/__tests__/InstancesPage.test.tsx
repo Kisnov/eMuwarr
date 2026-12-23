@@ -16,9 +16,10 @@ vi.mock('../../api/instances', () => ({
 }))
 vi.mock('../../api/dashboard', () => ({ getDashboardSummary: vi.fn() }))
 vi.mock('../../api/integrationTests', () => ({ testArrConnection: vi.fn() }))
-vi.mock('../../hooks/useRefrescoPorAvisos', () => ({ useRefrescoPorAvisos: () => {} }))
+vi.mock('../../hooks/useRefrescoPorAvisos', () => ({ useRefrescoPorAvisos: vi.fn() }))
 vi.mock('../../api/scheduledTasks', () => ({ getScheduledTasks: vi.fn() }))
 
+import { useRefrescoPorAvisos } from '../../hooks/useRefrescoPorAvisos'
 import { addInstance, deleteInstance, getInstances, syncInstance, testInstance, updateInstance } from '../../api/instances'
 import { getDashboardSummary } from '../../api/dashboard'
 import { getScheduledTasks, type ScheduledTask } from '../../api/scheduledTasks'
@@ -212,7 +213,7 @@ describe('Carpeta manual', () => {
     expect(panel().textContent).toContain('12 vídeos en la carpeta')
     expect(tarjeta.textContent).not.toContain('12 vídeos en la carpeta')
     await pulsar(boton('Escanear'))
-    expect(syncInstance).toHaveBeenCalledWith(8, 0)
+    expect(syncInstance).toHaveBeenCalledWith(8, undefined)
     expect(panel().textContent).toContain('12 vídeos, 3 por identificar en TMDb')
     expect(tarjeta.textContent).not.toContain('por identificar en TMDb')
   })
@@ -456,7 +457,7 @@ describe('List and panel', () => {
     vi.mocked(getInstances).mockResolvedValue([{ ...structuredClone(INSTANCIA), last_sync: { ...held, error: null, partial: false, held: 0 } }])
     await pulsar(inDialog('Quitar 99 títulos'))
     await fotograma()
-    expect(syncInstance).toHaveBeenCalledExactlyOnceWith(INSTANCIA.id, 99)
+    expect(syncInstance).toHaveBeenCalledExactlyOnceWith(INSTANCIA.id, { held: 99, heldSet: null })
     expect(dialog()).toBeNull()
     expect(botonSiHay('Quitar 99 títulos')).toBeUndefined()
     expect(document.activeElement).toBe(boton('Sincronizar'))
@@ -464,7 +465,7 @@ describe('List and panel', () => {
 
   it('a manual folder holds back videos, not titles, and removes them with the count that was shown', async () => {
     const folder: InstanceSafeResponse = { ...structuredClone(INSTANCIA), id: 9, type: 'carpeta', name: 'Manual', url: '/media/manual' }
-    const held = { at: ago(5), imported: 0, missing: 3, error: 'No se ve ningún vídeo en la carpeta «Manual»', partial: true, held: 3 }
+    const held = { at: ago(5), imported: 0, missing: 3, error: 'No se ve ningún vídeo en la carpeta «Manual»', partial: true, held: 3, held_set: 'conjunto-a' }
     vi.mocked(getInstances).mockResolvedValue([{ ...folder, last_sync: held }])
     vi.mocked(syncInstance).mockResolvedValue({ ok: true, imported: 0, missing: 0, instances: 1, errors: [], message: '' })
     await montar()
@@ -475,7 +476,29 @@ describe('List and panel', () => {
     expect(dialog.textContent).toContain('Se vuelve a escanear la carpeta')
     await pulsar([...dialog.querySelectorAll('button')].find(b => b.textContent === 'Quitar 3 vídeos')!)
     await fotograma()
-    expect(syncInstance).toHaveBeenCalledExactlyOnceWith(9, 3)
+    expect(syncInstance).toHaveBeenCalledExactlyOnceWith(9, { held: 3, heldSet: 'conjunto-a' })
+  })
+
+  it('confirms the videos the dialog showed, not others the list brought behind it, and shows the refusal', async () => {
+    const folder: InstanceSafeResponse = { ...structuredClone(INSTANCIA), id: 9, type: 'carpeta', name: 'Manual', url: '/media/manual' }
+    const held = { at: ago(5), imported: 2, missing: 1, error: '1 vídeo(s) no se ven', partial: true, held: 1, held_set: 'conjunto-a' }
+    vi.mocked(getInstances).mockResolvedValue([{ ...folder, last_sync: held }])
+    await montar()
+    await pulsar(boton('Quitar 1 vídeos'))
+    // Another scan held one other video while the dialog was open: same count, another set.
+    vi.mocked(getInstances).mockResolvedValue([{ ...folder, last_sync: { ...held, at: ago(1), held_set: 'conjunto-b' } }])
+    await act(async () => { vi.mocked(useRefrescoPorAvisos).mock.lastCall![1]() })
+    await fotograma()
+    vi.mocked(syncInstance).mockResolvedValue({ ok: true, imported: 2, missing: 1, instances: 1, errors: ['otros'], message: 'Vuelve a confirmarlo' })
+    const inDialog = () => [...document.querySelector<HTMLElement>('[role="dialog"]')!.querySelectorAll('button')].find(b => b.textContent === 'Quitar 1 vídeos')!
+    await pulsar(inDialog())
+    await fotograma()
+    expect(syncInstance).toHaveBeenCalledExactlyOnceWith(9, { held: 1, heldSet: 'conjunto-a' })
+    expect(contenedor.querySelector('.inst-resultado--aviso')!.textContent).toBe('Vuelve a confirmarlo')
+    // Asked again, it confirms the ones shown now.
+    await pulsar(boton('Quitar 1 vídeos'))
+    await pulsar(inDialog())
+    expect(syncInstance).toHaveBeenLastCalledWith(9, { held: 1, heldSet: 'conjunto-b' })
   })
 
   it('a save that fails keeps the focus on «Guardar cambios», and Escape still closes the form', async () => {

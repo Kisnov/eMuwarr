@@ -174,6 +174,8 @@ export interface InstanceLastSync {
   partial?: boolean
   /** Titles it no longer lists (videos a manual folder can't see), kept in the library until the user confirms their removal. */
   held?: number
+  /** Which videos `held` counts (a manual folder's only): the confirmation sends it back, so it removes those and not others. */
+  held_set?: string | null
 }
 
 export interface InstanceTestResponse {

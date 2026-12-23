@@ -377,14 +377,14 @@ def _last_sync_key(instance_id: int) -> str:
 
 def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported: int, missing: int,
                          error: Optional[str] = None, partial: bool = False, episodes: bool = True,
-                         held: int = 0,
+                         held: int = 0, held_set: Optional[str] = None,
                          destination: Optional[tuple[str, str]] = None) -> None:
     """Store how an instance's sync just ended. `error` is the user-facing reason, already masked; `partial` says the
     walk ended but some items failed (counts are what it reached either way). `episodes` is the scope: a run
     without episodes, whether it worked or not, doesn't replace a failure with them (a CLI run without --episodes
     didn't redo that work, so the wider failure stays until a run with episodes settles it). `held`: titles the server
     no longer lists, or videos a manual folder can't see, that weren't removed (library.RemovalsHeld), for the user to
-    confirm.
+    confirm; `held_set` identifies which videos (carpeta.held_set_id), so the confirmation is for those.
     `destination` is the (url, api_key) the sync read: if the instance was pointed elsewhere meanwhile, nothing is
     written, since the note would speak of the old server."""
     try:
@@ -392,6 +392,7 @@ def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "imported": int(imported), "missing": int(missing), "error": error,
             "partial": bool(partial and error), "episodes": bool(episodes), "held": int(held),
+            "held_set": held_set,
         }, narrower=not episodes, destination=destination)
         conn.commit()
     except Exception:

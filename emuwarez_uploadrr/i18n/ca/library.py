@@ -21,6 +21,7 @@ library: dict[str, str] = {
     'No existe o no se puede leer la carpeta {ruta}': 'La carpeta {ruta} no existeix o no es pot llegir',
     'No se ve ningún vídeo en la carpeta «{nombre}» y su biblioteca tiene {n}: no se ha borrado nada, por si el disco no está montado, y no se suben mientras. Si la has vaciado a propósito, quítalos desde Instancias.': "No es veu cap vídeo a la carpeta «{nombre}» i la seva biblioteca en té {n}: no s'ha esborrat res, per si el disc no està muntat, i no es pugen mentrestant. Si l'has buidada a propòsit, treu-los des d'Instàncies.",
     '{n} vídeo(s) de la carpeta «{nombre}» no se ven, quizá porque su disco no está montado o ha cambiado: no se ha borrado ninguno y no se suben mientras. Si ya no están, quítalos desde Instancias.': "{n} vídeo(s) de la carpeta «{nombre}» no es veuen, potser perquè el seu disc no està muntat o ha canviat: no se n'ha esborrat cap i no es pugen mentrestant. Si ja no hi són, treu-los des d'Instàncies.",
+    'Los vídeos retenidos ya no son los que confirmaste quitar: no se ha quitado ninguno; vuelve a confirmarlo en Instancias.': "Els vídeos retinguts ja no són els que vas confirmar treure: no se n'ha tret cap; torna-ho a confirmar a Instàncies.",
     'El elemento {item_id} no es de una carpeta manual': "L'element {item_id} no és d'una carpeta manual",
     'Esta ficha es una película: elige una película de TMDb': 'Aquesta fitxa és una pel·lícula: tria una pel·lícula de TMDb',
     'Esta ficha es una serie: elige una serie de TMDb': 'Aquesta fitxa és una sèrie: tria una sèrie de TMDb',
