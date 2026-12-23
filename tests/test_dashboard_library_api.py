@@ -487,10 +487,6 @@ def test_library_detail_not_found(client, auth_headers):
     assert resp.status_code == 404
 
 
-# ---------------------------------------------------------------------------
-# GET /api/dashboard/library-activity (Phase 11F)
-# ---------------------------------------------------------------------------
-
 def test_la_lista_de_subidas_lleva_los_grupos_de_release_de_lo_que_se_sube(client, auth_headers):
     from emuwarez_uploadrr.database import db, db_path
     with db(db_path()) as conn:

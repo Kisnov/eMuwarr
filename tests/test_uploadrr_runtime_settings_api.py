@@ -1,4 +1,4 @@
-"""Tests for Uploadrr runtime settings API and connection test — Phase 10F."""
+"""Tests for Uploadrr runtime settings API — Phase 10F."""
 from __future__ import annotations
 
 

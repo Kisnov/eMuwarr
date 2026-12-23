@@ -58,7 +58,6 @@ requests: dict[str, str] = {
     'Sincronizando las peticiones…': "S'estan sincronitzant les peticions…",
     'Petición no encontrada': 'Petició no trobada',
     'Readiness no calculado para esta petición': 'Readiness no calculat per a aquesta petició',
-    'No encontrada': 'No trobada',
     'Elige eMuwarez o un tracker con su clave de API puesta en Configuración.': "Tria eMuwarez o un tracker que tingui la clau d'API posada a Configuració.",
     'Los días deben estar entre 1 y 365.': "Els dies han d'estar entre 1 i 365.",
     'La recompensa mínima es de 100 de bonus.': 'La recompensa mínima és de 100 de bonus.',

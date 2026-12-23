@@ -652,4 +652,3 @@ def library_suggest_provider(
         if not row:
             raise HTTPException(status_code=404, detail=t("Item {item_id} no encontrado", item_id=item_id))
         return suggest_provider_for_item(item_id, conn=conn)
-

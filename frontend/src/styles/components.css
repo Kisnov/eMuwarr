@@ -493,9 +493,7 @@ optgroup {
   min-width: 0;
 }
 
-/* Instance card */
-
-/* La misma fila dentro del asistente, que ya es una tarjeta: sin caja propia,
+/* Una instancia dentro del asistente, que ya es una tarjeta: sin caja propia,
    separada por una línea fina. */
 .wizard-instance {
   display: flex;

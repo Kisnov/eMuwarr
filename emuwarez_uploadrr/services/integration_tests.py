@@ -381,4 +381,3 @@ def test_arr_connection(
         return _fail(kind, "connection_error", texto_de_error(exc, api_key))
     except Exception as exc:
         return _fail(kind, "unexpected_error", i18n.t("Error inesperado: {tipo}", tipo=type(exc).__name__))
-
