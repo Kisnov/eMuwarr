@@ -107,9 +107,12 @@ def _check_trailer_and_log(job_id: int) -> None:
             result = check_trailer_for_job(uploadrr_path, candidate_names, desde=job.get("started_at"),
                                            tracker=tracker_del_trabajo(job).uploadrr)
             if result["found"]:
-                create_upload_artifact(job_id, "trailer_url", name="Trailer", url=result["url"], conn=conn)
-                append_upload_log(job_id, "info", t("Trailer incluido en la descripción: {url}", url=result["url"]), stream="system", conn=conn)
+                # The artifact and the verdict in one commit (escribir_estado's): an interruption between two
+                # commits left a trailer artifact with no `trailer_estado`, and nothing repairs that at startup.
+                create_upload_artifact(job_id, "trailer_url", name="Trailer", url=result["url"], conn=conn,
+                                       commit=False)
                 escribir_estado(job_id, salvo=(), trailer_estado=TRAILER_INCLUIDO, trailer_url=result["url"], conn=conn)
+                append_upload_log(job_id, "info", t("Trailer incluido en la descripción: {url}", url=result["url"]), stream="system", conn=conn)
             elif result["checked"]:
                 escribir_estado(job_id, salvo=(), trailer_estado=TRAILER_FALTA, conn=conn)
                 append_upload_log(
