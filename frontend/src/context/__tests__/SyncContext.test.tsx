@@ -19,6 +19,7 @@ vi.mock('../../api/eventos', () => ({ suscribirse: vi.fn(() => () => {}), canalV
 import { getEmuSyncProgress, getEmuSyncStatus, getLibrarySyncProgress } from '../../api/library'
 import { getRequestsSyncProgress, getSyncStatus } from '../../api/requests'
 import { suscribirse } from '../../api/eventos'
+import { ApiClientError } from '../../api/client'
 import { SyncProvider, useSync, useSyncProgress } from '../SyncContext'
 import { SeccionVisible } from '../SeccionVisible'
 import { desmontar, montar } from '../../components/__tests__/dom'
@@ -124,13 +125,38 @@ describe('resuming and following syncs started elsewhere', () => {
     expect(document.querySelector('[data-catalogo]')!.textContent).toBe('sincronizando 3')
   })
 
-  it('the safety tick also picks up a running catalog sync', async () => {
+  it('the safety tick adds no catalog progress read: the notice and the check on mount cover it', async () => {
     vi.mocked(getLibrarySyncProgress).mockResolvedValue(quieta)
     await montar(<SyncProvider><BarraCatalogo /></SyncProvider>)
     await act(async () => { await vi.advanceTimersByTimeAsync(0) })
-    vi.mocked(getEmuSyncProgress).mockResolvedValue(catalogoEnMarcha)
+    const antes = vi.mocked(getEmuSyncProgress).mock.calls.length
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    expect(vi.mocked(getEmuSyncProgress).mock.calls.length).toBe(antes)
+  })
+
+  it('a start notice reads only the progress of the sync it names', async () => {
+    vi.mocked(getLibrarySyncProgress).mockResolvedValue(quieta)
+    await montar(<SyncProvider><BarraCatalogo /></SyncProvider>)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    const lecturas = () => [getLibrarySyncProgress, getRequestsSyncProgress, getEmuSyncProgress].map(f => vi.mocked(f).mock.calls.length)
+    const [lib, pet, cat] = lecturas()
+    const llamada = vi.mocked(suscribirse).mock.calls.filter(c => c[0] === 'sync-empezada').slice(-1)[0]
+    await act(async () => { (llamada[1] as (d: unknown) => void)({ tipo: 'sync-empezada', que: 'catalogo' }); await vi.advanceTimersByTimeAsync(0) })
+    expect(lecturas()).toEqual([lib, pet, cat + 1])
+    await act(async () => { (llamada[1] as (d: unknown) => void)({ tipo: 'sync-empezada', que: 'peticiones' }); await vi.advanceTimersByTimeAsync(0) })
+    expect(lecturas()).toEqual([lib, pet + 1, cat + 1])
+  })
+
+  it('a 401 while following ends the loop at once instead of being retried', async () => {
+    vi.mocked(getLibrarySyncProgress).mockResolvedValue(quieta)
+    vi.mocked(getEmuSyncProgress).mockResolvedValue(catalogoEnMarcha)
+    await montar(<SyncProvider><BarraCatalogo /></SyncProvider>)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
     expect(document.querySelector('[data-catalogo]')!.textContent).toBe('sincronizando 3')
+
+    vi.mocked(getEmuSyncProgress).mockRejectedValueOnce(new ApiClientError('No autorizado', 401, null))
+    await act(async () => { await vi.advanceTimersByTimeAsync(800) })
+    expect(document.querySelector('[data-catalogo]')!.textContent).toBe('quieto')
   })
 
   it('a failed progress read or two does not end the follow loop', async () => {

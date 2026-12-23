@@ -23,7 +23,7 @@ const FALLOS_SEGUIDOS_MAX = 5
 
 // Wraps a progress read so a few failures in a row (a network blip, the server restarting) return null instead of
 // ending the follow loop: giving up on the first one hid the bar and re-enabled the buttons while the sync went on.
-// After FALLOS_SEGUIDOS_MAX in a row it throws the last error, as before.
+// After FALLOS_SEGUIDOS_MAX in a row it throws the last error, as before. A 4xx (401 above all) is thrown at once.
 function lectorTolerante<T>(leer: () => Promise<T>): () => Promise<T | null> {
   let fallos = 0
   return async () => {
@@ -32,6 +32,8 @@ function lectorTolerante<T>(leer: () => Promise<T>): () => Promise<T | null> {
       fallos = 0
       return p
     } catch (e) {
+      // A 4xx is an answer, not a blip: a 401 must reach the session handling at once, and retrying another won't help.
+      if (e instanceof ApiClientError && e.status >= 400 && e.status < 500) throw e
       if (++fallos >= FALLOS_SEGUIDOS_MAX) throw e
       return null
     }
@@ -376,7 +378,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         requestsBusy.current = true
         setRequestsSyncing(true)
         setRequestsProgress(p)
-        followRequests()
+        // Returned so a loop that ends on an error (a 401) lands in the catch below, not as an unhandled rejection.
+        return followRequests()
       }
     }).catch(() => { /* ignore */ })
   }, [followRequests])
@@ -393,7 +396,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         libBusy.current = true
         setLibSyncing(true)
         setLibProgress(p)
-        followLibrary()
+        return followLibrary()
       }
     }).catch(() => { /* ignore */ })
   }, [followLibrary])
@@ -407,7 +410,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         catalogBusy.current = true
         setCatalogSyncing(true)
         setCatalogProgress(p)
-        followCatalog()
+        return followCatalog()
       }
     }).catch(() => { /* ignore */ })
   }, [followCatalog])
@@ -432,10 +435,12 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   // El sondeo se queda de red de seguridad, muy espaciado: sin él, con el
   // canal caído la barra de arriba no aparecería nunca para una
   // sincronización que no hayas lanzado tú.
-  useEffect(() => suscribirse('sync-empezada', () => {
-    if (!libBusy.current) checkAndResumeLibrarySync()
-    if (!requestsBusy.current) checkAndResumeRequestsSync()
-    if (!catalogBusy.current) checkAndResumeCatalogSync()
+  // The notice names the sync that started (`que`): only that one's progress is read.
+  useEffect(() => suscribirse('sync-empezada', aviso => {
+    const que = aviso?.que
+    if (que === 'biblioteca') { if (!libBusy.current) checkAndResumeLibrarySync() }
+    else if (que === 'peticiones') { if (!requestsBusy.current) checkAndResumeRequestsSync() }
+    else if (que === 'catalogo') { if (!catalogBusy.current) checkAndResumeCatalogSync() }
   }), [checkAndResumeLibrarySync, checkAndResumeRequestsSync, checkAndResumeCatalogSync])
 
   useEffect(() => {
@@ -446,12 +451,11 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     const tic = () => {
       if (!libBusy.current) checkAndResumeLibrarySync()
       if (!requestsBusy.current) checkAndResumeRequestsSync()
-      if (!catalogBusy.current) checkAndResumeCatalogSync()
       if (vivo) timer = setTimeout(tic, canalVivo() ? 60_000 : 8000)
     }
     timer = setTimeout(tic, canalVivo() ? 60_000 : 8000)
     return () => { vivo = false; if (timer) clearTimeout(timer) }
-  }, [checkAndResumeLibrarySync, checkAndResumeRequestsSync, checkAndResumeCatalogSync])
+  }, [checkAndResumeLibrarySync, checkAndResumeRequestsSync])
 
   // Volver a la pestaña revalida. Es `refetchOnWindowFocus`, que SWR y TanStack
   // Query traen activado por defecto, y es lo que sustituye al plazo de
