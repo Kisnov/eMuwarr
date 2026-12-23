@@ -70,6 +70,7 @@ def setup_admin(body: CreateAdminRequest) -> OkResponse:
     return OkResponse(message=t("Usuario administrador '{usuario}' creado correctamente", usuario=body.username))
 
 
+
 # ---------------------------------------------------------------------------
 # POST /api/setup/tmdb — requires auth
 # ---------------------------------------------------------------------------

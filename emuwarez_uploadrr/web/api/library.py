@@ -14,6 +14,7 @@ from emuwarez_uploadrr.services.library import content_display_title, episode_ow
 from emuwarez_uploadrr.services.library.carpeta import por_identificar as fila_por_identificar, sugerencia_de
 
 
+
 from ..schemas import (
     IdentifyRequest, IdentifySuggestedRequest, LibraryItemResponse, LibraryListResponse,
     MissingItemResponse, MissingListResponse, ItemRequestResponse,
@@ -38,6 +39,20 @@ def _ignore_specials(conn) -> bool:
     return leer_ajuste(conn, "series_ignore_specials")
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 # ---------------------------------------------------------------------------
 # Batched rollups for library_list() — the single-id helpers above are still
 # used as-is for the single-item lookup (GET /api/library/{id}, one row, no
@@ -47,6 +62,17 @@ def _ignore_specials(conn) -> bool:
 # fetch every relevant episode row for ALL ids in the page in a couple of
 # queries total, then do the exact same aggregation in Python, keyed by id.
 # ---------------------------------------------------------------------------
+
+
+
+
+
+
+
+
+
+
+
 
 
 def _to_lib_response(row: dict, conn=None, rollups: Optional[dict] = None) -> LibraryItemResponse:
