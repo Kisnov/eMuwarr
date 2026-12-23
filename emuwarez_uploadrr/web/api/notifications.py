@@ -107,7 +107,7 @@ class UploadPrepared(BaseModel):
 def upload_prepared(
     body: UploadPrepared,
     current_user: dict = Depends(require_auth),
-    conn: sqlite3.Connection = Depends(get_db),
+    conn: sqlite3.Connection = Depends(get_db, scope="function"),
 ) -> dict:
     """El asistente de subida avisa de que terminó de comprobar mientras se miraba otra sección."""
     from emuwarez_uploadrr.services import notification_center as nc

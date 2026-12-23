@@ -66,7 +66,7 @@ def runtime_novedades(
 @router.post("/runtime/novedades/vistas")
 def runtime_novedades_vistas(
     current_user: dict = Depends(require_auth),
-    conn: sqlite3.Connection = Depends(get_db),
+    conn: sqlite3.Connection = Depends(get_db, scope="function"),
 ) -> dict:
     """The user closed the pop-up: this version's highlights are not shown again."""
     from emuwarez_uploadrr.services.novedades import marcar_vista

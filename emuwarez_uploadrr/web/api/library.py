@@ -438,7 +438,7 @@ def _identify_error(exc: Exception) -> HTTPException:
 def library_identify_suggested(
     body: Optional[IdentifySuggestedRequest] = None,
     current_user: dict = Depends(require_auth),
-    conn: sqlite3.Connection = Depends(get_db),
+    conn: sqlite3.Connection = Depends(get_db, scope="function"),
 ) -> dict:
     """Confirma la ficha de TMDb que propuso el escaneo en cada película o serie por identificar que la tenga."""
     from ...services.library.carpeta import identificar_sugeridas
@@ -472,7 +472,7 @@ def library_identify(
     item_id: int,
     body: IdentifyRequest,
     current_user: dict = Depends(require_auth),
-    conn: sqlite3.Connection = Depends(get_db),
+    conn: sqlite3.Connection = Depends(get_db, scope="function"),
 ) -> dict:
     """Confirma la ficha de TMDb de una película o serie de una carpeta manual (una temporada o un capítulo, la de su
     serie)."""

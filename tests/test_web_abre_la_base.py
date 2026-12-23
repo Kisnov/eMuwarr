@@ -90,3 +90,65 @@ def test_open_db_closes_the_connection(isolated_db):
         conn.execute("SELECT 1")
     with pytest.raises(sqlite3.ProgrammingError):
         conn.execute("SELECT 1")
+
+
+# ---------------------------------------------------------------------------
+# A writer commits before its response
+# ---------------------------------------------------------------------------
+
+_WRITERS = ("post", "put", "patch", "delete")
+
+
+def _late_commits(src: str) -> list[str]:
+    """Writer endpoints whose get_db commits after the response (FastAPI's default `scope="request"`)."""
+    culprits = []
+    for node in ast.walk(ast.parse(src)):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        writer = any(isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) and d.func.attr in _WRITERS
+                     for d in node.decorator_list)
+        if not writer:
+            continue
+        for default in [*node.args.defaults, *node.args.kw_defaults]:
+            if (isinstance(default, ast.Call) and getattr(default.func, "id", None) == "Depends"
+                    and default.args and getattr(default.args[0], "id", None) == "get_db"
+                    and not any(k.arg == "scope" and getattr(k.value, "value", None) == "function"
+                                for k in default.keywords)):
+                culprits.append(f"{node.name}:{node.lineno}")
+    return culprits
+
+
+def test_the_writer_guard_sees_a_late_commit():
+    late = '@router.post("/x")\ndef f(conn=Depends(get_db)):\n    pass\n'
+    on_time = '@router.post("/x")\ndef f(conn=Depends(get_db, scope="function")):\n    pass\n'
+    reader = '@router.get("/x")\ndef f(conn=Depends(get_db)):\n    pass\n'
+    assert _late_commits(late) and not _late_commits(on_time) and not _late_commits(reader)
+
+
+def test_every_writer_commits_before_its_response():
+    culprits = [f"{f.name}:{c}" for f in sorted(API.glob("*.py")) for c in _late_commits(f.read_text())]
+    assert not culprits, (
+        "\nWriter endpoints that commit after the response was sent (a failed commit is lost):\n  "
+        + "\n  ".join(culprits) + '\n\nUse Depends(get_db, scope="function").')
+
+
+def test_a_commit_that_fails_is_not_answered_with_success(isolated_db, monkeypatch):
+    """With the default scope the commit ran after the 200 had gone out: the pop-up was marked as seen, the write was
+    lost and it came back on the next load."""
+    from emuwarez_uploadrr import database
+    from emuwarez_uploadrr.web.app import create_app
+    from emuwarez_uploadrr.web.dependencies import require_auth
+
+    with database.db():
+        pass  # the schema is checked once per process: no commit of init_db inside the request
+    app = create_app()
+    app.dependency_overrides[require_auth] = lambda: {"id": 1, "username": "admin"}
+    client = TestClient(app, raise_server_exceptions=False)
+
+    def _locked(self):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(database._Conexion, "commit", _locked)
+    resp = client.post("/api/runtime/novedades/vistas")
+
+    assert resp.status_code == 503, resp.text
