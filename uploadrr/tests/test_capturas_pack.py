@@ -292,8 +292,9 @@ def test_los_reintentos_no_se_cuelgan_aunque_el_momento_ya_se_usara(tmp_path, mo
     assert len(llamadas) == 1 + 100 + 1
 
 
-@pytest.mark.parametrize("duracion", [0, -3.0, None])
+@pytest.mark.parametrize("duracion", [0, -3.0, None, float("nan"), float("inf"), float("-inf")])
 def test_sin_duracion_valida_las_capturas_fallan_con_un_error_claro(tmp_path, duracion):
     generador = ScreenshotGenerator({"SCREENS": {}}, tmp_path)
-    error = _tiempos_sin_colgarse(generador, duracion, 4)["error"]
-    assert isinstance(error, ValueError) and "Duración no válida" in str(error)
+    error = _tiempos_sin_colgarse(generador, duracion, 4).get("error")
+    assert isinstance(error, ValueError)
+    assert str(error) == f"Duración no válida para las capturas: {duracion}"

@@ -1,5 +1,6 @@
 import asyncio
 import glob
+import math
 import os
 import random
 import re
@@ -516,7 +517,12 @@ class ScreenshotGenerator:
 
     def _generate_valid_ss_times(self, length, num_screens, avoid_times=None):
         avoid_times = avoid_times or set()
-        if not length or length <= 0:
+        try:
+            # NaN or infinity from ffprobe would make every time fail the range check: no captures, no error.
+            valida = math.isfinite(length) and length > 0
+        except TypeError:
+            valida = False
+        if not valida:
             raise ValueError(f"Duración no válida para las capturas: {length}")
         start_buffer = max(length * 0.1, 10)
         end_buffer = min(length * 0.9, length - 10)
