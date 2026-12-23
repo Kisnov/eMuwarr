@@ -6,7 +6,7 @@ y 7.3) cuenta cuatro, y ninguna la protegía nada más que un comentario pidiend
 cuidado. La regla del pack cambió tres veces en dos días y en cada cambio se
 olvidó al menos un sitio.
 
-La técnica es la que ya usa tests/test_emu_format.py con la Guía: abrir el
+La técnica: abrir el
 fichero TypeScript, sacar la lista con una expresión regular y compararla con
 la de Python. No es bonito, pero falla cuando tiene que fallar, que es lo
 único que se le pide.
