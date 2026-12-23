@@ -98,19 +98,41 @@ export function SystemStatusPanel({ collapsed = false }: { collapsed?: boolean }
   useEffect(() => {
     let alive = true
     let timer: ReturnType<typeof setTimeout> | undefined
+    let inFlight = false
+    const hidden = () => document.visibilityState === 'hidden'
     // A plain setInterval would fire the next poll even while the previous
     // one is still in flight — if the backend ever takes longer than
     // POLL_MS (e.g. a cold disk-path cache, see system_stats.py), several
     // requests pile up in parallel instead of one at a time. Scheduling the
     // next call only after the current one settles avoids that entirely.
+    // A browser tab nobody is looking at stops asking (and the server stops measuring) until it is shown again.
     const load = () => {
+      timer = undefined
+      inFlight = true
       getSystemStats()
         .then(s => { if (alive) setStats(s) })
         .catch(() => { /* ignore — next tick retries */ })
-        .finally(() => { if (alive) timer = setTimeout(load, POLL_MS) })
+        .finally(() => {
+          inFlight = false
+          if (alive && !hidden()) timer = setTimeout(load, POLL_MS)
+        })
     }
-    load()
-    return () => { alive = false; if (timer) clearTimeout(timer) }
+    const onVisibility = () => {
+      if (!alive) return
+      if (hidden()) {
+        if (timer) clearTimeout(timer)
+        timer = undefined
+      } else if (!timer && !inFlight) {
+        load()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    if (!hidden()) load()
+    return () => {
+      alive = false
+      if (timer) clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [])
 
   if (!stats) return null

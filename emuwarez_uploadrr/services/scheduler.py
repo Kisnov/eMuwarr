@@ -866,6 +866,11 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
     if status in ("busy", ALREADY_RUNNING):
         publish(EVENT_TASK_SKIPPED, {"task_key": task_key})
         return {"task_key": task_key, "status": "skipped", "summary": summary, "next_run_at": next_run_at}
+    if sin_trabajo is not None:
+        # Nothing ran: Tareas shows the reason and the next turn, but the Panel and Instancias, which reload on
+        # `tarea-terminada`, have nothing new to read (with nothing to watch, every five minutes).
+        publish(EVENT_TASK_SKIPPED, {"task_key": task_key})
+        return {"task_key": task_key, "status": status, "summary": summary, "next_run_at": next_run_at}
     # "Últimas tareas ejecutadas" sondeaba cada 30 segundos. Aquí termina toda
     # tarea, la lance el reloj o el botón de Ejecutar ahora.
     publish(EVENT_TASK, {"task_key": task_key, "status": status})

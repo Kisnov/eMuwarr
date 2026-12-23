@@ -38,10 +38,64 @@ _ESTADOS_QUE_DA_LA_COLA = (
 # Upsert
 # ---------------------------------------------------------------------------
 
+# Columns the upsert copies as they come: one that differs is what makes the row worth rewriting. The CASE columns
+# follow from these (nomenclature from path and size) or are compared on their own (missing_since).
+_COLUMNAS_COPIADAS = (
+    "title", "year", "original_title", "english_title", "original_language", "instance_type", "instance_name",
+    "tmdb_id", "imdb_id", "tvdb_id", "tvmaze_id", "title_slug", "season_number", "episode_number", "parent_id",
+    "path", "quality", "resolution", "source", "release_group", "video_codec", "audio_codec", "audio_languages",
+    "audio_channels", "dynamic_range", "subtitle_languages", "size_bytes", "local_status", "raw_json", "poster_url",
+    "backdrop_url", "mal_id",
+)
+# The season-level "Información técnica" fields — a value only appears when
+# every AVAILABLE episode agrees on it, same idea as the movie-level fields
+# but rolled up across a season's episodes instead of read from one file.
+_SEASON_ROLLUP_FIELDS = (
+    "resolution", "source", "video_codec", "audio_codec",
+    "audio_languages", "subtitle_languages",
+)
+
+# Only bump on a genuine transition INTO Faltante: an item that was already Faltante and stays Faltante keeps its
+# original missing_since, so a resync never makes it look freshly missing. Ya no falta (Disponible): sin esto,
+# Recomendaciones ordenaba lo disponible por cuándo faltó una vez.
+_MISSING_SINCE = (
+    "CASE WHEN excluded.local_status = 'Faltante' AND library_items.local_status IS NOT 'Faltante' "
+    "THEN excluded.missing_since WHEN excluded.local_status = 'Disponible' THEN NULL "
+    "ELSE library_items.missing_since END"
+)
+
+
+def _cambia_algo(columnas: tuple[str, ...]) -> str:
+    return " OR ".join(
+        [f"library_items.{c} IS NOT excluded.{c}" for c in columnas]
+        + [f"library_items.missing_since IS NOT ({_MISSING_SINCE})"]
+    )
+
+
+# A season's technical fields and size are not Sonarr's: _update_season_rollup writes them from its episodes after
+# the upsert, which brings them empty. Compared, every season would be rewritten twice on every sync.
+_COLUMNAS_DE_LA_TEMPORADA = (*_SEASON_ROLLUP_FIELDS, "size_bytes")
+_CAMBIA_ALGO = _cambia_algo(_COLUMNAS_COPIADAS)
+_CAMBIA_ALGO_TEMPORADA = _cambia_algo(tuple(c for c in _COLUMNAS_COPIADAS if c not in _COLUMNAS_DE_LA_TEMPORADA))
+
+# Ids per UPDATE in _marcar_vistos, well below SQLite's bound-parameter limit.
+_VISTOS_POR_LOTE = 500
+
+
+def _marcar_vistos(conn: sqlite3.Connection, ids: list[int], visto: str) -> None:
+    """Write the walk's mark on rows the upsert left untouched, in bulk. Does not commit."""
+    for i in range(0, len(ids), _VISTOS_POR_LOTE):
+        lote = ids[i:i + _VISTOS_POR_LOTE]
+        conn.execute(
+            f"UPDATE library_items SET last_seen_at = ? WHERE id IN ({', '.join('?' * len(lote))}) "
+            "AND last_seen_at IS NOT ?", (visto, *lote, visto))
+    ids.clear()
+
+
 def upsert_library_item(
     conn: sqlite3.Connection, item: LibraryItem, *, notify_missing: bool = True,
     defer_to: Optional[list] = None, seen_at: Optional[str] = None, sin_perder_disponible: bool = False,
-    cola_desconocida: bool = False,
+    cola_desconocida: bool = False, seen_ids: Optional[list] = None, commit: bool = True,
 ) -> int:
     """`defer_to`: collect the "turned Faltante" notification into this list as
     (item, item_id) instead of emitting it right away. Used by the Sonarr sync
@@ -50,7 +104,13 @@ def upsert_library_item(
     `seen_at`: la marca del recorrido que lo ve (ver sync_instance).
     `sin_perder_disponible`: una ficha Disponible no pasa a otro estado (la resincronización de una ficha).
     `cola_desconocida`: no se leyó la cola de descargas; una ficha sin archivo conserva su estado de cola, y una
-    nueva queda en Desconocido, en vez de pasar a Faltante (y avisar)."""
+    nueva queda en Desconocido, en vez de pasar a Faltante (y avisar).
+
+    A row whose stored values already match is not rewritten (no new `updated_at`): every sync used to rewrite every
+    row, raw_json included, about 32 KiB of WAL per unchanged row. Its `seen_at` mark still has to land, or the end
+    of the walk would delete it: with `seen_ids` its id is collected there for one bulk `_marcar_vistos` per batch,
+    otherwise it is written right away. `commit=False` leaves the transaction to the caller, which must commit
+    before its next network call."""
     # Captured BEFORE the upsert overwrites it — this is what lets us fire a
     # notification on the exact sync pass where the item turns Faltante,
     # instead of guessing from a date (see services/notification_center.py's
@@ -108,7 +168,7 @@ def upsert_library_item(
         "poster_url", "backdrop_url", "mal_id", "missing_since", "last_seen_at",
     ]
     values = [data.get(col) for col in columns]
-    conn.execute(
+    cur = conn.execute(
         f"""
         INSERT INTO library_items({', '.join(columns)}, updated_at)
         VALUES ({', '.join(['?'] * len(columns))}, CURRENT_TIMESTAMP)
@@ -162,17 +222,10 @@ def upsert_library_item(
             poster_url = excluded.poster_url,
             backdrop_url = excluded.backdrop_url,
             mal_id = excluded.mal_id,
-            -- Only bump on a genuine transition INTO Faltante — an item that
-            -- was already Faltante and stays Faltante keeps its original
-            -- missing_since, so a resync never makes it look freshly missing.
-            missing_since = CASE
-                WHEN excluded.local_status = 'Faltante' AND library_items.local_status IS NOT 'Faltante'
-                THEN excluded.missing_since
-                -- Ya no falta: sin esto, Recomendaciones ordenaba lo disponible por cuándo faltó una vez.
-                WHEN excluded.local_status = 'Disponible' THEN NULL
-                ELSE library_items.missing_since END,
+            missing_since = {_MISSING_SINCE},
             last_seen_at = COALESCE(excluded.last_seen_at, library_items.last_seen_at),
             updated_at = CURRENT_TIMESTAMP
+        WHERE {_CAMBIA_ALGO_TEMPORADA if item.item_type == MediaKind.SEASON.value else _CAMBIA_ALGO}
         """,
         values,
     )
@@ -180,8 +233,15 @@ def upsert_library_item(
         "SELECT id FROM library_items WHERE instance_id = ? AND item_type = ? AND external_id = ?",
         (item.instance_id, item.item_type, item.external_id),
     ).fetchone()
-    conn.commit()
     item_id = int(row["id"])
+    if cur.rowcount == 0 and seen_at is not None:
+        # Unchanged row: only the walk's mark is new.
+        if seen_ids is None:
+            _marcar_vistos(conn, [item_id], seen_at)
+        else:
+            seen_ids.append(item_id)
+    if commit:
+        conn.commit()
 
     if (
         check_transition
@@ -364,15 +424,6 @@ def _emit_missing_notifications(
 # Sync
 # ---------------------------------------------------------------------------
 
-# The season-level "Información técnica" fields — a value only appears when
-# every AVAILABLE episode agrees on it, same idea as the movie-level fields
-# but rolled up across a season's episodes instead of read from one file.
-_SEASON_ROLLUP_FIELDS = (
-    "resolution", "source", "video_codec", "audio_codec",
-    "audio_languages", "subtitle_languages",
-)
-
-
 def _update_season_rollup(conn: sqlite3.Connection, season_row_id: int, episode_items: list[LibraryItem]) -> None:
     available = [e for e in episode_items if e.local_status == LocalStatus.AVAILABLE.value]
     values: dict[str, str | None] = {}
@@ -383,14 +434,17 @@ def _update_season_rollup(conn: sqlite3.Connection, season_row_id: int, episode_
     # naturally different sizes, that's not a "disagreement" to hide.
     sizes = [e.size_bytes for e in available if e.size_bytes is not None]
     total_size = sum(sizes) if sizes else None
+    nuevos = (
+        values["resolution"], values["source"], values["video_codec"],
+        values["audio_codec"], values["audio_languages"], values["subtitle_languages"], total_size,
+    )
+    # Only when something differs: a season left as it was is not rewritten (raw_json and all) on every sync.
     conn.execute(
         "UPDATE library_items SET resolution = ?, source = ?, video_codec = ?, "
-        "audio_codec = ?, audio_languages = ?, subtitle_languages = ?, size_bytes = ? WHERE id = ?",
-        (
-            values["resolution"], values["source"], values["video_codec"],
-            values["audio_codec"], values["audio_languages"], values["subtitle_languages"],
-            total_size, season_row_id,
-        ),
+        "audio_codec = ?, audio_languages = ?, subtitle_languages = ?, size_bytes = ? WHERE id = ? "
+        "AND (resolution IS NOT ? OR source IS NOT ? OR video_codec IS NOT ? OR audio_codec IS NOT ? "
+        "OR audio_languages IS NOT ? OR subtitle_languages IS NOT ? OR size_bytes IS NOT ?)",
+        (*nuevos, season_row_id, *nuevos),
     )
 
 
@@ -435,19 +489,35 @@ def _sync_one_series(
     the exact same conversion/assembly logic for just one series instead of
     re-fetching and re-walking the whole instance. Calls `bump_fn()` once per
     row written (mirrors sync_instance's own progress bump) and returns the
-    missing-count for just this series. `on_missing()` is called as each one is counted, so a caller keeps the
-    count even when a later step of this series fails."""
+    missing-count for just this series. `bump_fn()` and `on_missing()` only hear of committed rows, so a caller
+    keeps the right counts even when a later step of this series fails and rolls the rest back.
+
+    Seasons and episodes are committed once, after the last of them, with the walk's mark on the unchanged ones:
+    nothing between the episode list fetch and that commit goes to the network. Their counts are handed over after
+    that commit."""
     missing = 0
+    vistos: list[int] = []
+    # Seasons and episodes written but not yet committed: (rows, missing among them).
+    pendientes = [0, 0]
 
     def _bump() -> None:
-        if bump_fn:
-            bump_fn()
+        pendientes[0] += 1
 
     def _miss() -> None:
+        pendientes[1] += 1
+
+    def _entregar() -> None:
+        """Hand the committed rows' counts to the caller."""
         nonlocal missing
-        missing += 1
-        if on_missing:
-            on_missing()
+        filas, faltan = pendientes
+        pendientes[0] = pendientes[1] = 0
+        for _ in range(filas):
+            if bump_fn:
+                bump_fn()
+        for _ in range(faltan):
+            missing += 1
+            if on_missing:
+                on_missing()
 
     if localize_titles and series.get("title") and series.get("tmdbId"):
         from ..tmdb_titles import resolve_series_title
@@ -473,10 +543,13 @@ def _sync_one_series(
     )
     series_row_id = upsert_library_item(
         conn, series_item, notify_missing=notify_missing, seen_at=seen_at, sin_perder_disponible=sin_perder_disponible,
-        cola_desconocida=cola_desconocida)
+        cola_desconocida=cola_desconocida, seen_ids=vistos, commit=False)
+    _marcar_vistos(conn, vistos, seen_at)
+    conn.commit()  # before the episode requests below
     _bump()
     if series_item.local_status in LocalStatus.not_available():
         _miss()
+    _entregar()
 
     if include_episodes and series.get("id"):
         files = sonarr.get_episode_files(instance.url, instance.api_key, int(series["id"]))
@@ -517,7 +590,7 @@ def _sync_one_series(
             )
             season_row_id_by_number[season_num] = upsert_library_item(
                 conn, season_item, notify_missing=notify_missing, seen_at=seen_at,
-                sin_perder_disponible=sin_perder_disponible)
+                sin_perder_disponible=sin_perder_disponible, seen_ids=vistos, commit=False)
             _bump()
             if season_item.local_status in LocalStatus.not_available():
                 _miss()
@@ -536,7 +609,7 @@ def _sync_one_series(
             )
             season_row_id_by_number[season_num] = upsert_library_item(
                 conn, season_item, notify_missing=notify_missing, seen_at=seen_at,
-                sin_perder_disponible=sin_perder_disponible)
+                sin_perder_disponible=sin_perder_disponible, seen_ids=vistos, commit=False)
             _bump()
             if season_item.local_status in LocalStatus.not_available():
                 _miss()
@@ -568,6 +641,7 @@ def _sync_one_series(
             upsert_library_item(
                 conn, ep_item, notify_missing=notify_missing, defer_to=pending_missing, seen_at=seen_at,
                 sin_perder_disponible=sin_perder_disponible, cola_desconocida=cola_desconocida,
+                seen_ids=vistos, commit=False,
             )
             _bump()
             if ep_item.local_status != LocalStatus.AVAILABLE.value:
@@ -583,6 +657,9 @@ def _sync_one_series(
         # unconditionally, for every season, agreeing or not).
         for season_num, season_row_id in season_row_id_by_number.items():
             _update_season_rollup(conn, season_row_id, ep_items_by_season.get(season_num, []))
+        _marcar_vistos(conn, vistos, seen_at)
+        conn.commit()
+        _entregar()
 
         _emit_missing_notifications(
             conn, pending_missing, ep_items_by_season, season_row_id_by_number, series_item,
@@ -750,6 +827,7 @@ def sync_instance(
         ensure_anime_id_map(conn)
         if on_total:
             on_total(len(movies))  # total items to import from this instance
+        vistos: list[int] = []  # unchanged films, marked in bulk
         for movie in movies:
             _prepare_movie(conn, movie)
             item = radarr.movie_to_library_item(
@@ -760,12 +838,18 @@ def sync_instance(
             )
             _with_disc_size(conn, item)
             upsert_library_item(
-                conn, item, notify_missing=notify_missing, seen_at=visto, cola_desconocida=cola_desconocida)
+                conn, item, notify_missing=notify_missing, seen_at=visto, cola_desconocida=cola_desconocida,
+                seen_ids=vistos)
+            if len(vistos) >= _VISTOS_POR_LOTE:
+                _marcar_vistos(conn, vistos, visto)
+                conn.commit()  # the next film may ask TMDb for its titles
             _bump()
             if item.local_status != LocalStatus.AVAILABLE.value:
                 missing += 1
                 if reached is not None:
                     reached["missing"] = missing
+        _marcar_vistos(conn, vistos, visto)
+        conn.commit()
 
     elif instance.type == "sonarr":
         from ..tmdb_titles import series_titles_localized
@@ -797,7 +881,7 @@ def sync_instance(
                 total += sum(int((s.get("statistics") or {}).get("totalEpisodeCount") or 0) for s in series_list)
             on_total(total)
         def _count_missing() -> None:
-            # Counted as each row is written: a series that fails halfway keeps what it had already counted.
+            # Counted as rows are committed: a series that fails halfway keeps its own committed row, not the rest.
             nonlocal missing
             missing += 1
             if reached is not None:
@@ -816,10 +900,13 @@ def sync_instance(
             except sqlite3.Error:
                 raise
             except Exception as exc:
+                # Its seasons and episodes written so far were not committed: they stay as they were.
+                conn.rollback()
                 fallos.append(f"{series.get('title') or series.get('id')}: {texto_de_error(exc, instance.api_key)}")
                 logger.warning("No se pudo sincronizar la serie %s de «%s»: %s", series.get("title"), instance.name,
                                texto_de_error(exc, instance.api_key))
                 _marcar_serie_vista(conn, instance.id, series.get("id"), visto)
+                conn.commit()  # before the next series' requests
 
     elif instance.type == "carpeta":
         from .carpeta import escanear

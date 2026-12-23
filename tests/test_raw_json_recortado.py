@@ -194,14 +194,15 @@ def _version(conn) -> str:
 
 def test_si_el_disco_se_llena_al_recortar_arranca_igual_y_no_deshace_lo_de_antes(conn, monkeypatch, caplog):
     _biblioteca_como_antes(conn)
-    # El dominio viejo lo cambia otra migración de la cascada (39).
-    conn.execute("INSERT INTO request_items (emu_id, title, url) VALUES ('1', 'P', 'https://emuwarez.com/requests/1')")
+    # An earlier migration of the cascade (schema 45) fills the last use of open sessions.
+    usuario = conn.execute("INSERT INTO users (username, password_hash) VALUES ('u', 'x')").lastrowid
+    conn.execute("INSERT INTO auth_sessions (user_id, token_hash) VALUES (?, 't')", (usuario,))
     _falla(monkeypatch, lambda sql: sql.startswith("UPDATE library_items SET raw_json"))
 
     _migrar_desde_57(conn)
 
     assert _version(conn) == str(database.SCHEMA_VERSION)
-    assert conn.execute("SELECT url FROM request_items").fetchone()[0] == "https://emu-warez.com/requests/1"
+    assert conn.execute("SELECT last_used_at FROM auth_sessions").fetchone()[0] is not None
     assert _raw(conn, "series") == [SERIE]
     assert "No se pudo recortar raw_json" in caplog.text
 
