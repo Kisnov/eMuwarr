@@ -286,6 +286,7 @@ def _tapar_claves(texto: str, url: str) -> str:
 
 # Una URL de servicio guardada se devuelve tal cual en Configuración y en las copias sin claves: no lleva credenciales.
 ERROR_URL_CON_CREDENCIALES = N_("La URL no puede llevar usuario ni contraseña (usuario:clave@)")
+ERROR_URL_CON_PARAMETROS = N_("La URL no puede llevar parámetros (?) ni fragmento (#)")
 
 
 def _formas_de_url(url: Optional[str]) -> tuple[str, ...]:
@@ -304,6 +305,12 @@ def lleva_credenciales(url: Optional[str]) -> bool:
         except ValueError:
             return "@" in re.split(r"[/?#]", texto.partition("//")[2], maxsplit=1)[0]
     return any(_en(forma) for forma in _formas_de_url(url))
+
+
+def has_query_or_fragment(url: Optional[str]) -> bool:
+    """Whether a service's base URL has a `?` or a `#`: the API path is appended to it, and after either one it would
+    no longer be a path."""
+    return any(c in (url or "") for c in "?#")
 
 
 def url_ilegible(url: Optional[str]) -> bool:

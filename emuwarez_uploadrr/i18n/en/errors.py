@@ -190,4 +190,8 @@ errors: dict[str, str] = {
         "The URL must start with http:// or https:// and include a valid host",
     "La URL no puede llevar usuario ni contraseña (usuario:clave@)":
         "The URL cannot carry a username or password (user:password@)",
+    "La URL no puede llevar parámetros (?) ni fragmento (#)":
+        "The URL cannot carry parameters (?) or a fragment (#)",
+    # web/body_limit.py
+    "La petición pasa de {mb} MB": "The request is over {mb} MB",
 }

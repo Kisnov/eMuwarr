@@ -1612,6 +1612,27 @@ def test_a_codec_with_unknown_channels_keeps_its_whole_name(monkeypatch):
     assert texto == "ESP DTS-HD MA 5.1"
 
 
+def test_un_fichero_con_dos_capitulos_bloquea_el_pack(isolated_db, tmp_path):
+    """Sonarr gives a multi-episode file (S01E02E03) to two episode rows with the same path. Linked once it would be
+    named S01E02 alone (no E03), twice it would upload one file as two episodes: the plan is blocked, saying why."""
+    conn = _open(isolated_db)
+    _series_id, season_id = _seed_series_season(conn)
+    uno = tmp_path / "S01E01.mkv"
+    uno.write_bytes(b"video")
+    doble = tmp_path / "S01E02E03.mkv"
+    doble.write_bytes(b"video")
+    _seed_episode(conn, season_id, number=1, title="One Piece S01E01", path=str(uno), quality="WEBDL-1080p")
+    _seed_episode(conn, season_id, number=2, title="One Piece S01E02", path=str(doble), quality="WEBDL-1080p")
+    _seed_episode(conn, season_id, number=3, title="One Piece S01E03", path=str(doble), quality="WEBDL-1080p")
+
+    plan = build_season_pack_plan(season_id, conn=conn)
+
+    assert plan["status"] == "blocked"
+    assert plan["episodes"] == []
+    assert any("Los capítulos 2, 3 comparten fichero" in e for e in plan["errors"])
+    conn.close()
+
+
 @pytest.mark.parametrize("subs, detalle", [
     (["spa", None], "ESP (1), sin subtítulos (2)"),
     (["spa / eng", "spa"], "ESP-ENG (1), ESP (2)"),  # both names say SUBS: only the languages tell them apart
