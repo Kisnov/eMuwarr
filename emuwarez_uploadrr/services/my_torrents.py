@@ -191,8 +191,9 @@ def _reading(conn: sqlite3.Connection, tracker: Tracker) -> Optional[tuple[datet
 
 
 def reading_for_moderation(conn: sqlite3.Connection) -> dict[str, tuple[datetime, frozenset[int]]]:
-    """{tracker: (cuándo, ids)} de la última lectura de tus subidas en cada tracker que la tiene, para
-    `pending_moderation`. Se pide una vez para toda la lista de subidas."""
+    """{tracker: (when, ids)} of the last reading of your uploads on each tracker that has one, for `pending_moderation`;
+    asked once for the whole uploads list. Not of a paused tracker, or one without its key: nothing would ever clear
+    what an old reading says."""
     readings = {tracker.id: _reading(conn, tracker) for tracker in with_key(conn)}
     return {tracker_id: reading for tracker_id, reading in readings.items() if reading}
 

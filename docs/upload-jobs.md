@@ -102,7 +102,7 @@ enters it from the «Subidas hechas fuera» view (`external_uploads.also_upload`
 `adoptada_qbit_hash` whose `prepared_path` is qBittorrent's content wherever it is (inside `allowed_roots`), used in place, with the library's
 fingerprints (`upload_queue.library_fingerprints`; a movie seeded as a folder of its own isn't offered yet); its copies take their
 base only from that torrent (`QBIT:<adoptada_qbit_hash>`) or the tracker .torrent of an upload of that file, and keep the report's duplicate checks
-(`external_uploads.already_yours_on`). A folder torrent matched only by size and name is «to review» unless the library's
+(`external_uploads.already_yours_on`). The view keeps the last reading of a tracker that is paused or has no key now (`not_read_now`). A folder torrent matched only by size and name is «to review» unless the library's
 files are hardlinks of the ones in it (then it counts as the library's own). Opening the view takes the last check's
 answer and starts another in the background (`subidas-externas` tells the view when one changed); sending looks at the
 files then. Each upload is sent with its trackers, the doubts shown for each (`doubts`) and what it was matched to (`match`): one

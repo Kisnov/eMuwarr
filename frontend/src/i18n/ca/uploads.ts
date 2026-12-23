@@ -376,6 +376,7 @@ export const uploads: Record<string, string> = {
   'Buscando tus subidas en qBittorrent y en la biblioteca…': "S'estan cercant les teves pujades a qBittorrent i a la biblioteca…",
   'Cada subida se busca en qBittorrent y en la biblioteca, y se mira si cada tracker la admite y si ya la tiene. Los idiomas son los que da la biblioteca; al encolar se vuelven a mirar con el fichero.': "Cada pujada es busca a qBittorrent i a la biblioteca, i es mira si cada tracker l'admet i si ja la té. Els idiomes són els que dona la biblioteca; en posar-la a la cua es tornen a mirar amb el fitxer.",
   '{n} subidas, {app} hechas con eMuwarr. De las demás, {qbit} están en qBittorrent y {ready} pueden ir a otro tracker.': '{n} pujades, {app} fetes amb eMuwarr. De la resta, {qbit} són a qBittorrent i {ready} poden anar a un altre tracker.',
+  'No se lee ahora: {trackers}. Sus subidas son las de la última lectura.': "No es llegeix ara: {trackers}. Les seves pujades són les de l'última lectura.",
   'Leídas el {date}.': 'Llegides el {date}.',
   'Qué subidas ver': 'Quines pujades es mostren',
   'Para subir': 'Per pujar',

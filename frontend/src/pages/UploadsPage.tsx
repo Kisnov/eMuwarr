@@ -1,5 +1,5 @@
 import { Fragment, memo, useState, useEffect, useMemo, useRef, useCallback, useId } from 'react'
-import { getUploads, countUploads, contarSinTrailer, getUploadJob, startUploadJob, retryUploadJobQueued, cancelUploadJob, getLote, fetchTrackersParaSubir } from '../api/uploads'
+import { getUploads, countUploads, contarSinTrailer, getUploadJob, startUploadJob, retryUploadJobQueued, cancelUploadJob, getLote, fetchTrackersParaSubir, uploadsForOtherTrackers } from '../api/uploads'
 import { useInstancias } from '../hooks/useInstancias'
 import { ApiClientError } from '../api/client'
 import type { UploadJob, InstanceSafeResponse, LoteResumen } from '../types/api'
@@ -670,7 +670,8 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   useRefrescoPorAvisos(['subidas-externas'], () => readAgain.current(), { cadaSinCanal: 60_000, activo: false })
   // Opened from a link, that check may end before the channel first connects, which the hook doesn't take as a comeback.
   useEffect(() => observarCanal((alive, first) => { if (alive && first) readAgain.current() }), [])
-  // Solo se ofrece con la clave de otro tracker puesta: quien solo usa eMuwarez no ve nada nuevo.
+  // Only offered with another tracker's key, or with uploads left on one that is paused or has no key now: whoever only
+  // uses eMuwarez sees nothing new.
   const [hayOtrosTrackers, setHayOtrosTrackers] = useState(false)
   // Si la sección se ve: la sección sigue montada al ir a Configuración, así que se pregunta otra vez al volver (una
   // clave puesta allí entretanto enseña el botón sin recargar la página).
@@ -678,7 +679,10 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
   useEffect(() => {
     if (!subidasALaVista) return
     let vigente = true
-    fetchTrackersParaSubir().then(lista => { if (vigente) setHayOtrosTrackers(lista.some(x => x.id !== 'emu')) }, () => {})
+    fetchTrackersParaSubir()
+      .then(lista => lista.some(x => x.id !== 'emu') || (lista.length > 0 && uploadsForOtherTrackers()))
+      .then(hay => { if (vigente) setHayOtrosTrackers(hay) })
+      .catch(() => {})
     return () => { vigente = false }
   }, [subidasALaVista])
   // Las subidas que llevan el botón de la fila: se vuelve a preguntar cuando aparece, desaparece o se completa alguna
