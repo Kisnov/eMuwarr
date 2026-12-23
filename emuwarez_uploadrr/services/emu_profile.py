@@ -32,8 +32,12 @@ REFRESH_WAIT = timedelta(minutes=1)
 FIELDS = ("username", "group", "uploaded", "downloaded", "ratio", "buffer",
           "seeding", "leeching", "seedbonus", "hit_and_runs")
 
-# Con el Panel abierto en varias pestañas, solo una va a eMuwarez: las demás esperan y se llevan lo que guarde.
+# Con el Panel abierto en varias pestañas, solo una va a cada tracker: las demás esperan como mucho ESPERA_A_OTRA y se
+# llevan lo que guarde (o lo último guardado). The lock only guards the decision and `_EN_CURSO`, never the tracker
+# call: a read stuck on DNS or on the limiter must not hold every Panel request behind it.
 _FETCHING = threading.Lock()
+_EN_CURSO: dict[str, threading.Event] = {}  # tracker id -> the read in flight
+ESPERA_A_OTRA = 5  # seconds
 
 
 def profiles(conn: sqlite3.Connection, *, refresh: bool = False, cached_only: bool = False) -> dict[str, Any]:
@@ -56,6 +60,7 @@ def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tra
         if saved.get("huella") != _fingerprint(key):
             saved = {}
     elif key:
+        mia = otra = None
         with _FETCHING:
             saved = get_json_state(conn, f"{tracker.id}.perfil") or {}
             if saved.get("huella") != _fingerprint(key):
@@ -70,7 +75,21 @@ def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tra
             unsaid = rejected and not saved.get("rechazada")
             soon = refresh or (unsaid and not saved.get("rechazo_consultado"))
             if _expired(saved, REFRESH_WAIT if soon else TTL) and (refresh or unsaid or not rejected):
+                otra = _EN_CURSO.get(tracker.id)
+                if otra is None:
+                    mia = _EN_CURSO[tracker.id] = threading.Event()
+        if otra is not None:
+            otra.wait(ESPERA_A_OTRA)
+            saved = get_json_state(conn, f"{tracker.id}.perfil") or {}
+            if saved.get("huella") != _fingerprint(key):
+                saved = {}
+        elif mia is not None:
+            try:
                 saved = _fetch(conn, key, saved, tracker, rejected=rejected)
+            finally:
+                with _FETCHING:
+                    _EN_CURSO.pop(tracker.id, None)
+                mia.set()
     shown = _shown(saved.get("perfil") or {})
     return {
         "configured": bool(key),

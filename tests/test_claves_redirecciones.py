@@ -227,6 +227,44 @@ def test_una_lectura_larga_de_arr_tiene_mas_plazo(http_falso, plazo_agotado):
     assert plazo_agotado[-1] == 20
 
 
+def test_la_prueba_de_un_tracker_tiene_plazo(http_falso, plazo_agotado, limitador_emuwarez):
+    """A tracker probe whose DNS never answers ends at PLAZO_PRUEBA, as a timeout, instead of hanging the request."""
+    from emuwarez_uploadrr.services.integration_tests import PLAZO_PRUEBA, test_emuwarez_connection
+    result = test_emuwarez_connection(api_key="CLAVEEMU")
+    assert result["ok"] is False and result["status"] == "timeout"
+    assert "tiempo de espera agotado" in result["message"]
+    assert len(plazo_agotado) == 1 and 0 < plazo_agotado[0] <= PLAZO_PRUEBA
+    assert http_falso.peticiones == []
+    assert "CLAVEEMU" not in str(result)
+
+
+def test_la_prueba_de_tmdb_tiene_plazo(http_falso, plazo_agotado):
+    from emuwarez_uploadrr.services.integration_tests import PLAZO_PRUEBA, test_tmdb_connection
+    result = test_tmdb_connection(api_key="CLAVETMDB")
+    assert result["ok"] is False and result["status"] == "timeout"
+    assert len(plazo_agotado) == 1 and 0 < plazo_agotado[0] <= PLAZO_PRUEBA
+    assert http_falso.peticiones == []
+    assert "CLAVETMDB" not in str(result)
+
+
+def test_los_dos_envios_de_una_prueba_comparten_el_plazo(http_falso, limitador_emuwarez, monkeypatch):
+    """The api_token retry after a 401 gets what is left of the probe's limit, not a fresh one."""
+    from emuwarez_uploadrr.services import integration_tests
+    plazos: list[float] = []
+    real = http_cliente.con_plazo
+
+    def apuntar(funcion, segundos):
+        plazos.append(segundos)
+        return real(funcion, segundos)
+
+    monkeypatch.setattr(http_cliente, "con_plazo", apuntar)
+    http_falso.responde(respuesta(401, json={"message": "Unauthenticated."}),
+                        respuesta(200, json={"data": []}))
+    result = integration_tests.test_emuwarez_connection(api_key="CLAVEEMU")
+    assert result["ok"] is True
+    assert len(plazos) == 2 and plazos[1] <= plazos[0] <= integration_tests.PLAZO_PRUEBA
+
+
 def test_la_prueba_de_qbittorrent_tiene_plazo(http_falso, plazo_agotado):
     from emuwarez_uploadrr.integrations.qbittorrent import qbit_test_connection
     result = qbit_test_connection("http://qbit:8080", None, "u", "p", timeout=4)

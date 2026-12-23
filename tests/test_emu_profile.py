@@ -363,3 +363,39 @@ def test_a_group_cached_as_an_object_is_not_an_account_alert(conn, llamadas, mon
     get_profile(conn)
     antes, ahora = avisos[-1]
     assert antes["group"] == ahora["group"] == "Uploader"
+
+
+def test_a_stuck_read_does_not_hold_another_tab_past_the_wait(conn, monkeypatch):
+    """The Panel lock is not held across the tracker call: while one tab's read hangs (a resolver that never answers),
+    another tab shows what is saved after ESPERA_A_OTRA instead of waiting for it, and makes no second call."""
+    dentro, seguir = threading.Event(), threading.Event()
+    hechas = []
+
+    def colgada(api_key, base_url=None, **kw):
+        hechas.append(api_key)
+        dentro.set()
+        seguir.wait(10)
+        return dict(USUARIO)
+
+    monkeypatch.setattr(emu_profile, "emu_get_user", colgada)
+    monkeypatch.setattr(emu_profile, "ESPERA_A_OTRA", 0.2)
+
+    def pestana():
+        c = connect(db_path())
+        try:
+            get_profile(c)
+        finally:
+            c.close()
+
+    primera = threading.Thread(target=pestana, daemon=True)
+    primera.start()
+    try:
+        assert dentro.wait(5)
+        inicio = time.monotonic()
+        segunda = get_profile(conn)
+        assert time.monotonic() - inicio < 3
+        assert segunda["configured"] is True and segunda["ratio"] is None  # nothing saved yet
+        assert hechas == ["clave"]
+    finally:
+        seguir.set()
+        primera.join(5)
