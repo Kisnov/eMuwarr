@@ -507,7 +507,8 @@ def _ya_no_esta(ruta: str) -> bool:
 # Estado: los enlaces de la carpeta de subidas que sembraba una subida ya borrada cuando otra aún apuntaba a ellos.
 ENLACES_SEMBRADOS_SIN_FILA = "enlaces_sembrados_sin_fila"
 # State: the links of deleted uploads still to be removed ({"quitar", "siembra"}), written with the deletion of their
-# rows and cleared once they are. It only outlives a deletion when the app stopped, or that write failed, in between.
+# rows and cleared once they are. It only outlives a deletion when the app stopped or that write failed in between, or
+# when a link could not be removed: the next deletion, or the next start, tries those again.
 ENLACES_POR_QUITAR = "enlaces_por_quitar"
 
 
@@ -528,14 +529,16 @@ def quitar_enlaces_pendientes(conn, recien: frozenset[str] = frozenset()) -> Non
     # By where it is, not how it is spelled: the same uploads folder may be configured through an alias.
     en_uso_aqui = {upload_folder.same_place(r) for r in en_uso if r}
     apuntados = {upload_folder.same_place(f["prepared_path"]) for f in filas if f["prepared_path"]}
+    quedan = []
     for ruta in pendientes["quitar"]:
         # El archivo de un elemento que vive en la carpeta de subidas (instancias «Up») no es un enlace.
         propio = conn.execute(
             "SELECT 1 FROM library_items WHERE path = ? OR prepared_path = ? LIMIT 1", (ruta, ruta)).fetchone()
         if upload_folder.same_place(ruta) not in (en_uso_aqui if ruta in recien else apuntados | en_uso_aqui) \
-                and not propio:
-            upload_folder.delete_from_uploads(ruta)
-    set_json_state(conn, ENLACES_POR_QUITAR, None)
+                and not propio and not upload_folder.delete_from_uploads(ruta) \
+                and upload_folder.in_uploads_folder(ruta) and not _ya_no_esta(ruta):
+            quedan.append(ruta)  # a permission or I/O error, not one already gone or outside the uploads folder
+    set_json_state(conn, ENLACES_POR_QUITAR, {**pendientes, "quitar": quedan} if quedan else None)
     conn.commit()
 
 

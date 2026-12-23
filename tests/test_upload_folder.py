@@ -442,6 +442,40 @@ def test_los_enlaces_de_una_subida_borrada_al_pararse_la_app_se_quitan_al_arranc
     assert get_json_state(conn, ciclo_de_vida.ENLACES_POR_QUITAR) is None
 
 
+def test_un_enlace_que_no_se_pudo_quitar_se_intenta_otra_vez(biblioteca, monkeypatch, isolated_db):
+    """A disk error is not «removed»: the link stays on record, at a start that fails too, until one try works."""
+    from emuwarez_uploadrr.database import connect, get_json_state, init_db
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, ciclo_de_vida, delete_upload_job
+    from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
+
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
+    atascado, ya_borrado = (prepare_single_file(f, root=biblioteca["uploads"])["ruta"] for f in biblioteca["ficheros"])
+    conn = connect()
+    init_db(conn)
+    trabajos = [_subida(conn, "failed", atascado), _subida(conn, "failed", ya_borrado)]
+    conn.commit()
+    os.unlink(ya_borrado)
+    quitar = os.unlink
+
+    def sin_permiso(ruta, *args, **kwargs):
+        if str(ruta) == atascado:
+            raise PermissionError(13, "Permission denied")
+        return quitar(ruta, *args, **kwargs)
+
+    with monkeypatch.context() as m:
+        m.setattr(upload_folder.os, "unlink", sin_permiso)
+        for job in trabajos:
+            assert delete_upload_job(job, confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)["ok"]
+        reconcile_interrupted_jobs(conn)
+        assert get_json_state(conn, ciclo_de_vida.ENLACES_POR_QUITAR)["quitar"] == [atascado]
+
+    reconcile_interrupted_jobs(conn)
+
+    assert not os.path.lexists(atascado)
+    assert get_json_state(conn, ciclo_de_vida.ENLACES_POR_QUITAR) is None
+
+
 def test_seeded_link_no_longer_on_disk_is_dropped(biblioteca, monkeypatch, isolated_db):
     from emuwarez_uploadrr.database import connect, get_json_state, init_db
     from emuwarez_uploadrr.services import upload_folder
