@@ -3,6 +3,7 @@
 settings_api: dict[str, str] = {
     'La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido': "L'URL de qBittorrent ha de començar per http:// o https:// i incloure un host vàlid",
     'La URL pública de qBittorrent debe empezar por http:// o https://, incluir un host válido y no llevar usuario ni contraseña': "L'URL pública de qBittorrent ha de començar per http:// o https://, incloure un host vàlid i no portar usuari ni contrasenya",
+    'La URL de qBittorrent no puede llevar usuario ni contraseña: escríbelos en sus campos': "L'URL de qBittorrent no pot portar usuari ni contrasenya: escriu-los als seus camps",
     "uploadrr_runtime_type inválido: '{valor}'. Debe ser uno de: {opciones}": "uploadrr_runtime_type no vàlid: '{valor}'. Ha de ser un d'aquests: {opciones}",
     '{campo} debe ser un entero positivo': '{campo} ha de ser un enter positiu',
     '{campo} debe ser un entero mayor o igual que {minimo}': '{campo} ha de ser un enter més gran o igual que {minimo}',

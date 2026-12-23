@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.integrations.base import IntegrationError, error_inesperado, tapar_claves, texto_de_error
 from tests.http_falso import falla_conexion
+from tests.segundo_plano import lanzar
 
 SECRETO = "SECRETO-no-debe-salir"
 URL_CON_CLAVE = f"https://host/x?apikey={SECRETO}"
@@ -135,12 +136,11 @@ def _crear_instancia(client, auth_headers, *, tipo="radarr", nombre="R1", clave=
 def test_sync_de_una_instancia_que_falla_no_devuelve_la_clave(client, auth_headers, caplog):
     caplog.set_level(logging.DEBUG)
     inst = _crear_instancia(client, auth_headers)
-    with patch("emuwarez_uploadrr.services.library.sync_instance_con_candado",
+    with patch("emuwarez_uploadrr.services.library.sync._sync_guarded_instance",
                side_effect=RuntimeError(f"fallo en {URL_CON_CLAVE}")):
-        resp = client.post(f"/api/instances/{inst['id']}/sync", headers=auth_headers)
-    assert resp.status_code == 500
-    assert resp.json()["detail"] == "Error en sync: fallo en https://host/x?apikey=***"
-    _limpio(resp, caplog)
+        run = lanzar(client, auth_headers, f"/api/instances/{inst['id']}/sync")
+    assert run["error"] == "Error en sync: fallo en https://host/x?apikey=***"
+    _limpio(client.get("/api/instances", headers=auth_headers), caplog)
 
 
 def test_sync_parcial_de_una_instancia_no_devuelve_la_clave(client, auth_headers, caplog):
@@ -148,11 +148,10 @@ def test_sync_parcial_de_una_instancia_no_devuelve_la_clave(client, auth_headers
     caplog.set_level(logging.DEBUG)
     inst = _crear_instancia(client, auth_headers)
     parcial = SincronizacionParcial(f"1 serie falló: {URL_CON_CLAVE}", 3, 1)
-    with patch("emuwarez_uploadrr.services.library.sync_instance_con_candado", side_effect=parcial):
-        resp = client.post(f"/api/instances/{inst['id']}/sync", headers=auth_headers)
-    assert resp.status_code == 200
-    assert resp.json()["imported"] == 3
-    _limpio(resp, caplog)
+    with patch("emuwarez_uploadrr.services.library.sync._sync_guarded_instance", side_effect=parcial):
+        run = lanzar(client, auth_headers, f"/api/instances/{inst['id']}/sync")
+    assert run["result"]["imported"] == 3
+    _limpio(client.get("/api/instances", headers=auth_headers), caplog)
 
 
 def test_sync_real_de_una_instancia_caida_no_deja_la_clave_en_ningun_sitio(client, auth_headers, http_falso, caplog):
@@ -160,9 +159,8 @@ def test_sync_real_de_una_instancia_caida_no_deja_la_clave_en_ningun_sitio(clien
     caplog.set_level(logging.DEBUG)
     inst = _crear_instancia(client, auth_headers, clave=SECRETO)
     http_falso.responde(falla_conexion(f"proxy roto en http://usuario:{SECRETO}@x:7878/api/v3/movie?apikey={SECRETO}"))
-    resp = client.post(f"/api/instances/{inst['id']}/sync", headers=auth_headers)
-    assert resp.status_code in (200, 500), resp.text
-    _limpio(resp, caplog)
+    lanzar(client, auth_headers, f"/api/instances/{inst['id']}/sync")
+    _limpio(client.get("/api/instances", headers=auth_headers), caplog)
     conn = connect(db_path())
     try:
         init_db(conn)

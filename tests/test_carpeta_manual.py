@@ -14,6 +14,7 @@ from emuwarez_uploadrr.services import library, media_info_service
 from emuwarez_uploadrr.services.instances import add_instance, get_instance, list_instances
 from emuwarez_uploadrr.services.library import carpeta
 from emuwarez_uploadrr.services.settings import set_setting_canonical
+from tests.segundo_plano import lanzar
 
 PELI = "Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
 PACK = "Shogun.2024.S01.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO"
@@ -646,21 +647,27 @@ def test_la_temporada_de_lo_retenido_no_cuenta_el_capitulo_que_se_quita(
 
 def test_la_api_quita_solo_el_conjunto_retenido_que_se_mostro(
         conn, instancia, carpeta_dir, lecturas, busquedas, client, auth_headers):
+    """The confirmed set crosses the background sync: request, worker and the note the list gives back."""
     ruta = f"/api/instances/{instancia.id}/sync"
+
+    def escanear(**peticion):
+        run = lanzar(client, auth_headers, ruta, **peticion)
+        assert run["error"] is None
+        return run["result"]
 
     def mostrado():
         lista = client.get("/api/instances", headers=auth_headers).json()
         nota = next(i for i in lista if i["id"] == instancia.id)["last_sync"]
         return {"accepted_removals": nota["held"], "accepted_set": nota["held_set"]}
 
-    assert client.post(ruta, headers=auth_headers).json()["imported"] == 3
+    assert escanear()["imported"] == 3
     assert mostrado() == {"accepted_removals": 0, "accepted_set": None}
     conn.execute("UPDATE library_items SET raw_json = json_remove(raw_json, '$.file_id') WHERE instance_id = ?",
                  (instancia.id,))
     conn.commit()
     capitulo = carpeta_dir / CAPITULOS[0]
     capitulo.unlink()
-    client.post(ruta, headers=auth_headers)
+    escanear()
     abierto = mostrado()
     # While the dialog is open a scan finds the episode again and holds the film instead: as many videos, others.
     capitulo.write_bytes(b"x" * 10)
@@ -668,18 +675,37 @@ def test_la_api_quita_solo_el_conjunto_retenido_que_se_mostro(
                  (instancia.id,))
     conn.commit()
     (carpeta_dir / PELI).unlink()
-    client.post(ruta, headers=auth_headers)
+    escanear()
     ahora = mostrado()
     assert ahora["accepted_removals"] == abierto["accepted_removals"] == 1
     for params in (abierto, {"accepted_removals": 1}):
-        negado = client.post(ruta, headers=auth_headers, params=params).json()
+        negado = escanear(params=params)
         assert negado["errors"] == [
             "Los vídeos retenidos ya no son los que confirmaste quitar: no se ha quitado ninguno de ellos; vuelve a "
             "confirmarlo en Instancias. 1 vídeo(s) de la carpeta «Manual» no se ven, quizá porque su disco no está montado o ha "
             "cambiado: no se ha borrado ninguno y no se suben mientras. Si ya no están, quítalos desde Instancias."]
         assert set(_sin_series(conn, instancia)) == {f"peli:{PELI}", *(f"episode:{c}" for c in CAPITULOS)}
-    assert not client.post(ruta, headers=auth_headers, params=ahora).json()["errors"]
+    assert not escanear(params=ahora)["errors"]
+    assert mostrado() == {"accepted_removals": 0, "accepted_set": None}
     assert set(_sin_series(conn, instancia)) == {f"episode:{c}" for c in CAPITULOS}
+
+
+def test_lo_retenido_al_sincronizar_todo_se_puede_quitar_despues(
+        conn, instancia, carpeta_dir, lecturas, busquedas, client, auth_headers):
+    """«Sincronizar todo» notes which videos it held, so the button of that instance can confirm them."""
+    _escanear(conn, instancia)
+    conn.execute("UPDATE library_items SET raw_json = json_remove(raw_json, '$.file_id') WHERE instance_id = ?",
+                 (instancia.id,))
+    conn.commit()
+    (carpeta_dir / PELI).unlink()
+    library.sync_all(conn)
+    lista = client.get("/api/instances", headers=auth_headers).json()
+    nota = next(i for i in lista if i["id"] == instancia.id)["last_sync"]
+    assert nota["held"] == 1 and nota["held_set"]
+    run = lanzar(client, auth_headers, f"/api/instances/{instancia.id}/sync",
+                 params={"accepted_removals": nota["held"], "accepted_set": nota["held_set"]})
+    assert run["error"] is None and not run["result"]["errors"]
+    assert f"peli:{PELI}" not in _filas(conn, instancia)
 
 
 def test_sin_clave_de_tmdb_escanea_sin_buscar(conn, instancia, lecturas, busquedas):
@@ -981,9 +1007,8 @@ def test_api_crea_y_escanea_la_carpeta(clave_tmdb, client, auth_headers, carpeta
     assert _crear(client, auth_headers, carpeta_dir).status_code == 201
     instancia = next(i for i in client.get("/api/instances", headers=auth_headers).json() if i["type"] == "carpeta")
     assert instancia["url"] == str(carpeta_dir) and instancia["api_key_masked"] == ""
-    escaneo = client.post(f"/api/instances/{instancia['id']}/sync", headers=auth_headers)
-    assert escaneo.status_code == 200, escaneo.text
-    assert escaneo.json()["message"] == "Carpeta 'Manual' escaneada: 3 vídeos, 2 por identificar en TMDb"
+    escaneo = lanzar(client, auth_headers, f"/api/instances/{instancia['id']}/sync")["result"]
+    assert escaneo["message"] == "Carpeta 'Manual' escaneada: 3 vídeos, 2 por identificar en TMDb"
 
     lista = client.get("/api/library?por_identificar=true&limit=50", headers=auth_headers).json()
     assert {it["item_type"] for it in lista["items"]} == {"movie", "series"}
@@ -1018,7 +1043,7 @@ def test_api_identificar_errores(client, auth_headers, carpeta_dir, lecturas, bu
                        json={"tmdb_id": "1"}).status_code == 404
     _crear(client, auth_headers, carpeta_dir)
     instancia = next(i for i in client.get("/api/instances", headers=auth_headers).json() if i["type"] == "carpeta")
-    client.post(f"/api/instances/{instancia['id']}/sync", headers=auth_headers)
+    lanzar(client, auth_headers, f"/api/instances/{instancia['id']}/sync")
     peli = next(it for it in client.get("/api/library?por_identificar=true", headers=auth_headers).json()["items"]
                 if it["item_type"] == "movie")
     malo = client.post(f"/api/library/{peli['id']}/identificar", headers=auth_headers, json={"tmdb_id": "abc"})

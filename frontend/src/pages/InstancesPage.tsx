@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  useState, useEffect, useCallback, useId, useRef, type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction,
+} from 'react'
 import { getInstances, addInstance, updateInstance, testInstance, syncInstance, deleteInstance } from '../api/instances'
 import type { AcceptedRemovals } from '../api/instances'
 import { getDashboardSummary } from '../api/dashboard'
@@ -57,6 +59,29 @@ function editFormFrom(inst: InstanceSafeResponse): EditForm {
 // towards the instance's health until the list is read again).
 // `at`: when a test from this page ended (browser clock); `serverBefore`: the server's last test time when it started.
 interface Resultado { tono: 'ok' | 'error' | 'aviso' | 'neutro'; texto: string; at?: number; serverBefore?: string | null }
+
+function setBusy(setter: Dispatch<SetStateAction<ReadonlySet<number>>>, id: number, on: boolean) {
+  setter(s => {
+    const next = new Set(s)
+    if (on) next.add(id)
+    else next.delete(id)
+    return next
+  })
+}
+
+// How a sync ended, from its instance as listed after it. Without a run the server restarted meanwhile: it
+// forgets them.
+function syncOutcome(inst: InstanceSafeResponse | undefined): Resultado {
+  const run = inst?.sync_run
+  const res = run?.result
+  if (!inst || !res) return { tono: 'error', texto: run?.error || t('El servidor se reinició antes de que terminara.') }
+  const counts = syncCountsLabel(res.imported, res.missing)
+  // Part of it couldn't be read: the server's message says what (a warning, as the health pill will say). Otherwise a
+  // folder's message also says how many are left to identify in TMDb.
+  if (res.errors.length > 0) return { tono: 'aviso', texto: res.message || t('Sincronizada con errores: {counts}', { counts }) }
+  if (inst.type === 'carpeta') return { tono: 'ok', texto: res.message || t('Escaneada: {counts}', { counts }) }
+  return { tono: 'ok', texto: t('Sincronizada: {counts}', { counts }) }
+}
 
 const NOTA_RUTA = t('En el mismo disco que la carpeta de subidas (enlaces duros) y dentro de las rutas permitidas de Configuración.')
 
@@ -481,6 +506,9 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   const [syncingIds, setSyncingIds] = useState<ReadonlySet<number>>(() => new Set())
   const testsInFlight = useRef(new Set<number>())
   const syncsInFlight = useRef(new Set<number>())
+  // The syncs of one instance the server goes on with, started here or found running (after coming back to the page),
+  // each with the last read of the list asked for before it: only a later one can say how it ended.
+  const followedSyncs = useRef(new Map<number, number>())
   const addTestBusy = useRef(false)
   const editTestBusy = useRef(false)
   // An add or a save out: its buttons say aria-disabled (focus stays on them) and these refs stop a second press.
@@ -528,6 +556,21 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   const healthApplied = useRef(0)
   const tasksSeq = useRef(0)
   const tasksApplied = useRef(0)
+  const settleSyncs = useCallback((list: InstanceSafeResponse[], seq: number) => {
+    for (const [id, since] of [...followedSyncs.current]) {
+      const inst = list.find(i => i.id === id)
+      if (seq <= since || inst?.sync_run?.running) continue
+      followedSyncs.current.delete(id)
+      syncsInFlight.current.delete(id)
+      setBusy(setSyncingIds, id, false)
+      setSyncResults(p => ({ ...p, [id]: syncOutcome(inst) }))
+    }
+    for (const inst of list) {
+      // One asked for here is followed from its own answer on (handleSync): a read before it may show an older run.
+      if (!inst.sync_run?.running || syncsInFlight.current.has(inst.id) || followedSyncs.current.has(inst.id)) continue
+      followedSyncs.current.set(inst.id, seq)
+    }
+  }, [])
   // Con `silencioso` no se vuelve a la pantalla de carga: solo se refrescan los datos (y la salud de cada instancia).
   const load = useCallback(async (silencioso = false): Promise<InstanceSafeResponse[] | null> => {
     const seq = ++loadSeq.current
@@ -538,6 +581,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
       if (seq < loadApplied.current) return null
       loadApplied.current = seq
       setInstances(list)
+      settleSyncs(list, seq)
       setError(null)
       setLoading(false)
       return list
@@ -550,7 +594,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
       }
       return null
     }
-  }, [])
+  }, [settleSyncs])
 
   // Qué instancias no respondieron en la última mirada de la vigilancia. Sin vigilancia no se afirma nada (lista vacía).
   const cargarSalud = useCallback(async () => {
@@ -759,15 +803,6 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     }
   }
 
-  function setBusy(setter: typeof setTestingIds, id: number, on: boolean) {
-    setter(s => {
-      const next = new Set(s)
-      if (on) next.add(id)
-      else next.delete(id)
-      return next
-    })
-  }
-
   async function handleTest(inst: InstanceSafeResponse) {
     if (testsInFlight.current.has(inst.id)) return
     testsInFlight.current.add(inst.id)
@@ -803,29 +838,21 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     const carpeta = inst.type === 'carpeta'
     if (syncsInFlight.current.has(id)) return
     syncsInFlight.current.add(id)
+    followedSyncs.current.delete(id)
     pin(id)
     setBusy(setSyncingIds, id, true)
     setSyncResults(p => ({ ...p, [id]: { tono: 'neutro', texto: carpeta ? t('Escaneando…') : t('Sincronizando…') } }))
     try {
-      const res = await syncInstance(id, accepted)
-      const counts = syncCountsLabel(res.imported, res.missing)
-      // Part of it couldn't be read: the server's message says what (a warning, as the health pill will say). Otherwise
-      // a folder's message also says how many are left to identify in TMDb.
-      const partial = (res.errors?.length ?? 0) > 0
-      const texto = partial
-        ? res.message || t('Sincronizada con errores: {counts}', { counts })
-        : carpeta
-          ? res.message || t('Escaneada: {counts}', { counts })
-          : t('Sincronizada: {counts}', { counts })
-      setSyncResults(p => ({ ...p, [id]: { tono: partial ? 'aviso' : 'ok', texto } }))
+      // It goes on in the server and may take minutes: `load` says how it ended, now or on `sync-terminada`.
+      await syncInstance(id, accepted)
+      followedSyncs.current.set(id, loadSeq.current)
     } catch (e: unknown) {
       setSyncResults(p => ({ ...p, [id]: { tono: 'error', texto: e instanceof Error && e.message ? e.message : t('Error de sincronización') } }))
-    } finally {
       syncsInFlight.current.delete(id)
       setBusy(setSyncingIds, id, false)
-      // Its title count and last sync come with the list.
-      void load(true)
     }
+    // Its title count and last sync come with the list.
+    void load(true)
   }
 
   // Returns the failure reason for the dialog to show; after a delete, focus goes to the row opened instead (or the add button).
@@ -1062,7 +1089,7 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   const panelFor = (inst: InstanceSafeResponse) => (
     <InstancePanel key={inst.id} inst={inst} health={healthOf(inst)} test={testResults[inst.id]}
       syncResult={syncResults[inst.id]} stacked={stacked} panelId={panelId} testing={testingIds.has(inst.id)}
-      syncing={syncingIds.has(inst.id)} editLocked={editingId !== null && editingId !== inst.id}
+      syncing={syncingIds.has(inst.id) || !!inst.sync_run?.running} editLocked={editingId !== null && editingId !== inst.id}
       onTest={() => handleTest(inst)} onSync={() => handleSync(inst)}
       onRemoveHeld={() => setRemoving({ inst, held: inst.last_sync?.held ?? 0, heldSet: inst.last_sync?.held_set ?? null })}
       onEdit={() => startEdit(inst)} onDelete={() => setAEliminar(inst)} onFocusInside={() => pin(inst.id)} editForm={editFormFor(inst)} />

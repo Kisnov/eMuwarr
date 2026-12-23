@@ -143,6 +143,22 @@ export interface DashboardSummaryResponse {
 // Una carpeta manual (`carpeta`) es una carpeta del disco con vídeos que no vienen de Radarr/Sonarr: su `url` es la ruta.
 export type TipoDeInstancia = 'radarr' | 'sonarr' | 'carpeta'
 
+/** Work the server goes on with after its request (services/background_runs.py). Once it isn't `running`, `result` is
+ *  how it ended, or `error` why it didn't get that far. */
+export interface BackgroundRun<T> {
+  id: string
+  running: boolean
+  result: T | null
+  error: string | null
+  /** UTC, ISO. */
+  finished_at: string | null
+}
+
+export interface RunStarted<T> {
+  status: string
+  run: BackgroundRun<T>
+}
+
 export interface InstanceSafeResponse {
   id: number
   type: string
@@ -163,6 +179,8 @@ export interface InstanceSafeResponse {
   item_count?: number | null
   /** Only in the list: how its last library sync ended; null if it hasn't synced since this version. */
   last_sync?: InstanceLastSync | null
+  /** Only in the list: its last sync started from Instancias; null if none since the server started. */
+  sync_run?: BackgroundRun<SyncResponse> | null
 }
 
 /** `error` set: it failed, or with `partial` it was read only in part; the counts are what it reached either way. */
@@ -326,11 +344,10 @@ export interface LibraryListResponse {
   offset: number
 }
 
+/** How the sync of one instance ended: `errors` when part of it couldn't be read. */
 export interface SyncResponse {
-  ok: boolean
   imported: number
   missing: number
-  instances: number
   errors: string[]
   message: string
 }

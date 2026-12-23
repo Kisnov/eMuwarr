@@ -77,6 +77,8 @@ EVENT_SCREENSHOTS = "capturas-comprobadas"
 # The check of which seeded season packs are the library's own files (services/external_uploads.py) found something new:
 # an open «Subidas hechas fuera» reads its list again.
 EVENT_EXTERNAL_UPLOADS = "subidas-externas"
+# A backup, an integrity check or a VACUUM run in the background (services/maintenance_runs.py) ended.
+EVENT_MAINTENANCE = "mantenimiento-terminado"
 
 # Cuántos avisos se le guardan a un cliente que no lee. Al llenarse se tira el
 # más viejo: son órdenes de recargar, y la última vale por todas las anteriores.
