@@ -12,8 +12,8 @@ Si el formulario cambia, estos ids dejan de valer: se vuelven a leer de las opci
 
 1. Copia el JSON de un tracker similar en `uploadrr/data/trackers/ABC.json`. Mantén `version: 2`, pon
    `"tracker": "ABC"` y cambia `site.id` (único, en minúsculas), `name`, `url` (origen HTTPS sin barra final)
-   y `order`. Usa `site.ids_checked: false` hasta contrastar los ids con el formulario. Así se bloquean las
-   subidas. Si la API no ofrece peticiones, pon `site.requests_api: false`.
+   y `order`. Pon `site.ids_checked: false` ya al copiar (el original suele llevar `true`) y
+   cámbialo a `true` solo tras contrastar los ids con el formulario: si falta o es `false`, se bloquean las subidas. Si la API no ofrece peticiones, pon `site.requests_api: false`.
 2. Rellena `categories`, `types` y `resolutions` con los ids reales. Cada entrada relaciona el `id` con su
    etiqueta `label` y los `tokens` que envía Uploadrr. Revisa también los ids de `defaults` y los grupos de
    `search`. Un valor por defecto de 0 impide enviar un tipo desconocido. No copies los ids de otro sitio.
@@ -229,7 +229,7 @@ Normas ([Reglas](https://torrenteros.org/pages/1) y [Guía para subir](https://t
 subir ahora (`/torrents/create` da 403), así que salen de los filtros de búsqueda de `/torrents`. Hasta entonces la app no sube
 a Lat-Team (`site.ids_checked: false` en su fichero: no se ofrece y no se encola). Cuando el staff
 reactive las subidas hay que releerlos de `/torrents/create` (opciones de `category_id`, `type_id`, `resolution_id`) y
-corregir `uploadrr/data/trackers/LT.json` si algo no coincide, y quitar `ids_checked=False`. Normas leídas de sus wikis «Reglas de Subida» y «Titulo
+corregir `uploadrr/data/trackers/LT.json` si algo no coincide, y poner `ids_checked: true`. Normas leídas de sus wikis «Reglas de Subida» y «Titulo
 Torrent».
 
 ### Categorías

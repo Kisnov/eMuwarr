@@ -300,4 +300,7 @@ checks: dict[str, str] = {
     # web/api/uploads.py (the checks routes)
     "Elemento no encontrado.": "Item not found.",
     "Tracker desconocido: {tracker}.": "Unknown tracker: {tracker}.",
+    'Todos los capítulos: {notice}': 'All episodes: {notice}',
+    'Capítulo {n}: {notice}': 'Episode {n}: {notice}',
+    'Capítulos {n}: {notice}': 'Episodes {n}: {notice}',
 }

@@ -7,6 +7,9 @@ import { resumenFiltro, siguienteSeleccion, siguienteExclusion, opcionesQueCoinc
 
 export interface FilterOption { value: string; label: string }
 
+// The controls of the open menu the keyboard reaches («Desmarcar todo» is disabled with nothing ticked).
+const ENFOCABLES_MENU = 'input:not(:disabled), button:not(:disabled)'
+
 // Its own component (not inlined in the .map() below) so useTooltip's hook
 // call is legal — the option list is a plain callback invoked once per row,
 // not a separate component instance.
@@ -111,6 +114,25 @@ export function HeaderFilter<T extends string | string[]>({ label, value, option
   }
   const ocultar = (v: string) => onChange(siguienteExclusion(elegidos, v) as T)
 
+  // The menu lives in a portal at the end of the body, so Tab past its last control (or Shift+Tab before its first)
+  // would leave it open behind the focus, out in the browser or the page's end. It closes there instead, and the focus
+  // goes back to the header: the next Tab carries on through the table from it.
+  const alTeclear = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab') return
+    const controles = [...e.currentTarget.querySelectorAll<HTMLElement>(ENFOCABLES_MENU)]
+    const borde = e.shiftKey ? controles[0] : controles[controles.length - 1]
+    if (!borde || document.activeElement === borde) {
+      e.preventDefault()
+      cerrar(true)
+    }
+  }
+  // The focus moved somewhere else outside the menu (a click on another control, a shortcut): the menu goes. Not to
+  // its own header: a click there already toggles it.
+  const alSalirFoco = (e: React.FocusEvent<HTMLDivElement>) => {
+    const destino = e.relatedTarget as Node | null
+    if (destino && !e.currentTarget.contains(destino) && !btnRef.current?.contains(destino)) setOpen(false)
+  }
+
   useEffect(() => {
     if (!open) return
     const onDoc = (e: PointerEvent) => {
@@ -160,7 +182,7 @@ export function HeaderFilter<T extends string | string[]>({ label, value, option
       top: Math.max(8, Math.min(btnRect.bottom + 4, maxTop)),
     })
     // El primer control que se pueda usar: «Desmarcar todo» va deshabilitado sin nada marcado y no recibe el foco.
-    menu.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)')?.focus({ preventScroll: true })
+    menu.querySelector<HTMLElement>(ENFOCABLES_MENU)?.focus({ preventScroll: true })
   }, [open])
 
   return (
@@ -191,6 +213,8 @@ export function HeaderFilter<T extends string | string[]>({ label, value, option
           role="dialog"
           aria-label={t('Filtrar {column}', { column: label })}
           onClick={e => e.stopPropagation()}
+          onKeyDown={alTeclear}
+          onBlur={alSalirFoco}
           className="menores-filtro-panel"
           style={{ top: pos.top, left: pos.left }}
         >

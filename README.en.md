@@ -320,8 +320,8 @@ lost.
 git clone https://github.com/Kisnov/eMuwarr.git
 cd eMuwarr
 cp .env.example .env
-docker compose -f docker-compose.example.yml build
-docker compose -f docker-compose.example.yml up -d
+# in docker-compose.yml, replace the `image:` line with the two commented lines below it
+docker compose up -d --build
 ```
 
 > Uploadrr is packaged inside the image: there is nothing to mount or configure separately for it. Its `config.yaml`
@@ -351,7 +351,7 @@ python3 emuwarez_uploader.py web serve --host 0.0.0.0 --port 9494
 ```
 
 The CLI also has a command for each action of the web app (sync, list library and requests, build the name,
-upload…): see [`README_CLI_READY.md`](README_CLI_READY.md) (in Spanish).
+upload…): see [`docs/cli.md`](docs/cli.md) (in Spanish).
 
 ## Development
 
@@ -397,7 +397,7 @@ These are in Spanish:
 - [`docs/source_engine.md`](docs/source_engine.md): the source detection engine and naming.
 - [`docs/trackers-ids.md`](docs/trackers-ids.md): each UNIT3D tracker's category, type and resolution ids, and its
   rules.
-- [`README_CLI_READY.md`](README_CLI_READY.md): the CLI reference, generated with `scripts/referencia_cli.py`.
+- [`docs/cli.md`](docs/cli.md): the CLI reference, generated with `scripts/referencia_cli.py`.
 
 ## Stack
 
@@ -410,7 +410,7 @@ These are in Spanish:
 Open an [issue](https://github.com/Kisnov/eMuwarr/issues/new/choose) with the bug or suggestion template. For a bug,
 include the version (Settings → Diagnostics → *Version*), what you did, what you expected and what happened, and the
 log from the **Logs** page (with a screenshot if it's something visual). Don't paste API keys, passkeys or tokens. A
-security issue goes through a private advisory, not an issue: see [`SECURITY.md`](SECURITY.md).
+security issue goes through a private advisory, not an issue: see [`SECURITY.md`](.github/SECURITY.md).
 
 ## License
 

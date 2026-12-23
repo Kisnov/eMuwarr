@@ -85,7 +85,7 @@ def get_config(current_user: dict = Depends(require_auth),
 
 @router.put("/config", response_model=AutoRequestsConfig)
 def put_config(body: AutoRequestsConfigUpdate, current_user: dict = Depends(require_auth),
-               conn: sqlite3.Connection = Depends(get_db)) -> AutoRequestsConfig:
+               conn: sqlite3.Connection = Depends(get_db, scope="function")) -> AutoRequestsConfig:
     try:
         saved = auto_requests.save_config(conn, body.model_dump(exclude_none=True))
     except auto_requests.ConfigError as exc:

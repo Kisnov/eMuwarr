@@ -293,6 +293,55 @@ def _codec_del_pack(episode_entries: list[dict]) -> tuple[Optional[str], Optiona
                       "pack lleva {codec}, {motivo}.", detalle=detalle, codec=elegido, motivo=motivo)
 
 
+def _por_valor(episode_entries: list[dict], getter, sin: str) -> dict[str, list]:
+    """{valor: capítulos}, en el orden de los capítulos; los que no tienen valor van con la etiqueta `sin`."""
+    por_valor: dict[str, list] = {}
+    for e in episode_entries:
+        por_valor.setdefault(getter(e) or sin, []).append(e["episode"].get("episode_number"))
+    return por_valor
+
+
+def _detalle(por_valor: dict[str, list]) -> str:
+    return ", ".join(f"{v} ({_numeros(caps)})" for v, caps in por_valor.items())
+
+
+def _aviso_subtitulos(episode_entries: list[dict]) -> Optional[str]:
+    """A non-blocking warning when the episodes don't carry the same subtitle languages, from each file as read (its
+    name only says SUBS or nothing). An episode nothing is known of, neither audio nor subtitles, is left out: it is
+    not one without subtitles."""
+    from .emu_format import _codigos
+    from .media_info_service import with_file_languages
+    por_idiomas: dict[str, list] = {}
+    for e in episode_entries:
+        ep = with_file_languages(e["episode"])
+        idiomas = sorted(_codigos(ep.get("subtitle_languages")), key=lambda c: (c != "ESP", c))
+        if not idiomas and not ep.get("audio_languages"):
+            continue
+        por_idiomas.setdefault("-".join(idiomas) or t("sin subtítulos"), []).append(ep.get("episode_number"))
+    if len(por_idiomas) < 2:
+        return None
+    return t("Los capítulos no llevan todos los mismos subtítulos: {detalle}. Revisa que no falten en ninguno.",
+             detalle=_detalle(por_idiomas))
+
+
+def _aviso_grupos(episode_entries: list[dict], tag: str) -> Optional[str]:
+    """Aviso si los capítulos son de grupos distintos (sin distinguir mayúsculas): el pack va con un solo Tag. No
+    bloquea."""
+    sin = t("sin grupo")
+    claves: dict[str, str] = {}
+
+    def grupo(e: dict) -> str:
+        nombre = (e["episode"].get("release_group") or "").strip()
+        return claves.setdefault(nombre.casefold(), nombre) if nombre else ""
+    por_grupo = _por_valor(episode_entries, grupo, sin)
+    if len(por_grupo) < 2:
+        return None
+    if tag:
+        return t("Los capítulos no son todos del mismo grupo: {detalle}. El pack va con el Tag {tag}.",
+                 detalle=_detalle(por_grupo), tag=tag)
+    return t("Los capítulos no son todos del mismo grupo: {detalle}. El pack va sin Tag.", detalle=_detalle(por_grupo))
+
+
 def _hdr_de(proposal: dict) -> Optional[str]:
     """El token DV/HDR de un capítulo, sacado de su propuesta."""
     import json
@@ -708,17 +757,15 @@ def variante_del_pack(episode_entries: list[dict], tracker: str, *, anime: bool 
 
 def _con_idiomas(episode_entries: list[dict], idiomas_audio: dict | None, *, read_file: bool = True) -> list[dict]:
     """Los capítulos con el audio que tendrán con los idiomas elegidos por posición: lo que miran las normas. Each
-    episode with its file's audio languages first (with_file_languages): Sonarr reports es-419 audio as "spa", so
-    without the read a Latin American episode would pass as Castilian. Subtitles stay Sonarr's: Latin American ones
-    count as Spanish for every tracker, so the read can't change the verdict there."""
+    episode with its file's languages first (with_file_languages), as a single upload has: Sonarr reports es-419 audio
+    as "spa", so without the read a Latin American episode would pass as Castilian, and a subtitle track that is no
+    longer in the file would let through an episode that needs it. `read_file` False: a whole list judged without
+    reading any video (also_upload.candidates)."""
     from .media_info_service import with_file_languages
     from .tracker_rules import with_chosen_languages
 
-    def with_file_audio(ep: dict) -> dict:
-        if not read_file:  # a whole list judged without reading any video (also_upload.candidates)
-            return ep
-        return {**ep, "audio_languages": with_file_languages(ep).get("audio_languages")}
-    return [{**e, "episode": with_chosen_languages(with_file_audio(e["episode"]), languages=idiomas_audio)}
+    return [{**e, "episode": with_chosen_languages(with_file_languages(e["episode"]) if read_file else e["episode"],
+                                                   languages=idiomas_audio)}
             for e in episode_entries]
 
 
@@ -1147,7 +1194,8 @@ def _calcular_plan(
         # Se suman a los avisos de la decisión del proveedor, no los sustituyen.
         # Con el Source ya elegido no se propone otra fuente.
         aviso_fuente = _fuente_del_pack(episode_entries, chosen=source_override)[1]
-        for aviso in (_codec_del_pack(episode_entries)[1], _resolucion_del_pack(episode_entries)[1], aviso_fuente):
+        for aviso in (_codec_del_pack(episode_entries)[1], _resolucion_del_pack(episode_entries)[1], aviso_fuente,
+                      _aviso_subtitulos(episode_entries), _aviso_grupos(episode_entries, release_tag)):
             if aviso:
                 warnings.append(aviso)
         # Va aparte de `warnings`: el asistente lo enseña junto al selector de
@@ -1212,6 +1260,8 @@ def _calcular_plan(
                 # Cómo se llama dentro de la carpeta del pack, en la de subidas.
                 "nombre": proposed_filename + ext,
                 "proposed_filename": proposed_filename,
+                # Its own group, for the per-episode notices (upload_checks._pack_track_notices).
+                "release_group": grupo or None,
             })
 
         # Un nombre de más de 255 bytes no se puede crear: que se vea ahora, no

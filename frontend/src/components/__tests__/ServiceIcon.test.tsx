@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Every SVG id an icon defines is its own: with a shared id every copy paints with the first one in the page, and
- * that one paints nothing while it sits in a hidden subtree (the side list, an area that is not open).
+ * eMuwarez, TMDb and qBittorrent show their own logo, and no two icons in a page share an SVG id.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { ServiceIcon } from '../ServiceIcon'
@@ -10,13 +9,12 @@ import { desmontar, montar } from './dom'
 afterEach(desmontar)
 
 describe('ServiceIcon', () => {
-  it('gives each TMDb mark its own gradient id and paints with it', async () => {
-    await montar(<div><ServiceIcon type="tmdb" /><ServiceIcon type="tmdb" size={18} /><ServiceIcon type="tmdb" /></div>)
-    const svgs = [...document.querySelectorAll('svg')]
-    expect(svgs).toHaveLength(3)
-    const ids = svgs.map(s => s.querySelector('linearGradient')!.id)
-    expect(new Set(ids).size).toBe(3)
-    svgs.forEach((s, i) => expect(s.querySelector('rect')!.getAttribute('fill')).toBe(`url(#${ids[i]})`))
+  it('draws the real logo of each service at the asked size', async () => {
+    await montar(<div><ServiceIcon type="emu" size={18} /><ServiceIcon type="tmdb" size={18} /><ServiceIcon type="qbittorrent" size={18} /></div>)
+    const imgs = [...document.querySelectorAll('img')]
+    expect(imgs.map(i => i.alt)).toEqual(['eMuwarez', 'TMDb', 'qBittorrent'])
+    expect(imgs.map(i => i.getAttribute('src')!.split('?')[0].split('/').pop())).toEqual(['emu.png', 'tmdb.svg', 'qbittorrent.svg'])
+    expect(imgs.every(i => i.getAttribute('height') === '18' && i.getAttribute('width') === '18')).toBe(true)
   })
 
   it('no id in the page repeats, whatever icons are drawn', async () => {

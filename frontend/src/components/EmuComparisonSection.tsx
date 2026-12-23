@@ -12,6 +12,7 @@ import { ServiceIcon } from './ServiceIcon'
 import { Modal } from './Modal'
 import { GruposDeRelease } from './GruposDeRelease'
 import { t } from '../i18n'
+import { useSeccionVisible } from '../context/SeccionVisible'
 
 // Three-state summary shown in the "eMuwarez" field chip (Información
 // técnica card) — collapses EmuComparison's several branches (not in
@@ -46,6 +47,10 @@ export function EmuFieldChip({ itemId }: { itemId: number }) {
   const [data, setData] = useState<EmuComparison | null>(null)
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
+  // The dialog is portaled out of the section: when the section is hidden (another one opened) it closes, or it would
+  // float over the other section.
+  const visible = useSeccionVisible()
+  if (!visible && showModal) setShowModal(false)
 
   useEffect(() => {
     let alive = true
@@ -119,7 +124,7 @@ export function EmuComparisonContent({ data }: { data: EmuComparison | null }) {
   if (!data || !data.available) {
     return (
       <span className="comp-mensaje">
-        {data?.message ?? t('Sincroniza con eMuwarez para ver la comparación.')}
+        {data?.message ?? t('Sincroniza el catálogo para ver la comparación.')}
       </span>
     )
   }

@@ -54,7 +54,7 @@ def test_a_tracker_whose_ids_are_unchecked_is_not_loaded_to_upload_to_it(carpeta
     hand doesn't upload to it either. A .torrent that is already there can still be taken (`--solo-cliente`, a
     `--base-desde` source): that sends none of the unchecked ids."""
     raw = json.loads((Path(__file__).resolve().parents[1] / "data" / "trackers" / "EMU.json").read_text(encoding="utf-8"))
-    assert raw["site"].get("ids_checked", True) is True
+    assert raw["site"]["ids_checked"] is True
     (carpeta / "EMU.json").write_text(json.dumps(raw), encoding="utf-8")
     assert list(load_trackers(["EMU"], CONFIG)) == ["EMU"]
     raw["site"]["ids_checked"] = False
@@ -62,6 +62,11 @@ def test_a_tracker_whose_ids_are_unchecked_is_not_loaded_to_upload_to_it(carpeta
     unit3d_tabla._CLASSES.clear()
     assert load_trackers(["EMU"], CONFIG) == {}
     assert load_trackers(["EMU"], CONFIG, for_upload=False) == {"EMU": {"class": class_for("EMU"), "type": "unit3d"}}
+    # Left out, it is false too: a file has to say its ids were checked.
+    del raw["site"]["ids_checked"]
+    (carpeta / "EMU.json").write_text(json.dumps(raw), encoding="utf-8")
+    unit3d_tabla._CLASSES.clear()
+    assert load_trackers(["EMU"], CONFIG) == {}
 
 
 @pytest.mark.parametrize("break_it", [

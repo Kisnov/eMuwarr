@@ -18,7 +18,9 @@ import time
 import pytest
 
 from emuwarez_uploadrr.integrations import http_cliente
-from emuwarez_uploadrr.integrations.base import IntegrationError, build_url, request_json, url_sin_claves
+from emuwarez_uploadrr.integrations.base import (
+    IntegrationError, build_url, lleva_credenciales, request_json, url_ilegible, url_sin_claves,
+)
 from tests.http_falso import falla_conexion, respuesta, tiempo_agotado
 
 _PROXIES = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
@@ -205,6 +207,32 @@ def test_url_sin_claves_deja_el_resto_igual():
 
 def test_url_sin_claves_quita_usuario_y_contrasena():
     assert url_sin_claves("http://usu:pass@radarr:7878/api?apikey=K") == "http://radarr:7878/api?apikey=***"
+
+
+@pytest.mark.parametrize("url, credenciales, ilegible", [
+    ("http://radarr:7878", False, False),
+    ("http://usu:pass@radarr:7878", True, False),
+    ("http://usu:pass@[::1", True, True),
+    ("http://usu:pass@radarr]", True, True),
+    ("http://usu:pass@radarr:puerto", True, True),
+    ("http://[::1", False, True),
+    ("http://[::1/ruta@algo", False, True),
+    ("http://radarr:99999", False, True),
+    ("", False, False),
+    # Without a scheme the clients put `http://` in front (build_base_url, normalize_base_url): judged that way.
+    ("admin:SECRETO@qbit.lan:8080", True, False),
+    ("admin@qbit.lan", True, False),
+    ("u:p@qbit.lan/x", True, False),
+    ("qbit.lan:puerto", False, True),
+    ("admin:SECRETO@[::1", True, True),
+    ("qbit.lan:8080", False, False),
+    ("192.168.1.5:8080", False, False),
+    ("[::1]:8080", False, False),
+    # With another scheme, as typed: normalize_base_url would make it `http://ftp://…`, whose host part is `ftp:`.
+    ("ftp://u:p@h", True, False),
+])
+def test_una_url_que_no_se_puede_leer_no_pasa_por_una_sin_credenciales(url, credenciales, ilegible):
+    assert (lleva_credenciales(url), url_ilegible(url)) == (credenciales, ilegible)
 
 
 def test_el_cuerpo_del_error_no_repite_la_clave(http_falso, caplog):

@@ -13,6 +13,7 @@ vi.mock('../../api/settings', () => ({ fetchSettings: vi.fn(), updateSettings: v
 vi.mock('../../api/maintenance', () => ({
   getMaintenanceStatus: vi.fn(), createBackup: vi.fn(), listBackups: vi.fn(), downloadBackup: vi.fn(),
   uploadBackup: vi.fn(), restoreBackup: vi.fn(), runIntegrityCheck: vi.fn(), runVacuum: vi.fn(),
+  previewVacuum: vi.fn(), getMaintenanceRuns: vi.fn(async () => ({ backup: null, integrity_check: null, vacuum: null })),
   getVersionInfo: vi.fn(), getDiagnosticoRuntime: vi.fn(),
 }))
 vi.mock('../../api/integrationTests', () => ({
@@ -24,6 +25,8 @@ vi.mock('../../api/auth', () => ({
   getMe: vi.fn(), changeCredentials: vi.fn(), getSessions: vi.fn(), closeOtherSessions: vi.fn(),
 }))
 vi.mock('../../api/system', () => ({ getUploadConcurrencyEstimate: vi.fn() }))
+// The provider order picker reads its list on its own: answered, so its retry doesn't join the page's.
+vi.mock('../../api/nomenclature', () => ({ getEmuProviders: vi.fn(async () => ({ providers: [] })) }))
 vi.mock('../../api/widget', () => ({
   getWidgetKeyStatus: vi.fn(), generateWidgetKey: vi.fn(), removeWidgetKey: vi.fn(),
 }))
@@ -43,7 +46,7 @@ vi.mock('../../api/ai', () => ({
 
 import { fetchSettings, updateSettings } from '../../api/settings'
 import {
-  getMaintenanceStatus, listBackups, getVersionInfo, getDiagnosticoRuntime, runVacuum, restoreBackup,
+  getMaintenanceRuns, getMaintenanceStatus, listBackups, getVersionInfo, getDiagnosticoRuntime, previewVacuum, runVacuum, restoreBackup, createBackup,
 } from '../../api/maintenance'
 import { testEmuwarezConnection, testImghostConnection, testQbitConnection, testTrackerConnection } from '../../api/integrationTests'
 import { testDiscordNotification } from '../../api/notifications'
@@ -53,7 +56,7 @@ import { getUploadConcurrencyEstimate, type UploadConcurrencyEstimate } from '..
 import { hasUnsavedChanges, setLeavePrompt } from '../../utils/unsavedGuard'
 import { restoreSectionPath, returnToSectionStart, sectionPath } from '../../utils/sectionPaths'
 import { SettingsPage } from '../SettingsPage'
-import { formatDate } from '../../utils/format'
+import { formatBytes, formatDate } from '../../utils/format'
 import { api, getToken, setToken, setUnauthorizedHandler } from '../../api/client'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -216,6 +219,7 @@ beforeEach(() => {
     backups_count: 1,
     latest_backup: null,
   })
+  vi.mocked(getMaintenanceRuns).mockResolvedValue({ backup: null, integrity_check: null, vacuum: null })
   vi.mocked(listBackups).mockResolvedValue({ ok: true, backups: [COPIA], count: 1, backup_dir: '/b' })
   vi.mocked(getVersionInfo).mockResolvedValue({ version: '0.14.0', estado: 'al_dia', ultima: {} })
   vi.mocked(getDiagnosticoRuntime).mockResolvedValue({ ok: true, checks: [], warnings: [], errors: [] })
@@ -1208,6 +1212,50 @@ describe('Configuración: search and save bar', () => {
     expect(cambios()).toBeUndefined()
   })
 
+  it('a template the server trims on save leaves no change pending: the form takes the saved value', async () => {
+    // The backend strips text settings, so «Firma\n» comes back as «Firma».
+    const guardar = vi.mocked(updateSettings).getMockImplementation()!
+    vi.mocked(updateSettings).mockImplementation(async p => ({
+      ...(await guardar(p)), descripcion_plantilla: typeof p.descripcion_plantilla === 'string' ? p.descripcion_plantilla.trim() : null,
+    }))
+    await montar()
+    const plantilla = document.querySelector<HTMLTextAreaElement>('textarea.asist-descripcion')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(plantilla, 'Firma\n')
+      plantilla.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(cambios()).toBe('1 campo ha cambiado')
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[0][0].descripcion_plantilla).toBe('Firma\n')
+    expect(cambios()).toBeUndefined()
+    expect(hasUnsavedChanges()).toBe(false)
+    expect(plantilla.value).toBe('Firma')
+  })
+
+  it('a toggle changed while the save is on its way keeps the new value and stays a pending change', async () => {
+    // The page locks its areas while saving; the form itself must still not drop a later edit for the saved value.
+    await montar()
+    await openArea('subida')
+    const logo = campo('Subir el logo del contenido', 'subida')
+    expect(logo.checked).toBe(true)
+    await pulsar(logo)
+    expect(cambios()).toBe('1 campo ha cambiado')
+    let answer: () => void = () => {}
+    const real = vi.mocked(updateSettings).getMockImplementation()!
+    vi.mocked(updateSettings).mockImplementationOnce(p => new Promise(resolve => { answer = () => resolve(real(p)) }))
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[0][0].emu_add_logo).toBe(false)
+    await pulsar(logo)
+    expect(logo.checked).toBe(true)
+    await act(async () => { answer() })
+    await esperar()
+    expect(logo.checked).toBe(true)
+    expect(cambios()).toBe('1 campo ha cambiado')
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[1][0].emu_add_logo).toBe(true)
+    expect(cambios()).toBeUndefined()
+  })
+
   it('one bar saves both the form changes and the notification changes', async () => {
     await montar()
     await escribir(campo('Tag'), 'Nuevo')
@@ -1698,7 +1746,14 @@ describe('Configuración: diagnostics', () => {
   })
 
   it('VACUUM real exige escribir MANTENIMIENTO_DB; la previsualización no', async () => {
-    vi.mocked(runVacuum).mockResolvedValue({ ok: true, message: 'Hecho' })
+    vi.mocked(previewVacuum).mockResolvedValue({ ok: true, message: 'Se liberarían 2 MB' })
+    const going = { id: 'v', running: true, result: null, error: null, finished_at: null }
+    vi.mocked(runVacuum).mockImplementation(async () => {
+      vi.mocked(getMaintenanceRuns).mockResolvedValue({
+        backup: null, integrity_check: null, vacuum: { ...going, running: false, result: { ok: true, message: 'Hecho' } },
+      })
+      return { status: 'started', run: going }
+    })
     await diagnostico()
     const before = vi.mocked(getMaintenanceStatus).mock.calls.length
     await pulsar(boton('Ejecutar VACUUM'))
@@ -1706,12 +1761,13 @@ describe('Configuración: diagnostics', () => {
     expect(texto()).toContain('Escribe MANTENIMIENTO_DB para confirmar')
 
     await pulsar(boton('Previsualizar VACUUM'))
-    expect(runVacuum).toHaveBeenLastCalledWith({ dry_run: true, apply: false, confirmation: undefined })
+    expect(texto()).toContain('✓ Se liberarían 2 MB')
+    expect(runVacuum).not.toHaveBeenCalled()
 
     const confirmacion = document.body.querySelector<HTMLInputElement>('input[aria-label="Confirmación de VACUUM"]')!
     await escribir(confirmacion, 'MANTENIMIENTO_DB')
     await pulsar(boton('Ejecutar VACUUM'))
-    expect(runVacuum).toHaveBeenLastCalledWith({ dry_run: false, apply: true, confirmation: 'MANTENIMIENTO_DB' })
+    expect(runVacuum).toHaveBeenCalledExactlyOnceWith('MANTENIMIENTO_DB')
     expect(texto()).toContain('✓ Hecho')
     // al terminar recarga el estado de mantenimiento
     expect(vi.mocked(getMaintenanceStatus).mock.calls.length).toBeGreaterThan(before)
@@ -1747,6 +1803,41 @@ describe('Configuración: backup', () => {
     expect(texto()).toContain('2,0 KB')
     expect(texto()).toContain(formatDate(COPIA.created_at))
     expect(document.querySelector('.aj-desborde-x > table')).not.toBeNull()
+  })
+
+  const going = { id: 'b', running: true, result: null, error: null, finished_at: null }
+  const backupLine = () => boton('Crear backup ahora').parentElement!.querySelector('[role="status"]')!.textContent
+
+  it('a new backup shows its result under the button and joins the list', async () => {
+    vi.mocked(createBackup).mockImplementation(async () => {
+      const result = { ok: true, archive_name: 'copia-2.tar.gz', size_bytes: 2048 }
+      vi.mocked(getMaintenanceRuns).mockResolvedValue({
+        backup: { ...going, running: false, result }, integrity_check: null, vacuum: null,
+      })
+      vi.mocked(listBackups).mockResolvedValue({ ok: true, backups: [COPIA, { ...COPIA, name: 'copia-2.tar.gz', path: '/b/copia-2.tar.gz' }], count: 2, backup_dir: '/b' })
+      return { status: 'started', run: going }
+    })
+    await backup()
+    await pulsar(boton('Crear backup ahora'))
+    expect(backupLine()).toBe(`✓ Backup creado: copia-2.tar.gz (${formatBytes(2048)})`)
+    expect(within('backup').querySelector('table')!.textContent).toContain('copia-2.tar.gz')
+  })
+
+  it('a backup already running when the page opens keeps its button busy, without a second one', async () => {
+    vi.mocked(getMaintenanceRuns).mockResolvedValue({ backup: going, integrity_check: null, vacuum: null })
+    await backup()
+    const button = boton('Creando…')
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    await pulsar(button)
+    expect(createBackup).not.toHaveBeenCalled()
+  })
+
+  it('a backup that failed says why', async () => {
+    vi.mocked(getMaintenanceRuns).mockResolvedValue({
+      backup: { ...going, running: false, error: 'Disco lleno' }, integrity_check: null, vacuum: null,
+    })
+    await backup()
+    expect(backupLine()).toBe('✗ Disco lleno')
   })
 
   it('restaurar exige elegir backup y escribir RESTAURAR_CONFIG; previsualizar solo lo primero', async () => {
@@ -1815,7 +1906,7 @@ describe('Configuración: backup', () => {
     // Every request would now get a 401 and leave for the login page at once, taking the undo copy's name with it.
     expect([vi.mocked(fetchSettings).mock.calls.length, vi.mocked(listBackups).mock.calls.length,
       vi.mocked(getMaintenanceStatus).mock.calls.length]).toEqual(lecturas)
-    const aviso = within('backup').querySelector('[role="status"]')!
+    const aviso = [...within('backup').querySelectorAll('[role="status"]')].pop()!
     expect(aviso.textContent).toContain('antes-1.tar.gz')
     expect(aviso.textContent).toContain('Esta sesión se ha cerrado con la restauración.')
     expect(boton('Restaurar', 'backup').disabled).toBe(true)
@@ -1838,7 +1929,7 @@ describe('Configuración: backup', () => {
     await backup()
     await restore()
     await esperar()
-    const aviso = within('backup').querySelector('[role="status"]')!
+    const aviso = [...within('backup').querySelectorAll('[role="status"]')].pop()!
     expect(aviso.textContent).toContain('antes-2.tar.gz')
     expect(salir).not.toHaveBeenCalled()
     await pulsar(boton('Iniciar sesión', 'backup'))

@@ -203,7 +203,7 @@ export const LibraryTreeRow = memo(function LibraryTreeRow({ item, depth, instan
 
   return (
     <>
-      <tr className={clasesFila} onClick={onRowClick}>
+      <tr className={clasesFila} onClick={onRowClick} data-library-id={item.id}>
         <td className="bib-celda-titulo">
           {/* La sangría depende de la profundidad: se queda en línea. */}
           <div className="bib-titulo-fila" style={{ paddingLeft: indent }}>

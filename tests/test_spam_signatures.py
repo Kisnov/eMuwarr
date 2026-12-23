@@ -292,3 +292,37 @@ def test_a_real_mkv(tmp_path):
     report = media_info_service.build_mediainfo_report(str(out))
     assert sorted(f["kind"] for f in report["spam_signatures"]) == kinds
     assert media_info_service.cached_track_notices(str(out))["spam_signatures"] == report["spam_signatures"]
+
+
+def test_a_pack_names_the_episodes_and_skips_each_one_s_own_group(db_conn, tmp_path, monkeypatch):
+    """A season pack gets the same yellow check, each sentence once with its episodes; an episode's own group in a
+    credit is not someone else's signature, and neither is the Tag chosen for the pack."""
+    from emuwarez_uploadrr.services import media_info_service, season_pack
+    files = [tmp_path / f"S01E0{n}.mkv" for n in (1, 2, 3)]
+    for f in files:
+        f.write_bytes(b"x" * 2048)
+    groups = ["GRUPO", "OTRO", "GRUPO"]
+    monkeypatch.setattr(media_info_service, "cached_track_notices", lambda path: {"spam_signatures": FINDINGS[2:3]})
+    monkeypatch.setattr(season_pack, "build_season_pack_plan", lambda item_id, **kw: {
+        "status": "valid", "errors": [], "pack_folder": str(tmp_path), "source": "WEB-DL",
+        "episodes": [{"source_path": str(f), "episode_number": n, "release_group": g}
+                     for n, (f, g) in enumerate(zip(files, groups), 1)]})
+    db_conn.execute("""INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status,
+                       season_number, updated_at)
+                       VALUES ('season', 'Serie - Temporada 1', 'Disponible', '', 'N/A', 1, CURRENT_TIMESTAMP)""")
+    db_conn.commit()
+    item = db_conn.execute("SELECT id FROM library_items ORDER BY id DESC LIMIT 1").fetchone()["id"]
+
+    check = next(c for c in uc.run_upload_checks(db_conn, item, scope="content")["checks"]
+                 if c["id"] == "spam_signatures")
+    assert check["status"] == "skip"
+    assert check["message"] == "Capítulo 2: La etiqueta COMMENT lleva «Encoded by GRUPO». " + CLOSING
+
+    check = next(c for c in uc.run_upload_checks(db_conn, item, scope="content", ajustes={"tag": "OTRO"})["checks"]
+                 if c["id"] == "spam_signatures")
+    # Episodes 1 and 3 keep GRUPO at the end of their file names under any Tag: only episode 2 is told.
+    assert check["message"] == "Capítulo 2: La etiqueta COMMENT lleva «Encoded by GRUPO». " + CLOSING
+
+    check = next((c for c in uc.run_upload_checks(db_conn, item, scope="content", ajustes={"tag": "GRUPO"})["checks"]
+                  if c["id"] == "spam_signatures"), None)
+    assert check is None

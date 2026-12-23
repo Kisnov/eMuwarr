@@ -563,10 +563,10 @@ TOOLS: tuple[Tool, ...] = (
          "Starts the Radarr/Sonarr library sync, like the Biblioteca button (at most once every 10 minutes)." + _STARTS, NoArgs, sync_library,
          scope=PROCESS, read_only=False),
     Tool("sync_requests", "Sync tracker requests",
-         "Starts reading eMuwarez's requests, like the Peticiones button (at most once every few minutes)." + _STARTS,
+         "Starts reading the requests of every tracker with a key, like the Peticiones button (at most once every few minutes)." + _STARTS,
          NoArgs, sync_requests, scope=PROCESS, read_only=False),
     Tool("sync_catalog", "Sync the trackers' catalog",
-         "Starts reading eMuwarez's and the other trackers' catalogs (1 an hour; full: 1 a day)." + _STARTS,
+         "Starts reading the catalog of every tracker with a key (1 an hour; full: 1 a day)." + _STARTS,
          SyncCatalogArgs, sync_catalog, scope=PROCESS, read_only=False),
     Tool("read_my_uploads", "Read «Tus subidas»",
          "Starts reading your own torrents on every tracker with a key (seeders, completions), like «Ejecutar "

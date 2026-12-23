@@ -292,3 +292,58 @@ def test_a_real_mkv(tmp_path):
     assert notices["audio_duration"] == [
         "La pista de audio 1 (ESP) dura 0:01:15 y el vídeo 0:01:40: un 25 % menos. Puede estar desincronizada o "
         "faltarle un trozo."]
+
+
+# ---- in a season pack's checks -------------------------------------------------------------------------------------
+
+def _pack(conn, tmp_path, monkeypatch, files: list) -> int:
+    from emuwarez_uploadrr.services import season_pack
+    monkeypatch.setattr(season_pack, "build_season_pack_plan", lambda item_id, **kw: {
+        "status": "valid", "errors": [], "pack_folder": str(tmp_path), "source": "WEB-DL",
+        "episodes": [{"source_path": str(f), "episode_number": n} for n, f in enumerate(files, 1)]})
+    conn.execute("""INSERT INTO library_items (item_type, title, local_status, request_status, nomenclature_status,
+                    season_number, updated_at)
+                    VALUES ('season', 'Serie - Temporada 1', 'Disponible', '', 'N/A', 1, CURRENT_TIMESTAMP)""")
+    conn.commit()
+    return conn.execute("SELECT id FROM library_items ORDER BY id DESC LIMIT 1").fetchone()["id"]
+
+
+def test_a_pack_gets_each_episode_s_notices_once_with_its_episodes(db_conn, tmp_path, monkeypatch):
+    """Before, a season pack's checks never looked at its episodes' track notices; now each sentence comes once, after
+    the episodes that have it."""
+    files = [tmp_path / f"S01E0{n}.mkv" for n in (1, 2, 3)]
+    for f in files:
+        f.write_bytes(b"x" * 2048)
+    _read_in_the_wizard(files[0], PAL_FILE, monkeypatch)
+    _read_in_the_wizard(files[1], PAL_FILE, monkeypatch)
+    _read_in_the_wizard(files[2], _info(VIDEO, _audio("es", 6000), _sub("es", 1200), _sub("es", 40, forced=True)),
+                        monkeypatch)
+    from emuwarez_uploadrr.services import media_info_service as mis
+    monkeypatch.setattr(mis.media_probe, "run_mediainfo_json",
+                        lambda _p: (_ for _ in ()).throw(AssertionError("the checks read nothing")))
+    r = uc.run_upload_checks(db_conn, _pack(db_conn, tmp_path, monkeypatch, files), scope="content")
+    checks = {c["id"]: c for c in r["checks"]}
+    assert checks["audio_duration"]["status"] == "skip"
+    assert checks["audio_duration"]["message"].startswith("Capítulos 1, 2: La pista de audio 1 (ESP) dura 1:36:00")
+    assert checks["audio_duration"]["message"].count("La pista de audio 1") == 1
+    assert checks["forced_subtitles"]["message"].startswith("Capítulos 1, 2: El subtítulo 1 (ESP) está marcado")
+    assert r["ready"] is True
+
+
+def test_a_notice_every_episode_has_says_so(db_conn, tmp_path, monkeypatch):
+    files = [tmp_path / f"S01E0{n}.mkv" for n in (1, 2)]
+    for f in files:
+        f.write_bytes(b"x" * 2048)
+        _read_in_the_wizard(f, PAL_FILE, monkeypatch)
+    r = uc.run_upload_checks(db_conn, _pack(db_conn, tmp_path, monkeypatch, files), scope="content")
+    audio = next(c for c in r["checks"] if c["id"] == "audio_duration")
+    assert audio["message"].startswith("Todos los capítulos: La pista de audio 1 (ESP)")
+
+
+def test_a_clean_or_unread_pack_says_nothing(db_conn, tmp_path, monkeypatch):
+    files = [tmp_path / f"S01E0{n}.mkv" for n in (1, 2)]
+    for f in files:
+        f.write_bytes(b"x" * 2048)
+    ids = [c["id"] for c in uc.run_upload_checks(db_conn, _pack(db_conn, tmp_path, monkeypatch, files),
+                                                 scope="content")["checks"]]
+    assert "forced_subtitles" not in ids and "audio_duration" not in ids and "spam_signatures" not in ids

@@ -176,6 +176,8 @@ def cmd_requests(args) -> int:
             imported = result.get("imported", 0)
             matched = result.get("matched", 0)
             print(f"✓ Peticiones sincronizadas: {imported} importadas, {matched} cruces")
+            if result.get("failures"):
+                print(f"⚠ {result['failures']}")
             return 0
         if args.requests_command == "list":
             rows = request_service.list_requests(conn, limit=args.limit, search=args.search)

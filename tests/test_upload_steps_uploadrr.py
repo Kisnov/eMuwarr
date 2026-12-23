@@ -10,6 +10,8 @@ import time
 
 import pytest
 
+from tests.hilos_de_subida import esperar_hilo_de_subida
+
 from emuwarez_uploadrr.services import upload_steps as sp
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
 
@@ -152,7 +154,7 @@ def _correr(db_conn, jid):
     while time.monotonic() < limite:
         job = get_upload_job(jid, conn=db_conn)
         if job["status"] in ("completed", "failed", "cancelled"):
-            time.sleep(0.3)
+            esperar_hilo_de_subida(jid)
             return get_upload_job(jid, conn=db_conn)
         time.sleep(0.1)
     raise AssertionError("la subida no terminó")

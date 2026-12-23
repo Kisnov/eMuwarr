@@ -101,13 +101,13 @@ Los archivos conservan su nombre en la biblioteca. El nombre del release se apli
 ## Guías
 
 - [Instalación, mantenimiento y diagnóstico con Docker](docs/DEPLOYMENT_DOCKER.md) y [plantillas para NAS](docs/INSTALAR_NAS.md)
-- [Referencia de la CLI](README_CLI_READY.md), [integración MCP](docs/mcp.md) y [asistente de IA opcional](docs/ia.md)
+- [Referencia de la CLI](docs/cli.md), [integración MCP](docs/mcp.md) y [asistente de IA opcional](docs/ia.md)
 - [Nomenclatura y detección de fuente](docs/source_engine.md), [categorías y normas por tracker](docs/trackers-ids.md) y [guía para añadir un tracker](docs/trackers.md#adding-a-unit3d-tracker)
 - [Firma por destino](docs/DEPLOYMENT_DOCKER.md#firma-por-destino)
 
 ## Desarrollo
 
-Lee la [guía de contribución](CONTRIBUTING.md), la [arquitectura](docs/development.md) y las [comprobaciones locales](docs/verification.md#local-checks). Para compilar y arrancar desde el código, sigue la [guía de construcción con Docker](docs/DEPLOYMENT_DOCKER.md#construir-la-imagen-tú-mismo).
+Lee la [guía de contribución](.github/CONTRIBUTING.md), la [arquitectura](docs/development.md) y las [comprobaciones locales](docs/verification.md#local-checks). Para compilar y arrancar desde el código, sigue la [guía de construcción con Docker](docs/DEPLOYMENT_DOCKER.md#construir-la-imagen-tú-mismo).
 
 <details>
 <summary>Arrancar desde el código sin Docker</summary>
@@ -118,7 +118,7 @@ Para subir, copia `uploadrr/data/backup/example_config.yaml` a `uploadrr/data/co
 
 </details>
 
-Abre una [incidencia](https://github.com/Kisnov/eMuwarr/issues/new/choose) para errores y sugerencias. Indica la versión y los pasos para reproducir el problema. Elimina las claves API, las passkeys, los tokens y los datos personales del registro antes de adjuntarlo. Para un fallo de seguridad usa el [aviso privado](SECURITY.md).
+Abre una [incidencia](https://github.com/Kisnov/eMuwarr/issues/new/choose) para errores y sugerencias. Indica la versión y los pasos para reproducir el problema. Elimina las claves API, las passkeys, los tokens y los datos personales del registro antes de adjuntarlo. Para un fallo de seguridad usa el [aviso privado](.github/SECURITY.md).
 
 ## Licencia y agradecimientos
 

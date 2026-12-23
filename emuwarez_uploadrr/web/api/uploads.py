@@ -8,7 +8,6 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import PlainTextResponse
 
-from ...database import connect, db, init_db
 from ...i18n import t
 from ...services.library import content_display_title
 from ...services.upload_execution import (
@@ -34,8 +33,7 @@ from ...services.my_torrents import reading_for_moderation
 from ...services.batches import BATCH_ID_PATTERN, count_by_batch
 from ...services.trailer_check import marcar_trailer_a_mano
 from ...services.upload_queue import get_queue_positions
-from ..dependencies import require_auth
-from ..runtime import _db_path
+from ..dependencies import open_db, require_auth
 from ..schemas import (
     BatchActionResponse,
     BatchDeleteResponse,
@@ -73,12 +71,6 @@ from ..schemas import (
 )
 
 router = APIRouter(tags=["uploads"])
-
-
-def _get_conn():
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
 
 
 def _extract_runtime_type(j: dict) -> str | None:
@@ -294,7 +286,7 @@ def upload_checks(
         settings["tag"] = tag.strip()
     if chosen:
         settings["idiomas"] = chosen
-    with _get_conn() as conn:
+    with open_db() as conn:
         # `provider` de una temporada: el elegido en el asistente ("" = Sin proveedor).
         return run_upload_checks(conn, item_id, scope=scope,
                                  provider_override=None if provider is None else provider.strip(),
@@ -337,7 +329,7 @@ def upload_rules(
     from ...services.library import get_library_item
     from ...services.tracker_rules import rules_for_upload as reglas
     tracker = _valid_tracker(tracker)
-    with _get_conn() as conn:
+    with open_db() as conn:
         item = get_library_item(conn, item_id)
         if not item:
             raise HTTPException(status_code=404, detail=t("Elemento no encontrado."))
@@ -364,7 +356,7 @@ def upload_eligibility(item_id: int, current_user: dict = Depends(require_auth))
     (services/tracker_rules.py::eligibility). Sin red: el asistente lo pide al abrirse, con más de un tracker."""
     from ...services.library import get_library_item
     from ...services.tracker_rules import eligibility
-    with _get_conn() as conn:
+    with open_db() as conn:
         item = get_library_item(conn, item_id)
         if not item:
             raise HTTPException(status_code=404, detail=t("Elemento no encontrado."))
@@ -375,7 +367,7 @@ def upload_eligibility(item_id: int, current_user: dict = Depends(require_auth))
 def upload_trackers(current_user: dict = Depends(require_auth)):
     """Los trackers que el Resumen ofrece: eMuwarez y los que tienen su clave puesta."""
     from ...services.uploadrr_config import automatic_screenshots
-    with _get_conn() as conn:
+    with open_db() as conn:
         screenshots, every_episode = automatic_screenshots(conn)
         return [SummaryTarget(**_upload_tracker(t).model_dump(), validation=t.validation, capturas=screenshots,
                               capturas_por_capitulo=every_episode and t.episode_screens)
@@ -406,7 +398,7 @@ def queue_upload(
                 continue
     checks = body.checks.model_dump() if body.checks else None
     tracker = body.tracker or trackers.POR_DEFECTO
-    with _get_conn() as conn:
+    with open_db() as conn:
         reason = trackers.motivo_para_no_subir(conn, tracker)
         if reason:
             raise HTTPException(status_code=422, detail=reason)
@@ -458,7 +450,7 @@ def get_uploads(
         "sin_trailer": sin_trailer,
     }
     queue_positions = get_queue_positions()
-    with _get_conn() as conn:
+    with open_db() as conn:
         jobs = exec_list_jobs(filters=filters, conn=conn)
         # Las fichas de todas las subidas en una sola consulta.
         from ...services.library import library_display_fields
@@ -500,7 +492,7 @@ def count_uploads(
         "lote_id": lote_id,
         "sin_trailer": sin_trailer,
     }
-    with _get_conn() as conn:
+    with open_db() as conn:
         return {"total": count_upload_jobs(filters=filters, conn=conn)}
 
 
@@ -509,7 +501,7 @@ def enqueue_batch(body: UploadBatchBody, current_user: dict = Depends(require_au
     """«Subir por lotes»: encola cada elemento en el orden dado, una subida por tracker, con la misma etiqueta de lote.
     El que no se puede subir (a un tracker) se salta con su motivo; si falta algo que haría fallar a todos (claves,
     Uploadrr), 409 y nada encolado."""
-    with db(_db_path()) as conn:
+    with open_db() as conn:
         try:
             return UploadBatchResponse(**batches.enqueue_batch(
                 conn, [e.model_dump() for e in body.elementos], body.trackers,
@@ -522,7 +514,7 @@ def enqueue_batch(body: UploadBatchBody, current_user: dict = Depends(require_au
 def enqueue_quick_batch(body: QuickBatchBody, current_user: dict = Depends(require_auth)):
     """«Subir todas» del asistente: como un lote, con lo editado a mano de cada pack y las marcas y la descripción del
     Resumen. Va entera en una petición: una vez recibida se encola aunque se cierre o recargue la pestaña."""
-    with db(_db_path()) as conn:
+    with open_db() as conn:
         try:
             return UploadBatchResponse(**batches.enqueue_batch(
                 conn, [e.model_dump() for e in body.elementos], body.trackers, maximum=batches.MAX_RUN_ITEMS,
@@ -539,7 +531,7 @@ def _upload_tracker(t: trackers.Tracker) -> UploadTarget:
 @router.get("/uploads/subir-tambien", response_model=AlsoUploadCandidates)
 def also_upload_candidates(current_user: dict = Depends(require_auth)):
     """«Subir también a…»: las subidas completadas que se pueden subir también a otro tracker, y a cuáles."""
-    with _get_conn() as conn:
+    with open_db() as conn:
         targets = also_upload.targets(conn)
         batch_rows = also_upload.candidates(conn)
         # Solo de los que se ofrecen en alguna fila.
@@ -567,7 +559,7 @@ def also_upload_candidates(current_user: dict = Depends(require_auth)):
 def external_uploads_report(current_user: dict = Depends(require_auth)):
     """Your uploads on each tracker made outside eMuwarr, matched to qBittorrent and the library, and where each could
     also go (services/external_uploads.py). Reads the local database and qBittorrent's list; no tracker is asked."""
-    with db(_db_path()) as conn:
+    with open_db() as conn:
         report = external_uploads.report(conn)
     return ExternalUploadsReport(**{**report, "targets": [_upload_tracker(t) for t in report["targets"]]})
 
@@ -578,7 +570,7 @@ def enqueue_external_also_upload(body: ExternalAlsoUploadBody, current_user: dic
     completed upload of its tracker and goes, with the same pieces, to each of its chosen trackers its row offers; the
     rest is skipped with its reason, and so is what changed since it was on screen (`match`, `doubts`). 422 and nothing
     recorded when something would fail them all (a tracker's key)."""
-    with db(_db_path()) as conn:
+    with open_db() as conn:
         try:
             picks = {(u.source, u.torrent_id): external_uploads.Pick(u.trackers, u.match) for u in body.uploads}
             return ExternalAlsoUploadResponse(**external_uploads.also_upload(
@@ -592,7 +584,7 @@ def enqueue_also_upload(body: AlsoUploadBody, current_user: dict = Depends(requi
     """«Subir también a…»: una subida por cada subida completada y tracker elegidos (salvo el suyo), con el mismo
     fichero y el mismo torrent. La que no se puede (sin el torrent entero en qBittorrent, ya subida a ese tracker…)
     se salta con su motivo; si falta algo que haría fallar a todas (la clave del tracker), 422 y nada encolado."""
-    with db(_db_path()) as conn:
+    with open_db() as conn:
         try:
             return AlsoUploadResponse(**also_upload.also_upload(conn, body.job_ids, body.trackers,
                                                                       body.lote_id))
@@ -610,7 +602,7 @@ def _summary_or_404(conn, lote_id: str) -> BatchSummary:
 @router.get("/uploads/lotes/{lote_id}", response_model=BatchSummary)
 def get_batch(lote_id: str = Path(pattern=BATCH_ID_PATTERN), current_user: dict = Depends(require_auth)):
     """Cuántos elementos del lote hay en cada estado. Solo lee la base local."""
-    with db(_db_path()) as conn:
+    with open_db() as conn:
         return _summary_or_404(conn, lote_id)
 
 
@@ -621,7 +613,7 @@ def cancel_batch(
     current_user: dict = Depends(require_auth),
 ):
     """Cancela las que esperan en la cola (y, con solo_pendientes=false, también las que ya están en marcha)."""
-    with db(_db_path()) as conn:
+    with open_db() as conn:
         _summary_or_404(conn, lote_id)
         done = batches.cancel_batch(conn, lote_id, pending_only=body.solo_pendientes)
         return BatchActionResponse(**done, resumen=_summary_or_404(conn, lote_id))
@@ -634,7 +626,7 @@ def retry_batch(
     current_user: dict = Depends(require_auth),
 ):
     """Reencola cada elemento fallido o cancelado del lote, en su orden."""
-    with db(_db_path()) as conn:
+    with open_db() as conn:
         _summary_or_404(conn, lote_id)
         done = batches.retry_failed(conn, lote_id, from_start=body.desde_el_principio)
         return BatchActionResponse(**done, resumen=_summary_or_404(conn, lote_id))
@@ -654,7 +646,7 @@ def delete_batch(
             detail={"message": t("Confirmación requerida: {token}", token=DELETE_CONFIRMATION_TOKEN),
                     "error": "confirmation_required"},
         )
-    with db(_db_path()) as conn:
+    with open_db() as conn:
         _summary_or_404(conn, lote_id)
         done = batches.delete_batch(conn, lote_id)
         summary = batches.batch_summary(conn, lote_id)
@@ -663,7 +655,7 @@ def delete_batch(
 
 @router.get("/uploads/{job_id}", response_model=UploadJobDetail)
 def get_upload(job_id: int, current_user: dict = Depends(require_auth)):
-    with _get_conn() as conn:
+    with open_db() as conn:
         job = exec_get_job(job_id, conn=conn)
         if not job:
             raise HTTPException(status_code=404, detail=t("Job no encontrado."))
@@ -698,7 +690,7 @@ def get_upload_logs(
     after_sequence: int | None = Query(default=None, ge=0),
     current_user: dict = Depends(require_auth),
 ):
-    with _get_conn() as conn:
+    with open_db() as conn:
         job = exec_get_job(job_id, conn=conn)
         if not job:
             raise HTTPException(status_code=404, detail=t("Job no encontrado."))
@@ -731,7 +723,7 @@ def get_upload_logs(
 def download_log(job_id: int, ocultar: bool = False, current_user: dict = Depends(require_auth)):
     """El registro entero como fichero de texto, sin claves; `ocultar` tapa también rutas, release y grupos."""
     from ...services.failure_report import upload_log
-    with _get_conn() as conn:
+    with open_db() as conn:
         text = upload_log(conn, job_id, hide=ocultar)
     if text is None:
         raise HTTPException(status_code=404, detail=t("Job no encontrado."))
@@ -740,7 +732,7 @@ def download_log(job_id: int, ocultar: bool = False, current_user: dict = Depend
 
 @router.get("/uploads/{job_id}/artifacts", response_model=UploadArtifactsResponse)
 def get_upload_artifacts(job_id: int, current_user: dict = Depends(require_auth)):
-    with _get_conn() as conn:
+    with open_db() as conn:
         job = exec_get_job(job_id, conn=conn)
         if not job:
             raise HTTPException(status_code=404, detail=t("Job no encontrado."))
@@ -770,7 +762,7 @@ def start_upload(
     body: UploadStartRequest,
     current_user: dict = Depends(require_auth),
 ):
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = start_upload_job(
             job_id,
             dry_run=body.dry_run,
@@ -848,7 +840,7 @@ def retry_upload_queued(job_id: int, desde_el_principio: bool = False, subir_igu
     brand new job row (the original failed/cancelled job is never touched). `subir_igualmente`: sin buscar duplicados.
     `confirmar_incierta`: reintentar una que se cortó mientras se enviaba (puede estar ya en el tracker)."""
     from ...services.upload_queue import queue_retry_for_job
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = queue_retry_for_job(job_id, conn=conn, desde_el_principio=desde_el_principio,
                                      subir_igualmente=subir_igualmente, confirmar_incierta=confirmar_incierta)
 
@@ -867,7 +859,7 @@ def retry_upload_queued(job_id: int, desde_el_principio: bool = False, subir_igu
 
 @router.post("/uploads/{job_id}/cancel")
 def cancel_upload(job_id: int, current_user: dict = Depends(require_auth)):
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = cancel_upload_job(job_id, conn=conn)
     return result
 
@@ -875,7 +867,7 @@ def cancel_upload(job_id: int, current_user: dict = Depends(require_auth)):
 @router.post("/uploads/{job_id}/trailer-a-mano", response_model=ManualTrailerResponse)
 def manual_trailer(job_id: int, body: ManualTrailerBody, current_user: dict = Depends(require_auth)):
     """«Ya lo he añadido»: la subida deja de avisar de que le falta el tráiler (`puesto=false` lo deshace)."""
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = marcar_trailer_a_mano(job_id, puesto=body.puesto, conn=conn)
     if not result["ok"]:
         if result["error"] == "not_found":
@@ -890,7 +882,7 @@ def manual_trailer(job_id: int, body: ManualTrailerBody, current_user: dict = De
 @router.post("/uploads/{job_id}/reenviar-qbit", response_model=OkResponse)
 def resend_to_qbit(job_id: int, current_user: dict = Depends(require_auth)):
     """«Reenviar a qBittorrent»: vuelve a añadir el torrent de eMuwarez de una subida completada, sin subir nada."""
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = reenviar_a_qbittorrent(job_id, conn=conn)
     if not result["ok"]:
         # El texto tal cual: la interfaz lo enseña junto al botón.
@@ -904,7 +896,7 @@ def delete_upload(
     body: UploadDeleteRequest,
     current_user: dict = Depends(require_auth),
 ):
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = delete_upload_job(job_id, confirmation=body.confirmation, conn=conn)
 
     if not result.get("ok"):
