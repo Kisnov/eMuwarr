@@ -50,6 +50,10 @@ class AuthError(Exception):
     """Raised when an auth operation fails (wrong creds, inactive user, etc.)."""
 
 
+class CredentialsChanged(AuthError):
+    """The password checked for this change was replaced before the change was written."""
+
+
 def _keys(ip: Optional[str], login_name: str) -> list[tuple[tuple[str, Optional[str]], int]]:
     """Las dos cuentas de un intento, con su máximo: la de esa IP con ese usuario y la de esa IP con cualquiera."""
     ip = ip or ""
@@ -170,7 +174,8 @@ def get_user_by_username(conn: sqlite3.Connection, username: str) -> Optional[di
 
 
 def authenticate(conn: sqlite3.Connection, username: str, password: str) -> dict:
-    """Return user dict or raise AuthError."""
+    """Return user dict or raise AuthError. It leaves the write transaction open: a session created in it is only
+    committed if the password verified here is still the user's, so a password changed meanwhile also ends this login."""
     user = get_user_by_username(conn, username)
     # An unknown user still pays for one PBKDF2 run: the response time must not tell whether the name exists.
     if not verify_password(password, user["password_hash"] if user else DUMMY_PASSWORD_HASH) or not user:
@@ -184,10 +189,17 @@ def authenticate(conn: sqlite3.Connection, username: str, password: str) -> dict
     new_hash = None
     if needs_rehash(old_hash) and not restore_running():
         new_hash = hash_password(password)
-    conn.execute(
-        "UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?",
-        (user["id"],),
+    cur = conn.execute(
+        "UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ? AND password_hash = ? AND is_active = 1",
+        (user["id"], old_hash),
     )
+    if not cur.rowcount:
+        # Changed since it was read. Another login may only have made the hash stronger: then the password is the same.
+        now = conn.execute("SELECT * FROM users WHERE id = ? AND is_active = 1", (user["id"],)).fetchone()
+        if now is None or not verify_password(password, now["password_hash"]):
+            raise AuthError("Credenciales incorrectas")
+        user, new_hash = dict(now), None
+        conn.execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?", (user["id"],))
     # Asked again: a restore can start during the slow hash above, and it would give up over this change too.
     if new_hash and not restore_running():
         # Not a password change, so neither `updated_at` (it would clear lockouts, see seconds_since_password_change)
@@ -294,6 +306,16 @@ def revoke_other_sessions(conn: sqlite3.Connection, user_id: int, token: str) ->
     return cur.rowcount
 
 
+def confirm_password_unchanged(conn: sqlite3.Connection, user_id: int, verified_hash: str) -> None:
+    """Takes the write lock and raises CredentialsChanged if the user's password is no longer the one of
+    `verified_hash`: a change authorized with it, still under way, must not undo a password reset."""
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+    if row is None or row["password_hash"] != verified_hash:
+        raise CredentialsChanged("La contraseña ha cambiado mientras tanto")
+
+
 def update_username(conn: sqlite3.Connection, user_id: int, new_username: str) -> None:
     """Rename a user. Raises sqlite3.IntegrityError if the name is taken."""
     conn.execute(
@@ -303,10 +325,14 @@ def update_username(conn: sqlite3.Connection, user_id: int, new_username: str) -
 
 
 def update_password(
-    conn: sqlite3.Connection, user_id: int, new_password: str, keep_token: Optional[str] = None
+    conn: sqlite3.Connection, user_id: int, new_password: str, keep_token: Optional[str] = None,
+    verified_hash: Optional[str] = None,
 ) -> None:
-    """Change the password and revoke every session of the user except *keep_token*, and every MCP token."""
-    ph = hash_password(new_password)
+    """Change the password and revoke every session of the user except *keep_token*, and every MCP token.
+    `verified_hash`: the one the current password was checked against; CredentialsChanged if it isn't there any more."""
+    ph = hash_password(new_password)  # slow: before the write lock
+    if verified_hash is not None:
+        confirm_password_unchanged(conn, user_id, verified_hash)
     conn.execute(
         "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
         (ph, user_id),

@@ -167,3 +167,26 @@ def test_una_url_con_usuario_y_clave_ya_guardada_se_puede_volver_a_guardar(conn,
 
     assert resp.status_code == 200, resp.text
     assert get_instance(conn, RADARR).name == "Radarr 2"
+
+
+def test_an_old_url_kept_unchanged_does_not_come_back_over_another_edit(conn, monkeypatch):
+    """Two forms open on an instance an earlier version saved with `user:password@`: one replaces the URL while the
+    other, which sends the old one back unchanged, is being saved."""
+    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarez_uploadrr.services import instances
+    old = "http://admin:SECRETO@radarr:7878"
+    conn.execute("UPDATE instances SET url = ? WHERE id = ?", (old, RADARR))
+    conn.commit()
+    real = instances.get_instance
+
+    def replaced_after_the_read(c, instance_id):
+        read = real(c, instance_id)
+        with connect(db_path()) as other:
+            other.execute("UPDATE instances SET url = 'http://radarr:7878' WHERE id = ?", (instance_id,))
+        return read
+
+    with monkeypatch.context() as during, pytest.raises(ValueError) as refused:
+        during.setattr(instances, "get_instance", replaced_after_the_read)
+        instances.update_instance(conn, RADARR, url=old, name="Otro")
+    assert str(refused.value) == _CON_CREDENCIALES and not conn.in_transaction
+    assert get_instance(conn, RADARR).url == "http://radarr:7878"

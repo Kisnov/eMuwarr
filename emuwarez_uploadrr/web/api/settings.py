@@ -513,6 +513,8 @@ def update_settings(
             setting_value = (body.tracker_api_keys or {}).get(setting.tracker) if setting.tracker else getattr(body, field)
             if setting_value is None or (setting.tipo == SECRET and not setting_value.strip()):
                 continue
+            if field == "qbit_url" and setting_value.strip() == qbit_antes.strip():
+                continue  # unchanged: writing it back could undo another save that replaced it meanwhile
             escribir_ajuste(conn, field, setting_value)
         if qbit_movido and not (body.qbit_password or "").strip():
             set_setting(conn, "qbit.password", "")

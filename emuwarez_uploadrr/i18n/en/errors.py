@@ -161,6 +161,8 @@ errors: dict[str, str] = {
     "Demasiados intentos fallidos. Prueba de nuevo en {min} min.": "Too many failed attempts. Try again in {min} min.",
     "Usuario o contraseña incorrectos": "Wrong username or password",
     "No hay ningún cambio que aplicar.": "There is no change to apply.",
+    "La contraseña ha cambiado mientras se guardaba: no se ha cambiado nada. Vuelve a intentarlo.":
+        "The password changed while saving: nothing was changed. Try again.",
     "La contraseña actual no es correcta.": "The current password is not correct.",
     "Ese nombre de usuario ya está en uso.": "That username is already in use.",
     # web/schemas.py and web/security.py (form validators of setup and login)

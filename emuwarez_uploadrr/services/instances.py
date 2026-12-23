@@ -170,6 +170,15 @@ def update_instance(
                 # Another edit moved it after the list above was taken (or decided not to take one): read it again.
                 conn.rollback()
                 raise _MovedMeanwhile()
+            if (actual is not None and actual.type != InstanceType.CARPETA.value and before is not None
+                    and params[0] != before[0]):
+                # Asked again of the URL it replaces: another edit may have removed the old one kept «unchanged» above.
+                try:
+                    _url_nueva_valida(url, params[0])
+                except ValueError:
+                    if began:
+                        conn.rollback()
+                    raise
             cur = conn.execute(
                 f"UPDATE instances SET {', '.join(sets)} WHERE id = ?",
                 params,
