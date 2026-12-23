@@ -1071,13 +1071,20 @@ def _calcular_plan(
             for e in available_episodes
         }
 
-        # A multi-episode file (S01E01E02) is one file for two episode rows: it goes in the pack once, with the
-        # first episode's row (the list is in episode order).
-        por_fichero: dict[str, dict] = {}
+        # A multi-episode file (S01E02E03) is one file for two Sonarr episode rows. Each entry is named after its own
+        # row, so linked once it would be named S01E02 alone, and twice it would upload the same file as two episodes:
+        # blocked until the pack can name one file with several episodes.
+        por_fichero: dict[str, list[dict]] = {}
         for e in available_episodes:
-            ruta = local_paths.get(e["id"])
-            por_fichero.setdefault(os.path.normpath(ruta) if ruta else f"#{e['id']}", e)
-        available_episodes = list(por_fichero.values())
+            if ruta := local_paths.get(e["id"]):
+                por_fichero.setdefault(os.path.normpath(ruta), []).append(e)
+        compartidos = sorted(e.get("episode_number") or 0 for grupo in por_fichero.values() if len(grupo) > 1
+                             for e in grupo)
+        if compartidos:
+            empty["errors"] = errors + [t(
+                "Los capítulos {lista} comparten fichero (varios capítulos en uno): un pack todavía no puede llevar "
+                "ficheros con varios capítulos.", lista=", ".join(str(n) for n in compartidos))]
+            return empty
 
         dirs = {os.path.dirname(p or "") for p in local_paths.values()}
         dirs.discard("")
