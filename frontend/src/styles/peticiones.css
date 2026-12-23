@@ -1230,6 +1230,7 @@
 }
 
 .pet-descripcion { margin-top: 20px; }
+.pet-descripcion-card { padding: 14px 16px; }
 .pet-descripcion-aviso { font-size: 12.5px; margin: 0 0 8px; color: var(--text-muted); }
 .pet-descripcion-texto {
   white-space: pre-wrap;

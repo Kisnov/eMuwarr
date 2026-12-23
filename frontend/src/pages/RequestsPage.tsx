@@ -647,7 +647,7 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
       {item.description && (
         <div className="pet-descripcion">
           <div className="pet-comparar-titulo">{t('Descripción de la petición')}</div>
-          <div className="detail-card">
+          <div className="detail-card pet-descripcion-card">
             <p className="pet-descripcion-aviso">{t('Lo escribió quien la pidió: léelo antes de subir (audio, códec y otros detalles).')}</p>
             <div className="pet-descripcion-texto">{item.description}</div>
           </div>
