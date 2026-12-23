@@ -158,7 +158,7 @@ library: dict[str, str] = {
     "1 ficha confirmada": "1 entry confirmed",
     "{n} fichas confirmadas": "{n} entries confirmed",
     "Ficha de TMDb confirmada": "TMDb entry confirmed",
-    "Espera {s}s antes de volver a sincronizar con eMuwarez": "Wait {s}s before syncing with eMuwarez again",
+    "Espera {s}s antes de volver a sincronizar el catálogo": "Wait {s}s before syncing the catalogue again",
     "Item {item_id} no encontrado": "Item {item_id} not found",
     # services/decode_check.py
     "El archivo tiene errores al descodificarse: puede verse o oírse mal en algún punto. Conviene conseguir otra "

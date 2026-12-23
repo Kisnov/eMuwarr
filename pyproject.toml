@@ -27,6 +27,8 @@ web = [
     # Lee título, año y SxxEyy del nombre de los ficheros de la carpeta manual; la misma versión que fija
     # uploadrr/requirements.txt, que se instala en la misma imagen.
     "guessit>=4.5.1",
+    # services/uploadrr_config.py parses each upload's config.yaml with it (Uploadrr's own YAML semantics).
+    "PyYAML>=6.0",
 ]
 dev = [
     "pytest>=8.0.0",

@@ -104,4 +104,9 @@ checks_naming: dict[str, str] = {
     "Capítulo {n}: {aviso}": "Episode {n}: {aviso}",
     # web/api/season_pack.py
     "Tracker desconocido: {tracker}.": "Unknown tracker: {tracker}.",
+    'sin subtítulos': 'no subtitles',
+    'sin grupo': 'no group',
+    'Los capítulos no llevan todos los mismos subtítulos: {detalle}. Revisa que no falten en ninguno.': "Not all episodes have the same subtitles: {detalle}. Check that no episode is missing any.",
+    'Los capítulos no son todos del mismo grupo: {detalle}. El pack va con el Tag {tag}.': 'Not all episodes are from the same group: {detalle}. The pack goes with the Tag {tag}.',
+    'Los capítulos no son todos del mismo grupo: {detalle}. El pack va sin Tag.': 'Not all episodes are from the same group: {detalle}. The pack goes without a Tag.',
 }

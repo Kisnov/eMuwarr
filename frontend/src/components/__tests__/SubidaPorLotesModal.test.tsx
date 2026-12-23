@@ -715,7 +715,7 @@ describe('a varios trackers', () => {
     m(biblioteca.getEmuComparisons).mockImplementation(async ([id], _tuya, tracker) => (
       tracker !== 'nobs' ? SIN_NADA
         : id === 11 ? IGUAL : {
-          comparaciones: [{ available: false, message: 'El catálogo de N.O.B.S se lee al sincronizar el de eMuwarez.', matches: [] }],
+          comparaciones: [{ available: false, message: 'Sincroniza el catálogo de N.O.B.S para ver la comparación.', matches: [] }],
           conclusion: null,
         }))
     await abrir([DUNE, HEAT])
@@ -727,7 +727,7 @@ describe('a varios trackers', () => {
     expect(fila(11).textContent).toContain('eMuwarez: No hay nada igual en eMuwarez.')
     expect(fila(11).textContent).toContain('N.O.B.S: Ya hay 1 torrent con tu misma calidad')
     expect(incluir('Dune').checked).toBe(true)
-    expect(fila(13).textContent).toContain('Sin catálogo local de N.O.B.S: se lee al sincronizar el de eMuwarez.')
+    expect(fila(13).textContent).toContain('Sin catálogo local de N.O.B.S: sincronízalo para saber si ya está.')
     expect(fila(13).textContent).not.toContain('No va a')
 
     await pulsar(boton('Subir (2) a eMuwarez y N.O.B.S'))

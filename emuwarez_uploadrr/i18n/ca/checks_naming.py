@@ -64,4 +64,9 @@ checks_naming: dict[str, str] = {
     'Los episodios de esta temporada no están todos en la misma carpeta, así que no se puede unificar el pack. Muévelos a una carpeta común.': "Els episodis d'aquesta temporada no són tots a la mateixa carpeta, així que no es pot unificar el pack. Mou-los a una carpeta comuna.",
     'Capítulo {n}: {aviso}': 'Capítol {n}: {aviso}',
     'Tracker desconocido: {tracker}.': 'Tracker desconegut: {tracker}.',
+    'sin subtítulos': 'sense subtítols',
+    'sin grupo': 'sense grup',
+    'Los capítulos no llevan todos los mismos subtítulos: {detalle}. Revisa que no falten en ninguno.': 'Els capítols no porten tots els mateixos subtítols: {detalle}. Revisa que no en falti cap.',
+    'Los capítulos no son todos del mismo grupo: {detalle}. El pack va con el Tag {tag}.': 'Els capítols no són tots del mateix grup: {detalle}. El pack va amb el Tag {tag}.',
+    'Los capítulos no son todos del mismo grupo: {detalle}. El pack va sin Tag.': 'Els capítols no són tots del mateix grup: {detalle}. El pack va sense Tag.',
 }

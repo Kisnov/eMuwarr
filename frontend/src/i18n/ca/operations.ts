@@ -82,7 +82,7 @@ export const operations: Record<string, string> = {
   'Últimos errores': 'Últims errors',
   'Sin errores en las líneas cargadas.': 'No hi ha errors a les línies carregades.',
   'Abre una línea para verla entera aquí.': 'Obre una línia per veure-la sencera aquí.',
-  'Revisar eMuwarez en Configuración': 'Revisa eMuwarez a Configuració',
+  'Revisar tus trackers en Configuración': 'Revisa els teus trackers a Configuració',
   'Revisar las instancias': 'Revisa les instàncies',
   'No se pudo leer el historial': "No s'ha pogut llegir l'historial",
   'Logs: {name}': 'Registres: {name}',

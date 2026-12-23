@@ -463,6 +463,7 @@ export interface RequestCandidateResponse {
 }
 
 export interface RequestDetailResponse extends RequestItemResponse {
+  description?: string | null
   match: RequestMatchResponse | null
 }
 

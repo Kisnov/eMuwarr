@@ -112,9 +112,21 @@ def _clip(text: str, limit: int = 80) -> str:
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
+_SPAM_FIX = N_("Preparar la subida no lo quita: límpialo con MKVToolNix en el original o en una copia, nunca en un "
+              "archivo que se esté sembrando.")
+
+
 def spam_notice(findings: list[dict], *, renames_tracks: bool, rewrites_title: bool,
                 own_group: str | None = None) -> str:
-    """The yellow check's text for services/spam_signatures.py's findings, or "" when nothing is left to say.
+    """The yellow check's text for services/spam_signatures.py's findings, or "" when nothing is left to say."""
+    sentences = spam_sentences(findings, renames_tracks=renames_tracks, rewrites_title=rewrites_title,
+                               own_group=own_group)
+    return " ".join([*sentences, t(_SPAM_FIX)]) if sentences else ""
+
+
+def spam_sentences(findings: list[dict], *, renames_tracks: bool, rewrites_title: bool,
+                   own_group: str | None = None) -> list[str]:
+    """One sentence per finding of services/spam_signatures.py that will still be there after preparing the upload.
 
     The internal title and the track names are rewritten when the file is prepared (unless «Pistas» says otherwise),
     so those findings only count when they would stay. An advert subtitle stays whatever its new name: its content
@@ -142,10 +154,7 @@ def spam_notice(findings: list[dict], *, renames_tracks: bool, rewrites_title: b
                                track=_track_label(f), value=value) if f.get("lines") == 1 else
                              t("Parece un anuncio, no un subtítulo: {track} («{value}», {lines} líneas).",
                                track=_track_label(f), value=value, lines=f.get("lines")))
-    if not sentences:
-        return ""
-    return " ".join(sentences + [t("Preparar la subida no lo quita: límpialo con MKVToolNix en el original o en una "
-                                   "copia, nunca en un archivo que se esté sembrando.")])
+    return sentences
 
 
 def _edits_apply(conn: sqlite3.Connection, path: str, link: dict) -> bool:
@@ -183,6 +192,63 @@ def _track_notices(path: str, add_skip, conn: sqlite3.Connection, *, own_group: 
                        rewrites_title=mkv and toca_el_fichero(mode), own_group=own_group)
     if spam:
         add_skip("spam_signatures", t("El archivo lleva firmas o publicidad de otros"), spam)
+
+
+def _by_episodes(per_episode: dict[str, list], total: int) -> str:
+    """Each sentence once, after the episodes it was found in: «Capítulos 1-3, 5: …»; «Todos los capítulos: …» when
+    every episode of the pack has it."""
+    from .season_pack import _numeros
+    parts = []
+    for sentence, episodes in per_episode.items():
+        if len(episodes) == total and total > 1:
+            parts.append(t("Todos los capítulos: {notice}", notice=sentence))
+        elif len(episodes) == 1:
+            parts.append(t("Capítulo {n}: {notice}", n=_numeros(episodes), notice=sentence))
+        else:
+            parts.append(t("Capítulos {n}: {notice}", n=_numeros(episodes), notice=sentence))
+    return " ".join(parts)
+
+
+def _pack_track_notices(episodes: list[dict], add_skip, conn: sqlite3.Connection, *, link: dict,
+                        tag: str | None = None) -> None:
+    """The same yellow checks as a single file's (_track_notices), for every episode of a season pack, each sentence
+    once with the episodes that have it. Nothing is read: the pack's plan already built each episode's report.
+    `tag`: the pack's Tag chosen in the wizard (None, each episode's own group)."""
+    from .media_info_service import cached_track_notices
+    from .mkv_remux import modo_pistas, renombra, toca_el_fichero
+    mode = modo_pistas(conn)
+    found: dict[str, dict[str, list]] = {"forced_subtitles": {}, "audio_duration": {}, "spam_signatures": {}}
+    for ep in episodes:
+        path = ep.get("source_path")
+        number = ep.get("episode_number")
+        if not path or number is None:
+            continue
+        notices = cached_track_notices(path)
+        for key in ("forced_subtitles", "audio_duration"):
+            for sentence in notices.get(key) or []:
+                found[key].setdefault(sentence, []).append(number)
+        mkv = path.lower().endswith(".mkv") and _edits_apply(conn, path, link)
+        # Each episode keeps its own group at the end of its file name whatever the pack's Tag, so a credit for
+        # either is not someone else's signature.
+        def sentences(group: str | None) -> list[str]:
+            return spam_sentences(notices.get("spam_signatures") or [], renames_tracks=mkv and renombra(mode),
+                                  rewrites_title=mkv and toca_el_fichero(mode), own_group=group)
+        kept = sentences(ep.get("release_group"))
+        if tag is not None and kept:
+            with_tag = set(sentences(tag))
+            kept = [sentence for sentence in kept if sentence in with_tag]
+        for sentence in kept:
+            found["spam_signatures"].setdefault(sentence, []).append(number)
+    total = len(episodes)
+    if found["forced_subtitles"]:
+        add_skip("forced_subtitles", t("Revisa qué subtítulos van como forzados"),
+                 _by_episodes(found["forced_subtitles"], total))
+    if found["audio_duration"]:
+        add_skip("audio_duration", t("Una pista de audio no dura lo mismo que el vídeo"),
+                 _by_episodes(found["audio_duration"], total))
+    if found["spam_signatures"]:
+        add_skip("spam_signatures", t("El archivo lleva firmas o publicidad de otros"),
+                 " ".join([_by_episodes(found["spam_signatures"], total), t(_SPAM_FIX)]))
 
 
 def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "all",
@@ -395,6 +461,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
             "ok": False, "tipo": None, "error": t("El pack no tiene ningún capítulo con ruta.")}
         if not carpeta_subida(prueba, muestra):
             return done()
+        _pack_track_notices(plan.get("episodes", []), add_skip, conn, link=prueba, tag=aj.get("tag"))
         # Falls through to the shared checks below (output dir/qBittorrent/
         # image hosts/eMuwarez) — those don't depend on item_type.
     else:

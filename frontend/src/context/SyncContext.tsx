@@ -54,12 +54,12 @@ interface SyncContextValue {
   // Library (Radarr/Sonarr) sync
   libSyncing: boolean
   startLibrarySync: () => void
-  // eMuwarez catalog sync
+  // Catalog sync, of every tracker with a key
   catalogSyncing: boolean
   catalogStatus: EmuSyncStatus | null
   startCatalogSync: (mode?: EmuSyncMode) => void
   refreshCatalogStatus: () => void
-  // eMuwarez requests sync
+  // Requests sync, of every tracker with a key
   requestsSyncing: boolean
   requestsStatus: RequestSyncStatusResponse | null
   startRequestsSync: (force: boolean) => void
@@ -68,7 +68,7 @@ interface SyncContextValue {
   // OTHER sync types use this to disable themselves, since running two syncs
   // at once caused a visual glitch in the top bar.
   isAnySyncing: boolean
-  // «Sincronizar todo»: lanza la biblioteca, el catálogo de eMuwarez y las peticiones una tras otra, con los mismos
+  // «Sincronizar todo»: lanza la biblioteca, el catálogo y las peticiones una tras otra, con los mismos
   // arranques de arriba (misma barra, mismos avisos). `todoPendiente` es que aún queda algún paso por lanzar.
   startAllSync: () => void
   todoPendiente: boolean
@@ -87,7 +87,7 @@ interface SyncProgressValue {
   requestsProgress: RequestsSyncProgress | null
   // Last completion message, shown as a toast in the topbar's sync row (see
   // SyncProgressBanner) — green on success, red on error, auto-dismissed
-  // after 5s. Shared by Biblioteca/eMuwarez/Peticiones syncs alike, so it's
+  // after 5s. Shared by Biblioteca/catálogo/Peticiones syncs alike, so it's
   // a single value rather than one per sync type.
   message: string | null
   messageIsError: boolean
@@ -257,7 +257,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       })
   }, [followLibrary, hideMessage, showMessage])
 
-  // ---- eMuwarez catalog sync ----
+  // ---- Catalog sync ----
   const followCatalog = useCallback(async () => {
     try {
       const leer = lectorTolerante(getEmuSyncProgress)
@@ -267,8 +267,11 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         if (p && (p.done || !p.active)) {
           const otros = p.error_otros ? `. ${p.error_otros}` : ''
           showMessage((p.error
-            ? t('Error al sincronizar eMuwarez: {error}', { error: p.error })
-            : t('Catálogo eMuwarez: {torrents} torrents, {items} elementos comparados', { torrents: p.torrents, items: p.items })) + otros, !!(p.error || otros))
+            ? t('Error al sincronizar el catálogo: {error}', { error: p.error })
+            : ((p.trackers_read ?? 1) > 1
+              ? t('Catálogo de {n} trackers: {torrents} torrents', { n: p.trackers_read ?? 1, torrents: p.torrents })
+              : t('Catálogo {tracker}: {torrents} torrents', { tracker: p.tracker_nombre ?? 'eMuwarez', torrents: p.torrents }))
+              + (p.items ? t(', {items} elementos comparados', { items: p.items }) : '')) + otros, !!(p.error || otros))
           invalidarTodo()
           break
         }
@@ -292,7 +295,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       .then(() => followCatalog())
       .catch((e: unknown) => {
         // El límite de 1 por hora (429) no es un fallo: «Sincronizar todo» sigue con lo demás.
-        showMessage(e instanceof Error ? e.message : t('Error al sincronizar con eMuwarez'), !(e instanceof ApiClientError && e.status === 429))
+        showMessage(e instanceof Error ? e.message : t('Error al sincronizar el catálogo'), !(e instanceof ApiClientError && e.status === 429))
         setCatalogProgress(null)
         setCatalogSyncing(false)
         catalogBusy.current = false
@@ -300,7 +303,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       })
   }, [followCatalog, refreshCatalogStatus, hideMessage, showMessage])
 
-  // ---- eMuwarez requests sync (en segundo plano: se sigue su progreso, no una petición colgada) ----
+  // ---- Requests sync (en segundo plano: se sigue su progreso, no una petición colgada) ----
   const followRequests = useCallback(async () => {
     try {
       const leer = lectorTolerante(getRequestsSyncProgress)

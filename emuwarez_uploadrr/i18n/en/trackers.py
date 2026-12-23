@@ -23,9 +23,8 @@ trackers: dict[str, str] = {
         "The catalogue download is incomplete ({got} of about {expected} torrents); the previous one is kept",
     # emu_catalog.py: what the local catalogue already has («Ya hay»)
     "Elemento no encontrado": "Item not found",
-    "Sincroniza con eMuwarez para ver la comparación.": "Sync with eMuwarez to see the comparison.",
-    "El catálogo de {tracker} se lee al sincronizar el de eMuwarez.":
-        "The {tracker} catalogue is read when the eMuwarez one syncs.",
+    "Sincroniza el catálogo de {tracker} para ver la comparación.":
+        "Sync the {tracker} catalogue to see the comparison.",
     "La comparación es a nivel de película, temporada o capítulo":
         "The comparison is done per movie, season or episode",
     "Pack de temporada": "Season pack",
@@ -71,6 +70,8 @@ trackers: dict[str, str] = {
         "You have {n} uploads or more and the reading stops there: it is not saved, so as not to delete the missing ones",
     "La lectura está incompleta ({n} de {total} subidas): se conserva la anterior":
         "The reading is incomplete ({n} of {total} uploads): the previous one is kept",
+    "El tracker no ha devuelto ninguna de tus {n} subidas: se conserva la lista anterior":
+        "The tracker returned none of your {n} uploads: the previous list is kept",
     "No se pudieron guardar: {error}": "Could not save them: {error}",
     "{n} subidas, {sin} sin seeders": "{n} uploads, {sin} without seeders",
     # emu_torrent_stats.py and web/api/tracker_stats.py (the tracker figures of an upload)

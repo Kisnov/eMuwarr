@@ -103,7 +103,7 @@ library: dict[str, str] = {
     '1 ficha confirmada': '1 fitxa confirmada',
     '{n} fichas confirmadas': '{n} fitxes confirmades',
     'Ficha de TMDb confirmada': 'Fitxa de TMDb confirmada',
-    'Espera {s}s antes de volver a sincronizar con eMuwarez': 'Espera {s}s abans de tornar a sincronitzar amb eMuwarez',
+    'Espera {s}s antes de volver a sincronizar el catálogo': 'Espera {s}s abans de tornar a sincronitzar el catàleg',
     'Item {item_id} no encontrado': "No s'ha trobat l'element {item_id}",
     'El archivo tiene errores al descodificarse: puede verse o oírse mal en algún punto. Conviene conseguir otra copia antes de subirlo.': 'El fitxer té errors en descodificar-se: pot ser que es vegi o es senti malament en algun punt. Convé aconseguir una altra còpia abans de pujar-lo.',
     'La descodificación se paró en {at} de {total}: el archivo parece cortado.': "La descodificació s'ha aturat a {at} de {total}: el fitxer sembla tallat.",
