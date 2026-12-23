@@ -270,7 +270,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const [modoSeleccion, setModoSeleccion] = useState(false)
   const { seleccion, total: totalSeleccion, lleno: loteLleno, alternar: alternarLote, limpiar: limpiarLote } = useSeleccionLote()
   // Con más de un tracker con clave, lo que no tiene castellano también se marca: el lote dice quién lo admite.
-  const variosTrackers = useDestinos().trackersParaSubir.length > 1
+  const variosTrackers = useDestinos().hayOtros
   // Lo que se abrió en el modal: una copia, que salir de Biblioteca limpia la selección.
   const [loteAbierto, setLoteAbierto] = useState<EntradaLote[] | null>(null)
   const alternarModoSeleccion = () => {

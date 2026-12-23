@@ -73,15 +73,14 @@ requests: dict[str, str] = {
         "Requests were updated recently. Available in {mins}m {secs}s.",
     "Sincronizando las peticiones…": "Syncing the requests…",
     "Petición no encontrada": "Request not found",
-    "Petición {id} marcada como revisada": "Request {id} marked as reviewed",
-    "Readiness recalculado: {n} peticiones, {errors} errores": "Readiness recalculated: {n} requests, {errors} errors",
     "Readiness no calculado para esta petición": "Readiness not calculated for this request",
-    "No encontrada": "Not found",
     # web/api/auto_requests.py
-    "Elige eMuwarez o un tracker con su clave de API puesta en Configuración.":
-        "Choose eMuwarez or a tracker whose API key is set in Settings.",
+    "Elige un tracker con su clave de API puesta en Configuración.":
+        "Choose a tracker whose API key is set in Settings.",
     "Los días deben estar entre 1 y 365.": "Days must be between 1 and 365.",
     "La recompensa mínima es de 100 de bonus.": "The minimum bounty is 100 bonus points.",
+    "Ese tracker no da sus peticiones por la API, así que no se sabe qué hay ya pedido: elige otro.":
+        "That tracker's API doesn't list its requests, so there is no telling what is already asked: choose another.",
     "Ese tracker no tiene ese tipo.": "That tracker has no such type.",
     "Ese tracker no tiene esa resolución.": "That tracker has no such resolution.",
     "Valor no válido en las peticiones automáticas: {campo}.": "Invalid value in automatic requests: {campo}.",

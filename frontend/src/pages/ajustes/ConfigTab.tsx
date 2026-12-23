@@ -3,7 +3,7 @@ import type { MaintenanceStatus } from '../../api/maintenance'
 import type { SettingsData } from '../../api/settings'
 import { ErrorDeCarga } from './ErrorDeCarga'
 import { FieldLayoutContext, Pill, type StatusTone } from './Campo'
-import { useConfigForm, type ConfigForm } from './config/useConfigForm'
+import { otherTrackerHasKey, useConfigForm, type ConfigForm } from './config/useConfigForm'
 import { BarraGuardado } from './config/BarraGuardado'
 import { AccountCard } from './config/AccountCard'
 import { SessionsCard } from './config/SessionsCard'
@@ -123,6 +123,7 @@ export function validArea(id: string | null | undefined): string | null {
 // The form's fields (its signature keys) by the area that shows them: an area with one of them changed says so.
 const FIELD_AREAS: Record<string, string> = {
   tags: 'emuwarez', gruposPR: 'emuwarez', gruposAnon: 'emuwarez', emuUsername: 'emuwarez', sinGrupo: 'emuwarez', newEmuKey: 'emuwarez',
+  'clearTrackerKey:emu': 'emuwarez',
   marcasTrackers: 'otros-trackers',
   newKey: 'tmdb', region: 'tmdb',
   qbitUrl: 'qbittorrent', qbitPublicUrl: 'qbittorrent', qbitTag: 'qbittorrent', qbitUser: 'qbittorrent', qbitPass: 'qbittorrent',
@@ -134,7 +135,8 @@ const FIELD_AREAS: Record<string, string> = {
   sincronizarAlVolver: 'biblioteca', recentLimit: 'biblioteca', allowedRoots: 'biblioteca',
   uiLanguage: 'interfaz',
 }
-const areaOfField = (k: string) => (k.startsWith('trackerKey:') || k.startsWith('clearTrackerKey:') ? 'otros-trackers' : FIELD_AREAS[k])
+const areaOfField = (k: string) => FIELD_AREAS[k]
+  ?? (k.startsWith('trackerKey:') || k.startsWith('clearTrackerKey:') ? 'otros-trackers' : undefined)
 
 // Areas mounted the first time they open: they ask the server for things (checks, the backup list) that nobody needs
 // before looking. Once open they stay mounted, hidden, like every other area, so their unsaved edits (Diagnóstico's
@@ -246,7 +248,7 @@ function Fact({ k, children }: { k: string; children: ReactNode }) {
  *  qBittorrent is not on it: without it the backend skips that check and the upload goes ahead, only without seeding. */
 export function missingForUpload(s: SettingsData | null): string[] {
   if (!s) return []
-  const anyTracker = !!s.emu_api_key_configured || (s.other_trackers ?? []).some(o => o.configured)
+  const anyTracker = !!s.emu_api_key_configured || otherTrackerHasKey(s)
   return [
     !anyTracker && 'emuwarez',
     !s.tmdb_api_key_configured && 'tmdb',
@@ -286,7 +288,8 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
     case 'emuwarez': {
       const user = form.emuUsername.trim()
       return {
-        status: s?.emu_api_key_configured ? { tone: 'ok', text: t('Configurada') } : { tone: 'falta', text: t('Sin clave') },
+        status: s?.emu_api_key_configured ? { tone: 'ok', text: t('Configurada') }
+          : { tone: otherTrackerHasKey(s) ? 'neutro' : 'falta', text: t('Sin clave') },
         facts: <>
           {user ? <Fact k={t('Usuario')}>{user}</Fact> : <span>{t('Sin tu usuario de eMuwarez')}</span>}
           <Fact k={t('Grupos')}>{form.tags.join(', ')}</Fact>
@@ -712,15 +715,19 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
   useEffect(() => { setSearchHits(searchSettings(consulta, raiz.current)) }, [consulta, formReady])
 
   // ----- opening an area, and the field a result points at -----
+  // What was asked for goes with its own frame, and only the last area opened moves the focus: areas changed faster than
+  // the screen paints would otherwise take each other's request (the picker lost the focus it keeps).
+  const focusFrame = useRef(0)
   function focusPending(id: string) {
-    requestAnimationFrame(() => {
+    const requested = pending.current
+    pending.current = null
+    const keep = keepFocus.current
+    keepFocus.current = false
+    const toFirst = focusFirstControl.current
+    focusFirstControl.current = false
+    cancelAnimationFrame(focusFrame.current)
+    focusFrame.current = requestAnimationFrame(() => {
       const container = raiz.current?.querySelector<HTMLElement>(`[data-area="${id}"]`)
-      const requested = pending.current
-      pending.current = null
-      const keep = keepFocus.current
-      keepFocus.current = false
-      const toFirst = focusFirstControl.current
-      focusFirstControl.current = false
       // A part of an area mounted just now: its card, found by its title.
       const anchor = typeof requested === 'string'
         ? [...(container?.querySelectorAll<HTMLElement>('.aj-cab__titulo') ?? [])]

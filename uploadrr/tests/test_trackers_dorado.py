@@ -47,6 +47,14 @@ NAMES: Dict[str, Dict[str, Any]] = {
     "spanish_original": {"name": "The Title AKA El Titulo 2024 1080p WEB-DL DD+ 5.1 H.264-GRUPO", "title": "The Title",
                          "aka": "AKA El Titulo", "original_title": "El Titulo", "original_language": "es",
                          "tmdb_original_language": "es", "tag": "-GRUPO"},
+    # The app gives -tmdb and no -imdb, so there is no AKA: the original title takes the English one's place.
+    "spanish_original_without_aka": {"name": "The Title 2024 1080p WEB-DL DD+ 5.1 H.264-GRUPO", "title": "The Title",
+                                     "aka": "", "original_title": "El Titulo", "original_language": "es",
+                                     "tmdb_original_language": "es", "tag": "-GRUPO"},
+    # `--no-aka` drops it from the name only: the metadata still has it.
+    "spanish_original_no_aka_flag": {"name": "The Title 2024 1080p WEB-DL DD+ 5.1 H.264-GRUPO", "title": "The Title",
+                                     "aka": "AKA El Titulo", "no_aka": True, "original_title": "El Titulo",
+                                     "original_language": "es", "tmdb_original_language": "es", "tag": "-GRUPO"},
     "aka": {"name": "Movie AKA Otra 2024 1080p WEB-DL DD+ 5.1 H.264-GRUPO", "title": "Movie", "aka": "AKA Otra",
             "original_title": "Otra", "original_language": "fr", "tag": "-GRUPO"},
     "no_group": {"name": "Movie 2024 1080p WEB-DL DD+ 5.1 H.264", "title": "Movie", "aka": "", "original_title": "Movie",

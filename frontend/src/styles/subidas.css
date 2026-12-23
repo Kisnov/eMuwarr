@@ -326,8 +326,6 @@
 .data-table td.sub-muted {
   color: var(--text-muted);
 }
-
-.sub-t10 { font-size: 10px; }
 .sub-t11 { font-size: 11px; }
 .sub-t12 { font-size: 12px; }
 .sub-t13 { font-size: 13px; }

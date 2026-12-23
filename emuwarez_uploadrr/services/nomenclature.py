@@ -43,7 +43,8 @@ _CAMPOS_HUELLA = ("size_bytes", "resolution", "quality", "source", "release_grou
 # no avisa y, si es todo el audio, su códec entra en el nombre sin idioma. 6: un pack ya no guarda su Source y su
 # Tag en la propuesta de cada capítulo. 7: an interlaced 1080 is 1080i. 8: HE-AAC is AAC HE. 9: one built without
 # the file's MediaInfo is not reused (raw_json `mediainfo_ok`); older ones didn't say, so they are all rebuilt once.
-_VERSION_REGLAS = 9
+# 10: an untagged audio track only takes the language of its name when it is beyond doubt (emu_format).
+_VERSION_REGLAS = 10
 
 
 def _huella(item: dict, conn=None) -> list:
@@ -824,28 +825,6 @@ def get_latest_nomenclature_proposal(item_id: int, conn=None) -> dict | None:
             (item_id,),
         ).fetchone()
         return row_to_dict(row)
-    finally:
-        if own:
-            conn.close()
-
-
-def mark_nomenclature_status(item_id: int, status: str, conn=None) -> None:
-    own = conn is None
-    conn = conn or connect()
-    try:
-        now = datetime.now(timezone.utc).isoformat()
-        conn.execute(
-            """
-            UPDATE nomenclature_proposals SET status = ?, updated_at = ?
-            WHERE library_item_id = ? AND id = (
-                SELECT id FROM nomenclature_proposals
-                WHERE library_item_id = ? AND status != 'expired'
-                ORDER BY created_at DESC LIMIT 1
-            )
-            """,
-            (status, now, item_id, item_id),
-        )
-        conn.commit()
     finally:
         if own:
             conn.close()

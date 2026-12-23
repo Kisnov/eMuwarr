@@ -19,13 +19,14 @@ logger = logging.getLogger(__name__)
 
 class IntegrationError(RuntimeError):
     def __init__(self, mensaje: str = "", *, status: Optional[int] = None, retry_after: Optional[str] = None,
-                 tipo_respuesta: Optional[str] = None, detalle: Optional[str] = None):
+                 tipo_respuesta: Optional[str] = None, detalle: Optional[str] = None, agotado: bool = False):
         super().__init__(mensaje)
         self.status = status  # código HTTP, si la respuesta llegó
         self.retry_after = retry_after  # cabecera Retry-After de esa respuesta, tal cual
         self.tipo_respuesta = tipo_respuesta  # la de http_cliente.ErrorHTTP: JSON, reto anti-bot u otra
         # The start of an HTTP error's body, keys masked: for code that tells failures apart, never shown in the UI.
         self.detalle = detalle
+        self.agotado = agotado  # no answer in time: the server may be hung, not just refusing
 
 
 def es_lista_de_fichas(data: Any) -> bool:
@@ -172,12 +173,14 @@ def request_json(
     al_responder: Optional[Callable[[Any], Any]] = None,
     sin_redirecciones: bool = False,
     solo_seguras: bool = False,
+    lectura_larga: bool = False,
 ) -> Any:
     """The JSON of the response; IntegrationError (without the URL's keys) on any failure. `al_responder`, if given,
     gets the response headers of every answer, an HTTP error too (the tracker clients read their rate limit there).
     `sin_redirecciones` and `solo_seguras` go to `http_cliente.pedir`: the first refuses every redirect, the second is
     for a key in the URL (it only follows https redirects to the same server). With `api_key` (X-Api-Key) a redirect
-    is only followed to the same server or its http to https upgrade (`solo_mismo_servidor`)."""
+    is only followed to the same server or its http to https upgrade (`solo_mismo_servidor`). `lectura_larga` (a whole
+    Radarr/Sonarr library) gives the call the longer limits of `http_cliente.plazos`."""
     req_headers = {"Accept": "application/json", "User-Agent": "emuwarr-cli/2"}
     if headers:
         req_headers.update(headers)
@@ -189,6 +192,7 @@ def request_json(
     if data is not None:
         body = json.dumps(data).encode("utf-8")
         req_headers["Content-Type"] = "application/json"
+    red, plazo = http_cliente.plazos(timeout, lectura_larga=lectura_larga)
 
     def _al_responder(cabeceras: Any) -> None:
         if al_responder is not None:
@@ -200,7 +204,7 @@ def request_json(
     def _do_request() -> Any:
         try:
             respuesta = http_cliente.pedir(
-                method, url, cabeceras=req_headers, contenido=body, timeout=timeout, verify=verify_ssl,
+                method, url, cabeceras=req_headers, contenido=body, timeout=red, verify=verify_ssl,
                 sin_redirecciones=sin_redirecciones, solo_seguras=solo_seguras,
                 solo_mismo_servidor=solo_mismo_servidor,
             )
@@ -233,10 +237,10 @@ def request_json(
     # The UI gets a short sentence (error_messages); the detail, keys masked, goes to the log.
     sitio = site_of(safe_url)
     try:
-        return http_cliente.con_plazo(_do_request, timeout + 5)
+        return http_cliente.con_plazo(_do_request, plazo)
     except http_cliente.PlazoAgotado:
-        logger.warning("%s %s: plazo de %s s agotado", method, safe_url, timeout + 5)
-        raise IntegrationError(connection_error_message(sitio, timed_out=True)) from None
+        logger.warning("%s %s: plazo de %s s agotado", method, safe_url, plazo)
+        raise IntegrationError(connection_error_message(sitio, timed_out=True), agotado=True) from None
     except http_cliente.ErrorHTTP as exc:
         # El cuerpo de error puede repetir la URL pedida, clave incluida.
         # A 4xx is often expected (a 404 lookup, a 429 the limiter waits out): INFO, not WARNING.
@@ -248,7 +252,7 @@ def request_json(
                                detalle=_tapar(exc.texto())[:500]) from None
     except http_cliente.ErrorConexion as exc:
         logger.warning("%s %s: sin respuesta: %s", method, safe_url, _tapar(exc.motivo))
-        raise IntegrationError(connection_failure_message(sitio, exc)) from None
+        raise IntegrationError(connection_failure_message(sitio, exc), agotado=exc.tiempo_agotado) from None
     except json.JSONDecodeError:
         logger.warning("%s %s: respuesta no JSON", method, safe_url)
         raise IntegrationError(bad_response_message(sitio)) from None
@@ -282,6 +286,7 @@ def _tapar_claves(texto: str, url: str) -> str:
 
 # Una URL de servicio guardada se devuelve tal cual en Configuración y en las copias sin claves: no lleva credenciales.
 ERROR_URL_CON_CREDENCIALES = N_("La URL no puede llevar usuario ni contraseña (usuario:clave@)")
+ERROR_URL_CON_PARAMETROS = N_("La URL no puede llevar parámetros (?) ni fragmento (#)")
 
 
 def _formas_de_url(url: Optional[str]) -> tuple[str, ...]:
@@ -300,6 +305,12 @@ def lleva_credenciales(url: Optional[str]) -> bool:
         except ValueError:
             return "@" in re.split(r"[/?#]", texto.partition("//")[2], maxsplit=1)[0]
     return any(_en(forma) for forma in _formas_de_url(url))
+
+
+def has_query_or_fragment(url: Optional[str]) -> bool:
+    """Whether a service's base URL has a `?` or a `#`: the API path is appended to it, and after either one it would
+    no longer be a path."""
+    return any(c in (url or "") for c in "?#")
 
 
 def url_ilegible(url: Optional[str]) -> bool:

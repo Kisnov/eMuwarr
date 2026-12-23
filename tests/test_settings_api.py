@@ -156,7 +156,7 @@ def test_put_rejects_invalid_tmdb_api_key(client, auth_headers, monkeypatch):
     assert get_resp.json()["tmdb_api_key_configured"] is False
 
 
-def test_put_empty_emu_api_key_is_rejected(client, auth_headers, monkeypatch):
+def test_put_empty_emu_api_key_keeps_the_saved_one(client, auth_headers, monkeypatch):
     ok = lambda *a, **k: {"ok": True, "service": "emuwarez", "status": "connected", "message": "Conexión correcta"}
     monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection", ok)
     monkeypatch.setattr("emuwarez_uploadrr.web.api.settings.test_emuwarez_connection", ok)
@@ -164,7 +164,7 @@ def test_put_empty_emu_api_key_is_rejected(client, auth_headers, monkeypatch):
     assert seed.status_code == 200
 
     resp = client.put("/api/settings", json={"emu_api_key": ""}, headers=auth_headers)
-    assert resp.status_code == 422
+    assert resp.status_code == 200  # like any other tracker's: it is removed with `clear`
 
     get_resp = client.get("/api/settings", headers=auth_headers)
     assert get_resp.json()["emu_api_key_configured"] is True, "Key should remain configured"
@@ -381,9 +381,9 @@ def test_clear_con_un_valor_nuevo_a_la_vez_deja_el_nuevo(client, auth_headers):
         assert get_setting_canonical(conn, "qbit.password") == "otra-clave"
 
 
-@pytest.mark.parametrize("nombre", ["tmdb_api_key", "emu_api_key", "image_host_key:noexiste", "qbit_url"])
+@pytest.mark.parametrize("nombre", ["tmdb_api_key", "image_host_key:noexiste", "qbit_url"])
 def test_clear_rechaza_lo_que_no_es_un_secreto_borrable(client, auth_headers, nombre):
-    """Las claves de TMDb y eMuwarez son obligatorias: no se pueden quitar."""
+    """La clave de TMDb es obligatoria: no se puede quitar."""
     resp = client.put("/api/settings", json={"clear": [nombre]}, headers=auth_headers)
     assert resp.status_code == 422
     assert nombre in resp.json()["detail"]

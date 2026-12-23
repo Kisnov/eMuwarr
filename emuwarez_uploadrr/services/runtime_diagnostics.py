@@ -8,8 +8,8 @@ from pathlib import Path
 
 from ..i18n import N_, t
 from ..integrations.base import texto_de_error
-from .settings import ajuste_de_tracker
 from .source_engine import proc
+from .trackers import para_subir
 
 
 def _check(name: str, status: str, message: str, details: dict | None = None) -> dict:
@@ -187,25 +187,25 @@ def check_required_secrets() -> dict:
         conn = _connect(db_path)
         try:
             tmdb_ok = bool((get_setting_canonical(conn, "tmdb.api_key") or "").strip())
-            emu_ok = bool((ajuste_de_tracker(conn, "api_key") or "").strip())
+            tracker_ok = bool(para_subir(conn))
         finally:
             conn.close()
-        if tmdb_ok and emu_ok:
-            return _check("required_secrets", "ok", t("Secretos de TMDb y eMuwarez configurados"), {
+        if tmdb_ok and tracker_ok:
+            return _check("required_secrets", "ok", t("Secretos de TMDb y de algún tracker configurados"), {
                 "tmdb": "configurado",
-                "emu": "configurado",
+                "tracker": "configurado",
             })
-        missing_count = (0 if tmdb_ok else 1) + (0 if emu_ok else 1)
+        missing_count = (0 if tmdb_ok else 1) + (0 if tracker_ok else 1)
         services = []
         if not tmdb_ok:
             services.append("TMDb")
-        if not emu_ok:
-            services.append("eMuwarez")
+        if not tracker_ok:
+            services.append(t("un tracker"))
         label = t(" y ").join(services)
         return _check("required_secrets", "warning", t("Secretos sin configurar: {servicios}", servicios=label), {
             "missing_count": missing_count,
             "tmdb": "configurado" if tmdb_ok else "no configurado",
-            "emu": "configurado" if emu_ok else "no configurado",
+            "tracker": "configurado" if tracker_ok else "no configurado",
         })
     except Exception:
         return _check("required_secrets", "warning", t("No se pudieron verificar los secretos"), {})

@@ -17,6 +17,8 @@ from emuwarez_uploadrr.services import batches
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.upload_execution import _finalize_job_status, _notify_upload_failed
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 LOTE = "0123456789ab"
 SISTEMICO = "Forbidden (403): la cuenta no tiene permiso de subida\nExit code: 1"
 MOTIVO = "Forbidden (403): la cuenta no tiene permiso de subida"

@@ -8,6 +8,8 @@ import pytest
 
 from emuwarez_uploadrr.database import connect
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 
 def _seed_season_with_episode(isolated_db, tmp_path):
     conn = connect(isolated_db / "emuwarez_uploadrr.db")

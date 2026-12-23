@@ -544,7 +544,7 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
         reading = my_torrents.reading_of(conn, tracker)
         if reading:
             sources.append((tracker, reading))
-        elif trackers.tiene_clave(conn, tracker):
+        else:
             notices.append(i18n.t("Aún no se han leído tus subidas de {tracker}: lo hace la tarea «Leer tus subidas».",
                                   tracker=tracker.nombre))
     torrents, message = seeding_qbit.torrent_list(conn)
@@ -944,7 +944,7 @@ def also_upload(conn: sqlite3.Connection, uploads: list[tuple[str, int]], tracke
     unknown = sorted({s for s, _i in uploads if s not in trackers.TRACKERS})
     if unknown:
         raise also.AlsoUploadRejected([i18n.t("Tracker desconocido: {tracker}.", tracker=repr(s)) for s in unknown])
-    unable = {t: m for t in tracker_ids if (m := also._tracker_reason(conn, t))}
+    unable = {t: m for t in tracker_ids if (m := trackers.motivo_para_no_subir(conn, t))}
     if unable and all(t in unable for wanted in wanted_by.values() for t in wanted):
         raise also.AlsoUploadRejected(list(unable.values()))
 

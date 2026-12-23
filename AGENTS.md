@@ -13,13 +13,16 @@ the subprocess boundary, also read [Uploadrr instructions](uploadrr/AGENTS.md).
   No version bumps in PRs. Release only when Gabriel asks, manually, with neutral public notes.
   Read [release and image procedures](docs/verification.md#releases-and-manifests) first.
 - Keep external actions within authorization. Only the maintainer merges. Squash except for
-  `multitracker` or `release/*` into dev. Before PR work read the [review procedure](.claude/skills/emuwarr-pr-cycle/SKILL.md).
-  Answer every review thread. Fix real Major/Critical issues immediately, batch minor fixes with the
-  next push and never resolve CodeRabbit threads yourself. Request paused reviews only once ready.
+  `multitracker` or `release/*` into dev. Before PR work read the [review procedure](.claude/skills/emuwarr-pr-cycle/SKILL.md),
+  and to review one the [review facts](docs/review-facts.md). Answer every review thread. Fix real
+  Major/Critical issues immediately, batch minor fixes with the next push and never resolve CodeRabbit
+  threads yourself. Request paused reviews only once ready.
 - Use the environment's commit identity and one-line English Conventional Commits describing the outcome.
   Write new code, comments, internal docs and PR bodies in English. Use Spanish for PR titles (release
   notes and squash subjects), server logs and CLI. User docs are Spanish-first. Keep renames separate
   and behavior-neutral. Stored or transmitted names require migration before renaming.
+- Keep code comments to three lines at most, saying why and not the history of the change.
+  Shorten existing longer ones when you touch their file.
 - Read [the plan](docs/PLAN.md) before plan work and remove completed points in the same PR.
   Never expose real maintainer groups or release names in code, fixtures, tests, docs or PRs. Use `GRUPO`.
 
@@ -93,5 +96,6 @@ the subprocess boundary, also read [Uploadrr instructions](uploadrr/AGENTS.md).
 ## Done means
 
 - Check request and response fields on both sides, mirrored constants, translations, push events and
-  settings access. Test each new behavior with a regression test. Inspect UI at 390, 1440 and 2460 px.
-  Report skipped checks and reasons in the PR. Flag changes needing NAS testing before merge (`imagen`).
+  settings access. Test each new behavior with a regression test, and a changed daily journey in
+  `tests/browser`. Inspect UI at 390, 1440 and 2460 px. Report skipped checks and reasons in the PR.
+  Flag changes needing NAS testing before merge (`imagen`).

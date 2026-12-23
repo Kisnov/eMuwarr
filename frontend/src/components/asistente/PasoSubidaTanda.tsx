@@ -16,7 +16,7 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
     batchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex,
     batchChecksError, batchAnterior, repetirComprobacionesTanda,
     recalculandoIdioma, setStep, uploadAllEpisodes, uploadAllSeasons, onDone, onNavigate, onClose,
-    trackersParaSubir, destinos, destinoSubida, editarElemento, nombresTanda,
+    hayOtros, destinos, destinoSubida, editarElemento, nombresTanda,
   } = a
   // El pie, según la fase: antes de subir, Volver y «Subir todos»; al terminar, ir a Subidas; mientras sube, ninguno.
   const viewId = batchViewId ?? batchQueue[0]
@@ -63,7 +63,7 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
         disabled={batchChecksLoading || recalculandoIdioma || !!batchChecksError || !completas || !envReady || blocked.length === batchQueue.length || !destinoSubida}
         type="button"
       >
-        {batchIsEpisodes ? t('Subir todos') : t('Subir todas')}{trackersParaSubir.length > 1 && destinoSubida ? ` ${t('a {tracker}', { tracker: destinoSubida })}` : ''}
+        {batchIsEpisodes ? t('Subir todos') : t('Subir todas')}{hayOtros && destinoSubida ? ` ${t('a {tracker}', { tracker: destinoSubida })}` : ''}
       </button>
     </>
   ) : batchPhase === 'done' ? (

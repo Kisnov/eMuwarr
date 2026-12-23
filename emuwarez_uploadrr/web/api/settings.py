@@ -19,7 +19,9 @@ from pydantic import BaseModel, Field, field_validator
 from ..dependencies import open_db, require_auth
 from ... import i18n
 from ...i18n import set_language, t
-from ...services.settings import begin_write_if_same, escribir_ajuste, estado_secreto, get_setting_canonical, leer_ajuste, set_setting
+from ...services.settings import (
+    begin_write_if_same, clear_setting, escribir_ajuste, estado_secreto, get_setting_canonical, leer_ajuste, set_setting,
+)
 from ...services.library.excluded_groups import excluded_groups
 from ...services.ajustes_registro import (
     AJUSTES, ERROR_URL_QBIT_CON_CREDENCIALES, SECRET, error_de, error_de_url_app, error_de_url_publica,
@@ -33,7 +35,7 @@ from ...services.tracker_options import (
 )
 from ...services.trackers import EMU, TRACKERS
 from ...services.integration_tests import test_tmdb_connection, test_emuwarez_connection
-from ...integrations.base import lleva_credenciales, url_ilegible
+from ...integrations.base import ERROR_URL_CON_PARAMETROS, has_query_or_fragment, lleva_credenciales, url_ilegible
 from ...integrations.qbittorrent import misma_webui
 
 router = APIRouter(tags=["settings"])
@@ -319,7 +321,7 @@ def _build_response(conn) -> SettingsResponse:
             is_set, masked = estado_secreto(conn, field)
             tracker = TRACKERS[setting.tracker]
             other_trackers.append({"id": tracker.id, "nombre": tracker.nombre, "url": tracker.url,
-                                   "configured": is_set, "masked": masked})
+                                   "configured": is_set, "masked": masked, "ids_checked": tracker.ids_checked})
         elif setting.tipo == SECRET:
             is_set, masked = estado_secreto(conn, field)
             plain[f"{setting.campo_estado}_configured"] = is_set
@@ -358,7 +360,7 @@ def _build_response(conn) -> SettingsResponse:
         upload_tags=_read_upload_tags(conn),
         upload_tags_personal_release=personal_release_groups(conn),
         upload_tags_anonimos=anonymous_groups(conn),
-        marcas_por_tracker={t: own_tags(conn, t) for t in TRACKERS if t != EMU.id},
+        marcas_por_tracker={tid: own_tags(conn, tid) for tid in TRACKERS if tid != EMU.id},
         provider_priority_order=priority,
         uploadrr_allowed_roots=allowed_roots,
         qbit_configured=qbit_configured,
@@ -434,13 +436,10 @@ def update_settings(
         errors.append(i18n.t("marcas_por_tracker: trackers desconocidos: {trackers}",
                              trackers=", ".join(sorted(without_tags))))
 
-    # TMDb y eMuwarez son integraciones obligatorias: si se manda el campo,
-    # no puede quedar vacío (borrar la key sin poner una nueva no está permitido).
+    # TMDb es obligatoria: si se manda el campo, no puede quedar vacío (borrar la key sin poner una nueva no está
+    # permitido). La de un tracker, eMuwarez también, se quita con `clear`; vacía, deja la que haya.
     if body.tmdb_api_key is not None and not body.tmdb_api_key.strip():
         errors.append(i18n.t("La API key de TMDb es obligatoria: no se puede guardar vacía"))
-
-    if body.emu_api_key is not None and not body.emu_api_key.strip():
-        errors.append(i18n.t("La API key de eMuwarez es obligatoria: no se puede guardar vacía"))
 
     without_key = set(body.tracker_api_keys or ()) - (set(TRACKERS) - {EMU.id})
     if without_key:
@@ -473,9 +472,13 @@ def update_settings(
         if body.qbit_url is not None and body.qbit_url.strip() != qbit_antes.strip():
             if lleva_credenciales(body.qbit_url):
                 raise HTTPException(status_code=422, detail=i18n.t(ERROR_URL_QBIT_CON_CREDENCIALES))
+            if has_query_or_fragment(body.qbit_url):
+                raise HTTPException(status_code=422, detail=i18n.t(ERROR_URL_CON_PARAMETROS))
             if url_ilegible(body.qbit_url):
                 raise HTTPException(status_code=422, detail=i18n.t(
                     "La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido"))
+        if has_query_or_fragment(body.qbit_qui_proxy_url):  # a secret: the form only sends it when it is typed anew
+            raise HTTPException(status_code=422, detail=i18n.t(ERROR_URL_CON_PARAMETROS))
         qbit_movido = (body.qbit_url is not None and bool(body.qbit_url.strip() or qbit_antes.strip())
                        and not misma_webui(body.qbit_url, qbit_antes))
         if (qbit_movido and body.qbit_url.strip() and not (body.qbit_password or "").strip()
@@ -514,10 +517,10 @@ def update_settings(
 
         # Antes que las escrituras: si llega a la vez un valor nuevo, gana ese.
         for name in body.clear or []:
-            set_setting(conn, _setting_to_clear(name), "")
+            clear_setting(conn, _setting_to_clear(name))
 
         # Los del registro, ya validados. Un secreto vacío deja el que haya
-        # (quitarlo es `clear`); los de TMDb y eMuwarez ni llegan aquí vacíos.
+        # (quitarlo es `clear`); el de TMDb ni llega aquí vacío.
         for field, setting in AJUSTES.items():
             setting_value = (body.tracker_api_keys or {}).get(setting.tracker) if setting.tracker else getattr(body, field)
             if setting_value is None or (setting.tipo == SECRET and not setting_value.strip()):

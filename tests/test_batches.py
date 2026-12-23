@@ -11,6 +11,8 @@ from emuwarez_uploadrr.services import batches
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.upload_execution import count_upload_jobs, list_upload_jobs
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 LOTE = "0123456789ab"
 OTRO = "ba9876543210"
 
@@ -878,6 +880,64 @@ def test_what_a_tracker_already_has_is_skipped_only_for_it(db_conn, tmp_path, si
     assert [(x["tracker"], x["status"]) for x in r["resultados"]] == [("emu", "blocked"), ("nobs", "queued")]
     assert r["resultados"][0]["errors"] == ["Ya hay uno igual o mejor en eMuwarez (catálogo local)."]
     assert [f[0] for f in db_conn.execute("SELECT tracker FROM upload_jobs")] == ["nobs"]
+
+
+def test_a_tracker_that_already_has_it_does_not_judge_the_content(db_conn, tmp_path, sin_comprobaciones, monkeypatch):
+    """Its rules don't matter when it won't get the upload: they blocked it for the tracker that would."""
+    from emuwarez_uploadrr.services import upload_checks
+    judges = []
+    monkeypatch.setattr(upload_checks, "run_upload_checks",
+                        lambda *a, tracker, **k: judges.append(tracker) or {"ready": tracker == "nobs", "checks": []})
+    _clave(db_conn, "nobs")
+    peli = _con_castellano(db_conn, _peli(db_conn, tmp_path))
+
+    r = batches.enqueue_batch(db_conn, [_el(peli, omitir=["emu"])], ["emu", "nobs"])
+
+    assert judges == ["nobs"]
+    assert [(x["tracker"], x["status"]) for x in r["resultados"]] == [("emu", "blocked"), ("nobs", "queued")]
+
+
+def test_a_tracker_with_an_uncertain_upload_does_not_judge_the_content(db_conn, tmp_path, sin_comprobaciones, monkeypatch):
+    from emuwarez_uploadrr.services import upload_checks
+    judges = []
+    monkeypatch.setattr(upload_checks, "run_upload_checks",
+                        lambda *a, tracker, **k: judges.append(tracker) or {"ready": tracker == "nobs", "checks": []})
+    _clave(db_conn, "nobs")
+    peli = _con_castellano(db_conn, _peli(db_conn, tmp_path))
+    # Its torrent reached eMuwarez, though the upload failed afterwards.
+    db_conn.execute("INSERT INTO upload_jobs (library_item_id, tracker, title, path, source_path, status, stage, "
+                    "torrent_subido, created_at, updated_at) VALUES (?, 'emu', 'X', '', '', 'failed', 'failed', 1, "
+                    "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", (peli,))
+    db_conn.commit()
+
+    r = batches.enqueue_batch(db_conn, [_el(peli)], ["emu", "nobs"])
+
+    assert judges == ["nobs"]
+    assert [(x["tracker"], x["status"]) for x in r["resultados"]] == [("emu", "blocked"), ("nobs", "queued")]
+
+
+@pytest.mark.parametrize("already", [True, False])
+def test_a_tracker_stopped_by_the_brake_does_not_judge_the_content(
+        db_conn, tmp_path, sin_comprobaciones, monkeypatch, already):
+    from emuwarez_uploadrr.services import upload_checks
+    judges = []
+    monkeypatch.setattr(upload_checks, "run_upload_checks",
+                        lambda *a, tracker, **k: judges.append(tracker) or {"ready": tracker == "nobs", "checks": []})
+    _clave(db_conn, "nobs")
+    peli = _con_castellano(db_conn, _peli(db_conn, tmp_path))
+
+    # Already stopped, or by a streak that started since the last item.
+    if already:
+        stopped = {"emu": "Parado"}
+    else:
+        stopped = {}
+        monkeypatch.setattr(batches, "_failure_streak", lambda heads: "fallos" if heads == "emu" else None)
+        monkeypatch.setattr(batches, "_for_tracker", lambda _heads, tracker: tracker)
+
+    r = batches._enqueue_one(db_conn, _el(peli), "lote", set(), set(), ["emu", "nobs"], stopped, {})
+
+    assert judges == ["nobs"]
+    assert [(x["tracker"], x["status"]) for x in r] == [("emu", "blocked"), ("nobs", "queued")]
 
 
 def test_what_all_already_have_writes_nothing(db_conn, tmp_path, sin_comprobaciones, monkeypatch):

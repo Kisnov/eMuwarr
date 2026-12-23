@@ -159,7 +159,7 @@ def test_diagnostics_in_english(isolated_db, monkeypatch):
 
 def test_diagnostics_secrets_and_allowed_roots_in_english(conn):
     set_language("en")
-    assert runtime_diagnostics.check_required_secrets()["message"] == "Secrets not configured: TMDb and eMuwarez"
+    assert runtime_diagnostics.check_required_secrets()["message"] == "Secrets not configured: TMDb and a tracker"
     assert runtime_diagnostics.check_allowed_roots_setting()["message"].startswith("uploadrr.allowed_roots (default)")
 
 

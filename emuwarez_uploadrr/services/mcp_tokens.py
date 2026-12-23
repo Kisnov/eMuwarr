@@ -165,8 +165,8 @@ class InvalidToken(ValueError):
 
 
 def create_token(conn: sqlite3.Connection, name: str, scope: str) -> tuple[int, str]:
-    """A new token. Returns its id and the token in clear: the only time it exists outside the client. NO confirma.
-    InvalidToken with a bad name or scope."""
+    """A new token. Returns its id and the token in clear: the only time it exists outside the client. NO confirma:
+    call remember_hashes once committed. InvalidToken with a bad name or scope."""
     name = " ".join((name or "").split())
     if not name or len(name) > NAME_MAX:
         raise InvalidToken("name")
@@ -205,6 +205,26 @@ def find(conn: sqlite3.Connection, candidate: Optional[str]) -> Optional[dict]:
     if found is None or not hmac.compare_digest(found["token_hash"], digest):
         return None
     return {"id": found["id"], "name": found["name"], "scope": found["scope"], "last_used_at": found["last_used_at"]}
+
+
+# The digests of the tokens as last read in this process: lets /mcp tell a real token from a wrong one while an address
+# is held off, without opening the DB. Only a hint: whatever it lets through is still checked by `find`.
+_known_hashes: set[str] = set()
+_hashes_lock = threading.Lock()
+
+
+def remember_hashes(conn: sqlite3.Connection) -> None:
+    """Refreshes the hint. Called on each bad token, so it is fresh by the time an address is held off, and once a new
+    token is committed; a revoked one goes at its next use. Read and kept in one go: a read from before a new token's
+    commit can't overwrite a later one."""
+    global _known_hashes
+    with _hashes_lock:
+        _known_hashes = {row[0] for row in conn.execute("SELECT token_hash FROM mcp_tokens")}
+
+
+def may_be_valid(candidate: Optional[str]) -> bool:
+    """Whether `candidate` was a token's value the last time this process read them, without the DB."""
+    return bool(candidate) and len(candidate) <= _MAX_CANDIDATE and _hash(candidate) in _known_hashes
 
 
 def record_use(conn: sqlite3.Connection, token: dict) -> None:

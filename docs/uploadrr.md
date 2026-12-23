@@ -148,7 +148,7 @@ file and a logo), not revived from git history.
   an `ok: true` may come without a `subido` when the tracker gave no link: `subido`, when present, is authoritative. `subido` is also saved first as `meta["subido"] = {id, url}` (informative: a
   `--resume` inherits it, nothing in this repo acts on it). `fase` `envio` `empieza` goes right before the upload POST
   and `hecha` once the tracker answered for good, or when no attempt managed to connect; without that `hecha` (no answer
-  after connecting, a 5xx, «already taken» on a later attempt, a kill) the torrent may be in the tracker, and the app marks
+  after connecting, a 5xx, «already taken» on a later attempt, a yes with no torrent id, a kill) the torrent may be in the tracker, and the app marks
   the job as uncertain. A tracker that never answered, or only with 502-504/52x, ends in `resultado` `sin_respuesta`
   (no `detalle`), not `rechazado`. The schema is `contrato_eventos.json` (the app copies it and
   its presence means `--eventos` is supported); `src/utils/eventos.py` emits, `tests/golden/*.jsonl` and
@@ -185,6 +185,10 @@ file and a logo), not revived from git history.
 - The `.torrent` is hashed with mkbrr when it is on `PATH` (the app image installs a pinned one), torf otherwise.
   The mkbrr result must list exactly the files torf would pick, or it is rebuilt with torf. When mkbrr warns of
   an incomplete season pack, `print` writes `Incomplete season pack: season N, missing episodes A, B`.
+- Screenshots of an interlaced source (resolution `1080i`, `576i`, `480i`; 25 fps WEB/HDTV count as progressive) go
+  through `SCREENS.deinterlace_method` (`yadif`), as DVDs always do. A capture that is almost black or flat (its
+  brightest 0.5% at most luma 40, or luma spread under 4) is retaken once at another time; it is used only when the
+  retake is no better, rather than uploading one capture fewer.
 
 ## Verify
 
@@ -195,7 +199,8 @@ file and a logo), not revived from git history.
   pinned here and in the app's `constraints.txt` must have the same version (`test_imagen_docker.py`).
   `pip install -r requirements.txt` on `python:3.15-slim` needs nothing else; running `upload.py` also needs
   `ffmpeg` and `mediainfo` (the app's `Dockerfile` installs them).
-- Tests: `pip install pytest pytest-cov`, then `python -m pytest tests -q -p no:cacheprovider` (in Docker; ~720 tests).
+- Tests: `pip install pytest pytest-cov pytest-xdist`, then `python -m pytest tests -q -n logical -p no:cacheprovider`
+  (in Docker; ~1,100 tests, ~1 min).
   `tests/conftest.py` blocks network, DNS and subprocesses; known bugs are `xfail`. `tests/test_unit3d.py`
   runs the dupe search and the upload against a fake UNIT3D tracker on localhost. Anything else: focused scripts in
   Docker (`upload.py` on a test folder, exit code).

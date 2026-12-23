@@ -62,6 +62,12 @@ checks_naming: dict[str, str] = {
     "Elige su idioma junto al campo Audio: sin él no se puede subir.":
         "Episode(s) {n}: an audio track has no language (und) and the pack name does not include it. "
         "Choose its language next to the Audio field: it cannot be uploaded without it.",
+    "Capítulo(s) {n}: una pista de audio no tiene idioma (und). Su nombre dice cuál es, pero con «Renombrar/Ordenar "
+    "pistas» en «Ninguno» (Configuración) no se escribe en el archivo, y sin él no se puede subir: cámbialo para que se "
+    "ponga.":
+        "Episode(s) {n}: an audio track has no language (und). Its name says which one it is, but with “Rename/Sort "
+        "tracks” set to “None” (Settings) it is not written to the file, and it cannot be uploaded without it: change "
+        "it so that it gets set.",
     "Capítulo {n}: {motivo}": "Episode {n}: {motivo}",
     "Capítulos {n}: {motivo}": "Episodes {n}: {motivo}",
     "castellano ni en el audio ({audio}) ni en los subtítulos ({subtitulos}).":
@@ -94,6 +100,9 @@ checks_naming: dict[str, str] = {
         "Incomplete season: {n} episode(s) are not Available (episode(s) {lista}).",
     "Temporada incompleta: faltan {n} episodio(s) por estar Disponible(s).":
         "Incomplete season: {n} episode(s) are not Available.",
+    "Los capítulos {lista} comparten fichero (varios capítulos en uno): un pack todavía no puede llevar ficheros con "
+    "varios capítulos.":
+        "Episodes {lista} share a file (several episodes in one): a pack cannot carry multi-episode files yet.",
     "Los episodios de esta temporada no están todos en la misma carpeta, así que no se puede unificar el pack. "
     "Muévelos a una carpeta común.":
         "The episodes of this season are not all in the same folder, so the pack cannot be unified. "

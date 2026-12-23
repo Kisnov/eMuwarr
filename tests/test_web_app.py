@@ -58,10 +58,8 @@ def test_setup_status_endpoint(client):
 
 @pytest.mark.parametrize("path", [
     "/api/dashboard/summary",
-    "/api/dashboard/activity",
     "/api/instances",
     "/api/library",
-    "/api/missing",
     "/api/requests",
     "/api/uploads",
     "/api/logs",
@@ -102,10 +100,8 @@ def test_every_api_route_requires_a_session_except_the_public_ones(client, admin
 # Phase 4+5B+6A: these are now real endpoints (no longer placeholders)
 @pytest.mark.parametrize("path", [
     "/api/dashboard/summary",
-    "/api/dashboard/activity",
     "/api/instances",
     "/api/library",
-    "/api/missing",
     "/api/requests",
     "/api/uploads",
 ])

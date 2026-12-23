@@ -10,6 +10,7 @@ All functions are pure and never raise.
 from __future__ import annotations
 
 import re
+import unicodedata
 from functools import lru_cache
 from typing import Optional
 
@@ -89,9 +90,7 @@ SIN_DIALOGO = "ZXX"
 _CHANNELS_MAP = {1: "Mono", 2: "2.0", 3: "3.0", 4: "3.1", 5: "5.0", 6: "5.1", 7: "6.1", 8: "7.1"}
 
 
-# La resolución tal como la escribe eMuwarez. Está en la Guía
-# (frontend/src/pages/GuidePage.tsx, RESOLUTION_ROWS) y un test vigila que las
-# dos listas digan lo mismo.
+# La resolución tal como la escribe eMuwarez.
 #
 # Las dos de arriba llevan el "4K"/"8K" además de la sigla, que es como se
 # nombran en la práctica. Las de abajo NO llevan "SD": la resolución ya lo dice
@@ -313,6 +312,68 @@ def resolve_language(lang: Optional[str], lang_ietf: Optional[str] = None,
     return codigo or "UND"
 
 
+# The only words (without accents) an audio track's name can hold to give the track its language: these…
+_NAME_LANGUAGES = {
+    "castellano": "ESP", "castilian": "ESP", "espanol": "ESP", "espana": "ESP", "spain": "ESP", "spanish": "ESP",
+    "latino": "LAT", "latinoamericano": "LAT", "latinoamerica": "LAT",
+    "catala": "CAT", "catalan": "CAT", "valencia": "VAL", "valenciano": "VAL", "valencian": "VAL",
+    "english": "ENG", "ingles": "ENG",
+}
+# …and these, that say nothing about it, with or without digits stuck to them («ddp5», «640kbps», «v2»).
+_NAME_NEUTRAL = frozenset(
+    "audio track pista idioma language doblaje doblado dubbed dub original vo in "
+    "dolby digital plus atmos truehd true dts hd ma hra master high resolution x e ac eac dd ddp aac lc v flac opus "
+    "pcm lpcm mp stereo estereo surround mono ch channels canales kbps kb k s khz bit bits cbr vbr".split())
+# A country says nothing more only next to its own language.
+_NAME_REGIONS = {"ENG": frozenset(("us", "usa", "uk"))}
+# A bare code never gives the language by itself, but «English / ES» states two: it has to agree with the name.
+_NAME_CODES = {"es": ("ESP", "LAT"), "en": ("ENG",)}
+# Where «es», «he», «de» and «en» aren't codes: DTS-ES, HE-AAC, «pista 1 de audio», «español de España», «en castellano».
+_NAME_NOT_CODES = re.compile(
+    r"(?<![^\W_])(?:dts[\s._-]?es(?![a-z])|he[\s._-]?aac|aac[\s._-]he(?![a-z])"
+    rf"|(?<![/+&|,;])(?<![/+&|,;] )(?:de|en) (?=(?:audio|idioma|doblaje|usa|us|uk|{'|'.join(_NAME_LANGUAGES)})(?![a-z])))")
+
+
+def _language_in_name(name: Optional[str]) -> Optional[str]:
+    """The one language an audio track's name states beyond doubt, or None. Its tag gets written in the file for good,
+    so any word not known here («Japanese (English subs)», «Non-English», «Comentarios…») leaves it to the user."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", (name or "").lower()) if not unicodedata.combining(c))
+    plain = re.sub(r"\blatin america(n)?\b|\b419\b", "latinoamerica", plain)  # es-419
+    # «V.O.», but not «V.O.S.», which is about subtitles.
+    plain = re.sub(r"\bv\.\s?o\b(?!\.?\s?s\b)", "vo", re.sub(r"\bdd\+", "dd ", plain))
+    plain = _NAME_NOT_CODES.sub(" ", plain)
+    # Without the digits at either end: what is left of «English2» or «Commentary1» still counts.
+    words = {w.strip("0123456789") for w in re.findall(r"[^\W_]+", plain)} - {""}
+    codes = {_NAME_LANGUAGES[w] for w in words if w in _NAME_LANGUAGES}
+    regions = _NAME_REGIONS.get(next(iter(codes)), frozenset()) if len(codes) == 1 else frozenset()
+    if words - _NAME_NEUTRAL - _NAME_LANGUAGES.keys() - _NAME_CODES.keys() - regions:
+        return None
+    if len(codes) == 2 and not re.search(r"[/+&|,;]", plain):
+        # «Español (Latinoamérica)», «Català (valencià)»: one language and its variant, not two.
+        if codes == {"ESP", "LAT"} and not words & {"castellano", "castilian", "espana", "spain"}:
+            codes = {"LAT"}
+        elif codes == {"CAT", "VAL"}:
+            codes = {"VAL"}
+    code = codes.pop() if len(codes) == 1 else None
+    return code if all(code in _NAME_CODES[w] for w in words & _NAME_CODES.keys()) else None
+
+
+def has_language_tag(lang: Optional[str], lang_ietf: Optional[str] = None) -> bool:
+    """Whether a track's own tag says its language: und, mis, mul or empty don't; `zxx` (no dialogue) does."""
+    return resolve_language(lang, lang_ietf) != "UND"
+
+
+def resolve_audio_language(lang: Optional[str], lang_ietf: Optional[str] = None,
+                           title: Optional[str] = None) -> str:
+    """resolve_language for an audio track, whose language ends up written in the file: without a tag, its name only
+    counts when it states one language beyond doubt, and never over `mul`, which says there are several."""
+    if has_language_tag(lang, lang_ietf):
+        return resolve_language(lang, lang_ietf, title)
+    if "mul" in (str(lang_ietf or "").strip().lower(), str(lang or "").strip().lower()):
+        return "UND"
+    return _language_in_name(title) or "UND"
+
+
 def format_language(lang: Optional[str]) -> Optional[str]:
     """El código de eMuwarez para un idioma. None si no viene nada.
 
@@ -399,13 +460,9 @@ def has_spanish_subtitles(languages: Optional[str]) -> Optional[int]:
     return 1 if {"ESP", "LAT"} & set(_split_languages(languages)) else 0
 
 
-# Calidad de los códecs de audio, de mejor a peor. Está documentada para el
-# usuario en la Guía (frontend/src/pages/GuidePage.tsx, AUDIO_QUALITY_ROWS):
-# si tocas esta lista, actualiza aquella. El frontend no puede llamar a
-# Python, así que la copia es inevitable; que mienta, no.
+# Calidad de los códecs de audio, de mejor a peor.
 #
-# La guía los lista pero no
-# los ordena, así que el orden es este: primero los que no pierden nada
+# La guía de eMuwarez los lista pero no los ordena, así que el orden es este: primero los que no pierden nada
 # (PCM sin comprimir, luego los lossless), después los de alta resolución con
 # pérdida, y al final los comprimidos corrientes.
 #

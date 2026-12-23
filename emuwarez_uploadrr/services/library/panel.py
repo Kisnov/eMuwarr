@@ -124,19 +124,23 @@ def get_dashboard_summary(conn: sqlite3.Connection) -> dict:
 
 
 def get_dashboard_diagnostics(conn: sqlite3.Connection) -> dict:
-    """Return Phase 8A diagnostic counts for the dashboard."""
+    """Return Phase 8A diagnostic counts for the dashboard. A queue diagnosis that is too old doesn't count as waiting
+    (arr_health.cola_vigente_sql), as in request readiness."""
+    from ..arr_health import cola_vigente_sql, diagnosticos_vigentes
     try:
+        cola_vigente, params = cola_vigente_sql(diagnosticos_vigentes(conn))
         row = conn.execute(
-            """
+            f"""
             SELECT
                 SUM(CASE WHEN file_exists = 1 THEN 1 ELSE 0 END) AS files_verified,
                 SUM(CASE WHEN local_status = 'Disponible' AND file_exists = 0 AND file_verified_at IS NOT NULL THEN 1 ELSE 0 END) AS files_missing_on_disk,
                 SUM(CASE WHEN recommended_action = 'adapt_nomenclature' THEN 1 ELSE 0 END) AS items_ready_for_nomenclature,
                 SUM(CASE WHEN recommended_action IN ('upload', 'run_preflight') THEN 1 ELSE 0 END) AS items_ready_for_upload,
-                SUM(CASE WHEN arr_queue_status IN ('downloading', 'queued') THEN 1 ELSE 0 END) AS items_waiting_download,
+                SUM(CASE WHEN arr_queue_status IN ('downloading', 'queued') AND {cola_vigente} THEN 1 ELSE 0 END) AS items_waiting_download,
                 SUM(CASE WHEN recommended_action = 'review_arr' THEN 1 ELSE 0 END) AS items_need_arr_review
             FROM library_items
-            """
+            """,
+            params,
         ).fetchone()
         if row:
             return {
@@ -157,42 +161,6 @@ def get_dashboard_diagnostics(conn: sqlite3.Connection) -> dict:
         "items_waiting_download": 0,
         "items_need_arr_review": 0,
     }
-
-
-def get_recent_activity(conn: sqlite3.Connection, *, limit: int = 20) -> list[dict]:
-    """Return recent task_runs as activity feed."""
-    rows = conn.execute(
-        "SELECT * FROM task_runs ORDER BY id DESC LIMIT ?", (limit,)
-    ).fetchall()
-    return [dict(row) for row in rows]
-
-
-# Phase 11F — dashboard "Actividad reciente" priority: items with a filled
-# (satisfied) EMU request first, then compatible/partial candidates, then
-# everything else; ties broken by most-recently-updated (a deterministic,
-# honest stand-in for "then random" — re-shuffling on every dashboard load
-# would be noisy, not more useful).
-_REQUEST_PRIORITY_SQL = """
-    CASE request_status
-        WHEN 'Llena' THEN 0
-        WHEN 'Compatible' THEN 1
-        WHEN 'Parcial' THEN 2
-        WHEN 'No compatible' THEN 3
-        WHEN 'Desconocida' THEN 4
-        ELSE 5
-    END
-"""
-
-
-def get_dashboard_library_activity(conn: sqlite3.Connection, *, limit: int = 10) -> list[dict]:
-    """Top-level items only (parent_id IS NULL) — movies and series, never
-    raw episode/season rows flooding the 'Actividad reciente' feed."""
-    rows = conn.execute(
-        f"SELECT * FROM library_items WHERE parent_id IS NULL "
-        f"ORDER BY {_REQUEST_PRIORITY_SQL}, updated_at DESC LIMIT ?",
-        (limit,),
-    ).fetchall()
-    return [dict(row) for row in rows]
 
 
 # Phase 11G — dashboard "Recomendaciones": actionable content, in three ranked

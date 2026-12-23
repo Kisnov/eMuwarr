@@ -81,6 +81,25 @@ def test_con_trailer_queda_incluido_con_su_enlace(db_conn, tmp_path, avisos):
     assert (events.EVENT_UPLOAD_STATUS, {"job_id": jid, "status": None, "stage": None}) in avisos
 
 
+def test_el_artefacto_del_trailer_y_su_estado_se_guardan_juntos(db_conn, tmp_path, monkeypatch):
+    """An interruption between the artifact and the verdict (here the verdict write fails) leaves neither: with two
+    commits the job kept a trailer artifact and a NULL `trailer_estado`, which no startup repair fixes."""
+    from emuwarez_uploadrr.services import upload_states
+    from emuwarez_uploadrr.services.upload_execution import get_upload_job_artifacts
+
+    jid = _job(db_conn)
+    _descripcion(db_conn, tmp_path, "Peli.2024-EMUWAREZ", "[center][youtube]xyz987[/youtube][/center]")
+
+    def cortado(*_a, **_k):
+        raise RuntimeError("cortado")
+
+    monkeypatch.setattr(upload_states, "escribir_estado", cortado)
+    _check_trailer_and_log(jid)
+
+    assert _estado(db_conn, jid) is None
+    assert get_upload_job_artifacts(jid, conn=db_conn) == []
+
+
 def test_sin_trailer_queda_en_falta_y_avisa_a_la_interfaz(db_conn, tmp_path, avisos):
     jid = _job(db_conn)
     _descripcion(db_conn, tmp_path, "Peli.2024-EMUWAREZ", "sin tráiler")

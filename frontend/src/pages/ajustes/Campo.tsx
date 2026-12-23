@@ -124,11 +124,9 @@ export function Interruptor({ etiqueta, info, ayuda, marcado, onCambio, classNam
   )
 }
 
-// Una clave o un secreto guardado: dice si hay uno sin enseñarlo (la parte enmascarada que da el servidor basta para reconocerlo).
-// `opcional`: a key nothing needs (another tracker's) shows its absence in a neutral tone, not as an error.
-// A secret's state in the same words as the overview and the side list: «Configurada» or «Sin clave» for a key (the
-// default), «Configurado» or «Sin configurar» for anything else (a webhook, a bot token). Red only when it is missing
-// and something needs it (`opcional` false: the eMuwarez and TMDb keys block an upload); an optional one is neutral.
+// Says whether a secret is saved without showing it, in the overview's words: «Configurada»/«Sin clave» for a key,
+// «Configurado»/«Sin configurar» for the rest. Red only when it is missing and something needs it: the TMDb key, or
+// eMuwarez's while no other tracker has one. `optional`: nothing needs it, so its absence is neutral.
 export function EstadoSecreto({ configurado, enmascarado, genero = 'f', optional = false }: {
   configurado: boolean | undefined
   enmascarado?: string | null
@@ -146,6 +144,15 @@ export function EstadoSecreto({ configurado, enmascarado, genero = 'f', optional
       </span>
       {configurado && enmascarado && <code className="aj-code-mascara">{enmascarado}</code>}
     </span>
+  )
+}
+
+// Asks for a saved tracker key to be removed on the next save, or takes that back.
+export function QuitarClave({ quitar, onCambio }: { quitar: boolean; onCambio: (quitar: boolean) => void }) {
+  return (
+    <button type="button" className="btn btn-secondary btn-sm aj-self-start" onClick={() => onCambio(!quitar)}>
+      {quitar ? t('No quitarla') : t('Quitar la clave')}
+    </button>
   )
 }
 

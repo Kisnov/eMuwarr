@@ -51,6 +51,10 @@ errors: dict[str, str] = {
         "{nombre} has more than {max} pages of open requests; they are not synced",
     "{nombre} ha devuelto la página {page} en un formato que no se reconoce":
         "{nombre} returned page {page} in a format that is not recognised",
+    "{nombre} ha devuelto en la página {page} una que ya había dado: no avanza, y el recorrido se para sin "
+    "guardar una lectura a medias":
+        "{nombre} returned, as page {page}, one it had already sent: it does not advance, so the walk stops without "
+        "saving a partial read",
     "El catálogo tiene más de {max_pages} páginas: no se guarda una lectura a medias":
         "The catalogue has more than {max_pages} pages: a partial read is not saved",
     "{nombre} pide una comprobación anti-bot desde esta IP; la API key no se ha llegado a probar":
@@ -132,14 +136,6 @@ errors: dict[str, str] = {
     "API key de la instancia no configurada": "Instance API key not configured",
     "API key de {nombre} inválida o permisos insuficientes":
         "{nombre} API key is invalid or has insufficient permissions",
-    "Ruta de Uploadrr (uploadrr.path) no configurada": "Uploadrr path (uploadrr.path) not configured",
-    "Ruta de Uploadrr no existe o no es un directorio: {ruta}":
-        "The Uploadrr path does not exist or is not a directory: {ruta}",
-    "Script upload.py no encontrado en {ruta}": "Script upload.py not found in {ruta}",
-    "uploadrr.python_path no existe: {ruta}": "uploadrr.python_path does not exist: {ruta}",
-    "Ruta y script de Uploadrr encontrados, pero config.yaml no existe todavía":
-        "Uploadrr path and script found, but config.yaml does not exist yet",
-    "Ruta, script y config.yaml de Uploadrr encontrados": "Uploadrr path, script and config.yaml found",
     # web/api/setup.py and web/services/setup_service.py (setup wizard)
     "Ya existe un usuario administrador. Inicia sesión para continuar el setup.":
         "An administrator already exists. Log in to continue the setup.",
@@ -186,4 +182,8 @@ errors: dict[str, str] = {
         "The URL must start with http:// or https:// and include a valid host",
     "La URL no puede llevar usuario ni contraseña (usuario:clave@)":
         "The URL cannot carry a username or password (user:password@)",
+    "La URL no puede llevar parámetros (?) ni fragmento (#)":
+        "The URL cannot carry parameters (?) or a fragment (#)",
+    # web/body_limit.py
+    "La petición pasa de {mb} MB": "The request is over {mb} MB",
 }

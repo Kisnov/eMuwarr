@@ -3,6 +3,7 @@
 import asyncio
 import io
 import json
+import re
 import socket
 import subprocess
 import time
@@ -199,10 +200,23 @@ def test_search_never_follows_other_host(tracker, emu, meta):
 
 def test_search_page_limit(tracker, emu, meta, monkeypatch):
     monkeypatch.setattr(unit3d, "MAX_SEARCH_PAGES", 3)
-    tracker.routes[("GET", SEARCH)] = lambda q: (200, {"data": [], "links": {"next": f"{tracker.url}{SEARCH}?page=9"}})
-    with pytest.raises(DupeSearchError):
+    paginas = iter(range(2, 10))
+    tracker.routes[("GET", SEARCH)] = lambda q: (
+        200, {"data": [], "links": {"next": f"{tracker.url}{SEARCH}?page={next(paginas)}"}})
+    with pytest.raises(DupeSearchError, match="más de 3 páginas"):
         run(emu.search_existing(meta))
     assert len(tracker.requests) == 3
+
+
+def test_search_that_repeats_its_next_link_stops_at_once(tracker, emu, meta):
+    """A tracker that keeps giving the same next link doesn't advance: the search fails closed at the second page
+    instead of reading it again up to MAX_SEARCH_PAGES, and the error carries no URL."""
+    tracker.routes[("GET", SEARCH)] = lambda q: (200, {"data": [item("A")],
+                                                        "links": {"next": f"{tracker.url}{SEARCH}?page=2"}})
+    with pytest.raises(DupeSearchError, match="no avanza") as error:
+        run(emu.search_existing(meta))
+    assert len(tracker.requests) == 2
+    assert "http" not in str(error.value) and TOKEN not in str(error.value)
 
 
 def test_search_timeout_raises(tracker, emu, meta):
@@ -1215,10 +1229,22 @@ def test_un_duplicado_con_200_tras_un_intento_sin_respuesta_deja_el_envio_abiert
     assert _envio(emu, upload_meta, tmp_path)[:2] == (False, ["empieza"])
 
 
-@pytest.mark.parametrize("cuerpo, cerrado", [({}, False), ({"success": True}, True)], ids=["sin-success", "si-sin-enlace"])
-def test_un_200_solo_cierra_el_envio_si_dice_que_si_o_que_no(tracker, emu, upload_meta, tmp_path, capsys, cuerpo, cerrado):
+@pytest.mark.parametrize("cuerpo, resultado", [({}, False), ({"success": True}, True)], ids=["sin-success", "si-sin-enlace"])
+def test_un_200_sin_ficha_no_cierra_el_envio(tracker, emu, upload_meta, tmp_path, capsys, cuerpo, resultado):
     tracker.routes[("POST", UPLOAD)] = lambda q: (200, cuerpo)
-    assert _envio(emu, upload_meta, tmp_path)[1] == (["empieza", "hecha"] if cerrado else ["empieza"])
+    assert _envio(emu, upload_meta, tmp_path)[:2] == (resultado, ["empieza"])
+
+
+def test_un_si_con_un_enlace_sin_id_deja_el_envio_abierto(tracker, emu, upload_meta, signed_torrent, tmp_path, capsys):
+    """Closed without `subido`, a run cancelled right after would pass for one that never got in: the app would send it
+    again without asking. A run that ends well is completed by its `resultado` anyway."""
+    tracker.routes[("POST", UPLOAD)] = lambda q: (200, {"success": True, "data": f"{tracker.url}/torrent/download/x.rsskey"})
+    tracker.routes[("GET", "/torrent/download/x.rsskey")] = lambda q: (200, signed_torrent)
+
+    ok, envio, orden = _envio(emu, upload_meta, tmp_path)
+    assert ok is True and envio == ["empieza"]
+    assert "subido" not in orden
+    assert "Torrent URL:" not in capsys.readouterr().out
 
 
 def test_un_429_no_deja_duda_porque_el_tracker_no_lo_proceso(tracker, emu, upload_meta, sleeps, tmp_path):
@@ -1321,7 +1347,8 @@ def test_con_el_limite_lleno_la_subida_espera_y_luego_pide(tracker, emu, meta, t
     assert run(emu.search_existing(meta)) == {}
     assert time.monotonic() - inicio >= 0.3 and len(tracker.requests) == 1
     out = capsys.readouterr().out
-    assert "espera de 60 s" in out and "se pide igualmente" in out and TOKEN not in out
+    # The window is 60 s from the first slot taken, and taking them all can last seconds on a busy machine.
+    assert re.search(r"espera de (60|5\d) s", out) and "se pide igualmente" in out and TOKEN not in out
 
 
 @pytest.mark.parametrize("respuesta, motivo", [

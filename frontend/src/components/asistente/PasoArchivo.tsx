@@ -123,7 +123,7 @@ export function PasoArchivo({ a }: { a: Asistente }) {
 
 
   // Las pistas de audio sin idioma esperan una elección: la pestaña lo dice sin abrirla.
-  const sinIdioma = (remuxPreview?.ordered_tracks ?? []).filter(p => p.type === 'audio' && p.sin_idioma && !remuxEdits[p.id]?.language).length
+  const sinIdioma = (remuxPreview?.ordered_tracks ?? []).filter(p => p.type === 'audio' && p.sin_idioma && !p.language_after && !remuxEdits[p.id]?.language).length
   const pestanas: Pestana<PestanaArchivo>[] = [
     { id: 'nomenclatura', etiqueta: t('Nomenclatura') },
     { id: 'pistas', etiqueta: t('Pistas'), aviso: sinIdioma > 0 ? t('{n} sin idioma', { n: sinIdioma }) : undefined },

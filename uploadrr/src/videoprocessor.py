@@ -119,6 +119,7 @@ class VideoProcessor:
             # Sin asignarlo, `-t webdl` dejaba el tipo en minúsculas y EMU recibía type_id 0.
             manual_type = manual_type.upper().replace("-", "")
         guess = None
+        category_given = (meta.get("category") or "").upper()
         manual_year = int(meta.get("manual_year"))
         if meta["is_disc"] == "BDMV":
             video, meta["scene"], meta["imdb"] = await is_scene(meta["path"], meta.get("imdb"))
@@ -227,7 +228,8 @@ class VideoProcessor:
                     media_path=videopath, is_dir=meta.get("is_dir", False), uuid=meta["uuid"], export_text=True
                 )
             meta["type"] = manual_type if manual_type else self.get_type(meta["uuid"], meta["scene"], meta["is_disc"])
-        if self.is_sports(meta["uuid"]):
+        # The name can't change a given category: "Conflict" has an NFL in it.
+        if category_given in ("", "SPORTS") and self.is_sports(meta["uuid"]):
             meta["is_sports"] = True
             meta["category"] = "SPORTS"
         return meta
@@ -365,6 +367,7 @@ class VideoProcessor:
             meta = await self.IMDb.drop_episode_id(meta)
             if not meta.get("imdb_info") and int(meta["imdb_id"]) != 0:
                 meta["imdb_info"] = await self.IMDb.get_imdb_info(meta["imdb_id"], meta)
+        given_tag = self._given_tag(meta)
         meta["tag"] = meta.get("tag") or self.get_tag(meta["video"])
         if meta["tag"] and not meta["tag"].startswith("-"):
             meta["tag"] = f"-{meta['tag']}"
@@ -380,10 +383,15 @@ class VideoProcessor:
 
         # Additional cleanup
         meta = await self.tag_override(meta)
+        if given_tag:
+            # An anime's file name (get_season_episode) or tags.json (tag_override) may have put their own group there.
+            meta["tag"] = given_tag
         if meta["tag"][1:].startswith(meta["channels"]):
             meta["tag"] = meta["tag"].replace(f"-{meta['channels']}", "")
         if meta.get("no_tag", False):
             meta["tag"] = ""
+        if not given_tag:
+            meta["tag_guessed"] = meta["tag"]
         if meta["type"] in ("WEBDL", "WEBRIP", "HDTV"):
             meta["service"], meta["service_longname"] = (
                 self.get_service(meta["video"], meta.get("tag", ""), meta["audio"], meta["filename"])
@@ -406,6 +414,15 @@ class VideoProcessor:
             meta["name"] = meta["title"] = Path(meta["video"]).stem if meta["scene"] else Path(meta["uuid"]).stem
 
         return meta
+
+    @staticmethod
+    def _given_tag(meta: Dict) -> str:
+        """The group given with -g, as "-GROUP", or "". When edit_meta processes an item again, `tag` holds what the
+        first pass guessed, and that doesn't count as given."""
+        tag = meta.get("tag") or ""
+        if not tag or tag == meta.get("tag_guessed"):
+            return ""
+        return tag if tag.startswith("-") else f"-{tag}"
 
     @staticmethod
     async def _fallback_trailer(meta: Dict) -> Dict:
