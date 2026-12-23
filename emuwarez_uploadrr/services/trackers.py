@@ -45,6 +45,11 @@ class Tracker:
     accepts_catalan: bool = False  # Catalan (or Valencian) audio is enough, without Castilian
     latino_category: bool = False  # Latin American Spanish without Castilian goes to its own categories (`latino`)
     accepts_vose: bool = True  # Spanish subtitles alone are enough; False: Castilian or Latino audio is required
+    # The English family (tracker_rules._english_rules): Nordic counts as English; what the English subtitles and the
+    # original audio must be (tracker_definition.ENGLISH_SUBTITLES / ORIGINAL_AUDIO).
+    accepts_nordic: bool = False
+    english_subtitles: str = "or_audio"
+    original_audio: str = "advisory"
     # Another resolution lives beside what is there (emu_catalog.conclusion_duplicados): a higher one is never a trump.
     # True: a copy below 1080 is still compared with a 1080p (or 1080i), since the tracker takes it only when there
     # is no 1080p (Milnueve's 720p «solo si no hay 1080p»).
@@ -96,7 +101,9 @@ def from_definition(definition: dict) -> Tracker:
         banned_groups=rules["banned_groups"], movies_only=rules["movies_only"],
         min_resolution=rules["min_resolution"], language_rules=rules["language"],
         accepts_catalan=rules["accepts_catalan"], latino_category=rules["latino_category"],
-        accepts_vose=rules["accepts_vose"], prefers_1080=rules["prefers_1080"],
+        accepts_vose=rules["accepts_vose"], accepts_nordic=rules["accepts_nordic"],
+        english_subtitles=rules["english_subtitles"], original_audio=rules["original_audio"],
+        prefers_1080=rules["prefers_1080"],
         prefers_1080_series=rules["prefers_1080_series"], naming=definition["naming"]["style"],
         group_required_types=rules["group_required_types"], group_only_types=tuple(rules["group_only_types"].items()),
         ids_checked=site["ids_checked"],
