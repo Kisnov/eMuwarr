@@ -7,6 +7,7 @@ import ast
 import asyncio
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -101,7 +102,8 @@ def test_una_subida_espera_acotado_y_luego_pide(monkeypatch, tmp_path):
     avisos = []
     esperado = run(limitador.esperar("EMU", "k", espera_maxima=0.3, avisar=avisos.append))
     assert 0.3 <= esperado < 2
-    assert "espera de 60 s" in avisos[0] and "se pide igualmente" in avisos[1]
+    # The window is 60 s from the first slot taken, and taking them all can last seconds on a busy machine.
+    assert re.search(r"espera de (60|5\d) s", avisos[0]) and "se pide igualmente" in avisos[1]
 
 
 @con_fcntl
