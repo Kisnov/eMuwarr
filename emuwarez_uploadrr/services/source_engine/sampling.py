@@ -119,7 +119,7 @@ def sample_bitstream(path: str, *, duration_s: float | None, budget: Budget) -> 
                 try:
                     windows.append(fut.result())
                 except Exception as exc:  # noqa: BLE001
-                    log.warning("sampling window failed: %s", exc)
+                    log.warning("source_engine: falló una ventana de muestreo: %s", exc)
         except TimeoutError:
             pass  # whatever completed, completed — the rest is simply missing
 
