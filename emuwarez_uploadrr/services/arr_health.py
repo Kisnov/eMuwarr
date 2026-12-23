@@ -130,16 +130,6 @@ def _limpiar_cola(conn: sqlite3.Connection, instance_id: int) -> None:
     )
 
 
-def _limpiar_historial(conn: sqlite3.Connection, instance_id: int) -> None:
-    """Like the queue: the history read is what Radarr/Sonarr say now, so an older diagnosis of an item that is no
-    longer in it doesn't pass for a fresh one."""
-    conn.execute(
-        "UPDATE library_items SET arr_history_status = NULL, arr_history_event_type = NULL, arr_history_error = NULL, "
-        "arr_history_source_title = NULL WHERE instance_id = ? AND arr_history_status IS NOT NULL",
-        (instance_id,),
-    )
-
-
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -271,7 +261,10 @@ def refresh_arr_history_diagnostics(
     instance_id: Optional[int] = None,
     page_size: int = 100,
 ) -> dict[str, Any]:
-    """Read history from ARR instances and update library_items with history status."""
+    """Read history from ARR instances and update library_items with history status.
+
+    Unlike the queue, the history read is only its newest `page_size` events: an item not among them keeps its
+    diagnosis (a failure may still be its latest event), and DIAGNOSTICO_VIGENCIA decides how long it is trusted."""
     instances = list_instances(conn, enabled_only=True, solo_arr=True)
     if instance_id is not None:
         instances = [i for i in instances if i.id == instance_id]
@@ -285,14 +278,12 @@ def refresh_arr_history_diagnostics(
         try:
             if inst.type == "radarr":
                 history = radarr_get_history(inst_dict, page_size=page_size)
-                _limpiar_historial(conn, inst.id)
                 mapped = _map_radarr_history(history, inst.id, conn)
                 updated += mapped
                 history_total += len(history)
                 _anotar_diagnostico(conn, inst.id, "historial")
             elif inst.type == "sonarr":
                 history = sonarr_get_history(inst_dict, page_size=page_size)
-                _limpiar_historial(conn, inst.id)
                 mapped = _map_sonarr_history(history, inst.id, conn)
                 updated += mapped
                 history_total += len(history)

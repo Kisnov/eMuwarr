@@ -118,8 +118,9 @@ def test_a_read_queue_or_history_is_dated_and_a_failed_one_is_not(conn, monkeypa
     assert SONARR not in arr_health.diagnosticos_vigentes(conn)["cola"]
 
 
-def test_an_item_no_longer_in_the_history_loses_its_old_history_diagnosis(conn, monkeypatch):
-    """Like the queue: a fresh history read must not let an older error pass for a fresh one."""
+def test_an_item_outside_the_history_page_keeps_its_history_diagnosis(conn, monkeypatch):
+    """The history read is only its newest page: an item not in it may still have a failure as its latest event, so
+    its diagnosis stays (the date-based staleness decides how long it is trusted)."""
     from emuwarez_uploadrr.services import arr_health
     conn.execute("INSERT INTO library_items (item_type, title, instance_id, external_id, local_status, instance_type,"
                  " arr_history_status, arr_history_event_type, arr_history_error) VALUES ('movie', 'M', ?, '42',"
@@ -129,7 +130,7 @@ def test_an_item_no_longer_in_the_history_loses_its_old_history_diagnosis(conn, 
 
     assert arr_health.refresh_arr_history_diagnostics(conn, instance_id=RADARR)["ok"] is True
     fila = conn.execute("SELECT arr_history_status, arr_history_event_type, arr_history_error FROM library_items")
-    assert tuple(fila.fetchone()) == (None, None, None)
+    assert tuple(fila.fetchone()) == ("error", "downloadFailed", "viejo")
 
 
 def test_the_dashboard_and_the_diagnosis_lists_drop_a_stale_diagnosis_too(conn):
