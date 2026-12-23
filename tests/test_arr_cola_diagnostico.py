@@ -94,17 +94,28 @@ def test_al_migrar_se_borra_el_registro_que_ya_se_guardo(conn):
 
 # --- How old the diagnosis is ---------------------------------------------------------------------------------
 
+_FALLO = {"eventType": "downloadFailed", "sourceTitle": "M", "data": {"message": "viejo"}}
+
+
+def _pelicula(conn, external_id: str) -> int:
+    fila = conn.execute("INSERT INTO library_items (item_type, title, instance_id, external_id, local_status, instance_type)"
+                        " VALUES ('movie', ?, ?, ?, 'Faltante', 'radarr')", (f"M{external_id}", RADARR, external_id))
+    conn.commit()
+    return fila.lastrowid
+
+
 def test_a_read_queue_or_history_is_dated_and_a_failed_one_is_not(conn, monkeypatch):
     """Request readiness only trusts a diagnosis younger than DIAGNOSTICO_VIGENCIA: each successful read records when."""
     from emuwarez_uploadrr.services import arr_health
+    pelicula = _pelicula(conn, "42")
     monkeypatch.setattr(arr_health, "radarr_get_queue", lambda _i: [])
-    monkeypatch.setattr(arr_health, "radarr_get_history", lambda _i, page_size=100: [])
+    monkeypatch.setattr(arr_health, "radarr_get_history", lambda _i, page_size=100: [_FALLO | {"movieId": 42}])
     assert arr_health.diagnosticos_vigentes(conn) == {"cola": frozenset(), "historial": frozenset()}
 
     arr_health.refresh_arr_queue_diagnostics(conn, instance_id=RADARR)
     assert arr_health.diagnosticos_vigentes(conn) == {"cola": frozenset({RADARR}), "historial": frozenset()}
     arr_health.refresh_arr_history_diagnostics(conn, instance_id=RADARR)
-    assert arr_health.diagnosticos_vigentes(conn)["historial"] == frozenset({RADARR})
+    assert arr_health.diagnosticos_vigentes(conn)["historial"] == frozenset({pelicula})
 
     from datetime import datetime, timezone
     despues = datetime.now(timezone.utc) + arr_health.DIAGNOSTICO_VIGENCIA
@@ -133,6 +144,23 @@ def test_an_item_outside_the_history_page_keeps_its_history_diagnosis(conn, monk
     assert tuple(fila.fetchone()) == ("error", "downloadFailed", "viejo")
 
 
+def test_a_history_read_only_renews_the_items_it_brings(conn, monkeypatch):
+    """An old failure of an item outside the page isn't trusted again because other items had events."""
+    from datetime import datetime, timedelta, timezone
+
+    from emuwarez_uploadrr.services import arr_health
+    antigua, nueva = _pelicula(conn, "42"), _pelicula(conn, "43")
+    inicio = datetime.now(timezone.utc)
+    # (hours since the start, the movie in the page, what is trusted right after)
+    for horas, movie_id, vigentes in ((0, 42, {antigua}), (5, 43, {antigua, nueva}), (7, 43, {nueva}),
+                                      (8, 42, {antigua, nueva})):
+        momento = inicio + timedelta(hours=horas)
+        monkeypatch.setattr(arr_health, "_now_utc", lambda m=momento: m.isoformat())
+        monkeypatch.setattr(arr_health, "radarr_get_history", lambda _i, page_size=100, m=movie_id: [_FALLO | {"movieId": m}])
+        assert arr_health.refresh_arr_history_diagnostics(conn, instance_id=RADARR)["library_items_updated"] == 1
+        assert arr_health.diagnosticos_vigentes(conn, momento)["historial"] == vigentes, horas
+
+
 def test_the_dashboard_and_the_diagnosis_lists_drop_a_stale_diagnosis_too(conn):
     """Every view reads the same rule as request readiness: an old queue/history snapshot is not shown or counted."""
     from datetime import datetime, timedelta, timezone
@@ -147,8 +175,10 @@ def test_the_dashboard_and_the_diagnosis_lists_drop_a_stale_diagnosis_too(conn):
                  " ('series', 'S', ?, '7', 'Faltante', 'sonarr', 'queued', NULL, 'error', 'nuevo')", (RADARR, SONARR))
     viejo = (datetime.now(timezone.utc) - arr_health.DIAGNOSTICO_VIGENCIA - timedelta(minutes=1)).isoformat()
     ahora = datetime.now(timezone.utc).isoformat()
+    ids = {r["title"]: r["id"] for r in conn.execute("SELECT id, title FROM library_items")}
     set_json_state(conn, arr_health.DIAGNOSTICO_STATE_KEY, {
-        str(RADARR): {"cola": viejo, "historial": viejo}, str(SONARR): {"cola": ahora, "historial": ahora}})
+        str(RADARR): {"cola": viejo, "historial": [[viejo, [ids["R"]]]]},
+        str(SONARR): {"cola": ahora, "historial": [[ahora, [ids["S"]]]]}})
     conn.commit()
 
     assert get_dashboard_diagnostics(conn)["items_waiting_download"] == 1  # only Sonarr's fresh "queued"

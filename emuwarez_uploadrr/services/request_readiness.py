@@ -433,7 +433,7 @@ def select_best_candidate(candidates: list[dict]) -> Optional[dict]:
 _LEER_FILA_PEDIDA = (
     "SELECT item_type, local_status, resolution, source, nomenclature_status, prepared_path, file_exists, "
     "arr_queue_status, arr_history_status, arr_history_event_type, arr_history_error, emu_in_catalog, emu_aportes, "
-    "has_spanish_ok, instance_id FROM library_items WHERE id = ?"
+    "has_spanish_ok, id, instance_id FROM library_items WHERE id = ?"
 )
 
 
@@ -486,7 +486,7 @@ def build_request_candidates(
         # La temporada o el capítulo pedidos se puntúan con sus propios datos, no con el resumen de la serie.
         destino = _scoped_library_id(conn, lib, req)
         pedida = sin_diagnostico_viejo(dict(conn.execute(_LEER_FILA_PEDIDA, (destino,)).fetchone()), vigentes)
-        del pedida["instance_id"]  # only read to tell the diagnosis' age
+        del pedida["id"], pedida["instance_id"]  # only read to tell the diagnosis' age
         fuera_de_alcance = req.get("req_scope") in ("season", "episode") and pedida["item_type"] != req["req_scope"]
         if tracker is not EMU and not fuera_de_alcance:
             # Las columnas de la biblioteca son de eMuwarez: lo que ya hay sale del catálogo local de ese tracker

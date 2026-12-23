@@ -125,10 +125,10 @@ def get_dashboard_summary(conn: sqlite3.Connection) -> dict:
 
 def get_dashboard_diagnostics(conn: sqlite3.Connection) -> dict:
     """Return Phase 8A diagnostic counts for the dashboard. A queue diagnosis that is too old doesn't count as waiting
-    (arr_health.diagnostico_vigente_sql), as in request readiness."""
-    from ..arr_health import diagnosticos_vigentes, diagnostico_vigente_sql
+    (arr_health.cola_vigente_sql), as in request readiness."""
+    from ..arr_health import cola_vigente_sql, diagnosticos_vigentes
     try:
-        cola_vigente, params = diagnostico_vigente_sql(diagnosticos_vigentes(conn), "cola")
+        cola_vigente, params = cola_vigente_sql(diagnosticos_vigentes(conn))
         row = conn.execute(
             f"""
             SELECT

@@ -93,7 +93,9 @@ def _diagnosed(conn, instance_id: int = 1, hours_ago: float = 0, que: tuple = ("
     from emuwarez_uploadrr.services.arr_health import DIAGNOSTICO_STATE_KEY
     estado = get_json_state(conn, DIAGNOSTICO_STATE_KEY) or {}
     cuando = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat()
-    estado[str(instance_id)] = {q: cuando for q in que}
+    filas = [r["id"] for r in conn.execute("SELECT id FROM library_items WHERE instance_id = ?", (instance_id,))]
+    momentos = {"cola": cuando, "historial": [[cuando, filas]]}
+    estado[str(instance_id)] = {q: momentos[q] for q in que}
     set_json_state(conn, DIAGNOSTICO_STATE_KEY, estado)
     conn.commit()
 

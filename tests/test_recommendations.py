@@ -21,7 +21,8 @@ def _diagnosed(conn, instance_id: int = 1, hours_ago: float = 0) -> None:
     from emuwarez_uploadrr.services.arr_health import DIAGNOSTICO_STATE_KEY
     estado = get_json_state(conn, DIAGNOSTICO_STATE_KEY) or {}
     cuando = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat()
-    estado[str(instance_id)] = {"cola": cuando, "historial": cuando}
+    # The queue is dated by instance and the history by row: here, those the test inserts after this.
+    estado[str(instance_id)] = {"cola": cuando, "historial": [[cuando, list(range(1, 20))]]}
     set_json_state(conn, DIAGNOSTICO_STATE_KEY, estado)
     conn.commit()
 
