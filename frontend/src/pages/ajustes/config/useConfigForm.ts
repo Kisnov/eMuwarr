@@ -335,6 +335,19 @@ export function useConfigForm() {
       setRegion(updated.tmdb_watch_region)
       setEmuUsername(updated.emu_username ?? '')
       setIgnoreSpecials(updated.series_ignore_specials ?? true)
+      // Every saved field comes back as the server stored it (it trims texts, such as the template's trailing
+      // newline): the form takes it, or it would stay one change apart from the new baseline for ever.
+      setSourceEngine(updated.source_engine_enabled ?? false)
+      setAddLogo(updated.emu_add_logo ?? true)
+      setSinGrupo(updated.upload_sin_grupo ?? false)
+      setExcludeGroups(updated.requests_exclude_groups ?? true)
+      setCapturasPorCapitulo(updated.emu_per_episode_screens ?? false)
+      setTemplateSignature(updated.template_personal_signature ?? false)
+      // An edit made while saving stays, as with the excluded groups below.
+      setPlantillaDescripcion(now => (now === plantillaDescripcion ? updated.descripcion_plantilla ?? '' : now))
+      setModoDePistas(normalizarModo(updated.remux_track_mode))
+      setSinCopiasReflink(updated.remux_no_reflink_copies ?? false)
+      setSincronizarAlVolver(updated.sincronizar_al_volver_instancia ?? true)
       setRecentLimit(updated.recent_activity_limit ?? 100)
       setUiLanguage(asLanguage(updated.ui_language) ?? 'es')
       setUploadMaxConcurrent(updated.upload_max_concurrent ?? 1)

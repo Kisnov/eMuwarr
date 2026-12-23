@@ -1208,6 +1208,26 @@ describe('Configuración: search and save bar', () => {
     expect(cambios()).toBeUndefined()
   })
 
+  it('a template the server trims on save leaves no change pending: the form takes the saved value', async () => {
+    // The backend strips text settings, so «Firma\n» comes back as «Firma».
+    const guardar = vi.mocked(updateSettings).getMockImplementation()!
+    vi.mocked(updateSettings).mockImplementation(async p => ({
+      ...(await guardar(p)), descripcion_plantilla: typeof p.descripcion_plantilla === 'string' ? p.descripcion_plantilla.trim() : null,
+    }))
+    await montar()
+    const plantilla = document.querySelector<HTMLTextAreaElement>('textarea.asist-descripcion')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(plantilla, 'Firma\n')
+      plantilla.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(cambios()).toBe('1 campo ha cambiado')
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[0][0].descripcion_plantilla).toBe('Firma\n')
+    expect(cambios()).toBeUndefined()
+    expect(hasUnsavedChanges()).toBe(false)
+    expect(plantilla.value).toBe('Firma')
+  })
+
   it('one bar saves both the form changes and the notification changes', async () => {
     await montar()
     await escribir(campo('Tag'), 'Nuevo')
