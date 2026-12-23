@@ -115,6 +115,8 @@ notifications: dict[str, str] = {
     "Previsualización — no se han restaurado archivos": "Preview — no files have been restored",
     "No se ha restaurado nada: no se pudo comprobar si hay subidas en marcha ({motivo})":
         "Nothing has been restored: could not check whether uploads are in progress ({motivo})",
+    "No se ha restaurado nada: hay una sincronización o una tarea programada en marcha. Espera a que termine y vuelve a restaurar.":
+        "Nothing has been restored: a sync or a scheduled task is running. Wait for it to finish and restore again.",
     "No se ha restaurado nada: hay subidas en marcha (o un reenvío a qBittorrent). Espera a que terminen o cancélalas en Subidas, y vuelve a restaurar.":
         "Nothing has been restored: uploads are in progress (or a resend to qBittorrent). Wait for them to finish "
         "or cancel them in Uploads, and restore again.",

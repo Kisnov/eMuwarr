@@ -48,7 +48,7 @@ def goals_stats(
 def save_goals(
     body: AccountGoals,
     current_user: dict = Depends(require_auth),
-    conn: sqlite3.Connection = Depends(get_db),
+    conn: sqlite3.Connection = Depends(get_db, scope="function"),
 ) -> AccountGoals:
     """Sustituye tu fecha de alta y tus objetivos por los que llegan."""
     from emuwarez_uploadrr.services.account_goals import save

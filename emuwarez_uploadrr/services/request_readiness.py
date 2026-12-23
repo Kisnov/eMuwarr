@@ -357,20 +357,22 @@ def refresh_after_upload(job_id: int) -> None:
 
     def _run() -> None:
         from ..database import connect
+        from .backup_service import background_db_writer
         from .events import EVENT_SYNC_FINISHED, publish
         from .requests import _CRUZANDO
         try:
-            conn = connect()
-            try:
-                with _CRUZANDO:
-                    ids = requests_of_upload(conn, job_id)
-                    if not ids:
-                        return
-                    library = _biblioteca(conn)
-                    for rid in sorted(ids):
-                        evaluate_request_readiness(rid, conn, library)
-            finally:
-                conn.close()
+            with background_db_writer():  # a restore waits for it
+                conn = connect()
+                try:
+                    with _CRUZANDO:
+                        ids = requests_of_upload(conn, job_id)
+                        if not ids:
+                            return
+                        library = _biblioteca(conn)
+                        for rid in sorted(ids):
+                            evaluate_request_readiness(rid, conn, library)
+                finally:
+                    conn.close()
             publish(EVENT_SYNC_FINISHED, {"que": "peticiones"})
         except Exception:
             logging.getLogger("emuwarez.requests").exception(
