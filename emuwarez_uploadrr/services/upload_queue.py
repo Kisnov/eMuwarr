@@ -1835,7 +1835,8 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
 
 def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, modo: str, conn, *,
                         soltar: Callable[[], None], overrides: dict | None = None, on_progress=None,
-                        de_pack: bool = False, approved: list[int] | None = None) -> dict:
+                        de_pack: bool = False, approved: list[int] | None = None,
+                        on_edit: Callable[[], None] = lambda: None) -> dict:
     """Pone `origen` en `destino` (carpeta de subidas, ya libre) sin romper nunca
     un torrent que lo siembre.
 
@@ -1847,6 +1848,8 @@ def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, mo
 
     `soltar` cede el turno del original en cuanto hay copia: la copia es solo de
     esta subida, y editarla sin él evita tener dos ficheros cogidos a la vez.
+
+    `on_edit` se llama en cuanto se ha escrito en el original: enlazarlo después aún puede fallar.
 
     Devuelve {metodo, original_editado, pistas (ordered_tracks o None), omitida}.
     Lanza NoSePudoPreparar si falla la edición de las pistas del original.
@@ -1934,6 +1937,8 @@ def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, mo
         r = apply_remux(item_id, apply=True, dry_run=False, confirmation=REMUX_CONFIRMATION_TOKEN,
                         overrides=overrides, conn=conn, on_progress=on_progress, ruta=origen)
         if r.get("status") != "applied":
+            if r.get("status") == "error":  # one of its writes may have been done before the one that failed
+                on_edit()
             raise CouldNotPrepare(i18n.t("«{file}»: no se pudieron reordenar/renombrar las pistas: {reason}",
                                          file=nombre,
                                          reason="; ".join(r.get("errors") or []) or r.get("status") or ""))
@@ -1941,6 +1946,7 @@ def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, mo
         pistas = r.get("ordered_tracks") or pistas
         pistas_en_copia = False
         if editado:
+            on_edit()
             hecho.append(i18n.t("pistas editadas en el original, que no comparte nadie"))
             if overrides and not de_pack:  # los de un pack no se guardan: se sacan de cada capítulo
                 leido = read_tracks_json(origen)
@@ -1958,6 +1964,7 @@ def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, mo
             log("warning", i18n.t("no se pudo poner el título interno: {error}", error=fallo))
         else:
             editado = True
+            on_edit()
             hecho.append(i18n.t("título interno puesto en el archivo, que no comparte nadie"))
         titulo_en_copia = False
 
@@ -2355,6 +2362,7 @@ class _Trabajo:
     # Lo deja el paso de nomenclatura: (id del elemento, ruta de origen, nombre de eMuwarez) por fichero.
     ficheros: list[tuple[int, str, str]] = field(default_factory=list)
     renombrados: list[str] = field(default_factory=list)
+    original_escrito: bool = False            # algún original, aunque la preparación fallara después
     arr_avisado: bool = False                 # _releer_en_arr
     plan_pack: dict | None = None
     plan_nombre: dict | None = None
@@ -2710,6 +2718,9 @@ def _paso_preparar(t: _Trabajo) -> bool:
     total = len(ficheros)
     cancelada = False
 
+    def escrito() -> None:
+        t.original_escrito = True
+
     def preparar(origen: str, destino: str) -> str:
         nonlocal cancelada
         idx = len(resultados)
@@ -2723,7 +2734,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
         try:
             r = _preparar_fichero(job_id, fid, origen, destino, modo_de_pistas, conn,
                                   overrides=_overrides_de_pack(origen, t.season_overrides) if is_season
-                                  else t.overrides, on_progress=progreso, de_pack=is_season,
+                                  else t.overrides, on_progress=progreso, de_pack=is_season, on_edit=escrito,
                                   approved=json.loads(t.job["intake_approval"])["file"] if automatic else None)
         except PreparationCancelled:
             cancelada = True
@@ -2810,7 +2821,7 @@ def _releer_en_arr(t: _Trabajo) -> None:
     """Radarr/Sonarr solo tiene algo que releer si se renombró o se escribió en el original. Una vez por subida: al
     preparar, o al acabar si no llegó (falló o se canceló con algún capítulo ya cambiado)."""
     from .upload_execution import append_upload_log
-    if not t.arr_avisado and (t.renombrados or any(r["original_editado"] for r in t.resultados)):
+    if not t.arr_avisado and (t.renombrados or t.original_escrito):
         t.arr_avisado = True
         from .library import refresh_arr_and_resync
         refresh_arr_and_resync(

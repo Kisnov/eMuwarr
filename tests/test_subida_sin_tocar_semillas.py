@@ -1551,6 +1551,23 @@ def test_un_pack_que_falla_a_medias_avisa_a_sonarr_de_lo_que_ya_edito(entorno, m
     assert r["refrescos"] == [temporada["id"]]
 
 
+def test_un_archivo_editado_que_luego_no_se_puede_enlazar_se_relee_en_radarr(entorno, mkv_base, monkeypatch):
+    """The original is written before it is linked, so a link that fails leaves it edited."""
+    from emuwarez_uploadrr.services import upload_folder
+    _modo(entorno, "solo_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    antes = _sha(peli["f"])
+
+    def sin_espacio(*_a):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(upload_folder, "plain_link", sin_espacio)
+    r = _subir(entorno, peli["id"])
+
+    assert r["job"]["status"] == "failed" and _sha(peli["f"]) != antes
+    assert r["refrescos"] == [peli["id"]]
+
+
 def test_un_pack_cancelado_mientras_espera_avisa_a_sonarr_de_lo_que_ya_edito(entorno, mkv_base):
     _modo(entorno, "solo_renombrar")
     temporada = _temporada(entorno, mkv_base)
