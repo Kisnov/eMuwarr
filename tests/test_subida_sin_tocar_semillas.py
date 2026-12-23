@@ -111,7 +111,7 @@ def entorno(isolated_db, tmp_path, monkeypatch):
     (tmp_path / "U" / "upload.py").write_text("")
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
-    for k, v in (("emu.api_key", "a"), ("tmdb.api_key", "b"), ("uploadrr.path", str(tmp_path / "U"))):
+    for k, v in (("emu.api_key", "a"), ("nobs.api_key", "n"), ("tmdb.api_key", "b"), ("uploadrr.path", str(tmp_path / "U"))):
         set_setting(conn, k, v)
     conn.commit()
     return {"conn": conn, "tmp": tmp_path, "uploads": tmp_path / "uploads"}
@@ -1296,3 +1296,55 @@ def test_the_checks_ignore_the_link_the_job_would_replace(entorno, untagged_mkv,
     assert r["job"]["status"] == ("ready" if status == "ok" else "failed"), r["logs"]
     if status == "ok":
         assert _mkv_info(r["visto"]["prepared_path"])["pistas"][2][1] == "spa"
+
+
+@pytest.mark.parametrize("change", [None, "same tracker", "original replaced"])
+def test_the_checks_count_the_tagged_copy_another_tracker_prepared(entorno, untagged_mkv, monkeypatch, change):
+    """The first upload tagged a reflink copy and the setting was turned off later: the second tracker shares that file
+    and writes nothing, so the untagged original doesn't block it. If it would not be shared, it does."""
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    _modo(entorno, "solo_renombrar")
+    movie = _pelicula(entorno, untagged_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    first = _subir(entorno, movie["id"], movie["proposal_id"])
+    assert first["job"]["status"] == "ready", first["logs"]
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'completed', torrent_subido = 1 WHERE id = ?", (first["id"],))
+    entorno["conn"].commit()
+    _sin_copias_reflink(entorno, True)
+    if change == "original replaced":
+        os.utime(movie["f"], (1, 1))
+    tracker = "emu" if change == "same tracker" else "nobs"
+
+    check = next(c for c in run_upload_checks(entorno["conn"], movie["id"], scope="content", tracker=tracker)["checks"]
+                 if c["id"] == "idioma_audio")
+    assert (check["status"], check.get("fix")) == (("fail", "reflink_setting") if change else ("ok", None))
+
+    # The job agrees.
+    second = _subir(entorno, movie["id"], movie["proposal_id"], tracker=tracker)
+    assert second["job"]["status"] == ("failed" if change else "ready"), second["logs"]
+    if not change:
+        assert second["visto"]["prepared_path"] == first["visto"]["prepared_path"]
+
+
+@pytest.mark.parametrize("tracker, status", [("nobs", "ok"), ("emu", "fail")])
+def test_the_checks_count_the_tagged_pack_another_tracker_prepared(
+        entorno, untagged_mkv, monkeypatch, herramientas, tracker, status):
+    if herramientas == "falsos":
+        pytest.skip("the pack's untagged tracks come from MediaInfo, which can't read the fake files")
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    _modo(entorno, "solo_renombrar")
+    pack = _temporada(entorno, untagged_mkv)
+    first = _subir(entorno, pack["id"])
+    assert first["job"]["status"] == "ready", first["logs"]
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'completed', torrent_subido = 1 WHERE id = ?", (first["id"],))
+    entorno["conn"].commit()
+    _sin_copias_reflink(entorno, True)
+
+    check = next(c for c in run_upload_checks(entorno["conn"], pack["id"], scope="content", tracker=tracker)["checks"]
+                 if c["id"] == "idioma_audio")
+    assert check["status"] == status, check
+    second = _subir(entorno, pack["id"], tracker=tracker)
+    assert second["job"]["status"] == ("ready" if status == "ok" else "failed"), second["logs"]

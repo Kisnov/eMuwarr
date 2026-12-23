@@ -2296,6 +2296,18 @@ def _preparada_para_otro_tracker(conn, ruta: str, t: "_Trabajo") -> dict | None:
     return filas[0]
 
 
+def shares_tagged_preparation(conn, destino: str, item_id: int, tracker: str, ficheros: list, *,
+                              is_season: bool = False) -> bool:
+    """Whether an upload of this item to `tracker` would share what another tracker's left in `destino` (the reuse
+    _paso_preparar does) with every audio track tagged there: then nothing is written in the originals. `ficheros` as in
+    _Trabajo."""
+    job = _Trabajo(job_id=0, conn=conn, job={"tracker": tracker}, item={}, item_id=item_id, is_season=is_season,
+                   overrides=None, season_overrides={})
+    other = _preparada_para_otro_tracker(conn, destino, job)
+    return (other is not None and _motivo_preparacion_cambiada(other, destino, ficheros, is_season) is None
+            and _sin_idioma_preparado(destino) is None)
+
+
 def _reutilizar_de_otro_tracker(t: "_Trabajo", otra: dict) -> bool:
     """Reutiliza lo que dejó preparado la subida a otro tracker (`otra`) y lanza Uploadrr con `--resume`: las
     capturas y el BASE.torrent de su `tmp/<nombre>` valen para este tracker también (si ya no está, se hace con el torrent

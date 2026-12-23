@@ -190,11 +190,12 @@ def _single_file_target(conn: sqlite3.Connection, item_id: int, path: str) -> st
     return upload_target(name + os.path.splitext(path)[1], path) if name else None
 
 
-def _pack_unwritable_tags(conn: sqlite3.Connection, plan: dict) -> tuple[str, str] | None:
-    """_unwritable_tags for a pack's plan: each message once, with its episodes."""
+def _pack_unwritable_tags(conn: sqlite3.Connection, plan: dict, item_id: int, tracker: str) -> tuple[str, str] | None:
+    """_unwritable_tags for a pack's plan: each message once, with its episodes. None if the pack another tracker's
+    upload prepared, already tagged, is the one that would go."""
     from .media_info_service import build_mediainfo_report
     from .season_pack import _numeros, _sanitize_pack_folder_name
-    from .upload_queue import upload_target
+    from .upload_queue import shares_tagged_preparation, upload_target
     episodes = [(ep, ep["source_path"]) for ep in plan.get("episodes") or [] if ep.get("source_path")]
     target = None
     found: dict[tuple[str, str], list] = {}
@@ -207,7 +208,9 @@ def _pack_unwritable_tags(conn: sqlite3.Connection, plan: dict) -> tuple[str, st
             target = target or upload_target(_sanitize_pack_folder_name(plan["season_pack_title"]), episodes[0][1])
             if why := _unwritable_tags(conn, path, tracks, target):
                 found.setdefault(why, []).append(ep.get("episode_number"))
-    if not found:
+    if not found or shares_tagged_preparation(
+            conn, target, item_id, tracker,
+            [(ep["episode_id"], ep.get("source_path"), ep.get("nombre")) for ep in plan["episodes"]], is_season=True):
         return None
     return (" ".join(t("Capítulo(s) {n}: {aviso}", n=_numeros(eps), aviso=message)
                      for (message, _fix), eps in found.items()), next(iter(found))[1])
@@ -454,7 +457,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         if not add("season_pack", t("Se puede preparar el pack de temporada"),
                    t("No se puede preparar el pack de temporada"), ok, msg, fix=plan.get("fix")):
             return done()
-        bloqueo = _pack_unwritable_tags(conn, plan) if escribe else None
+        bloqueo = _pack_unwritable_tags(conn, plan, item_id, tracker) if escribe else None
         motivo, arreglo = bloqueo or (audio or "", None if escribe else "tracks_mode_none")
         if not add("idioma_audio", t("Todas las pistas de audio tienen idioma"), t("Hay pistas de audio sin idioma"),
                    not motivo, motivo, fix=arreglo if motivo else None):
@@ -558,8 +561,13 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         pistas = idiomas_de_las_pistas(local_path, idiomas=elegidos, only_tags=not escribe, read=leido)
         tags = idiomas_de_las_pistas(local_path, only_tags=True, read=leido) if escribe else None
         untagged = [i for i, c in enumerate(tags or [], 1) if c == "UND"]
-        bloqueo = _unwritable_tags(conn, local_path, untagged, _single_file_target(conn, item_id, local_path)) \
-            if untagged else None
+        target = _single_file_target(conn, item_id, local_path) if untagged else None
+        bloqueo = _unwritable_tags(conn, local_path, untagged, target)
+        if bloqueo and target:
+            from .upload_queue import shares_tagged_preparation
+            if shares_tagged_preparation(conn, target, item_id, tracker,
+                                         [(item_id, local_path, os.path.basename(target))]):
+                bloqueo = None
         sin_lengua = [i for i, c in enumerate(pistas or [], 1) if c == "UND"]
         falta = bool(sin_lengua) or (pistas is None and audio_sin_idioma(item.get("audio_languages")))
         if falta and not (local_path or "").lower().endswith(".mkv"):
