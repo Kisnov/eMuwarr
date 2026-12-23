@@ -121,9 +121,18 @@ def test_la_copia_de_una_base_en_uso_se_puede_abrir(tmp_path, monkeypatch):
 
     def escribir():
         conn = connect(db)
+        # The .db itself changes at almost every commit, not once every 1,000 pages: with a database this small, copying
+        # the files one by one would otherwise rarely meet a checkpoint and the test would not notice it.
+        conn.execute("PRAGMA wal_autocheckpoint = 10")
+        vuelta = 0
         while not parar.is_set():
+            # Past 20,000 rows each round also drops the 50 oldest: the pages keep being split, freed and reused (an UPDATE
+            # in place would not show a torn copy), but the database stays at a few MB instead of growing without a limit.
             conn.executemany("INSERT INTO t(pad) VALUES (?)", [("x" * 300,)] * 50)
+            if vuelta >= 400:
+                conn.execute("DELETE FROM t WHERE id <= ?", ((vuelta - 399) * 50,))
             conn.commit()
+            vuelta += 1
             escritas.set()
         conn.close()
 
@@ -131,17 +140,23 @@ def test_la_copia_de_una_base_en_uso_se_puede_abrir(tmp_path, monkeypatch):
     hilo.start()
     try:
         assert escritas.wait(10)
-        for i in range(5):
+        maximos = []
+        for i in range(12):
             result = create_config_backup()
+            assert hilo.is_alive(), "the writer died: the database was not in use"
             destino = tmp_path / f"restaurada{i}"
             with tarfile.open(result["archive_path"]) as tar:
                 assert tar.getnames() == ["emuwarez_uploadrr.db"]
                 tar.extractall(destino, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
             copia = sqlite3.connect(destino / "emuwarez_uploadrr.db")
             assert copia.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-            filas, maximo = copia.execute("SELECT count(*), max(id) FROM t").fetchone()
-            assert filas == maximo > 0
+            filas, minimo, maximo = copia.execute("SELECT count(*), min(id), max(id) FROM t").fetchone()
+            assert filas == maximo - minimo + 1 > 0
+            # Whole rounds only: a commit is in the copy entirely or not at all.
+            assert filas % 50 == 0 and filas <= 20_000
+            maximos.append(maximo)
             copia.close()
+        assert maximos[-1] > maximos[0]
     finally:
         parar.set()
         hilo.join()
