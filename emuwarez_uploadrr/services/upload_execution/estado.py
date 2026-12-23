@@ -55,20 +55,24 @@ def _finalize_job_status(job_id: int, desired_status: str, *, salvo: tuple[str, 
 
     escrito = escribir_estado(job_id, salvo=salvo,
                               status=desired_status, **kwargs)
-    conn = _get_db_conn()
-    try:
-        if not escrito:
-            # Already cancelled — keep status/stage, but still record the
-            # bookkeeping fields (exit_code, finished_at, duration_seconds…)
-            # for observability. El error no: la canceló el usuario.
-            # Only on a cancelled row: a job that already finished keeps its own.
-            extra = {k: v for k, v in kwargs.items() if k not in ("stage", "error_message")}
-            if extra:
-                escribir_estado(job_id, desde=("cancelled",), conn=conn, **extra)
-    finally:
-        conn.close()
-    if escrito and desired_status == "completed":
-        seeding_qbit.olvidar_cache()  # la lista de qBittorrent leída antes no tiene su torrent
+    # What follows is best-effort and never raises: an exception here would read as a failed status write, and the
+    # caller would retry it or fall into its failure path after `completed` was already committed.
+    if not escrito:
+        # Already cancelled — keep status/stage, but still record the
+        # bookkeeping fields (exit_code, finished_at, duration_seconds…)
+        # for observability. El error no: la canceló el usuario.
+        # Only on a cancelled row: a job that already finished keeps its own.
+        extra = {k: v for k, v in kwargs.items() if k not in ("stage", "error_message")}
+        if extra:
+            try:
+                escribir_estado(job_id, desde=("cancelled",), **extra)
+            except Exception:
+                logger.exception("Subida %s: no se pudieron guardar los datos del final de una subida cancelada", job_id)
+    elif desired_status == "completed":
+        try:
+            seeding_qbit.olvidar_cache()  # la lista de qBittorrent leída antes no tiene su torrent
+        except Exception:
+            logger.exception("Subida %s: no se pudo olvidar la lista de qBittorrent leída antes", job_id)
     return escrito
 
 

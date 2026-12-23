@@ -187,6 +187,35 @@ def _record_qbit_phase_safe(job_id: int, progress_state: dict, hay_qbit: bool, n
         logger.exception("Subida %s: no se pudo apuntar la fase de qBittorrent", job_id)
 
 
+def _ya_completada(job_id: int) -> bool:
+    """Whether the row already has `completed` committed. False when it can't be read."""
+    try:
+        with closing(_get_db_conn()) as conn:
+            fila = conn.execute("SELECT status FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+        return bool(fila) and fila["status"] == "completed"
+    except Exception:
+        logger.exception("Subida %s: no se pudo leer su estado", job_id)
+        return False
+
+
+def _guardar_completada(job_id: int, campos: dict) -> bool:
+    """Write `completed` (False: cancelled meanwhile). Retried once (a conditional UPDATE, safe to repeat): a database
+    locked past its busy timeout once would otherwise leave the tracker's acceptance to the unexpected-exception
+    handler. A write that raised after its commit still counts: the completion side (qBittorrent phase, notice) goes
+    on instead of the failure path."""
+    for intento in (1, 2):
+        try:
+            return _finalize_job_status(job_id, "completed", **campos)
+        except Exception:
+            if _ya_completada(job_id):
+                logger.exception("Subida %s: guardada como completada, pero falló un paso posterior", job_id)
+                return True
+            if intento == 2:
+                raise
+            logger.exception("Subida %s: no se pudo guardar como completada; se reintenta", job_id)
+    return False  # unreachable
+
+
 def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) -> None:
     executable = cmd["executable"]
     args = cmd["args"]
@@ -544,13 +573,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 last_log_at=_now(),
                 last_success_at=finished_at,
             )
-            try:
-                completada = _finalize_job_status(job_id, "completed", **campos_completada)
-            except Exception:
-                # Once more (a conditional UPDATE, safe to repeat): a database locked past its busy timeout once
-                # would otherwise leave the tracker's acceptance to the unexpected-exception handler.
-                logger.exception("Subida %s: no se pudo guardar como completada; se reintenta", job_id)
-                completada = _finalize_job_status(job_id, "completed", **campos_completada)
+            completada = _guardar_completada(job_id, campos_completada)
             if not completada:
                 # Cancelled by the user: neither «completed» nor its notice, but its torrent did reach the tracker and
                 # the qBittorrent step still says whether «Reenviar a qBittorrent» is needed.

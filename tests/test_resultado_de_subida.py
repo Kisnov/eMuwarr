@@ -249,3 +249,66 @@ def test_la_excepcion_inesperada_no_pisa_una_subida_ya_terminada(db_conn, tmp_pa
     assert (job["status"], job["stage"]) == ("completed", "finished")
     assert job["error_message"] is None and job["last_error_at"] is None
     assert "upload_failed" not in [a["event_type"] for a in _notificaciones(db_conn, jid)]
+
+
+def _fase_qbit(conn, jid):
+    import json
+    estado = json.loads(conn.execute("SELECT progress_json FROM upload_jobs WHERE id = ?", (jid,)).fetchone()[0])
+    return {p["key"]: p for p in estado["phases"]}["qbittorrent_add"]["status"]
+
+
+@pytest.mark.parametrize("gancho", [
+    "emuwarez_uploadrr.services.seeding_qbit.olvidar_cache",
+    "emuwarez_uploadrr.services.request_readiness.refresh_after_upload",
+])
+def test_un_paso_tras_guardarla_completada_que_falla_siempre_no_le_quita_el_aviso(db_conn, tmp_path, gancho):
+    """A hook after the `completed` commit raised every time: the retry and then the unexpected-exception handler took
+    it for a failed write, and the qBittorrent phase and the completion notice were skipped."""
+    jid = _job(db_conn, "ready")
+    with patch(gancho, side_effect=RuntimeError("boom")):
+        job = _ejecutar(db_conn, tmp_path, jid, returncode=0, stdout=SALIDA_CON_OTRAS_URLS)
+
+    assert (job["status"], job["stage"]) == ("completed", "finished")
+    assert job["error_message"] is None
+    assert _fase_qbit(db_conn, jid) == "done"
+    assert [a["event_type"] for a in _notificaciones(db_conn, jid)] == ["upload_completed"]
+
+
+def test_un_final_que_falla_tras_guardar_completada_sigue_por_la_completada(db_conn, tmp_path):
+    """Finalization raises every time after committing `completed`: the row says it is completed, so the completion
+    side (qBittorrent phase, notice) runs instead of the failure path."""
+    from emuwarez_uploadrr.services.upload_execution import ejecucion
+
+    real = ejecucion._finalize_job_status
+
+    def guarda_y_falla(job_id, estado, **kw):
+        real(job_id, estado, **kw)
+        raise RuntimeError("boom")
+
+    jid = _job(db_conn, "ready")
+    with patch.object(ejecucion, "_finalize_job_status", side_effect=guarda_y_falla):
+        job = _ejecutar(db_conn, tmp_path, jid, returncode=0, stdout=SALIDA_CON_OTRAS_URLS)
+
+    assert (job["status"], job["stage"]) == ("completed", "finished")
+    assert job["error_message"] is None and job["last_error_at"] is None
+    assert _fase_qbit(db_conn, jid) == "done"
+    assert [a["event_type"] for a in _notificaciones(db_conn, jid)] == ["upload_completed"]
+
+
+def test_un_final_que_no_llega_a_guardarse_sigue_dandola_por_fallida(db_conn, tmp_path):
+    """The other side: both attempts fail before the commit, so the row is not completed and the failure path runs."""
+    from emuwarez_uploadrr.services.upload_execution import ejecucion
+
+    real = ejecucion._finalize_job_status
+
+    def bloqueada_si_completa(job_id, estado, **kw):
+        if estado == "completed":
+            _bloqueada()
+        return real(job_id, estado, **kw)
+
+    jid = _job(db_conn, "ready")
+    with patch.object(ejecucion, "_finalize_job_status", side_effect=bloqueada_si_completa):
+        job = _ejecutar(db_conn, tmp_path, jid, returncode=0, stdout=SALIDA_CON_OTRAS_URLS)
+
+    assert job["status"] == "failed"
+    assert [a["event_type"] for a in _notificaciones(db_conn, jid)] == ["upload_failed"]
