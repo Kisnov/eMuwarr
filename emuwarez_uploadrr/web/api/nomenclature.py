@@ -5,9 +5,7 @@ import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ...database import connect, init_db
-from ..dependencies import require_auth
-from ..runtime import _db_path
+from ..dependencies import open_db, require_auth
 from ..schemas import (
     MkvTitleApplyBody,
     NomenclatureFieldsPreviewBody,
@@ -16,12 +14,6 @@ from ..schemas import (
 )
 
 router = APIRouter(tags=["nomenclature"])
-
-
-def _get_conn():
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
 
 
 # ---------------------------------------------------------------------------
@@ -59,7 +51,7 @@ def get_nomenclature_fields(
     idiomas: str | None = Query(None),
     current_user: dict = Depends(require_auth),
 ):
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = build_editable_nomenclature_fields(item_id, conn=conn, idiomas_audio=_audio_languages(idiomas))
     if "error" in result:
         raise HTTPException(status_code=404, detail=result["error"])
@@ -85,7 +77,7 @@ def preview_nomenclature_fields(
     con_proveedores: bool = Query(True, alias="provider_options"),
     current_user: dict = Depends(require_auth),
 ):
-    with _get_conn() as conn:
+    with open_db() as conn:
         preview = update_nomenclature_fields_preview(item_id, body.fields, conn=conn)
         provider_options = []
         source = body.fields.get("source")
@@ -127,7 +119,7 @@ def save_nomenclature_fields(
 ):
     """Save editable fields and recalculate proposed_filename."""
     from ...services.nomenclature import save_manual_nomenclature_fields
-    with _get_conn() as conn:
+    with open_db() as conn:
         preview = update_nomenclature_fields_preview(item_id, body.fields, conn=conn)
         save_manual_nomenclature_fields(item_id, body.fields, preview, conn=conn)
     torrent_name = preview.get("torrent_name") or ""
@@ -142,7 +134,7 @@ def save_nomenclature_fields(
 
 @router.get("/library/{item_id}/mkv-title/preview")
 def preview_mkv_title(item_id: int, current_user: dict = Depends(require_auth)):
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = preview_internal_title_update(item_id, conn=conn)
     return result
 
@@ -153,7 +145,7 @@ def apply_mkv_title(
     body: MkvTitleApplyBody,
     current_user: dict = Depends(require_auth),
 ):
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = apply_internal_title_update(
             item_id,
             dry_run=body.dry_run,
@@ -167,7 +159,7 @@ def apply_mkv_title(
 @router.get("/library/{item_id}/track-remux/preview")
 def preview_track_remux(item_id: int, current_user: dict = Depends(require_auth)):
     from ...services.mkv_remux import build_remux_plan
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = build_remux_plan(item_id, conn=conn)
     return result
 
@@ -188,7 +180,7 @@ def apply_track_remux(
                                           "language": ov.language}
             except (TypeError, ValueError):
                 continue
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = apply_remux(
             item_id,
             dry_run=body.dry_run,

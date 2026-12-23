@@ -8,8 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ...i18n import t
 from ...integrations.base import texto_de_error
-from ..dependencies import get_db, require_auth
-from ..runtime import _db_path
+from ..dependencies import get_db, open_db, require_auth
 from emuwarez_uploadrr.services.nomenclature import infer_provider_from_item
 from emuwarez_uploadrr.services.library import content_display_title, episode_own_name
 from emuwarez_uploadrr.services.library.carpeta import por_identificar as fila_por_identificar, sugerencia_de
@@ -28,13 +27,6 @@ from ...services.library import (  # agregación y filtros, movidos aquí
 )
 
 router = APIRouter(tags=["library"])
-
-
-def _get_conn():
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
 
 
 def _ignore_specials(conn) -> bool:
@@ -291,7 +283,7 @@ def sync_all(
     from emuwarez_uploadrr.services.library import SyncAlreadyRunning, _lib_sync_guard
     from emuwarez_uploadrr.services.library import sync_all as _sync_all
     include_episodes = body.include_episodes if body else True
-    with _get_conn() as conn:
+    with open_db() as conn:
         try:
             with _lib_sync_guard():
                 result = _sync_all(conn, include_episodes=include_episodes)
@@ -364,7 +356,7 @@ def library_list(
         origin, instance_id, status, request_status, nomenclature, search, spanish,
         *visible_filters.values())))
     trim_after = has_visible_filters or grouped
-    with _get_conn() as conn:
+    with open_db() as conn:
         skip_specials = _ignore_specials(conn)
 
         def rollups_for(visible_rows: list[dict], known: Optional[dict] = None) -> dict:
@@ -447,7 +439,7 @@ def library_list(
 def library_filter_options(current_user: dict = Depends(require_auth)) -> dict:
     """Valores presentes en la biblioteca para los filtros de columna."""
     from ...services.library import valores_de_filtro
-    with _get_conn() as conn:
+    with open_db() as conn:
         return valores_de_filtro(conn)
 
 
@@ -472,7 +464,7 @@ def _identify_error(exc: Exception) -> HTTPException:
 def library_identify_suggested(
     body: Optional[IdentifySuggestedRequest] = None,
     current_user: dict = Depends(require_auth),
-    conn: sqlite3.Connection = Depends(get_db),
+    conn: sqlite3.Connection = Depends(get_db, scope="function"),
 ) -> dict:
     """Confirma la ficha de TMDb que propuso el escaneo en cada película o serie por identificar que la tenga."""
     from ...services.library.carpeta import identificar_sugeridas
@@ -506,7 +498,7 @@ def library_identify(
     item_id: int,
     body: IdentifyRequest,
     current_user: dict = Depends(require_auth),
-    conn: sqlite3.Connection = Depends(get_db),
+    conn: sqlite3.Connection = Depends(get_db, scope="function"),
 ) -> dict:
     """Confirma la ficha de TMDb de una película o serie de una carpeta manual (una temporada o un capítulo, la de su
     serie)."""
@@ -522,7 +514,7 @@ def library_identify(
 def library_emu_sync_status(current_user: dict = Depends(require_auth)) -> dict:
     """Throttle status for the eMuwarez catalog comparison (1/hour)."""
     from emuwarez_uploadrr.services.emu_catalog import get_sync_status
-    with _get_conn() as conn:
+    with open_db() as conn:
         return get_sync_status(conn)
 
 
@@ -560,7 +552,7 @@ def library_emu_comparison(item_id: int, resolution: Optional[str] = None, sourc
     from emuwarez_uploadrr.services.trackers import TRACKERS
     if tracker not in TRACKERS:
         raise HTTPException(status_code=422, detail=t("Tracker desconocido: {tracker}.", tracker=tracker))
-    with _get_conn() as conn:
+    with open_db() as conn:
         return get_item_comparison(conn, item_id, resolution=resolution, source=source, tracker=TRACKERS[tracker])
 
 
@@ -574,7 +566,7 @@ def library_emu_comparisons(ids: list[int] = Query(min_length=1, max_length=500)
     from emuwarez_uploadrr.services.trackers import TRACKERS
     if tracker not in TRACKERS:
         raise HTTPException(status_code=422, detail=t("Tracker desconocido: {tracker}.", tracker=tracker))
-    with _get_conn() as conn:
+    with open_db() as conn:
         return get_items_comparison(conn, ids, resolution=resolution, source=source, tracker=TRACKERS[tracker])
 
 
@@ -584,7 +576,7 @@ def library_detail(
     current_user: dict = Depends(require_auth),
 ) -> LibraryItemResponse:
     from emuwarez_uploadrr.services.library import get_library_item
-    with _get_conn() as conn:
+    with open_db() as conn:
         row = get_library_item(conn, item_id)
         if not row:
             raise HTTPException(status_code=404, detail=t("Item {item_id} no encontrado", item_id=item_id))
@@ -618,7 +610,7 @@ def library_mediainfo(
     from emuwarez_uploadrr.services.library import get_library_item
     from emuwarez_uploadrr.services.media_info_service import build_mediainfo_report
 
-    with _get_conn() as conn:
+    with open_db() as conn:
         row = get_library_item(conn, item_id)
         if not row:
             raise HTTPException(status_code=404, detail=t("Item {item_id} no encontrado", item_id=item_id))
@@ -641,7 +633,7 @@ def library_decode_check_start(item_id: int, current_user: dict = Depends(requir
     """Decode the whole file in the background. 409 while another file is being checked."""
     from emuwarez_uploadrr.services import decode_check
     try:
-        with _get_conn() as conn:
+        with open_db() as conn:
             path, reason = decode_check.file_of(conn, item_id)
     except LookupError:
         raise HTTPException(status_code=404, detail=t("Item {item_id} no encontrado", item_id=item_id))
@@ -666,7 +658,7 @@ def _decode_check_file(item_id: int) -> str | None:
     """The file the decode check reads for this item (None if it has none); 404 when there is no such item."""
     from emuwarez_uploadrr.services import decode_check
     try:
-        with _get_conn() as conn:
+        with open_db() as conn:
             return decode_check.file_of(conn, item_id)[0]
     except LookupError:
         raise HTTPException(status_code=404, detail=t("Item {item_id} no encontrado", item_id=item_id))
@@ -686,7 +678,7 @@ def library_suggest_provider(
     from emuwarez_uploadrr.services.library import get_library_item
     from emuwarez_uploadrr.services.source_assistant import suggest_provider_for_item
 
-    with _get_conn() as conn:
+    with open_db() as conn:
         row = get_library_item(conn, item_id)
         if not row:
             raise HTTPException(status_code=404, detail=t("Item {item_id} no encontrado", item_id=item_id))
@@ -704,7 +696,7 @@ def missing_list(
     offset: int = Query(0, ge=0),
 ) -> MissingListResponse:
     from emuwarez_uploadrr.services.library import count_missing, list_missing
-    with _get_conn() as conn:
+    with open_db() as conn:
         rows = list_missing(conn, limit=limit, offset=offset)
         total = count_missing(conn)
     return MissingListResponse(
