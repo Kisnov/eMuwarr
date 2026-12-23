@@ -313,6 +313,25 @@ def test_lo_que_llega_tras_activarla_y_se_va_antes_del_primer_vistazo_es_nuevo_a
     assert _avisos(conn) and falsos["encolados"] == []
 
 
+def test_lo_que_seguia_fuera_al_volver_a_montar_la_raiz_no_es_nuevo_cuando_vuelve(
+        conn, raiz, instancia, falsos, tmp_path, monkeypatch, earlier_intake_clock):
+    """Turned on with part of its storage out; the root then gets another device (a reboot) with that part still out:
+    what the first baseline recorded as already there still counts when it comes back."""
+    _con_el_disco_fuera(conn, raiz, instancia, tmp_path, False)
+    intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    for _ in range(2):
+        _vigilar(conn)
+    real = intake_folder._device
+    monkeypatch.setattr(intake_folder, "_device", lambda root: [real(root)[0] + 1, real(root)[1]])
+    for _ in range(3):
+        _vigilar(conn)
+    assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is False
+    os.rename(tmp_path / "fuera", raiz / "Pack")
+    for _ in range(4):
+        _vigilar(conn)
+    assert _marca(conn, "Oppenheimer")["estado"] == "previo" and _avisos(conn) == []
+
+
 def test_al_mover_la_carpeta_no_cuentan_los_retenidos_de_la_ruta_anterior(conn, raiz, instancia, falsos, tmp_path):
     from emuwarez_uploadrr.services.instances import update_instance
     _con_el_disco_fuera(conn, raiz, instancia, tmp_path, True)

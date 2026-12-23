@@ -609,7 +609,11 @@ def _share_changed(conn: sqlite3.Connection, instance, rules: dict) -> None:
         _OBSERVED.pop(instance.id, None)
         # Only what this spell hasn't judged yet goes by date: a remount (a NAS reboot can renumber a btrfs, ZFS or
         # FUSE device) never brings back, or forgets, what was announced or queued.
-        set_setting(conn, _base_key(instance.id), json.dumps({"desde": since, "conservar": True}))
+        # Nor what was there at the last baseline and hasn't been back since (`_absent`).
+        base: dict = {"desde": since, "conservar": True}
+        if known := _absent(conn, instance.id):
+            base["retenidos"] = known
+        set_setting(conn, _base_key(instance.id), json.dumps(base))
         current = get_rules(conn, instance.id)
         set_setting(conn, _key(instance.id), json.dumps(
             {**current, "base_pendiente": True, "generacion": current["generacion"] + 1, "dispositivo": None},
