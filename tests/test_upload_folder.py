@@ -255,6 +255,71 @@ def test_deleting_failed_upload_removes_its_link(biblioteca, monkeypatch, isolat
     assert os.path.exists(biblioteca["ficheros"][0])
 
 
+def test_deleting_a_chain_with_a_hidden_preparatory_retry_removes_their_link(biblioteca, monkeypatch, isolated_db):
+    """The hidden 'ready' retry being deleted with the chain counted as an upload still using the link: the folder
+    stayed on disk with no row left to explain it."""
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
+    enlace = prepare_single_file(biblioteca["ficheros"][0], root=biblioteca["uploads"])["ruta"]
+    conn = connect()
+    init_db(conn)
+    fallido = _subida(conn, "failed", enlace)
+    oculta = _subida(conn, "ready", enlace, retry_of=fallido)
+    conn.commit()
+
+    result = delete_upload_job(fallido, confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)
+
+    assert result["ok"] and sorted(result["deleted_job_ids"]) == sorted([fallido, oculta])
+    assert not os.path.lexists(enlace)
+    assert os.path.exists(biblioteca["ficheros"][0])
+
+
+@pytest.mark.parametrize("estado, mensaje", [
+    # A live retry: the usual refusal.
+    ("queued", "Solo se pueden borrar subidas terminadas"),
+    # Nothing live, but the chain is not the one checked (and confirmed) any more.
+    ("failed", "La subida ha cambiado mientras se borraba"),
+])
+def test_a_deletion_refused_under_the_write_lock_keeps_the_link(biblioteca, monkeypatch, isolated_db, estado, mensaje):
+    """A retry committed between the first check and the write lock: the link folder was removed before the
+    re-check refused, leaving the rows (and the new retry) pointing at a removed link."""
+    from emuwarez_uploadrr import database
+    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
+    enlace = prepare_single_file(biblioteca["ficheros"][0], root=biblioteca["uploads"])["ruta"]
+    conn = connect()
+    init_db(conn)
+    fallido = _subida(conn, "failed", enlace)
+    conn.commit()
+    nueva = []
+    real = database.get_json_state
+
+    def con_un_reintento_entre_medias(c, key):
+        if not nueva:
+            otra = connect()
+            try:
+                # Not prepared yet: only the rows being deleted explain the link.
+                nueva.append(_subida(otra, estado, None, retry_of=fallido))
+                otra.commit()
+            finally:
+                otra.close()
+        return real(c, key)
+
+    monkeypatch.setattr(database, "get_json_state", con_un_reintento_entre_medias)
+    result = delete_upload_job(fallido, confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)
+
+    assert (result["ok"], result["error"]) == (False, "invalid_status")
+    assert mensaje in result["message"]
+    assert conn.execute("SELECT COUNT(*) FROM upload_jobs WHERE id IN (?, ?)", (fallido, nueva[0])).fetchone()[0] == 2
+    assert os.path.lexists(enlace)
+
+
 def test_deleting_cancelled_upload_with_torrent_in_qbittorrent_keeps_link(biblioteca, monkeypatch, isolated_db):
     from emuwarez_uploadrr.database import connect, init_db
     from emuwarez_uploadrr.services import upload_folder

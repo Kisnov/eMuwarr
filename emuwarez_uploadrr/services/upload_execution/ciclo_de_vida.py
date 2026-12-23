@@ -643,28 +643,95 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
         if copia is not None:
             return _copy_first(job_id, copia)
 
-        # Las carpetas de enlaces de los packs, antes de perder sus rutas. Solo
-        # borra enlaces: los ficheros de verdad siguen en la carpeta de Sonarr,
-        # que es la gracia de todo esto (ver services/upload_folder.py). Y
-        # solo si la ruta está dentro de la carpeta de subidas, así que un
-        # prepared_path que apunte a la biblioteca no se toca.
+        # Las carpetas de enlaces de los packs. Solo borra enlaces: los ficheros de verdad siguen en la carpeta de
+        # Sonarr, que es la gracia de todo esto (ver services/upload_folder.py). Y solo si la ruta está dentro de la
+        # carpeta de subidas, así que un prepared_path que apunte a la biblioteca no se toca.
         #
-        # Se quedan los que usa cualquier subida completada (qBittorrent siembra
-        # de ahí, también si se canceló o falló después de subir el torrent: eso
-        # lo dice `torrent_subido`) o todavía viva (se está preparando o
-        # subiendo), sea de esta cadena o de otra: los intentos fallidos suelen
-        # apuntar al mismo enlace.
+        # Se quedan los que usa cualquier subida completada (qBittorrent siembra de ahí, también si se canceló o
+        # falló después de subir el torrent: eso lo dice `torrent_subido`) o todavía viva (se está preparando o
+        # subiendo), sea de esta cadena o de otra: los intentos fallidos suelen apuntar al mismo enlace. A hidden
+        # preparatory attempt of the chain being deleted is neither (_motivo_para_no_borrar let it through).
+        #
+        # Order: the rows are checked again and deleted under the write lock first, and only once that commits are
+        # the links removed, so a refused deletion never leaves its rows pointing at removed links. All of it under
+        # LINKS_LOCK, so no preparation records a path in between; the write lock is taken inside LINKS_LOCK (as
+        # preparations do), never the other way round.
         from .. import upload_folder
         from ..upload_folder import LINKS_LOCK, delete_from_uploads
         from ...database import get_json_state, set_json_state
         marcas = ",".join("?" * len(chain))
-        filas = conn.execute(
-            f"SELECT prepared_path, status, torrent_subido FROM upload_jobs WHERE id IN ({marcas})", chain).fetchall()
         with LINKS_LOCK:
-            # Más los que sembraba una subida ya borrada y otra subida aún apuntaba (la misma, a otro tracker):
-            # qBittorrent sigue sembrando de ahí aunque la fila que lo decía ya no esté.
+            # Disk probes before the write lock (a disk that is not mounted can be slow to answer): which remembered
+            # seeding links, and which links of this chain, are gone from disk. Only this function writes the list,
+            # under LINKS_LOCK, so it does not change before the transaction reads it again.
             sin_fila = set(get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) or [])
-            en_uso = sin_fila | {f["prepared_path"] for f in conn.execute(
+            rutas_cadena = {f[0] for f in conn.execute(
+                f"SELECT prepared_path FROM upload_jobs WHERE id IN ({marcas}) AND prepared_path IS NOT NULL", chain)}
+            # Each by its own uploads folder (one per disk with UPLOADRR_EXTRA_UPLOADS_DIRS): a disk that is not
+            # mounted right now (missing, or its bare empty directory) says nothing about what is gone, and neither
+            # does a folder no longer configured.
+            desaparecidas = {r for r in sin_fila | rutas_cadena
+                             if upload_folder.folder_reachable(upload_folder.configured_root_of(r) or "")
+                             and _ya_no_esta(r)}
+            conn.commit()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                # Checked again where the rows go: a copy queued since the first check (its enqueue checks its source
+                # under the same lock) keeps them, and a retry or a start that committed after the first check would
+                # otherwise be deleted mid-run, or left pointing at a deleted row.
+                cadena_ahora, chain_ahora, _ = _cadena_a_borrar(conn, job_id)
+                motivo = _motivo_para_no_borrar(conn, job_id, cadena_ahora, chain_ahora)
+                if motivo is None and (cadena_ahora, chain_ahora) != (cadena, chain):
+                    motivo = {"ok": False, "error": "invalid_status", "job_id": job_id,
+                              "message": t("La subida ha cambiado mientras se borraba; vuelve a intentarlo.")}
+                if motivo is None and (copia := _copy_of_adopted(conn, chain)) is not None:
+                    motivo = _copy_first(job_id, copia)
+                if motivo is not None:
+                    conn.rollback()
+                    return motivo
+                filas = conn.execute(
+                    f"SELECT prepared_path, status, torrent_subido FROM upload_jobs WHERE id IN ({marcas})",
+                    chain).fetchall()
+                # Lo que sembraba una subida ya borrada y otra subida aún apuntaba (la misma, a otro tracker):
+                # qBittorrent sigue sembrando de ahí aunque la fila que lo decía ya no esté.
+                sembradas = [f["prepared_path"] for f in filas
+                             if f["prepared_path"] and (f["status"] == "completed" or f["torrent_subido"])]
+                compartidas = {f["prepared_path"] for f in conn.execute(
+                    f"SELECT prepared_path FROM upload_jobs WHERE prepared_path IN ({','.join('?' * len(sembradas))}) "
+                    f"AND id NOT IN ({marcas}) AND status != 'completed' AND torrent_subido = 0",
+                    (*sembradas, *chain))} if sembradas else set()
+                # One on an extra uploads folder is remembered even with no other row: that disk can go away, and
+                # while it is gone neither the folder scan nor any row would show that qBittorrent seeds from it (a
+                # pack's symlinks to the main disk's episodes, which must then not be edited).
+                compartidas |= {r for r in sembradas
+                                if upload_folder.configured_root_of(r) not in (None, upload_folder.UPLOADS_ROOT)}
+                # Los que ya no están en disco (se borró el torrent con sus datos) dejan de apuntarse; con la carpeta
+                # de subidas fuera de alcance, o sin poder mirar, no se sabe, y se quedan.
+                ahora = (sin_fila | compartidas) - desaparecidas
+                conn.execute(f"DELETE FROM upload_artifacts WHERE upload_job_id IN ({marcas})", chain)
+                conn.execute(f"DELETE FROM upload_job_logs WHERE upload_job_id IN ({marcas})", chain)
+                conn.execute(f"UPDATE filesystem_operations SET upload_job_id = NULL WHERE upload_job_id IN ({marcas})",
+                             chain)
+                # Las que se quedan cuelgan ahora de su antepasada más cercana que también se queda (o de ninguna).
+                padre_de = {f["id"]: f["retry_of_job_id"] for f in conn.execute(
+                    f"SELECT id, retry_of_job_id FROM upload_jobs WHERE id IN ({','.join('?' * len(cadena))})",
+                    cadena)}
+                for conservada in conservadas:
+                    padre = padre_de.get(conservada)
+                    while padre in chain:
+                        padre = padre_de.get(padre)
+                    if padre != padre_de.get(conservada):
+                        conn.execute("UPDATE upload_jobs SET retry_of_job_id = ? WHERE id = ?", (padre, conservada))
+                conn.execute(f"DELETE FROM upload_jobs WHERE id IN ({marcas})", chain)
+                if ahora != sin_fila:
+                    set_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA, sorted(ahora))
+                conn.commit()
+            except BaseException:
+                conn.rollback()
+                raise
+            # The rows are gone: what is in use now is what the other rows use, the remembered seeding links and what
+            # the deleted ones seeded (qBittorrent still seeds from there).
+            en_uso = sin_fila | set(sembradas) | {f["prepared_path"] for f in conn.execute(
                 "SELECT prepared_path FROM upload_jobs WHERE prepared_path IS NOT NULL "
                 "AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1)")}
             # By where it is, not how it is spelled: the same uploads folder may be configured through an alias.
@@ -676,62 +743,6 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
                     "SELECT 1 FROM library_items WHERE path = ? OR prepared_path = ? LIMIT 1", (ruta, ruta)).fetchone()
                 if ruta not in en_uso and not (ruta and upload_folder.same_place(ruta) in en_uso_aqui) and not propio:
                     delete_from_uploads(ruta)
-            sembradas = [f["prepared_path"] for f in filas
-                         if f["prepared_path"] and (f["status"] == "completed" or f["torrent_subido"])]
-            compartidas = {f["prepared_path"] for f in conn.execute(
-                f"SELECT prepared_path FROM upload_jobs WHERE prepared_path IN ({','.join('?' * len(sembradas))}) "
-                f"AND id NOT IN ({marcas}) AND status != 'completed' AND torrent_subido = 0",
-                (*sembradas, *chain))} if sembradas else set()
-            # One on an extra uploads folder is remembered even with no other row: that disk can go away, and while it
-            # is gone neither the folder scan nor any row would show that qBittorrent seeds from it (a pack's
-            # symlinks to the main disk's episodes, which must then not be edited).
-            compartidas |= {r for r in sembradas
-                            if upload_folder.configured_root_of(r) not in (None, upload_folder.UPLOADS_ROOT)}
-            # Los que ya no están en disco (se borró el torrent con sus datos) dejan de apuntarse; con la carpeta de
-            # subidas fuera de alcance, o sin poder mirar, no se sabe, y se quedan.
-            ahora = sin_fila | compartidas
-            # Each by its own uploads folder (one per disk with UPLOADRR_EXTRA_UPLOADS_DIRS): a disk that is not
-            # mounted right now (missing, or its bare empty directory) says nothing about what is gone, and neither
-            # does a folder no longer configured.
-            ahora = {r for r in ahora
-                     if not (upload_folder.folder_reachable(upload_folder.configured_root_of(r) or "")
-                             and _ya_no_esta(r))}
-            if ahora != sin_fila:
-                set_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA, sorted(ahora))
-                conn.commit()  # dentro del cerrojo: otro borrado a la vez lee la lista ya escrita
-        # Checked again where the rows go, under the write lock: a copy queued since the first check (its enqueue
-        # checks its source under the same lock) keeps them. What ran above only ever spares an adopted record's
-        # content: it is completed, so its prepared_path counts as in use. (Taken after LINKS_LOCK, never inside it.)
-        conn.commit()
-        conn.execute("BEGIN IMMEDIATE")
-        # The chain and its live attempts too: a retry or a start that committed after the first check (and before this
-        # lock) would otherwise be deleted mid-run, or left pointing at a deleted row.
-        cadena_ahora, chain_ahora, _ = _cadena_a_borrar(conn, job_id)
-        motivo = _motivo_para_no_borrar(conn, job_id, cadena_ahora, chain_ahora)
-        if motivo is None and (cadena_ahora, chain_ahora) != (cadena, chain):
-            motivo = {"ok": False, "error": "invalid_status", "job_id": job_id,
-                      "message": t("La subida ha cambiado mientras se borraba; vuelve a intentarlo.")}
-        if motivo is not None:
-            conn.rollback()
-            return motivo
-        copia = _copy_of_adopted(conn, chain)
-        if copia is not None:
-            conn.rollback()
-            return _copy_first(job_id, copia)
-        conn.execute(f"DELETE FROM upload_artifacts WHERE upload_job_id IN ({marcas})", chain)
-        conn.execute(f"DELETE FROM upload_job_logs WHERE upload_job_id IN ({marcas})", chain)
-        conn.execute(f"UPDATE filesystem_operations SET upload_job_id = NULL WHERE upload_job_id IN ({marcas})", chain)
-        # Las que se quedan cuelgan ahora de su antepasada más cercana que también se queda (o de ninguna).
-        padre_de = {f["id"]: f["retry_of_job_id"] for f in conn.execute(
-            f"SELECT id, retry_of_job_id FROM upload_jobs WHERE id IN ({','.join('?' * len(cadena))})", cadena)}
-        for conservada in conservadas:
-            padre = padre_de.get(conservada)
-            while padre in chain:
-                padre = padre_de.get(padre)
-            if padre != padre_de.get(conservada):
-                conn.execute("UPDATE upload_jobs SET retry_of_job_id = ? WHERE id = ?", (padre, conservada))
-        conn.execute(f"DELETE FROM upload_jobs WHERE id IN ({marcas})", chain)
-        conn.commit()
         for borrada in chain:
             publish(EVENT_UPLOAD_STATUS, {"job_id": borrada})
 
