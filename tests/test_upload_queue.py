@@ -182,6 +182,25 @@ def test_queue_pins_and_persists_latest_nomenclature_proposal(db_conn, tmp_path)
     assert json.loads(row["nomenclature_snapshot_json"])["id"] == proposal_id
 
 
+def test_queue_pins_each_track_edit_to_the_track_the_user_saw(db_conn, tmp_path):
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 100)
+    iid = _movie_with_path(db_conn, str(f))
+    vista = {"id": 2, "uid": 13, "type": "audio", "codec": "AC-3", "language": "spa", "new_name": "A mano"}
+    first = uq.queue_upload_for_item(iid, remux_overrides={2: {"new_name": "A mano"}},
+                                     remux_snapshot={"ordered_tracks": [vista]}, conn=db_conn)["job"]["id"]
+    saved = {"2": {"new_name": "A mano", "pista": {"uid": 13, "type": "audio", "codec": "AC-3", "language": "spa"}}}
+    read = "SELECT remux_overrides_json FROM upload_jobs WHERE id = ?"
+    assert json.loads(db_conn.execute(read, (first,)).fetchone()[0]) == saved
+
+    # The first attempt left its own table (another file order, other ids): a retry keeps the pin of what the user saw.
+    db_conn.execute("UPDATE upload_jobs SET status = 'failed', remux_snapshot_json = ? WHERE id = ?",
+                    (json.dumps({"ordered_tracks": [{**vista, "uid": 12, "language": "eng"}]}), first))
+    db_conn.commit()
+    retry = uq.queue_retry_for_job(first, conn=db_conn)["job"]["id"]
+    assert json.loads(db_conn.execute(read, (retry,)).fetchone()[0]) == saved
+
+
 def test_queue_persists_remux_overrides_and_snapshot(db_conn, tmp_path):
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 100)

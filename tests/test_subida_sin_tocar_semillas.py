@@ -1343,3 +1343,115 @@ def test_el_turno_es_por_archivo_real_y_reentrante(tmp_path):
     assert orden == ["espera", "primero", "otro"]
     del hilo
     assert not mkv_remux._FILE_LOCKS
+
+
+# ---------------------------------------------------------------------------
+# Lo elegido en «Ver Pistas» va a la pista que se vio, aunque el archivo haya cambiado mientras la subida esperaba
+# ---------------------------------------------------------------------------
+
+def _a_mano(entorno, item_id: int, nombres: dict[str, str]) -> str:
+    """remux_overrides_json como lo guarda la cola: {idioma de la pista: nombre}, con la tabla pasada por el navegador
+    (sus números son doubles, y un UID tiene 64 bits)."""
+    from emuwarez_uploadrr.services import mkv_remux
+    tabla = [{**p, "uid": int(float(p["uid"]))}
+             for p in mkv_remux.build_remux_plan(item_id, conn=entorno["conn"])["ordered_tracks"]]
+    overrides = {p["id"]: {"new_name": nombres[p["language"]]} for p in tabla if p["type"] == "audio"}
+    return json.dumps(mkv_remux.fijar_pistas(overrides, tabla))
+
+
+def test_los_nombres_elegidos_siguen_a_su_pista_si_otra_subida_reordena_el_archivo(entorno, mkv_base):
+    from emuwarez_uploadrr.services import mkv_remux
+    _modo(entorno, "reordenar_y_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    a_mano = _a_mano(entorno, peli["id"], {"eng": "Inglés a mano", "spa": "Castellano a mano"})
+    otra = mkv_remux.apply_remux(peli["id"], apply=True, dry_run=False, conn=entorno["conn"],
+                                 confirmation=mkv_remux.REMUX_CONFIRMATION_TOKEN)
+    assert otra["escrito"] is True, otra
+    esperado = [("spa", "Castellano a mano"), ("eng", "Inglés a mano")]
+
+    def audio():
+        return [(idioma, nombre) for tipo, idioma, nombre in _mkv_info(peli["f"])["pistas"] if tipo == "audio"]
+
+    primera = _subir(entorno, peli["id"], peli["proposal_id"], remux_overrides_json=a_mano)
+    assert primera["visto"]["status"] == "ready", primera["logs"]
+    assert audio() == esperado
+
+    # El reintento, con todo ya editado: no estropea nada ni se para.
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (primera["id"],))
+    entorno["conn"].commit()
+    antes = _sha(peli["f"])
+    r = _subir(entorno, peli["id"], peli["proposal_id"], remux_overrides_json=a_mano, retry_of_job_id=primera["id"])
+    assert r["visto"]["status"] == "ready", r["logs"]
+    assert (audio(), _sha(peli["f"])) == (esperado, antes)
+
+
+@pytest.mark.parametrize("sin_fijar", [False, True], ids=["otro archivo", "no se sabe a cuál"])
+def test_lo_elegido_para_unas_pistas_que_ya_no_estan_no_se_aplica_y_se_dice(entorno, mkv_base, sin_fijar):
+    _modo(entorno, "solo_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    a_mano = json.loads(_a_mano(entorno, peli["id"], {"eng": "Inglés a mano", "spa": "Castellano a mano"}))
+    for ov in a_mano.values():
+        if sin_fijar:
+            del ov["pista"]
+        else:
+            ov["pista"]["uid"] += 1 << 20
+    antes = _sha(peli["f"])
+
+    r = _subir(entorno, peli["id"], peli["proposal_id"], remux_overrides_json=json.dumps(a_mano))
+
+    assert r["job"]["status"] == "failed" and r["visto"] == {}
+    assert r["job"]["error_message"] == (
+        "No se pudo preparar la subida en la carpeta de subidas: «Peli (2024) WEBDL-1080p.mkv»: sus pistas ya no son "
+        "las que se vieron al encolar la subida, así que no se aplican los nombres e idiomas elegidos. Abre «Subir» "
+        "otra vez desde la Biblioteca y revisa «Ver Pistas».")
+    assert _sha(peli["f"]) == antes
+
+
+def test_unos_uid_que_se_repiten_en_otro_archivo_no_bastan():
+    """Muchos MKV numeran sus UID 1, 2, 3…: el que sustituye al original puede traer los mismos con otros idiomas."""
+    from emuwarez_uploadrr.services.mkv_remux import fijar_pistas, overrides_al_dia
+    vistas = [{"id": 1, "uid": 2, "type": "audio", "codec": "AAC", "language": "eng"},
+              {"id": 2, "uid": 3, "type": "audio", "codec": "AAC", "language": "und"}]
+    fijados = fijar_pistas({1: {"new_name": "Inglés a mano"}, 2: {"language": "spa"}}, vistas)
+
+    def fichero(*pistas):
+        return {"tracks": [{"id": n, "type": "audio", "codec": "AAC", "properties": {"uid": uid, "language": idioma}}
+                           for n, (uid, idioma) in enumerate(pistas, 1)]}
+
+    # Reordenado, y con el idioma que faltaba ya puesto por un intento anterior.
+    assert {tid: ov.get("new_name") for tid, ov in overrides_al_dia(fijados, fichero((3, "spa"), (2, "eng"))).items()
+            } == {2: "Inglés a mano", 1: None}
+    assert overrides_al_dia(fijados, fichero((2, "spa"), (3, "eng"))) is None
+
+
+def test_una_subida_cancelada_mientras_espera_su_turno_no_edita_el_archivo(entorno, mkv_base):
+    from emuwarez_uploadrr.database import connect
+    from emuwarez_uploadrr.services import mkv_remux
+    _modo(entorno, "reordenar_y_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    antes, cogido, canceladas = _sha(peli["f"]), threading.Event(), []
+
+    def otra_subida():
+        conn = connect(entorno["conn"].ruta)
+        with mkv_remux.editing_file(str(peli["f"])):
+            cogido.set()
+            fin = time.monotonic() + 30
+            while not canceladas and time.monotonic() < fin:
+                fila = conn.execute("SELECT upload_job_id FROM upload_job_logs WHERE message LIKE '%se espera a que termine%'"
+                                    ).fetchone()
+                if fila:
+                    conn.execute("UPDATE upload_jobs SET status = 'cancelled' WHERE id = ?", (fila[0],))
+                    conn.commit()
+                    canceladas.append(fila[0])
+                time.sleep(0.01)
+        conn.close()
+
+    hilo = threading.Thread(target=otra_subida, daemon=True)
+    hilo.start()
+    assert cogido.wait(10)
+    r = _subir(entorno, peli["id"], peli["proposal_id"])
+    hilo.join(10)
+
+    assert canceladas == [r["id"]] and r["job"]["status"] == "cancelled" and r["visto"] == {}
+    assert _sha(peli["f"]) == antes and not list(entorno["uploads"].glob("*"))
+    assert r["logs"][-1] == "Subida cancelada; se detiene la preparación."

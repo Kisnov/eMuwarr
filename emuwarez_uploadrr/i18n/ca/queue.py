@@ -92,6 +92,7 @@ queue: dict[str, str] = {
     'no se reordenan las pistas: el original {reason}, y reordenar lo reescribe entero.': "no es reordenen les pistes: l'original {reason}, i reordenar-les el reescriu sencer.",
     '{reason}: se omite {what}.': "{reason}: s'omet {what}.",
     '«{file}»: otra subida está preparando el mismo archivo; se espera a que termine.': "«{file}»: una altra pujada està preparant el mateix fitxer; s'espera que acabi.",
+    '«{file}»: sus pistas ya no son las que se vieron al encolar la subida, así que no se aplican los nombres e idiomas elegidos. Abre «Subir» otra vez desde la Biblioteca y revisa «Ver Pistas».': "«{file}»: les seves pistes ja no són les que es van veure en encuar la pujada, així que no s'apliquen els noms ni els idiomes triats. Obre «Puja» una altra vegada des de la Biblioteca i revisa «Mostra les pistes».",
     'no cabe una copia donde ya está el archivo': 'no hi cap una còpia on ja és el fitxer',
     'sin copia': 'sense còpia',
     'el original {reason}, y el ajuste «No hacer nunca copias reflink» está activado': "l'original {reason}, i l'opció «No facis mai còpies reflink» està activada",

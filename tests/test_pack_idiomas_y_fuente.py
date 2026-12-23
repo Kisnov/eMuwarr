@@ -134,7 +134,9 @@ def test_el_remux_de_cada_capitulo_lleva_el_idioma_que_dice_el_nombre(isolated_d
     ajustes = {"idiomas": {"1": "spa"}}
     for item_id, ruta in capitulos:
         overrides = uq._overrides_de_pack(ruta, ajustes)
-        assert list(overrides.values()) == [{"language": "spa"}]
+        # Fijada a su pista: si otra subida reordena el capítulo antes de aplicarlo, sigue yendo a la misma.
+        assert [(ov["language"], ov["pista"]["type"], bool(ov["pista"]["uid"])) for ov in overrides.values()] == [
+            ("spa", "audio", True)]
         plan = build_remux_plan(item_id, conn=conn, ruta=ruta, idiomas=idiomas_elegidos(overrides))
         audio = [t for t in plan["tracks"] if t["type"] == "audio"]
         assert [t["language_after"] for t in audio][0] == "spa"
