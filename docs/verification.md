@@ -45,6 +45,20 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   tag) from the package's versions page, since GHCR counts per version and has no API for it; the package's own total
   also counts `:dev`/`:pr-<n>` and can drop when `limpieza-ghcr.yml` deletes them.
 - `herramientas.yml` (weekly) runs `scripts/actualizar_herramientas.py`: mkbrr, go-bdinfo and oxipng are `ARG`s in the Dockerfile that Dependabot doesn't see, so it opens a PR to `dev` (branch `chore/herramientas-imagen`) when a version has been out 7 days (oxipng's sha256 come from the release's asset digests). With `github.token` that PR doesn't start CI or the `:pr-<n>` image: close and reopen it. ffmpeg, mediainfo and mkvtoolnix come from Debian's apt, unpinned.
+- `web.yml` publishes the project site (`sitio/` plus `docs/capturas/`) to GitHub Pages on pushes to `dev` that touch
+  `sitio/`, `docs/capturas/`, the frontend favicons or the workflow itself, or by hand.
+- `trivy.yml` (daily, or by hand) scans the published `:latest` and `:dev` images with Trivy's official image pinned by
+  digest (CRITICAL/HIGH vulnerabilities that already have a fix) and uploads the SARIF to Code scanning, next to CodeQL.
+- `claude.yml` runs Claude Code when Kisnov posts a new comment containing `@claude` on an issue, a PR or a PR's code
+  (one run at a time per issue or PR; needs the `CLAUDE_CODE_OAUTH_TOKEN` secret).
+- `diagnostico-fallos.yml` checks each open `bug` issue on open, edit and reopen: when its «Diagnóstico» field is
+  empty, a placeholder or under 40 characters, it adds the `falta-diagnostico` label and asks once in a comment; an edit
+  with a real diagnostic removes the label.
+- `fusionar-dependabot.yml` runs after CI completes on a Dependabot PR to `dev` (never `dependabot/docker/…`): when
+  every update in its commit is a patch, or a minor outside 0.x, it waits for the rest of the checks and merges it with
+  a merge commit (`gh pr merge --merge`); majors, 0.x minors and base-image updates wait for a manual review. It never
+  checks out the PR, and the merge (with `github.token`) doesn't trigger the push workflows, so `:dev` is rebuilt by
+  the next push.
 - `zizmor.yml` audits the workflows and `dependabot.yml` when `.github/` changes; run `zizmor --gh-token "$(gh auth token)" .` locally (without a token it skips online audits) before pushing a workflow edit.
 
 ## Releases and manifests
