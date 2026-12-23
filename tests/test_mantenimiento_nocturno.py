@@ -266,7 +266,8 @@ def test_optimizing_waits_for_a_short_write_of_a_request(conn):
     ending.start()
     try:
         assert mant.optimizar_base(conn) is True
-        assert conn.execute("SELECT COUNT(*) FROM sqlite_stat1").fetchone()[0] > 0
+        if sqlite3.sqlite_version_info >= (3, 46):  # an older one ignores the flag to look at every table
+            assert conn.execute("SELECT COUNT(*) FROM sqlite_stat1").fetchone()[0] > 0
     finally:
         ending.join()
         writer.close()
