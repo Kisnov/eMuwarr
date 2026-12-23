@@ -1298,7 +1298,7 @@ def test_the_checks_ignore_the_link_the_job_would_replace(entorno, untagged_mkv,
         assert _mkv_info(r["visto"]["prepared_path"])["pistas"][2][1] == "spa"
 
 
-@pytest.mark.parametrize("change", [None, "same tracker", "original replaced"])
+@pytest.mark.parametrize("change", [None, "same tracker", "original replaced", "another language", "untagged there"])
 def test_the_checks_count_the_tagged_copy_another_tracker_prepared(entorno, untagged_mkv, monkeypatch, change):
     """The first upload tagged a reflink copy and the setting was turned off later: the second tracker shares that file
     and writes nothing, so the untagged original doesn't block it. If it would not be shared, it does."""
@@ -1311,14 +1311,29 @@ def test_the_checks_count_the_tagged_copy_another_tracker_prepared(entorno, unta
     assert first["job"]["status"] == "ready", first["logs"]
     entorno["conn"].execute("UPDATE upload_jobs SET status = 'completed', torrent_subido = 1 WHERE id = ?", (first["id"],))
     entorno["conn"].commit()
-    _sin_copias_reflink(entorno, True)
+    # Without the setting too: what is there goes as it is, it isn't written again.
+    _sin_copias_reflink(entorno, change not in ("another language", "untagged there"))
+    prepared = Path(first["visto"]["prepared_path"])
     if change == "original replaced":
         os.utime(movie["f"], (1, 1))
+    elif change == "untagged there":  # left by a version that let it through
+        prepared.unlink()
+        shutil.copyfile(untagged_mkv, prepared)
     tracker = "emu" if change == "same tracker" else "nobs"
+    chosen = {"idiomas": {"2": "cat"}} if change == "another language" else None
 
-    check = next(c for c in run_upload_checks(entorno["conn"], movie["id"], scope="content", tracker=tracker)["checks"]
-                 if c["id"] == "idioma_audio")
-    assert (check["status"], check.get("fix")) == (("fail", "reflink_setting") if change else ("ok", None))
+    check = next(c for c in run_upload_checks(entorno["conn"], movie["id"], scope="content", tracker=tracker,
+                                              ajustes=chosen)["checks"] if c["id"] == "idioma_audio")
+    assert (check["status"], check.get("fix")) == (
+        ("ok", None) if not change else ("fail", None) if "language" in change or "there" in change
+        else ("fail", "reflink_setting"))
+    if change == "another language":
+        assert check["message"] == (
+            f"«{prepared.name}» ya está preparado para la subida #{first['id']} con el audio en ENG / ESP, no en "
+            "ENG / CAT, y retocarlo rompería ese torrent. Elige los mismos idiomas.")
+        return  # the job shares the file whatever was chosen
+    if change == "untagged there":
+        assert "la pista de audio 2 no tiene idioma (und) en el archivo que siembra" in check["message"]
 
     # The job agrees.
     second = _subir(entorno, movie["id"], movie["proposal_id"], tracker=tracker)

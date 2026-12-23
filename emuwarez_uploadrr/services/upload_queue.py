@@ -999,13 +999,7 @@ def queue_copia_a_otro_tracker(conn, fuente: dict, tracker: str, *, lote_id: str
     # Una subida de antes de exigir idioma en cada pista: su archivo siembra, y retocarlo rompería ese torrent.
     sin_idioma = _sin_idioma_preparado(fuente.get("prepared_path"))
     if sin_idioma:
-        return {"status": "blocked", "job": None, "errors": [
-            i18n.t("{reason} Es el archivo que siembra la subida #{job_id}: no se sube a otro tracker.",
-                   reason=_no_se_lee(sin_idioma[0]), job_id=fuente["id"]) if sin_idioma[1] is None else
-            i18n.t("«{file}»: la pista de audio {tracks} no tiene idioma (und) en el archivo que siembra la subida "
-                   "#{job_id}, y retocarlo rompería ese torrent: no se sube a otro tracker.",
-                   file=os.path.basename(sin_idioma[0]), tracks=", ".join(map(str, sin_idioma[1])),
-                   job_id=fuente["id"])]}
+        return {"status": "blocked", "job": None, "errors": [_untagged_seeded(sin_idioma, fuente["id"])]}
 
     def _json(columna: str):
         try:
@@ -1380,6 +1374,17 @@ def _sin_idioma_preparado(ruta: str | None) -> tuple[str, list[int] | None] | No
         if sin:
             return fichero, sin
     return None
+
+
+def _untagged_seeded(untagged: tuple[str, list[int] | None], job_id: int) -> str:
+    """Why the file upload `job_id` seeds, with what _sin_idioma_preparado found in it, goes to no other tracker."""
+    fichero, pistas = untagged
+    if pistas is None:
+        return i18n.t("{reason} Es el archivo que siembra la subida #{job_id}: no se sube a otro tracker.",
+                      reason=_no_se_lee(fichero), job_id=job_id)
+    return i18n.t("«{file}»: la pista de audio {tracks} no tiene idioma (und) en el archivo que siembra la subida "
+                  "#{job_id}, y retocarlo rompería ese torrent: no se sube a otro tracker.",
+                  file=os.path.basename(fichero), tracks=", ".join(map(str, pistas)), job_id=job_id)
 
 
 def _no_se_lee(fichero: str) -> str:
@@ -2296,16 +2301,30 @@ def _preparada_para_otro_tracker(conn, ruta: str, t: "_Trabajo") -> dict | None:
     return filas[0]
 
 
-def shares_tagged_preparation(conn, destino: str, item_id: int, tracker: str, ficheros: list, *,
-                              is_season: bool = False) -> bool:
-    """Whether an upload of this item to `tracker` would share what another tracker's left in `destino` (the reuse
-    _paso_preparar does) with every audio track tagged there: then nothing is written in the originals. `ficheros` as in
-    _Trabajo."""
+def shared_preparation(conn, destino: str, item_id: int, tracker: str, ficheros: list, *, idiomas: dict | None = None,
+                       is_season: bool = False) -> tuple[bool, str | None]:
+    """(whether an upload of this item to `tracker` would share what another tracker's left in `destino`, as
+    _paso_preparar decides; why it can't go if so). Nothing is written then, neither in the original nor in that file:
+    its own audio tags are the ones uploaded, so they must all be there and be the ones wanted (`idiomas`, chosen by
+    position, and what the originals say). `ficheros` as in _Trabajo."""
+    from .mkv_remux import idiomas_de_las_pistas
     job = _Trabajo(job_id=0, conn=conn, job={"tracker": tracker}, item={}, item_id=item_id, is_season=is_season,
                    overrides=None, season_overrides={})
     other = _preparada_para_otro_tracker(conn, destino, job)
-    return (other is not None and _motivo_preparacion_cambiada(other, destino, ficheros, is_season) is None
-            and _sin_idioma_preparado(destino) is None)
+    if other is None or _motivo_preparacion_cambiada(other, destino, ficheros, is_season) is not None:
+        return False, None
+    if untagged := _sin_idioma_preparado(destino):
+        return True, _untagged_seeded(untagged, other["id"])
+    for _i, original, nombre in ficheros:
+        wanted = (idiomas_de_las_pistas(original, overrides=_overrides_de_pack(original, {"idiomas": idiomas}))
+                  if is_season else idiomas_de_las_pistas(original, idiomas=idiomas))
+        there = idiomas_de_las_pistas(os.path.join(destino, nombre) if is_season else destino, only_tags=True)
+        # Sorted: preparing may have put the tracks in another order. An unknown one is asked for by its own check.
+        if wanted and there and "UND" not in wanted and sorted(wanted) != sorted(there):
+            return True, i18n.t("«{file}» ya está preparado para la subida #{job_id} con el audio en {there}, no en "
+                                "{wanted}, y retocarlo rompería ese torrent. Elige los mismos idiomas.",
+                                file=nombre, job_id=other["id"], there=" / ".join(there), wanted=" / ".join(wanted))
+    return True, None
 
 
 def _reutilizar_de_otro_tracker(t: "_Trabajo", otra: dict) -> bool:

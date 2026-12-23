@@ -234,6 +234,10 @@ queue: dict[str, str] = {
     "El job original no tiene un elemento de biblioteca asociado.": "The original job has no library item.",
     "Ya se reintentó (subida #{job_id}): reintenta el último intento de la cadena.":
         "It was already retried (upload #{job_id}): retry the latest attempt in the chain.",
+    "«{file}» ya está preparado para la subida #{job_id} con el audio en {there}, no en {wanted}, y retocarlo rompería "
+    "ese torrent. Elige los mismos idiomas.":
+        "“{file}” is already prepared for upload #{job_id} with its audio in {there}, not in {wanted}, and changing it "
+        "would break that torrent. Choose the same languages.",
     "{reason} Es el archivo que siembra la subida #{job_id}: no se sube a otro tracker.":
         "{reason} It is the file upload #{job_id} seeds: it is not uploaded to another tracker.",
     "«{file}»: la pista de audio {tracks} no tiene idioma (und) en el archivo que siembra la subida #{job_id}, y "
