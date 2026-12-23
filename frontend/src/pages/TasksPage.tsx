@@ -726,8 +726,8 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   const [runs, setRuns] = useState<Record<string, RunState>>({})
   const startedRuns = useRef(new Set<string>())
   // The runs by hand the server goes on with, started here or found running (after coming back to the page), each with
-  // the last read of the list asked for before it: only a later one can say how it ended.
-  const followedRuns = useRef(new Map<string, number>())
+  // the last read of the list asked for before it (only a later one can say how it ended) and the task's last run then.
+  const followedRuns = useRef(new Map<string, { since: number; lastRunAt: string | null }>())
   // Each task's last runs as last read. A push event or a run moves the generation on, so they are read again.
   const [recentRuns, setRecentRuns] = useState<Record<string, CachedRuns>>({})
   const [runsGeneration, setRunsGeneration] = useState(0)
@@ -760,18 +760,25 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   // Until a list has arrived, a quiet read that fails is not quiet: there is nothing on screen to keep.
   const loadedOnce = useRef(false)
   const settleRuns = useCallback((list: ScheduledTask[], read: number) => {
-    for (const [key, since] of [...followedRuns.current]) {
-      const run = list.find(x => x.task_key === key)?.manual_run
+    for (const [key, { since, lastRunAt }] of [...followedRuns.current]) {
+      const task = list.find(x => x.task_key === key)
+      const run = task?.manual_run
       if (read <= since || run?.running) continue
       followedRuns.current.delete(key)
       startedRuns.current.delete(key)
-      const result: RunResult = run?.result
-        ? { ok: run.result.status !== 'failed', text: run.result.summary, at: Date.now() }
-        : { ok: false, text: run?.error || lostRun(), at: Date.now() }
+      // Dated by the server, like last_run_at: read late, it must not hide a later run.
+      const at = Date.parse(run?.finished_at ?? '') || Date.now()
+      let result: RunResult | null = run?.result
+        ? { ok: run.result.status !== 'failed', text: run.result.summary, at }
+        : { ok: false, text: run?.error || lostRun(), at }
+      // Forgotten in a restart, but the task noted a run meanwhile: its own line says how that went.
+      if (!run && task && task.last_run_at !== lastRunAt) result = null
       setRuns(r => ({ ...r, [key]: { running: false, result } }))
     }
     for (const x of list) {
-      if (x.manual_run?.running && !followedRuns.current.has(x.task_key)) followedRuns.current.set(x.task_key, read)
+      if (x.manual_run?.running && !followedRuns.current.has(x.task_key)) {
+        followedRuns.current.set(x.task_key, { since: read, lastRunAt: x.last_run_at })
+      }
     }
   }, [])
   const load = useCallback(async (silencioso = false) => {
@@ -958,7 +965,7 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
     try {
       // It goes on in the server and may take minutes: `load` says how it ended, now or on the event it publishes.
       await runScheduledTaskNow(key)
-      followedRuns.current.set(key, lastRead.current)
+      followedRuns.current.set(key, { since: lastRead.current, lastRunAt: task.last_run_at })
     } catch (e: unknown) {
       const text = e instanceof Error && e.message ? e.message : t('Error al ejecutar la tarea')
       startedRuns.current.delete(key)

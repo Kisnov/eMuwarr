@@ -646,6 +646,33 @@ describe('Tareas: the list and the open task\'s panel', () => {
     })
   })
 
+  describe('a run by hand and a later run of the same task', () => {
+    const at = (last_run_at: string) => ({ ...structuredClone(TAREA), manual_allowed: true, last_run_at })
+    const row = () => datos(fila('Sincronizar peticiones'))
+    const runNow = async () => {
+      await act(async () => { rowRunButton('Sincronizar peticiones')!.click() })
+      await esperar()
+    }
+
+    it('its result read late does not hide the scheduled run that failed after it', async () => {
+      vi.mocked(getScheduledTasks).mockResolvedValue([at('2026-12-12T09:00:00+00:00')])
+      runThenList([{ ...at('2026-12-12T10:05:00+00:00'), last_summary: 'Tiempo de espera agotado',
+        manual_run: ended('12 peticiones leídas') }])
+      await montar()
+      await runNow()
+      expect(row()).toMatchObject({ linea: 'Tiempo de espera agotado', error: true })
+    })
+
+    it('forgotten in a restart after the task noted its end, the task\'s own line says how it went', async () => {
+      vi.mocked(getScheduledTasks).mockResolvedValue([at('2026-12-12T09:00:00+00:00')])
+      runThenList([{ ...at('2026-12-12T10:05:00+00:00'), last_status: 'completed', last_summary: '12 peticiones leídas',
+        manual_run: null }])
+      await montar()
+      await runNow()
+      expect(row()).toMatchObject({ linea: '12 peticiones leídas', error: false })
+    })
+  })
+
   it('an older read of the list that answers last does not replace a newer one', async () => {
     const answers: ((v: ScheduledTask[]) => void)[] = []
     vi.mocked(getScheduledTasks).mockResolvedValueOnce([healthy, structuredClone(TAREA)])
