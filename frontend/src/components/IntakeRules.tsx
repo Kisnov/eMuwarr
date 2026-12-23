@@ -9,6 +9,8 @@ export function IntakeRules({ instanceId }: { instanceId: number }) {
   const tagId = useId()
   const [loaded, setLoaded] = useState<IntakeRulesResponse | null>(null)
   const [form, setForm] = useState<Rules | null>(null)
+  // The trackers offered before the last save, for the ones it no longer offers.
+  const [offeredBefore, setOfferedBefore] = useState<IntakeRulesResponse['available_trackers']>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
@@ -44,7 +46,9 @@ export function IntakeRules({ instanceId }: { instanceId: number }) {
   const toggleTracker = (id: string, on: boolean) =>
     set({ trackers: on ? [...form.trackers.filter(x => x !== id), id] : form.trackers.filter(x => x !== id) })
   // It also brings a tracker chosen before that can't be uploaded to now (its key was removed), to untick it.
-  const choices = loaded.available_trackers
+  // One ticked again while it saved is not in that answer: it stays, or it would be saved without being seen.
+  const choices = [...loaded.available_trackers, ...offeredBefore.filter(tr =>
+    form.trackers.includes(tr.id) && !loaded.available_trackers.some(x => x.id === tr.id))]
 
   async function save() {
     if (saving || !form || !changed) return
@@ -55,6 +59,7 @@ export function IntakeRules({ instanceId }: { instanceId: number }) {
     try {
       const saved = await saveIntakeRules(id, { ...sent, tag: sent.tag.trim() })
       if (current.current !== id) return
+      setOfferedBefore(choices)
       setLoaded(saved)
       // What was changed while it saved stays, still to be saved.
       setForm(p => (p && JSON.stringify(p) !== JSON.stringify(sent) ? p : soloReglas(saved)))

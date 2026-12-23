@@ -69,6 +69,23 @@ describe('IntakeRules', () => {
     expect(boton('Guardar')!.getAttribute('aria-disabled')).toBeNull()   // still to save
   })
 
+  it('a tracker without a key, ticked again while its removal saved, is still there to see and untick', async () => {
+    vi.mocked(getIntakeRules).mockResolvedValue({ ...APAGADA, enabled: true, trackers: ['emu', 'nobs'] })
+    const slow = diferida<IntakeRulesResponse>()
+    vi.mocked(saveIntakeRules).mockReturnValue(slow.promesa)
+    await montar(<IntakeRules instanceId={3} />)
+    await esperar(() => campo<HTMLInputElement>('eMuwarez'))
+    await pulsar(campo<HTMLInputElement>('eMuwarez'))
+    await pulsar(boton('Guardar'))
+    await pulsar(campo<HTMLInputElement>('eMuwarez'))
+    await act(async () => { slow.resolver({ ...APAGADA, enabled: true, trackers: ['nobs'],
+      available_trackers: [{ id: 'nobs', name: 'N.O.B.S' }] }) })
+    await esperar(() => texto().includes('Guardado'))
+    expect(campo<HTMLInputElement>('eMuwarez')!.checked).toBe(true)
+    await pulsar(campo<HTMLInputElement>('eMuwarez'))
+    expect(campo<HTMLInputElement>('eMuwarez')).toBeFalsy()   // unticked: no longer offered
+  })
+
   it('a failed read offers a retry', async () => {
     vi.mocked(getIntakeRules).mockRejectedValueOnce(new Error('red')).mockResolvedValue(APAGADA)
     await montar(<IntakeRules instanceId={3} />)

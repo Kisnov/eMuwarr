@@ -65,6 +65,26 @@ def test_automatic_requests_leave_out_a_tracker_without_a_requests_api(conn):
         auto_requests.save_config(conn, {"tracker": "oe"})
 
 
+def test_automatic_requests_still_go_to_eMuwarez_with_only_the_old_cli_key(conn, monkeypatch):
+    """Its requests are read with that key, so it can be chosen and the other settings saved."""
+    monkeypatch.setattr(cli_config, "emu_api_key", lambda: "clave-del-cli")
+    assert [o["id"] for o in auto_requests.options(conn)] == ["emu"]
+    assert auto_requests.save_config(conn, {"days": 3})["days"] == 3
+    set_setting(conn, "emu.api_key", "")  # removed in Configuración: no longer
+    assert auto_requests.options(conn) == []
+
+
+def test_automatic_requests_go_back_to_the_chosen_tracker_when_its_key_returns(conn):
+    _key(conn, "emu")
+    _key(conn, "nobs")
+    auto_requests.save_config(conn, {"tracker": "emu"})
+    _key(conn, "emu", "")
+    assert auto_requests.save_config(conn, {"days": 3})["tracker"] == "nobs"  # meanwhile, the one that has a key
+    _key(conn, "emu")
+    config = auto_requests.read_config(conn)
+    assert (config["tracker"], config["days"]) == ("emu", 3)
+
+
 def test_an_intake_folder_keeps_the_trackers_it_was_saved_with(conn):
     set_setting(conn, intake_folder._key(1), '{"trackers": ["emu"]}')
     _key(conn, "nobs")

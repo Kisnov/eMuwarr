@@ -7,7 +7,7 @@ import json
 import pytest
 
 from emuwarez_uploadrr.database import set_state
-from emuwarez_uploadrr.services import auto_requests
+from emuwarez_uploadrr.services import auto_requests, cli_config
 from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY
 from emuwarez_uploadrr.services.requests import SYNC_COMPLETA_KEY
 from emuwarez_uploadrr.services.settings import set_setting_canonical
@@ -27,6 +27,12 @@ def conn(isolated_db):
     init_db(c)
     _read_everything(c, EMU)
     return c
+
+
+@pytest.fixture
+def emu_key(monkeypatch):
+    """eMuwarez's requests are read (here, with the old CLI's key): it can be chosen."""
+    monkeypatch.setattr(cli_config, "emu_api_key", lambda: "key")
 
 
 def _read_everything(c, tracker):

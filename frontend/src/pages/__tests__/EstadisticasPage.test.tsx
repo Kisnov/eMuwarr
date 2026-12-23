@@ -84,6 +84,30 @@ describe('EstadisticasPage', () => {
     expect(document.querySelector('#est-grupo-mis-subidas')).toBeNull()
   })
 
+  it('while the next tracker loads, the figures keep the name of the one whose key was removed', async () => {
+    pedirTrackers.mockResolvedValueOnce([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+      .mockResolvedValue([{ id: 'nobs', nombre: 'N.O.B.S' }])
+    pedir.mockImplementation((_dias, id) => id === 'nobs' ? new Promise(() => {})
+      : Promise.resolve({ dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01', { hit_and_runs: 1 })] }))
+    let show: (visible: boolean) => void = () => {}
+    const Section = () => {
+      const [visible, setVisible] = useState(true)
+      show = setVisible
+      return (
+        <SyncContext.Provider value={{ lastInvalidatedAt: 0 } as never}>
+          <SeccionVisible visible={visible}><EstadisticasPage /></SeccionVisible>
+        </SyncContext.Provider>
+      )
+    }
+    await montar(<Section />)
+    await esperar(() => texto().includes('H&R en eMuwarez'))
+    await act(async () => { show(false) })
+    await act(async () => { show(true) })
+    await esperar(() => pedir.mock.calls.some(c => c[1] === 'nobs'))
+    expect(texto()).toContain('H&R en eMuwarez')
+    expect(texto()).not.toContain('H&R en N.O.B.S')
+  })
+
   it('lleva el objetivo del paso «Estadísticas» del tour', async () => {
     pedir.mockResolvedValue({ dias: 90, ritmos: SIN_RITMOS, puntos: [] })
     await montar(<EstadisticasPage />)
