@@ -128,6 +128,21 @@ describe('Asistente de primera configuración', () => {
     expect(boton('Continuar')!.disabled).toBe(false)
   })
 
+  it('al cambiar de paso el foco va al título del nuevo; al abrir no se mueve', async () => {
+    vi.mocked(testEmuwarezConnection).mockResolvedValue({ ok: true, service: 'emuwarez', status: 'ok', message: '' })
+    await montar()
+    const h2 = () => contenedor.querySelector('h2')!
+    expect(document.activeElement).not.toBe(h2())
+    await escribir(contenedor.querySelector<HTMLInputElement>('#setup-campo-4')!, 'clave-123')
+    await pulsar(boton('Probar conexión')!)
+    await pulsar(boton('Continuar')!)
+    expect(titulo()).toContain('Instancias')
+    expect(document.activeElement).toBe(h2())
+    await pulsar(boton('Atrás')!)
+    expect(titulo()).toContain('eMuwarez')
+    expect(document.activeElement).toBe(h2())
+  })
+
   it('«Entiendo, continuar sin añadir instancias» habilita Continuar y se queda para poder desmarcarla', async () => {
     await montar({ ...ESTADO, emu_configured: true, next_step: 'instances' })
     expect(titulo()).toContain('Instancias')
