@@ -14,8 +14,7 @@ describe('grupoDePeticion', () => {
   const casos: [string, GrupoPeticion][] = [
     ['ready_to_upload', 'lista'], ['preflight_needed', 'lista'], ['needs_nomenclature', 'lista'],
     ['partially_available', 'parcial'], ['spec_mismatch', 'parcial'], ['no_castellano', 'parcial'], ['excluded_group', 'parcial'],
-    ['downloading', 'parcial'], ['pending_import', 'parcial'], ['import_error', 'parcial'],
-    ['no_local_match', 'sin_copia'], ['file_missing', 'sin_copia'],
+    ['no_local_match', 'sin_copia'],
     ['claimed', 'cerrada'], ['claimed_unknown', 'cerrada'], ['pending_approval', 'cerrada'], ['filled', 'cerrada'],
     ['already_exists', 'cerrada'], ['uploaded', 'cerrada'], ['uploading', 'cerrada'],
   ]

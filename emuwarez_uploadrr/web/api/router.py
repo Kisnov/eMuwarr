@@ -19,7 +19,6 @@ from .tracker_stats import router as tracker_stats_router
 from .logs import router as logs_router
 from .diagnostics import router as diagnostics_router
 from .maintenance import router as maintenance_router
-from .arr_health import router as arr_health_router
 from .request_readiness import router as request_readiness_router
 from .settings import router as settings_router
 from .integration_tests import router as integration_tests_router
@@ -39,9 +38,6 @@ api_router.include_router(setup_router)
 api_router.include_router(auth_router)
 api_router.include_router(instances_router)
 api_router.include_router(dashboard_router)
-# arr_health_router must come before library_router so /library/diagnostics
-# and /library/recommendations/refresh don't get swallowed by /library/{item_id}
-api_router.include_router(arr_health_router)
 api_router.include_router(library_router)
 # request_readiness_router must come before requests_router so /requests/readiness,
 # /requests/prioritized and /requests/{id}/readiness|candidates don't collide with

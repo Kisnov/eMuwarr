@@ -37,11 +37,6 @@ Los argumentos entre corchetes son opcionales.
 |---|---|
 | `library list [--status STATUS] [--request REQUEST] [--nomenclature NOMENCLATURE] [--type TYPE] [--search SEARCH] [--limit LIMIT]` | Listar biblioteca |
 | `library show ID` | Ver detalle de item |
-| `library verify-files [--limit LIMIT] [--status STATUS]` | Verificar existencia de archivos en disco (solo lectura). `--limit`: Máximo de items a verificar; `--status`: Filtrar por estado (ej: Disponible) |
-| `library verify-file ID` | Verificar un archivo concreto |
-| `library recommendations` | Recalcular recomendaciones para toda la biblioteca |
-| `library recommendation ID` | Ver recomendación de un item |
-| `library diagnostics [--limit LIMIT] [--status STATUS]` | Listar diagnósticos de biblioteca |
 
 ## `requests` — Peticiones EMU
 
@@ -63,14 +58,6 @@ Los argumentos entre corchetes son opcionales.
 |---|---|
 | `missing list [--limit LIMIT]` | Listar faltantes |
 | `missing create-request LIBRARY_ID [--dry-run]` | Preparado para futuro: crear petición EMU desde faltante |
-| `missing diagnostics [--limit LIMIT]` | Faltantes enriquecidos con queue/history/recomendación |
-
-## `arr` — Diagnóstico avanzado Radarr/Sonarr
-
-| Comando | Qué hace |
-|---|---|
-| `arr health` | Mostrar salud de instancias ARR |
-| `arr refresh-health [--no-queue] [--no-history] [--history-size HISTORY_SIZE]` | Refrescar queue e historial ARR y actualizar diagnósticos. `--no-queue`: Omitir lectura de queue; `--no-history`: Omitir lectura de historial; `--history-size`: Número de entradas de historial (default: 100) |
 
 ## `nomenclature` — Nomenclatura eMuwarez: `apply` renombra el archivo solo si está en la carpeta de subidas (uno de la biblioteca no se renombra), el resto no modifica archivos
 

@@ -100,13 +100,6 @@ library: dict[str, str] = {
     "1 instancia comprobada, {down} sin responder": "1 instance checked, {down} not responding",
     "{n} instancias comprobadas, {down} sin responder": "{n} instances checked, {down} not responding",
     "; sincronizada al volver: {nombres}": "; synced when it came back: {nombres}",
-    # services/arr_health.py (instance health, queue and history) and library_verification.py
-    "No se pudo consultar la instancia": "Could not query the instance",
-    "No se pudo leer la cola": "Could not read the queue",
-    "No se pudo leer el historial": "Could not read the history",
-    "conexión fallida": "connection failed",
-    "tipo desconocido: {tipo}": "unknown type: {tipo}",
-    "error al inspeccionar": "error while inspecting",
     # services/filesystem_apply.py (renaming in the uploads folder)
     "Los archivos de la biblioteca no se renombran: conservan el nombre de Radarr/Sonarr y el de eMuwarez lo lleva el "
     "enlace de la carpeta de subidas.":

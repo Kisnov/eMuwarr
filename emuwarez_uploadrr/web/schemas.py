@@ -539,20 +539,9 @@ class DashboardSummaryResponse(BaseModel):
     uploads_completed: int = 0
     uploads_failed: int = 0
     last_upload_at: Optional[str] = None
-    # Phase 8A — ARR health and filesystem diagnostics
-    arr_health_ok: int = 0
-    arr_health_warning: int = 0
-    arr_health_error: int = 0
-    files_verified: int = 0
-    files_missing_on_disk: int = 0
-    items_ready_for_nomenclature: int = 0
-    items_ready_for_upload: int = 0
-    items_waiting_download: int = 0
-    items_need_arr_review: int = 0
     # Phase 8B — request readiness counts
     requests_ready_to_upload: int = 0
     requests_need_nomenclature: int = 0
-    requests_waiting_download: int = 0
     requests_blocked: int = 0
 
 
@@ -827,14 +816,6 @@ class LibraryItemResponse(BaseModel):
     peticion_heredada: Optional[Literal["serie", "temporada"]] = None
     nomenclature_status: str
     updated_at: Optional[str] = None
-    # Phase 8A fields (optional — may not be populated yet)
-    file_exists: Optional[bool] = None
-    file_verified_at: Optional[str] = None
-    diagnostic_status: Optional[str] = None
-    diagnostic_summary: Optional[str] = None
-    recommended_action: Optional[str] = None
-    arr_queue_status: Optional[str] = None
-    arr_history_status: Optional[str] = None
     # Phase 11E — poster extracted from Radarr/Sonarr's raw images[] at sync time
     poster_url: Optional[str] = None
     # Fanart/backdrop counterpart to poster_url, same source — used as the

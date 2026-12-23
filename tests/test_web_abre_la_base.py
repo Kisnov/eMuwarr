@@ -45,7 +45,6 @@ def test_no_endpoint_opens_its_own_connection():
 
 @pytest.mark.parametrize("method, path, body", [
     ("GET", "/api/dashboard/summary", None),
-    ("GET", "/api/arr/health", None),
     ("GET", "/api/instances", None),
     ("POST", "/api/integrations/test/tmdb", {}),
     ("GET", "/api/library/filter-options", None),

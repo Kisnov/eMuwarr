@@ -64,11 +64,7 @@ const GRUPO_POR_PREPARACION: Record<string, GrupoPeticion> = {
   no_castellano: 'parcial',
   excluded_group: 'parcial',
   not_allowed: 'parcial',
-  downloading: 'parcial',
-  pending_import: 'parcial',
-  import_error: 'parcial',
   no_local_match: 'sin_copia',
-  file_missing: 'sin_copia',
   claimed: 'cerrada',
   claimed_unknown: 'cerrada',
   pending_approval: 'cerrada',
@@ -144,10 +140,6 @@ const MOTIVOS_CORTOS: Record<string, string> = {
   no_castellano: t('Sin castellano'),
   excluded_group: t('Grupo de otro tracker'),
   not_allowed: t('No lo admite el tracker'),
-  downloading: t('Descargando'),
-  pending_import: t('Sin importar aún'),
-  import_error: t('Error al importar'),
-  file_missing: t('Falta el archivo'),
 }
 
 export function motivoDeLaPreparacion(item: Pick<RequestItemResponse, 'readiness_status'>): string | null {

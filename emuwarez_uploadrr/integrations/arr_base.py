@@ -81,11 +81,9 @@ def arr_request(
     *,
     data: Any = None,
     timeout: int = _DEFAULT_TIMEOUT,
-    lectura_larga: bool = False,
 ) -> Any:
     """Low-level HTTP request that raises ``ArrClientError`` subclasses. The whole call has a clock limit of `timeout`
-    + 5 s; `lectura_larga` (a whole library, a queue or history page) raises it, and httpx's timeout with it, as
-    `http_cliente.plazos` says."""
+    + 5 s."""
     body: bytes | None = None
     headers = {
         "Accept": "application/json",
@@ -97,7 +95,7 @@ def arr_request(
         headers["Content-Type"] = "application/json"
     # Estos mensajes llegan a la interfaz, al log y a la base: sin usuario:clave@ de la URL ni la API key repetida.
     url_segura = tapar_claves(url_sin_claves(url), api_key)
-    red, plazo = http_cliente.plazos(timeout, lectura_larga=lectura_larga)
+    red, plazo = http_cliente.plazos(timeout)
     try:
         # Redirects only to the same server (or its http to https upgrade): httpx would forward X-Api-Key to any host.
         # `con_plazo` bounds the whole call, DNS included (httpx's timeout doesn't cover a stuck resolver).
@@ -130,8 +128,8 @@ def arr_request(
         raise ArrApiError(bad_response_message(site_of(url_segura))) from exc
 
 
-def registros_de(data: Any, que: str) -> list[dict]:
-    """Los registros de una página de cola o historial (`{"records": [...]}`, o una lista a secas). Cualquier otra
+def _registros_de(data: Any, que: str) -> list[dict]:
+    """Los registros de una página de la cola (`{"records": [...]}`, o una lista a secas). Cualquier otra
     cosa lanza: devolver [] haría pasar un fallo por «no hay nada»."""
     if isinstance(data, dict):
         data = data.get("records")
@@ -151,7 +149,7 @@ def todas_las_paginas(pedir: Callable[[int, int], Any], que: str) -> list[dict]:
     total = 0
     for pagina in range(1, _MAX_PAGINAS + 1):
         data = pedir(pagina, _TAMANO_PAGINA)
-        registros += registros_de(data, que)
+        registros += _registros_de(data, que)
         total = data.get("totalRecords") if isinstance(data, dict) else None
         if not isinstance(total, int) or len(registros) >= total:
             return registros
@@ -195,5 +193,5 @@ def safe_api_key(api_key: str) -> str:
 
 __all__ = [
     "ArrClientError", "ArrConnectionError", "ArrAuthError", "ArrApiError",
-    "normalize_base_url", "join_api_path", "arr_request", "safe_api_key", "registros_de", "todas_las_paginas",
+    "normalize_base_url", "join_api_path", "arr_request", "safe_api_key", "todas_las_paginas",
 ]

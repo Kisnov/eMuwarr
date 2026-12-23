@@ -128,7 +128,6 @@ export interface DashboardSummaryResponse {
   // Phase 8B — request readiness (used by "Peticiones eMuwarez")
   requests_ready_to_upload?: number
   requests_need_nomenclature?: number
-  requests_waiting_download?: number
   requests_blocked?: number
   // Phase 5B — already computed backend-side, just missing from the type
   requests_total?: number
@@ -298,14 +297,6 @@ export interface LibraryItemResponse {
   peticion_heredada?: 'serie' | 'temporada' | null
   nomenclature_status: string
   updated_at: string | null
-  // Phase 8A
-  file_exists: boolean | null
-  file_verified_at: string | null
-  diagnostic_status: string | null
-  diagnostic_summary: string | null
-  recommended_action: string | null
-  arr_queue_status: string | null
-  arr_history_status: string | null
   // Phase 11E
   poster_url: string | null
   backdrop_url: string | null

@@ -235,28 +235,6 @@ def test_an_english_preparation_failure_still_counts_per_item():
     assert failure_reason(interrupted) is None
 
 
-def test_a_down_instance_in_english(isolated_db, monkeypatch):
-    """Instances shows these when a Radarr/Sonarr doesn't answer: no Spanish left in them."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import arr_health
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    conn.execute("INSERT INTO instances (id, type, name, url, api_key) VALUES (1, 'radarr', 'Radarr', 'http://r', 'k')")
-    conn.commit()
-    set_language("en")
-    monkeypatch.setattr(arr_health, "radarr_test_connection", lambda inst: {"ok": False})
-    assert arr_health.collect_instance_health(1, conn)["error"] == "connection failed"
-
-    def boom(inst):
-        raise RuntimeError("sql")
-
-    monkeypatch.setattr(arr_health, "radarr_test_connection", boom)
-    assert arr_health.collect_instance_health(1, conn)["error"] == (
-        "Could not query the instance: unexpected error (the details are in the logs)")
-    assert arr_health.collect_instance_health(2, conn)["error"] == "Instance not found"
-    conn.close()
-
-
 def test_one_synced_instance_is_singular():
     from emuwarez_uploadrr.web.api.library import _sync_message
     set_language("en")

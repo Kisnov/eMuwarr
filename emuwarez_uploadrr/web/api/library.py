@@ -76,7 +76,6 @@ def _ignore_specials(conn) -> bool:
 
 
 def _to_lib_response(row: dict, conn=None, rollups: Optional[dict] = None) -> LibraryItemResponse:
-    file_exists_raw = row.get("file_exists")
     nomenclature_status = row["nomenclature_status"]
     local_status = row["local_status"]
     size_bytes = row.get("size_bytes")
@@ -188,13 +187,6 @@ def _to_lib_response(row: dict, conn=None, rollups: Optional[dict] = None) -> Li
         request_status=row["request_status"],
         nomenclature_status=nomenclature_status,
         updated_at=row.get("updated_at"),
-        file_exists=bool(file_exists_raw) if file_exists_raw is not None else None,
-        file_verified_at=row.get("file_verified_at"),
-        diagnostic_status=row.get("diagnostic_status"),
-        diagnostic_summary=row.get("diagnostic_summary"),
-        recommended_action=row.get("recommended_action"),
-        arr_queue_status=row.get("arr_queue_status"),
-        arr_history_status=row.get("arr_history_status"),
         poster_url=row.get("poster_url"),
         backdrop_url=row.get("backdrop_url"),
         emu_in_catalog=row.get("emu_in_catalog"),

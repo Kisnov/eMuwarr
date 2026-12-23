@@ -65,10 +65,6 @@ export const requests: Record<string, string> = {
   'Grupo de otro tracker': "Another tracker's group",
   'No lo admite el tracker': "The tracker doesn't accept it",
   'No lo admite eMuwarez': "eMuwarez doesn't accept it",
-  'Descargando': 'Downloading',
-  'Sin importar aún': 'Not imported yet',
-  'Error al importar': 'Import error',
-  'Falta el archivo': 'File missing',
   // utils/elegibilidad.ts
   'sin castellano': 'no Castilian audio',
   '{n} de {total}': '{n} of {total}',

@@ -953,8 +953,7 @@ def _huella_del_plan(season_id: int, conn) -> tuple[str, str]:
     estable = hashlib.sha256()
     for fila in filas:
         estable.update(repr(sorted(
-            (k, v) for k, v in fila.items()
-            if k not in _COLUMNAS_SIN_HUELLA and not k.startswith("arr_queue_"))).encode())
+            (k, v) for k, v in fila.items() if k not in _COLUMNAS_SIN_HUELLA)).encode())
         for ruta in (fila.get("path"), fila.get("prepared_path")):
             if not ruta or fila.get("item_type") != "episode":
                 continue
