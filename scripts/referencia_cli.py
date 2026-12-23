@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Escribe README_CLI_READY.md a partir de `build_parser()`: la referencia de la CLI no se edita a mano.
+"""Escribe docs/cli.md a partir de `build_parser()`: la referencia de la CLI no se edita a mano.
 
     python3 scripts/referencia_cli.py
 """
@@ -99,4 +99,4 @@ def generar() -> str:
 
 
 if __name__ == "__main__":
-    (RAIZ / "README_CLI_READY.md").write_text(generar(), encoding="utf-8", newline="\n")
+    (RAIZ / "docs" / "cli.md").write_text(generar(), encoding="utf-8", newline="\n")
