@@ -35,7 +35,7 @@ from ...services.tracker_options import (
 from ...services.trackers import EMU, TRACKERS
 from ...services.integration_tests import test_tmdb_connection, test_emuwarez_connection
 from ...database import get_setting_canonical
-from ...integrations.base import lleva_credenciales
+from ...integrations.base import lleva_credenciales, url_ilegible
 from ...integrations.qbittorrent import misma_webui
 
 router = APIRouter(tags=["settings"])
@@ -479,9 +479,12 @@ def update_settings(
         qbit_antes = leer_ajuste(conn, "qbit_url") or ""
         # A new URL with `user:password@` would be stored and shown verbatim; one saved by an earlier version still
         # saves unchanged (the form always sends it back).
-        if (body.qbit_url is not None and body.qbit_url.strip() != qbit_antes.strip()
-                and lleva_credenciales(body.qbit_url)):
-            raise HTTPException(status_code=422, detail=i18n.t(ERROR_URL_QBIT_CON_CREDENCIALES))
+        if body.qbit_url is not None and body.qbit_url.strip() != qbit_antes.strip():
+            if lleva_credenciales(body.qbit_url):
+                raise HTTPException(status_code=422, detail=i18n.t(ERROR_URL_QBIT_CON_CREDENCIALES))
+            if url_ilegible(body.qbit_url):
+                raise HTTPException(status_code=422, detail=i18n.t(
+                    "La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido"))
         qbit_movido = (body.qbit_url is not None and bool(body.qbit_url.strip() or qbit_antes.strip())
                        and not misma_webui(body.qbit_url, qbit_antes))
         if (qbit_movido and body.qbit_url.strip() and not (body.qbit_password or "").strip()

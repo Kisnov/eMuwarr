@@ -446,10 +446,34 @@ def test_la_url_de_qbit_no_puede_llevar_usuario_ni_clave(client, auth_headers, m
     their own fields."""
     resp = client.put("/api/settings", json={"qbit_url": mala}, headers=auth_headers)
     assert resp.status_code == 422 and "SECRETO" not in resp.text
-    assert "usuario ni contraseña" in resp.json()["detail"]
+    assert resp.json()["detail"] == _QBIT_CON_CREDENCIALES
     assert client.get("/api/settings", headers=auth_headers).json()["qbit_url"] is None
     resp = client.post("/api/setup/qbit", json={"url": mala}, headers=auth_headers)
     assert resp.status_code == 400 and "SECRETO" not in resp.text
+    assert resp.json()["detail"] == _QBIT_CON_CREDENCIALES
+    assert client.get("/api/settings", headers=auth_headers).json()["qbit_url"] is None
+
+
+_QBIT_CON_CREDENCIALES = "La URL de qBittorrent no puede llevar usuario ni contraseña: escríbelos en sus campos"
+_QBIT_NO_VALIDA = "La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido"
+
+
+@pytest.mark.parametrize("mala, detalle", [
+    ("http://admin:SECRETO@[::1", _QBIT_CON_CREDENCIALES),
+    ("http://admin:SECRETO@qbit.lan]", _QBIT_CON_CREDENCIALES),
+    ("http://admin:SECRETO@qbit.lan:puerto", _QBIT_CON_CREDENCIALES),
+    ("http://[::1", _QBIT_NO_VALIDA),
+    ("http://qbit.lan:puerto", _QBIT_NO_VALIDA),
+])
+def test_una_url_de_qbit_que_no_se_puede_leer_no_se_guarda(client, auth_headers, mala, detalle):
+    """One whose host part can't be parsed can't be checked for a `user:password@` either: the settings and the
+    wizard refuse it."""
+    resp = client.put("/api/settings", json={"qbit_url": mala}, headers=auth_headers)
+    assert resp.status_code == 422 and "SECRETO" not in resp.text
+    assert resp.json()["detail"] == detalle
+    resp = client.post("/api/setup/qbit", json={"url": mala}, headers=auth_headers)
+    assert resp.status_code == 400 and "SECRETO" not in resp.text
+    assert resp.json()["detail"] == detalle
     assert client.get("/api/settings", headers=auth_headers).json()["qbit_url"] is None
 
 

@@ -11,7 +11,7 @@ from ..database import borrar_biblioteca
 from ..i18n import N_, t
 from ..integrations import radarr, sonarr
 from ..integrations.base import (
-    ERROR_URL_CON_CREDENCIALES, IntegrationError, lleva_credenciales, normalize_base_url, texto_de_error,
+    ERROR_URL_CON_CREDENCIALES, IntegrationError, lleva_credenciales, normalize_base_url, texto_de_error, url_ilegible,
 )
 from ..models import InstanceConfig, InstanceType
 
@@ -20,13 +20,16 @@ logger = logging.getLogger(__name__)
 _VALID_INSTANCE_TYPES = (InstanceType.RADARR.value, InstanceType.SONARR.value, InstanceType.CARPETA.value)
 
 
+ERROR_URL_NO_VALIDA = N_("La URL debe empezar por http:// o https:// e incluir un host válido")
+
+
 def _destino(instance_type: str, url: str) -> str:
     """La URL de Radarr/Sonarr, o la ruta de una carpeta manual (sin http:// delante)."""
     if instance_type == InstanceType.CARPETA.value:
         from .library.carpeta import ruta_de_carpeta
         return ruta_de_carpeta(url)
     if (url or "").strip().startswith("/"):
-        raise ValueError(t("La URL debe empezar por http:// o https:// e incluir un host válido"))
+        raise ValueError(t(ERROR_URL_NO_VALIDA))
     return normalize_base_url(url)
 
 
@@ -63,6 +66,8 @@ def add_instance(
     # Stored and shown verbatim (the instance list, Settings): no `user:password@` in a new one.
     if instance_type != InstanceType.CARPETA.value and lleva_credenciales(url):
         raise ValueError(t(ERROR_URL_CON_CREDENCIALES))
+    if instance_type != InstanceType.CARPETA.value and url_ilegible(url):
+        raise ValueError(t(ERROR_URL_NO_VALIDA))
     if test_connection:
         result = test_connection_params(instance_type, url, api_key, name)
         if not result.get("ok"):
@@ -104,9 +109,11 @@ def update_instance(
         sets.append("url = ?")
         params.append(_destino(actual.type if actual else "", url))
         # One saved by an earlier version with `user:password@` still saves unchanged (the edit form sends it back).
-        if (actual is not None and actual.type != InstanceType.CARPETA.value and params[-1] != actual.url
-                and lleva_credenciales(params[-1])):
-            raise ValueError(t(ERROR_URL_CON_CREDENCIALES))
+        if actual is not None and actual.type != InstanceType.CARPETA.value and params[-1] != actual.url:
+            if lleva_credenciales(params[-1]):
+                raise ValueError(t(ERROR_URL_CON_CREDENCIALES))
+            if url_ilegible(params[-1]):
+                raise ValueError(t(ERROR_URL_NO_VALIDA))
         if actual is not None and actual.type == InstanceType.CARPETA.value and params[-1] != actual.url:
             from .intake_folder import root_identity, snapshot
             # Read before the transaction (it walks the disk), and only when the path changes: a pause or a rename

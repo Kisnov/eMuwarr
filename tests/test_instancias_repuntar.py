@@ -1,6 +1,8 @@
 """Renombrar y repuntar una instancia de Radarr/Sonarr."""
 from __future__ import annotations
 
+import pytest
+
 from emuwarez_uploadrr.services.instances import (
     AVISO_SIN_RESPUESTA, aviso_si_cambia_el_destino, get_instance, update_instance,
 )
@@ -84,12 +86,41 @@ def test_una_url_nueva_con_usuario_y_clave_no_se_guarda(conn, client, auth_heade
                       headers=auth_headers)
 
     assert resp.status_code == 400 and "SECRETO" not in resp.text
-    assert "usuario ni contraseña" in resp.json()["detail"]
+    assert resp.json()["detail"] == _CON_CREDENCIALES
     assert get_instance(conn, RADARR).url == "http://radarr" and llamadas == []
     resp = client.post("/api/instances", json={"type": "sonarr", "name": "Sonarr B", "url": "https://u:p@sonarr",
                                                 "api_key": "k"}, headers=auth_headers)
-    assert resp.status_code == 400 and "usuario ni contraseña" in resp.json()["detail"]
+    assert resp.status_code == 400 and resp.json()["detail"] == _CON_CREDENCIALES
     assert llamadas == []
+
+
+_CON_CREDENCIALES = "La URL no puede llevar usuario ni contraseña (usuario:clave@)"
+_NO_VALIDA = "La URL debe empezar por http:// o https:// e incluir un host válido"
+
+
+@pytest.mark.parametrize("mala, detalle", [
+    ("http://admin:SECRETO@[::1", _CON_CREDENCIALES),
+    ("http://admin:SECRETO@otra]", _CON_CREDENCIALES),
+    ("http://admin:SECRETO@otra:puerto", _CON_CREDENCIALES),
+    ("http://[::1", _NO_VALIDA),
+    ("http://otra:puerto", _NO_VALIDA),
+    ("http://otra:99999", _NO_VALIDA),
+])
+def test_una_url_nueva_que_no_se_puede_leer_no_se_guarda(conn, client, auth_headers, monkeypatch, mala, detalle):
+    """One whose host part can't be parsed can't be checked for a `user:password@` either: refused on create and edit."""
+    llamadas = _prueba_de_conexion(monkeypatch, {"ok": True})
+
+    resp = client.put(f"/api/instances/{RADARR}", json={"url": mala, "api_key": "otra"}, headers=auth_headers)
+
+    assert resp.status_code == 400 and "SECRETO" not in resp.text
+    assert resp.json()["detail"] == detalle
+    assert get_instance(conn, RADARR).url == "http://radarr"
+    resp = client.post("/api/instances", json={"type": "sonarr", "name": "Sonarr B", "url": mala, "api_key": "k"},
+                       headers=auth_headers)
+    assert resp.status_code == 400 and "SECRETO" not in resp.text
+    assert resp.json()["detail"] == detalle
+    assert llamadas == []
+    assert conn.execute("SELECT COUNT(*) FROM instances WHERE name = 'Sonarr B'").fetchone()[0] == 0
 
 
 def test_una_url_con_usuario_y_clave_ya_guardada_se_puede_volver_a_guardar(conn, client, auth_headers, monkeypatch):

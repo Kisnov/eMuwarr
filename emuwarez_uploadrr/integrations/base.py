@@ -285,12 +285,23 @@ ERROR_URL_CON_CREDENCIALES = N_("La URL no puede llevar usuario ni contraseña (
 
 
 def lleva_credenciales(url: Optional[str]) -> bool:
-    """Whether the URL carries a `user:password@` (or a bare `@`) before its host. An unparsable one says no: whoever
-    checks the URL's shape refuses it for that."""
+    """Whether the URL carries a `user:password@` (or a bare `@`) before its host. One urlsplit cannot read is judged
+    on its raw text between `//` and the path."""
+    texto = (url or "").strip()
     try:
-        return "@" in urllib.parse.urlsplit((url or "").strip()).netloc
+        return "@" in urllib.parse.urlsplit(texto).netloc
     except ValueError:
-        return False
+        return "@" in re.split(r"[/?#]", texto.partition("//")[2], maxsplit=1)[0]
+
+
+def url_ilegible(url: Optional[str]) -> bool:
+    """Whether the URL's host part cannot be read (an unclosed `[`, a port that is not a number): a new one like that
+    is refused when saved, as it could never be used."""
+    try:
+        urllib.parse.urlsplit((url or "").strip()).port
+    except ValueError:
+        return True
+    return False
 
 
 def url_sin_claves(url: str) -> str:
