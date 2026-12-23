@@ -101,7 +101,8 @@ if [ "$modo" = "--rapid" ]; then
     falta "frontend (tsc, vitest i18n)" "cd frontend && npm ci"
   fi
 else
-  # The same coverage floors as ci.yml: 78 % for the app, 55 % for Uploadrr. One process per core, as in CI.
+  # The same coverage floors as ci.yml: 78 % for the app, 55 % for Uploadrr. One process per core, as in CI,
+  # if pytest-xdist is installed.
   procesos=""
   if tiene_python_mod xdist; then procesos="-n logical"; fi
   if tiene_python_mod pytest && tiene_python_mod pytest_cov && tiene_python_mod fastapi; then
