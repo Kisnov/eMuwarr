@@ -378,3 +378,165 @@ def test_personal_signature_upgrade_preserves_existing_bbcode():
         init_db(conn)
         assert conn.execute("SELECT personal_signature FROM upload_jobs").fetchone()[0] == 1
         assert get_state(conn, "schema_version") == str(SCHEMA_VERSION)
+
+
+# ---------------------------------------------------------------------------
+# Data backfills run only when crossing their schema, not on every bump
+# ---------------------------------------------------------------------------
+
+def _item(conn, status: str, checked_at=None) -> int:
+    return conn.execute(
+        "INSERT INTO library_items (item_type, title, local_status, path, nomenclature_status, nomenclature_checked_at)"
+        " VALUES ('movie', 'Movie', 'Disponible', '/data/movies/Movie.mkv', ?, ?)", (status, checked_at)).lastrowid
+
+
+def _nomenclatura(item_id: int) -> str:
+    with db() as conn:
+        return conn.execute("SELECT nomenclature_status FROM library_items WHERE id = ?", (item_id,)).fetchone()[0]
+
+
+def test_a_schema_bump_keeps_the_verdict_of_an_applied_rename():
+    """Applying a rename sets 'Correcta' without nomenclature_checked_at; the schema 23 cleanup reset it on every bump."""
+    with db() as conn:
+        renombrado = _item(conn, "Correcta")
+    _base_de_la_version_anterior()
+
+    preparar_base()
+
+    assert _nomenclatura(renombrado) == "Correcta"
+
+
+def test_crossing_schema_24_still_clears_stale_nomenclature_verdicts():
+    with db() as conn:
+        viejo = _item(conn, "No adaptada")
+        comprobado = _item(conn, "No adaptada", checked_at="2026-01-01T00:00:00")
+        set_state(conn, "schema_version", "23")
+    olvidar_esquema()
+
+    preparar_base()
+
+    assert _nomenclatura(viejo) == "No comprobada"
+    assert _nomenclatura(comprobado) == "No adaptada"
+
+
+def test_a_schema_bump_does_not_bring_back_deleted_default_settings():
+    with db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM settings WHERE key IN ('default_release_tag', 'uploadrr.timeout')"
+                            ).fetchone()[0] == 2  # a new database gets them
+        conn.execute("DELETE FROM settings WHERE key IN ('default_release_tag', 'uploadrr.timeout')")
+    _base_de_la_version_anterior()
+
+    preparar_base()
+
+    with db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM settings WHERE key IN ('default_release_tag', 'uploadrr.timeout')"
+                            ).fetchone()[0] == 0
+
+
+def test_crossing_schema_13_seeds_the_default_settings():
+    with db() as conn:
+        conn.execute("DELETE FROM settings WHERE key IN ('default_release_tag', 'uploadrr.timeout')")
+        set_state(conn, "schema_version", "11")
+    olvidar_esquema()
+
+    preparar_base()
+
+    with db() as conn:
+        assert dict(conn.execute("SELECT key, value FROM settings WHERE key IN ('default_release_tag', 'uploadrr.timeout')"
+                                 ).fetchall()) == {"default_release_tag": "EMUWAREZ", "uploadrr.timeout": "7200"}
+
+
+def test_a_schema_bump_does_not_rerun_old_upload_backfills():
+    """The torrent_subido (schema 44), trailer_estado (54) and domain (39) backfills only run when crossing them."""
+    with db() as conn:
+        job = conn.execute(
+            "INSERT INTO upload_jobs (title, path, status, stage, result_url, created_at, updated_at) VALUES"
+            " ('X', '', 'completed', 'completed', 'https://emuwarez.com/torrents/1', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ).lastrowid
+        conn.execute("INSERT INTO upload_job_logs (upload_job_id, level, message, stream, created_at, sequence)"
+                     " VALUES (?, 'info', 'Torrent URL: https://emu-warez.com/torrents/1', 'stdout', CURRENT_TIMESTAMP, 1)",
+                     (job,))
+        conn.execute("INSERT INTO upload_artifacts (upload_job_id, artifact_type, url, created_at)"
+                     " VALUES (?, 'trailer_url', 'https://youtube.com/watch?v=a', CURRENT_TIMESTAMP)", (job,))
+        conn.execute("UPDATE upload_jobs SET torrent_subido = 0, trailer_estado = NULL WHERE id = ?", (job,))
+    _base_de_la_version_anterior()
+
+    preparar_base()
+
+    with db() as conn:
+        fila = conn.execute("SELECT torrent_subido, trailer_estado, result_url FROM upload_jobs WHERE id = ?",
+                            (job,)).fetchone()
+    assert tuple(fila) == (0, None, "https://emuwarez.com/torrents/1")
+
+
+# ---------------------------------------------------------------------------
+# Schema 74: indexes for lookups that scanned whole tables
+# ---------------------------------------------------------------------------
+
+_INDICES_74 = {
+    "idx_emu_catalog_tracker_torrent": "emu_catalog",
+    "idx_request_matches_request_confidence": "request_matches",
+    "idx_nomenclature_proposals_item": "nomenclature_proposals",
+    "idx_upload_artifacts_job": "upload_artifacts",
+    "idx_task_runs_name": "task_runs",
+}
+
+_CONSULTAS_74 = {
+    "idx_emu_catalog_tracker_torrent": ("DELETE FROM emu_catalog WHERE tracker = ? AND torrent_id = ?", ("emu", "1")),
+    "idx_request_matches_request_confidence": (
+        ("SELECT ri.id FROM request_items ri WHERE (SELECT rm.status FROM request_matches rm"
+         " WHERE rm.request_item_id = ri.id ORDER BY rm.confidence DESC LIMIT 1) = ?"), ("Compatible",)),
+    "idx_nomenclature_proposals_item": (
+        ("SELECT * FROM nomenclature_proposals WHERE library_item_id = ? AND status != 'expired'"
+         " ORDER BY created_at DESC LIMIT 1"), (1,)),
+    "idx_upload_artifacts_job": ("SELECT * FROM upload_artifacts WHERE upload_job_id = ? ORDER BY id ASC", (1,)),
+    "idx_task_runs_name": ("SELECT * FROM task_runs WHERE name = ? ORDER BY id DESC LIMIT ?", ("sync-library", 20)),
+}
+
+
+def _indices(conn) -> dict:
+    return {nombre: tabla for nombre, tabla in conn.execute(
+        "SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%'")}
+
+
+def test_upgrading_from_schema_73_adds_the_query_indexes_and_uses_them():
+    with db() as conn:
+        for nombre in _INDICES_74:
+            conn.execute(f"DROP INDEX {nombre}")
+        set_state(conn, "schema_version", "73")
+    olvidar_esquema()
+
+    preparar_base()
+
+    with db() as conn:
+        assert get_state(conn, "schema_version") == str(SCHEMA_VERSION)
+        assert _INDICES_74.items() <= _indices(conn).items()
+        for nombre, (sql, args) in _CONSULTAS_74.items():
+            plan = " ".join(fila[-1] for fila in conn.execute(f"EXPLAIN QUERY PLAN {sql}", args))
+            assert nombre in plan, (nombre, plan)
+    assert list((db_path().parent / "backups").glob("pre-migracion-*-v73.db"))
+
+
+def test_the_index_migration_runs_twice_and_tolerates_duplicate_catalog_rows():
+    with db() as conn:
+        for _ in range(2):  # a legacy duplicate: a UNIQUE index would refuse it
+            conn.execute("INSERT INTO emu_catalog (tracker, torrent_id, name) VALUES ('emu', '7', 'GRUPO')")
+        database._migrate_query_indexes(conn)
+        database._migrate_query_indexes(conn)
+        assert _INDICES_74.items() <= _indices(conn).items()
+    _base_de_la_version_anterior()
+    preparar_base()
+    with db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM emu_catalog WHERE torrent_id = '7'").fetchone()[0] == 2
+
+
+def test_the_best_match_index_keeps_picking_the_highest_confidence():
+    with db() as conn:
+        items = [_item(conn, "N/A") for _ in range(3)]
+        peticion = conn.execute("INSERT INTO request_items (emu_id, title) VALUES ('1', 'X')").lastrowid
+        for item, confianza, estado in zip(items, (0.4, 0.9, 0.9), ("Parcial", "Compatible", "No compatible")):
+            conn.execute("INSERT INTO request_matches (library_item_id, request_item_id, status, confidence)"
+                         " VALUES (?, ?, ?, ?)", (item, peticion, estado, confianza))
+        mejor = conn.execute("SELECT library_item_id FROM request_matches WHERE request_item_id = ?"
+                             " ORDER BY confidence DESC LIMIT 1", (peticion,)).fetchone()[0]
+    assert mejor == items[1]  # on a tie, the oldest match, as without the index
