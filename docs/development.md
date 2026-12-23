@@ -61,7 +61,9 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 ## Audio and push events
 
 - Audio languages: `und`/empty (and `mis`/`mul`) is missing data. In an MKV it blocks the upload until the real language
-  is set in «Ver pistas» (`upload_checks` «idioma_audio», and the prepared file in `upload_queue._populate_ready`); in
+  is set in «Ver pistas» (`upload_checks` «idioma_audio», and the prepared file in `upload_queue._populate_ready`). When
+  the track's name says it («Castellano»), preparing the upload writes that tag (`mkv_remux.build_track_plan`); what the
+  prepared file carries is what counts, so with the tracks in «Ninguno» or a file that can't be edited it blocks too. In
   another container the app can't tag it, so an MP4/AVI/TS… only warns to convert it to MKV and an ISO passes. `zxx` is a
   deliberate «no dialogue» tag, valid on every tracker and left out of the release name. Never group the two
   (`emu_format._SIN_IDIOMA` vs `SIN_DIALOGO`).

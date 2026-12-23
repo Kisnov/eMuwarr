@@ -388,13 +388,14 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     idioma que el usuario eligió en el asistente para una pista que no lo trae.
     Solo cuenta para una pista sin idioma (igual que mkv_remux.build_track_plan):
     así el nombre y el remux nunca dicen cosas distintas. Una pista que sigue sin idioma no entra en el nombre y sale en
-    `pistas_sin_idioma`.
+    `pistas_sin_idioma`. `untagged_audio` adds those whose language only their name says: preparing the upload writes it
+    (build_track_plan), unless the tracks are in «Ninguno».
 
     `conn`: la conexión de quien llama, para leer los mappings y el ajuste de la
     herramienta de Source sin abrir otra en cada fichero.
 
     Shape: {available: bool, message: str|None, rows: [{field, mediainfo, emu}],
-            audio_summary: str|None, pistas_sin_idioma: [int]}
+            audio_summary: str|None, pistas_sin_idioma: [int], untagged_audio: [int]}
     """
     from .path_mapping import resolve_local_path
 
@@ -595,6 +596,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     # 5.1" es "JPN TrueHD 5.1": quien lo lea busca lo mejor que va a oír.
     best_by_lang: dict[str, tuple[tuple[int, int], str, str]] = {}
     sin_idioma: list[int] = []
+    untagged: list[int] = []
     principales = pistas_principales(audio_tracks)
     for i, tr in enumerate(audio_tracks, 1):
         # Comentarios y audiodescripción salen en la ficha, pero no en el nombre.
@@ -602,6 +604,8 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         raw_lang = tr.get("Language") or tr.get("Language_String") or ""
         lang = track_language(tr)
         elegido = (idiomas_audio or {}).get(i)
+        if emu_format.resolve_language(raw_lang) == "UND" and not (elegido and lang == "UND"):
+            untagged.append(i)
         if elegido and lang == "UND":
             lang = emu_format.resolve_language(elegido)
         codec = media_probe.audio_codec(tr)
@@ -666,6 +670,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
 
     report = {"available": True, "message": None, "rows": rows, "audio_summary": audio_summary,
               "resolution": resolution, "pistas_sin_idioma": sin_idioma,
+              "untagged_audio": untagged,
                "audio_by_language": audio_by_language,
                "source_signals": source_signals,
                # Forced subtitles marked wrong and audio tracks that don't last as long as the video: notices only.

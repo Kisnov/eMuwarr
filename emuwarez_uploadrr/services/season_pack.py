@@ -544,8 +544,11 @@ def _capitulos_con_audio_sin_idioma(episode_entries: list[dict], conn,
                                     idiomas_audio: dict[int, str] | None = None) -> list:
     """Los capítulos MKV con alguna pista de audio sin idioma, contando ya con los
     idiomas elegidos (el informe ya está en caché). Los que no son MKV, aparte:
-    _avisos_no_mkv."""
-    return [e["episode"].get("episode_number") for e in _sin_idioma_en(episode_entries, idiomas_audio, conn)
+    _avisos_no_mkv. With the tracks in «Ninguno», also those whose language only
+    the track's name says: nothing will write it."""
+    from .mkv_remux import modo_pistas, toca_el_fichero
+    which = "pistas_sin_idioma" if toca_el_fichero(modo_pistas(conn)) else "untagged_audio"
+    return [e["episode"].get("episode_number") for e in _sin_idioma_en(episode_entries, idiomas_audio, conn, which)
             if e["episode"]["path"].lower().endswith(".mkv")]
 
 
@@ -561,14 +564,15 @@ def _avisos_no_mkv(episode_entries: list[dict], conn=None) -> list[str]:
     return [t("Capítulo(s) {n}: {aviso}", n=_numeros(capitulos), aviso=aviso) for aviso, capitulos in por_aviso.items()]
 
 
-def _sin_idioma_en(episode_entries: list[dict], idiomas_audio: dict[int, str] | None, conn=None) -> list[dict]:
-    """Los capítulos con alguna pista de audio sin idioma según MediaInfo."""
+def _sin_idioma_en(episode_entries: list[dict], idiomas_audio: dict[int, str] | None, conn=None,
+                   which: str = "pistas_sin_idioma") -> list[dict]:
+    """Los capítulos con alguna pista de audio sin idioma según MediaInfo (`which`: la lista del informe que se mira)."""
     from .media_info_service import build_mediainfo_report
     # build_mediainfo_report ya aplica los mappings: se le pasa la ruta guardada,
     # sin mapear, para no aplicarlos dos veces.
     return [e for e in episode_entries if e["episode"].get("path")
             and build_mediainfo_report(e["episode"]["path"], idiomas_audio=idiomas_audio,
-                                       conn=conn).get("pistas_sin_idioma")]
+                                       conn=conn).get(which)]
 
 
 def aviso_audio_sin_idioma_del_pack(capitulos: list) -> Optional[str]:

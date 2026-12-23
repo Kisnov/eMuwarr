@@ -1373,7 +1373,7 @@ def _sin_idioma_preparado(ruta: str | None) -> tuple[str, list[int] | None] | No
     for fichero in ficheros:
         if not (fichero.lower().endswith(".mkv") and os.path.isfile(fichero)):
             continue
-        pistas = idiomas_de_las_pistas(fichero)
+        pistas = idiomas_de_las_pistas(fichero, only_tags=True)
         if pistas is None:
             return fichero, None
         sin = [i for i, c in enumerate(pistas, 1) if c == "UND"]

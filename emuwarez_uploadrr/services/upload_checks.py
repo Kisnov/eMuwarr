@@ -504,12 +504,14 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         item = with_file_languages(item)
 
         # 1b. Cada pista de audio con su idioma, contando los elegidos en «Ver pistas». Sin leer las pistas de un MKV,
-        # lo que diga la biblioteca. Fuera de un MKV la app no puede etiquetarlas: no bloquea (tracker_rules.non_mkv_notice).
+        # lo que diga la biblioteca. A language only the track's name says is written when preparing; with the tracks in
+        # «Ninguno» it isn't, so there it is missing. Fuera de un MKV la app no puede etiquetarlas: no bloquea
+        # (tracker_rules.non_mkv_notice).
         from .emu_format import audio_sin_idioma
         from .mkv_remux import idiomas_de_las_pistas
         from .tracker_rules import non_mkv_notice, untagged_audio_reason
         elegidos = (ajustes or {}).get("idiomas") if escribe else None
-        pistas = idiomas_de_las_pistas(local_path, idiomas=elegidos)
+        pistas = idiomas_de_las_pistas(local_path, idiomas=elegidos, only_tags=not escribe)
         sin_lengua = [i for i, c in enumerate(pistas or [], 1) if c == "UND"]
         falta = bool(sin_lengua) or (pistas is None and audio_sin_idioma(item.get("audio_languages")))
         if falta and not (local_path or "").lower().endswith(".mkv"):
