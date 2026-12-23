@@ -16,18 +16,10 @@ from pydantic import BaseModel, Field
 import sqlite3
 
 from ...i18n import t
-from ..dependencies import get_db, require_auth
-from ..runtime import _db_path
+from ..dependencies import get_db, open_db, require_auth
 from ..schemas import IntegrationTestResult, TestDiscordRequest, TestTelegramRequest
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
-
-
-def _get_conn():
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
 
 
 @router.post("/test/discord", response_model=IntegrationTestResult)
@@ -40,7 +32,7 @@ def test_discord(
 
     webhook_url = body.webhook_url
     if not webhook_url:
-        with _get_conn() as conn:
+        with open_db() as conn:
             webhook_url = get_setting_canonical(conn, "notify.discord.webhook_url")
 
     result = send_discord_test(webhook_url)
@@ -58,7 +50,7 @@ def test_telegram(
     bot_token = body.bot_token
     chat_id = body.chat_id
     if not bot_token or not chat_id:
-        with _get_conn() as conn:
+        with open_db() as conn:
             if not bot_token:
                 bot_token = get_setting_canonical(conn, "notify.telegram.bot_token")
             if not chat_id:
@@ -82,7 +74,7 @@ def list_feed(
     from emuwarez_uploadrr.services import notification_center as nc
 
     limit = max(1, min(limit, 100))
-    with _get_conn() as conn:
+    with open_db() as conn:
         return {
             "notifications": nc.list_notifications(conn, limit=limit, unread_only=unread_only),
             "unread_count": nc.unread_count(conn),
@@ -96,7 +88,7 @@ def mark_one_read(
 ) -> dict:
     from emuwarez_uploadrr.services import notification_center as nc
 
-    with _get_conn() as conn:
+    with open_db() as conn:
         nc.mark_read(conn, notification_id)
         conn.commit()
         return {"ok": True, "unread_count": nc.unread_count(conn)}
@@ -133,7 +125,7 @@ def mark_all_read(
 ) -> dict:
     from emuwarez_uploadrr.services import notification_center as nc
 
-    with _get_conn() as conn:
+    with open_db() as conn:
         nc.mark_all_read(conn)
         conn.commit()
         return {"ok": True, "unread_count": 0}
@@ -146,7 +138,7 @@ def delete_one(
 ) -> dict:
     from emuwarez_uploadrr.services import notification_center as nc
 
-    with _get_conn() as conn:
+    with open_db() as conn:
         nc.delete_notification(conn, notification_id)
         conn.commit()
         return {"ok": True, "unread_count": nc.unread_count(conn)}
@@ -158,7 +150,7 @@ def delete_all(
 ) -> dict:
     from emuwarez_uploadrr.services import notification_center as nc
 
-    with _get_conn() as conn:
+    with open_db() as conn:
         nc.delete_all_notifications(conn)
         conn.commit()
         return {"ok": True, "unread_count": 0}

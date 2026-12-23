@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
 
 from ...i18n import t
-from ..dependencies import get_db, require_auth
+from ..dependencies import get_db, open_db, require_auth
 from ..runtime import get_app_version
 from ..schemas import RuntimeDiagnosticsResponse, VersionResponse
 
@@ -29,10 +29,8 @@ def failure_report(
     current_user: dict = Depends(require_auth),
 ) -> str:
     """El diagnóstico para pegar en un informe de fallo; con `job_id`, también el final del registro de esa subida."""
-    from emuwarez_uploadrr.database import db
     from emuwarez_uploadrr.services.failure_report import diagnostics
-    from ..runtime import _db_path
-    with db(_db_path()) as conn:
+    with open_db() as conn:
         text = diagnostics(conn, job_id=job_id, hide=ocultar)
     if text is None:
         raise HTTPException(status_code=404, detail=t("Job no encontrado."))

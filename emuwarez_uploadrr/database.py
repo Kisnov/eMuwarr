@@ -81,7 +81,7 @@ def connect(path: Optional[Path] = None, *, entre_hilos: bool = False) -> sqlite
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     # Concurrent requests each open their own connection (see require_auth,
-    # every endpoint's _get_conn()). Without this, two connections racing to
+    # get_db and open_db). Without this, two connections racing to
     # write at the same moment (e.g. a table-rebuild migration) get an
     # immediate "database is locked"/"table already exists" error instead of
     # one simply waiting its turn.

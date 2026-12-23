@@ -6,21 +6,13 @@ from pydantic import ValidationError
 
 from ...i18n import t
 from ...integrations.base import texto_de_error
-from ..dependencies import require_auth
-from ..runtime import _db_path
+from ..dependencies import open_db, require_auth
 from ..schemas import (
     AddInstanceRequest, InstanceLastSync, InstanceSafeResponse, InstanceTestResponse, IntakeRules, IntakeRulesResponse,
     IntakeTracker, OkResponse, SyncResponse, UpdateInstanceRequest,
 )
 
 router = APIRouter(prefix="/instances", tags=["instances"])
-
-
-def _get_conn():
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
 
 
 def _row_to_safe(row: dict) -> InstanceSafeResponse:
@@ -43,7 +35,7 @@ def _row_to_safe(row: dict) -> InstanceSafeResponse:
 
 @router.get("", response_model=list[InstanceSafeResponse])
 def list_instances(current_user: dict = Depends(require_auth)) -> list[InstanceSafeResponse]:
-    with _get_conn() as conn:
+    with open_db() as conn:
         from ...services.instances import instance_list_snapshot
         rows, counts, syncs = instance_list_snapshot(conn)
     result = []
@@ -66,7 +58,7 @@ def create_instance(
     current_user: dict = Depends(require_auth),
 ) -> OkResponse:
     from emuwarez_uploadrr.services.instances import add_instance
-    with _get_conn() as conn:
+    with open_db() as conn:
         try:
             # Verify the *arr connection before persisting — a well-formed but
             # unreachable/unauthorized instance must not be created.
@@ -90,7 +82,7 @@ def update_instance_endpoint(
     Leaving api_key blank keeps the currently stored key, same convention
     as the Settings API keys, but only while the URL stays the same."""
     from emuwarez_uploadrr.services.instances import clave_para_el_destino, get_instance, update_instance
-    with _get_conn() as conn:
+    with open_db() as conn:
         inst = get_instance(conn, instance_id)
         if not inst:
             raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
@@ -123,7 +115,7 @@ def delete_instance_endpoint(
     """Borra la instancia y lo que se sincronizó de ella; sus subidas se quedan en el historial."""
     from emuwarez_uploadrr.services.instances import get_instance, remove_instance
     from emuwarez_uploadrr.services.library import SyncAlreadyRunning
-    with _get_conn() as conn:
+    with open_db() as conn:
         inst = get_instance(conn, instance_id)
         if not inst:
             raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
@@ -147,7 +139,7 @@ def get_intake_rules(instance_id: int, current_user: dict = Depends(require_auth
     group and marks, and whether they upload by themselves."""
     from emuwarez_uploadrr.services.instances import get_instance
     from emuwarez_uploadrr.services.intake_folder import get_rules
-    with _get_conn() as conn:
+    with open_db() as conn:
         inst = get_instance(conn, instance_id)
         if not inst or inst.type != "carpeta":
             raise HTTPException(status_code=404, detail=t("Carpeta manual no encontrada"))
@@ -159,7 +151,7 @@ def put_intake_rules(instance_id: int, body: IntakeRules,
                      current_user: dict = Depends(require_auth)) -> IntakeRulesResponse:
     from emuwarez_uploadrr.services.intake_folder import save_rules
     from emuwarez_uploadrr.services.library import SyncAlreadyRunning
-    with _get_conn() as conn:
+    with open_db() as conn:
         try:
             rules = save_rules(conn, instance_id, body.model_dump())
         except LookupError as exc:
@@ -178,7 +170,7 @@ def test_instance(
     current_user: dict = Depends(require_auth),
 ) -> InstanceTestResponse:
     from emuwarez_uploadrr.services.instances import get_instance, mark_instance_test_result, test_instance_safe
-    with _get_conn() as conn:
+    with open_db() as conn:
         inst = get_instance(conn, instance_id)
         if not inst:
             raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
@@ -204,7 +196,7 @@ def sync_instance(
 ) -> SyncResponse:
     from emuwarez_uploadrr.services.instances import get_instance
     from emuwarez_uploadrr.services.library import SincronizacionParcial, SyncAlreadyRunning, sync_instance_con_candado
-    with _get_conn() as conn:
+    with open_db() as conn:
         inst = get_instance(conn, instance_id)
         if not inst:
             raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
@@ -231,18 +223,19 @@ def sync_instance(
         if sync_result is None:
             raise HTTPException(status_code=404, detail=t("Instancia no encontrada"))
         imported, missing = sync_result
-    if inst.type == "carpeta":
-        from emuwarez_uploadrr.services.library.carpeta import contar_por_identificar, pendientes_y_por_que
-        pending = contar_por_identificar(conn, inst.id)
-        message = t("Carpeta '{nombre}' escaneada: {imported} vídeos, {pendientes} por identificar en TMDb",
-                    nombre=inst.name, imported=imported, pendientes=pending)
-        left, why = pendientes_y_por_que(conn, inst.id)
-        if left and why == "sin_clave":
-            message += ". " + t("{n} esperan a que pongas la clave de TMDb en Configuración para buscarse.", n=left)
-        elif left:
-            message += ". " + t("La tarea «Identificar carpetas manuales» sigue en segundo plano con {n} (por su id o "
-                                "buscando el título).", n=left)
-    else:
-        message = t("Instancia '{nombre}' sincronizada: {imported} elementos, {missing} no disponibles",
-                    nombre=inst.name, imported=imported, missing=missing)
+        if inst.type == "carpeta":
+            from emuwarez_uploadrr.services.library.carpeta import contar_por_identificar, pendientes_y_por_que
+            pending = contar_por_identificar(conn, inst.id)
+            message = t("Carpeta '{nombre}' escaneada: {imported} vídeos, {pendientes} por identificar en TMDb",
+                        nombre=inst.name, imported=imported, pendientes=pending)
+            left, why = pendientes_y_por_que(conn, inst.id)
+            if left and why == "sin_clave":
+                message += ". " + t("{n} esperan a que pongas la clave de TMDb en Configuración para buscarse.",
+                                    n=left)
+            elif left:
+                message += ". " + t("La tarea «Identificar carpetas manuales» sigue en segundo plano con {n} (por su "
+                                    "id o buscando el título).", n=left)
+        else:
+            message = t("Instancia '{nombre}' sincronizada: {imported} elementos, {missing} no disponibles",
+                        nombre=inst.name, imported=imported, missing=missing)
     return SyncResponse(imported=imported, missing=missing, instances=1, message=message)
