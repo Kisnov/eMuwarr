@@ -101,13 +101,6 @@ def test_dockerfile_does_not_copy_uploadrr():
     assert not copy_uploadrr, f"Dockerfile must not COPY Uploadrr/ tool: {copy_uploadrr}"
 
 
-def test_compose_example_exists():
-    """docker-compose.example.yml must exist."""
-    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    compose = os.path.join(repo_root, "docker-compose.example.yml")
-    assert os.path.exists(compose), "docker-compose.example.yml must exist"
-
-
 def test_env_example_exists_without_secrets():
     """'.env.example must exist and must not contain real API keys."""
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

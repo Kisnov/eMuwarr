@@ -10,6 +10,8 @@ import time
 
 import pytest
 
+from tests.hilos_de_subida import esperar_hilo_de_subida
+
 from emuwarez_uploadrr.database import connect, init_db, db_path
 from emuwarez_uploadrr.services.upload_execution import (
     CONFIRMATION_TOKEN,
@@ -298,11 +300,9 @@ def test_cancel_running_job_marks_cancelled(db_conn, tmp_path, fake_uploadrr_emu
     job = _wait_for_terminal(jid, db_conn)
     assert job["status"] == "cancelled"
 
-    # Give the background thread (killed subprocess + its reader threads +
-    # config cleanup) time to fully wind down before the test's isolated_db
-    # tmp_path is torn down — otherwise it can leak a stray write into the
-    # *next* test's fresh database once CONFIG_DIR is repointed.
-    time.sleep(1.0)
+    # The background thread (killed subprocess + its reader threads + config
+    # cleanup) must fully wind down before checking what it left behind.
+    esperar_hilo_de_subida(jid)
 
     # Cancelar con Uploadrr en marcha no deja nada colgado: el config.yaml no se
     # ha tocado y el de la subida (con las claves) ya no está.

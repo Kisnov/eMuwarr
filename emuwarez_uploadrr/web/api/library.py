@@ -462,7 +462,7 @@ def library_identify(
 
 @router.get("/library/emu-sync-status")
 def library_emu_sync_status(current_user: dict = Depends(require_auth)) -> dict:
-    """Throttle status for the eMuwarez catalog comparison (1/hour)."""
+    """Throttle status of the catalog sync (1/hour)."""
     from emuwarez_uploadrr.services.emu_catalog import get_sync_status
     with open_db() as conn:
         return get_sync_status(conn)
@@ -470,7 +470,7 @@ def library_emu_sync_status(current_user: dict = Depends(require_auth)) -> dict:
 
 @router.post("/library/emu-sync")
 def library_emu_sync(mode: str = "incremental", current_user: dict = Depends(require_auth)) -> dict:
-    """Start the eMuwarez catalog sync in the background (poll emu-sync-progress
+    """Start the catalog sync (every tracker with a key) in the background (poll emu-sync-progress
     for the live status). Throttled 1/hour. mode="incremental" (only new
     torrents) or "full" (re-download the whole catalog and reconcile deletions)."""
     from emuwarez_uploadrr.services.emu_catalog import start_emu_sync_background
@@ -479,7 +479,7 @@ def library_emu_sync(mode: str = "incremental", current_user: dict = Depends(req
     if result.get("status") == "throttled":
         raise HTTPException(
             status_code=429,
-            detail=t("Espera {s}s antes de volver a sincronizar con eMuwarez", s=result["wait_seconds"]),
+            detail=t("Espera {s}s antes de volver a sincronizar el catálogo", s=result["wait_seconds"]),
         )
     if result.get("status") == "busy":
         raise HTTPException(status_code=409, detail=result["message"])
@@ -488,7 +488,7 @@ def library_emu_sync(mode: str = "incremental", current_user: dict = Depends(req
 
 @router.get("/library/emu-sync-progress")
 def library_emu_sync_progress(current_user: dict = Depends(require_auth)) -> dict:
-    """Live progress of the eMuwarez catalog sync, for the process card."""
+    """Live progress of the catalog sync, for the process card."""
     from emuwarez_uploadrr.services.emu_catalog import get_sync_progress
     return get_sync_progress()
 

@@ -1839,7 +1839,7 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
         ) : displayItems.length === 0 && isUnfiltered ? (
           <EmptyState
             title={t('Sin peticiones')}
-            body={t('Sincroniza las peticiones de eMuwarez para verlas aquí.')}
+            body={t('Sincroniza las peticiones de tus trackers para verlas aquí.')}
             action={<button className="btn btn-primary btn-sm" onClick={() => startRequestsSync(false)} disabled={isAnySyncing}>{t('Sincronizar peticiones')}</button>}
           />
         ) : (

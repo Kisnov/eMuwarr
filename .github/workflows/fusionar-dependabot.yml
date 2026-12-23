@@ -2,8 +2,9 @@ name: Fusionar Dependabot
 
 # Fusiona un PR de Dependabot cuando pasan todos sus checks y todas sus subidas son parches, o menores fuera de 0.x.
 # Docker (su imagen no se construye en estos PR) y el resto esperan a la revisión semanal. workflow_run para esperar
-# al CI; no hace checkout ni ejecuta nada del PR. La fusión con github.token no lanza los workflows del push: :dev
-# se construye con el siguiente push a dev.
+# al CI; no hace checkout ni ejecuta nada del PR.
+# A merge made with github.token starts no push workflows, so after merging it dispatches publicar.yml on dev with
+# solo_prueba (a plain :dev build of dev's tip, never a release) so :dev is not left behind.
 on:
   workflow_run:  # zizmor: ignore[dangerous-triggers] no hay checkout ni código del PR
     workflows: [CI]
@@ -21,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
+      actions: write  # dispatch publicar.yml after the merge
       checks: read
       contents: write
       pull-requests: write
@@ -52,3 +54,6 @@ jobs:
             exit 0
           fi
           gh pr merge "$pr" --merge --match-head-commit "$SHA"
+          # Only reached when the merge succeeded (bash -e). solo_prueba builds and promotes :dev, without a version.
+          gh workflow run publicar.yml --ref dev -f solo_prueba=true
+          echo "::notice::#$pr fusionado: se construye :dev con la punta de dev."

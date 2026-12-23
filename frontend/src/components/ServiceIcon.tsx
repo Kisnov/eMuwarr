@@ -10,38 +10,28 @@
 // reads fine on dark as-is (light ring + navy + cyan). Neither needs a
 // background chip behind it.
 
-import { useId } from 'react'
 import { t } from '../i18n'
+import emuLogo from '../assets/trackers/emu.png?no-inline'
+import qbittorrentLogo from '../assets/servicios/qbittorrent.svg?no-inline'
+import tmdbLogo from '../assets/servicios/tmdb.svg?no-inline'
 
 interface ServiceIconProps {
   type: 'radarr' | 'sonarr' | 'carpeta' | 'emu' | 'uploadrr' | 'discord' | 'telegram' | 'qbittorrent' | 'imghost' | 'tmdb'
   size?: number
 }
 
+// Each service's own logo, shipped with the app (the CSP only allows its images). TMDb's and qBittorrent's are their
+// official SVGs; eMuwarez's is the same one LogoTracker draws.
+const REAL_LOGOS: Partial<Record<ServiceIconProps['type'], { src: string; name: string }>> = {
+  emu: { src: emuLogo, name: 'eMuwarez' },
+  tmdb: { src: tmdbLogo, name: 'TMDb' },
+  qbittorrent: { src: qbittorrentLogo, name: 'qBittorrent' },
+}
+
 export function ServiceIcon({ type, size = 16 }: ServiceIconProps) {
   const s = size
-  // One gradient id per icon: with a shared id, every TMDb mark paints with the first one in the page, and that one
-  // paints nothing while it sits in a hidden subtree (display: none).
-  const gradId = `tmdb-grad-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
-
-  if (type === 'tmdb') {
-    // The Movie DB's real brand mark: rounded square with their teal→blue
-    // gradient and the two-bar logo.
-    return (
-      <svg width={s} height={s} viewBox="0 0 24 24" aria-label="TMDb">
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="24" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#90cea1" />
-            <stop offset="0.56" stopColor="#3cbec9" />
-            <stop offset="1" stopColor="#00b3e5" />
-          </linearGradient>
-        </defs>
-        <rect x="1" y="1" width="22" height="22" rx="5" fill={`url(#${gradId})`} />
-        <rect x="5" y="8" width="14" height="3.1" rx="1.55" fill="#0d253f" />
-        <rect x="5" y="12.9" width="9" height="3.1" rx="1.55" fill="#0d253f" />
-      </svg>
-    )
-  }
+  const real = REAL_LOGOS[type]
+  if (real) return <img className="service-logo" src={real.src} width={s} height={s} alt={real.name} />
 
   if (type === 'radarr') {
     return (
@@ -78,16 +68,6 @@ export function ServiceIcon({ type, size = 16 }: ServiceIconProps) {
     )
   }
 
-  if (type === 'emu') {
-    // Stylized E for eMuwarez tracker actions, not the eMuwarr app mark.
-    return (
-      <svg width={s} height={s} viewBox="0 0 24 24" fill="none" aria-label="eMuwarez">
-        <rect x="4" y="4" width="16" height="16" rx="4" fill="#2fd8ff" opacity="0.15" />
-        <path d="M8 7h8M8 12h6M8 17h8" stroke="#2fd8ff" strokeWidth="2" strokeLinecap="round" />
-      </svg>
-    )
-  }
-
   if (type === 'discord') {
     return (
       <svg width={s} height={s} viewBox="0 0 127.14 96.36" aria-label="Discord">
@@ -107,21 +87,6 @@ export function ServiceIcon({ type, size = 16 }: ServiceIconProps) {
           fill="#FFF"
           d="M16.906 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"
         />
-      </svg>
-    )
-  }
-
-  if (type === 'qbittorrent') {
-    // qBittorrent official mark: light-blue rounded gauge with the "6" needle.
-    return (
-      <svg width={s} height={s} viewBox="0 0 24 24" aria-label="qBittorrent">
-        <circle cx="12" cy="12" r="11" fill="#3771C8" />
-        <path d="M12 3.2A8.8 8.8 0 0 0 3.2 12H6a6 6 0 0 1 6-6z" fill="#FFFFFF" opacity="0.55" />
-        <path
-          d="M12 6.5A5.5 5.5 0 1 0 17.5 12H14.6A2.6 2.6 0 1 1 12 9.4z"
-          fill="#FFFFFF"
-        />
-        <circle cx="12" cy="12" r="1.5" fill="#FFFFFF" />
       </svg>
     )
   }

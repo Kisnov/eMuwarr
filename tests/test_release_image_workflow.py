@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import types
 from pathlib import Path
 
 import pytest
@@ -188,3 +189,310 @@ def test_cleanup_preserves_a_candidate_digest_if_it_was_checked_or_promoted():
     delete = jobs["limpiar"]["steps"][-1]["with"]["delete-tags"]
     assert re.search(delete, "candidate-10-3")
     assert not re.search(delete, f"checked-{COMMIT}-{VERSION}")
+
+
+DECIDE = next(s for s in PUBLISH["jobs"]["decidir"]["steps"] if s.get("id") == "d")
+
+
+@pytest.fixture
+def decide(tmp_path):
+    """Run the `decidir` step on a checkout of a local repo whose origin has `dev`."""
+    if not shutil.which("bash") or not shutil.which("git"):
+        pytest.skip("workflow simulation needs bash and git")
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t",
+           "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    repo = tmp_path / "repo"
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    def commit(message, version=None, extra=None):
+        if version:
+            (repo / "emuwarez_uploadrr" / "__init__.py").write_text(f'__version__ = "{version}"\n')
+        if extra:
+            (repo / extra).write_text(message)
+        git("add", ".")
+        git("commit", "-qm", message)
+        return git("rev-parse", "HEAD")
+
+    (repo / "scripts").mkdir(parents=True)
+    (repo / "emuwarez_uploadrr").mkdir()
+    # The step only greps it for the manifest branch and runs its preflight, which here does nothing.
+    (repo / "scripts" / "publicar_version.py").write_text('RAMA = "version"\n')
+    git("init", "-q", "-b", "dev")
+    commit("chore: versión 1.0.0", version="1.0.0")
+    git("init", "-q", "--bare", str(tmp_path / "origin.git"))
+    git("remote", "add", "origin", str(tmp_path / "origin.git"))
+
+    def run(ref, push=False):
+        git("checkout", "-q", "--detach", ref)
+        output = tmp_path / "output"
+        output.write_text("")
+        event = {"EVENTO": "push", "REF": "", "GITHUB_SHA": git("rev-parse", "HEAD")} if push else {
+            "EVENTO": "workflow_dispatch", "REF": ref}
+        result = subprocess.run(
+            ["bash", "-e", "-c", DECIDE["run"]], cwd=repo, capture_output=True, text=True, check=False,
+            env={**env, "GITHUB_OUTPUT": str(output), "RAMA": "dev", "ESCALA": "auto", "PRUEBA": "false",
+                 "NOTAS": "Fixture", **event},
+        )
+        return result, output.read_text()
+
+    return types.SimpleNamespace(git=git, commit=commit, run=run, repo=repo, env=env, tmp=tmp_path)
+
+
+def test_a_ref_outside_dev_never_publishes(decide):
+    in_dev = decide.commit("fix: arreglo", extra="a.txt")
+    decide.git("push", "-q", "origin", "dev")
+    decide.git("checkout", "-q", "-b", "multitracker")
+    elsewhere = decide.commit("feat: otra rama", extra="b.txt")
+
+    result, output = decide.run(in_dev)
+    assert result.returncode == 0, result.stderr
+    assert "accion=publicar" in output
+
+    result, output = decide.run(elsewhere)
+    assert result.returncode == 1
+    assert "no está en dev" in result.stdout
+    assert "accion" not in output
+
+
+def test_resuming_a_ref_release_accepts_only_its_version_commit(decide):
+    base = decide.commit("fix: arreglo", extra="a.txt")
+    decide.git("push", "-q", "origin", "dev")
+    decide.git("checkout", "-q", "-b", "release/v1.0.1")
+    resume = decide.commit("chore: versión 1.0.1", version="1.0.1")
+
+    result, output = decide.run(resume)
+    assert result.returncode == 0, result.stderr
+    assert "accion=publicar" in output
+
+    # A commit that only looks like a version commit but carries other changes is not one.
+    decide.git("checkout", "-q", "--detach", base)
+    disguised = decide.commit("chore: versión 1.0.1", version="1.0.1", extra="c.txt")
+    result, _ = decide.run(disguised)
+    assert result.returncode == 1
+    assert "no está en dev" in result.stdout
+
+    # Nor is one that changes another line of __init__.py besides __version__.
+    decide.git("checkout", "-q", "--detach", base)
+    init = decide.commit("chore: versión 1.0.1", version="1.0.1")
+    path = Path(decide.git("rev-parse", "--show-toplevel")) / "emuwarez_uploadrr" / "__init__.py"
+    path.write_text(path.read_text() + "import os\n")
+    decide.git("commit", "-q", "--amend", "-a", "--no-edit")
+    assert decide.git("diff", "--name-only", "HEAD^", "HEAD") == "emuwarez_uploadrr/__init__.py"
+    assert init != decide.git("rev-parse", "HEAD")
+    result, _ = decide.run(decide.git("rev-parse", "HEAD"))
+    assert result.returncode == 1
+    assert "no está en dev" in result.stdout
+
+
+def test_resuming_a_ref_release_rejects_code_hidden_on_the_version_line(decide):
+    base = decide.commit("fix: arreglo", extra="a.txt")
+    decide.git("push", "-q", "origin", "dev")
+    init = decide.repo / "emuwarez_uploadrr" / "__init__.py"
+    for line in ('__version__ = "1.0.1"; import os', '__version__ = "1.0.1" if True else 0',
+                 '__version__ = "1.0.1"\n__version__ = "1.0.2"'):
+        decide.git("checkout", "-q", "--detach", base)
+        init.write_text(line + "\n")
+        decide.git("commit", "-qam", "chore: versión 1.0.1")
+        assert decide.git("diff", "--name-only", "HEAD^", "HEAD") == "emuwarez_uploadrr/__init__.py"
+        result, output = decide.run(decide.git("rev-parse", "HEAD"))
+        assert result.returncode == 1, line
+        assert "::error::El commit de ref no está en dev: solo se publican versiones de commits de dev." in (
+            result.stdout.splitlines())
+        assert "accion" not in output
+
+
+PROMOTE = _step("promover")
+
+
+def _promote(decide, sha):
+    """Run the :dev promotion step for a build of `sha`, with docker recorded instead of called."""
+    calls = decide.tmp / "promote-calls"
+    calls.write_text("")
+    mock = 'docker() { printf \'%s\\n\' "$*" >> "$CALLS"; }\n'
+    # The step compares the commit sello says was built; GITHUB_SHA is deliberately unusable here.
+    assert PROMOTE["env"]["COMMIT"] == "${{ steps.sello.outputs.commit }}"
+    result = subprocess.run(
+        ["bash", "-e", "-c", mock + PROMOTE["run"]], cwd=decide.repo, capture_output=True, text=True, check=False,
+        env={**decide.env, "CALLS": str(calls), "COMMIT": sha, "GITHUB_SHA": "0" * 40, "INDEX_DIGEST": INDEX},
+    )
+    return result, calls.read_text().splitlines()
+
+
+def test_dev_promotion_skips_only_when_a_newer_code_push_will_promote_instead(decide):
+    built = decide.commit("fix: arreglo", extra="a.txt")
+    decide.git("push", "-q", "origin", "dev")
+    move = [f"buildx imagetools create --tag {IMAGE}:dev {IMAGE}@{INDEX}"]
+    assert PROMOTE["if"] == "env.ACCION == 'prueba' && github.ref_name == 'dev'"
+
+    result, calls = _promote(decide, built)
+    assert result.returncode == 0, result.stderr
+    assert calls == move
+
+    # Docs-only commits during the build queue no replacement run: this image is still dev's newest code.
+    (decide.repo / "docs").mkdir()
+    decide.commit("docs: guía", extra="docs/guia.txt")
+    decide.commit("docs: notas", extra="NOTAS.md")
+    decide.git("push", "-q", "origin", "dev")
+    result, calls = _promote(decide, built)
+    assert result.returncode == 0, result.stderr
+    assert calls == move
+
+    # A code push during the build queued a run that builds and promotes the newer tip: :dev stays put.
+    decide.commit("fix: otro", extra="b.txt")
+    decide.git("push", "-q", "origin", "dev")
+    result, calls = _promote(decide, built)
+    assert result.returncode == 0, result.stderr
+    assert calls == []
+    assert result.stdout.splitlines() == [
+        "::notice::dev ha avanzado durante la construcción: :dev lo moverá la ejecución que espera en la cola."]
+
+    # Both checks share one docs-only filter, the one push.paths-ignore expresses.
+    assert PUBLISH[True]["push"]["paths-ignore"] == ["docs/**", "**.md"]
+    docs_only = "grep -vE '^docs/|\\.md$'"
+    assert docs_only in DECIDE["run"] and docs_only in PROMOTE["run"]
+
+
+def _force_dev_to_a_sibling(decide, base):
+    """Rewrite origin's dev to a code commit beside the local origin/dev, so a plain fetch would be rejected."""
+    decide.git("checkout", "-q", "--detach", base)
+    sibling = decide.commit("fix: reescrito", extra="c.txt")
+    decide.git("push", "-q", "origin", f"{sibling}:refs/heads/otra")
+    decide.git("--git-dir", str(decide.tmp / "origin.git"), "update-ref", "refs/heads/dev", sibling)
+    return sibling
+
+
+def test_dev_promotion_still_promotes_when_the_fetch_fails_and_follows_a_force_pushed_dev(decide):
+    base = decide.git("rev-parse", "HEAD")
+    built = decide.commit("fix: arreglo", extra="a.txt")
+    decide.git("push", "-q", "origin", "dev")
+    move = [f"buildx imagetools create --tag {IMAGE}:dev {IMAGE}@{INDEX}"]
+
+    # dev was rewritten with other code during the build: the forced refspec still sees it and :dev stays put.
+    _force_dev_to_a_sibling(decide, base)
+    result, calls = _promote(decide, built)
+    assert result.returncode == 0, result.stderr
+    assert calls == []
+
+    # The local origin/dev now shows dev moved on, but a fetch that fails decides nothing: :dev moves.
+    decide.git("remote", "set-url", "origin", str(decide.tmp / "missing.git"))
+    result, calls = _promote(decide, built)
+    assert result.returncode == 0, result.stderr
+    assert calls == move
+
+
+def test_a_push_build_follows_a_force_pushed_branch(decide):
+    base = decide.git("rev-parse", "HEAD")
+    first = decide.commit("fix: arreglo", extra="a.txt")
+    decide.git("push", "-q", "origin", "dev")
+    _force_dev_to_a_sibling(decide, base)
+
+    result, output = decide.run(first, push=True)
+    assert result.returncode == 0, result.stderr
+    assert "accion=ninguna" in output and "accion=prueba" not in output
+
+
+def test_a_push_build_skips_when_the_branch_already_moved_on(decide):
+    first = decide.commit("fix: arreglo", extra="a.txt")
+    decide.git("push", "-q", "origin", "dev")
+
+    result, output = decide.run(first, push=True)
+    assert result.returncode == 0, result.stderr
+    assert "accion=prueba" in output
+
+    # A later docs-only push starts no run of its own, so this one still builds. The step's grep mirrors this list.
+    assert PUBLISH[True]["push"]["paths-ignore"] == ["docs/**", "**.md"]
+    decide.git("checkout", "-q", "dev")
+    (Path(decide.git("rev-parse", "--show-toplevel")) / "docs").mkdir()
+    decide.commit("docs: guía", extra="docs/guia.txt")
+    decide.commit("docs: notas", extra="NOTAS.md")
+    decide.git("push", "-q", "origin", "dev")
+    result, output = decide.run(first, push=True)
+    assert result.returncode == 0, result.stderr
+    assert "accion=prueba" in output
+
+    # A newer push with code is queued behind this run: it builds the tip, this one builds nothing.
+    decide.git("checkout", "-q", "dev")
+    decide.commit("fix: otro", extra="b.txt")
+    decide.git("push", "-q", "origin", "dev")
+    result, output = decide.run(first, push=True)
+    assert result.returncode == 0, result.stderr
+    assert "accion=ninguna" in output and "accion=prueba" not in output
+    # Every later job runs only for publicar or prueba, so ninguna skips them all.
+    for job in ("tests", "smoke", "imagen"):
+        assert set(re.findall(r"accion == '(\w+)'", PUBLISH["jobs"][job]["if"])) <= {"publicar", "prueba"}
+
+
+def test_publication_runs_queue_instead_of_replacing_a_pending_release():
+    for name in ("publicar.yml", "limpieza-ghcr.yml"):
+        workflow = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+        assert workflow["concurrency"] == {"group": "publicar", "queue": "max", "cancel-in-progress": False}, name
+
+
+DEPENDABOT = yaml.safe_load((WORKFLOWS / "fusionar-dependabot.yml").read_text(encoding="utf-8"))["jobs"]["fusionar"]
+GH_MOCK = r"""
+gh() {
+    printf '%s\n' "$*" >> "$CALLS"
+    case "$1 $2" in
+      'api '*/pulls) printf '%s\n' "$PR";;
+      'api '*) printf '%s\n' "$MESSAGE";;
+      'pr checks') return "$CHECKS";;
+      'pr merge') return "$MERGE";;
+      'workflow run') ;;
+      *) return 2;;
+    esac
+}
+"""
+
+
+def _dependabot(tmp_path, pr="7", update="semver-patch", version="1.2.3", checks=0, merge=0):
+    """Run the Dependabot merge step with `gh` recorded instead of called."""
+    if not shutil.which("bash"):
+        pytest.skip("workflow simulation needs bash")
+    calls = tmp_path / "gh-calls"
+    calls.write_text("")
+    message = (f"chore(deps): bump x\n\n---\nupdated-dependencies:\n- dependency-name: x\n"
+               f"  dependency-version: {version}\n  dependency-type: direct:production\n"
+               f"  update-type: version-update:{update}\n...\n")
+    sha = "f" * 40
+    result = subprocess.run(
+        ["bash", "-e", "-c", GH_MOCK + DEPENDABOT["steps"][-1]["run"]], capture_output=True, text=True, check=False,
+        env={**os.environ, "CALLS": str(calls), "GH_REPO": "o/r", "SHA": sha, "PR": pr, "MESSAGE": message,
+             "CHECKS": str(checks), "MERGE": str(merge)},
+    )
+    return result, calls.read_text().splitlines()
+
+
+def test_dependabot_merge_dispatches_a_dev_build_only_after_merging(tmp_path, decide):
+    """github.token merges start no push run, so the workflow itself queues the :dev build of the new tip."""
+    dispatch = "workflow run publicar.yml --ref dev -f solo_prueba=true"
+    assert DEPENDABOT["permissions"]["actions"] == "write"
+
+    result, calls = _dependabot(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert calls[-2:] == [f"pr merge 7 --merge --match-head-commit {'f' * 40}", dispatch]
+    assert result.stdout.splitlines()[-1] == "::notice::#7 fusionado: se construye :dev con la punta de dev."
+
+    # Nothing merged, nothing dispatched: no open Dependabot PR, a major or 0.x minor, failing checks, a failed merge.
+    for kwargs, code in (({"pr": ""}, 0), ({"update": "semver-major"}, 0),
+                         ({"update": "semver-minor", "version": "0.4.0"}, 0), ({"checks": 1}, 0), ({"merge": 1}, 1)):
+        result, calls = _dependabot(tmp_path, **kwargs)
+        assert result.returncode == code, kwargs
+        assert dispatch not in calls, kwargs
+        assert any(c.startswith("pr merge") for c in calls) == ("merge" in kwargs), kwargs
+
+    # The dispatched inputs make decidir build :dev from dev's tip and never publish a version.
+    assert PUBLISH[True]["workflow_dispatch"]["inputs"]["solo_prueba"]["type"] == "boolean"
+    decide.git("checkout", "-q", "--detach", "dev")
+    output = decide.tmp / "output"
+    output.write_text("")
+    run = subprocess.run(
+        ["bash", "-e", "-c", DECIDE["run"]], cwd=decide.repo, capture_output=True, text=True, check=False,
+        env={**decide.env, "GITHUB_OUTPUT": str(output), "EVENTO": "workflow_dispatch", "RAMA": "dev", "REF": "",
+             "ESCALA": "auto", "PRUEBA": "true", "NOTAS": "Fixture"},
+    )
+    assert run.returncode == 0, run.stderr
+    assert output.read_text() == "accion=prueba\n"
+    assert PROMOTE["if"] == "env.ACCION == 'prueba' && github.ref_name == 'dev'"

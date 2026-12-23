@@ -37,9 +37,7 @@ const mensaje = (e: unknown, defecto: string) => (e instanceof Error && e.messag
 function textoSinConclusion(estado: 'error' | 'sin-catalogo' | 'listo' | 'cargando', tracker: string): string {
   if (estado === 'error') return t('No se pudo consultar el catálogo local.')
   if (estado === 'sin-catalogo') {
-    return tracker === 'eMuwarez'
-      ? t('Sin catálogo de eMuwarez: sincronízalo para comparar.')
-      : t('Sin catálogo local de {tracker}: se lee al sincronizar el de eMuwarez.', { tracker })
+    return t('Sin catálogo local de {tracker}: sincronízalo para saber si ya está.', { tracker })
   }
   return t('No hay nada igual en {tracker}.', { tracker })
 }
