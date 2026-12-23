@@ -94,5 +94,6 @@ the subprocess boundary, also read [Uploadrr instructions](uploadrr/AGENTS.md).
 ## Done means
 
 - Check request and response fields on both sides, mirrored constants, translations, push events and
-  settings access. Test each new behavior with a regression test. Inspect UI at 390, 1440 and 2460 px.
-  Report skipped checks and reasons in the PR. Flag changes needing NAS testing before merge (`imagen`).
+  settings access. Test each new behavior with a regression test, and a changed daily journey in
+  `tests/browser`. Inspect UI at 390, 1440 and 2460 px. Report skipped checks and reasons in the PR.
+  Flag changes needing NAS testing before merge (`imagen`).
