@@ -170,7 +170,9 @@ def test_editar_con_otro_tmdb_no_busca_con_los_ids_de_la_obra_anterior(tmp_path,
 
 
 def test_un_mal_dado_para_la_obra_anterior_no_se_hereda_si_cambia_el_tmdb(tmp_path):
-    """Un -mal guardado de la obra anterior lo usaba AniList para la nueva y se subía como su MAL."""
+    """A saved -mal of the old title must not reach the new one. On a --resume normalize_args always brings "mal" (None
+    without -mal) and overwrite_keys already replaces the saved one, so the TMDb guard is only defensive here and this
+    test pins the behaviour: the regression test is the edit one just below."""
     item = tmp_path / "Peli"
     guardado = tmp_path / "tmp" / "Peli"
     guardado.mkdir(parents=True)

@@ -125,7 +125,9 @@ async def marcar_paso_hecho(meta: Dict, paso: str, base_dir: Optional[Path] = No
 
 # Found from the TMDb id on each run; a saved one belongs to whatever title the saved TMDb id was.
 # With "anime" set TMDb skips AniList, and AniList falls back to the old "mal_id" or a -mal given for the old title
-# ("mal"), both sent as UNIT3D "mal". A -mal given in the same run or edit still applies.
+# ("mal"), both sent as UNIT3D "mal". A -mal given in the same run or edit still applies. "mal" matters on an edit
+# (edit_meta drops it unless typed again, so the saved one would come back here); on a resume normalize_args always
+# sends "mal" (None without -mal) and overwrite_keys already replaces the saved one, so there it is only defensive.
 _IDS_OF_THE_TITLE = ("imdb_id", "imdb", "imdb_info", "tvdb_id", "tvmaze_id", "mal_id", "mal", "anime")
 
 
