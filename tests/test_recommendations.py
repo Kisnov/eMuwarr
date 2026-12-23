@@ -9,7 +9,21 @@ def db_conn(isolated_db):
     from emuwarez_uploadrr.database import connect, init_db
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
+    _diagnosed(conn)  # the rows' instance had its queue and history read just now
     return conn
+
+
+def _diagnosed(conn, instance_id: int = 1, hours_ago: float = 0) -> None:
+    """The *Arr queue/history diagnosis of `instance_id` as read `hours_ago` hours ago (arr_health)."""
+    from datetime import datetime, timedelta, timezone
+
+    from emuwarez_uploadrr.database import get_json_state, set_json_state
+    from emuwarez_uploadrr.services.arr_health import DIAGNOSTICO_STATE_KEY
+    estado = get_json_state(conn, DIAGNOSTICO_STATE_KEY) or {}
+    cuando = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat()
+    estado[str(instance_id)] = {"cola": cuando, "historial": cuando}
+    set_json_state(conn, DIAGNOSTICO_STATE_KEY, estado)
+    conn.commit()
 
 
 def _insert_item(conn, **kwargs) -> int:
@@ -27,6 +41,7 @@ def _insert_item(conn, **kwargs) -> int:
         "arr_queue_error": None,
         "arr_queue_progress": None,
         "prepared_path": None,
+        "instance_id": 1,
     }
     defaults.update(kwargs)
     conn.execute(
@@ -34,8 +49,8 @@ def _insert_item(conn, **kwargs) -> int:
         INSERT INTO library_items
         (item_type, title, local_status, request_status, nomenclature_status,
          file_exists, arr_queue_status, arr_history_status, arr_history_event_type,
-         arr_history_error, arr_queue_error, arr_queue_progress, prepared_path, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+         arr_history_error, arr_queue_error, arr_queue_progress, prepared_path, instance_id, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         """,
         (
             defaults["item_type"], defaults["title"], defaults["local_status"],
@@ -43,7 +58,7 @@ def _insert_item(conn, **kwargs) -> int:
             defaults["file_exists"], defaults["arr_queue_status"],
             defaults["arr_history_status"], defaults["arr_history_event_type"],
             defaults["arr_history_error"], defaults["arr_queue_error"],
-            defaults["arr_queue_progress"], defaults["prepared_path"],
+            defaults["arr_queue_progress"], defaults["prepared_path"], defaults["instance_id"],
         ),
     )
     conn.commit()
@@ -214,3 +229,24 @@ def test_refresh_recommendations_skips_series_and_season_rows(db_conn):
     for row in db_conn.execute("SELECT item_type, recommended_action FROM library_items").fetchall():
         if row["item_type"] in ("series", "season"):
             assert row["recommended_action"] is None
+
+
+# --- A stale *Arr diagnosis (arr_health.DIAGNOSTICO_VIGENCIA) -------------------------------------------------
+
+def test_a_stale_queue_or_history_diagnosis_no_longer_decides_the_recommendation(db_conn):
+    """As in request readiness: an old queue snapshot ("downloading") or history error doesn't steer the action."""
+    from emuwarez_uploadrr.services.recommendations import build_recommendation_for_item, refresh_recommendations
+    _diagnosed(db_conn, hours_ago=7)
+    descargando = _insert_item(db_conn, local_status="Faltante", arr_queue_status="downloading")
+    fallida = _insert_item(db_conn, local_status="Disponible", file_exists=1, nomenclature_status="No adaptada",
+                           arr_queue_status="import_error", arr_history_status="error", arr_history_error="viejo")
+    assert build_recommendation_for_item(descargando, db_conn)["diagnostic_status"] == "missing"
+    assert refresh_recommendations(db_conn)["items_updated"] == 2
+    fila = db_conn.execute("SELECT recommended_action FROM library_items WHERE id = ?", (fallida,)).fetchone()
+    assert fila["recommended_action"] == "adapt_nomenclature"
+
+
+def test_another_instances_fresh_diagnosis_does_not_count_for_this_row(db_conn):
+    from emuwarez_uploadrr.services.recommendations import build_recommendation_for_item
+    item_id = _insert_item(db_conn, local_status="Faltante", arr_queue_status="queued", instance_id=2)
+    assert build_recommendation_for_item(item_id, db_conn)["recommended_action"] != "wait_download"

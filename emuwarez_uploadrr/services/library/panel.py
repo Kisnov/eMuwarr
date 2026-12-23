@@ -124,19 +124,23 @@ def get_dashboard_summary(conn: sqlite3.Connection) -> dict:
 
 
 def get_dashboard_diagnostics(conn: sqlite3.Connection) -> dict:
-    """Return Phase 8A diagnostic counts for the dashboard."""
+    """Return Phase 8A diagnostic counts for the dashboard. A queue diagnosis that is too old doesn't count as waiting
+    (arr_health.diagnostico_vigente_sql), as in request readiness."""
+    from ..arr_health import diagnosticos_vigentes, diagnostico_vigente_sql
     try:
+        cola_vigente, params = diagnostico_vigente_sql(diagnosticos_vigentes(conn), "cola")
         row = conn.execute(
-            """
+            f"""
             SELECT
                 SUM(CASE WHEN file_exists = 1 THEN 1 ELSE 0 END) AS files_verified,
                 SUM(CASE WHEN local_status = 'Disponible' AND file_exists = 0 AND file_verified_at IS NOT NULL THEN 1 ELSE 0 END) AS files_missing_on_disk,
                 SUM(CASE WHEN recommended_action = 'adapt_nomenclature' THEN 1 ELSE 0 END) AS items_ready_for_nomenclature,
                 SUM(CASE WHEN recommended_action IN ('upload', 'run_preflight') THEN 1 ELSE 0 END) AS items_ready_for_upload,
-                SUM(CASE WHEN arr_queue_status IN ('downloading', 'queued') THEN 1 ELSE 0 END) AS items_waiting_download,
+                SUM(CASE WHEN arr_queue_status IN ('downloading', 'queued') AND {cola_vigente} THEN 1 ELSE 0 END) AS items_waiting_download,
                 SUM(CASE WHEN recommended_action = 'review_arr' THEN 1 ELSE 0 END) AS items_need_arr_review
             FROM library_items
-            """
+            """,
+            params,
         ).fetchone()
         if row:
             return {

@@ -64,9 +64,10 @@ def _instance_dict(inst) -> dict:
 
 # When each instance's queue and history were last read here, by hand («Diagnóstico» or the CLI): {"<id>": {"cola": iso,
 # "historial": iso}}. The arr_queue_*/arr_history_* columns are a snapshot of that moment and nothing refreshes them
-# on its own, so past DIAGNOSTICO_VIGENCIA request readiness stops reading them (`sin_diagnostico_viejo`): a download
-# that finished, or an import error fixed in Radarr, would otherwise block a request forever. The library sync keeps
-# its own live queue in local_status.
+# on its own, so past DIAGNOSTICO_VIGENCIA nothing reads them any more (`sin_diagnostico_viejo` for rows read in Python,
+# `diagnostico_vigente_sql` inside SQL): request readiness, recommendations, the dashboard's counts and the diagnosis
+# lists. A download that finished, or an import error fixed in Radarr, would otherwise block a request forever. The
+# library sync keeps its own live queue in local_status.
 DIAGNOSTICO_STATE_KEY = "arr.diagnostico"
 DIAGNOSTICO_VIGENCIA = timedelta(hours=6)
 _CAMPOS_DIAGNOSTICO = {
@@ -107,6 +108,16 @@ def sin_diagnostico_viejo(fila: dict, vigentes: dict[str, frozenset[int]]) -> di
                 if campo in fila:
                     fila[campo] = None
     return fila
+
+
+def diagnostico_vigente_sql(vigentes: dict[str, frozenset[int]], que: str,
+                            columna: str = "instance_id") -> tuple[str, list[int]]:
+    """The SQL condition (and its parameters) for "this row's `que` diagnosis is still valid", the rule of
+    `sin_diagnostico_viejo` for a query that counts or filters inside SQL. One placeholder per *Arr instance."""
+    ids = sorted(vigentes[que])
+    if not ids:
+        return "0", []
+    return f"{columna} IN ({', '.join('?' * len(ids))})", ids
 
 
 def _limpiar_cola(conn: sqlite3.Connection, instance_id: int) -> None:

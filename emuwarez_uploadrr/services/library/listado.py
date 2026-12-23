@@ -541,7 +541,7 @@ def list_library_diagnostics(
                    li.arr_queue_status, li.arr_history_status, li.arr_history_error,
                    li.diagnostic_status, li.diagnostic_summary,
                    li.recommended_action, li.recommendation_reasons_json,
-                   li.recommendation_updated_at
+                   li.recommendation_updated_at, li.instance_id
             FROM library_items li {where}
             ORDER BY li.updated_at DESC LIMIT ? OFFSET ?""",
         params + [limit, offset],
@@ -549,7 +549,20 @@ def list_library_diagnostics(
     total_row = conn.execute(
         f"SELECT COUNT(*) AS cnt FROM library_items li {where}", params
     ).fetchone()
-    return [dict(r) for r in filas], (int(total_row["cnt"] or 0) if total_row else 0)
+    return _sin_diagnostico_viejo(conn, filas), (int(total_row["cnt"] or 0) if total_row else 0)
+
+
+def _sin_diagnostico_viejo(conn: sqlite3.Connection, filas) -> list[dict]:
+    """The rows as dicts, without the *Arr queue/history diagnosis that is too old to trust (as request readiness and
+    the dashboard read it) and without the instance_id read only to tell its age."""
+    from ..arr_health import diagnosticos_vigentes, sin_diagnostico_viejo
+    vigentes = diagnosticos_vigentes(conn)
+    resultado = []
+    for fila in filas:
+        limpia = sin_diagnostico_viejo(dict(fila), vigentes)
+        del limpia["instance_id"]
+        resultado.append(limpia)
+    return resultado
 
 
 def list_missing_diagnostics(*, limit: int = 50, offset: int = 0, conn) -> tuple[list[dict], int]:
@@ -564,7 +577,7 @@ def list_missing_diagnostics(*, limit: int = 50, offset: int = 0, conn) -> tuple
                    arr_queue_status, arr_queue_progress, arr_queue_timeleft, arr_queue_error,
                    arr_history_status, arr_history_error,
                    file_exists, diagnostic_status, diagnostic_summary,
-                   recommended_action, recommendation_reasons_json, updated_at
+                   recommended_action, recommendation_reasons_json, updated_at, instance_id
             FROM library_items WHERE local_status IN ({marcas})
             ORDER BY updated_at DESC LIMIT ? OFFSET ?""",
         estados + [limit, offset],
@@ -572,4 +585,4 @@ def list_missing_diagnostics(*, limit: int = 50, offset: int = 0, conn) -> tuple
     total_row = conn.execute(
         f"SELECT COUNT(*) AS cnt FROM library_items WHERE local_status IN ({marcas})", estados
     ).fetchone()
-    return [dict(r) for r in filas], (int(total_row["cnt"] or 0) if total_row else 0)
+    return _sin_diagnostico_viejo(conn, filas), (int(total_row["cnt"] or 0) if total_row else 0)

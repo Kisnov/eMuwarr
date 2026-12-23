@@ -130,3 +130,34 @@ def test_an_item_no_longer_in_the_history_loses_its_old_history_diagnosis(conn, 
     assert arr_health.refresh_arr_history_diagnostics(conn, instance_id=RADARR)["ok"] is True
     fila = conn.execute("SELECT arr_history_status, arr_history_event_type, arr_history_error FROM library_items")
     assert tuple(fila.fetchone()) == (None, None, None)
+
+
+def test_the_dashboard_and_the_diagnosis_lists_drop_a_stale_diagnosis_too(conn):
+    """Every view reads the same rule as request readiness: an old queue/history snapshot is not shown or counted."""
+    from datetime import datetime, timedelta, timezone
+
+    from emuwarez_uploadrr.database import set_json_state
+    from emuwarez_uploadrr.services import arr_health
+    from emuwarez_uploadrr.services.library.listado import list_library_diagnostics, list_missing_diagnostics
+    from emuwarez_uploadrr.services.library.panel import get_dashboard_diagnostics
+    conn.execute("INSERT INTO library_items (item_type, title, instance_id, external_id, local_status, instance_type,"
+                 " arr_queue_status, arr_queue_progress, arr_history_status, arr_history_error) VALUES"
+                 " ('movie', 'R', ?, '42', 'Faltante', 'radarr', 'downloading', 50, 'error', 'viejo'),"
+                 " ('series', 'S', ?, '7', 'Faltante', 'sonarr', 'queued', NULL, 'error', 'nuevo')", (RADARR, SONARR))
+    viejo = (datetime.now(timezone.utc) - arr_health.DIAGNOSTICO_VIGENCIA - timedelta(minutes=1)).isoformat()
+    ahora = datetime.now(timezone.utc).isoformat()
+    set_json_state(conn, arr_health.DIAGNOSTICO_STATE_KEY, {
+        str(RADARR): {"cola": viejo, "historial": viejo}, str(SONARR): {"cola": ahora, "historial": ahora}})
+    conn.commit()
+
+    assert get_dashboard_diagnostics(conn)["items_waiting_download"] == 1  # only Sonarr's fresh "queued"
+    for filas, _total in (list_library_diagnostics(conn=conn), list_missing_diagnostics(conn=conn)):
+        por_titulo = {f["title"]: f for f in filas}
+        assert (por_titulo["R"]["arr_queue_status"], por_titulo["R"]["arr_history_error"]) == (None, None)
+        assert (por_titulo["S"]["arr_queue_status"], por_titulo["S"]["arr_history_error"]) == ("queued", "nuevo")
+        assert "instance_id" not in por_titulo["R"]
+    assert {f["title"]: f["arr_queue_progress"] for f in list_missing_diagnostics(conn=conn)[0]}["R"] is None
+
+    set_json_state(conn, arr_health.DIAGNOSTICO_STATE_KEY, {})
+    conn.commit()
+    assert get_dashboard_diagnostics(conn)["items_waiting_download"] == 0  # no instance diagnosed: nothing waits
