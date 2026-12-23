@@ -2515,10 +2515,21 @@ def _paso_nombre(t: _Trabajo) -> bool:
     return True
 
 
+def _edited_languages(job: dict) -> tuple:
+    """The track corrections a job was queued with: the ones that change what is written in the file."""
+    def load(column: str) -> dict:
+        try:
+            return json.loads(job.get(column) or "{}") or {}
+        except ValueError:
+            return {}
+    return load("remux_overrides_json"), load("season_overrides_json").get("idiomas") or {}
+
+
 def _names_in_use(t: _Trabajo, files: list[tuple[int, str, str]]) -> tuple[str, list[tuple[int, str, str]]] | None:
     """(name in the uploads folder, `files` with the names they have there) of the upload this one retries, or of
     another one of the same item, while what it prepared is still what has to go up: every torrent of it seeds from one
-    file, so the new one takes its name, whatever the rule for new names is by then."""
+    file, so the new one takes its name, whatever the rule for new names is by then. Not when the file isn't what this
+    one asks for: the retried attempt, which no tracker got, had another title, or this one corrects the tracks."""
     from .upload_folder import in_uploads_folder
     rows = rows_to_dicts(t.conn.execute(
         "SELECT * FROM upload_jobs WHERE library_item_id = ? AND id != ? AND prepared_path IS NOT NULL "
@@ -2528,6 +2539,11 @@ def _names_in_use(t: _Trabajo, files: list[tuple[int, str, str]]) -> tuple[str, 
     for row in rows:
         path = row["prepared_path"]
         if not in_uploads_folder(path):
+            continue
+        if row["id"] == t.job.get("retry_of_job_id") and not row["torrent_subido"] \
+                and _title_changed(t.conn, row["id"], t.job_id):
+            continue
+        if any(mine and mine != theirs for mine, theirs in zip(_edited_languages(t.job), _edited_languages(row))):
             continue
         named = _con_nombres_de_la_fuente(path, files, t.is_season)
         if _motivo_preparacion_cambiada(row, path, named, t.is_season) is None:

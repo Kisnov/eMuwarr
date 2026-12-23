@@ -293,6 +293,54 @@ def test_a_retry_with_another_title_prepares_the_file_again(entorno, mkv_base, m
     assert _mkv_info(entorno["uploads"] / f"{FICHERO}.mkv")["titulo"] == ("Otro-EMU" if retitled else PROPUESTO)
 
 
+def test_a_retitled_retry_does_not_block_on_a_file_a_deleted_upload_may_seed(entorno, mkv_base):  # noqa: F811
+    from emuwarez_uploadrr.services.settings import set_setting
+    from tests.test_subida_sin_tocar_semillas import _borrar
+    set_setting(entorno["conn"], "nobs.api_key", "c")
+    _modo(entorno, "ninguno")
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    emu = _subir(entorno, movie["id"], movie["proposal_id"])
+    _done(entorno, emu)
+    nobs = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")
+    c = entorno["conn"]
+    c.execute("UPDATE upload_jobs SET status = 'failed', etapa_parada = 'preflight' WHERE id = ?", (nobs["id"],))
+    c.commit()
+    _borrar(entorno, emu["id"])
+    c.execute("UPDATE nomenclature_proposals SET proposed_filename = 'Otro-EMU', proposed_torrent_name = 'Otro-EMU'")
+    c.commit()
+    inode = (entorno["uploads"] / f"{FICHERO}.mkv").stat().st_ino
+
+    r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs", retry_of_job_id=nobs["id"],
+               reutiliza_preparacion=1)
+
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "Otro-EMU.mkv"), "status": "ready"}, r["logs"]
+    assert (entorno["uploads"] / f"{FICHERO}.mkv").stat().st_ino == inode
+
+
+@pytest.mark.parametrize("corrected", [True, False])
+def test_a_corrected_track_does_not_reuse_the_file_without_it(entorno, mkv_base, monkeypatch, corrected):  # noqa: F811
+    from emuwarez_uploadrr.services.settings import set_setting
+    set_setting(entorno["conn"], "nobs.api_key", "c")
+    _modo(entorno, "ninguno")
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    _done(entorno, _subir(entorno, movie["id"], movie["proposal_id"]))
+    extra = {"remux_overrides_json": '{"1": {"language": "cat"}}'} if corrected else {}
+
+    r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs", **extra)
+
+    expected = PROPUESTO if corrected else FICHERO
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / f"{expected}.mkv"), "status": "ready"}, r["logs"]
+
+
+def test_a_pack_asks_for_its_title_once(conn, monkeypatch):
+    calls = []
+    monkeypatch.setattr(sfn, "english_title", lambda *_a: calls.append(1) or None)
+    season = _series(conn, item_type="season", season_number=1)
+    episodes = [(_series(conn, item_type="episode", season_number=1, episode_number=n), {}) for n in (1, 2, 3)]
+    folder, names, _origin = sfn.pack_names(conn, season, {"resolution": "1080p"}, episodes)
+    assert len(calls) == 1 and folder == "TMDb.9.S01.1080p" and list(names.values())[2] == "TMDb.9.S01E03"
+
+
 def test_a_name_too_long_leaves_emuwarezs(entorno, mkv_base, monkeypatch):  # noqa: F811
     _modo(entorno, "ninguno")
     monkeypatch.setattr(sfn, "file_name", lambda *_a: ("M" * 252, sfn.GENERATED))

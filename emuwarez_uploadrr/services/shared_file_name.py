@@ -94,9 +94,14 @@ def english_title(conn: sqlite3.Connection, item: dict) -> Optional[str]:
     return None
 
 
-def generated_name(conn: sqlite3.Connection, item: dict, fields: dict, *, season_only: bool = False) -> str:
+def _title(conn: sqlite3.Connection, item: dict) -> str:
+    return english_title(conn, item) or f"TMDb {item.get('tmdb_id') or item.get('id')}"
+
+
+def generated_name(conn: sqlite3.Connection, item: dict, fields: dict, *, season_only: bool = False,
+                   title: Optional[str] = None) -> str:
     """`Title.2014.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRP`: the usual tracker name, in English, from the proposal's (or the
-    pack plan's) `fields`."""
+    pack plan's) `fields`. `title`: the work's, when it is already known."""
     from .emu_format import format_hdr, resolution_code_of
     from .mkv_title import to_filesystem_name
     season, episode = item.get("season_number"), item.get("episode_number")
@@ -111,7 +116,7 @@ def generated_name(conn: sqlite3.Connection, item: dict, fields: dict, *, season
         base = re.sub(r"^AAC .*", "AAC", _AUDIO_NAMES.get(audio.group(1).upper(), audio.group(1)))
         glue = "" if base in ("DD", "DDP", "AAC", "FLAC", "OPUS") else " "
         sound = base + (glue + audio.group(3) if audio.group(3) else "") + (" Atmos" if audio.group(2) else "")
-    title = english_title(conn, item) or f"TMDb {item.get('tmdb_id') or item.get('id')}"
+    title = title or _title(conn, item)
     provider = fields.get("provider") or fields.get("provider_final") or ""
     words = [title, when, resolution_code_of(fields.get("resolution") or item.get("resolution")), provider if source == "WEB-DL" else "",
              _SOURCES.get(source, source), sound, format_hdr(fields.get("dynamic_range") or item.get("dynamic_range")),
@@ -131,11 +136,15 @@ def _of_another_episode(name: str, item: dict) -> bool:
                            or item.get("episode_number") not in {int(n) for n in re.findall(r"\d+", said.group(2))})
 
 
+def _own_release_name(conn: sqlite3.Connection, item: dict) -> Optional[str]:
+    """The release's name when the file has to carry it."""
+    name = None if _is_own_encode(conn, item) else release_name(item)
+    return None if name and _of_another_episode(name, item) else name
+
+
 def file_name(conn: sqlite3.Connection, item: dict, fields: dict) -> tuple[str, str]:
     """(name without extension, RELEASE or GENERATED) for the file of a film or an episode."""
-    own = None if _is_own_encode(conn, item) else release_name(item)
-    if own and _of_another_episode(own, item):
-        own = None
+    own = _own_release_name(conn, item)
     return (own, RELEASE) if own else (generated_name(conn, item, fields), GENERATED)
 
 
@@ -145,20 +154,19 @@ def pack_names(conn: sqlite3.Connection, season: dict, plan: dict,
     library row and the fields of its proposal. A release name only counts when it says that episode's SxxEyy: that is
     how the pack's files are told apart later. GENERATED as soon as one of the names was made."""
     names: dict[int, str] = {}
-    origins: list[str] = []
+    title = None  # one for the whole pack, asked for once
     for item, fields in episodes:
-        name, origin = file_name(conn, item, fields)
+        name = _own_release_name(conn, item)
         code = f"S{int(item.get('season_number') or 0):02d}E{int(item.get('episode_number') or 0):02d}"
-        if origin == RELEASE and (not re.search(rf"(?<![a-z0-9]){code}(?![0-9E-])", name, re.I) or name in names.values()):
-            name, origin = generated_name(conn, item, fields), GENERATED
+        if not name or not re.search(rf"(?<![a-z0-9]){code}(?![0-9E-])", name, re.I) or name in names.values():
+            title = title or _title(conn, season)
+            name = generated_name(conn, item, fields, title=title)
         names[item["id"]] = name
-        origins.append(origin)
-    folder = pack_release_name(list(names.values())) if set(origins) == {RELEASE} else None
-    origin = RELEASE if folder else GENERATED
-    return folder or generated_name(conn, season, plan, season_only=True), names, origin
+    folder = None if title else pack_release_name(list(names.values()))
+    if folder:
+        return folder, names, RELEASE
+    return generated_name(conn, season, plan, season_only=True, title=title), names, GENERATED
 
 
 def fits(name: str) -> bool:
     return bool(name) and os.path.basename(name) == name and len(name.encode("utf-8")) <= 255
-
-
