@@ -489,23 +489,35 @@ def _sync_one_series(
     the exact same conversion/assembly logic for just one series instead of
     re-fetching and re-walking the whole instance. Calls `bump_fn()` once per
     row written (mirrors sync_instance's own progress bump) and returns the
-    missing-count for just this series. `on_missing()` is called as each one is counted, so a caller keeps the
-    count even when a later step of this series fails.
+    missing-count for just this series. `bump_fn()` and `on_missing()` only hear of committed rows, so a caller
+    keeps the right counts even when a later step of this series fails and rolls the rest back.
 
     Seasons and episodes are committed once, after the last of them, with the walk's mark on the unchanged ones:
-    nothing between the episode list fetch and that commit goes to the network."""
+    nothing between the episode list fetch and that commit goes to the network. Their counts are handed over after
+    that commit."""
     missing = 0
     vistos: list[int] = []
+    # Seasons and episodes written but not yet committed: (rows, missing among them).
+    pendientes = [0, 0]
 
     def _bump() -> None:
-        if bump_fn:
-            bump_fn()
+        pendientes[0] += 1
 
     def _miss() -> None:
+        pendientes[1] += 1
+
+    def _entregar() -> None:
+        """Hand the committed rows' counts to the caller."""
         nonlocal missing
-        missing += 1
-        if on_missing:
-            on_missing()
+        filas, faltan = pendientes
+        pendientes[0] = pendientes[1] = 0
+        for _ in range(filas):
+            if bump_fn:
+                bump_fn()
+        for _ in range(faltan):
+            missing += 1
+            if on_missing:
+                on_missing()
 
     if localize_titles and series.get("title") and series.get("tmdbId"):
         from ..tmdb_titles import resolve_series_title
@@ -537,6 +549,7 @@ def _sync_one_series(
     _bump()
     if series_item.local_status in LocalStatus.not_available():
         _miss()
+    _entregar()
 
     if include_episodes and series.get("id"):
         files = sonarr.get_episode_files(instance.url, instance.api_key, int(series["id"]))
@@ -646,6 +659,7 @@ def _sync_one_series(
             _update_season_rollup(conn, season_row_id, ep_items_by_season.get(season_num, []))
         _marcar_vistos(conn, vistos, seen_at)
         conn.commit()
+        _entregar()
 
         _emit_missing_notifications(
             conn, pending_missing, ep_items_by_season, season_row_id_by_number, series_item,
@@ -867,7 +881,7 @@ def sync_instance(
                 total += sum(int((s.get("statistics") or {}).get("totalEpisodeCount") or 0) for s in series_list)
             on_total(total)
         def _count_missing() -> None:
-            # Counted as each row is written: a series that fails halfway keeps what it had already counted.
+            # Counted as rows are committed: a series that fails halfway keeps its own committed row, not the rest.
             nonlocal missing
             missing += 1
             if reached is not None:
