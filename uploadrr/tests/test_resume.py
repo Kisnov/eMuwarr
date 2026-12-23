@@ -109,7 +109,7 @@ def test_los_ids_de_otra_obra_no_se_heredan_si_cambia_el_tmdb(tmp_path):
     guardado = tmp_path / "tmp" / "Peli"
     guardado.mkdir(parents=True)
     viejos = {"imdb_id": "0111161", "imdb": "tt0111161", "imdb_info": {"title": "Otra"}, "tvdb_id": "5",
-              "tvmaze_id": 6}
+              "tvmaze_id": 6, "mal_id": 7, "anime": True}
     (guardado / "meta.json").write_text(json.dumps({"tmdb": "1", "tmdb_manual": "1", "pasos_hechos": ["torrent"],
                                                     **viejos}))
 
@@ -123,6 +123,49 @@ def test_los_ids_de_otra_obra_no_se_heredan_si_cambia_el_tmdb(tmp_path):
     mismo = apply_special_logic({"base_dir": str(tmp_path), **normalize_args(parser.parse_args(["-rs", "-tmdb", "1"]))})
     resultado = _run(load_existing_meta(tmp_path, str(item), mismo))
     assert {clave: resultado[clave] for clave in viejos if clave != "imdb"} == {
+        clave: valor for clave, valor in viejos.items() if clave != "imdb"}
+
+
+def test_editar_con_otro_tmdb_no_busca_con_los_ids_de_la_obra_anterior(tmp_path, monkeypatch):
+    """Al corregir -tmdb a mano, el meta en memoria aún traía el IMDb, TVDb, MAL… de la obra anterior."""
+    viejos = {"imdb_id": "0111161", "imdb": "tt0111161", "imdb_info": {"title": "Otra"}, "tvdb_id": "5",
+              "tvmaze_id": 6, "mal_id": 7, "anime": True}
+    meta = {"base_dir": str(tmp_path), "path": str(tmp_path / "Peli"), "uuid": "Peli", "tmdb": "1",
+            "tmdb_manual": "1", "category": "MOVIE", **viejos}
+    guardado = tmp_path / "tmp" / "Peli"
+    guardado.mkdir(parents=True)
+    (guardado / "meta.json").write_text(json.dumps(meta))
+    respuestas = iter(["-tmdb 2", "-tmdb 3 -imdb tt0000002", "-tmdb 1"])
+    monkeypatch.setattr(meta_mod.Prompt, "ask", lambda *a, **k: next(respuestas))
+    vistos = []
+
+    class Prep:
+        async def gather_prep(self, meta, mode):
+            vistos.append(dict(meta))
+            return meta
+
+    async def nombre(self, meta):
+        return "n", "n", "n", []
+
+    async def si(*a, **k):
+        return True
+
+    monkeypatch.setattr(meta_mod.NameGenerator, "get_name", nombre)
+    monkeypatch.setattr(meta_mod, "save_meta", si)
+    import src.utils.upload as upload_mod
+    monkeypatch.setattr(upload_mod, "get_confirmation", si)
+
+    _run(meta_mod.edit_meta(Prep(), dict(meta), [], {}, {}))
+    assert vistos[0]["tmdb_manual"] == "2"
+    assert not any(vistos[0].get(clave) for clave in viejos)
+    # Un IMDb dado en la misma corrección sí se usa.
+    _run(meta_mod.edit_meta(Prep(), dict(meta), [], {}, {}))
+    assert vistos[1]["tmdb_manual"] == "3"
+    assert vistos[1]["imdb"]
+    assert not any(vistos[1].get(clave) for clave in viejos if clave != "imdb")
+    # Con el mismo -tmdb los ids siguen siendo de esa obra.
+    _run(meta_mod.edit_meta(Prep(), dict(meta), [], {}, {}))
+    assert {clave: vistos[2][clave] for clave in viejos if clave != "imdb"} == {
         clave: valor for clave, valor in viejos.items() if clave != "imdb"}
 
 

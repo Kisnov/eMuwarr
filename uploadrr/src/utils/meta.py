@@ -124,7 +124,8 @@ async def marcar_paso_hecho(meta: Dict, paso: str, base_dir: Optional[Path] = No
 
 
 # Found from the TMDb id on each run; a saved one belongs to whatever title the saved TMDb id was.
-_IDS_OF_THE_TITLE = ("imdb_id", "imdb", "imdb_info", "tvdb_id", "tvmaze_id")
+# With "anime" set TMDb skips AniList, and AniList falls back to the old "mal_id" (sent as UNIT3D "mal").
+_IDS_OF_THE_TITLE = ("imdb_id", "imdb", "imdb_info", "tvdb_id", "tvmaze_id", "mal_id", "anime")
 
 
 def _other_tmdb_id(saved_meta: Dict, new_meta: Dict) -> bool:
@@ -214,6 +215,11 @@ async def edit_meta(
         edit_meta_dict = supplied_args(edit_argv, parser)
         new_meta = {**meta, **edit_meta_dict}
         new_meta = apply_special_logic(new_meta)
+        if "tmdb_manual" in edit_meta_dict and _other_tmdb_id(meta, new_meta):
+            # The ids of the old title are still in memory: gather_prep would look them up with the new one.
+            for key in _IDS_OF_THE_TITLE:
+                if key not in edit_meta_dict:
+                    new_meta.pop(key, None)
         new_meta["edit"] = True
 
         base_dir = Path(meta["base_dir"])
