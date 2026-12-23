@@ -274,3 +274,51 @@ def test_si_falla_publicar_la_copia_no_quedan_parciales(copia_previa, monkeypatc
     monkeypatch.setattr(database.os, "replace", falla)
     assert not database._copia_antes_de_migrar(c, 44)
     assert list(copia.parent.iterdir()) == []
+
+
+@solo_posix
+def test_la_base_viva_nace_solo_legible_por_su_dueno(tmp_path):
+    """The live database holds every key, like a backup with keys: 0600 whatever the umask, -wal and -shm too."""
+    ruta = tmp_path / "emuwarez_uploadrr.db"
+    old = os.umask(0o022)
+    try:
+        conn = connect(ruta)
+        try:
+            init_db(conn)
+            conn.commit()
+            for fichero in (ruta, Path(f"{ruta}-wal"), Path(f"{ruta}-shm")):
+                assert fichero.exists(), fichero
+                assert stat.S_IMODE(fichero.stat().st_mode) == 0o600, fichero
+        finally:
+            conn.close()
+    finally:
+        os.umask(old)
+
+
+@solo_posix
+def test_una_base_que_ya_era_legible_por_todos_se_cierra_al_abrirla(tmp_path):
+    """An install from before this keeps its 0644 database, -wal and -shm until the next connection fixes them."""
+    ruta = tmp_path / "emuwarez_uploadrr.db"
+    conn = connect(ruta)
+    init_db(conn)
+    conn.commit()
+    try:
+        ficheros = (ruta, Path(f"{ruta}-wal"), Path(f"{ruta}-shm"))
+        for fichero in ficheros:
+            os.chmod(fichero, 0o644)
+        connect(ruta).close()
+        assert [stat.S_IMODE(f.stat().st_mode) for f in ficheros] == [0o600] * 3
+    finally:
+        conn.close()
+
+
+def test_sin_permisos_que_cambiar_la_base_abre_igual(tmp_path, monkeypatch):
+    """A filesystem that refuses chmod (some NAS shares) must not stop the app from opening its database."""
+    def falla(*_a, **_k):
+        raise PermissionError("chmod no soportado")
+    monkeypatch.setattr(os, "chmod", falla)
+    conn = connect(tmp_path / "emuwarez_uploadrr.db")
+    try:
+        assert conn.execute("SELECT 1").fetchone()[0] == 1
+    finally:
+        conn.close()

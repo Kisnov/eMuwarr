@@ -73,9 +73,25 @@ _esquema_listo: set[str] = set()
 _cascada = threading.Lock()
 
 
+def _solo_para_el_dueno(ruta: str) -> None:
+    """The live database holds every key and password: owner-only (0600), like the backups, whatever the umask. Not a
+    global umask: qBittorrent, maybe as another user, reads what the app creates under /config/Uploadrr/uploads.
+    SQLite creates -wal and -shm with the database's own mode; an install from before this keeps them as they were,
+    so they are fixed here too. Best effort: a filesystem without Unix modes (or `:memory:`) is left alone."""
+    if os.name == "nt":
+        return
+    for fichero in (ruta, f"{ruta}-wal", f"{ruta}-shm"):
+        try:
+            if os.stat(fichero).st_mode & 0o077:
+                os.chmod(fichero, 0o600)
+        except OSError:
+            pass
+
+
 def connect(path: Optional[Path] = None, *, entre_hilos: bool = False) -> sqlite3.Connection:
     ruta = str(path or db_path())
     conn = sqlite3.connect(ruta, factory=_Conexion, check_same_thread=not entre_hilos)
+    _solo_para_el_dueno(ruta)
     conn.ruta = ruta
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
