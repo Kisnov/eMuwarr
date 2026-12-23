@@ -1184,7 +1184,9 @@ def test_run_subprocess_unreadable_qbittorrent_settings_do_not_mark_the_add_done
     job = get_upload_job(jid, conn=db_conn)
     assert (job["status"], job["stage"]) == ("completed", "finished")
     assert fase == "failed"
-    assert any("sin confirmar" in log["message"] for log in get_upload_job_logs(jid, conn=db_conn)["logs"])
+    assert ("error", "qBittorrent: Uploadrr terminó sin confirmar que el torrent se añadiera. Revisa qBittorrent. "
+                     "La subida a eMuwarez sí se completó.") in [
+        (log["level"], log["message"]) for log in get_upload_job_logs(jid, conn=db_conn)["logs"]]
 
 
 def test_advancing_the_running_phase_from_two_threads_loses_no_update(db_conn, monkeypatch):

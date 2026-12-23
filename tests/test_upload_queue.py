@@ -962,12 +962,13 @@ def test_a_ready_job_the_pipeline_left_is_failed_on_boot(db_conn):
                                (jid,)).fetchone()
     for jid in (lista, esperando):
         assert (fila(jid)["status"], fila(jid)["stage"]) == ("failed", "failed")
-        assert "Interrumpido" in fila(jid)["error_message"]
+        assert fila(jid)["error_message"] == "Interrumpido al pararse la aplicación. Puedes reintentar la subida."
         assert fila(jid)["etapa_parada"] == "preflight"  # its retry reuses the prepared files
     assert (fila(cli)["status"], fila(cli)["stage"]) == ("ready", "preflight")
     assert fila(bloqueada)["status"] == "blocked"
     log = db_conn.execute("SELECT message FROM upload_job_logs WHERE upload_job_id = ?", (lista,)).fetchone()
-    assert "antes de lanzar Uploadrr" in log["message"]
+    assert log["message"] == ("La aplicación se detuvo con esta subida preparada y antes de lanzar Uploadrr. Marcada "
+                              "como fallida para poder reintentarla.")
 
 
 def test_reconciling_leaves_finished_jobs_alone(db_conn):

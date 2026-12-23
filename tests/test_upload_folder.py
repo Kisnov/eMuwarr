@@ -279,9 +279,9 @@ def test_deleting_a_chain_with_a_hidden_preparatory_retry_removes_their_link(bib
 
 @pytest.mark.parametrize("estado, mensaje", [
     # A live retry: the usual refusal.
-    ("queued", "Solo se pueden borrar subidas terminadas"),
+    ("queued", "Solo se pueden borrar subidas terminadas: completadas, canceladas o fallidas (status=queued)."),
     # Nothing live, but the chain is not the one checked (and confirmed) any more.
-    ("failed", "La subida ha cambiado mientras se borraba"),
+    ("failed", "La subida ha cambiado mientras se borraba; vuelve a intentarlo."),
 ])
 def test_a_deletion_refused_under_the_write_lock_keeps_the_link(biblioteca, monkeypatch, isolated_db, estado, mensaje):
     """A retry committed between the first check and the write lock: the link folder was removed before the
@@ -315,7 +315,7 @@ def test_a_deletion_refused_under_the_write_lock_keeps_the_link(biblioteca, monk
     result = delete_upload_job(fallido, confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)
 
     assert (result["ok"], result["error"]) == (False, "invalid_status")
-    assert mensaje in result["message"]
+    assert result["message"] == mensaje
     assert conn.execute("SELECT COUNT(*) FROM upload_jobs WHERE id IN (?, ?)", (fallido, nueva[0])).fetchone()[0] == 2
     assert os.path.lexists(enlace)
 
