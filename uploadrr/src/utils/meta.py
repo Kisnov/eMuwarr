@@ -161,6 +161,8 @@ async def load_existing_meta(base_dir: Path, path: str, new_meta: Dict) -> Dict:
     try:
         with meta_file.open("r", encoding="utf-8") as f:
             saved_meta = json.load(f)
+            # Only edit_meta, in the same run, needs the guessed group (it comes in new_meta): on a resume `tag` is what -g gives.
+            saved_meta.pop("tag_guessed", None)
             if _other_tmdb_id(saved_meta, new_meta):
                 # The ids found for the old title would be looked up and uploaded with the new one.
                 for key in _IDS_OF_THE_TITLE:
@@ -217,6 +219,8 @@ async def edit_meta(
 
         edit_meta_dict = supplied_args(edit_argv, parser)
         new_meta = {**meta, **edit_meta_dict}
+        if "tag" in edit_meta_dict:
+            new_meta.pop("tag_guessed", None)  # typed now: given, even if it is the one that was guessed
         new_meta = apply_special_logic(new_meta)
         if "tmdb_manual" in edit_meta_dict and _other_tmdb_id(meta, new_meta):
             # The ids of the old title are still in memory: gather_prep would look them up with the new one.
