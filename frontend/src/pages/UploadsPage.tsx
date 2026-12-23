@@ -890,8 +890,10 @@ export function UploadsPage({ onNavigate }: { onNavigate?: (page: string) => voi
     } catch {
       // Only the newest visible read speaks, and only while no newer read has put its list on screen: an older one that
       // fails must not lay its error over the fresh list, but a silent refresh that overtook it and failed as well
-      // must not swallow it either.
-      if (!opts?.silent && seq === visibleSeqRef.current && appliedSeqRef.current < seq) setError(t('Error al cargar los trabajos de subida.'))
+      // must not swallow it either. That silent refresh speaks too when it is the newest read and the visible one's
+      // list never reached the screen (it was thrown away for this newer read): nobody else is left to say so.
+      const speaks = opts?.silent ? seq === loadSeqRef.current : seq === visibleSeqRef.current
+      if (speaks && appliedSeqRef.current < visibleSeqRef.current) setError(t('Error al cargar los trabajos de subida.'))
     }
     finally {
       if (!released) {
