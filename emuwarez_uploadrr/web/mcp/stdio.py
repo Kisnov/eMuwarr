@@ -1,8 +1,8 @@
 """`emuwarr mcp`: the MCP server over stdio, for clients that start a command (`docker exec -i emuwarr emuwarr mcp`).
 
 One JSON-RPC message per line in, one per line out. No token: whoever can run a command in the container already
-owns it, so it gets every scope. It still needs the feature switched on in Configuración. Nothing else may write to
-stdout, so logging goes to stderr and any stray `print` is sent there too.
+owns it. It still gets only the read scope (see `STDIO_CLIENT`) and needs the feature switched on in Configuración.
+Nothing else may write to stdout, so logging goes to stderr and any stray `print` is sent there too.
 """
 from __future__ import annotations
 
