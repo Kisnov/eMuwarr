@@ -335,6 +335,20 @@ export function useConfigForm() {
       setRegion(updated.tmdb_watch_region)
       setEmuUsername(updated.emu_username ?? '')
       setIgnoreSpecials(updated.series_ignore_specials ?? true)
+      // Every saved field comes back as the server stored it (it trims texts, such as the template's trailing
+      // newline): the form takes it, or it would stay one change apart from the new baseline for ever. Only where the
+      // field still holds what was sent: an edit made while saving stays, and stays a pending change.
+      const adopt = <T,>(sent: T, saved: T) => (now: T) => (now === sent ? saved : now)
+      setSourceEngine(adopt(sourceEngine, updated.source_engine_enabled ?? false))
+      setAddLogo(adopt(addLogo, updated.emu_add_logo ?? true))
+      setSinGrupo(adopt(sinGrupo, updated.upload_sin_grupo ?? false))
+      setExcludeGroups(adopt(excludeGroups, updated.requests_exclude_groups ?? true))
+      setCapturasPorCapitulo(adopt(capturasPorCapitulo, updated.emu_per_episode_screens ?? false))
+      setTemplateSignature(adopt(templateSignature, updated.template_personal_signature ?? false))
+      setPlantillaDescripcion(adopt(plantillaDescripcion, updated.descripcion_plantilla ?? ''))
+      setModoDePistas(adopt(modoDePistas, normalizarModo(updated.remux_track_mode)))
+      setSinCopiasReflink(adopt(sinCopiasReflink, updated.remux_no_reflink_copies ?? false))
+      setSincronizarAlVolver(adopt(sincronizarAlVolver, updated.sincronizar_al_volver_instancia ?? true))
       setRecentLimit(updated.recent_activity_limit ?? 100)
       setUiLanguage(asLanguage(updated.ui_language) ?? 'es')
       setUploadMaxConcurrent(updated.upload_max_concurrent ?? 1)
