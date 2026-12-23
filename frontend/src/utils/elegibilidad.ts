@@ -13,10 +13,12 @@ export function admiten(reglas: readonly ReglasConNombre[]): string[] {
 }
 
 // Los destinos marcados de entrada en el Resumen: eMuwarez si lo admite (lo de siempre); si no, los que lo admiten.
-// Si no lo admite ninguno, eMuwarez: sus comprobaciones dirán por qué, como hasta ahora.
+// Si no lo admite ninguno, eMuwarez: sus comprobaciones dirán por qué, como hasta ahora. Without eMuwarez's key it is
+// not in the list: the first tracker that takes it, never all of them, as an upload is public.
 export function destinosDeEntrada(reglas: readonly ReglasConNombre[]): string[] {
   const si = reglas.filter(r => r.permitido).map(r => r.tracker)
-  return si.length === 0 || si.includes('emu') ? ['emu'] : si
+  if (si.length === 0 || si.includes('emu')) return ['emu']
+  return reglas.some(r => r.tracker === 'emu') ? si : [si[0]]
 }
 
 // Los de entrada de varios (una tanda, un lote): los de cada uno, juntos. Sin saber de uno, eMuwarez.

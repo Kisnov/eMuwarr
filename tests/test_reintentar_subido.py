@@ -24,6 +24,8 @@ from tests.test_uploadrr_events import (  # noqa: F401
 from tests.test_subida_por_tracker import _fila, _peli, _trabajo
 from tests.test_also_upload import sin_hilos  # noqa: F401 (fixture)
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 _FIXTURES_COMPARTIDAS = (db_conn, sin_hilos)
 
 YA_ESTA = "ya está en"

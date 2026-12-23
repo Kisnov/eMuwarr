@@ -69,7 +69,7 @@ class AutoRequestCandidates(BaseModel):
 
 
 _FIELD_ERRORS = {
-    "tracker": N_("Elige eMuwarez o un tracker con su clave de API puesta en Configuración."),
+    "tracker": N_("Elige un tracker con su clave de API puesta en Configuración."),
     "no_requests_api": N_("Ese tracker no da sus peticiones por la API, así que no se sabe qué hay ya pedido: elige otro."),
     "days": N_("Los días deben estar entre 1 y 365."),
     "bounty": N_("La recompensa mínima es de 100 de bonus."),

@@ -101,7 +101,7 @@ export async function queueUpload(
   })
 }
 
-// Un tracker al que se puede subir ahora: eMuwarez y los que tienen su clave puesta (GET /upload/trackers).
+// Un tracker al que se puede subir ahora: los que tienen su clave puesta (GET /upload/trackers).
 export interface TrackerParaSubir {
   id: string
   nombre: string

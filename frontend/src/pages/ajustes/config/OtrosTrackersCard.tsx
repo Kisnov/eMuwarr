@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { testTrackerConnection } from '../../../api/integrationTests'
 import { usePrueba } from '../../../hooks/usePrueba'
-import { Campo, EstadoSecreto, ResultadoPrueba } from '../Campo'
+import { Campo, EstadoSecreto, QuitarClave, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { alternar, type ConfigForm } from './useConfigForm'
 import { LogoTracker } from '../../../components/LogoTracker'
@@ -18,7 +18,7 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
   valor: string
   setValor: (v: string) => void
   quitar: boolean
-  setQuitar: (f: (q: boolean) => boolean) => void
+  setQuitar: (quitar: boolean) => void
 }) {
   const clave = valor.trim()
   const prueba = usePrueba(JSON.stringify([clave, quitar]), id)
@@ -37,15 +37,11 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
               type="password"
               className="form-input"
               value={valor}
-              onChange={e => { setValor(e.target.value); setQuitar(() => false) }}
+              onChange={e => { setValor(e.target.value); setQuitar(false) }}
               placeholder={quitar ? t('Se quitará al guardar') : t('API key de {name}', { name: nombre })}
               autoComplete="new-password"
             />
-            {configurado && !valor && (
-              <button type="button" className="btn btn-secondary btn-sm aj-self-start" onClick={() => setQuitar(q => !q)}>
-                {quitar ? t('No quitarla') : t('Quitar la clave')}
-              </button>
-            )}
+            {configurado && !valor && <QuitarClave quitar={quitar} onCambio={setQuitar} />}
             <div className="aj-acciones aj-acciones--en-control">
               <button className="btn btn-secondary btn-sm" onClick={() => prueba.probar(() => testTrackerConnection(id, clave || undefined))}
                 disabled={prueba.probando || (!clave && !configurado)} type="button">
@@ -133,7 +129,7 @@ export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
               <div id={`aj-tracker-${id}`} className="aj-tracker__cuerpo" hidden={!isOpen}>
                 <ClaveTracker id={id} nombre={nombre} configurado={configured} enmascarado={masked}
                   valor={trackerKeys[id] ?? ''} setValor={v => setTrackerKeys(k => ({ ...k, [id]: v }))}
-                  quitar={!!clearTrackerKeys[id]} setQuitar={f => setClearTrackerKeys(q => ({ ...q, [id]: f(!!q[id]) }))} />
+                  quitar={!!clearTrackerKeys[id]} setQuitar={q => setClearTrackerKeys(prev => ({ ...prev, [id]: q }))} />
                 <MarcasTracker id={id} nombre={nombre} form={form} />
               </div>
             </li>

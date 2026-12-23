@@ -2447,8 +2447,8 @@ def _preparada_para_otro_tracker(conn, ruta: str, t: "_Trabajo") -> dict | None:
             (*parametros, t.job_id)).fetchall())
             if os.path.basename(os.path.normpath(f["prepared_path"])) == os.path.basename(os.path.normpath(ruta))
             and same_place(f["prepared_path"]) == same_place(ruta)]
-    mio = t.job.get("tracker") or trackers.POR_DEFECTO
-    if not filas or any(f["library_item_id"] != t.item_id or (f.get("tracker") or trackers.POR_DEFECTO) == mio
+    mio = trackers.id_of(t.job)
+    if not filas or any(f["library_item_id"] != t.item_id or trackers.id_of(f) == mio
                         or f["viva"] or not (f["status"] == "completed" or f["torrent_subido"]) for f in filas):
         return None
     return filas[0]
@@ -2458,7 +2458,7 @@ def _not_redone(otra: dict, destino: str, motivo: str) -> str:
     """Why what another tracker's upload (`otra`) prepared in `destino` can be neither shared nor redone."""
     return i18n.t("«{file}» ya está preparado para la subida #{job_id} ({tracker}), pero {reason}: no se rehace para no "
                   "romper ese torrent.", file=os.path.basename(destino), job_id=otra["id"],
-                  tracker=trackers.obtener(otra.get("tracker") or trackers.POR_DEFECTO).nombre, reason=motivo)
+                  tracker=trackers.obtener(trackers.id_of(otra)).nombre, reason=motivo)
 
 
 def shared_preparation(conn, destino: str, item_id: int, tracker: str, ficheros: list, *, idiomas: dict | None = None,
@@ -2499,7 +2499,7 @@ def _reutilizar_de_otro_tracker(t: "_Trabajo", otra: dict) -> bool:
     torrent que siembra la otra."""
     from .upload_execution import append_upload_log, update_phase_progress
     job_id, conn = t.job_id, t.conn
-    nombre_otro = trackers.obtener(otra.get("tracker") or trackers.POR_DEFECTO).nombre
+    nombre_otro = trackers.obtener(trackers.id_of(otra)).nombre
     motivo = _motivo_preparacion_cambiada(otra, t.destino_uploadrr, t.ficheros, t.is_season,
                                           sin_huellas_vale=bool(t.job.get("copia_de_job_id")))
     if motivo:
@@ -2659,7 +2659,7 @@ def _paso_comprobar(t: _Trabajo) -> bool:
 def _sin_tipo_en_su_tracker(t: _Trabajo, formato) -> bool:
     """Falla el trabajo, antes de preparar nada, si su tracker no tiene el tipo de esta copia."""
     from .uploadrr_contract import motivo_sin_tipo
-    motivo = motivo_sin_tipo(t.job.get("tracker") or trackers.POR_DEFECTO, formato)
+    motivo = motivo_sin_tipo(trackers.id_of(t.job), formato)
     if motivo:
         _fail(t.job_id, motivo)
     return bool(motivo)
@@ -2680,7 +2680,7 @@ def _paso_nombre(t: _Trabajo) -> bool:
         try:
             plan_pack = build_season_pack_plan(
                 t.item_id, conn=conn, cancelable=False,
-                **_ajustes_de_pack(t.season_overrides, t.job.get("tracker") or trackers.POR_DEFECTO))
+                **_ajustes_de_pack(t.season_overrides, trackers.id_of(t.job)))
         except Exception as exc:
             _fail(job_id, i18n.t("Error aplicando la nomenclatura del pack de temporada: {error}",
                                  error=texto_de_error(exc)))
@@ -2859,7 +2859,7 @@ def _already_sent_with_another_title(t: _Trabajo, name: str) -> bool:
     rows = t.conn.execute(
         "SELECT id, prepared_path FROM upload_jobs WHERE id != ? AND library_item_id = ? AND COALESCE(tracker, ?) = ? "
         "AND prepared_path IS NOT NULL AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1)",
-        (t.job_id, t.item_id, trackers.POR_DEFECTO, t.job.get("tracker") or trackers.POR_DEFECTO)).fetchall()
+        (t.job_id, t.item_id, trackers.POR_DEFECTO, trackers.id_of(t.job))).fetchall()
     return any(os.path.basename(os.path.normpath(r["prepared_path"])) == name and in_uploads_folder(r["prepared_path"])
                and _title_changed(t.conn, r["id"], t.job_id, t.titulo_previsto) for r in rows)
 

@@ -87,12 +87,12 @@ def test_emu_get_user_rejects_response_without_user(monkeypatch):
         emu.emu_get_user("k")
 
 
-def test_without_key_no_call_and_links_use_the_settings_user(conn, llamadas):
+def test_without_key_no_call_and_no_account_to_show(conn, llamadas):
     set_setting(conn, "emu.api_key", "")
     set_setting(conn, "emu.username", "Gabriel")
     perfil = get_profile(conn)
     assert llamadas == []
-    assert (perfil["configured"], perfil["username"], perfil["ratio"]) == (False, "Gabriel", None)
+    assert (perfil["configured"], perfil["username"], perfil["ratio"]) == (False, None, None)
 
 
 def test_reads_profile_and_caches_it_for_an_hour(conn, llamadas):

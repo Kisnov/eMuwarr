@@ -13,6 +13,8 @@ import pytest
 from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.services import events, upload_states
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 
 @pytest.fixture(autouse=True)
 def _limpio():

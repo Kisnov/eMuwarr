@@ -201,17 +201,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }, [])
   const {
     trackersParaSubir, trackersElegidos, setTrackersElegidos, elegirTracker: elegirDestino, destinos, destinoSubida,
-    listo: destinosListos,
+    hayOtros, listo: destinosListos,
   } = useDestinos()
-  // A ticked tracker no longer offered (its key was removed in Ajustes since the draft was saved) would leave nothing
-  // to upload to and no box to untick: it goes, and if none is left of a non-empty choice, eMuwarez (always there).
-  useEffect(() => {
-    if (!trackersParaSubir.length) return
-    const hay = (id: string) => trackersParaSubir.some(d => d.id === id)
-    if (trackersElegidos.every(hay)) return
-    const quedan = trackersElegidos.filter(hay)
-    setTrackersElegidos(quedan.length ? quedan : [trackersParaSubir.find(d => d.id === 'emu')?.id ?? trackersParaSubir[0].id])
-  }, [trackersParaSubir, trackersElegidos, setTrackersElegidos])
   // The item whose Resumen was typed in (description, trailer, trackers): it is kept for the next opening of the
   // wizard on it (utils/borradorSubida.ts). Not for a batch, which has no description of its own.
   const borradorDe = useRef<number | null>(null)
@@ -247,29 +238,28 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     // All unticked on purpose stays so; all no longer admitted, the usual ones.
     return admitidos.length || !guardados.length ? admitidos : null
   }
-  // Con más de un tracker, qué admite cada uno (el pack, cada capítulo, la película): el paso «Contenido» deja elegir
+  // Con otro tracker que eMuwarez, qué admite cada uno (el pack, cada capítulo, la película): el paso «Contenido» deja elegir
   // lo que admite alguno, no solo eMuwarez, y el Resumen marca de entrada los que lo admiten. Solo con eMuwarez no se
   // pide: todo sigue con su regla, como siempre.
   const [elegibilidad, setElegibilidad] = useState<ElegibilidadSubida | null>(null)
   // It answered (or failed: then eMuwarez's rule, as always).
   const [elegibilidadMirada, setElegibilidadMirada] = useState(false)
-  const variosTrackers = trackersParaSubir.length > 1
   useEffect(() => {
     // Una serie se sube en tanda de temporadas: lo que un tracker no admite lo salta el servidor al encolar.
-    if (!variosTrackers || isSeries) return
+    if (!hayOtros || isSeries) return
     let vigente = true
     fetchElegibilidad(item.id)
       .then(r => { if (vigente) setElegibilidad(r) })
       .catch(() => { /* sin respuesta, la regla de eMuwarez, como siempre */ })
       .finally(() => { if (vigente) setElegibilidadMirada(true) })
     return () => { vigente = false }
-  }, [item.id, variosTrackers, isSeries])
+  }, [item.id, hayOtros, isSeries])
   // A season opened on its own: step 0 waits to know what each tracker accepts, as a series does (temporadasMiradas):
   // its cards and the Resumen's starting trackers come from it, and aren't redone once it arrives.
-  const capitulosMirados = isSeries || (destinosListos && (!variosTrackers || elegibilidadMirada))
+  const capitulosMirados = isSeries || (destinosListos && (!hayOtros || elegibilidadMirada))
   // Lo de cada temporada de la serie: la tanda deja elegir las que admite alguno.
   const { reglas: elegibilidadTemporadas, listo: temporadasMiradas } = useElegibilidadLote({
-    activo: variosTrackers && isSeries, ids: seasons.map(s => s.id),
+    activo: hayOtros && isSeries, ids: seasons.map(s => s.id),
   })
   // Las normas de cada tracker para un elemento de este asistente (el abierto, una temporada o un capítulo suyo);
   // undefined si no se sabe (un solo tracker, o aún sin respuesta).
@@ -1587,7 +1577,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     checks, checksLoading, checksError, liveChecks, checksAnteriores, runChecks, elegirTipo, canUpload, uploading, uploadMsg, doUpload,
     incierta, setIncierta,
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker,
-    trackersParaSubir, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, releerReglas: () => setLecturaDeReglas(n => n + 1), reglasDe,
+    trackersParaSubir, hayOtros, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, releerReglas: () => setLecturaDeReglas(n => n + 1), reglasDe,
     signedDescriptions, markSigned, descripcion, descripcionDe, escribirDescripcion, descripcionPorTracker, descripcionPropia: elegirDescripcionPropia, editarDescripcionDe,
     trailer, editTrailer, trailerInvalid,
     batchQueue, batchIsEpisodes, batchItemTitle, batchItemLabel, batchPhase, batchResults,

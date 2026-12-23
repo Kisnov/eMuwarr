@@ -12,6 +12,8 @@ from tests.test_uploadrr_events import _crear_job, _lanzar, _poner_ajustes, _ter
 from tests.test_subida_por_tracker import _clave, _fila, _peli, _trabajo, db_conn  # noqa: F401 (fixture)
 from tests.test_also_upload import _emu_completada, _entero, _pistas_con_idioma, _qbit, sin_hilos  # noqa: F401 (fixture)
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 _FIXTURES_COMPARTIDAS = (db_conn, sin_hilos)
 
 TEXTO = "[b]Notas del encode[/b]\n[spoiler]log[/spoiler]"

@@ -11,8 +11,7 @@ import pytest
 
 from emuwarez_uploadrr.services import upload_queue as uq
 
-
-pytestmark = pytest.mark.usefixtures("no_english_title")
+pytestmark = pytest.mark.usefixtures("emu_key", "no_english_title")
 
 
 @pytest.fixture(autouse=True)

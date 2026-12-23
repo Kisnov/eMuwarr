@@ -15,6 +15,8 @@ from emuwarez_uploadrr.services import upload_steps as sp
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.upload_states import escribir_estado
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 
 @pytest.fixture(autouse=True)
 def _biblioteca_en_tmp(tmp_path, monkeypatch):

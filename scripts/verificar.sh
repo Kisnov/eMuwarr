@@ -83,6 +83,7 @@ if [ "$modo" = "--rapid" ]; then
     tests/test_frontend_anillo_foco.py
     tests/test_dependencia_legacy.py
     tests/test_complete_trackers.py
+    tests/test_tracker_special_cases.py
     tests/test_tracker_definition.py
     tests/test_limitador_compartido.py
     tests/test_cliente_unit3d.py

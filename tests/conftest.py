@@ -208,6 +208,15 @@ def _procesos_sin_apagado():
 
 
 @pytest.fixture
+def emu_key(monkeypatch):
+    """eMuwarez with its API key, for tests that queue uploads there and are not about keys: no tracker is a
+    destination without its own (`trackers.motivo_para_no_subir`)."""
+    from emuwarez_uploadrr.services import trackers
+    has_key = trackers.tiene_clave
+    monkeypatch.setattr(trackers, "tiene_clave", lambda conn, tracker: tracker is trackers.EMU or has_key(conn, tracker))
+
+
+@pytest.fixture
 def subidas_reales():
     """Pídelo para que encolar una subida arranque de verdad su hilo."""
 

@@ -23,6 +23,16 @@ describe('elegibilidad por tracker', () => {
     expect(destinosDeEntrada([EMU_NO, NOBS_NO])).toEqual(['emu'])
   })
 
+  it('without eMuwarez in the list (no key), only the first tracker that takes it, never all of them', () => {
+    const NOBS_SI = r('nobs', 'N.O.B.S', true)
+    const TTR_SI = r('ttr', 'TTR', true)
+    expect(destinosDeEntrada([NOBS_SI, MNV_SI, TTR_SI])).toEqual(['nobs'])
+    expect(destinosDeEntrada([NOBS_NO, MNV_SI, TTR_SI])).toEqual(['mnv'])
+    expect(destinosDeEntradaDeVarios([[NOBS_SI, MNV_SI], [NOBS_NO, MNV_SI, TTR_SI]])).toEqual(['nobs', 'mnv'])
+    // eMuwarez offered but refusing it: every one that takes it, as always.
+    expect(destinosDeEntrada([EMU_NO, NOBS_SI, MNV_SI])).toEqual(['nobs', 'mnv'])
+  })
+
   it('desde una petición de otro tracker, el destino de entrada es ese tracker si lo admite', () => {
     const los_dos = [r('emu', 'eMuwarez', true), r('nobs', 'N.O.B.S', true)]
     expect(destinosDeEntradaDeVarios([los_dos], 'nobs')).toEqual(['nobs'])
