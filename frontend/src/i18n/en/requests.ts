@@ -118,6 +118,8 @@ export const requests: Record<string, string> = {
   'Votos': 'Votes',
   'Comentarios': 'Comments',
   'Identificadores externos': 'External IDs',
+  'Descripción de la petición': 'Description of the request',
+  'Lo escribió quien la pidió: léelo antes de subir (audio, códec y otros detalles).': 'Written by whoever asked: read it before uploading (audio, codec and other details).',
   'Petición vs. tu biblioteca': 'Request vs. your library',
   'Sin coincidencia en tu biblioteca local, no tienes este contenido importado en tus instancias de Radarr o Sonarr.': 'No match in your local library: you do not have this content imported in your Radarr or Sonarr instances.',
   'Contenido': 'Content',

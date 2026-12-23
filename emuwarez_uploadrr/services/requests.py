@@ -1554,6 +1554,36 @@ def _comparison_content_name(conn, lib: dict, req: dict) -> str:
     return name
 
 
+_ETIQUETA_BBCODE = re.compile(r"\[/?[a-zA-Z*][a-zA-Z0-9]*(?:=[^\]\[]*)?\]")
+MAX_DESCRIPCION = 4000
+
+
+def _sin_controles(texto: str) -> str:
+    """Drop control and format characters (NUL, zero-width, bidi overrides, BOM) but keep newlines and tabs."""
+    return "".join(c for c in texto if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf"))
+
+
+def descripcion_de_la_peticion(req: dict) -> Optional[str]:
+    """The description the requester wrote, as capped plain text (no BBCode tags); None when there is none.
+
+    It is text from a stranger: never interpreted, the client renders it as text."""
+    try:
+        raw = json.loads(req.get("raw_json") or "null")
+    except (TypeError, ValueError):
+        return None
+    texto = raw.get("description") if isinstance(raw, dict) else None
+    if not isinstance(texto, str):
+        return None
+    anterior = None
+    while anterior != texto:  # `[[b]b]` becomes `[b]` after one pass
+        anterior, texto = texto, _ETIQUETA_BBCODE.sub("", texto)
+    texto = _sin_controles(texto.replace("\r\n", "\n").replace("\r", "\n"))
+    texto = re.sub(r"[ \t]*\n(?:[ \t]*\n){2,}", "\n\n", texto).strip()
+    if len(texto) > MAX_DESCRIPCION:
+        texto = texto[:MAX_DESCRIPCION].rstrip() + "…"
+    return texto or None
+
+
 def get_request_detail(conn: sqlite3.Connection, request_id: int) -> Optional[dict]:
     """Return request + best match info."""
     req_row = conn.execute("SELECT * FROM request_items WHERE id = ?", (request_id,)).fetchone()
@@ -1561,6 +1591,7 @@ def get_request_detail(conn: sqlite3.Connection, request_id: int) -> Optional[di
         return None
     mi_usuario = mis_usuarios(conn)
     result = _safe_request_dict(dict(req_row), mi_usuario)
+    result["description"] = descripcion_de_la_peticion(result)
     # El de TMDb ('' = no tiene); el de la biblioteca, si hay cruce con póster, va delante.
     result["poster_url"] = result.get("tmdb_poster_url") or None
     result["backdrop_url"] = result.get("tmdb_backdrop_url") or None
