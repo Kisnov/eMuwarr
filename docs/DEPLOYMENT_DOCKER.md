@@ -124,7 +124,7 @@ no compila nada. Lo que hay que mirar:
 | `init` | `true` | Un init como proceso 1 recoge los procesos que quedan sueltos al cancelar una subida (ffmpeg, mkbrr...). |
 | `ports` | `${EMUWARR_BIND_IP:-127.0.0.1}` y `${EMUWARR_PORT:-${EMUWAREZ_UPLOADRR_PORT:-9494}}` → `9494/tcp` | Interfaz web y API. |
 | `user` | `${PUID:-1000}:${PGID:-1000}` | El usuario con el que corre todo (sección 3). |
-| `cpus`, `mem_limit` | `"2"`, `"2g"` | Cada subida activa puede ocupar un núcleo entero (el hash del torrent) y unos 0,8 GB de RAM: con estos valores caben unas dos subidas en paralelo. Si subes *Máximo de Subidas en Paralelo* (Configuración → Otros), sube también estos dos. |
+| `cpus`, `mem_limit` | `"2"`, `"2g"` | Cada subida activa puede ocupar un núcleo entero (el hash del torrent) y unos 0,8 GB de RAM: con estos valores caben unas dos subidas en paralelo. Si subes *Máximo de subidas en paralelo* (Configuración → Subida), sube también estos dos. |
 | `TZ` | `Europe/Madrid` | Zona horaria. |
 | `CONFIG_DIR` | `/config` | Dónde vive la configuración. No lo cambies. |
 | `UPLOADRR_UPLOADS_DIR` | `/data/uploads/emu` | Carpeta de subidas (sección 2). |
