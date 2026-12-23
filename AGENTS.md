@@ -21,6 +21,8 @@ the subprocess boundary, also read [Uploadrr instructions](uploadrr/AGENTS.md).
   Write new code, comments, internal docs and PR bodies in English. Use Spanish for PR titles (release
   notes and squash subjects), server logs and CLI. User docs are Spanish-first. Keep renames separate
   and behavior-neutral. Stored or transmitted names require migration before renaming.
+- Keep code comments to three lines at most, saying why and not the history of the change.
+  Shorten existing longer ones when you touch their file.
 - Read [the plan](docs/PLAN.md) before plan work and remove completed points in the same PR.
   Never expose real maintainer groups or release names in code, fixtures, tests, docs or PRs. Use `GRUPO`.
 
