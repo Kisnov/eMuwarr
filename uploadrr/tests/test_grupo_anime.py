@@ -68,6 +68,20 @@ def test_the_fansub_still_sets_the_release_type_without_t(flujo, monkeypatch):
     assert (fields["type_id"], fields["name"].endswith("-ELEGIDO")) == ("4", True)  # 4: WEB-DL
 
 
+def test_the_guessed_group_is_saved_as_it_ends_up(flujo):
+    """The channels are taken off a group that starts with them: `tag_guessed` must match, or it would count as given."""
+    path = flujo.crear_video(EPISODIO, "Serie de Prueba S01E02 1080p WEB-DL H.264-5.1GRP")
+    flujo.tracker_que_acepta()
+
+    code, output = flujo.correr([str(path), "-tk", "EMU", "-tmdb", "1000", "-ua", "-c", "tv", "-res", "1080p"])
+
+    assert code == 0, output
+    (meta_file,) = (flujo.base / "tmp").glob("*/meta.json")
+    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    assert "5.1" not in meta["tag"] and "GRP" in meta["tag"]
+    assert meta["tag_guessed"] == meta["tag"]
+
+
 def test_a_resume_does_not_bring_back_the_guessed_group(tmp_path):
     """`-g GROUP` on a resume is given, also when it is the one that an earlier run had guessed."""
     saved = tmp_path / "tmp" / "x.mkv" / "meta.json"

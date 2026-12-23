@@ -384,12 +384,12 @@ class VideoProcessor:
         if given_tag:
             # An anime's file name (get_season_episode) or tags.json (tag_override) may have put their own group there.
             meta["tag"] = given_tag
-        else:
-            meta["tag_guessed"] = meta["tag"]
         if meta["tag"][1:].startswith(meta["channels"]):
             meta["tag"] = meta["tag"].replace(f"-{meta['channels']}", "")
         if meta.get("no_tag", False):
             meta["tag"] = ""
+        if not given_tag:
+            meta["tag_guessed"] = meta["tag"]
         if meta["type"] in ("WEBDL", "WEBRIP", "HDTV"):
             meta["service"], meta["service_longname"] = (
                 self.get_service(meta["video"], meta.get("tag", ""), meta["audio"], meta["filename"])
