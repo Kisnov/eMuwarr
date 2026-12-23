@@ -8,7 +8,7 @@ import threading
 import time
 from typing import Optional
 
-from ..security import DUMMY_PASSWORD_HASH, hash_password, verify_password, create_token, hash_token
+from ..security import DUMMY_PASSWORD_HASH, create_token, hash_password, hash_token, needs_rehash, verify_password
 
 logger = logging.getLogger(__name__)
 
@@ -145,6 +145,11 @@ def authenticate(conn: sqlite3.Connection, username: str, password: str) -> dict
         "UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?",
         (user["id"],),
     )
+    if needs_rehash(user["password_hash"]):
+        # Same password, stronger hash: not a password change, so neither `updated_at` (it would clear lockouts,
+        # see seconds_since_password_change) nor the sessions are touched.
+        user["password_hash"] = hash_password(password)
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (user["password_hash"], user["id"]))
     return user
 
 

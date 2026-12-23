@@ -111,7 +111,7 @@ def test_un_usuario_que_no_existe_tarda_lo_mismo_que_una_clave_mala(client, monk
     monkeypatch.setattr(auth_service, "verify_password", espia)
     assert _login(client, usuario="nadie", clave="Incorrecta1!").status_code == 401
     assert vistos == [DUMMY_PASSWORD_HASH]
-    assert DUMMY_PASSWORD_HASH.split("$")[1] == "210000"
+    assert DUMMY_PASSWORD_HASH.split("$")[1] == "600000"
 
 
 def test_restablecer_la_clave_desde_la_cli_quita_el_bloqueo(client, admin_token, reloj, monkeypatch, isolated_db):

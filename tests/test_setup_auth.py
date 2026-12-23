@@ -17,7 +17,7 @@ def test_hash_password_and_verify():
     from emuwarez_uploadrr.web.security import hash_password, verify_password
     pw = "MySecure!Pass1"
     h = hash_password(pw)
-    assert h.startswith("pbkdf2_sha256$210000$")
+    assert h.startswith("pbkdf2_sha256$600000$")
     assert verify_password(pw, h)
     assert not verify_password("WrongPass!1A", h)
 
@@ -27,6 +27,50 @@ def test_hash_password_unique_salts():
     h1 = hash_password("SamePass1!")
     h2 = hash_password("SamePass1!")
     assert h1 != h2
+
+
+def _old_hash(password: str, iterations: int = 210_000) -> str:
+    """A hash in the stored format as an earlier version made it, with fewer iterations."""
+    import base64
+    import hashlib
+    salt = bytes(range(32))
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations, dklen=32)
+    return f"pbkdf2_sha256${iterations}${base64.b64encode(salt).decode()}${base64.b64encode(dk).decode()}"
+
+
+def test_a_hash_with_fewer_iterations_still_verifies_and_asks_for_a_rehash():
+    from emuwarez_uploadrr.web.security import hash_password, needs_rehash, verify_password
+    old = _old_hash("MySecure!Pass1")
+    assert verify_password("MySecure!Pass1", old) and not verify_password("WrongPass!1A", old)
+    assert needs_rehash(old)
+    assert not needs_rehash(hash_password("MySecure!Pass1"))
+    assert needs_rehash("bcrypt$12$x$y") and needs_rehash("garbage")
+
+
+def test_login_redoes_an_old_hash_without_counting_as_a_password_change(client, isolated_db):
+    """The stronger hash replaces the old one at the next good login; a wrong password changes nothing, and neither
+    the other sessions nor `updated_at` (it clears lockouts) are touched."""
+    import sqlite3
+    client.post("/api/setup/admin", json={"username": "admin", "password": "Secure!Pass1234"})
+    other = client.post("/api/auth/login", json={"username": "admin", "password": "Secure!Pass1234"}).json()["token"]
+    db_file = str(isolated_db / "emuwarez_uploadrr.db")
+    conn = sqlite3.connect(db_file)
+    conn.execute("UPDATE users SET password_hash = ?, updated_at = created_at", (_old_hash("Secure!Pass1234"),))
+    conn.commit()
+    conn.close()
+
+    assert client.post("/api/auth/login", json={"username": "admin", "password": "WrongPass1!"}).status_code == 401
+    conn = sqlite3.connect(db_file)
+    assert conn.execute("SELECT password_hash FROM users").fetchone()[0].startswith("pbkdf2_sha256$210000$")
+    conn.close()
+
+    assert client.post("/api/auth/login", json={"username": "admin", "password": "Secure!Pass1234"}).status_code == 200
+    conn = sqlite3.connect(db_file)
+    stored, changed = conn.execute("SELECT password_hash, updated_at > created_at FROM users").fetchone()
+    conn.close()
+    assert stored.startswith("pbkdf2_sha256$600000$") and not changed
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {other}"}).status_code == 200
+    assert client.post("/api/auth/login", json={"username": "admin", "password": "Secure!Pass1234"}).status_code == 200
 
 
 def test_create_and_hash_token():

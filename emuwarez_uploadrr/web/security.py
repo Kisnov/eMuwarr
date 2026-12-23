@@ -1,6 +1,7 @@
 """Cryptographic helpers for local authentication.
 
-Password format: pbkdf2_sha256$210000$<salt_b64>$<hash_b64>
+Password format: pbkdf2_sha256$<iterations>$<salt_b64>$<hash_b64> (600000 iterations for new hashes; a hash with
+fewer still verifies and is redone at the next good login, see needs_rehash)
 Token format:    secrets.token_urlsafe(48) — stored as SHA-256 hex in DB.
 
 Rules enforced by validate_password_strength():
@@ -21,7 +22,7 @@ from typing import Optional
 
 from ..i18n import t
 
-_ITERATIONS = 210_000
+_ITERATIONS = 600_000  # OWASP's figure for PBKDF2-HMAC-SHA256
 _ALGO = "sha256"
 _PREFIX = "pbkdf2_sha256"
 _HASH_LEN = 32
@@ -78,6 +79,15 @@ def verify_password(password: str, stored_hash: str) -> bool:
     return hmac.compare_digest(dk, expected)
 
 
+def needs_rehash(stored_hash: str) -> bool:
+    """Whether a hash that verified was made with fewer iterations than new ones get: redo it with the password."""
+    try:
+        algo, iterations_s, _, _ = stored_hash.split("$")
+        return algo != _PREFIX or int(iterations_s) < _ITERATIONS
+    except ValueError:
+        return True
+
+
 def create_token() -> str:
     """Return a new random opaque token (clear — hand to caller, never log)."""
     return secrets.token_urlsafe(_TOKEN_BYTES)
@@ -97,6 +107,7 @@ __all__ = [
     "validate_password_strength",
     "hash_password",
     "verify_password",
+    "needs_rehash",
     "create_token",
     "hash_token",
     "verify_token",
