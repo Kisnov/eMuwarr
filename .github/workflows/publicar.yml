@@ -81,9 +81,11 @@ jobs:
           if [ -n "$REF" ]; then
             git fetch -q origin refs/heads/dev:refs/remotes/origin/dev
             probado=HEAD
-            # And within that file only the `__version__ =` line may change.
+            # And within that file only the `__version__ =` line may change, to exactly one plain X.Y.Z line.
             if git log -1 --format=%s | grep -q '^chore: versión ' &&
                [ "$(git diff --name-only HEAD^ HEAD)" = emuwarez_uploadrr/__init__.py ] &&
+               [ "$(git show HEAD:emuwarez_uploadrr/__init__.py | grep -c '^__version__ =')" = 1 ] &&
+               git show HEAD:emuwarez_uploadrr/__init__.py | grep -qxE '__version__ = "[0-9]+\.[0-9]+\.[0-9]+"' &&
                cmp -s <(git show HEAD^:emuwarez_uploadrr/__init__.py | grep -v '^__version__ =') \
                       <(git show HEAD:emuwarez_uploadrr/__init__.py | grep -v '^__version__ ='); then
               probado=HEAD^
@@ -376,12 +378,22 @@ jobs:
           [[ "$failed" = 0 ]]
           echo "digest=$INDEX_DIGEST" >> "$GITHUB_OUTPUT"
 
-      - name: Promover la imagen de desarrollo
+      - id: promover
+        name: Promover la imagen de desarrollo
         if: env.ACCION == 'prueba' && github.ref_name == 'dev'
         env:
           INDEX_DIGEST: ${{ steps.validada.outputs.digest }}
         run: |
           imagen=ghcr.io/kisnov/emuwarr
+          # Same rule as decidir, now at the end of the build: if dev gained files outside paths-ignore meanwhile,
+          # that push queued a run that builds and promotes the newer tip, so :dev stays put and this build keeps only
+          # its immutable candidate tag. A docs-only push starts no run, so this is still dev's newest image and
+          # :dev moves. A failed fetch or diff still promotes.
+          if git fetch -q origin refs/heads/dev:refs/remotes/origin/dev &&
+             [ -n "$(git diff --name-only "$GITHUB_SHA" refs/remotes/origin/dev | grep -vE '^docs/|\.md$')" ]; then
+            echo "::notice::dev ha avanzado durante la construcción: :dev lo moverá la ejecución que espera en la cola."
+            exit 0
+          fi
           docker buildx imagetools create --tag "$imagen:dev" "$imagen@$INDEX_DIGEST"
 
       # Con la imagen ya subida, y todo a la vez: si dev ha avanzado durante los tests (o main no es un

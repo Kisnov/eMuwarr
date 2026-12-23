@@ -238,7 +238,7 @@ def decide(tmp_path):
         )
         return result, output.read_text()
 
-    return types.SimpleNamespace(git=git, commit=commit, run=run)
+    return types.SimpleNamespace(git=git, commit=commit, run=run, repo=repo, env=env, tmp=tmp_path)
 
 
 def test_a_ref_outside_dev_never_publishes(decide):
@@ -285,6 +285,72 @@ def test_resuming_a_ref_release_accepts_only_its_version_commit(decide):
     result, _ = decide.run(decide.git("rev-parse", "HEAD"))
     assert result.returncode == 1
     assert "no está en dev" in result.stdout
+
+
+def test_resuming_a_ref_release_rejects_code_hidden_on_the_version_line(decide):
+    base = decide.commit("fix: arreglo", extra="a.txt")
+    decide.git("push", "-q", "origin", "dev")
+    init = decide.repo / "emuwarez_uploadrr" / "__init__.py"
+    for line in ('__version__ = "1.0.1"; import os', '__version__ = "1.0.1" if True else 0',
+                 '__version__ = "1.0.1"\n__version__ = "1.0.2"'):
+        decide.git("checkout", "-q", "--detach", base)
+        init.write_text(line + "\n")
+        decide.git("commit", "-qam", "chore: versión 1.0.1")
+        assert decide.git("diff", "--name-only", "HEAD^", "HEAD") == "emuwarez_uploadrr/__init__.py"
+        result, output = decide.run(decide.git("rev-parse", "HEAD"))
+        assert result.returncode == 1, line
+        assert "::error::El commit de ref no está en dev: solo se publican versiones de commits de dev." in (
+            result.stdout.splitlines())
+        assert "accion" not in output
+
+
+PROMOTE = _step("promover")
+
+
+def _promote(decide, sha):
+    """Run the :dev promotion step for a build of `sha`, with docker recorded instead of called."""
+    calls = decide.tmp / "promote-calls"
+    calls.write_text("")
+    mock = 'docker() { printf \'%s\\n\' "$*" >> "$CALLS"; }\n'
+    result = subprocess.run(
+        ["bash", "-e", "-c", mock + PROMOTE["run"]], cwd=decide.repo, capture_output=True, text=True, check=False,
+        env={**decide.env, "CALLS": str(calls), "GITHUB_SHA": sha, "INDEX_DIGEST": INDEX},
+    )
+    return result, calls.read_text().splitlines()
+
+
+def test_dev_promotion_skips_only_when_a_newer_code_push_will_promote_instead(decide):
+    built = decide.commit("fix: arreglo", extra="a.txt")
+    decide.git("push", "-q", "origin", "dev")
+    move = [f"buildx imagetools create --tag {IMAGE}:dev {IMAGE}@{INDEX}"]
+    assert PROMOTE["if"] == "env.ACCION == 'prueba' && github.ref_name == 'dev'"
+
+    result, calls = _promote(decide, built)
+    assert result.returncode == 0, result.stderr
+    assert calls == move
+
+    # Docs-only commits during the build queue no replacement run: this image is still dev's newest code.
+    (decide.repo / "docs").mkdir()
+    decide.commit("docs: guía", extra="docs/guia.txt")
+    decide.commit("docs: notas", extra="NOTAS.md")
+    decide.git("push", "-q", "origin", "dev")
+    result, calls = _promote(decide, built)
+    assert result.returncode == 0, result.stderr
+    assert calls == move
+
+    # A code push during the build queued a run that builds and promotes the newer tip: :dev stays put.
+    decide.commit("fix: otro", extra="b.txt")
+    decide.git("push", "-q", "origin", "dev")
+    result, calls = _promote(decide, built)
+    assert result.returncode == 0, result.stderr
+    assert calls == []
+    assert result.stdout.splitlines() == [
+        "::notice::dev ha avanzado durante la construcción: :dev lo moverá la ejecución que espera en la cola."]
+
+    # Both checks share one docs-only filter, the one push.paths-ignore expresses.
+    assert PUBLISH[True]["push"]["paths-ignore"] == ["docs/**", "**.md"]
+    docs_only = "grep -vE '^docs/|\\.md$'"
+    assert docs_only in DECIDE["run"] and docs_only in PROMOTE["run"]
 
 
 def test_a_push_build_skips_when_the_branch_already_moved_on(decide):
