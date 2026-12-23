@@ -14,6 +14,7 @@ import { logout } from '../../api/auth'
 import { TourProvider } from '../../context/TourContext'
 import { CuentaDelCajon } from '../CuentaDelCajon'
 import { Topbar } from '../Topbar'
+import { registerDirty, setLeavePrompt } from '../../utils/unsavedGuard'
 import { desmontar, montar, pulsar } from './dom'
 
 const user = { id: 1, username: 'gabriel', role: 'admin' } as never
@@ -50,6 +51,30 @@ describe('cabecera', () => {
     await pulsar(porEtiqueta('Cerrar sesión')!)
     await new Promise(r => setTimeout(r, 0))
     expect(onLogout).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('cerrar sesión con cambios sin guardar', () => {
+  it('pregunta antes, como cualquier otra salida, y solo cierra al confirmar', async () => {
+    const quitar = registerDirty('prueba', () => true)
+    let confirmar: (() => void) | null = null
+    setLeavePrompt(proceed => { confirmar = proceed })
+    try {
+      const onLogout = vi.fn()
+      await montar(<TourProvider><Topbar user={user} pageTitle="Panel" onLogout={onLogout} onBuscar={vi.fn()} menu={menu} /></TourProvider>)
+      await pulsar(porEtiqueta('Cerrar sesión')!)
+      expect(logout).not.toHaveBeenCalled()
+      expect(onLogout).not.toHaveBeenCalled()
+      expect(confirmar).not.toBeNull()
+
+      confirmar!()
+      await new Promise(r => setTimeout(r, 0))
+      expect(logout).toHaveBeenCalledTimes(1)
+      expect(onLogout).toHaveBeenCalledTimes(1)
+    } finally {
+      quitar()
+      setLeavePrompt(null)
+    }
   })
 })
 
