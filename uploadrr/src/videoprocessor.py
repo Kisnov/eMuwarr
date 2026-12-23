@@ -365,6 +365,7 @@ class VideoProcessor:
             meta = await self.IMDb.drop_episode_id(meta)
             if not meta.get("imdb_info") and int(meta["imdb_id"]) != 0:
                 meta["imdb_info"] = await self.IMDb.get_imdb_info(meta["imdb_id"], meta)
+        given_tag = self._given_tag(meta)
         meta["tag"] = meta.get("tag") or self.get_tag(meta["video"])
         if meta["tag"] and not meta["tag"].startswith("-"):
             meta["tag"] = f"-{meta['tag']}"
@@ -380,6 +381,11 @@ class VideoProcessor:
 
         # Additional cleanup
         meta = await self.tag_override(meta)
+        if given_tag:
+            # An anime's file name (get_season_episode) or tags.json (tag_override) may have put their own group there.
+            meta["tag"] = given_tag
+        else:
+            meta["tag_guessed"] = meta["tag"]
         if meta["tag"][1:].startswith(meta["channels"]):
             meta["tag"] = meta["tag"].replace(f"-{meta['channels']}", "")
         if meta.get("no_tag", False):
@@ -406,6 +412,15 @@ class VideoProcessor:
             meta["name"] = meta["title"] = Path(meta["video"]).stem if meta["scene"] else Path(meta["uuid"]).stem
 
         return meta
+
+    @staticmethod
+    def _given_tag(meta: Dict) -> str:
+        """The group given with -g, as "-GROUP", or "". When edit_meta processes an item again, `tag` holds what the
+        first pass guessed, and that doesn't count as given."""
+        tag = meta.get("tag") or ""
+        if not tag or tag == meta.get("tag_guessed"):
+            return ""
+        return tag if tag.startswith("-") else f"-{tag}"
 
     @staticmethod
     async def _fallback_trailer(meta: Dict) -> Dict:
