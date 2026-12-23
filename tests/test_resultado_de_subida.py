@@ -262,8 +262,8 @@ def _fase_qbit(conn, jid):
     "emuwarez_uploadrr.services.request_readiness.refresh_after_upload",
 ])
 def test_un_paso_tras_guardarla_completada_que_falla_siempre_no_le_quita_el_aviso(db_conn, tmp_path, gancho):
-    """A hook after the `completed` commit raised every time: the retry and then the unexpected-exception handler took
-    it for a failed write, and the qBittorrent phase and the completion notice were skipped."""
+    """A hook that fails every time after the `completed` commit is only logged: the upload still records its
+    qBittorrent phase and sends its completion notice."""
     jid = _job(db_conn, "ready")
     with patch(gancho, side_effect=RuntimeError("boom")):
         job = _ejecutar(db_conn, tmp_path, jid, returncode=0, stdout=SALIDA_CON_OTRAS_URLS)
