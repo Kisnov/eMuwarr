@@ -22,6 +22,7 @@ import re
 import threading
 import time
 from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -45,6 +46,7 @@ from .upload_states import (ACTIVE_JOB_STATUSES, PREPARATORY_STATUSES, asignacio
 from .events import EVENT_UPLOAD_STATUS, publish
 from . import trackers
 from .full_disc import disc_folder_root
+from .upload_folder import CouldNotPrepare
 from .filesystem_safety import VIDEO_EXTENSIONS
 
 # Remux overrides the user edited in the wizard's "Ver Pistas" card are
@@ -389,6 +391,8 @@ def _insert_and_start_queued_job(
     motivo = trackers.motivo_para_no_subir(conn, tracker)
     if motivo:
         return {"status": "blocked", "errors": [motivo], "job": None}
+    from .mkv_remux import fijar_pistas
+    remux_overrides = fijar_pistas(remux_overrides, (remux_snapshot or {}).get("ordered_tracks"))
     reintento_suelto = retry_of_job_id is not None and item.get("item_type") != "season"
     if tracker != trackers.POR_DEFECTO or copia_de_job_id or reintento_suelto:
         # Las normas de idioma de otro tracker (services/tracker_rules.py), antes de crear nada: lo que no admite no
@@ -1418,9 +1422,15 @@ def _overrides_de_pack(origen: str | None, season_overrides: dict | None) -> dic
     posición de audio, pasados a los ids de pista de su fichero. Los mismos
     idiomas que build_season_pack_plan puso en el nombre, así que el nombre y
     las pistas dicen lo mismo."""
-    from .season_pack import idiomas_de_fichero
-    idiomas = idiomas_de_fichero(origen, (season_overrides or {}).get("idiomas"))
-    return {tid: {"language": codigo} for tid, codigo in idiomas.items()} or None
+    from .mkv_remux import build_track_plan, fijar_pistas, overrides_de_idiomas, read_tracks_json
+    idiomas = (season_overrides or {}).get("idiomas")
+    if not idiomas or not origen or not origen.lower().endswith(".mkv") or not os.path.isfile(origen):
+        return None
+    leido = read_tracks_json(origen)
+    if not leido.get("ok"):
+        return None
+    # Fijadas a su pista: aún no se tiene el turno del archivo, y otra subida puede reordenarlo antes de aplicarlos.
+    return fijar_pistas(overrides_de_idiomas(leido["data"], idiomas), build_track_plan(leido["data"])["tracks"])
 
 
 def _sin_idioma_preparado(ruta: str | None) -> tuple[str, list[int] | None] | None:
@@ -1858,9 +1868,38 @@ def _motivo_para_no_tocar(origen: str, conn, destino: str | None = None) -> str 
 AJUSTE_SIN_COPIAS_REFLINK = _AJUSTES["remux_no_reflink_copies"].clave
 
 
-def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo: str, conn, *,
-                      overrides: dict | None = None, on_progress=None, titulo_de_pack: str | None = None,
-                      approved: list[int] | None = None) -> dict:
+class PreparationCancelled(CouldNotPrepare):
+    """La subida se canceló mientras esperaba a que otra soltara este fichero: no se toca."""
+
+
+def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo: str, conn, **opciones) -> dict:
+    """_preparar_con_turno, con el turno de `origen` (editing_file) desde que se mira hasta que está editado y
+    enlazado o clonado. Otra subida del mismo archivo (un capítulo suelto y su pack, p. ej.) espera, y luego lo ve
+    como quedó: compartido con esta, así que no lo reescribe."""
+    from .mkv_remux import editing_file
+    from .upload_execution import append_upload_log
+
+    esperado = False
+
+    def avisar() -> None:
+        nonlocal esperado
+        esperado = True
+        append_upload_log(job_id, "info", i18n.t("«{file}»: otra subida está preparando el mismo archivo; se espera a "
+                                                 "que termine.", file=os.path.basename(destino)),
+                          stream="system", conn=conn)
+
+    with ExitStack() as turno:
+        turno.enter_context(editing_file(origen, on_wait=avisar))
+        if esperado and job_was_cancelled(job_id, conn=conn):  # esperar puede ser lo que dura un reordenado
+            raise PreparationCancelled(i18n.t("Subida cancelada; se detiene la preparación."))
+        return _preparar_con_turno(job_id, item_id, origen, destino, modo, conn, soltar=turno.close, **opciones)
+
+
+def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, modo: str, conn, *,
+                        soltar: Callable[[], None], overrides: dict | None = None, on_progress=None,
+                        de_pack: bool = False, titulo_de_pack: str | None = None,
+                        approved: list[int] | None = None,
+                        on_edit: Callable[[], None] = lambda: None) -> dict:
     """Pone `origen` en `destino` (carpeta de subidas, ya libre) sin romper nunca
     un torrent que lo siembre.
 
@@ -1870,11 +1909,17 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
       el ajuste «No hacer nunca copias reflink» (`remux.no_reflink_copies`), o si
       la edición de la copia falla, se omiten con un aviso y se enlaza tal cual.
 
+    `soltar` cede el turno del original en cuanto hay copia: la copia es solo de
+    esta subida, y editarla sin él evita tener dos ficheros cogidos a la vez.
+
+    `on_edit` se llama en cuanto se ha escrito en el original: enlazarlo después aún puede fallar.
+
     Devuelve {metodo, original_editado, pistas (ordered_tracks o None), omitida}.
     Lanza NoSePudoPreparar si falla la edición de las pistas del original.
     """
-    from .upload_folder import CouldNotPrepare, clone, plain_link
-    from .mkv_remux import (apply_remux, build_remux_plan, idiomas_elegidos, toca_el_fichero,
+    from .upload_folder import clone, plain_link
+    from .mkv_remux import (apply_remux, build_remux_plan, editing_file, idiomas_elegidos, overrides_al_dia,
+                            overrides_cambian, read_tracks_json, refijar_pistas, toca_el_fichero,
                             REMUX_CONFIRMATION_TOKEN)
     from .mkv_title import (apply_internal_title_update, preview_internal_title_update,
                             titulo_actual, MKV_CONFIRMATION_TOKEN)
@@ -1897,8 +1942,11 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
         return None if r.get("status") == "applied" else ("; ".join(r.get("errors") or []) or r.get("status"))
 
     def fin(hecho: list[str], editado: bool, pistas, omitida, metodo: str | None = None) -> dict:
-        if metodo is None:
-            metodo = i18n.t("sin enlace: ya está en la carpeta de subidas") if en_su_sitio else plain_link(origen, destino)
+        if metodo is None and en_su_sitio:
+            metodo = i18n.t("sin enlace: ya está en la carpeta de subidas")
+        elif metodo is None:
+            with editing_file(origen):  # se pudo soltar antes de que fallara la copia
+                metodo = plain_link(origen, destino)
         hecho = [*hecho, metodo] if metodo != "reflink" else hecho
         if not editado:
             hecho.append(i18n.t("el original no se ha tocado"))
@@ -1909,6 +1957,24 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
         return fin([], False, None, i18n.t("Ninguno"))
     if not origen.lower().endswith(".mkv"):
         return fin([], False, None, i18n.t("no es MKV"))
+
+    if overrides:
+        # Uno sin `pista` es de antes de fijarlas, o llegó sin la tabla: no se sabe a cuál se refería.
+        if not all(ov.get("pista") for ov in overrides.values() if ov):
+            raise CouldNotPrepare(i18n.t(
+                "«{file}»: la subida se encoló sin guardar a qué pista corresponde cada nombre o idioma elegido, así "
+                "que no se aplican. Abre «Subir» otra vez desde la Biblioteca y revisa «Ver Pistas».",
+                file=os.path.basename(origen)))
+        leido = read_tracks_json(origen)
+        if not leido.get("ok"):  # con los ids de antes, una lectura posterior los aplicaría a otra pista
+            raise CouldNotPrepare(i18n.t("«{file}»: no se pudieron reordenar/renombrar las pistas: {reason}",
+                                         file=nombre, reason=leido.get("error") or ""))
+        overrides = overrides_al_dia(overrides, leido["data"])
+        if overrides is None:
+            raise CouldNotPrepare(i18n.t(
+                "«{file}»: sus pistas ya no son las que se vieron al encolar la subida, así que no se aplican los "
+                "nombres e idiomas elegidos. Abre «Subir» otra vez desde la Biblioteca y revisa «Ver Pistas».",
+                file=os.path.basename(origen)))
 
     # An intake original is read-only even when unshared. Its private clone can be reordered.
     private = approved is not None
@@ -1926,13 +1992,16 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
         log("warning", i18n.t("no se reordenan las pistas: el original {reason}, y reordenar lo reescribe entero.",
                               reason=motivo))
     pistas = plan.get("ordered_tracks") or None
-    pistas_en_copia = plan.get("status") == "ready"
+    # Ya con los nombres automáticos (los pudo poner otra subida), lo elegido a mano sigue pendiente.
+    pistas_en_copia = plan.get("status") == "ready" or overrides_cambian(plan, overrides, modo)
 
     editado, hecho = False, []
     if pistas_en_copia and not private and motivo is None:
         r = apply_remux(item_id, apply=True, dry_run=False, confirmation=REMUX_CONFIRMATION_TOKEN,
                         overrides=overrides, conn=conn, on_progress=on_progress, ruta=origen)
         if r.get("status") != "applied":
+            if r.get("status") == "error":  # one of its writes may have been done before the one that failed
+                on_edit()
             raise CouldNotPrepare(i18n.t("«{file}»: no se pudieron reordenar/renombrar las pistas: {reason}",
                                          file=nombre,
                                          reason="; ".join(r.get("errors") or []) or r.get("status") or ""))
@@ -1940,7 +2009,13 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
         pistas = r.get("ordered_tracks") or pistas
         pistas_en_copia = False
         if editado:
+            on_edit()
             hecho.append(i18n.t("pistas editadas en el original, que no comparte nadie"))
+            if overrides and not de_pack:  # los de un pack no se guardan: se sacan de cada capítulo
+                leido = read_tracks_json(origen)
+                if leido.get("ok"):
+                    _write_snapshot(job_id, "remux_overrides_json",
+                                    refijar_pistas(overrides, pistas or [], leido["data"]), conn=conn)
 
     # The title is eMuwarez's name, whatever the file is called.
     deseado = preview_internal_title_update(
@@ -1952,6 +2027,7 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
             log("warning", i18n.t("no se pudo poner el título interno: {error}", error=fallo))
         else:
             editado = True
+            on_edit()
             hecho.append(i18n.t("título interno puesto en el archivo, que no comparte nadie"))
         titulo_en_copia = False
 
@@ -1986,6 +2062,7 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
             raise IntakeEditFailed from e
         return sin_copia(i18n.t("sin reflink en este sistema de ficheros ({error})", error=e.strerror or e),
                          i18n.t("sin reflink"))
+    soltar()
 
     private_copy = None
     try:
@@ -2351,6 +2428,8 @@ class _Trabajo:
     # fichero.
     ficheros: list[tuple[int, str, str]] = field(default_factory=list)
     renombrados: list[str] = field(default_factory=list)
+    original_escrito: bool = False            # algún original, aunque la preparación fallara después
+    arr_avisado: bool = False                 # _releer_en_arr
     plan_pack: dict | None = None
     plan_nombre: dict | None = None
     # The pack's folder in the uploads folder (None: named after the pack's title) and, for its episodes' internal
@@ -2850,8 +2929,13 @@ def _paso_preparar(t: _Trabajo) -> bool:
     por_nombre = {n: i for i, _f, n in ficheros}
     resultados = t.resultados
     total = len(ficheros)
+    cancelada = False
+
+    def escrito() -> None:
+        t.original_escrito = True
 
     def preparar(origen: str, destino: str) -> str:
+        nonlocal cancelada
         idx = len(resultados)
         fid = por_nombre[os.path.basename(destino)]
 
@@ -2860,11 +2944,15 @@ def _paso_preparar(t: _Trabajo) -> bool:
 
         # En un pack, solo los idiomas elegidos para las pistas sin idioma, por capítulo.
         _verify_intake(t, source=origen)
-        r = _preparar_fichero(job_id, fid, origen, destino, modo_de_pistas, conn,
-                              overrides=_overrides_de_pack(origen, t.season_overrides) if is_season
-                              else t.overrides, on_progress=progreso,
-                              titulo_de_pack=t.titulos.get(fid) if is_season else None,
-                              approved=json.loads(t.job["intake_approval"])["file"] if automatic else None)
+        try:
+            r = _preparar_fichero(job_id, fid, origen, destino, modo_de_pistas, conn,
+                                  overrides=_overrides_de_pack(origen, t.season_overrides) if is_season
+                                  else t.overrides, on_progress=progreso, de_pack=is_season, on_edit=escrito,
+                                  titulo_de_pack=t.titulos.get(fid) if is_season else None,
+                                  approved=json.loads(t.job["intake_approval"])["file"] if automatic else None)
+        except PreparationCancelled:
+            cancelada = True
+            raise
         resultados.append({**r, "item_id": fid})
         update_phase_progress(job_id, "remux", int((idx + 1) * 100 / total))
         return r["metodo"]
@@ -2880,6 +2968,10 @@ def _paso_preparar(t: _Trabajo) -> bool:
     else:
         preparada = prepare_single_file(ficheros[0][1], ficheros[0][2], root=raiz, prepare=preparar)
         t.que = i18n.t("el archivo")
+    if cancelada:
+        append_upload_log(job_id, "info", i18n.t("Subida cancelada; se detiene la preparación."), stream="system",
+                          conn=conn)
+        return False
     if preparada["status"] != "ready":
         _fail(job_id, i18n.t("No se pudo preparar la subida en la carpeta de subidas: {errors}",
                              errors="; ".join(preparada["errors"])))
@@ -2936,8 +3028,15 @@ def _tras_preparar(t: _Trabajo) -> None:
                  if editados else i18n.t("Los originales no se han tocado.")),
         stream="system", conn=t.conn,
     )
-    # Radarr/Sonarr solo tiene algo que releer si se renombró o se escribió en el original.
-    if editados or t.renombrados:
+    _releer_en_arr(t)
+
+
+def _releer_en_arr(t: _Trabajo) -> None:
+    """Radarr/Sonarr solo tiene algo que releer si se renombró o se escribió en el original. Una vez por subida: al
+    preparar, o al acabar si no llegó (falló o se canceló con algún capítulo ya cambiado)."""
+    from .upload_execution import append_upload_log
+    if not t.arr_avisado and (t.renombrados or t.original_escrito):
+        t.arr_avisado = True
         from .library import refresh_arr_and_resync
         refresh_arr_and_resync(
             t.conn, t.item_id,
@@ -3096,6 +3195,11 @@ def _run_queued_job(job_id: int) -> None:
         if not (trabajo and trabajo.puerta_traspasada):
             _upload_concurrency_gate.release()  # before the log line, so a slow log never holds the slot
         if conn is not None:
+            if trabajo:
+                try:
+                    _releer_en_arr(trabajo)
+                except Exception:
+                    logger.exception("Job %s: no se pudo avisar a Radarr/Sonarr de lo ya cambiado", job_id)
             _log_fin_de_preparacion(conn, job_id, lanzada, paso_actual, empezada)
             conn.close()
 

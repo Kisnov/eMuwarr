@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1216,3 +1217,381 @@ def test_a_retry_stays_in_the_folder_that_already_holds_the_release(entorno, mkv
     r = _subir(entorno, peli["id"], peli["proposal_id"], retry_of_job_id=primera["id"])
 
     assert r["visto"]["prepared_path"] == str(uploads_b / f"{FICHERO}.mkv"), r["logs"]
+
+
+# ---------------------------------------------------------------------------
+# Dos subidas del mismo archivo a la vez (varios workers): un capítulo y su pack, p. ej.
+# ---------------------------------------------------------------------------
+
+def _a_la_vez(entorno, primera, segunda) -> list:
+    """Corre las dos en hilos distintos, cada una con su conexión: la segunda entra cuando mkvmerge de la primera ya
+    está en marcha, y la primera no sigue hasta que la segunda acaba (o 1 s, si la está esperando)."""
+    from emuwarez_uploadrr.database import connect
+    dentro, acabada = threading.Event(), threading.Event()
+    salida: list = [None, None]
+
+    def progreso(_pct: int) -> None:
+        if not dentro.is_set():
+            dentro.set()
+            acabada.wait(1)
+
+    def correr(n: int, tarea, on_progress) -> None:
+        conn = connect(entorno["conn"].ruta)
+        try:
+            salida[n] = tarea(conn, on_progress)
+        except Exception as e:
+            salida[n] = e
+        finally:
+            conn.close()
+            if n == 1:
+                acabada.set()
+
+    hilos = [threading.Thread(target=correr, args=(0, primera, progreso), daemon=True),
+             threading.Thread(target=correr, args=(1, segunda, None), daemon=True)]
+    hilos[0].start()
+    assert dentro.wait(30), salida
+    hilos[1].start()
+    for h in hilos:
+        h.join(30)
+    assert not any(h.is_alive() for h in hilos), "bloqueadas"
+    return salida
+
+
+def test_dos_reordenados_a_la_vez_del_mismo_archivo_solo_reescriben_una_vez(entorno, mkv_base):
+    from emuwarez_uploadrr.services import mkv_remux
+    _modo(entorno, "reordenar_y_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+
+    def reordenar(conn, on_progress):
+        return mkv_remux.apply_remux(peli["id"], apply=True, dry_run=False, conn=conn, on_progress=on_progress,
+                                     confirmation=mkv_remux.REMUX_CONFIRMATION_TOKEN)
+
+    primera, segunda = _a_la_vez(entorno, reordenar, reordenar)
+
+    assert (primera["status"], primera["escrito"]) == ("applied", True), primera
+    # La segunda leyó el archivo ya ordenado: no lo rehace.
+    assert (segunda["status"], segunda["escrito"]) == ("applied", False), segunda
+    assert [idioma for tipo, idioma, _n in _mkv_info(peli["f"])["pistas"] if tipo == "audio"] == ["spa", "eng"]
+    assert [p.name for p in peli["f"].parent.iterdir()] == [peli["f"].name]     # sin restos
+    assert not mkv_remux._FILE_LOCKS
+
+
+def _trabajo(entorno, item_id: int) -> int:
+    conn = entorno["conn"]
+    jid = conn.execute(
+        """INSERT INTO upload_jobs (library_item_id, status, stage, title, path, source_path, created_at, updated_at)
+           VALUES (?, 'queued', 'queued', 'X', '', '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""", (item_id,)).lastrowid
+    conn.commit()
+    return jid
+
+
+def test_la_subida_que_espera_no_edita_lo_que_la_otra_ya_enlazo(entorno, mkv_base, monkeypatch):
+    """La segunda, un pack, le pone otro título interno. Cuando le toca, el original ya lo comparte la primera: va a
+    una copia."""
+    from emuwarez_uploadrr.services import mkv_remux, upload_folder
+    from emuwarez_uploadrr.services.upload_execution import get_upload_job_logs
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    _modo(entorno, "reordenar_y_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    entorno["uploads"].mkdir(exist_ok=True)
+    trabajos = [_trabajo(entorno, peli["id"]) for _ in range(2)]
+    destinos = [entorno["uploads"] / f"{letra}.mkv" for letra in "ab"]
+    al_acabar = {}
+
+    def preparar(n, **kw):
+        def tarea(conn, on_progress):
+            r = uq._preparar_fichero(trabajos[n], peli["id"], str(peli["f"]), str(destinos[n]), "reordenar_y_renombrar",
+                                     conn, on_progress=on_progress, **kw)
+            al_acabar[n] = _sha(destinos[n])
+            return r
+        return tarea
+
+    primera, segunda = _a_la_vez(entorno, preparar(0), preparar(1, de_pack=True, titulo_de_pack="b"))
+
+    assert primera["original_editado"] is True, primera
+    assert (segunda["original_editado"], segunda["metodo"]) == (False, "reflink"), segunda
+    # Lo que siembra la primera no cambió con la segunda.
+    assert destinos[0].stat().st_ino == peli["f"].stat().st_ino != destinos[1].stat().st_ino
+    assert _sha(destinos[0]) == al_acabar[0]
+    assert [_mkv_info(d)["titulo"] for d in destinos] == [PROPUESTO, "b"]
+    logs = [entry["message"] for entry in get_upload_job_logs(trabajos[1], conn=entorno["conn"])["logs"]]
+    assert logs[0] == "«b.mkv»: otra subida está preparando el mismo archivo; se espera a que termine."
+    assert not mkv_remux._FILE_LOCKS
+
+
+def test_la_copia_se_edita_con_el_original_ya_libre(entorno, mkv_base, monkeypatch):
+    """Nunca dos archivos cogidos a la vez: así no hay orden en que dos subidas se esperen la una a la otra."""
+    from emuwarez_uploadrr.services import mkv_remux, upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    _modo(entorno, "solo_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    entorno["uploads"].mkdir(exist_ok=True)
+    destino, cogidos, original = entorno["uploads"] / "a.mkv", [], mkv_remux.build_mkvpropedit_args
+
+    def args(ruta, plan):
+        cogidos.append(list(mkv_remux._FILE_LOCKS))
+        return original(ruta, plan)
+
+    monkeypatch.setattr(mkv_remux, "build_mkvpropedit_args", args)
+    r = uq._preparar_fichero(_trabajo(entorno, peli["id"]), peli["id"], str(peli["f"]), str(destino), "solo_renombrar",
+                             entorno["conn"])
+    assert r["metodo"] == "reflink" and cogidos == [[os.path.realpath(destino)]]
+
+
+def test_el_turno_es_por_archivo_real_y_reentrante(tmp_path):
+    from emuwarez_uploadrr.services import mkv_remux
+    (tmp_path / "media").mkdir()
+    (tmp_path / "enlace").symlink_to(tmp_path / "media")
+    orden = []
+
+    def otro():
+        with mkv_remux.editing_file(str(tmp_path / "enlace" / "a.mkv"), on_wait=lambda: orden.append("espera")):
+            orden.append("otro")
+
+    with mkv_remux.editing_file(str(tmp_path / "media" / "a.mkv")), \
+         mkv_remux.editing_file(str(tmp_path / "enlace" / "a.mkv"), on_wait=lambda: orden.append("mal")):
+        with mkv_remux.editing_file(str(tmp_path / "media" / "b.mkv")):     # otro archivo no espera
+            pass
+        hilo = threading.Thread(target=otro, daemon=True)
+        hilo.start()
+        while "espera" not in orden:
+            time.sleep(0.01)
+        orden.append("primero")
+    hilo.join(10)
+    assert orden == ["espera", "primero", "otro"]
+    del hilo
+    assert not mkv_remux._FILE_LOCKS
+
+
+# ---------------------------------------------------------------------------
+# Lo elegido en «Ver Pistas» va a la pista que se vio, aunque el archivo haya cambiado mientras la subida esperaba
+# ---------------------------------------------------------------------------
+
+def _a_mano(entorno, item_id: int, nombres: dict[str, str]) -> str:
+    """remux_overrides_json como lo guarda la cola: {idioma de la pista: nombre}, con la tabla pasada por el navegador
+    (sus números son doubles, y un UID tiene 64 bits)."""
+    from emuwarez_uploadrr.services import mkv_remux
+    tabla = [{**p, "uid": int(float(p["uid"]))}
+             for p in mkv_remux.build_remux_plan(item_id, conn=entorno["conn"])["ordered_tracks"]]
+    overrides = {p["id"]: {"new_name": nombres[p["language"]]} for p in tabla if p["type"] == "audio"}
+    return json.dumps(mkv_remux.fijar_pistas(overrides, tabla))
+
+
+def test_los_nombres_elegidos_siguen_a_su_pista_si_otra_subida_reordena_el_archivo(entorno, mkv_base):
+    from emuwarez_uploadrr.services import mkv_remux
+    _modo(entorno, "reordenar_y_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    a_mano = _a_mano(entorno, peli["id"], {"eng": "Inglés a mano", "spa": "Castellano a mano"})
+    otra = mkv_remux.apply_remux(peli["id"], apply=True, dry_run=False, conn=entorno["conn"],
+                                 confirmation=mkv_remux.REMUX_CONFIRMATION_TOKEN)
+    assert otra["escrito"] is True, otra
+    esperado = [("spa", "Castellano a mano"), ("eng", "Inglés a mano")]
+
+    def audio():
+        return [(idioma, nombre) for tipo, idioma, nombre in _mkv_info(peli["f"])["pistas"] if tipo == "audio"]
+
+    primera = _subir(entorno, peli["id"], peli["proposal_id"], remux_overrides_json=a_mano)
+    assert primera["visto"]["status"] == "ready", primera["logs"]
+    assert audio() == esperado
+
+    # El reintento, con todo ya editado: no estropea nada ni se para.
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (primera["id"],))
+    entorno["conn"].commit()
+    antes = _sha(peli["f"])
+    r = _subir(entorno, peli["id"], peli["proposal_id"], remux_overrides_json=a_mano, retry_of_job_id=primera["id"])
+    assert r["visto"]["status"] == "ready", r["logs"]
+    assert (audio(), _sha(peli["f"])) == (esperado, antes)
+
+
+@pytest.mark.parametrize("sin_fijar", [False, True], ids=["otro archivo", "no se sabe a cuál"])
+def test_lo_elegido_para_unas_pistas_que_ya_no_estan_no_se_aplica_y_se_dice(entorno, mkv_base, sin_fijar):
+    _modo(entorno, "solo_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    a_mano = json.loads(_a_mano(entorno, peli["id"], {"eng": "Inglés a mano", "spa": "Castellano a mano"}))
+    for ov in a_mano.values():
+        if sin_fijar:
+            del ov["pista"]
+        else:
+            ov["pista"]["uid"] += 1 << 20
+    antes = _sha(peli["f"])
+
+    r = _subir(entorno, peli["id"], peli["proposal_id"], remux_overrides_json=json.dumps(a_mano))
+
+    assert r["job"]["status"] == "failed" and r["visto"] == {}
+    motivo = ("la subida se encoló sin guardar a qué pista corresponde cada nombre o idioma elegido, así que no se "
+              "aplican." if sin_fijar else
+              "sus pistas ya no son las que se vieron al encolar la subida, así que no se aplican los nombres e idiomas "
+              "elegidos.")
+    assert r["job"]["error_message"] == (
+        f"No se pudo preparar la subida en la carpeta de subidas: «Peli (2024) WEBDL-1080p.mkv»: {motivo} Abre «Subir» "
+        "otra vez desde la Biblioteca y revisa «Ver Pistas».")
+    assert _sha(peli["f"]) == antes
+
+
+def test_si_no_se_leen_las_pistas_lo_elegido_no_se_aplica_a_otra(entorno, mkv_base, monkeypatch):
+    """Otra subida reordenó el archivo y la lectura falla una vez: la siguiente iría con los ids de antes."""
+    from emuwarez_uploadrr.services import mkv_remux
+    _modo(entorno, "reordenar_y_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    a_mano = _a_mano(entorno, peli["id"], {"eng": "Inglés a mano", "spa": "Castellano a mano"})
+    assert mkv_remux.apply_remux(peli["id"], apply=True, dry_run=False, conn=entorno["conn"],
+                                 confirmation=mkv_remux.REMUX_CONFIRMATION_TOKEN)["escrito"] is True
+    antes, leer, preparar, fallos = _sha(peli["f"]), mkv_remux.read_tracks_json, uq._preparar_con_turno, []
+
+    def con_un_fallo(*a, **kw):
+        fallos.append({"ok": False, "error": "agotó el timeout"})
+        return preparar(*a, **kw)
+
+    monkeypatch.setattr(uq, "_preparar_con_turno", con_un_fallo)
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: fallos.pop() if fallos else leer(ruta))
+
+    r = _subir(entorno, peli["id"], peli["proposal_id"], remux_overrides_json=a_mano)
+
+    assert not fallos and r["job"]["status"] == "failed" and _sha(peli["f"]) == antes
+    assert r["job"]["error_message"] == (
+        f"No se pudo preparar la subida en la carpeta de subidas: «{FICHERO}.mkv»: no se pudieron "
+        "reordenar/renombrar las pistas: agotó el timeout")
+
+
+@pytest.mark.parametrize("modo", ["reordenar_y_renombrar", "solo_renombrar"])
+def test_con_los_uid_repetidos_cada_nombre_va_a_su_pista_y_el_reintento_tambien(entorno, mkv_base, modo):
+    """mkvmerge da otro UID a los repetidos al reordenar, y mkvpropedit los toma por la misma pista."""
+    _modo(entorno, modo)
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    subprocess.run(["mkvpropedit", str(peli["f"]), *(a for n in (1, 2, 3) for a in (
+        "--edit", f"track:{n}", "--set", "track-uid=5"))], check=True, capture_output=True)
+    a_mano = _a_mano(entorno, peli["id"], {"eng": "Inglés a mano", "spa": "Castellano a mano"})
+    esperado = [("audio", "eng", "Inglés a mano"), ("audio", "spa", "Castellano a mano")]
+    if modo == "reordenar_y_renombrar":
+        esperado.reverse()
+
+    primera = _subir(entorno, peli["id"], peli["proposal_id"], remux_overrides_json=a_mano)
+    assert primera["visto"].get("status") == "ready", primera["logs"]
+    assert _mkv_info(peli["f"])["pistas"][1:] == esperado
+
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (primera["id"],))
+    entorno["conn"].commit()
+    antes = _sha(peli["f"])
+    r = _subir(entorno, peli["id"], peli["proposal_id"], retry_of_job_id=primera["id"],
+               remux_overrides_json=primera["job"]["remux_overrides_json"])
+    assert r["visto"].get("status") == "ready", r["logs"]
+    assert (_mkv_info(peli["f"])["pistas"][1:], _sha(peli["f"])) == (esperado, antes)
+
+
+@pytest.mark.parametrize("uid", [None, 0, 5])
+def test_dos_pistas_iguales_con_el_mismo_uid_se_quedan_en_su_sitio(uid):
+    from emuwarez_uploadrr.services.mkv_remux import fijar_pistas, overrides_al_dia
+    vistas = [{"id": n, "uid": uid, "type": "audio", "codec": "AAC", "language": "spa"} for n in (1, 2)]
+    fijados = fijar_pistas({1: {"new_name": "Castellano"}, 2: {"new_name": "Comentarios"}}, vistas)
+    pistas = [{"id": n, "type": "audio", "codec": "AAC", "properties": {"uid": uid, "language": "spa"}} for n in (1, 2)]
+
+    assert {tid: ov["new_name"] for tid, ov in overrides_al_dia(fijados, {"tracks": pistas}).items()} == {
+        1: "Castellano", 2: "Comentarios"}
+    # Si ya solo queda una, no se le ponen las dos cosas.
+    assert overrides_al_dia(fijados, {"tracks": pistas[:1]}) is None
+
+
+def test_unos_uid_que_se_repiten_en_otro_archivo_no_bastan():
+    """Muchos MKV numeran sus UID 1, 2, 3…: el que sustituye al original puede traer los mismos con otros idiomas."""
+    from emuwarez_uploadrr.services.mkv_remux import fijar_pistas, overrides_al_dia
+    vistas = [{"id": 1, "uid": 2, "type": "audio", "codec": "AAC", "language": "eng"},
+              {"id": 2, "uid": 3, "type": "audio", "codec": "AAC", "language": "und"}]
+    fijados = fijar_pistas({1: {"new_name": "Inglés a mano"}, 2: {"language": "spa"}}, vistas)
+
+    def fichero(*pistas):
+        return {"tracks": [{"id": n, "type": "audio", "codec": "AAC", "properties": {"uid": uid, "language": idioma}}
+                           for n, (uid, idioma) in enumerate(pistas, 1)]}
+
+    # Reordenado, y con el idioma que faltaba ya puesto por un intento anterior.
+    assert {tid: ov.get("new_name") for tid, ov in overrides_al_dia(fijados, fichero((3, "spa"), (2, "eng"))).items()
+            } == {2: "Inglés a mano", 1: None}
+    assert overrides_al_dia(fijados, fichero((2, "spa"), (3, "eng"))) is None
+
+
+def _cancelada_mientras_espera(entorno, fichero: Path, subir) -> dict:
+    """`subir()` con `fichero` cogido por otra subida, que no lo suelta hasta que el usuario cancela la que espera."""
+    from emuwarez_uploadrr.database import connect
+    from emuwarez_uploadrr.services import mkv_remux
+    cogido, canceladas = threading.Event(), []
+
+    def otra_subida():
+        conn = connect(entorno["conn"].ruta)
+        with mkv_remux.editing_file(str(fichero)):
+            cogido.set()
+            fin = time.monotonic() + 30
+            while not canceladas and time.monotonic() < fin:
+                fila = conn.execute("SELECT upload_job_id FROM upload_job_logs WHERE message LIKE '%se espera a que termine%'"
+                                    ).fetchone()
+                if fila:
+                    conn.execute("UPDATE upload_jobs SET status = 'cancelled' WHERE id = ?", (fila[0],))
+                    conn.commit()
+                    canceladas.append(fila[0])
+                time.sleep(0.01)
+        conn.close()
+
+    hilo = threading.Thread(target=otra_subida, daemon=True)
+    hilo.start()
+    assert cogido.wait(10)
+    r = subir()
+    hilo.join(10)
+    assert canceladas == [r["id"]] and r["job"]["status"] == "cancelled" and r["visto"] == {}
+    assert r["logs"][-1] == "Subida cancelada; se detiene la preparación."
+    return r
+
+
+def test_una_subida_cancelada_mientras_espera_su_turno_no_edita_el_archivo(entorno, mkv_base):
+    _modo(entorno, "reordenar_y_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    antes = _sha(peli["f"])
+    r = _cancelada_mientras_espera(entorno, peli["f"], lambda: _subir(entorno, peli["id"], peli["proposal_id"]))
+    assert _sha(peli["f"]) == antes and not list(entorno["uploads"].glob("*")) and r["refrescos"] == []
+
+
+@pytest.mark.parametrize("fallo", [OSError(28, "No space left on device"), RuntimeError("boom")])
+def test_un_pack_que_falla_a_medias_avisa_a_sonarr_de_lo_que_ya_edito(entorno, mkv_base, monkeypatch, fallo):
+    """One chapter is already rewritten when the next one fails: Sonarr rereads it, once, whichever way it ends."""
+    _modo(entorno, "solo_renombrar")
+    temporada = _temporada(entorno, mkv_base)
+    primero, segundo = temporada["capitulos"]
+    for capitulo in (primero, segundo):
+        capitulo["seed"].unlink()
+    real = uq._preparar_fichero
+
+    def falla_el_segundo(job_id, item_id, origen, *a, **kw):
+        if origen == str(segundo["f"]):
+            raise fallo
+        return real(job_id, item_id, origen, *a, **kw)
+
+    monkeypatch.setattr(uq, "_preparar_fichero", falla_el_segundo)
+    r = _subir(entorno, temporada["id"])
+
+    assert r["job"]["status"] == "failed" and _sha(primero["f"]) != primero["sha"]
+    assert r["refrescos"] == [temporada["id"]]
+
+
+def test_un_archivo_editado_que_luego_no_se_puede_enlazar_se_relee_en_radarr(entorno, mkv_base, monkeypatch):
+    """The original is written before it is linked, so a link that fails leaves it edited."""
+    from emuwarez_uploadrr.services import upload_folder
+    _modo(entorno, "solo_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    antes = _sha(peli["f"])
+
+    def sin_espacio(*_a):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(upload_folder, "plain_link", sin_espacio)
+    r = _subir(entorno, peli["id"], peli["proposal_id"])
+
+    assert r["job"]["status"] == "failed" and _sha(peli["f"]) != antes  # same path, new bytes
+    assert r["refrescos"] == [peli["id"]]
+
+
+def test_un_pack_cancelado_mientras_espera_avisa_a_sonarr_de_lo_que_ya_edito(entorno, mkv_base):
+    _modo(entorno, "solo_renombrar")
+    temporada = _temporada(entorno, mkv_base)
+    primero, segundo = temporada["capitulos"]
+    for capitulo in (primero, segundo):
+        capitulo["seed"].unlink()
+    r = _cancelada_mientras_espera(entorno, segundo["f"], lambda: _subir(entorno, temporada["id"]))
+    assert _sha(primero["f"]) != primero["sha"] and _sha(segundo["f"]) == segundo["sha"]
+    assert r["refrescos"] == [temporada["id"]]
