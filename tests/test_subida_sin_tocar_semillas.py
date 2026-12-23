@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1198,3 +1199,147 @@ def test_a_retry_stays_in_the_folder_that_already_holds_the_release(entorno, mkv
     r = _subir(entorno, peli["id"], peli["proposal_id"], retry_of_job_id=primera["id"])
 
     assert r["visto"]["prepared_path"] == str(uploads_b / f"{PROPUESTO}.mkv"), r["logs"]
+
+
+# ---------------------------------------------------------------------------
+# Dos subidas del mismo archivo a la vez (varios workers): un capítulo y su pack, p. ej.
+# ---------------------------------------------------------------------------
+
+def _a_la_vez(entorno, primera, segunda) -> list:
+    """Corre las dos en hilos distintos, cada una con su conexión: la segunda entra cuando mkvmerge de la primera ya
+    está en marcha, y la primera no sigue hasta que la segunda acaba (o 1 s, si la está esperando)."""
+    from emuwarez_uploadrr.database import connect
+    dentro, acabada = threading.Event(), threading.Event()
+    salida: list = [None, None]
+
+    def progreso(_pct: int) -> None:
+        if not dentro.is_set():
+            dentro.set()
+            acabada.wait(1)
+
+    def correr(n: int, tarea, on_progress) -> None:
+        conn = connect(entorno["conn"].ruta)
+        try:
+            salida[n] = tarea(conn, on_progress)
+        except Exception as e:
+            salida[n] = e
+        finally:
+            conn.close()
+            if n == 1:
+                acabada.set()
+
+    hilos = [threading.Thread(target=correr, args=(0, primera, progreso), daemon=True),
+             threading.Thread(target=correr, args=(1, segunda, None), daemon=True)]
+    hilos[0].start()
+    assert dentro.wait(30), salida
+    hilos[1].start()
+    for h in hilos:
+        h.join(30)
+    assert not any(h.is_alive() for h in hilos), "bloqueadas"
+    return salida
+
+
+def test_dos_reordenados_a_la_vez_del_mismo_archivo_solo_reescriben_una_vez(entorno, mkv_base):
+    from emuwarez_uploadrr.services import mkv_remux
+    _modo(entorno, "reordenar_y_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+
+    def reordenar(conn, on_progress):
+        return mkv_remux.apply_remux(peli["id"], apply=True, dry_run=False, conn=conn, on_progress=on_progress,
+                                     confirmation=mkv_remux.REMUX_CONFIRMATION_TOKEN)
+
+    primera, segunda = _a_la_vez(entorno, reordenar, reordenar)
+
+    assert (primera["status"], primera["escrito"]) == ("applied", True), primera
+    # La segunda leyó el archivo ya ordenado: no lo rehace.
+    assert (segunda["status"], segunda["escrito"]) == ("applied", False), segunda
+    assert [idioma for tipo, idioma, _n in _mkv_info(peli["f"])["pistas"] if tipo == "audio"] == ["spa", "eng"]
+    assert [p.name for p in peli["f"].parent.iterdir()] == [peli["f"].name]     # sin restos
+    assert not mkv_remux._FILE_LOCKS
+
+
+def _trabajo(entorno, item_id: int) -> int:
+    conn = entorno["conn"]
+    jid = conn.execute(
+        """INSERT INTO upload_jobs (library_item_id, status, stage, title, path, source_path, created_at, updated_at)
+           VALUES (?, 'queued', 'queued', 'X', '', '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""", (item_id,)).lastrowid
+    conn.commit()
+    return jid
+
+
+def test_la_subida_que_espera_no_edita_lo_que_la_otra_ya_enlazo(entorno, mkv_base, monkeypatch):
+    """La segunda, un pack, le pone otro título interno. Cuando le toca, el original ya lo comparte la primera: va a
+    una copia."""
+    from emuwarez_uploadrr.services import mkv_remux, upload_folder
+    from emuwarez_uploadrr.services.upload_execution import get_upload_job_logs
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    _modo(entorno, "reordenar_y_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    entorno["uploads"].mkdir(exist_ok=True)
+    trabajos = [_trabajo(entorno, peli["id"]) for _ in range(2)]
+    destinos = [entorno["uploads"] / f"{letra}.mkv" for letra in "ab"]
+    al_acabar = {}
+
+    def preparar(n, **kw):
+        def tarea(conn, on_progress):
+            r = uq._preparar_fichero(trabajos[n], peli["id"], str(peli["f"]), str(destinos[n]), "reordenar_y_renombrar",
+                                     conn, on_progress=on_progress, **kw)
+            al_acabar[n] = _sha(destinos[n])
+            return r
+        return tarea
+
+    primera, segunda = _a_la_vez(entorno, preparar(0), preparar(1, de_pack=True))
+
+    assert primera["original_editado"] is True, primera
+    assert (segunda["original_editado"], segunda["metodo"]) == (False, "reflink"), segunda
+    # Lo que siembra la primera no cambió con la segunda.
+    assert destinos[0].stat().st_ino == peli["f"].stat().st_ino != destinos[1].stat().st_ino
+    assert _sha(destinos[0]) == al_acabar[0]
+    assert [_mkv_info(d)["titulo"] for d in destinos] == [PROPUESTO, "b"]
+    logs = [entry["message"] for entry in get_upload_job_logs(trabajos[1], conn=entorno["conn"])["logs"]]
+    assert logs[0] == "«b.mkv»: otra subida está preparando el mismo archivo; se espera a que termine."
+    assert not mkv_remux._FILE_LOCKS
+
+
+def test_la_copia_se_edita_con_el_original_ya_libre(entorno, mkv_base, monkeypatch):
+    """Nunca dos archivos cogidos a la vez: así no hay orden en que dos subidas se esperen la una a la otra."""
+    from emuwarez_uploadrr.services import mkv_remux, upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    _modo(entorno, "solo_renombrar")
+    peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    entorno["uploads"].mkdir(exist_ok=True)
+    destino, cogidos, original = entorno["uploads"] / "a.mkv", [], mkv_remux.build_mkvpropedit_args
+
+    def args(ruta, plan):
+        cogidos.append(list(mkv_remux._FILE_LOCKS))
+        return original(ruta, plan)
+
+    monkeypatch.setattr(mkv_remux, "build_mkvpropedit_args", args)
+    r = uq._preparar_fichero(_trabajo(entorno, peli["id"]), peli["id"], str(peli["f"]), str(destino), "solo_renombrar",
+                             entorno["conn"])
+    assert r["metodo"] == "reflink" and cogidos == [[os.path.realpath(destino)]]
+
+
+def test_el_turno_es_por_archivo_real_y_reentrante(tmp_path):
+    from emuwarez_uploadrr.services import mkv_remux
+    (tmp_path / "media").mkdir()
+    (tmp_path / "enlace").symlink_to(tmp_path / "media")
+    orden = []
+
+    def otro():
+        with mkv_remux.editing_file(str(tmp_path / "enlace" / "a.mkv"), on_wait=lambda: orden.append("espera")):
+            orden.append("otro")
+
+    with mkv_remux.editing_file(str(tmp_path / "media" / "a.mkv")), \
+         mkv_remux.editing_file(str(tmp_path / "enlace" / "a.mkv"), on_wait=lambda: orden.append("mal")):
+        with mkv_remux.editing_file(str(tmp_path / "media" / "b.mkv")):     # otro archivo no espera
+            pass
+        hilo = threading.Thread(target=otro, daemon=True)
+        hilo.start()
+        while "espera" not in orden:
+            time.sleep(0.01)
+        orden.append("primero")
+    hilo.join(10)
+    assert orden == ["espera", "primero", "otro"]
+    del hilo
+    assert not mkv_remux._FILE_LOCKS

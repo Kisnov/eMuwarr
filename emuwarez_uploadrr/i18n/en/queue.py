@@ -134,6 +134,8 @@ queue: dict[str, str] = {
     "no se reordenan las pistas: el original {reason}, y reordenar lo reescribe entero.":
         "the tracks are not reordered: the original {reason}, and reordering rewrites it entirely.",
     "{reason}: se omite {what}.": "{reason}: {what} is skipped.",
+    "«{file}»: otra subida está preparando el mismo archivo; se espera a que termine.":
+        "“{file}”: another upload is preparing the same file; waiting for it to finish.",
     "no cabe una copia donde ya está el archivo": "a copy does not fit where the file already is",
     "sin copia": "no copy",
     "el original {reason}, y el ajuste «No hacer nunca copias reflink» está activado":

@@ -33,9 +33,11 @@ import signal
 import subprocess
 import threading
 import time
+import weakref
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 
 from .. import i18n
 from ..database import connect
@@ -49,7 +51,35 @@ _REMUXES: set[subprocess.Popen] = set()
 _REMUXES_LOCK = threading.Lock()
 _apagando = False
 
+# One lock per file being edited, dropped once nobody holds or waits for it.
+_FILE_LOCKS: weakref.WeakValueDictionary[str, threading.RLock] = weakref.WeakValueDictionary()
+_FILE_LOCKS_GUARD = threading.Lock()
+
 REMUX_CONFIRMATION_TOKEN = "REORDENAR_PISTAS"
+
+
+@contextmanager
+def editing_file(path: str, on_wait: Callable[[], None] | None = None) -> Iterator[None]:
+    """Only one thread at a time edits (or links, or clones) the same real file: two uploads preparing one source
+    wrote the same temporary file and left the original truncated. Whoever waited must read the file again: the other
+    one may have edited or linked it. `on_wait` is called once if there is somebody to wait for.
+
+    Reentrant, so a caller can cover «look, edit and link» around apply_remux. To never deadlock: hold one file at a
+    time (release the original before editing its copy), don't enter with an open write transaction, and don't take
+    LINKS_LOCK or enter holding _REMUXES_LOCK."""
+    real = os.path.realpath(path)
+    with _FILE_LOCKS_GUARD:
+        lock = _FILE_LOCKS.get(real)
+        if lock is None:
+            lock = _FILE_LOCKS[real] = threading.RLock()
+    if not lock.acquire(blocking=False):
+        if on_wait:
+            on_wait()
+        lock.acquire()
+    try:
+        yield
+    finally:
+        lock.release()
 
 
 def _get_target_path(library_item_id: int, conn) -> tuple[str | None, bool]:
@@ -992,10 +1022,19 @@ def apply_remux(
 
     `ruta`/`reordenar`: como en build_remux_plan. El resultado dice si se
     escribió en el fichero (`escrito`) y con qué pistas quedó (`ordered_tracks`).
+
+    Un fichero lo edita un hilo cada vez (editing_file): el plan se hace ya con
+    el turno cogido, así que quien esperó ve lo que dejó el otro (su edición o su
+    enlace duro) y ni lo repite ni lo deshace.
     """
     own = conn is None
     conn = conn or connect()
+    turno = ExitStack()
     try:
+        if apply and not dry_run:
+            fichero = ruta or _get_target_path(library_item_id, conn)[0]
+            if fichero:
+                turno.enter_context(editing_file(fichero))
         # El idioma elegido para una pista sin idioma viaja en los overrides.
         idiomas = idiomas_elegidos(overrides)
         preview = build_remux_plan(library_item_id, conn=conn, ruta=ruta, reordenar=reordenar, idiomas=idiomas)
@@ -1193,6 +1232,7 @@ def apply_remux(
             "ordered_tracks": plan["ordered_tracks"],
         }
     finally:
+        turno.close()
         if own:
             conn.close()
 

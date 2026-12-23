@@ -91,6 +91,7 @@ queue: dict[str, str] = {
     'no se tocan las pistas: {errors}': 'no es toquen les pistes: {errors}',
     'no se reordenan las pistas: el original {reason}, y reordenar lo reescribe entero.': "no es reordenen les pistes: l'original {reason}, i reordenar-les el reescriu sencer.",
     '{reason}: se omite {what}.': "{reason}: s'omet {what}.",
+    '«{file}»: otra subida está preparando el mismo archivo; se espera a que termine.': "«{file}»: una altra pujada està preparant el mateix fitxer; s'espera que acabi.",
     'no cabe una copia donde ya está el archivo': 'no hi cap una còpia on ja és el fitxer',
     'sin copia': 'sense còpia',
     'el original {reason}, y el ajuste «No hacer nunca copias reflink» está activado': "l'original {reason}, i l'opció «No facis mai còpies reflink» està activada",

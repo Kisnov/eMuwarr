@@ -22,6 +22,7 @@ import re
 import threading
 import time
 from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -1796,9 +1797,26 @@ def _motivo_para_no_tocar(origen: str, conn, destino: str | None = None) -> str 
 AJUSTE_SIN_COPIAS_REFLINK = _AJUSTES["remux_no_reflink_copies"].clave
 
 
-def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo: str, conn, *,
-                      overrides: dict | None = None, on_progress=None, de_pack: bool = False,
-                      approved: list[int] | None = None) -> dict:
+def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo: str, conn, **opciones) -> dict:
+    """_preparar_con_turno, con el turno de `origen` (editing_file) desde que se mira hasta que está editado y
+    enlazado o clonado. Otra subida del mismo archivo (un capítulo suelto y su pack, p. ej.) espera, y luego lo ve
+    como quedó: compartido con esta, así que no lo reescribe."""
+    from .mkv_remux import editing_file
+    from .upload_execution import append_upload_log
+
+    def avisar() -> None:
+        append_upload_log(job_id, "info", i18n.t("«{file}»: otra subida está preparando el mismo archivo; se espera a "
+                                                 "que termine.", file=os.path.basename(destino)),
+                          stream="system", conn=conn)
+
+    with ExitStack() as turno:
+        turno.enter_context(editing_file(origen, on_wait=avisar))
+        return _preparar_con_turno(job_id, item_id, origen, destino, modo, conn, soltar=turno.close, **opciones)
+
+
+def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, modo: str, conn, *,
+                        soltar: Callable[[], None], overrides: dict | None = None, on_progress=None,
+                        de_pack: bool = False, approved: list[int] | None = None) -> dict:
     """Pone `origen` en `destino` (carpeta de subidas, ya libre) sin romper nunca
     un torrent que lo siembre.
 
@@ -1808,11 +1826,14 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
       el ajuste «No hacer nunca copias reflink» (`remux.no_reflink_copies`), o si
       la edición de la copia falla, se omiten con un aviso y se enlaza tal cual.
 
+    `soltar` cede el turno del original en cuanto hay copia: la copia es solo de
+    esta subida, y editarla sin él evita tener dos ficheros cogidos a la vez.
+
     Devuelve {metodo, original_editado, pistas (ordered_tracks o None), omitida}.
     Lanza NoSePudoPreparar si falla la edición de las pistas del original.
     """
     from .upload_folder import CouldNotPrepare, clone, plain_link
-    from .mkv_remux import (apply_remux, build_remux_plan, idiomas_elegidos, toca_el_fichero,
+    from .mkv_remux import (apply_remux, build_remux_plan, editing_file, idiomas_elegidos, toca_el_fichero,
                             REMUX_CONFIRMATION_TOKEN)
     from .mkv_title import (apply_internal_title_update, preview_internal_title_update,
                             titulo_actual, MKV_CONFIRMATION_TOKEN)
@@ -1835,8 +1856,11 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
         return None if r.get("status") == "applied" else ("; ".join(r.get("errors") or []) or r.get("status"))
 
     def fin(hecho: list[str], editado: bool, pistas, omitida, metodo: str | None = None) -> dict:
-        if metodo is None:
-            metodo = i18n.t("sin enlace: ya está en la carpeta de subidas") if en_su_sitio else plain_link(origen, destino)
+        if metodo is None and en_su_sitio:
+            metodo = i18n.t("sin enlace: ya está en la carpeta de subidas")
+        elif metodo is None:
+            with editing_file(origen):  # se pudo soltar antes de que fallara la copia
+                metodo = plain_link(origen, destino)
         hecho = [*hecho, metodo] if metodo != "reflink" else hecho
         if not editado:
             hecho.append(i18n.t("el original no se ha tocado"))
@@ -1924,6 +1948,7 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
             raise IntakeEditFailed from e
         return sin_copia(i18n.t("sin reflink en este sistema de ficheros ({error})", error=e.strerror or e),
                          i18n.t("sin reflink"))
+    soltar()
 
     private_copy = None
     try:
