@@ -327,5 +327,45 @@ def test_a_timer_that_cannot_start_never_reaches_the_caller(monkeypatch):
         raise RuntimeError("can't start new thread")
 
     monkeypatch.setattr(events.threading, "Timer", _sin_hilos)
-    events.publish_throttled("log-1", "subida-log", every=1.0)
-    events.publish_throttled("log-1", "subida-log", every=1.0)  # dropped: would arm the timer
+
+    async def escenario():
+        sus = events.subscribe()
+        try:
+            assert events.publish_throttled("log-1", "subida-log", every=1.0) is True
+            # dropped: would arm the timer, and still dropped when it can't start
+            assert events.publish_throttled("log-1", "subida-log", every=1.0) is False
+            await asyncio.sleep(0)
+            assert len(_drain(sus)) == 1
+        finally:
+            events.unsubscribe(sus)
+
+    asyncio.run(escenario())
+
+
+def test_a_timer_that_cannot_start_still_drops_and_logs_once(monkeypatch, caplog):
+    """Under thread exhaustion the drop branch fell through to publish: every call of the window went out and logged a
+    traceback. It is still dropped, and the failure is logged once per burst."""
+    def _sin_hilos(*_a, **_k):
+        raise RuntimeError("can't start new thread")
+
+    async def escenario():
+        reloj = _Reloj()
+        sus = events.subscribe()
+        try:
+            assert events.publish_throttled("log-1", "subida-log", {"n": 1}, every=1.0, clock=reloj) is True
+            monkeypatch.setattr(events.threading, "Timer", _sin_hilos)
+            for n in (2, 3, 4):
+                reloj.avanzar(0.1)
+                assert events.publish_throttled("log-1", "subida-log", {"n": n}, every=1.0, clock=reloj) is False
+            await asyncio.sleep(0)
+            assert [m["n"] for m in _drain(sus)] == [1]
+            reloj.avanzar(1.0)  # the next window publishes normally again
+            assert events.publish_throttled("log-1", "subida-log", {"n": 5}, every=1.0, clock=reloj) is True
+            await asyncio.sleep(0)
+            assert [m["n"] for m in _drain(sus)] == [5]
+        finally:
+            events.unsubscribe(sus)
+
+    with caplog.at_level("ERROR", logger=events.logger.name):
+        asyncio.run(escenario())
+    assert [r.getMessage() for r in caplog.records].count("fallo agrupando un aviso") == 1

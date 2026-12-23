@@ -198,27 +198,37 @@ def publish_throttled(key: str, kind: str, data: Optional[dict[str, Any]] = None
     """
     try:
         now = (clock or time.monotonic)()
+        timer_error: Optional[BaseException] = None
         with _throttle_lock:
             previous = _last_throttled.get(key)
-            if previous is not None and (now - previous) < every:
+            dropped = previous is not None and (now - previous) < every
+            if dropped:
+                already_pending = key in _pending_throttled
                 _pending_throttled[key] = (kind, data, clock)
                 if key not in _trailing_timers:
-                    timer = threading.Timer(max(0.0, every - (now - previous)), _flush_throttled, args=(key,))
-                    timer.name, timer.daemon = f"aviso-agrupado-{key}", True
-                    _trailing_timers[key] = timer
-                    timer.start()
-                return False
-            _last_throttled[key] = now
-            # This one carries everything a pending trailing call would have said.
-            _pending_throttled.pop(key, None)
-            timer = _trailing_timers.pop(key, None)
+                    try:
+                        timer = threading.Timer(max(0.0, every - (now - previous)), _flush_throttled, args=(key,))
+                        timer.name, timer.daemon = f"aviso-agrupado-{key}", True
+                        _trailing_timers[key] = timer
+                        timer.start()
+                    except Exception as exc:
+                        # Still dropped: a timer that can't start loses the trailing notice, never the throttle.
+                        # Logged once per pending burst, not on every call of the window.
+                        _trailing_timers.pop(key, None)
+                        timer_error = None if already_pending else exc
+            else:
+                _last_throttled[key] = now
+                # This one carries everything a pending trailing call would have said.
+                _pending_throttled.pop(key, None)
+                timer = _trailing_timers.pop(key, None)
+        if dropped:
+            if timer_error is not None:
+                logger.error("fallo agrupando un aviso", exc_info=timer_error)
+            return False
         if timer is not None:
             timer.cancel()
     except Exception:
-        # A timer that couldn't start loses the trailing notice, never the caller's work.
         logger.exception("fallo agrupando un aviso")
-        with _throttle_lock:
-            _trailing_timers.pop(key, None)
     publish(kind, data)
     return True
 
