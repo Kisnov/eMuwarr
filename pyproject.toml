@@ -33,6 +33,8 @@ web = [
 dev = [
     "pytest>=8.0.0",
     "pytest-cov>=7.1.0",
+    # Runs the suite in several processes (-n), in CI and in scripts/verificar.sh.
+    "pytest-xdist>=3.9.0",
     "httpx>=0.27.0",
     # Throwaway CAs and certificates for the TLS tests of integrations/http_cliente.py.
     "cryptography>=42.0.0",
