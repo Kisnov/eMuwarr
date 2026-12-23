@@ -561,6 +561,10 @@ export interface PistaSinIdiomaPack {
   capitulos: (number | null)[]
   // El idioma elegido para ella, si hay.
   idioma?: string | null
+  // The languages the tracks' names say, written if none is chosen.
+  named?: string[]
+  // Whether some episode is left without a language unless one is chosen.
+  missing?: boolean
 }
 
 

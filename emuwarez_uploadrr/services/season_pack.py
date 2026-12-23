@@ -541,13 +541,11 @@ def _season_title_options(series: dict | None, season: dict, conn) -> list[dict]
 
 
 def _capitulos_con_audio_sin_idioma(episode_entries: list[dict], conn,
-                                    idiomas_audio: dict[int, str] | None = None) -> list:
+                                    idiomas_audio: dict[int, str] | None = None,
+                                    which: str = "pistas_sin_idioma") -> list:
     """Los capítulos MKV con alguna pista de audio sin idioma, contando ya con los
-    idiomas elegidos (el informe ya está en caché). Los que no son MKV, aparte:
-    _avisos_no_mkv. With the tracks in «Ninguno», also those whose language only
-    the track's name says: nothing will write it."""
-    from .mkv_remux import modo_pistas, toca_el_fichero
-    which = "pistas_sin_idioma" if toca_el_fichero(modo_pistas(conn)) else "untagged_audio"
+    idiomas elegidos (el informe ya está en caché; `which`, como en
+    _sin_idioma_en). Los que no son MKV, aparte: _avisos_no_mkv."""
     return [e["episode"].get("episode_number") for e in _sin_idioma_en(episode_entries, idiomas_audio, conn, which)
             if e["episode"]["path"].lower().endswith(".mkv")]
 
@@ -584,14 +582,38 @@ def aviso_audio_sin_idioma_del_pack(capitulos: list) -> Optional[str]:
              n=_numeros(capitulos))
 
 
+def _aviso_audio_sin_idioma(episode_entries: list[dict], conn, idiomas_audio: dict[int, str] | None) -> Optional[str]:
+    """aviso_audio_sin_idioma_del_pack for these episodes. With the tracks in «Ninguno» nothing gets written, so it says
+    so, and the episodes whose language only the track's name says (it is in the pack's name) are missing it too."""
+    from .mkv_remux import modo_pistas, toca_el_fichero
+    from .upload_checks import _EN_NINGUNO
+    sin_idioma = _capitulos_con_audio_sin_idioma(episode_entries, conn, idiomas_audio)
+    aviso = aviso_audio_sin_idioma_del_pack(sin_idioma)
+    if toca_el_fichero(modo_pistas(conn)):
+        return aviso
+    named = [n for n in _capitulos_con_audio_sin_idioma(episode_entries, conn, idiomas_audio, "untagged_audio")
+             if n not in sin_idioma]
+    partes = [aviso + t(_EN_NINGUNO)] if aviso else []
+    if named:
+        partes.append(t("Capítulo(s) {n}: una pista de audio no tiene idioma (und). Su nombre dice cuál es, pero con "
+                        "«Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se escribe en el archivo, y sin él "
+                        "no se puede subir: cámbialo para que se ponga.", n=_numeros(named)))
+    return " ".join(partes) or None
+
+
 def _pistas_sin_idioma_del_pack(episode_entries: list[dict], idiomas_audio: dict[int, str] | None,
                                 conn=None) -> list[dict]:
     """Las posiciones de audio que vienen sin idioma en algún capítulo, para el
-    selector del asistente: [{posicion, pista, capitulos, idioma}]. Se mira sin
+    selector del asistente: [{posicion, pista, capitulos, idioma, named,
+    missing}]. `named`: the languages the tracks' names say, which preparing the
+    upload writes if nothing is chosen; `missing`: whether some episode is left
+    without one unless it is chosen. Se mira sin
     los idiomas elegidos (si no, la pista ya elegida desaparecería y no se
     podría cambiar) y `idioma` dice lo elegido para ella. Una elección por
     posición vale para todos los capítulos en los que esa pista no trae idioma."""
     from .media_info_service import build_mediainfo_report
+    from .mkv_remux import TAG_BY_CODE, modo_pistas, toca_el_fichero
+    escribe = toca_el_fichero(modo_pistas(conn))
     por_posicion: dict[int, dict] = {}
     for e in episode_entries:
         path = e["episode"].get("path")
@@ -600,15 +622,22 @@ def _pistas_sin_idioma_del_pack(episode_entries: list[dict], idiomas_audio: dict
             continue
         informe = build_mediainfo_report(path, conn=conn)
         filas = {r.get("field"): r for r in informe.get("rows") or []}
-        for posicion in informe.get("pistas_sin_idioma") or []:
+        for posicion in informe.get("untagged_audio") or []:
+            # "UND DD 5.1" -> "DD 5.1": lo que la distingue en el selector.
+            codigo, _, pista = ((filas.get(f"Audio {posicion}") or {}).get("emu") or "").partition(" ")
             entrada = por_posicion.setdefault(posicion, {
                 "posicion": posicion,
-                # "UND DD 5.1" -> "DD 5.1": lo que la distingue en el selector.
-                "pista": re.sub(r"^UND\s*", "", (filas.get(f"Audio {posicion}") or {}).get("emu") or "") or None,
+                "pista": pista or None,
                 "capitulos": [],
                 "idioma": (idiomas_audio or {}).get(posicion),
+                "named": [],
+                "missing": not escribe,
             })
             entrada["capitulos"].append(e["episode"].get("episode_number"))
+            if posicion in (informe.get("pistas_sin_idioma") or []):
+                entrada["missing"] = True
+            elif (tag := TAG_BY_CODE.get(codigo)) and tag not in entrada["named"]:
+                entrada["named"].append(tag)
     return [por_posicion[p] for p in sorted(por_posicion)]
 
 
@@ -633,8 +662,7 @@ def recalcular_audio_del_pack(season_id: int, idiomas_audio: dict | None = None,
         return {
             "audio_summary": audio,
             "custom": custom,
-            "audio_warning": aviso_audio_sin_idioma_del_pack(
-                _capitulos_con_audio_sin_idioma(entries, conn, idiomas)),
+            "audio_warning": _aviso_audio_sin_idioma(entries, conn, idiomas),
             "pistas_sin_idioma": _pistas_sin_idioma_del_pack(entries, idiomas, conn),
             "idiomas_audio": idiomas or {},
         }
@@ -1206,8 +1234,7 @@ def _calcular_plan(
                 warnings.append(aviso)
         # Va aparte de `warnings`: el asistente lo enseña junto al selector de
         # idioma y lo quita en cuanto se elige, sin rehacer el plan.
-        audio_warning = aviso_audio_sin_idioma_del_pack(
-            _capitulos_con_audio_sin_idioma(episode_entries, conn, idiomas_audio))
+        audio_warning = _aviso_audio_sin_idioma(episode_entries, conn, idiomas_audio)
         warnings.extend(_avisos_no_mkv(episode_entries, conn))
 
         # Internal Source Tool comparison (name vs Radarr/Sonarr vs

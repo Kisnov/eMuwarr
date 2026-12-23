@@ -171,6 +171,30 @@ def _edits_apply(conn: sqlite3.Connection, path: str, link: dict) -> bool:
     return not shared and os.access(path, os.W_OK) and os.access(os.path.dirname(path) or ".", os.W_OK)
 
 
+def _unwritable_tags(conn: sqlite3.Connection, path: str, tracks: list[int]) -> tuple[str, str] | None:
+    """(message, `fix`) when the language of those untagged audio tracks could not be written in `path`, whether it is
+    chosen or read from their names: the job would only find out after preparing it. None if it can."""
+    from .upload_queue import why_tags_stay_unwritten
+    why = why_tags_stay_unwritten(path, conn) if tracks else None
+    return why and (t("La pista de audio {tracks} no tiene idioma (und) y no se puede escribir en el archivo: {reason}",
+                      tracks=", ".join(map(str, tracks)), reason=why["reason"]), why["fix"])
+
+
+def _pack_unwritable_tags(conn: sqlite3.Connection, plan: dict) -> tuple[str, str] | None:
+    """_unwritable_tags for a pack's plan: each message once, with its episodes."""
+    from .season_pack import _numeros
+    found: dict[tuple[str, str], list] = {}
+    for ep in plan.get("episodes") or []:
+        number, path = ep.get("episode_number"), ep.get("source_path")
+        tracks = [p["posicion"] for p in plan.get("pistas_sin_idioma") or [] if number in p["capitulos"]]
+        if path and tracks and _se_puede_leer(path) and (why := _unwritable_tags(conn, path, tracks)):
+            found.setdefault(why, []).append(number)
+    if not found:
+        return None
+    return (" ".join(t("Capítulo(s) {n}: {aviso}", n=_numeros(eps), aviso=message)
+                     for (message, _fix), eps in found.items()), next(iter(found))[1])
+
+
 def _track_notices(path: str, add_skip, conn: sqlite3.Connection, *, own_group: str | None = None,
                    edits_apply: bool = True) -> None:
     """Yellow checks for what MediaInfo shows in the file (services/track_notices.py, services/spam_signatures.py):
@@ -412,9 +436,10 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         if not add("season_pack", t("Se puede preparar el pack de temporada"),
                    t("No se puede preparar el pack de temporada"), ok, msg, fix=plan.get("fix")):
             return done()
+        bloqueo = _pack_unwritable_tags(conn, plan) if escribe else None
+        motivo, arreglo = bloqueo or (audio or "", None if escribe else "tracks_mode_none")
         if not add("idioma_audio", t("Todas las pistas de audio tienen idioma"), t("Hay pistas de audio sin idioma"),
-                   not sin_idioma, (audio + ("" if escribe else t(_EN_NINGUNO))) if audio else "",
-                   fix=None if escribe else "tracks_mode_none"):
+                   not motivo, motivo, fix=arreglo if motivo else None):
             return done()
 
         # Y TODOS sus capítulos, uno a uno. Un pack se nombra leyendo cada
@@ -504,20 +529,26 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         item = with_file_languages(item)
 
         # 1b. Cada pista de audio con su idioma, contando los elegidos en «Ver pistas». Sin leer las pistas de un MKV,
-        # lo que diga la biblioteca. A language only the track's name says is written when preparing; with the tracks in
-        # «Ninguno» it isn't, so there it is missing. Fuera de un MKV la app no puede etiquetarlas: no bloquea
-        # (tracker_rules.non_mkv_notice).
+        # lo que diga la biblioteca. A chosen language, or one the track's name says, is written when preparing: with the
+        # tracks in «Ninguno», or in a file that can't be edited, it isn't, so there it is missing. Fuera de un MKV la
+        # app no puede etiquetarlas: no bloquea (tracker_rules.non_mkv_notice).
         from .emu_format import audio_sin_idioma
-        from .mkv_remux import idiomas_de_las_pistas
+        from .mkv_remux import idiomas_de_las_pistas, read_tracks_json
         from .tracker_rules import non_mkv_notice, untagged_audio_reason
         elegidos = (ajustes or {}).get("idiomas") if escribe else None
-        pistas = idiomas_de_las_pistas(local_path, idiomas=elegidos, only_tags=not escribe)
+        leido = read_tracks_json(local_path) if (local_path or "").lower().endswith(".mkv") else None
+        pistas = idiomas_de_las_pistas(local_path, idiomas=elegidos, only_tags=not escribe, read=leido)
+        tags = idiomas_de_las_pistas(local_path, only_tags=True, read=leido) if escribe else None
+        bloqueo = _unwritable_tags(conn, local_path, [i for i, c in enumerate(tags or [], 1) if c == "UND"])
         sin_lengua = [i for i, c in enumerate(pistas or [], 1) if c == "UND"]
         falta = bool(sin_lengua) or (pistas is None and audio_sin_idioma(item.get("audio_languages")))
         if falta and not (local_path or "").lower().endswith(".mkv"):
             aviso = non_mkv_notice(local_path)
             if aviso:
                 add_skip("idioma_audio", t("Hay pistas de audio sin idioma (no es MKV)"), aviso)
+        elif bloqueo:
+            add("idioma_audio", "", t("Hay pistas de audio sin idioma"), False, bloqueo[0], fix=bloqueo[1])
+            return done()
         elif not add("idioma_audio", t("Todas las pistas de audio tienen idioma"), t("Hay pistas de audio sin idioma"),
                      not falta, (untagged_audio_reason(sin_lengua) + ("" if escribe else t(_EN_NINGUNO)))
                      if falta else "", fix="tracks_mode_none" if falta and not escribe else None):

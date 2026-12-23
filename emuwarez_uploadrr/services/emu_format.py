@@ -10,6 +10,7 @@ All functions are pure and never raise.
 from __future__ import annotations
 
 import re
+import unicodedata
 from functools import lru_cache
 from typing import Optional
 
@@ -311,6 +312,56 @@ def resolve_language(lang: Optional[str], lang_ietf: Optional[str] = None,
             codigo = por_titulo
         break
     return codigo or "UND"
+
+
+# The only words (without accents) an audio track's name can hold to give the track its language: these…
+_NAME_LANGUAGES = {
+    "castellano": "ESP", "castilian": "ESP", "espanol": "ESP", "espana": "ESP", "spain": "ESP",
+    "latino": "LAT", "latinoamericano": "LAT", "latinoamerica": "LAT",
+    "catala": "CAT", "catalan": "CAT", "valencia": "VAL", "valenciano": "VAL", "valencian": "VAL",
+    "english": "ENG", "ingles": "ENG",
+}
+# …and these, that say nothing about it. «Spanish» alone doesn't tell Castilian from Latin American.
+_NAME_NEUTRAL = frozenset(
+    "spanish audio track pista idioma language doblaje doblado dubbed dub original vo en in de "
+    "dolby digital plus atmos truehd true dts hd ma hra x es e ac ac3 eac3 dd ddp aac he lc flac opus pcm lpcm mp3 "
+    "stereo estereo surround mono ch channels canales kbps kb s khz bit bits".split())
+
+
+def _language_in_name(name: Optional[str]) -> Optional[str]:
+    """The one language an audio track's name states beyond doubt, or None. Its tag gets written in the file for good,
+    so any word not known here («Japanese (English subs)», «Non-English», «Comentarios…») leaves it to the user."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", (name or "").lower()) if not unicodedata.combining(c))
+    plain = re.sub(r"\bdd\+", "dd ", re.sub(r"\blatin america(n)?\b", "latinoamerica", plain))
+    words = {w for w in re.findall(r"[^\W_]+", plain) if not any(c.isdigit() for c in w)}
+    if words - _NAME_NEUTRAL - _NAME_LANGUAGES.keys():
+        return None
+    codes = {_NAME_LANGUAGES[w] for w in words if w in _NAME_LANGUAGES}
+    if len(codes) == 2 and not re.search(r"[/+&|,;]", plain):
+        # «Español (Latinoamérica)», «Català (valencià)»: one language and its variant, not two.
+        if codes == {"ESP", "LAT"} and not words & {"castellano", "castilian", "espana", "spain"}:
+            codes = {"LAT"}
+        elif codes == {"CAT", "VAL"}:
+            codes = {"VAL"}
+    if len(codes) != 1 or ("spanish" in words and not codes <= {"ESP", "LAT"}):
+        return None
+    return codes.pop()
+
+
+def has_language_tag(lang: Optional[str], lang_ietf: Optional[str] = None) -> bool:
+    """Whether a track's own tag says its language: und, mis, mul or empty don't; `zxx` (no dialogue) does."""
+    return resolve_language(lang, lang_ietf) != "UND"
+
+
+def resolve_audio_language(lang: Optional[str], lang_ietf: Optional[str] = None,
+                           title: Optional[str] = None) -> str:
+    """resolve_language for an audio track, whose language ends up written in the file: without a tag, its name only
+    counts when it states one language beyond doubt, and never over `mul`, which says there are several."""
+    if has_language_tag(lang, lang_ietf):
+        return resolve_language(lang, lang_ietf, title)
+    if "mul" in (str(lang_ietf or "").strip().lower(), str(lang or "").strip().lower()):
+        return "UND"
+    return _language_in_name(title) or "UND"
 
 
 def format_language(lang: Optional[str]) -> Optional[str]:

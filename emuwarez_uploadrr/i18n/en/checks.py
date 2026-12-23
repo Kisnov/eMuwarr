@@ -30,6 +30,18 @@ checks: dict[str, str] = {
         "torrent.",
     " Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se puede poner: cámbialo para elegirlo.":
         " With “Rename/Sort tracks” set to “None” (Settings) it cannot be set: change it to choose it.",
+    "La pista de audio {tracks} no tiene idioma (und) y no se puede escribir en el archivo: {reason}":
+        "Audio track {tracks} has no language (und) and it cannot be written to the file: {reason}",
+    "Desactiva «No hacer nunca copias reflink» en Configuración y se escribirá en una copia.":
+        "Turn off “Never make reflink copies” in Settings and it will be written to a copy.",
+    "Dale a la aplicación permiso de escritura en el archivo y en su carpeta.":
+        "Give the app write permission on the file and its folder.",
+    "Pon UPLOADRR_UPLOADS_DIR en el mismo disco que la biblioteca, o añade una carpeta en ese disco a "
+    "UPLOADRR_EXTRA_UPLOADS_DIRS.":
+        "Put UPLOADRR_UPLOADS_DIR on the same disk as the library, or add a folder on that disk to "
+        "UPLOADRR_EXTRA_UPLOADS_DIRS.",
+    "Ponle el idioma con MKVToolNix a una copia y deja esa copia en la biblioteca, o quita antes lo que lo comparte.":
+        "Set the language with MKVToolNix on a copy and leave that copy in the library, or first remove what shares it.",
     "Se puede preparar el pack de temporada": "The season pack can be prepared",
     "No se puede preparar el pack de temporada": "The season pack cannot be prepared",
     "Pack listo: {n} episodio(s) → {folder}": "Pack ready: {n} episode(s) → {folder}",

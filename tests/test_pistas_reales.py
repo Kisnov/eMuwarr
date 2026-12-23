@@ -1,6 +1,7 @@
 """Nombres y banderas de las pistas, sobre MKV de verdad y con mkvpropedit real."""
 from __future__ import annotations
 
+import os
 import subprocess
 
 from emuwarez_uploadrr.services.mkv_remux import (build_mkvmerge_args, build_mkvpropedit_args,
@@ -97,3 +98,21 @@ def test_an_und_track_named_after_its_language_ends_up_tagged(tmp_path):
     assert idiomas_de_las_pistas(str(path), only_tags=True) == ["VAL", "ENG"]
     # Written once: the next plan has nothing left to change.
     assert not build_track_plan(read_tracks_json(str(path))["data"], reorder=False)["any_changed"]
+
+
+def test_a_name_in_doubt_writes_no_tag_until_one_is_chosen(tmp_path):
+    from emuwarez_uploadrr.services.media_info_service import build_mediainfo_report
+    from emuwarez_uploadrr.services.mkv_remux import idiomas_de_las_pistas
+    path = hacer_mkv(tmp_path / "Peli.mkv", audios=({"lang": "und", "titulo": "Japanese (English subs)"},
+                                                    {"lang": "mul", "titulo": "Castellano + English"}))
+
+    def plan(chosen: dict) -> dict:
+        return build_track_plan(read_tracks_json(str(path))["data"], reorder=False, rename=False, idiomas=chosen)
+
+    assert build_mediainfo_report(str(path))["pistas_sin_idioma"] == [1, 2]
+    assert not plan({})["any_changed"]
+    subprocess.run(build_mkvpropedit_args(str(path), plan({1: "jpn", 2: "spa"})), check=True, capture_output=True)
+    assert idiomas_de_las_pistas(str(path), only_tags=True) == ["JPN", "ESP"]
+    # MediaInfo reads them too (its report is kept per second of modification time).
+    os.utime(path, (path.stat().st_atime, path.stat().st_mtime + 10))
+    assert build_mediainfo_report(str(path))["pistas_sin_idioma"] == []

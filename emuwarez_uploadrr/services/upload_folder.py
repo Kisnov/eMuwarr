@@ -748,6 +748,20 @@ def check_link(file: str, *, root: Optional[str] = None) -> dict:
                 pass
 
 
+def can_clone(file: str) -> bool:
+    """Whether `file` gets a reflink copy in its uploads folder (`clone`): tried for real and undone, like check_link."""
+    probe = os.path.join(root_for(file), f".prueba-enlace-{os.getpid()}")
+    with _PROBING:
+        try:
+            if os.path.lexists(probe):
+                os.unlink(probe)
+            clone(file, probe)
+            os.unlink(probe)
+            return True
+        except OSError:
+            return False
+
+
 _VISIBILITY_PROBE = ".prueba-qbit-"
 _STALE_PROBE_SECONDS = 3600
 

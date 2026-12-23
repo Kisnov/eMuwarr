@@ -1792,6 +1792,32 @@ def _motivo_para_no_tocar(origen: str, conn, destino: str | None = None) -> str 
     return None
 
 
+def why_tags_stay_unwritten(origen: str, conn) -> dict | None:
+    """Why preparing `origen` could not write its track tags, neither in it nor in a reflink copy, as {reason (with what
+    to do about it), fix (upload_checks' code)}; None if it could. The same decision _preparar_fichero makes, for the
+    checks before queueing."""
+    from .settings import leer_ajuste
+    from .upload_folder import can_clone, check_link, reason_not_to_edit
+    motivo = _motivo_para_no_tocar(origen, conn)
+    if motivo is None:
+        return None
+    fix = "file_not_editable"
+    if can_clone(origen):
+        if not leer_ajuste(conn, "remux_no_reflink_copies"):
+            return None
+        fix = "reflink_setting"
+        remedio = i18n.t("Desactiva «No hacer nunca copias reflink» en Configuración y se escribirá en una copia.")
+    elif reason_not_to_edit(origen, conn) is None:
+        remedio = i18n.t("Dale a la aplicación permiso de escritura en el archivo y en su carpeta.")
+    elif os.stat(origen).st_nlink == 1 and check_link(origen)["tipo"] == "simbólico":
+        remedio = i18n.t("Pon UPLOADRR_UPLOADS_DIR en el mismo disco que la biblioteca, o añade una carpeta en ese disco "
+                         "a UPLOADRR_EXTRA_UPLOADS_DIRS.")
+    else:
+        remedio = i18n.t("Ponle el idioma con MKVToolNix a una copia y deja esa copia en la biblioteca, o quita antes lo "
+                         "que lo comparte.")
+    return {"reason": f"{motivo}. {remedio}", "fix": fix}
+
+
 # Con "true", un fichero compartido nunca se copia por reflink: sus ediciones se omiten.
 AJUSTE_SIN_COPIAS_REFLINK = _AJUSTES["remux_no_reflink_copies"].clave
 

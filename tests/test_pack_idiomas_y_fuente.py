@@ -323,3 +323,36 @@ def test_read_encoder_lee_la_pista_de_video_y_nunca_lanza(tmp_path, monkeypatch)
     assert svc.read_encoder(str(f)) is None
     monkeypatch.setattr(svc, "mediainfo_available", lambda: False)
     assert svc.read_encoder(str(f)) is None
+
+
+@requiere_herramientas
+def test_a_pack_that_cannot_be_tagged_is_blocked_before_queueing(isolated_db, tmp_path, monkeypatch):
+    """The language is chosen (or in the track's name) but the seeded episodes can't be edited: said per episode."""
+    import errno
+    import os
+
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+
+    def no_reflink(*_a, **_k):
+        raise OSError(errno.EOPNOTSUPP, "Operation not supported")
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
+    monkeypatch.setattr(upload_folder, "clone", no_reflink)
+    conn = _open(isolated_db)
+    named, unnamed = ({"lang": "und", "titulo": "Castellano"},), ({"lang": "und"},)
+    season, episodes = _temporada(conn, tmp_path, [named, unnamed, ({"lang": "es"},), named])
+
+    def check():
+        r = run_upload_checks(conn, season, scope="content", ajustes={"idiomas": {"1": "spa"}})
+        return next(c for c in r["checks"] if c["id"] == "idioma_audio")
+
+    assert check()["status"] == "ok"
+    for _id, path in episodes[:3]:  # the fourth is nobody else's: it can be tagged
+        os.link(path, f"{path}.seed")
+    blocked = check()
+    assert (blocked["status"], blocked["fix"]) == ("fail", "file_not_editable")
+    assert blocked["message"] == (
+        "Capítulo(s) 1, 2: La pista de audio 1 no tiene idioma (und) y no se puede escribir en el archivo: lo comparten 2 "
+        "enlaces duros (un torrent que siembra o una subida anterior). Ponle el idioma con MKVToolNix a una copia y deja "
+        "esa copia en la biblioteca, o quita antes lo que lo comparte.")
+    conn.close()

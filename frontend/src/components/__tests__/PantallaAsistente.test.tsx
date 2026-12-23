@@ -2254,6 +2254,26 @@ describe('las pestañas del paso «Nombre y pistas»', () => {
     expect(boton('Ver MediaInfo')).toBeUndefined()
   })
 
+  it('a track whose name says its language is not counted as missing it', async () => {
+    m(nom.previewTrackRemux).mockResolvedValue({ ...PISTAS, ordered_tracks: PISTAS.ordered_tracks!.map(p =>
+      p.id === 2 ? { ...p, current_name: 'English', language_after: 'eng' } : p) })
+    await alPaso1()
+    await abrirPestana('Pistas')
+    await esperar(() => document.querySelector('table'))
+    expect(pestanas().map(t => t.textContent?.trim())).toEqual(['Nomenclatura', 'Pistas', 'MediaInfo'])
+  })
+
+  it("a pack's selector says the language the tracks' names give, without counting it as missing", async () => {
+    m(temporada.previewSeasonPack).mockResolvedValue(plan({
+      pistas_sin_idioma: [{ posicion: 1, pista: 'DD 5.1', capitulos: [1, 2], named: ['spa'], missing: false }],
+    }))
+    await abrir(TEMPORADA, { preselect: { season: 1 } })
+    await pulsar(await esperar(() => boton('Continuar')))
+    const selector = await esperar(() => document.querySelector<HTMLSelectElement>('[id*="-pista-1"]'))
+    expect(selector.selectedOptions[0].textContent).toBe('— El que dice su nombre: Castellano —')
+    expect(pestanas().map(t => t.textContent?.trim())).toEqual(['Nomenclatura', 'Pistas', 'MediaInfo'])
+  })
+
   it('el panel va enlazado a su pestaña y solo hay un panel', async () => {
     await alPaso1()
     await abrirPestana('Pistas')

@@ -37,6 +37,7 @@ checks_naming: dict[str, str] = {
     'Los capítulos no tienen todos el mismo códec de vídeo: {detalle}. El nombre del pack lleva {codec}, {motivo}.': 'Els capítols no tenen tots el mateix còdec de vídeo: {detalle}. El nom del pack porta {codec}, {motivo}.',
     'Capítulo(s) {n}: {aviso}': 'Capítol(s) {n}: {aviso}',
     'Capítulo(s) {n}: una pista de audio no tiene idioma (und) y el nombre del pack no la incluye. Elige su idioma junto al campo Audio: sin él no se puede subir.': "Capítol(s) {n}: una pista d'àudio no té idioma (und) i el nom del pack no la inclou. Tria'n l'idioma al costat del camp Àudio: sense idioma no es pot pujar.",
+    'Capítulo(s) {n}: una pista de audio no tiene idioma (und). Su nombre dice cuál es, pero con «Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se escribe en el archivo, y sin él no se puede subir: cámbialo para que se ponga.': "Capítol(s) {n}: una pista d'àudio no té idioma (und). El seu nom diu quin és, però amb «Reanomenar/Ordenar pistes» a «Cap» (Configuració) no s'escriu al fitxer, i sense idioma no es pot pujar: canvia-ho perquè s'hi posi.",
     'Capítulo {n}: {motivo}': 'Capítol {n}: {motivo}',
     'Capítulos {n}: {motivo}': 'Capítols {n}: {motivo}',
     'castellano ni en el audio ({audio}) ni en los subtítulos ({subtitulos}).': "castellà ni a l'àudio ({audio}) ni als subtítols ({subtitulos}).",

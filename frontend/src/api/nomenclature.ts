@@ -173,8 +173,9 @@ export interface TrackRemuxTrack {
   default_after: boolean
   forced: boolean
   changed: boolean
-  /** Audio sin idioma: Ver Pistas deja elegirlo. */
+  /** Audio sin idioma en su etiqueta: Ver Pistas deja elegirlo. */
   sin_idioma?: boolean
+  /** The language that will be written: the chosen one, or the one its name says. */
   language_after?: string | null
 }
 

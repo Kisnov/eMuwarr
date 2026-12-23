@@ -151,9 +151,9 @@ def mediainfo_available() -> bool:
 
 def track_language(track: dict) -> str:
     """El código de eMuwarez de una pista de MediaInfo, con su BCP-47
-    ("es-MX") y su nombre ("Latino")."""
-    return emu_format.resolve_language(track.get("Language") or track.get("Language_String"),
-                                       title=track.get("Title"))
+    ("es-MX") y su nombre ("Latino"). An untagged audio track, as mkv_remux.build_track_plan would tag it."""
+    resolve = emu_format.resolve_audio_language if track.get("@type") == "Audio" else emu_format.resolve_language
+    return resolve(track.get("Language") or track.get("Language_String"), title=track.get("Title"))
 
 
 # ServiceKind de AC-3 (C = comentarios, VI = audiodescripción): MediaInfo no da las banderas del MKV.
@@ -388,8 +388,8 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     idioma que el usuario eligió en el asistente para una pista que no lo trae.
     Solo cuenta para una pista sin idioma (igual que mkv_remux.build_track_plan):
     así el nombre y el remux nunca dicen cosas distintas. Una pista que sigue sin idioma no entra en el nombre y sale en
-    `pistas_sin_idioma`. `untagged_audio` adds those whose language only their name says: preparing the upload writes it
-    (build_track_plan), unless the tracks are in «Ninguno».
+    `pistas_sin_idioma`. `untagged_audio`: every track without a tag and with nothing chosen, also those whose name
+    says the language: preparing the upload writes it (build_track_plan), unless the tracks are in «Ninguno».
 
     `conn`: la conexión de quien llama, para leer los mappings y el ajuste de la
     herramienta de Source sin abrir otra en cada fichero.
@@ -604,10 +604,11 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
         raw_lang = tr.get("Language") or tr.get("Language_String") or ""
         lang = track_language(tr)
         elegido = (idiomas_audio or {}).get(i)
-        if emu_format.resolve_language(raw_lang) == "UND" and not (elegido and lang == "UND"):
-            untagged.append(i)
-        if elegido and lang == "UND":
-            lang = emu_format.resolve_language(elegido)
+        if not emu_format.has_language_tag(raw_lang):
+            if elegido:
+                lang = emu_format.resolve_language(elegido)
+            else:
+                untagged.append(i)
         codec = media_probe.audio_codec(tr)
         ch = media_probe.audio_channels(tr)
         codecs.append(codec)

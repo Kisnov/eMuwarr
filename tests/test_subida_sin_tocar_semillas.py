@@ -1198,3 +1198,68 @@ def test_a_retry_stays_in_the_folder_that_already_holds_the_release(entorno, mkv
     r = _subir(entorno, peli["id"], peli["proposal_id"], retry_of_job_id=primera["id"])
 
     assert r["visto"]["prepared_path"] == str(uploads_b / f"{PROPUESTO}.mkv"), r["logs"]
+
+
+# ---------------------------------------------------------------------------
+# An untagged audio track: the checks before queueing know whether its language can be written
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def untagged_mkv(herramientas, mkv_base, tmp_path):
+    """mkv_base with its second audio track `und` and named «Castellano»."""
+    path = tmp_path / "untagged.mkv"
+    if herramientas == "falsos":
+        data = json.loads(mkv_base.read_text(encoding="utf-8"))
+        data["tracks"][2]["properties"].update(language="und", track_name="Castellano")
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return path
+    shutil.copyfile(mkv_base, path)
+    subprocess.run(["mkvpropedit", str(path), "--edit", "track:3", "--set", "language=und", "--set", "name=Castellano"],
+                   check=True, capture_output=True)
+    return path
+
+
+SHARED = "lo comparten 2 enlaces duros (un torrent que siembra o una subida anterior)"
+
+
+@pytest.mark.parametrize("seeded, reflink, no_copies, symlink, reason, fix", [
+    (False, "no", False, False, None, None),
+    (True, "copia", False, False, None, None),
+    (True, "no", False, False, f"{SHARED}. Ponle el idioma con MKVToolNix a una copia y deja esa copia en la biblioteca, "
+                               "o quita antes lo que lo comparte.", "file_not_editable"),
+    (True, "copia", True, False, f"{SHARED}. Desactiva «No hacer nunca copias reflink» en Configuración y se escribirá en "
+                                 "una copia.", "reflink_setting"),
+    (False, "no", False, True, "se enlaza con un enlace simbólico (la carpeta de subidas está en otro disco), que no "
+                               "cuenta como enlace: puede sembrarlo un torrent. Pon UPLOADRR_UPLOADS_DIR en el mismo disco "
+                               "que la biblioteca, o añade una carpeta en ese disco a UPLOADRR_EXTRA_UPLOADS_DIRS.",
+     "file_not_editable"),
+], ids=["own file", "reflink copy", "no reflink", "reflink off", "another disk"])
+def test_the_checks_block_an_untagged_track_only_when_the_job_could_not_tag_it(
+        entorno, untagged_mkv, monkeypatch, seeded, reflink, no_copies, symlink, reason, fix):
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    monkeypatch.setattr(upload_folder, "clone", _reflink(reflink))
+    _modo(entorno, "solo_renombrar")
+    _sin_copias_reflink(entorno, no_copies)
+    movie = _pelicula(entorno, untagged_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=seeded)
+    before = _sha(movie["f"])
+    if symlink:
+        def other_disk(*_a, **_k):
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        monkeypatch.setattr(upload_folder.os, "link", other_disk)
+
+    check = next(c for c in run_upload_checks(entorno["conn"], movie["id"], scope="content")["checks"]
+                 if c["id"] == "idioma_audio")
+    assert check["status"] == ("fail" if reason else "ok")
+    assert check["message"] == (
+        f"La pista de audio 2 no tiene idioma (und) y no se puede escribir en el archivo: {reason}" if reason else "")
+    assert check.get("fix") == fix
+    # Asking changes nothing: neither the file nor a leftover probe.
+    assert _sha(movie["f"]) == before
+    assert [p for p in entorno["uploads"].iterdir() if p.name.startswith(".prueba-enlace")] == []
+
+    # The job agrees: where the check blocks, the prepared file would have kept `und`.
+    r = _subir(entorno, movie["id"], movie["proposal_id"])
+    assert r["job"]["status"] == ("failed" if reason else "ready"), r["logs"]
+    if not reason:
+        assert _mkv_info(r["visto"]["prepared_path"])["pistas"][2][1] == "spa"
