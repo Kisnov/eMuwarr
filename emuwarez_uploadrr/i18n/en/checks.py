@@ -135,17 +135,32 @@ checks: dict[str, str] = {
     "Audio en catalán, sin castellano.": "Catalan audio, without Castilian Spanish.",
     "Sin audio en español ({audio}), pero subtítulos en español (VOSE).":
         "No Spanish audio ({audio}), but Spanish subtitles (VOSE).",
-    "{tracker} pide el audio original en inglés y no se sabe el idioma original de esta ficha (lo da Radarr/Sonarr al "
-    "sincronizar la biblioteca).":
-        "{tracker} requires the original audio in English and the original language of this entry is not known "
-        "(Radarr/Sonarr provide it when the library is synced).",
-    "{tracker} solo admite contenido con el audio original en inglés, y el idioma original es {original}.":
-        "{tracker} only accepts content with the original audio in English, and the original language is "
-        "{original}.",
-    "Sin diálogo (zxx), y el idioma original es el inglés.": "No dialogue (zxx), and the original language is English.",
-    "{tracker} pide el audio original en inglés, y el audio ({audio}) no lo lleva.":
-        "{tracker} requires the original audio in English, and the audio ({audio}) does not have it.",
-    "Audio original en inglés.": "Original audio in English.",
+    "Sin diálogo (zxx): no hacen falta audio ni subtítulos en inglés.":
+        "No dialogue (zxx): no English audio or subtitles are needed.",
+    "inglés o nórdico":
+        "English or Nordic",
+    "inglés":
+        "English",
+    "{tracker} pide audio o subtítulos en {lengua}: ni el audio ({audio}) ni los subtítulos ({subs}) lo están.":
+        "{tracker} requires audio or subtitles in {lengua}: neither the audio ({audio}) nor the subtitles ({subs}) are.",
+    "Sin subtítulos en inglés: en {tracker} se puede sustituir por una copia que los lleve.":
+        "No English subtitles: on {tracker} it can be replaced by a copy that has them.",
+    "{tracker} pide subtítulos en inglés en lo que no está en inglés, y no se sabe el idioma original de esta ficha (lo da Radarr/Sonarr al sincronizar la biblioteca).":
+        "{tracker} requires English subtitles on anything not in English, and the original language of this entry is not known (Radarr/Sonarr provide it when the library is synced).",
+    "{tracker} pide subtítulos en inglés en lo que no está en inglés (el original es {original}), y los subtítulos ({subs}) no los llevan.":
+        "{tracker} requires English subtitles on anything not in English (the original is {original}), and the subtitles ({subs}) do not include them.",
+    "{tracker} pide el audio original si no hay audio en {lengua}, y no se sabe el idioma original de esta ficha (lo da Radarr/Sonarr al sincronizar la biblioteca).":
+        "{tracker} requires the original audio when there is no {lengua} audio, and the original language of this entry is not known (Radarr/Sonarr provide it when the library is synced).",
+    "{tracker} pide el audio original ({original}) si no hay audio en {lengua}, y el audio ({audio}) no lo lleva.":
+        "{tracker} requires the original audio ({original}) when there is no {lengua} audio, and the audio ({audio}) does not have it.",
+    "{tracker} recomienda el audio original ({original}), y este no lo lleva.":
+        "{tracker} recommends the original audio ({original}), and this one does not have it.",
+    "Audio en {lengua}.":
+        "{lengua} audio.",
+    "Subtítulos en {lengua}, sin audio en {lengua} ({audio}).":
+        "{lengua} subtitles, without {lengua} audio ({audio}).",
+    "Sin audio ni subtítulos en inglés, y {tracker} no lo prohíbe.":
+        "No English audio or subtitles, and {tracker} does not forbid it.",
     "Sin diálogo (zxx): no hay nada que doblar.": "No dialogue (zxx): there is nothing to dub.",
     "La pista de audio {tracks} no tiene idioma (und): falta el dato, ponlo en el asistente de subida («Ver pistas»; en "
     "un pack, junto al campo Audio), o «Sin diálogo (zxx)» si de verdad no tiene diálogo.":

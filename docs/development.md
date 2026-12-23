@@ -75,6 +75,11 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   A new `setInterval` in the frontend fails `test_no_han_aparecido_sondeos_nuevos` unless it is listed in
   `SONDEOS_ESPERADOS` or `RELOJES`: push from the server instead of polling. It only sees `setInterval(`, so a
   poll built from chained `setTimeout` calls has to be listed by hand too.
+- Work that can outlast a reverse proxy's cut (about 60 s) doesn't run inside its request: the endpoint starts it with
+  `services/background_runs.py` and answers with the run, the resource it belongs to carries its last run (`manual_run`,
+  `sync_run`, `GET /maintenance/operations`), and the page reads that again on the event. Call `finish` before publishing,
+  so whoever reads on the event finds the result. Runs live in memory: a page following one that is gone says the server
+  restarted.
 
 ## SQLite migrations
 

@@ -1,6 +1,7 @@
 import { api, ApiClientError, extractErrorDetail, getToken, handleUnauthorized } from './client'
 import { guardarArchivo } from '../utils/descargar'
 import { t } from '../i18n'
+import type { BackgroundRun, RunStarted } from '../types/api'
 
 export interface MaintenanceStatus {
   ok: boolean
@@ -80,15 +81,25 @@ export interface VacuumResult {
   error?: string
 }
 
+/** The operations the server runs in the background, one at a time (services/maintenance_runs.py). Each start answers at
+ *  once; `mantenimiento-terminado` says that one ended. */
+export interface MaintenanceRuns {
+  backup: BackgroundRun<BackupResult> | null
+  integrity_check: BackgroundRun<IntegrityCheckResult> | null
+  vacuum: BackgroundRun<VacuumResult> | null
+}
+
+export function getMaintenanceRuns(): Promise<MaintenanceRuns> {
+  return api.get<MaintenanceRuns>('/maintenance/operations')
+}
+
 export async function getMaintenanceStatus(): Promise<MaintenanceStatus> {
   return api.get<MaintenanceStatus>('/maintenance/status')
 }
 
-export async function createBackup(opts: { include_secrets?: boolean; confirmation?: string } = {}): Promise<BackupResult> {
-  return api.post<BackupResult>('/maintenance/backup', {
-    include_secrets: opts.include_secrets ?? false,
-    confirmation: opts.confirmation ?? null,
-  })
+/** Without the keys. */
+export function createBackup(): Promise<RunStarted<BackupResult>> {
+  return api.post('/maintenance/backup', { include_secrets: false })
 }
 
 export async function listBackups(): Promise<{ ok: boolean; backups: BackupInfo[]; count: number; backup_dir: string }> {
@@ -141,18 +152,17 @@ export async function restoreBackup(
   })
 }
 
-export async function runIntegrityCheck(): Promise<IntegrityCheckResult> {
-  return api.post<IntegrityCheckResult>('/maintenance/db/integrity-check', {})
+export function runIntegrityCheck(): Promise<RunStarted<IntegrityCheckResult>> {
+  return api.post('/maintenance/db/integrity-check', {})
 }
 
-export async function runVacuum(
-  opts: { dry_run?: boolean; apply?: boolean; confirmation?: string } = {},
-): Promise<VacuumResult> {
-  return api.post<VacuumResult>('/maintenance/db/vacuum', {
-    dry_run: opts.dry_run ?? true,
-    apply: opts.apply ?? false,
-    confirmation: opts.confirmation ?? null,
-  })
+/** What VACUUM would free. */
+export function previewVacuum(): Promise<VacuumResult> {
+  return api.post<VacuumResult>('/maintenance/db/vacuum', { dry_run: true, apply: false })
+}
+
+export function runVacuum(confirmation: string): Promise<RunStarted<VacuumResult>> {
+  return api.post('/maintenance/db/vacuum', { dry_run: false, apply: true, confirmation })
 }
 
 // --- Versión en ejecución y si hay una más nueva publicada ---------------

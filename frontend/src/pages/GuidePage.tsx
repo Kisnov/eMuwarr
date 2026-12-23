@@ -505,10 +505,10 @@ const OTHER_CONDITION_ROWS: OtherRow[] = [
     why: t('La subida se completa igual. Lo único que pierdes es que el .torrent se añada solo a la cola al terminar; tendrías que añadirlo a mano para sembrar.'),
   },
   {
-    applies: t('DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD'),
-    condition: t('La obra no es original en inglés o no trae su audio en inglés'),
+    applies: t('DarkPeers, OnlyEncodes+ e InfinityHD'),
+    condition: t('Ni el audio ni los subtítulos están en inglés'),
     verdict: 'blocked', verdictLabel: t('Bloquea'),
-    why: t('Son trackers en inglés: piden la versión original inglesa con su audio (el castellano puede ir además; sin diálogo, zxx, también vale si la obra es inglesa). El idioma original lo da Radarr o Sonarr al sincronizar la biblioteca; mientras no se conoce, se bloquea.'),
+    why: t('Son trackers en inglés, pero no piden que la obra sea inglesa: basta con audio o subtítulos en inglés (DarkPeers acepta también el nórdico y, sin audio en inglés, pide el audio original). InfinityHD pide subtítulos en inglés en todo lo que no es inglés, aunque lleve doblaje. En ReelFliX solo avisa: sin subtítulos en inglés, otra copia la puede sustituir. Sin diálogo (zxx) vale en todos.'),
   },
   {
     applies: t('Según el tracker'),

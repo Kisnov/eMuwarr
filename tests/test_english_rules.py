@@ -1,5 +1,6 @@
-"""The English-speaking trackers' language rule (services/tracker_rules.py, `ENGLISH_RULES`) and the original
-language it reads, which the library sync takes from Radarr/Sonarr."""
+"""The English-speaking trackers' language rule (services/tracker_rules.py, `ENGLISH_RULES`, with each tracker's
+`english_subtitles`, `original_audio` and `accepts_nordic`) and the original language it reads, which the library sync
+takes from Radarr/Sonarr."""
 from __future__ import annotations
 
 import dataclasses
@@ -27,29 +28,98 @@ def _item(audio, original="English", subs=None):
 
 
 @pytest.mark.parametrize("audio", ["eng", "spa / eng", "eng / fre / ger"])
-def test_english_original_with_its_audio_passes_castilian_or_not(audio):
-    assert rules_for("eng", _item(audio)) == (True, "Audio original en inglés.", None)
+def test_english_audio_passes_castilian_or_not(audio):
+    assert rules_for("eng", _item(audio)) == (True, "Audio en inglés.", None)
 
 
 def test_anime_keeps_its_variant():
     assert rules_for("eng", _item("eng / jpn"), anime=True).variante == "anime"
 
 
-@pytest.mark.parametrize("item, motivo", [
-    (_item("jpn / eng", original="Japanese"), "el idioma original es JPN"),
-    (_item("spa", subs="eng"), "el audio (spa) no lo lleva"),
-    (_item("eng", original=None), "no se sabe el idioma original"),
-    (_item("eng", original="Unknown"), "no se sabe el idioma original"),
+@pytest.mark.parametrize("item", [
+    _item("eng", original="Japanese"),            # an English dub of an anime (Magic Kaito, 2026-12-23)
+    _item("jpn", original="Japanese", subs="eng"),
+    _item("eng", original=None),                  # with English audio the original language doesn't matter
+    _item("spa / jpn", original="Japanese", subs="spa / eng"),
 ])
-def test_blocked(item, motivo):
+def test_none_of_them_asks_for_an_english_original(item):
+    assert rules_for("eng", item).permitido
+
+
+@pytest.mark.parametrize("item, motivo", [
+    (_item("jpn", original="Japanese"), "pide audio o subtítulos en inglés"),
+    (_item("spa", original="French", subs="spa"), "ni el audio (spa) ni los subtítulos (spa)"),
+])
+def test_without_english_audio_or_subtitles_it_is_blocked(item, motivo):
     reglas = rules_for("eng", item)
     assert not reglas.permitido and motivo in reglas.motivo and reglas.motivo.startswith("Inglés")
 
 
-def test_no_dialogue_still_needs_an_english_original():
-    assert rules_for("eng", _item("zxx")).permitido
-    assert not rules_for("eng", _item("zxx", original="French")).permitido
+def test_a_missing_original_audio_is_only_a_notice_by_default():
+    reglas = rules_for("eng", _item("eng", original="Japanese"))
+    assert reglas.permitido and "recomienda el audio original (JPN)" in reglas.motivo
+    assert rules_for("eng", _item("eng / jpn", original="Japanese")).motivo == "Audio en inglés."
+    assert rules_for("eng", _item("eng", original=None)).motivo == "Audio en inglés."  # nothing to recommend
+
+
+def _with(monkeypatch, **changes):
+    monkeypatch.setitem(trackers.TRACKERS, ENG.id, dataclasses.replace(ENG, **changes))
+
+
+def test_original_audio_required_only_without_english_audio(monkeypatch):
+    """DarkPeers: English (or Nordic) audio, or else the original audio with English (or Nordic) subtitles."""
+    _with(monkeypatch, original_audio="required", accepts_nordic=True)
+    assert rules_for("eng", _item("eng", original="Japanese")).permitido
+    assert rules_for("eng", _item("swe", original="Japanese")).permitido
+    assert rules_for("eng", _item("jpn", original="Japanese", subs="swe")).motivo == (
+        "Subtítulos en inglés o nórdico, sin audio en inglés o nórdico (jpn).")
+    reglas = rules_for("eng", _item("spa", original="Japanese", subs="eng"))
+    assert not reglas.permitido and "el audio original (JPN)" in reglas.motivo
+    assert "no se sabe el idioma original" in rules_for("eng", _item("spa", original=None, subs="eng")).motivo
+    # A Spanish original counts with either Spanish.
+    assert rules_for("eng", _item("lat", original="Spanish", subs="eng")).permitido
+
+
+def test_nordic_counts_only_where_the_file_says_so(monkeypatch):
+    assert not rules_for("eng", _item("swe", original="Swedish")).permitido
+    _with(monkeypatch, accepts_nordic=True)
+    assert rules_for("eng", _item("swe", original="Swedish")).permitido
+
+
+def test_english_subtitles_required_on_what_is_not_english(monkeypatch):
+    """InfinityHD: English subtitles must come with anything not in English, even with an English dub."""
+    _with(monkeypatch, english_subtitles="required")
+    assert rules_for("eng", _item("eng")).permitido
+    assert rules_for("eng", _item("jpn", original="Japanese", subs="eng")).permitido
+    reglas = rules_for("eng", _item("eng / jpn", original="Japanese"))
+    assert not reglas.permitido and "el original es JPN" in reglas.motivo
+    assert "no se sabe el idioma original" in rules_for("eng", _item("eng", original=None)).motivo
+
+
+def test_advisory_subtitles_never_block(monkeypatch):
+    """ReelFliX: a foreign film without English subtitles can only be trumped."""
+    _with(monkeypatch, english_subtitles="advisory", original_audio="none")
+    reglas = rules_for("eng", _item("jpn", original="Japanese"))
+    assert reglas.permitido and "se puede sustituir" in reglas.motivo
+    # An English dub doesn't replace the subtitles.
+    assert "se puede sustituir" in rules_for("eng", _item("eng / jpn", original="Japanese")).motivo
+    assert rules_for("eng", _item("jpn", original="Japanese", subs="eng")).motivo == (
+        "Subtítulos en inglés, sin audio en inglés (jpn).")
+    assert rules_for("eng", _item("spa", original="English")) == (
+        True, "Sin audio ni subtítulos en inglés, y Inglés no lo prohíbe.", None)
+
+
+def test_no_dialogue_needs_nothing_english():
+    assert rules_for("eng", _item("zxx", original="French")).permitido
     assert rules_for("nobs", _item("zxx", original="French")).permitido
+
+
+def test_the_bundled_files_say_each_trackers_rule():
+    dark, oe, ihd, rf = (trackers.obtener(x) for x in ("dark", "oe", "ihd", "rf"))
+    assert (dark.accepts_nordic, dark.english_subtitles, dark.original_audio) == (True, "or_audio", "required")
+    assert (oe.accepts_nordic, oe.english_subtitles, oe.original_audio) == (False, "or_audio", "advisory")
+    assert (ihd.english_subtitles, ihd.original_audio) == ("required", "advisory")
+    assert (rf.english_subtitles, rf.original_audio) == ("advisory", "none")
 
 
 def test_castilian_audio_is_no_trump_on_an_english_tracker():

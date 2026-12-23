@@ -4,6 +4,7 @@ Nada aquí habla con Radarr ni con Sonarr: sus listados se sustituyen por lo que
 from __future__ import annotations
 
 import sqlite3
+import time
 
 import pytest
 
@@ -297,23 +298,24 @@ def test_no_se_borra_una_instancia_mientras_hay_una_sincronizacion(conn, arr, cl
 def test_la_instancia_que_se_borra_mientras_su_sincronizacion_espera_no_se_sincroniza(
         conn, arr, client, auth_headers, monkeypatch, isolated_db):
     """Se buscaba antes de esperar el candado: si se borraba entretanto, la sincronización volvía a escribir lo suyo."""
-    from contextlib import contextmanager
-    candado = library.sync._lib_sync_guard
+    reservar = library.sync._reserve_lib_sync
 
-    @contextmanager
     def se_borra_mientras_espera():
         otra = connect(isolated_db / "emuwarez_uploadrr.db")  # en el hilo del servidor, no en el del test
         otra.execute("DELETE FROM instances WHERE id = ?", (RADARR,))
         otra.commit()
         otra.close()
-        with candado():
-            yield
+        reservar()
 
     monkeypatch.setattr(library.sync, "_LIB_SYNC_PROGRESS", dict(library.sync._LIB_SYNC_PROGRESS))
-    monkeypatch.setattr(library.sync, "_lib_sync_guard", se_borra_mientras_espera)
+    monkeypatch.setattr(library.sync, "_reserve_lib_sync", se_borra_mientras_espera)
     arr[RADARR] = [_peli(1, "Matrix", 603)]
 
-    assert client.post(f"/api/instances/{RADARR}/sync", headers=auth_headers).status_code == 404
+    assert client.post(f"/api/instances/{RADARR}/sync", headers=auth_headers).status_code == 200
+    limite = time.monotonic() + 20
+    while library.sync.last_instance_run(RADARR)["running"] and time.monotonic() < limite:
+        time.sleep(0.01)
+    assert library.sync.last_instance_run(RADARR)["error"] == "Instancia no encontrada"
     assert _externos(conn, RADARR) == set()
 
 

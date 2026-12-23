@@ -12,8 +12,8 @@ Si el formulario cambia, estos ids dejan de valer: se vuelven a leer de las opci
 
 1. Copia el JSON de un tracker similar en `uploadrr/data/trackers/ABC.json`. Mantén `version: 2`, pon
    `"tracker": "ABC"` y cambia `site.id` (único, en minúsculas), `name`, `url` (origen HTTPS sin barra final)
-   y `order`. Pon `site.ids_checked: true` solo tras contrastar los ids con el formulario. Si falta o es `false`,
-   se bloquean las subidas. Si la API no ofrece peticiones, pon `site.requests_api: false`.
+   y `order`. Pon `site.ids_checked: false` ya al copiar (el original suele llevar `true`) y
+   cámbialo a `true` solo tras contrastar los ids con el formulario: si falta o es `false`, se bloquean las subidas. Si la API no ofrece peticiones, pon `site.requests_api: false`.
 2. Rellena `categories`, `types` y `resolutions` con los ids reales. Cada entrada relaciona el `id` con su
    etiqueta `label` y los `tokens` que envía Uploadrr. Revisa también los ids de `defaults` y los grupos de
    `search`. Un valor por defecto de 0 impide enviar un tipo desconocido. No copies los ids de otro sitio.
@@ -295,12 +295,14 @@ mismas que NOBS (576i y 480i con id propio, sin 540p). Búsqueda de duplicados: 
 Normas del tracker:
 
 - Los releases conservan el nombre original; renombrarlos (re-tag) es motivo de ban.
-- Películas y series con audio en inglés o nórdico, o el original; sin él, subtítulos en inglés o nórdico.
+- Películas y series con audio en inglés o nórdico, o el original; sin audio en inglés o nórdico, subtítulos en inglés
+  o nórdico (`pages/1` §4.13, releída el 23/12/2026).
 - Nada de trackers públicos ni de sitios DDL; entre 3 y 6 capturas; sin subtítulos incrustados; solo temporadas
   sueltas o episodios.
 - Grupos prohibidos (`pages/9`), 70 en `rules.banned_groups` de su fichero.
 
-Qué hace eMuwarr: aplica la regla de idioma inglesa, rechaza los grupos prohibidos (`tracker_rules.tracker_reason`)
+Qué hace eMuwarr: aplica la regla de idioma inglesa con `accepts_nordic` y `original_audio: required` (audio en
+inglés o nórdico, o el original con subtítulos en inglés o nórdico), rechaza los grupos prohibidos (`tracker_rules.tracker_reason`)
 y los formatos sin tipo, y nombra con el de Uploadrr. El grupo del nombre lo manda la app (`-g`, o `-g0` sin grupo):
 el tag por defecto `EMUWAREZ` en un fichero que no lo lleva sale sin grupo, porque ponérselo sería un retag
 (`tracker_rules.uploadrr_group`). Vale para todos los trackers con el nombre de Uploadrr. EVO solo se admite en WEB-DL.
@@ -335,10 +337,11 @@ que OE admite encodes. No hay WEBRip ni HDTV: esas copias se rechazan antes de s
 movie [1], tv [2].
 
 Normas del tracker: los encodes llevan grupo o tag personal (NOGRP solo con permiso del staff); al menos 3 capturas,
-nunca en Imgur, Postimg ni PixHost; el contenido que no es inglés necesita subtítulos en inglés o doblaje al inglés;
+nunca en Imgur, Postimg ni PixHost; el contenido que no es inglés necesita subtítulos en inglés o doblaje al inglés (releído el 23/12/2026);
 el contenido re-etiquetado está prohibido; grupos prohibidos en `wikis/1`.
 
-Qué hace eMuwarr: la regla de idioma inglesa, el tipo por códec, el rechazo de WEBRip y HDTV, el grupo obligatorio
+Qué hace eMuwarr: la regla de idioma inglesa (audio o subtítulos en inglés; si falta el audio original, solo avisa),
+el tipo por códec, el rechazo de WEBRip y HDTV, el grupo obligatorio
 de los encodes (`group_required_types`: un encode sin grupo no se sube ahí) y la comprobación de alojadores, que solo
 cuenta los permitidos (`hosts_imagen`; Uploadrr vuelve a alojar las capturas en uno de ellos). Del mínimo de capturas
 solo avisa. Los grupos
@@ -348,8 +351,9 @@ Para iVy queda sin comprobar si ya hay otro encode.
 ## ReelFliX (RF)
 
 [reelflix.cc](https://reelflix.cc), leído de su `/torrents/create` y de sus normas (páginas/5) el 03/12/2026. Tabla:
-`uploadrr/data/trackers/RF.json`. Tracker en inglés: `language_rules=ENGLISH_RULES` (original en inglés con su audio en
-inglés; el castellano puede ir además) y `naming=NAMING_UPLOADRR` (sin `-mt`).
+`uploadrr/data/trackers/RF.json`. Tracker en inglés: `language_rules=ENGLISH_RULES` con
+`english_subtitles: advisory` y `original_audio: none` (lo no inglés sin subtítulos en inglés solo se puede sustituir:
+avisa, no bloquea) y `naming=NAMING_UPLOADRR` (sin `-mt`).
 
 - **Categorías:** solo 1 Movie (`movie`). No hay series: `movies_only=True`, y eMuwarr no deja crear una subida de
   temporada o capítulo.
@@ -361,13 +365,15 @@ inglés; el castellano puede ir además) y `naming=NAMING_UPLOADRR` (sin `-mt`).
   pista de vídeo; subtítulos ingleses blandos en las no inglesas; reescalados solo si nunca salió en HD; subtítulos
   incrustados son «trumpables»; descripción en inglés; elementos del título según su «Title Naming Convention». No tiene
   lista de grupos prohibidos.
-- **Lo que hace eMuwarr:** solo películas, regla del inglés y el nombre de Uploadrr. **Lo que no:** una pista de vídeo,
-  subtítulos ingleses, reescalados, boxsets ni la descripción en inglés (a mano).
+- **Lo que hace eMuwarr:** solo películas, regla del inglés (avisa si lo no inglés no lleva subtítulos en inglés) y el
+  nombre de Uploadrr. **Lo que no:** una pista de vídeo, si los subtítulos son blandos, reescalados, boxsets ni la descripción en inglés (a mano).
 
 ## InfinityHD (IHD)
 
 [infinityhd.net](https://infinityhd.net), leído de su `/torrents/create` y de sus normas (páginas/4) el 03/12/2026.
-Tabla: `uploadrr/data/trackers/IHD.json`. Mismas reglas de idioma y nombre que ReelFliX.
+Tabla: `uploadrr/data/trackers/IHD.json`. Regla del inglés con `english_subtitles: required` (subtítulos en inglés
+en todo lo que no es inglés, releído el 23/12/2026: «must»; el audio original es «should» y solo avisa) y el nombre
+de Uploadrr, como ReelFliX.
 
 - **Categorías:** 1 Movies (`movie`), 2 TV (`tv`), 3 Anime (`tv_anime`), 4 Anime Movie (`movie_anime`), 5 Music (sin
   token). `--variante anime` elige 3 y 4 por la tabla.
@@ -384,5 +390,5 @@ Tabla: `uploadrr/data/trackers/IHD.json`. Mismas reglas de idioma y nombre que R
   `Multi` (`naming.replace` de su fichero).
 - **Grupos prohibidos:** los de su `wikis/5` (leída el 11/12/2026), en `rules.banned_groups` de su fichero, sin EVO (solo admitido en
   WEB-DL) ni MT/MTeam (solo en Full Disc). Esas excepciones se comprueban con `rules.group_only_types`.
-- **Lo que hace eMuwarr:** mínimo 1080, grupos prohibidos, regla del inglés y el nombre. **Lo que no:** ficheros extra,
-  códecs y canales de audio, subtítulos ingleses, CRF/multipaso, ni las reglas de series en emisión o cajas.
+- **Lo que hace eMuwarr:** mínimo 1080, grupos prohibidos, regla del inglés (con los subtítulos en inglés) y el nombre.
+  **Lo que no:** ficheros extra, códecs y canales de audio, el HDTV en TS, CRF/multipaso, ni las reglas de series en emisión o cajas.
