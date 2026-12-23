@@ -196,17 +196,43 @@ def _en_otro_disco(conn, instancia, prefijo=""):
     conn.commit()
 
 
-def test_lo_que_sale_de_la_carpeta_se_quita_y_vaciarla_la_deja_vacia(
+def _estado(conn, instancia, external_id):
+    return _filas(conn, instancia)[external_id]["local_status"]
+
+
+def test_lo_que_sale_de_la_carpeta_se_quita_y_vaciarla_pide_confirmacion(
         conn, instancia, carpeta_dir, lecturas, busquedas):
+    from emuwarez_uploadrr.services.instances import last_syncs
     _escanear(conn, instancia)
     (carpeta_dir / CAPITULOS[1]).unlink()
     _escanear(conn, instancia)
     assert f"episode:{CAPITULOS[1]}" not in _filas(conn, instancia)
-    # Emptied on purpose (an intake folder whose files went up): the same disk is there, so it's a normal sync.
+    # Emptied, on the same disk: a share or pool whose storage went (NFS, SMB, mergerfs, shfs keep their device) looks
+    # just the same, so nothing is removed until the user confirms it, and meanwhile nothing is uploaded from it.
     for rel in (PELI, CAPITULOS[0]):
         (carpeta_dir / rel).unlink()
-    assert _escanear(conn, instancia) == (0, 0)
+    with pytest.raises(library.RemovalsHeld, match="no se ha borrado nada") as retenidas:
+        library.sync_instance_con_candado(conn, instancia.id)
+    assert retenidas.value.held == 2 and "quita la instancia" not in str(retenidas.value)
+    assert last_syncs(conn)[instancia.id]["held"] == 2
+    assert _estado(conn, instancia, f"peli:{PELI}") == "Faltante"
+    assert _estado(conn, instancia, f"episode:{CAPITULOS[0]}") == "Faltante"
+    # The confirmation from Instancias (accepted_removals: the count it showed) removes them.
+    assert library.sync_instance(conn, get_instance(conn, instancia.id), accepted_removals=2) == (0, 0)
     assert _filas(conn, instancia) == {}
+
+
+def test_un_fichero_que_vuelve_queda_disponible(conn, instancia, carpeta_dir, lecturas, busquedas):
+    _escanear(conn, instancia)
+    guardados = {rel: (carpeta_dir / rel).read_bytes() for rel in (PELI, *CAPITULOS)}
+    for rel in guardados:
+        (carpeta_dir / rel).unlink()
+    with pytest.raises(library.RemovalsHeld):
+        _escanear(conn, instancia)
+    for rel, contenido in guardados.items():
+        (carpeta_dir / rel).write_bytes(contenido)
+    assert _escanear(conn, instancia) == (3, 0)
+    assert {f["local_status"] for f in _filas(conn, instancia).values()} == {"Disponible"}
 
 
 def test_una_carpeta_vacia_cuyo_disco_no_esta_montado_no_borra_nada(
@@ -218,13 +244,14 @@ def test_una_carpeta_vacia_cuyo_disco_no_esta_montado_no_borra_nada(
     _en_otro_disco(conn, instancia)
     for rel in (PELI, *CAPITULOS):
         (carpeta_dir / rel).unlink()   # what an unmounted disk leaves: its empty mount point
-    with pytest.raises(IntegrationError, match="estaba en otro disco"):
+    with pytest.raises(library.RemovalsHeld, match="no se ha borrado nada") as retenidas:
         _escanear(conn, instancia)
+    assert retenidas.value.held == 3
     assert set(_filas(conn, instancia)) == antes
     assert _filas(conn, instancia)[f"peli:{PELI}"]["tmdb_id"] == "872585"
 
 
-def test_una_carpeta_vacia_con_filas_sin_dispositivo_sigue_sin_borrar_nada(
+def test_una_carpeta_vacia_con_filas_sin_dispositivo_tampoco_borra_nada(
         conn, instancia, carpeta_dir, lecturas, busquedas):
     _escanear(conn, instancia)
     conn.execute("UPDATE library_items SET raw_json = json_remove(raw_json, '$.file_id') WHERE instance_id = ?",
@@ -232,8 +259,9 @@ def test_una_carpeta_vacia_con_filas_sin_dispositivo_sigue_sin_borrar_nada(
     conn.commit()
     for rel in (PELI, *CAPITULOS):
         (carpeta_dir / rel).unlink()
-    with pytest.raises(IntegrationError, match="no tiene vídeos"):
+    with pytest.raises(library.RemovalsHeld) as retenidas:
         _escanear(conn, instancia)
+    assert retenidas.value.held == 3
     assert f"peli:{PELI}" in _filas(conn, instancia)
 
 
@@ -241,6 +269,8 @@ def test_una_carpeta_vacia_con_filas_sin_dispositivo_sigue_sin_borrar_nada(
 def test_un_disco_montado_dentro_que_no_esta_no_se_poda(
         conn, instancia, carpeta_dir, lecturas, busquedas, fichas, sin_punto_de_montaje):
     import shutil
+
+    from emuwarez_uploadrr.services.season_pack import build_season_pack_plan
     _escanear(conn, instancia)
     serie = _filas(conn, instancia)["serie:shogun:2024:1080p"]
     carpeta.identificar(conn, serie["id"], "126308")
@@ -250,17 +280,39 @@ def test_un_disco_montado_dentro_que_no_esta_no_se_poda(
     if not sin_punto_de_montaje:
         (carpeta_dir / PACK).mkdir()
     (carpeta_dir / "Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv").write_bytes(b"x")
-    _escanear(conn, instancia)
+    with pytest.raises(library.RemovalsHeld, match="no se ha borrado ninguno") as retenidas:
+        _escanear(conn, instancia)
+    assert retenidas.value.held == 2 and retenidas.value.imported == 2
     filas = _filas(conn, instancia)
     assert {f"episode:{c}" for c in CAPITULOS} <= filas.keys()
     assert filas["serie:shogun:2024:1080p"]["tmdb_id"] == "126308"
-    assert "season:shogun:2024:1080p:1" in filas
     assert "peli:Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv" in filas
+    # Kept, but not as available: neither an upload nor a season pack takes a file that isn't there.
+    assert {filas[f"episode:{c}"]["local_status"] for c in CAPITULOS} == {"Faltante"}
+    temporada = filas["season:shogun:2024:1080p:1"]
+    assert temporada["local_status"] == "Faltante"
+    assert filas["serie:shogun:2024:1080p"]["local_status"] == "Faltante"
+    plan = build_season_pack_plan(temporada["id"], conn=conn)
+    assert plan["status"] == "blocked" and plan["episodes"] == []
     # What was on the folder's own disk is still removed when it goes.
     (carpeta_dir / PELI).unlink()
-    _escanear(conn, instancia)
+    with pytest.raises(library.RemovalsHeld):
+        _escanear(conn, instancia)
     assert f"peli:{PELI}" not in _filas(conn, instancia)
     assert f"episode:{CAPITULOS[0]}" in _filas(conn, instancia)
+    # Confirmed in Instancias: the held episodes go, and their season and series with them.
+    library.sync_instance(conn, get_instance(conn, instancia.id), accepted_removals=2)
+    assert not {k for k in _filas(conn, instancia) if "shogun" in k}
+
+
+def test_confirmar_menos_de_los_que_hay_retenidos_no_quita_ninguno(conn, instancia, carpeta_dir, lecturas, busquedas):
+    _escanear(conn, instancia)
+    for rel in (PELI, *CAPITULOS):
+        (carpeta_dir / rel).unlink()
+    with pytest.raises(library.RemovalsHeld) as retenidas:
+        library.sync_instance(conn, get_instance(conn, instancia.id), accepted_removals=2)
+    assert retenidas.value.held == 3
+    assert len([k for k in _filas(conn, instancia) if not k.startswith(("serie:", "season:"))]) == 3
 
 
 def test_sin_clave_de_tmdb_escanea_sin_buscar(conn, instancia, lecturas, busquedas):
@@ -612,11 +664,62 @@ def test_un_nombre_que_no_es_utf8_se_salta_y_el_resto_se_escanea(
     assert len(avisos) == 2 and all("\\xed" in a for a in avisos)
 
 
-def test_un_capitulo_borrado_de_un_disco_montado_dentro_si_se_poda(conn, instancia, carpeta_dir, lecturas, busquedas):
+def _montado_en(monkeypatch, carpeta_dir, carpetas, desplazamiento=1):
+    """As if a disk were mounted at each of `carpetas` (relative to the folder): what's under them is on another device."""
+    real = carpeta._dispositivo
+    raices = [str(carpeta_dir / c) for c in carpetas]
+
+    def dispositivo(ruta):
+        dev = real(ruta)
+        return dev + desplazamiento if any(ruta == r or ruta.startswith(r + os.sep) for r in raices) else dev
+
+    monkeypatch.setattr(carpeta, "_dispositivo", dispositivo)
+
+
+def test_un_capitulo_borrado_de_un_disco_montado_dentro_si_se_poda(
+        conn, instancia, carpeta_dir, lecturas, busquedas, monkeypatch):
     _escanear(conn, instancia)
     _en_otro_disco(conn, instancia, PACK)
-    # The other episode is still found on that disk: it is mounted, so the one that went was removed.
+    _montado_en(monkeypatch, carpeta_dir, [PACK])
+    # That disk is there (the pack's folder is on it): the episode that went was removed.
     (carpeta_dir / CAPITULOS[1]).unlink()
     _escanear(conn, instancia)
     filas = _filas(conn, instancia)
     assert f"episode:{CAPITULOS[1]}" not in filas and f"episode:{CAPITULOS[0]}" in filas
+
+
+@pytest.mark.parametrize("sigue_en_su_disco", [True, False])
+def test_un_fichero_encontrado_solo_avala_su_disco_si_sigue_en_el(
+        conn, instancia, carpeta_dir, lecturas, busquedas, monkeypatch, sigue_en_su_disco):
+    """A file the scan found vouches for the disk it was stored on (so a file of that disk that went is removed) only
+    when it is still on that device now; one whose device changed says nothing about it."""
+    for rel in ("Uno/Arrival.2016.1080p.WEB-DL.H.264-GRUPO.mkv", "Dos/Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv"):
+        (carpeta_dir / rel).parent.mkdir()
+        (carpeta_dir / rel).write_bytes(b"x")
+    _escanear(conn, instancia)
+    _en_otro_disco(conn, instancia, "Uno/")
+    _en_otro_disco(conn, instancia, "Dos/")
+    if sigue_en_su_disco:
+        _montado_en(monkeypatch, carpeta_dir, ["Uno"])
+    import shutil
+    shutil.rmtree(carpeta_dir / "Dos")
+    if sigue_en_su_disco:
+        _escanear(conn, instancia)
+        assert "peli:Dos/Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv" not in _filas(conn, instancia)
+    else:
+        with pytest.raises(library.RemovalsHeld) as retenidas:
+            _escanear(conn, instancia)
+        assert retenidas.value.held == 1
+        assert _estado(conn, instancia, "peli:Dos/Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv") == "Faltante"
+
+
+def test_reescanear_con_videos_retenidos_cuenta_como_escaneada(monkeypatch):
+    """After a prepared file, the folder is scanned again: videos it holds back don't make that rescan a failure."""
+    from emuwarez_uploadrr.services.library import resync, sync
+
+    def con_retenidos(conn, instance_id):
+        raise library.RemovalsHeld("retenidos", 0, 1, 1)
+
+    monkeypatch.setattr(sync, "sync_instance_con_candado", con_retenidos)
+    logs = []
+    assert resync._reescanear_carpeta(None, 1, lambda *a, **k: logs.append(a))["ok"] is True

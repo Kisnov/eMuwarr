@@ -451,15 +451,25 @@ def _still_stands(conn: sqlite3.Connection, instance_id: int, rules: dict) -> bo
                 and current["generacion"] == rules.get("generacion", 0))
 
 
+def _scan(conn: sqlite3.Connection, instance_id: int) -> None:
+    """Scans the folder. Videos it can't see now and holds back (library.RemovalsHeld: kept as Faltante until the user
+    confirms removing them in Instancias, which the sync's note says) don't stop the check: the rest was scanned."""
+    from .library import RemovalsHeld, sync_instance_con_candado
+    try:
+        sync_instance_con_candado(conn, instance_id)
+    except RemovalsHeld:
+        pass
+
+
 def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
     """Scans the folder and marks every file in it as already there; then the rules no longer ask for it, unless they
     were saved or the folder moved meanwhile (that edit stands, and the next check takes the baseline again)."""
-    from .library import _sin_sincronizar, sync_instance_con_candado
+    from .library import _sin_sincronizar
     from .library.carpeta import ruta_de_carpeta
     scanned_on = _device(ruta_de_carpeta(instance.url))
     if scanned_on is None:
         return   # unreadable root: no point scanning it (the same wait as below)
-    sync_instance_con_candado(conn, instance.id)
+    _scan(conn, instance.id)
     device = _device(ruta_de_carpeta(instance.url))   # again after the scan: a share mounted meanwhile shows here
     if device is None or device != scanned_on:
         # The root can't be read right now (a share dropping): a baseline without its identity couldn't tell a share
@@ -1424,7 +1434,7 @@ def _clear_pending(conn: sqlite3.Connection, rows: list, marks: dict, generation
 def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
     """One intake folder: {"nuevos", "listos", "encolados"}. Raises SyncAlreadyRunning when a library sync holds the
     folder (the next check tries again)."""
-    from .library import SyncAlreadyRunning, _sin_sincronizar, sync_instance_con_candado
+    from .library import SyncAlreadyRunning, _sin_sincronizar
     from .library.carpeta import disc_folder_root, identificar_pendientes, ruta_de_carpeta
 
     counts = {"nuevos": 0, "listos": 0, "encolados": 0}
@@ -1448,7 +1458,7 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
     stable = {p: f"{size}:{mtime}" for p, (size, mtime) in seen.items() if before.get(p) == (size, mtime)}
     stored = {row["path"]: _signature(row) for row in _files(conn, instance.id)}
     if any(stored.get(p) != sig for p, sig in stable.items() if not disc_folder_root(p)):
-        sync_instance_con_candado(conn, instance.id)
+        _scan(conn, instance.id)
         identificar_pendientes(conn, segundos=IDENTIFY_SECONDS, instance_id=instance.id)   # only this folder's
     elif any(stable.get(r["path"]) == _signature(r) and not (_raw(r).get("entrada") or {})
              and _identification_owed(conn, r) for r in _files(conn, instance.id)):

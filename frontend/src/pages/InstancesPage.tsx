@@ -91,19 +91,30 @@ function ConfirmarEliminar({ instancia, onCancelar, onConfirmar }: {
   )
 }
 
-// Radarr/Sonarr stopped listing most of its titles and the sync kept them: removing them asks first, with the count.
+// The button that removes what a sync held back: titles for Radarr/Sonarr, videos for a manual folder.
+function removeHeldLabel(type: string, n: number) {
+  return type === 'carpeta' ? t('Quitar {n} vídeos', { n }) : t('Quitar {n} títulos', { n })
+}
+
+// Radarr/Sonarr stopped listing most of its titles, or a manual folder can't see some of its videos, and the sync kept
+// them: removing them asks first, with the count.
 function ConfirmRemoveHeld({ instance, held, onCancel, onConfirm }: {
   instance: InstanceSafeResponse; held: number; onCancel: () => void; onConfirm: () => void
 }) {
+  const folder = instance.type === 'carpeta'
   return (
-    <Modal titulo={<>{t('Quitar {n} títulos de «{name}»', { n: held, name: instance.name })}</>} onClose={onCancel} className="inst-modal-borrar">
+    <Modal titulo={<>{folder
+      ? t('Quitar {n} vídeos de «{name}»', { n: held, name: instance.name })
+      : t('Quitar {n} títulos de «{name}»', { n: held, name: instance.name })}</>} onClose={onCancel} className="inst-modal-borrar">
       <div className="modal-body">
         <p className="inst-modal-texto">
-          {t('Se vuelve a sincronizar y los títulos que ya no liste salen de la biblioteca, con sus cruces con peticiones. Las subidas se quedan en el historial y tus archivos no se tocan.')}
+          {folder
+            ? t('Se vuelve a escanear la carpeta y los vídeos que sigan sin verse salen de la biblioteca, con su ficha de TMDb. Las subidas se quedan en el historial y tus archivos no se tocan.')
+            : t('Se vuelve a sincronizar y los títulos que ya no liste salen de la biblioteca, con sus cruces con peticiones. Las subidas se quedan en el historial y tus archivos no se tocan.')}
         </p>
         <div className="inst-modal-acciones">
           <button className="btn btn-secondary" type="button" onClick={onCancel} autoFocus>{t('Cancelar')}</button>
-          <button className="btn btn-danger" type="button" onClick={onConfirm}>{t('Quitar {n} títulos', { n: held })}</button>
+          <button className="btn btn-danger" type="button" onClick={onConfirm}>{removeHeldLabel(instance.type, held)}</button>
         </div>
       </div>
     </Modal>
@@ -280,7 +291,7 @@ function StatusLines({ inst, health, syncing, onRemoveHeld }: {
               {sync.error && <span className={`inst-status__reason${tone('sync', sync.partial ? 'aviso' : 'error')}`}>{sync.error}</span>}
               {(sync.held ?? 0) > 0 && (
                 <span className="inst-status__action">
-                  <BusyButton busy={syncing} onPress={onRemoveHeld}>{t('Quitar {n} títulos', { n: sync.held ?? 0 })}</BusyButton>
+                  <BusyButton busy={syncing} onPress={onRemoveHeld}>{removeHeldLabel(inst.type, sync.held ?? 0)}</BusyButton>
                 </span>
               )}
             </>

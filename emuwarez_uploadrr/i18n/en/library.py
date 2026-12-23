@@ -27,14 +27,14 @@ library: dict[str, str] = {
     "1 vídeo en la carpeta": "1 video in the folder",
     "{n} vídeos en la carpeta": "{n} videos in the folder",
     "No existe o no se puede leer la carpeta {ruta}": "The folder {ruta} does not exist or cannot be read",
-    "La carpeta «{nombre}» no tiene vídeos y su biblioteca ya tiene elementos: no se borra nada, por si el disco no "
-    "está montado. Si la has vaciado a propósito, quita la instancia.":
-        "The folder “{nombre}” has no videos and its library already has items: nothing is deleted, in case the disk "
-        "is not mounted. If you emptied it on purpose, remove the instance.",
-    "No se ve ningún vídeo en la carpeta «{nombre}» y lo que tenía estaba en otro disco: no se borra nada, por si no "
-    "está montado. Vuelve a sincronizar cuando lo esté.":
-        "No video can be seen in the folder “{nombre}” and what it held was on another disk: nothing is deleted, in "
-        "case it is not mounted. Sync again once it is.",
+    "No se ve ningún vídeo en la carpeta «{nombre}» y su biblioteca tiene {n}: no se ha borrado nada, por si el disco "
+    "no está montado, y no se suben mientras. Si la has vaciado a propósito, quítalos desde Instancias.":
+        "No video can be seen in the folder “{nombre}” and its library has {n}: nothing was deleted, in case the disk "
+        "is not mounted, and they are not uploaded meanwhile. If you emptied it on purpose, remove them from Instances.",
+    "{n} vídeo(s) de la carpeta «{nombre}» no se ven porque su disco no está montado o ha cambiado: no se ha borrado "
+    "ninguno y no se suben mientras. Si ya no están, quítalos desde Instancias.":
+        "{n} video(s) in the folder “{nombre}” can't be seen because their disk is not mounted or has changed: none was "
+        "deleted and they are not uploaded meanwhile. If they are really gone, remove them from Instances.",
     "El elemento {item_id} no es de una carpeta manual": "Item {item_id} is not from a manual folder",
     "Esta ficha es una película: elige una película de TMDb": "This entry is a movie: choose a movie from TMDb",
     "Esta ficha es una serie: elige una serie de TMDb": "This entry is a series: choose a series from TMDb",

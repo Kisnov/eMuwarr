@@ -462,6 +462,22 @@ describe('List and panel', () => {
     expect(document.activeElement).toBe(boton('Sincronizar'))
   })
 
+  it('a manual folder holds back videos, not titles, and removes them with the count that was shown', async () => {
+    const folder: InstanceSafeResponse = { ...structuredClone(INSTANCIA), id: 9, type: 'carpeta', name: 'Manual', url: '/media/manual' }
+    const held = { at: ago(5), imported: 0, missing: 3, error: 'No se ve ningún vídeo en la carpeta «Manual»', partial: true, held: 3 }
+    vi.mocked(getInstances).mockResolvedValue([{ ...folder, last_sync: held }])
+    vi.mocked(syncInstance).mockResolvedValue({ ok: true, imported: 0, missing: 0, instances: 1, errors: [], message: '' })
+    await montar()
+    expect(botonSiHay('Quitar 3 títulos')).toBeUndefined()
+    await pulsar(boton('Quitar 3 vídeos'))
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
+    expect(dialog.textContent).toContain('Quitar 3 vídeos de «Manual»')
+    expect(dialog.textContent).toContain('Se vuelve a escanear la carpeta')
+    await pulsar([...dialog.querySelectorAll('button')].find(b => b.textContent === 'Quitar 3 vídeos')!)
+    await fotograma()
+    expect(syncInstance).toHaveBeenCalledExactlyOnceWith(9, 3)
+  })
+
   it('a save that fails keeps the focus on «Guardar cambios», and Escape still closes the form', async () => {
     let fail: (e: unknown) => void = () => {}
     vi.mocked(updateInstance).mockImplementation(() => new Promise((_, rej) => { fail = rej }))

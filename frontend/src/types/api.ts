@@ -172,7 +172,7 @@ export interface InstanceLastSync {
   missing: number
   error: string | null
   partial?: boolean
-  /** Titles it no longer lists, kept in the library until the user confirms their removal. */
+  /** Titles it no longer lists (videos a manual folder can't see), kept in the library until the user confirms their removal. */
   held?: number
 }
 

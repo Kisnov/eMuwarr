@@ -161,6 +161,25 @@ def test_un_fichero_se_toma_cuando_no_cambia_en_dos_vistazos(conn, raiz, instanc
     assert len(_avisos(conn)) == 1
 
 
+def test_videos_retenidos_en_el_escaneo_no_paran_la_comprobacion(conn, raiz, instancia, falsos, monkeypatch):
+    """A scan that holds back videos it can't see (library.RemovalsHeld, for the user to confirm in Instancias) did
+    scan the rest: a new file is still announced."""
+    from emuwarez_uploadrr.services import library
+    real = library.sync_instance_con_candado
+
+    def con_retenidos(c, instance_id, *a):
+        real(c, instance_id, *a)
+        raise library.RemovalsHeld("retenidos", 0, 1, 1)
+
+    monkeypatch.setattr(library, "sync_instance_con_candado", con_retenidos)
+    _activar(conn, instancia)
+    _dejar(raiz, CON_ID)
+    _vigilar(conn)
+    estado, resumen, _ = _vigilar(conn)
+    assert estado == "completed" and "1 nuevos (1 listos" in resumen
+    assert len(_avisos(conn)) == 1
+
+
 def test_lo_que_ya_habia_al_activarla_no_se_anuncia(conn, raiz, instancia, falsos):
     from emuwarez_uploadrr.services import library
     _dejar(raiz, CON_ID)

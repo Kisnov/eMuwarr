@@ -35,7 +35,7 @@ export async function testInstance(id: number): Promise<InstanceTestResponse> {
   return api.post<InstanceTestResponse>(`/instances/${id}/test`)
 }
 
-/** `acceptedRemovals`: how many titles the user confirmed it may remove at once (`InstanceLastSync.held`). */
+/** `acceptedRemovals`: how many titles (videos, for a manual folder) the user confirmed it may remove at once (`InstanceLastSync.held`). */
 export async function syncInstance(id: number, acceptedRemovals = 0): Promise<SyncResponse> {
   return api.post<SyncResponse>(`/instances/${id}/sync${acceptedRemovals > 0 ? `?accepted_removals=${acceptedRemovals}` : ''}`)
 }

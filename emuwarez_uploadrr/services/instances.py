@@ -381,7 +381,8 @@ def record_instance_sync(conn: sqlite3.Connection, instance_id: int, *, imported
     walk ended but some items failed (counts are what it reached either way). `episodes` is the scope: a run
     without episodes, whether it worked or not, doesn't replace a failure with them (a CLI run without --episodes
     didn't redo that work, so the wider failure stays until a run with episodes settles it). `held`: titles the server
-    no longer lists that weren't removed (library.RemovalsHeld), for the user to confirm.
+    no longer lists, or videos a manual folder can't see, that weren't removed (library.RemovalsHeld), for the user to
+    confirm.
     `destination` is the (url, api_key) the sync read: if the instance was pointed elsewhere meanwhile, nothing is
     written, since the note would speak of the old server."""
     try:

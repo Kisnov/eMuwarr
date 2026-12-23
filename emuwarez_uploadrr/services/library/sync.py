@@ -620,7 +620,8 @@ class SincronizacionParcial(IntegrationError):
 
 class RemovalsHeld(SincronizacionParcial):
     """Radarr/Sonarr no longer lists so many of its titles that none was removed (`held` of them) until the user says
-    so; everything it did list is up to date."""
+    so; everything it did list is up to date. For a manual folder, `held` is the videos it can't see now (kept as
+    Faltante); the rest of the folder is up to date."""
 
     def __init__(self, message: str, imported: int, missing: int, held: int):
         super().__init__(message, imported, missing)
@@ -684,9 +685,11 @@ def sync_instance(
     accepted_removals: int = 0,
 ) -> tuple[int, int]:
     """`reached`, when given, holds the unavailable count so far (`missing`): a walk cut by an error keeps it.
-    `accepted_removals`: how many titles the user said it may remove at once (see `RemovalsHeld`)."""
+    `accepted_removals`: how many titles the user said it may remove at once (see `RemovalsHeld`); for a manual folder,
+    how many videos it can't see."""
     imported = 0
     missing = 0
+    folder_held: dict = {}   # a manual folder's videos not seen now and not removed (carpeta.escanear)
     # Lo que acabe el recorrido sin esta marca ya no está en Radarr/Sonarr.
     visto = datetime.now(timezone.utc).isoformat()
 
@@ -824,7 +827,8 @@ def sync_instance(
     elif instance.type == "carpeta":
         from .carpeta import escanear
         imported, missing = escanear(conn, instance, visto=visto, tiene_filas=tiene_filas,
-                                     on_progress=on_progress, on_total=on_total)
+                                     on_progress=on_progress, on_total=on_total,
+                                     accepted_removals=accepted_removals, held=folder_held)
 
     # Solo se llega aquí tras recorrer los listados: uno que falla lanza y no se borra nada.
     donde = "instance_id = ? AND (last_seen_at IS NULL OR last_seen_at != ?)"
@@ -855,6 +859,9 @@ def sync_instance(
     volver_a_cruzar_peticiones(conn, peticiones)
     failed = t("{n} serie(s) sin sincronizar, siguen como estaban: {fallos}",
                n=len(fallos), fallos="; ".join(fallos[:3])) if fallos else ""
+    if folder_held:
+        # The folder synced; only the videos it can't see now wait (as Faltante) for the user to confirm removing them.
+        raise RemovalsHeld(f"{folder_held['message']} {failed}".strip(), imported, missing, folder_held["n"])
     if held:
         message = t("{tipo} «{nombre}» ya no lista {n} de los {total} títulos que tenía: no se ha quitado ninguno, por si "
                     "su respuesta no era completa. Míralo en {tipo} y, si es correcto, quítalos desde Instancias.",

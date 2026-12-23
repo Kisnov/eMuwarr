@@ -16,6 +16,7 @@ import threading
 import time
 import unicodedata
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from typing import Optional
 
 from ... import i18n
@@ -138,14 +139,19 @@ def _videos(raiz: str) -> list[str]:
     return sorted(encontrados)
 
 
-def _sin_montar(conn, instance_id: int, raiz: str, ficheros: list[str]) -> tuple[list[tuple[int, str]], int]:
-    """The stored files a scan didn't find whose filesystem is not there now: ([(id, path)], how many can't be told).
+def _dispositivo(ruta: str) -> int:
+    """The device a path is on (st_dev). OSError when it can't be read."""
+    return os.stat(ruta).st_dev
+
+
+def _sin_montar(conn, instance_id: int, raiz: str, ficheros: list[str]) -> list[tuple[int, str]]:
+    """The stored files a scan didn't find whose filesystem is not there now (or not the same): [(id, path)].
 
     Each row keeps the device its file was on (raw_json «file_id»). A file that is gone from a filesystem still mounted
-    leaves its nearest folder that still exists on that same device, or other files of that device that the scan found;
-    an unmounted disk leaves its empty mount point (or nothing) on the filesystem below, another device. Those rows are
-    kept: an unmounted sub-mount (or one that can't be read now) is not a removal. Rows outside the folder (it moved)
-    and rows from before the device was kept are not held; the latter are counted, for a folder that shows no video."""
+    leaves its nearest folder that still exists on that same device, or other files of that device that the scan found
+    still on it; an unmounted disk leaves its empty mount point (or nothing) on the filesystem below, another device.
+    Those rows are held: an unmounted sub-mount (or one that can't be read now) is not a removal. Rows outside the
+    folder (it moved) and rows from before the device was kept are not held."""
     encontrados = set(ficheros)
     base = os.path.normpath(raiz)
     prefijo = base if base.endswith(os.sep) else base + os.sep
@@ -155,7 +161,7 @@ def _sin_montar(conn, instance_id: int, raiz: str, ficheros: list[str]) -> tuple
         """The folder's device; -1 when it can't be read (held like an unmounted one); None when it isn't there."""
         if carpeta not in dispositivos:
             try:
-                dispositivos[carpeta] = os.stat(carpeta).st_dev
+                dispositivos[carpeta] = _dispositivo(carpeta)
             except (FileNotFoundError, NotADirectoryError):
                 dispositivos[carpeta] = None
             except OSError:
@@ -167,39 +173,66 @@ def _sin_montar(conn, instance_id: int, raiz: str, ficheros: list[str]) -> tuple
         "FROM library_items WHERE instance_id = ? AND item_type IN ('movie', 'episode') AND path IS NOT NULL",
         (instance_id,),
     ).fetchall()
-    # The devices of what this scan found (as stored): a filesystem with files still there is mounted, wherever it is.
-    vistos = {f["dev"] for f in filas if f["path"] in encontrados and isinstance(f["dev"], int)}
+    candidatas = [f for f in filas if f["path"] not in encontrados and isinstance(f["dev"], int)
+                  and os.path.normpath(f["path"]).startswith(prefijo)]
+    if not candidatas:
+        return []
+    # The devices of what this scan found still on the device it was stored with: a filesystem with files still there
+    # is mounted, wherever it is. A found file now on another device says nothing about the one it was stored on.
+    vistos: set[int] = set()
+    for f in filas:
+        if f["path"] in encontrados and isinstance(f["dev"], int) and f["dev"] not in vistos:
+            try:
+                if _dispositivo(f["path"]) == f["dev"]:
+                    vistos.add(f["dev"])
+            except OSError:
+                pass
     retenidas: list[tuple[int, str]] = []
-    sin_huella = 0
-    for fila in filas:
-        ruta = os.path.normpath(fila["path"])
-        if fila["path"] in encontrados or not ruta.startswith(prefijo):
-            continue
-        if not isinstance(fila["dev"], int):
-            sin_huella += 1
-            continue
-        carpeta = os.path.dirname(ruta)
+    for fila in candidatas:
+        carpeta = os.path.dirname(os.path.normpath(fila["path"]))
         while dispositivo(carpeta) is None and carpeta.startswith(prefijo):
             carpeta = os.path.dirname(carpeta)
         actual = dispositivo(carpeta)
         if actual == fila["dev"] or (actual != -1 and fila["dev"] in vistos):
             continue   # its filesystem is here: the file is gone
         retenidas.append((fila["id"], fila["path"]))
-    return retenidas, sin_huella
+    return retenidas
 
 
 def _conservar(conn, retenidas: list[tuple[int, str]], visto: str) -> None:
-    """Marks those rows, and their season and series, as seen by this scan: the prune leaves them. Does NOT commit."""
+    """Keeps those rows, and their season and series, past the prune (seen by this scan), and marks the files Faltante
+    while they can't be seen, so no upload or season pack takes them; their seasons and series follow their episodes.
+    The next scan that finds a file makes it Disponible again. Does NOT commit."""
+    from .rollups import _local_status_rollup
     ids = [i for i, _ in retenidas]
+    ahora = datetime.now(timezone.utc).isoformat()
+    temporadas: set[int] = set()
+    series: set[int] = set()
     for desde in range(0, len(ids), 500):
         lote = ids[desde:desde + 500]
+        marcas = ",".join("?" * len(lote))
         conn.execute(
             "WITH RECURSIVE rama(id, parent_id) AS ("
-            f"SELECT id, parent_id FROM library_items WHERE id IN ({','.join('?' * len(lote))}) "
+            f"SELECT id, parent_id FROM library_items WHERE id IN ({marcas}) "
             "UNION SELECT p.id, p.parent_id FROM library_items p JOIN rama ON p.id = rama.parent_id) "
             "UPDATE library_items SET last_seen_at = ? WHERE id IN (SELECT id FROM rama)",
             (*lote, visto),
         )
+        conn.execute(
+            f"UPDATE library_items SET local_status = ?, missing_since = COALESCE(missing_since, ?) "
+            f"WHERE id IN ({marcas}) AND item_type IN ('movie', 'episode')",
+            (LocalStatus.MISSING.value, ahora, *lote),
+        )
+        for temporada, serie in conn.execute(
+                "SELECT DISTINCT s.id, s.parent_id FROM library_items e JOIN library_items s ON s.id = e.parent_id "
+                f"WHERE e.id IN ({marcas}) AND e.item_type = 'episode'", lote):
+            temporadas.add(temporada)
+            if serie is not None:
+                series.add(serie)
+    for tipo, filas in ((MediaKind.SEASON.value, temporadas), (MediaKind.SERIES.value, series)):
+        for fila_id in sorted(filas):
+            if estado := _local_status_rollup(conn, fila_id, tipo):
+                conn.execute("UPDATE library_items SET local_status = ? WHERE id = ?", (estado, fila_id))
 
 
 def _relative_path(ruta: str, raiz: str) -> str:
@@ -575,28 +608,27 @@ def _item(instance: InstanceConfig, item_type: str, external_id: str, **campos) 
 
 
 def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, tiene_filas: bool,
-             on_progress=None, on_total=None) -> tuple[int, int]:
+             on_progress=None, on_total=None, accepted_removals: int = 0,
+             held: Optional[dict] = None) -> tuple[int, int]:
     """Escribe una fila por vídeo de la carpeta (con `seen_at=visto`); lo que ya no está lo poda sync_instance.
-    Devuelve (importados, 0): todo lo que hay en una carpeta está disponible."""
+    Devuelve (importados, retenidos): todo lo que hay en una carpeta está disponible.
+
+    Lo que no se ve y quizá no se ha ido (la carpeta entera sin vídeos, o un disco que no está) no se poda: se retiene
+    como Faltante hasta que el usuario confirme quitarlo (`accepted_removals`, como library.RemovalsHeld de
+    Radarr/Sonarr). `held`, si se pasa, recibe {"n", "message"} de lo retenido."""
     raiz = ruta_de_carpeta(instance.url)
     if not os.path.isdir(raiz) or not os.access(raiz, os.R_OK | os.X_OK):
         raise IntegrationError(i18n.t("No existe o no se puede leer la carpeta {ruta}", ruta=raiz))
     ficheros = _videos(raiz)
-    retenidas, sin_huella = _sin_montar(conn, instance.id, raiz, ficheros) if tiene_filas else ([], 0)
-    if not ficheros and retenidas:
-        # The whole folder shows nothing and what it had was on another filesystem: the disk is not mounted.
-        raise IntegrationError(i18n.t(
-            "No se ve ningún vídeo en la carpeta «{nombre}» y lo que tenía estaba en otro disco: no se borra nada, "
-            "por si no está montado. Vuelve a sincronizar cuando lo esté.", nombre=instance.name))
-    if not ficheros and sin_huella:
-        # Rows from before their file's device was kept: an empty folder can't be told from an unmounted disk.
-        raise IntegrationError(i18n.t(
-            "La carpeta «{nombre}» no tiene vídeos y su biblioteca ya tiene elementos: no se borra nada, por si el "
-            "disco no está montado. Si la has vaciado a propósito, quita la instancia.", nombre=instance.name))
-    if retenidas:
-        _conservar(conn, retenidas, visto)
-        logger.warning("Carpeta «%s»: %d vídeo(s) no se ven porque su disco no está montado (como %s); se conservan "
-                       "hasta que vuelva", instance.name, len(retenidas), _escapada(retenidas[0][1]))
+    vacia = not ficheros and tiene_filas
+    if vacia:
+        # No video at all but rows: a share or pool whose storage went (NFS, SMB, mergerfs and Unraid's shfs keep their
+        # device then) looks just like a folder emptied on purpose. Nothing is removed until the user says so.
+        sin_ver = [(r["id"], r["path"]) for r in conn.execute(
+            "SELECT id, path FROM library_items WHERE instance_id = ? AND item_type IN ('movie', 'episode')",
+            (instance.id,))]
+    else:
+        sin_ver = _sin_montar(conn, instance.id, raiz, ficheros) if tiene_filas else []
     if on_total:
         on_total(len(ficheros))
     busquedas = _Busquedas(conn)
@@ -675,7 +707,27 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
         # The ids and the searches left go to the task's next pass, in a minute rather than in an hour.
         from ..scheduler import TASK_CARPETAS, pedir_pronto
         pedir_pronto(conn, TASK_CARPETAS)
-    return hechos, 0
+    if not sin_ver:
+        return hechos, 0
+    if len(sin_ver) <= accepted_removals:
+        # The user confirmed it (Instancias): the prune takes them like any file that is gone.
+        logger.info("Carpeta «%s»: se quitan %d vídeo(s) que no se ven, como se ha confirmado", instance.name,
+                    len(sin_ver))
+        return hechos, 0
+    # After the scan: it writes the seasons and series of what it found as available; theirs follow their episodes.
+    _conservar(conn, sin_ver, visto)
+    logger.warning("Carpeta «%s»: %d vídeo(s) no se ven (como %s); no se borran ni se suben hasta que vuelvan o se "
+                   "confirme quitarlos en Instancias", instance.name, len(sin_ver), _escapada(sin_ver[0][1] or ""))
+    if held is not None:
+        held["n"] = len(sin_ver)
+        held["message"] = i18n.t(
+            "No se ve ningún vídeo en la carpeta «{nombre}» y su biblioteca tiene {n}: no se ha borrado nada, por si "
+            "el disco no está montado, y no se suben mientras. Si la has vaciado a propósito, quítalos desde "
+            "Instancias.", nombre=instance.name, n=len(sin_ver)) if vacia else i18n.t(
+            "{n} vídeo(s) de la carpeta «{nombre}» no se ven porque su disco no está montado o ha cambiado: no se ha "
+            "borrado ninguno y no se suben mientras. Si ya no están, quítalos desde Instancias.",
+            nombre=instance.name, n=len(sin_ver))
+    return hechos, len(sin_ver)
 
 
 def _ficha_de(guardada: dict) -> dict:

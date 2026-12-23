@@ -199,7 +199,7 @@ def test_instance(
 @router.post("/{instance_id}/sync", response_model=SyncResponse)
 def sync_instance(
     instance_id: int,
-    accepted_removals: int = Query(0, ge=0, description="Titles the user accepts to remove at once"),
+    accepted_removals: int = Query(0, ge=0, description="Titles (videos, for a manual folder) the user accepts to remove at once"),
     current_user: dict = Depends(require_auth),
 ) -> SyncResponse:
     from emuwarez_uploadrr.services.instances import get_instance

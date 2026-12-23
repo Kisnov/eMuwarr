@@ -163,9 +163,11 @@ def resync_single_item(conn: sqlite3.Connection, item_id: int) -> dict:
 
 def _reescanear_carpeta(conn: sqlite3.Connection, instance_id: int, _log) -> dict:
     """Una carpeta manual no tiene a quién avisar: se vuelve a escanear (tamaño y MediaInfo del original editado)."""
-    from .sync import SyncAlreadyRunning, sync_instance_con_candado
+    from .sync import RemovalsHeld, SyncAlreadyRunning, sync_instance_con_candado
     try:
         sync_instance_con_candado(conn, instance_id)
+    except RemovalsHeld:
+        pass   # scanned; only videos it can't see now wait for the user (Instancias)
     except SyncAlreadyRunning:
         _log("info", N_("Hay una sincronización de biblioteca en marcha: la carpeta se relee en el próximo escaneo."))
         return {"ok": False, "message": t("sincronización en marcha")}
