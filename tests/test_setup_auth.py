@@ -92,6 +92,21 @@ def test_create_admin_duplicate(client):
     assert resp.status_code == 409
 
 
+@pytest.mark.parametrize("cabeceras", [{}, {"Content-Type": "text/plain"},
+                                       {"Content-Type": "application/x-www-form-urlencoded"}])
+def test_create_admin_requires_a_json_body(client, cabeceras):
+    """Only a JSON body creates the first admin: a body a page on another site can send without a CORS preflight
+    (no type, text/plain, a form) is refused and leaves the setup open. FastAPI's strict_content_type does it;
+    this keeps it from being turned off."""
+    import json
+    cuerpo = json.dumps({"username": "admin", "password": "Secure!Pass1234"}).encode()
+    resp = client.post("/api/setup/admin", content=cuerpo, headers=cabeceras)
+    assert resp.status_code == 422
+    assert client.get("/api/setup/status").json()["admin_configured"] is False
+    resp = client.post("/api/auth/login", content=cuerpo, headers=cabeceras)
+    assert resp.status_code == 422 and "token" not in resp.text
+
+
 def test_setup_status_after_admin(client):
     client.post("/api/setup/admin", json={"username": "admin", "password": "Secure!Pass1234"})
     resp = client.get("/api/setup/status")
