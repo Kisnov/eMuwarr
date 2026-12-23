@@ -9,9 +9,11 @@ una serie o temporada, lo que comparten sus capítulos).
 """
 from __future__ import annotations
 
+import random
+
 import pytest
 
-from emuwarez_uploadrr.services.library import filtrar_por_lo_que_se_ve
+from emuwarez_uploadrr.services.library import count_library, list_library, list_library_agrupada
 
 LIMITE = 20000  # el tope del endpoint, y LOAD_LIMIT en LibraryPage
 
@@ -97,87 +99,141 @@ def test_el_tope_y_el_desplazamiento_van_despues_de_filtrar(biblioteca_grande):
     assert r["total"] == 3 and [i["title"] for i in r["items"]] == ["Zyx"]
 
 
-def test_el_recorte_en_sql_da_lo_mismo_que_mirarlo_todo(biblioteca_grande, monkeypatch):
-    """list_library descarta en SQL las películas y capítulos que no cumplen.
-    Sin ese recorte tiene que salir exactamente lo mismo."""
+def test_solo_se_montan_las_filas_de_la_pagina(biblioteca_grande, monkeypatch):
+    """Con un filtro de columna se leía la biblioteca entera (y los capítulos de todas las series) para filtrarla en
+    Python: 1-3 s con 20.000 filas."""
+    from emuwarez_uploadrr.web.api import library as api
     cliente, cab, ids = biblioteca_grande
-    from emuwarez_uploadrr.database import connect, db_path
-    from emuwarez_uploadrr.services import library
-
-    conn = connect(db_path())
-    conn.execute("UPDATE library_items SET emu_in_catalog = 1 WHERE item_type = 'episode'")
-    conn.execute("UPDATE library_items SET emu_in_catalog = 0 WHERE id = ? OR parent_id = ?",
-                 (ids["t1"], ids["t1"]))
-    conn.execute("UPDATE library_items SET emu_in_catalog = 2 WHERE id = ?", (ids["mezclada"],))
-    conn.commit(); conn.close()
-    casos = [{"resolution": "2160p"}, {"provider": "Amazon (AMZN)"}, {"source": "BluRay"},
-             {"release_group": "GRP"}, {"source": "BluRay", "resolution": "2160p"},
-             {"emu": "candidate"}, {"emu": "present"}, {"provider": "Netflix (NF)"}]
-    con_recorte = [_pedir(cliente, cab, **c) for c in casos]
-
-    original = library.list_library
-    monkeypatch.setattr(library, "list_library", lambda conn, *, provider=None, resolution=None, source=None,
-                        release_group=None, emu=None, **resto: original(conn, **resto))
-    assert con_recorte == [_pedir(cliente, cab, **c) for c in casos]
-    assert {i["title"] for i in con_recorte[5]["items"]} == {"Zzz"}
+    montadas, resumidas = [], []
+    montar, resumir = api._to_lib_response, api._batch_rollups
+    monkeypatch.setattr(api, "_to_lib_response", lambda r, *a, **k: (montadas.append(r["id"]), montar(r, *a, **k))[1])
+    monkeypatch.setattr(api, "_batch_rollups", lambda conn, series, temporadas, sp: (
+        resumidas.extend([*series, *temporadas]), resumir(conn, series, temporadas, sp))[1])
+    datos = cliente.get("/api/library?release_group=GRP&limit=1", headers=cab).json()
+    assert datos["total"] == 2 and [i["id"] for i in datos["items"]] == montadas == resumidas == [ids["uniforme"]]
 
 
-def _fila(id_, parent_id=None, *, emu=None, aportes=None, estado="Disponible"):
-    return {"id": id_, "parent_id": parent_id, "provider_label": None, "resolution": None,
-            "source": None, "release_group": None, "local_status": estado,
-            "emu_in_catalog": emu, "emu_aportes": aportes}
+# --- El SQL del filtro contra lo que pinta la lista ------------------------------------------------
+
+AMAZON, NETFLIX = "Amazon (AMZN)", "Netflix (NF)"
 
 
-def test_emuwarez_una_serie_a_medias_deja_paso_a_sus_temporadas():
-    filas = [_fila(1, emu=2), _fila(2, 1, emu=0), _fila(3, 1, emu=1)]
-    assert [f["id"] for f in filtrar_por_lo_que_se_ve(filas, emu=["candidate"])] == [2]
-    assert [f["id"] for f in filtrar_por_lo_que_se_ve(filas, emu=["candidate", "present"])] == [2, 3]
+@pytest.fixture
+def biblioteca(isolated_db):
+    """Al azar (siempre la misma): series uniformes y mezcladas, especiales, valores vacíos, mayúsculas y acentos."""
+    from emuwarez_uploadrr.database import connect, db_path, init_db
+
+    azar = random.Random(7)
+    conn = connect(db_path()); init_db(conn)
+
+    def valores() -> dict:
+        return {"resolution": azar.choice(["2160p", "1080p", None, ""]), "source": azar.choice(["WEB-DL", "BluRay", None]),
+                "release_group": azar.choice(["GRUPO", "grupo", "Ñandú", "ñandú", "", None]),
+                "proveedor": azar.choice(["AMZN", "NF", "nf", "", "HBOMAX"])}
+
+    def poner(tipo, padre=None, temporada=None, estado="Disponible", *, v=None, **columnas) -> int:
+        v = dict(v or {})
+        proveedor = v.pop("proveedor", None)
+        emu = azar.choice([0, 1, 1, 2, None])
+        fila = {"item_type": tipo, "title": f"{tipo} {azar.random()}", "parent_id": padre, "season_number": temporada,
+                "local_status": estado, "emu_in_catalog": emu,
+                "emu_aportes": azar.choice([None, "", "[]", "roto", '[{"tipo": "x"}]']) if emu == 1 else None, **v, **columnas}
+        if proveedor is not None and estado != "Faltante":
+            fila["path"] = f"/data/{azar.choice(['media', 'NF'])}/T.1080p.{proveedor}.{v['source'] or 'x'}.H.264-G.mkv"
+        return conn.execute(f"INSERT INTO library_items ({', '.join(fila)}) VALUES ({', '.join('?' * len(fila))})",
+                            list(fila.values())).lastrowid
+
+    estados = ["Disponible"] * 5 + ["Faltante", "Subido", "Descargando"]
+    for _ in range(60):
+        poner("movie", estado=azar.choice(estados), v=valores())
+    for _ in range(40):
+        serie, uniforme, v = poner("series"), azar.random() < 0.6, valores()
+        for temporada in range(azar.choice([0, 1]), azar.randrange(1, 4)):
+            # Algunas temporadas traen su propio valor, que gana al de sus capítulos.
+            propio = {"resolution": "2160p", "release_group": "", "path": "/d/T.NF.WEB-DL"} if azar.random() < 0.1 else {}
+            tid = poner("season", serie, temporada, **propio)
+            v = v if uniforme and temporada else valores()
+            for _e in range(azar.randrange(4)):
+                poner("episode", tid, temporada, azar.choice(estados),
+                      v=v if azar.random() < 0.9 else {**v, azar.choice(["release_group", "resolution"]): None})
+    conn.commit()
+    yield conn
+    conn.close()
 
 
-def test_aportes_solo_cuenta_lo_que_se_tiene():
-    filas = [
-        _fila(1, emu=0),                          # nuevo: se aporta entero
-        _fila(2, emu=1, aportes=[{"x": 1}]),      # está, pero se mejora
-        _fila(3, emu=1),                          # está y no hay nada que aportar
-        _fila(4, emu=0, estado="Faltante"),       # no lo tienes
-    ]
-    assert [f["id"] for f in filtrar_por_lo_que_se_ve(filas, aporte="yes")] == [1, 2]
-    assert [f["id"] for f in filtrar_por_lo_que_se_ve(filas, aporte="no")] == [3]
+def _lo_que_enseña(conn, ignore_specials: bool) -> list[dict]:
+    """Todas las filas como las pinta la lista."""
+    from emuwarez_uploadrr.web.api.library import _batch_rollups, _to_lib_response
+    filas = list_library(conn, limit=-1, ignore_specials=ignore_specials)
+    ids = {tipo: [f["id"] for f in filas if f["item_type"] == tipo] for tipo in ("series", "season")}
+    resumenes = _batch_rollups(conn, ids["series"], ids["season"], ignore_specials)
+    return [_to_lib_response(f, conn, resumenes).model_dump() for f in filas]
 
 
-def test_sin_filtros_no_toca_nada():
-    filas = [_fila(1), _fila(2, 1)]
-    assert filtrar_por_lo_que_se_ve(filas, provider=[], emu=None) is filas
+def _cumple(fila: dict, *, emu=(), aporte=None, **columnas) -> bool:
+    for columna, valores in columnas.items():
+        visto = fila["provider_label" if columna == "provider" else columna]
+        si = [v for v in valores if not v.startswith("!")]
+        if (si and visto not in si) or f"!{visto}" in valores:
+            return False
+    en_emu = fila["emu_in_catalog"]
+    se_aporta = fila["local_status"] in ("Disponible", "Subido", "Subiendo", "Parcial") and (
+        en_emu == 0 or (en_emu == 1 and bool(fila["emu_aportes"])))
+    return ((not emu or en_emu in [{"candidate": 0, "present": 1}[e] for e in emu])
+            and (aporte != "yes" or se_aporta) and (aporte != "no" or (en_emu == 1 and not se_aporta)))
 
 
-# Un valor con «!» delante oculta en vez de elegir.
-FILAS = [
-    {"id": 1, "release_group": "A", "resolution": "1080p", "source": None, "provider_label": "Netflix"},
-    {"id": 2, "release_group": "B", "resolution": "1080p", "source": None, "provider_label": None},
-    {"id": 3, "release_group": None, "resolution": "720p", "source": None, "provider_label": None},
+CASOS = [
+    {"release_group": ["GRUPO"]}, {"release_group": ["grupo", "Ñandú"]}, {"release_group": ["!GRUPO"]},
+    {"release_group": ["ñandú", "GRUPO", "!GRUPO"]}, {"release_group": ["No existe"]},
+    {"resolution": ["2160p"]}, {"resolution": ["!1080p", "!2160p"]}, {"source": ["WEB-DL"]}, {"source": ["!BluRay"]},
+    {"provider": [AMAZON]}, {"provider": [AMAZON, NETFLIX]}, {"provider": [f"!{NETFLIX}"]}, {"provider": ["No existe"]},
+    {"provider": [f"!{AMAZON}"], "source": ["WEB-DL"], "resolution": ["2160p"]},
+    {"emu": ["candidate"]}, {"emu": ["candidate", "present"]}, {"aporte": "yes"}, {"aporte": "no"},
+    {"aporte": "yes", "release_group": ["!GRUPO"]},
 ]
 
 
-def _ids(**filtros):
-    return [f["id"] for f in filtrar_por_lo_que_se_ve(FILAS, **filtros)]
+@pytest.mark.parametrize("ignore_specials", [True, False])
+@pytest.mark.parametrize("caso", CASOS, ids=str)
+def test_el_sql_filtra_por_lo_mismo_que_enseña_la_lista(biblioteca, caso, ignore_specials):
+    esperadas = [f for f in _lo_que_enseña(biblioteca, ignore_specials) if _cumple(f, **caso)]
+    filas = list_library(biblioteca, limit=-1, ignore_specials=ignore_specials, **caso)
+    assert [f["id"] for f in filas] == [f["id"] for f in esperadas]
+    assert count_library(biblioteca, ignore_specials=ignore_specials, **caso) == len(esperadas)
+    assert list_library(biblioteca, limit=5, offset=3, ignore_specials=ignore_specials, **caso) == filas[3:8]
+    # Agrupadas: cada una, por su película o serie.
+    padres = dict(biblioteca.execute("SELECT id, parent_id FROM library_items WHERE item_type = 'season'"))
+    raices = {f["id"] if f["parent_id"] is None else padres.get(f["parent_id"], f["parent_id"])
+              for f in esperadas if not (ignore_specials and f["season_number"] == 0)}
+    agrupadas, total = list_library_agrupada(biblioteca, limit=-1, ignore_specials=ignore_specials, **caso)
+    assert {f["id"] for f in agrupadas} == raices and total == len(raices) == len(agrupadas)
 
 
-def test_un_grupo_oculto_no_sale_y_los_que_no_tienen_grupo_si():
-    assert _ids(release_group=["!B"]) == [1, 3]
+def test_los_casos_dan_series_temporadas_y_archivos(biblioteca):
+    """Que el cruce de arriba no sea de listas vacías."""
+    for caso in ({"release_group": ["GRUPO"]}, {"provider": [NETFLIX]}, {"resolution": ["2160p"]}, {"aporte": "yes"}):
+        assert {f["item_type"] for f in list_library(biblioteca, limit=-1, **caso)} == {
+            "movie", "series", "season", "episode"}, caso
 
 
-def test_ocultar_se_combina_con_elegir_y_con_otras_columnas():
-    assert _ids(release_group=["!B"], resolution=["1080p"]) == [1]
-    assert _ids(release_group=["A", "!B"]) == [1]
+@pytest.mark.parametrize("consulta", [list_library, count_library, list_library_agrupada])
+def test_los_capitulos_se_buscan_por_su_temporada_y_no_por_su_estado(biblioteca, consulta):
+    """Sin estadísticas (la app no hace ANALYZE), SQLite elegía el índice de local_status para los capítulos de cada
+    serie: leía todos los que hay en disco una vez por temporada y serie, y la lista tardaba más de 30 s."""
+    ejecutadas = []
+    biblioteca.set_trace_callback(ejecutadas.append)
+    consulta(biblioteca, release_group=["GRUPO"], provider=[AMAZON], aporte="yes")
+    biblioteca.set_trace_callback(None)
+    sql = next(q for q in ejecutadas if "visible_provider(" in q)
+    plan = [fila[3] for fila in biblioteca.execute(f"EXPLAIN QUERY PLAN {sql}")]
+    assert any("SEARCH e USING INDEX idx_library_parent" in p for p in plan), plan
+    assert any("SEARCH d USING INDEX idx_library_parent" in p for p in plan), plan   # los grupos excluidos
+    assert not any("idx_library_status" in p for p in plan), plan
 
 
-def test_ocultar_un_proveedor():
-    assert _ids(provider=["!Netflix"]) == [2, 3]
-
-
-def test_list_library_oculta_en_sql(isolated_db):
+def test_un_grupo_oculto_no_sale_y_los_que_no_tienen_grupo_si(isolated_db):
     from emuwarez_uploadrr.database import connect, db_path, init_db
-    from emuwarez_uploadrr.services.library import list_library
 
     conn = connect(db_path()); init_db(conn)
     for titulo, grupo in (("uno", "A"), ("dos", "B"), ("tres", None)):
@@ -186,3 +242,4 @@ def test_list_library_oculta_en_sql(isolated_db):
             "VALUES ('movie', ?, 'Disponible', ?)", (titulo, grupo))
     conn.commit()
     assert sorted(r["title"] for r in list_library(conn, release_group=["!B"])) == ["tres", "uno"]
+    assert [r["title"] for r in list_library(conn, release_group=["A", "!B"])] == ["uno"]

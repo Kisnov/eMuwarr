@@ -1,5 +1,5 @@
 /**
- * Llevar un elemento a la vista moviendo SOLO el contenedor que se desplaza (`.page-container`, el panel de la Guía…).
+ * Llevar un elemento a la vista moviendo SOLO el contenedor que se desplaza (`.page-container`, un panel con desplazamiento propio…).
  *
  * `Element.scrollIntoView()` desplaza todos los ancestros, también la ventana y los marcos con `overflow: hidden`, y con
  * el `zoom` del body (utils/uiScale) los cálculos salen en un espacio distinto al de `scrollTop`. En el móvil, con la

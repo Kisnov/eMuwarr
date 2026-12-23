@@ -238,6 +238,28 @@ def estado_local_sql(ignore_specials: bool) -> str:
 END, library_items.local_status)"""
 
 
+def valor_visible_sql(propio: str, de_capitulo: str, ignore_specials: bool) -> str:
+    """What the Proveedor, Resolución, Source or Grupo column shows, as an SQL expression over a `library_items` row.
+
+    Repeats `_aggregate_quality` (the rule `_batch_rollups` paints the list with): a movie or episode shows its own
+    value; a season or series without one shows the value all its Disponible episodes share, or nothing when they
+    differ or some episode has none. `propio` reads the value from `library_items` and `de_capitulo` from an episode
+    (alias `e`). `+local_status`: its index must not win over parent_id's, as in excluded_groups. If one rule changes,
+    so does the other (tests/test_filtros_por_lo_que_se_ve.py crosses them)."""
+    compartido = (f"SELECT CASE WHEN COUNT({de_capitulo}) = COUNT(*) AND MIN({de_capitulo}) = MAX({de_capitulo})"
+                  f" THEN MIN({de_capitulo}) END")
+    disponible = f"e.item_type = 'episode' AND +e.local_status = '{LocalStatus.AVAILABLE.value}'"
+    return f"""CASE library_items.item_type
+    WHEN 'season' THEN COALESCE(NULLIF({propio}, ''), (
+        {compartido} FROM library_items e
+         WHERE e.parent_id = library_items.id AND {disponible}))
+    WHEN 'series' THEN COALESCE(NULLIF({propio}, ''), (
+        {compartido} FROM library_items e
+          JOIN library_items se ON e.parent_id = se.id
+         WHERE se.parent_id = library_items.id AND {disponible}{_specials_clause("se", ignore_specials)}))
+    ELSE {propio} END"""
+
+
 def _size_rollup(conn, item_id: int, item_type: str, ignore_specials: bool = False) -> Optional[int]:
     """Total size of a Season/Series as the sum of its episodes' file sizes —
     season/series rows have no file of their own, so their size only makes

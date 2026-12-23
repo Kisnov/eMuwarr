@@ -2,7 +2,7 @@
 # One command to check the repo before a push.
 #
 #   scripts/verificar.sh --rapid    ruff (E9,F), tsc, the i18n tests and the architecture guards (~1 min)
-#   scripts/verificar.sh --complet  everything CI runs: backend, Uploadrr and frontend suites (~10 min)
+#   scripts/verificar.sh --complet  everything CI runs: backend, Uploadrr and frontend suites (~6 min on 4 cores)
 #
 # --rapid is what the opt-in pre-push hook runs (`git config core.hooksPath .githooks`). It skips a part whose tools
 # are not installed (no ruff, no frontend/node_modules) with a warning instead of failing, so the hook never blocks a
@@ -21,10 +21,12 @@ esac
 
 python_bin="${PYTHON:-}"
 if [ -z "$python_bin" ]; then
-  if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys' >/dev/null 2>&1; then
-    python_bin=python3
-  else
-    python_bin=python
+  # The one with the app's dependencies: in the cloud `python` has them and the system's `python3` doesn't.
+  for candidato in python3 python; do
+    if "$candidato" -c 'import fastapi' >/dev/null 2>&1; then python_bin="$candidato"; break; fi
+  done
+  if [ -z "$python_bin" ]; then
+    if python3 -c 'import sys' >/dev/null 2>&1; then python_bin=python3; else python_bin=python; fi
   fi
 fi
 
@@ -85,6 +87,7 @@ if [ "$modo" = "--rapid" ]; then
     tests/test_limitador_compartido.py
     tests/test_cliente_unit3d.py
     tests/test_web_abre_la_base.py
+    tests/test_nombres_en_comprensiones.py
   )
   if tiene_python_mod pytest && tiene_python_mod fastapi; then
     paso "pytest i18n y guardas" "$python_bin" -m pytest -q -p no:cacheprovider "${guardas[@]}"
@@ -98,24 +101,32 @@ if [ "$modo" = "--rapid" ]; then
     falta "frontend (tsc, vitest i18n)" "cd frontend && npm ci"
   fi
 else
-  # The same coverage floors as ci.yml: 78 % for the app, 55 % for Uploadrr.
+  # The same coverage floors as ci.yml: 78 % for the app, 55 % for Uploadrr. One process per core, as in CI,
+  # if pytest-xdist is installed.
+  procesos=""
+  if tiene_python_mod xdist; then procesos="-n logical"; fi
   if tiene_python_mod pytest && tiene_python_mod pytest_cov && tiene_python_mod fastapi; then
-    paso "pytest backend" "$python_bin" -m pytest tests -q -p no:cacheprovider --cov=emuwarez_uploadrr \
+    paso "pytest backend" "$python_bin" -m pytest tests -q $procesos -p no:cacheprovider --ignore=tests/browser --cov=emuwarez_uploadrr \
       --cov-report= --cov-fail-under=78
   else
     falta "pytest backend" "pip install -c constraints.txt -e \".[web,dev]\""
   fi
   if tiene_python_mod pytest && tiene_python_mod pytest_cov && (cd uploadrr && "$python_bin" -c 'import yaml' >/dev/null 2>&1); then
     paso "compileall uploadrr" bash -c "cd uploadrr && $python_bin -m compileall -q ."
-    paso "pytest uploadrr" bash -c "cd uploadrr && $python_bin -m pytest tests -q -p no:cacheprovider --cov=src --cov-report= --cov-fail-under=55"
+    paso "pytest uploadrr" bash -c "cd uploadrr && $python_bin -m pytest tests -q $procesos -p no:cacheprovider --cov=src --cov-report= --cov-fail-under=55"
   else
-    falta "pytest uploadrr" "cd uploadrr && pip install -r requirements.txt pytest pytest-cov"
+    falta "pytest uploadrr" "cd uploadrr && pip install -r requirements.txt pytest pytest-cov pytest-xdist"
   fi
   if [ -d frontend/node_modules ]; then
     paso "tsc" bash -c 'cd frontend && npx --no-install tsc --noEmit'
     paso "eslint" bash -c 'cd frontend && npm run --silent lint'
     paso "vitest" bash -c 'cd frontend && npx --no-install vitest run'
     paso "vite build" bash -c 'cd frontend && npx --no-install vite build --logLevel warn'
+    if tiene_python_mod playwright; then  # after the build, which is what the browser opens
+      paso "browser" "$python_bin" -m pytest tests/browser -q $procesos -p no:cacheprovider
+    else
+      falta "browser" "pip install -c constraints.txt -e \".[web,dev,browser]\""
+    fi
   else
     falta "frontend" "cd frontend && npm ci"
   fi

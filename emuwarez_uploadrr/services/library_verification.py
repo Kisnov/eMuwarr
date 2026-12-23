@@ -128,7 +128,8 @@ def verify_library_files(
     vez: el bloqueo de escritura dura milisegundos y no lo que tarde el disco.
     Con `limit` se miran antes los que hace más que no se comprueban."""
     filters = filters or {}
-    where_clauses = []
+    # Only the rows that are a file: a series or a season has none of its own (their path is a folder, or nothing).
+    where_clauses = ["item_type IN ('movie', 'episode')"]
     params: list[Any] = []
 
     status_filter = filters.get("status")
@@ -136,9 +137,7 @@ def verify_library_files(
         where_clauses.append("local_status = ?")
         params.append(status_filter)
 
-    sql = "SELECT id, title, path FROM library_items"
-    if where_clauses:
-        sql += " WHERE " + " AND ".join(where_clauses)
+    sql = "SELECT id, title, path FROM library_items WHERE " + " AND ".join(where_clauses)
     sql += " ORDER BY file_verified_at IS NOT NULL, file_verified_at, id"
     if limit:
         sql += f" LIMIT {int(limit)}"
@@ -165,6 +164,12 @@ def verify_library_files(
                 warnings += 1
 
     conn.executemany(_SQL_ESTADO_DEL_FICHERO, por_guardar)
+    if conn.execute("SELECT 1 FROM library_items WHERE item_type IN ('series', 'season') "
+                    "AND file_verified_at IS NOT NULL LIMIT 1").fetchone():
+        # What an earlier run wrote on them («no encontrado en disco») would still count as a missing file.
+        conn.execute("UPDATE library_items SET file_exists = NULL, file_is_video = NULL, file_size_on_disk = NULL, "
+                     "file_verified_at = NULL, file_verification_error = NULL "
+                     "WHERE item_type IN ('series', 'season') AND file_verified_at IS NOT NULL")
     conn.commit()
 
     return {

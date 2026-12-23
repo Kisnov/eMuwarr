@@ -40,7 +40,7 @@ for schema changes, `emuwarr-frontend-check` for a new page or panel. Check AGEN
 - A `:pr-<n>` image is built only with the `imagen` label, and only for branches of this repo: add it when the change
   must be tried on a real install before merging (e.g. a migration that rewrites data). Everything else is tried on `:dev`.
 
-## 6. Bot reviews: CodeRabbit, Qodo, PR-Agent (Gemini)
+## 6. Bot reviews: CodeRabbit, Codex, Gitar
 - Don't poll in a loop; wait for a PR event or come back later.
 - CodeRabbit gives about one review an hour, shared by all PRs; every push costs one, and a request while rate-limited
   is not queued. Small frontend-only or workflow PRs don't wait for it.
@@ -50,8 +50,8 @@ for schema changes, `emuwarr-frontend-check` for a new page or panel. Check AGEN
   leave the accepted limit to the maintainer.
 - "Review paused" or skipped: post `@coderabbitai review` alone, once CI is green and every thread is answered, after
   checking the head isn't already reviewed ("up to <sha>" in its summary).
-- PR-Agent reviews on open only; the maintainer re-runs it with `/review`, `/improve` or `/ask ...`.
-- Before arguing with a finding, read the path rules in `.coderabbit.yaml` and `.pr_agent.toml`.
+- Codex reviews on open only: ask for the final head with `@codex review`. Gitar reviews every push.
+- Before arguing with a finding, read the path rules in `.coderabbit.yaml` and `docs/review-facts.md`.
 
 ## 7. Merge (maintainer only)
 When CI is green on the head, the self-review is done and every bot thread is answered:

@@ -16,6 +16,7 @@ from .base import (
 from ..i18n import t
 from ..services.full_disc import FULL_BLURAY, FULL_DVD, dvd_root, is_full_disc
 from ..models import LibraryItem, LocalStatus, MediaKind, NomenclatureStatus
+from ..release_names import arr_release_name
 
 
 # ---------------------------------------------------------------------------
@@ -60,7 +61,8 @@ def get_command_status(url: str, api_key: str, command_id: int) -> dict[str, Any
 
 
 def get_movies(url: str, api_key: str) -> list[dict[str, Any]]:
-    data = request_json("GET", build_url(url, "/api/v3/movie"), api_key=api_key)
+    # The whole library in one answer: a long read (on a big library it can pass the usual limit).
+    data = request_json("GET", build_url(url, "/api/v3/movie"), api_key=api_key, lectura_larga=True)
     if not es_lista_de_fichas(data):
         raise IntegrationError(t("Radarr no ha devuelto la lista de películas"))
     return data
@@ -84,7 +86,7 @@ def get_queue(url: str, api_key: str) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 def _get(instance: dict, path: str, params: Optional[dict] = None, *, larga: bool = False) -> Any:
-    """`larga`: a read that can be big (the whole library, a queue or history page) gets a longer clock limit."""
+    """`larga`: a read that can be big (a queue or history page) gets a longer clock limit."""
     return arr_request("GET", join_api_path(instance["url"], path, params), instance["api_key"], lectura_larga=larga)
 
 
@@ -257,7 +259,8 @@ def movie_to_library_item(
         size_bytes=movie_file.get("size") if isinstance(movie_file, dict) else None,
         local_status=local_status,
         nomenclature_status=_nomenclature(path, has_file),
-        raw_json=json.dumps({c: movie.get(c) for c in CAMPOS_RAW_JSON}, ensure_ascii=False),
+        raw_json=json.dumps({**{c: movie.get(c) for c in CAMPOS_RAW_JSON}, **arr_release_name(movie_file)},
+                            ensure_ascii=False),
         poster_url=extract_poster_url(movie.get("images")),
         backdrop_url=extract_backdrop_url(movie.get("images")),
     )

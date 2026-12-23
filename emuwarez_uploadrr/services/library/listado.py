@@ -2,7 +2,6 @@
 escrituras puntuales de estado de un elemento."""
 from __future__ import annotations
 
-import json
 import sqlite3
 from typing import Optional, Sequence, Union
 
@@ -10,7 +9,7 @@ from ...models import LocalStatus
 
 from ..emu_format import has_catalan_tag
 from .excluded_groups import excluded_groups, hidden_sql
-from .rollups import _provider_label, _specials_clause, estado_local_sql
+from .rollups import _provider_label, _specials_clause, estado_local_sql, valor_visible_sql
 
 
 # ---------------------------------------------------------------------------
@@ -52,12 +51,36 @@ def _incluir_excluir(valores: Filtro) -> tuple[list, list]:
     return ([v for v in vs if not v.startswith("!")], [v[1:] for v in vs if v.startswith("!")])
 
 
-def _en_columna(columna: str, valores: Filtro, where: list[str], params: list) -> None:
+def _en_columna(visible: str, valores: Filtro, where: list[str], params: list) -> None:
     incluir, excluir = _incluir_excluir(valores)
-    _en(columna, incluir, where, params)
+    _en(visible, incluir, where, params)
     if excluir:
-        where.append(f"COALESCE({columna}, '') NOT IN ({','.join('?' * len(excluir))})")
+        # Lo que no enseña nada (NULL) no es el valor oculto: sale.
+        where.append(f"COALESCE({visible} NOT IN ({','.join('?' * len(excluir))}), 1)")
         params.extend(excluir)
+
+
+def _proveedor_visible_sql(conn: sqlite3.Connection, provider: Filtro, ignore_specials: bool) -> str:
+    """The Proveedor column for `_en_columna`. No column stores it: it is read from the file name, so the SQL calls the
+    same Python that paints it (`infer_provider_from_item`).
+
+    That detection tries every provider on each name, so a file whose path names none of the asked ones answers NULL
+    without it: whatever it shows, it is none of them, and neither is a season with such an episode."""
+    from ..nomenclature import _PROVIDER_TOKEN_MAP, infer_provider_from_item
+    incluir, excluir = _incluir_excluir(provider)
+    tokens = [token for token, codigo in _PROVIDER_TOKEN_MAP.items() if _provider_label(codigo) in {*incluir, *excluir}]
+
+    def proveedor(item_type, path, source, quality):
+        # The own value of a season or series wins over its episodes', so it can't be left out.
+        if item_type in ("movie", "episode") and not any(token in (path or "") for token in tokens):
+            return None
+        return _provider_label(infer_provider_from_item({"path": path, "source": source, "quality": quality}))
+
+    conn.create_function("visible_provider", 4, proveedor, deterministic=True)
+    # An episode's `quality` stays out, as in `_aggregate_quality`.
+    return valor_visible_sql(
+        "visible_provider(library_items.item_type, library_items.path, library_items.source, library_items.quality)",
+        "visible_provider(e.item_type, e.path, e.source, NULL)", ignore_specials)
 
 
 # Los casos de la columna Español. Tienen que cuadrar EXACTAMENTE con lo que
@@ -82,6 +105,20 @@ _CASTELLANO_SQL = {
 }
 
 
+# Aportar solo tiene sentido con algo que tienes: una película o un capítulo
+# en disco, o una serie/temporada al menos Parcial.
+APORTE_ELIGIBLE_STATUS = ("Disponible", "Subido", "Subiendo", "Parcial")
+
+
+def _es_aporte_sql(ignore_specials: bool) -> str:
+    """Se puede aportar: lo tienes (según el Estado que enseña la columna) y no está en eMuwarez, o está pero
+    `emu_aportes` (una lista JSON) dice qué se mejoraría."""
+    estados = ", ".join(f"'{e}'" for e in APORTE_ELIGIBLE_STATUS)
+    mejora = "CASE WHEN json_valid(emu_aportes) THEN json_array_length(emu_aportes) > 0 ELSE 0 END"
+    return (f"({estado_local_sql(ignore_specials)} IN ({estados})"
+            f" AND (emu_in_catalog = 0 OR (emu_in_catalog = 1 AND {mejora})))")
+
+
 def _build_library_filter(
     conn: sqlite3.Connection,
     *,
@@ -98,6 +135,12 @@ def _build_library_filter(
     por_identificar: bool = False,
     ignore_specials: bool = True,
     excluded: Optional[set[str]] = None,
+    provider: Filtro = None,
+    resolution: Filtro = None,
+    source: Filtro = None,
+    release_group: Filtro = None,
+    emu: Filtro = None,
+    aporte: Optional[str] = None,
 ) -> tuple[list[str], list]:
     """Shared WHERE-clause builder for list_library()/count_library() — used
     to be duplicated (and count_library() silently dropped request/
@@ -107,7 +150,11 @@ def _build_library_filter(
     El Estado filtra por lo que enseña la columna, no por el guardado: una
     serie o temporada con capítulos enseña el resumen de ellos, incluido
     «Parcial», que no se guarda en ninguna fila (ver rollups.estado_local_sql).
-    `ignore_specials` decide si ese resumen de una serie cuenta la temporada 0."""
+    `ignore_specials` decide si ese resumen de una serie cuenta la temporada 0.
+
+    Proveedor, Resolución, Source, Grupo, eMuwarez y Aportes también filtran
+    por lo que ENSEÑA la columna, que en una serie o temporada es lo que
+    comparten sus capítulos (ver rollups.valor_visible_sql)."""
     where = []
     params: list = []
     estados: list = []
@@ -139,6 +186,15 @@ def _build_library_filter(
     if por_identificar:
         # Carpeta manual sin ficha de TMDb confirmada (services/library/carpeta.py).
         where.append("instance_type = 'carpeta' AND tmdb_id IS NULL")
+    if _valores(provider):
+        _en_columna(_proveedor_visible_sql(conn, provider, ignore_specials), provider, where, params)
+    for columna, valores in (("resolution", resolution), ("source", source), ("release_group", release_group)):
+        _en_columna(valor_visible_sql(f"library_items.{columna}", f"e.{columna}", ignore_specials), valores, where, params)
+    # Una serie a medias (emu_in_catalog 2) no es ni Sí ni No: lo son sus temporadas.
+    _en("emu_in_catalog", [{"candidate": 0, "present": 1}[v] for v in _valores(emu)], where, params)
+    if aporte:
+        es_aporte = _es_aporte_sql(ignore_specials)
+        where.append(es_aporte if aporte == "yes" else f"emu_in_catalog = 1 AND NOT {es_aporte}")
     if parent_id is not None:
         if parent_id == TOP_LEVEL_PARENT_FILTER:
             where.append("parent_id IS NULL")
@@ -259,33 +315,15 @@ def list_library(
     source: Filtro = None,
     release_group: Filtro = None,
     emu: Filtro = None,
+    aporte: Optional[str] = None,
 ) -> list[dict]:
     where, params = _build_library_filter(
         conn, status=status, request=request, nomenclature=nomenclature,
         item_type=item_type, origin=origin, instance_id=instance_id,
         parent_id=parent_id, search=search, spanish=spanish, catalan_audio=catalan_audio, ignore_specials=ignore_specials,
-        por_identificar=por_identificar, excluded=excluded_groups(conn),
+        por_identificar=por_identificar, excluded=excluded_groups(conn), provider=provider, resolution=resolution,
+        source=source, release_group=release_group, emu=emu, aporte=aporte,
     )
-    # Recorte previo para filtrar_por_lo_que_se_ve: en películas y capítulos la
-    # columna es su propio valor, así que los que no cumplen ni se leen. Series
-    # y temporadas se quedan: lo suyo sale de sus capítulos.
-    hoja: list[str] = []
-    hoja_params: list = []
-    # Excluir proveedores no recorta aquí: lo hace filtrar_por_lo_que_se_ve.
-    proveedores = set(_incluir_excluir(provider)[0])
-    if proveedores:
-        # El proveedor sale de la ruta: basta con que lleve alguno de sus nombres.
-        from ..nomenclature import _PROVIDER_TOKEN_MAP
-        tokens = [t for t, c in _PROVIDER_TOKEN_MAP.items() if _provider_label(c) in proveedores]
-        hoja.append(f"({' OR '.join(['path LIKE ?'] * len(tokens))})" if tokens else "0")
-        hoja_params.extend(f"%{t}%" for t in tokens)
-    _en_columna("resolution", resolution, hoja, hoja_params)
-    _en_columna("source", source, hoja, hoja_params)
-    _en_columna("release_group", release_group, hoja, hoja_params)
-    _en("emu_in_catalog", [{"candidate": 0, "present": 1}[v] for v in _valores(emu)], hoja, hoja_params)
-    if hoja:
-        where.append(f"(item_type IN ('series', 'season') OR ({' AND '.join(hoja)}))")
-        params.extend(hoja_params)
     sql = f"SELECT {_columnas_de_lista(conn)} FROM library_items"
     if where:
         sql += " WHERE " + " AND ".join(where)
@@ -342,14 +380,26 @@ def list_library_agrupada(
     limit: int = 50,
     offset: int = 0,
     ignore_specials: bool = True,
+    provider: Filtro = None,
+    resolution: Filtro = None,
+    source: Filtro = None,
+    release_group: Filtro = None,
+    emu: Filtro = None,
+    aporte: Optional[str] = None,
 ) -> tuple[list[dict], int]:
     """La biblioteca filtrada en plano, con lo que cumple subido hasta su
-    película o serie (ver subir_a_su_serie), pero todo en SQL: solo se leen las
-    filas de la página. Devuelve la página y el total."""
+    película o serie (_RAIZ_SQL), como ya hacía buscar: lo de dentro se ve
+    desplegándola. Todo en SQL: solo se leen las filas de la página. Devuelve
+    la página y el total.
+
+    Quedarse con el nivel más alto que cumple no bastaba: con Estado =
+    Disponible una serie Parcial no cumple, con eMuwarez = No una serie a
+    medias tampoco, y sus capítulos salían sueltos, ordenados por número."""
     where, params = _build_library_filter(
         conn, status=status, request=request, nomenclature=nomenclature, origin=origin,
         instance_id=instance_id, search=search, spanish=spanish, ignore_specials=ignore_specials,
-        por_identificar=por_identificar, excluded=excluded_groups(conn),
+        por_identificar=por_identificar, excluded=excluded_groups(conn), provider=provider, resolution=resolution,
+        source=source, release_group=release_group, emu=emu, aporte=aporte,
     )
     # Ignorando especiales, la fila de la serie no los cuenta: no la traen.
     if ignore_specials:
@@ -357,70 +407,6 @@ def list_library_agrupada(
     raices = f"SELECT {_RAIZ_SQL} FROM library_items" + (" WHERE " + " AND ".join(where) if where else "")
     return _paginar_raices(conn, raices, params, sort=sort, ignore_specials=ignore_specials,
                            limit=limit, offset=offset)
-
-
-# Aportar solo tiene sentido con algo que tienes: una película o un capítulo
-# en disco, o una serie/temporada al menos Parcial.
-APORTE_ELIGIBLE_STATUS = frozenset({"Disponible", "Subido", "Subiendo", "Parcial"})
-
-
-def _es_aporte(it: dict) -> bool:
-    return it["local_status"] in APORTE_ELIGIBLE_STATUS and (
-        it["emu_in_catalog"] == 0 or (it["emu_in_catalog"] == 1 and bool(it["emu_aportes"])))
-
-
-def filtrar_por_lo_que_se_ve(
-    filas: list[dict],
-    *,
-    provider: Filtro = None,
-    resolution: Filtro = None,
-    source: Filtro = None,
-    release_group: Filtro = None,
-    emu: Filtro = None,
-    aporte: Optional[str] = None,
-) -> list[dict]:
-    """Proveedor, Resolución, Source, Grupo, eMuwarez y Aportes filtran por lo
-    que ENSEÑA la columna, que en una serie o temporada es lo que comparten sus
-    capítulos: `filas` son las ya montadas para la respuesta, en todos los niveles.
-
-    Agrupar lo que cumple bajo su serie es cosa de subir_a_su_serie.
-    """
-    elegidos = [(k, *_incluir_excluir(v)) for k, v in (
-        ("provider_label", provider), ("resolution", resolution),
-        ("source", source), ("release_group", release_group)) if _valores(v)]
-    emus = _valores(emu)
-    if not (elegidos or emus or aporte):
-        return filas
-
-    def cumple(it: dict) -> bool:
-        # Una serie a medias (emu_in_catalog 2) no es ni Sí ni No: lo son sus temporadas.
-        return (all((not si or it[k] in si) and it[k] not in no for k, si, no in elegidos)
-                and (not emus or ("candidate" in emus and it["emu_in_catalog"] == 0)
-                     or ("present" in emus and it["emu_in_catalog"] == 1))
-                and (not aporte or (_es_aporte(it) if aporte == "yes"
-                                    else it["emu_in_catalog"] == 1 and not _es_aporte(it))))
-
-    return [it for it in filas if cumple(it)]
-
-
-def subir_a_su_serie(
-    conn: sqlite3.Connection, filas: list[dict], *, sort: Optional[str] = None, ignore_specials: bool = True,
-    limit: int = -1, offset: int = 0,
-) -> tuple[list[dict], int]:
-    """La biblioteca filtrada en plano sube cada fila que cumple hasta su
-    película o serie, como ya hacía buscar: lo de dentro se ve desplegándola.
-    Devuelve la página pedida (ordenada y recortada en SQL) y el total.
-
-    Quedarse con el nivel más alto que cumple no bastaba: con Estado =
-    Disponible una serie Parcial no cumple, con eMuwarez = No una serie a
-    medias tampoco, y sus capítulos salían sueltos, ordenados por número.
-    """
-    serie_de = dict(conn.execute("SELECT id, parent_id FROM library_items WHERE item_type = 'season'"))
-    # Ignorando especiales, la fila de la serie no los cuenta: no la traen.
-    raices = {it["id"] if it["parent_id"] is None else serie_de.get(it["parent_id"], it["parent_id"])
-              for it in filas if not (ignore_specials and it["season_number"] == 0)}
-    return _paginar_raices(conn, "SELECT value FROM json_each(?)", [json.dumps(list(raices - {None}))],
-                           sort=sort, ignore_specials=ignore_specials, limit=limit, offset=offset)
 
 
 def count_library(
@@ -438,12 +424,19 @@ def count_library(
     catalan_audio: bool = False,
     por_identificar: bool = False,
     ignore_specials: bool = True,
+    provider: Filtro = None,
+    resolution: Filtro = None,
+    source: Filtro = None,
+    release_group: Filtro = None,
+    emu: Filtro = None,
+    aporte: Optional[str] = None,
 ) -> int:
     where, params = _build_library_filter(
         conn, status=status, request=request, nomenclature=nomenclature,
         item_type=item_type, origin=origin, instance_id=instance_id,
         parent_id=parent_id, search=search, spanish=spanish, catalan_audio=catalan_audio, ignore_specials=ignore_specials,
-        por_identificar=por_identificar, excluded=excluded_groups(conn),
+        por_identificar=por_identificar, excluded=excluded_groups(conn), provider=provider, resolution=resolution,
+        source=source, release_group=release_group, emu=emu, aporte=aporte,
     )
     sql = "SELECT COUNT(*) FROM library_items"
     if where:
@@ -518,7 +511,7 @@ def list_library_diagnostics(
                    li.arr_queue_status, li.arr_history_status, li.arr_history_error,
                    li.diagnostic_status, li.diagnostic_summary,
                    li.recommended_action, li.recommendation_reasons_json,
-                   li.recommendation_updated_at
+                   li.recommendation_updated_at, li.instance_id
             FROM library_items li {where}
             ORDER BY li.updated_at DESC LIMIT ? OFFSET ?""",
         params + [limit, offset],
@@ -526,7 +519,20 @@ def list_library_diagnostics(
     total_row = conn.execute(
         f"SELECT COUNT(*) AS cnt FROM library_items li {where}", params
     ).fetchone()
-    return [dict(r) for r in filas], (int(total_row["cnt"] or 0) if total_row else 0)
+    return _sin_diagnostico_viejo(conn, filas), (int(total_row["cnt"] or 0) if total_row else 0)
+
+
+def _sin_diagnostico_viejo(conn: sqlite3.Connection, filas) -> list[dict]:
+    """The rows as dicts, without the *Arr queue/history diagnosis that is too old to trust (as request readiness and
+    the dashboard read it) and without the instance_id read only to tell its age."""
+    from ..arr_health import diagnosticos_vigentes, sin_diagnostico_viejo
+    vigentes = diagnosticos_vigentes(conn)
+    resultado = []
+    for fila in filas:
+        limpia = sin_diagnostico_viejo(dict(fila), vigentes)
+        del limpia["instance_id"]
+        resultado.append(limpia)
+    return resultado
 
 
 def list_missing_diagnostics(*, limit: int = 50, offset: int = 0, conn) -> tuple[list[dict], int]:
@@ -541,7 +547,7 @@ def list_missing_diagnostics(*, limit: int = 50, offset: int = 0, conn) -> tuple
                    arr_queue_status, arr_queue_progress, arr_queue_timeleft, arr_queue_error,
                    arr_history_status, arr_history_error,
                    file_exists, diagnostic_status, diagnostic_summary,
-                   recommended_action, recommendation_reasons_json, updated_at
+                   recommended_action, recommendation_reasons_json, updated_at, instance_id
             FROM library_items WHERE local_status IN ({marcas})
             ORDER BY updated_at DESC LIMIT ? OFFSET ?""",
         estados + [limit, offset],
@@ -549,4 +555,4 @@ def list_missing_diagnostics(*, limit: int = 50, offset: int = 0, conn) -> tuple
     total_row = conn.execute(
         f"SELECT COUNT(*) AS cnt FROM library_items WHERE local_status IN ({marcas})", estados
     ).fetchone()
-    return [dict(r) for r in filas], (int(total_row["cnt"] or 0) if total_row else 0)
+    return _sin_diagnostico_viejo(conn, filas), (int(total_row["cnt"] or 0) if total_row else 0)

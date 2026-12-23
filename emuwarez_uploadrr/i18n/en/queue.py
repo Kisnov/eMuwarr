@@ -117,11 +117,20 @@ queue: dict[str, str] = {
     "Una pista de audio no tiene idioma (und). {notice}": "An audio track has no language (und). {notice}",
     "La temporada no tiene ningún episodio disponible.": "The season has no episode available.",
     "Comprobando integridad: capítulo {episode} ({n}/{total})…": "Checking integrity: episode {episode} ({n}/{total})…",
-    "No se renombra «{file}»: la subida #{job_id} siembra desde ahí. Se enlaza con el nombre de eMuwarez.":
-        "“{file}” is not renamed: upload #{job_id} seeds from there. It is linked with the eMuwarez name.",
-    "No se renombra «{file}»: una subida borrada de la lista siembra desde ahí. Se enlaza con el nombre de eMuwarez.":
-        "“{file}” is not renamed: an upload deleted from the list seeds from there. It is linked with the eMuwarez "
+    "No se renombra «{file}»: la subida #{job_id} siembra desde ahí. Se enlaza con otro nombre.":
+        "“{file}” is not renamed: upload #{job_id} seeds from there. It is linked under another name.",
+    "No se renombra «{file}»: una subida borrada de la lista siembra desde ahí. Se enlaza con otro nombre.":
+        "“{file}” is not renamed: an upload deleted from the list seeds from there. It is linked under another "
         "name.",
+    "Se conserva el nombre que ya tiene en la carpeta de subidas: «{name}».":
+        "The name it already has in the uploads folder is kept: “{name}”.",
+    "Nombre en la carpeta de subidas: «{name}», el de la release.":
+        "Name in the uploads folder: “{name}”, the release's own.",
+    "Nombre en la carpeta de subidas: «{name}», generado en inglés: el encode es tuyo o el nombre de la release no se "
+    "sabe o no vale para este contenido.":
+        "Name in the uploads folder: “{name}”, made in English: the encode is yours, or the release's name is unknown "
+        "or doesn't fit this content.",
+    "el título ha cambiado": "the title has changed",
     "No se pudo aplicar la nomenclatura: {reason}": "Could not apply the naming: {reason}",
     "No se pudo leer el MediaInfo del archivo y el nombre sacaría el audio y los subtítulos de Radarr/Sonarr: "
     "reintenta la subida cuando el archivo responda, o edita el nombre a mano.":
@@ -134,6 +143,14 @@ queue: dict[str, str] = {
     "no se reordenan las pistas: el original {reason}, y reordenar lo reescribe entero.":
         "the tracks are not reordered: the original {reason}, and reordering rewrites it entirely.",
     "{reason}: se omite {what}.": "{reason}: {what} is skipped.",
+    "«{file}»: otra subida está preparando el mismo archivo; se espera a que termine.":
+        "“{file}”: another upload is preparing the same file; waiting for it to finish.",
+    "«{file}»: sus pistas ya no son las que se vieron al encolar la subida, así que no se aplican los nombres e idiomas elegidos. Abre «Subir» otra vez desde la Biblioteca y revisa «Ver Pistas».":
+        "“{file}”: its tracks are no longer the ones seen when the upload was queued, so the chosen names and "
+        "languages are not applied. Open “Upload” again from the Library and check “View tracks”.",
+    "«{file}»: la subida se encoló sin guardar a qué pista corresponde cada nombre o idioma elegido, así que no se aplican. Abre «Subir» otra vez desde la Biblioteca y revisa «Ver Pistas».":
+        "“{file}”: the upload was queued without saving which track each chosen name or language belongs to, so "
+        "they are not applied. Open “Upload” again from the Library and check “View tracks”.",
     "no cabe una copia donde ya está el archivo": "a copy does not fit where the file already is",
     "sin copia": "no copy",
     "el original {reason}, y el ajuste «No hacer nunca copias reflink» está activado":
@@ -250,6 +267,10 @@ queue: dict[str, str] = {
     "Revisa el archivo antes: pudo quedarse a medio renombrar.":
         "The application stopped while this upload was in progress. Marked as failed so it can be retried. Check the "
         "file first: it may have been left half renamed.",
+    "La aplicación se detuvo con esta subida preparada y antes de lanzar Uploadrr. Marcada como fallida para poder "
+    "reintentarla.":
+        "The application stopped with this upload prepared and before launching Uploadrr. Marked as failed so it can "
+        "be retried.",
     "La aplicación se detuvo durante el reenvío a qBittorrent; queda como fallido.":
         "The application stopped during the resend to qBittorrent; it is left as failed.",
     "MediaInfo no pudo leer el archivo del capítulo {episode} (posible corrupción).":

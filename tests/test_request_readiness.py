@@ -59,6 +59,7 @@ def _insert_library(conn, **kwargs) -> int:
         "year": 2023,
         "resolution": None,
         "source": None,
+        "instance_id": None,
     }
     defaults.update(kwargs)
     conn.execute(
@@ -67,8 +68,8 @@ def _insert_library(conn, **kwargs) -> int:
         (item_type, title, local_status, request_status, nomenclature_status,
          tmdb_id, imdb_id, file_exists, arr_queue_status, arr_history_status,
          arr_history_event_type, arr_history_error, prepared_path, year,
-         resolution, source, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+         resolution, source, instance_id, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         """,
         (
             defaults["item_type"], defaults["title"], defaults["local_status"],
@@ -77,11 +78,26 @@ def _insert_library(conn, **kwargs) -> int:
             defaults["arr_queue_status"], defaults["arr_history_status"],
             defaults["arr_history_event_type"], defaults["arr_history_error"],
             defaults["prepared_path"], defaults["year"],
-            defaults["resolution"], defaults["source"],
+            defaults["resolution"], defaults["source"], defaults["instance_id"],
         ),
     )
     conn.commit()
     return conn.execute("SELECT id FROM library_items ORDER BY id DESC LIMIT 1").fetchone()["id"]
+
+
+def _diagnosed(conn, instance_id: int = 1, hours_ago: float = 0, que: tuple = ("cola", "historial")) -> None:
+    """The *Arr queue/history diagnosis of `instance_id` as read `hours_ago` hours ago (arr_health)."""
+    from datetime import datetime, timedelta, timezone
+
+    from emuwarez_uploadrr.database import get_json_state, set_json_state
+    from emuwarez_uploadrr.services.arr_health import DIAGNOSTICO_STATE_KEY
+    estado = get_json_state(conn, DIAGNOSTICO_STATE_KEY) or {}
+    cuando = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat()
+    filas = [r["id"] for r in conn.execute("SELECT id FROM library_items WHERE instance_id = ?", (instance_id,))]
+    momentos = {"cola": cuando, "historial": [[cuando, filas]]}
+    estado[str(instance_id)] = {q: momentos[q] for q in que}
+    set_json_state(conn, DIAGNOSTICO_STATE_KEY, estado)
+    conn.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -184,11 +200,38 @@ def test_downloading_candidate_wait_download(db_conn):
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Dwnl Movie", tmdb_id="dl1",
                     local_status="Faltante", file_exists=0,
-                    arr_queue_status="downloading")
+                    arr_queue_status="downloading", instance_id=1)
+    _diagnosed(db_conn)
     req_id = _insert_request(db_conn, emu_id="emu-dl", title="Dwnl Movie", tmdb_id="dl1")
     result = evaluate_request_readiness(req_id, db_conn)
     assert result["status"] == "downloading"
     assert result["recommended_action"] == "wait_download"
+
+
+@pytest.mark.parametrize("hours_ago", [7, None], ids=["older-than-the-window", "time-never-kept"])
+def test_a_stale_queue_diagnosis_no_longer_blocks(db_conn, hours_ago):
+    """The queue diagnosis is only written by hand: once older than DIAGNOSTICO_VIGENCIA (or kept from before its
+    time was recorded) it no longer decides, and the library's own status does."""
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    _insert_library(db_conn, title="Done Movie", tmdb_id="dn1", local_status="Disponible", file_exists=1,
+                    nomenclature_status="Correcta", prepared_path="/data/prepared/a.mkv",
+                    arr_queue_status="import_error", arr_history_status="error",
+                    arr_history_event_type="downloadFailed", arr_history_error="viejo", instance_id=1)
+    if hours_ago is not None:
+        _diagnosed(db_conn, hours_ago=hours_ago)
+    req_id = _insert_request(db_conn, emu_id="emu-dn", title="Done Movie", tmdb_id="dn1")
+    result = evaluate_request_readiness(req_id, db_conn)
+    assert result["status"] == "ready_to_upload"
+    assert result["upload_readiness_score"] == 100
+
+
+def test_another_instances_fresh_diagnosis_does_not_refresh_this_one(db_conn):
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    _insert_library(db_conn, title="Old Queue", tmdb_id="oq1", local_status="Faltante", file_exists=0,
+                    arr_queue_status="downloading", instance_id=1)
+    _diagnosed(db_conn, instance_id=2)
+    req_id = _insert_request(db_conn, emu_id="emu-oq", title="Old Queue", tmdb_id="oq1")
+    assert evaluate_request_readiness(req_id, db_conn)["status"] != "downloading"
 
 
 # ---------------------------------------------------------------------------
@@ -199,7 +242,8 @@ def test_pending_import_blocked(db_conn):
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Pending Movie", tmdb_id="pi1",
                     local_status="Faltante", file_exists=0,
-                    arr_queue_status="pending_import")
+                    arr_queue_status="pending_import", instance_id=1)
+    _diagnosed(db_conn)
     req_id = _insert_request(db_conn, emu_id="emu-pi", title="Pending Movie", tmdb_id="pi1")
     result = evaluate_request_readiness(req_id, db_conn)
     assert result["status"] == "pending_import"
@@ -214,7 +258,8 @@ def test_import_error_blocked(db_conn):
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Error Movie", tmdb_id="err1",
                     local_status="Faltante", file_exists=0,
-                    arr_queue_status="import_error")
+                    arr_queue_status="import_error", instance_id=1)
+    _diagnosed(db_conn)
     req_id = _insert_request(db_conn, emu_id="emu-err", title="Error Movie", tmdb_id="err1")
     result = evaluate_request_readiness(req_id, db_conn)
     assert result["status"] == "import_error"

@@ -11,6 +11,9 @@ import pytest
 from emuwarez_uploadrr.services import disc_info, full_disc, media_info_service, upload_folder
 
 
+pytestmark = pytest.mark.usefixtures("no_english_title")
+
+
 def ifo(audio=("es", "en"), subtitles=("es",)) -> bytes:
     """The start of a VTS IFO (VTS_MAT): its id, then the audio and subpicture attributes, each with a language."""
     data = bytearray(0x400)
@@ -328,7 +331,8 @@ def test_the_queue_hands_uploadrr_the_dvd_folder(isolated_db, tmp_path, monkeypa
     for k, v in (("emu.api_key", "a"), ("tmdb.api_key", "b"), ("uploadrr.path", str(tmp_path / "U"))):
         set_setting(db_conn, k, v)
     db_conn.commit()
-    plan = {"status": "ready", "source_path": str(vob), "nombre": "Amelie.2001.576p.FDVD", "proposal": None}
+    plan = {"status": "ready", "source_path": str(vob), "nombre": "Amelie.2001.576p.FDVD",
+            "proposal": {"year": 2001, "resolution": "576p", "source": "FDVD"}}
     seen = {}
 
     def start(job_id, **_kw):
@@ -343,7 +347,7 @@ def test_the_queue_hands_uploadrr_the_dvd_folder(isolated_db, tmp_path, monkeypa
     _upload_concurrency_gate.release()  # the queue hands its slot to Uploadrr's thread, which doesn't exist here
     failure = db_conn.execute("SELECT error_message FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()[0]
     db_conn.close()
-    target = tmp_path / "uploads" / "Amelie.2001.576p.FDVD"
+    target = tmp_path / "uploads" / "Amelie.2001.576p.DVD"
     assert seen.get("status") == "ready", failure
     assert seen["prepared_path"] == str(target) and seen["errors"] == []
     assert os.path.samefile(target / "VIDEO_TS" / "VTS_01_1.VOB", vob)

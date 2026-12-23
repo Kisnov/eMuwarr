@@ -232,3 +232,24 @@ def test_el_tamano_de_pagina_del_historial_esta_acotado(client, auth_headers, ta
 
 def test_el_tamano_de_pagina_del_historial_dentro_del_rango_pasa(client, auth_headers):
     assert client.post("/api/arr/health/refresh?history_page_size=500", headers=auth_headers).status_code == 200
+
+
+def test_las_series_y_temporadas_no_se_miran_y_pierden_lo_que_dejo_una_pasada_anterior(conn, isolated_db):
+    """A series or a season has no file of its own: verify-files used to mark every one «no encontrado en disco»."""
+    (isolated_db / "e.mkv").write_bytes(b"x")
+    serie = conn.execute(
+        "INSERT INTO library_items (item_type, title, local_status, path, file_exists, file_verified_at, "
+        "file_verification_error, updated_at) VALUES ('series', 'S', 'Disponible', '/tv/S', 0, '2026-01-01', "
+        "'archivo no encontrado en disco', CURRENT_TIMESTAMP)").lastrowid
+    temporada = conn.execute(
+        "INSERT INTO library_items (item_type, title, local_status, parent_id, updated_at) "
+        "VALUES ('season', 'S - Temporada 1', 'Disponible', ?, CURRENT_TIMESTAMP)", (serie,)).lastrowid
+    conn.execute(
+        "INSERT INTO library_items (item_type, title, local_status, parent_id, path, updated_at) "
+        "VALUES ('episode', 'S S01E01', 'Disponible', ?, ?, CURRENT_TIMESTAMP)", (temporada, str(isolated_db / "e.mkv")))
+    conn.commit()
+    resumen = lv.verify_library_files(conn)
+    assert resumen == {"ok": True, "items_checked": 1, "files_found": 1, "errors": 0, "warnings": 0}
+    for fila in conn.execute("SELECT file_exists, file_verified_at, file_verification_error FROM library_items "
+                             "WHERE item_type IN ('series', 'season')"):
+        assert tuple(fila) == (None, None, None)

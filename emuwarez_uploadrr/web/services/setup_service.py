@@ -138,11 +138,15 @@ def setup_qbit(
     "the port in the url doesn't match the WebUI's" a real, invisible failure.
     `tag` is the label qBittorrent puts on the torrent so you can tell your
     uploads apart; empty means don't tag."""
-    from ...integrations.base import lleva_credenciales, url_ilegible
+    from ...integrations.base import (
+        ERROR_URL_CON_PARAMETROS, has_query_or_fragment, lleva_credenciales, url_ilegible,
+    )
     from ...services.ajustes_registro import ERROR_URL_QBIT_CON_CREDENCIALES
     if (url or "").strip() != (get_setting_canonical(conn, "qbit.url") or "").strip():
         if lleva_credenciales(url):
             raise SetupError(t(ERROR_URL_QBIT_CON_CREDENCIALES))
+        if has_query_or_fragment(url):
+            raise SetupError(t(ERROR_URL_CON_PARAMETROS))
         if url_ilegible(url):
             raise SetupError(t("La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido"))
     _advance_step(conn, "providers")

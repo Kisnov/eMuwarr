@@ -71,6 +71,8 @@ def cmd_library(args) -> int:
             if not item:
                 print("No encontrado")
                 return 1
+            from ..services.arr_health import diagnosticos_vigentes, sin_diagnostico_viejo
+            item = sin_diagnostico_viejo(item, diagnosticos_vigentes(conn))
             for key in [
                 "id", "title", "item_type", "year", "instance_name", "local_status", "request_status",
                 "nomenclature_status", "tmdb_id", "imdb_id", "quality", "resolution", "source", "path",
@@ -124,19 +126,7 @@ def cmd_library(args) -> int:
         if args.library_command == "diagnostics":
             limit = getattr(args, "limit", 50)
             status_filter = getattr(args, "status", None)
-            where = ""
-            params: list = []
-            if status_filter:
-                where = "WHERE local_status = ?"
-                params.append(status_filter)
-            rows = conn.execute(
-                f"""
-                SELECT id, title, local_status, file_exists, arr_queue_status,
-                       diagnostic_status, recommended_action
-                FROM library_items {where} ORDER BY updated_at DESC LIMIT ?
-                """,
-                params + [limit],
-            ).fetchall()
+            rows, _total = library_service.list_library_diagnostics(status=status_filter, limit=limit, conn=conn)
             if not rows:
                 if not conn.execute("SELECT COUNT(*) FROM library_items").fetchone()[0]:
                     print("Biblioteca vacía. Ejecuta: python3 emuwarez_uploader.py sync")
@@ -303,19 +293,8 @@ def cmd_missing(args) -> int:
             print("  Cuando capturemos el POST real, este comando usará el LibraryItem indicado.")
             return 0
         if args.missing_command == "diagnostics":
-            from ..models import LocalStatus
             limit = getattr(args, "limit", 50)
-            missing_statuses = list(LocalStatus.not_available())
-            placeholders = ",".join("?" * len(missing_statuses))
-            rows = conn.execute(
-                f"""
-                SELECT id, title, local_status, arr_queue_status, arr_queue_progress,
-                       arr_queue_error, arr_history_error, diagnostic_status, recommended_action
-                FROM library_items WHERE local_status IN ({placeholders})
-                ORDER BY updated_at DESC LIMIT ?
-                """,
-                missing_statuses + [limit],
-            ).fetchall()
+            rows, _total = library_service.list_missing_diagnostics(limit=limit, conn=conn)
             if not rows:
                 print("Sin faltantes en biblioteca. Ejecuta: python3 emuwarez_uploader.py sync")
                 return 0

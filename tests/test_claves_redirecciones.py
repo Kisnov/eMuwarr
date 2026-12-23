@@ -227,6 +227,111 @@ def test_una_lectura_larga_de_arr_tiene_mas_plazo(http_falso, plazo_agotado):
     assert plazo_agotado[-1] == 20
 
 
+def test_la_sincronizacion_de_biblioteca_lee_el_catalogo_entero_con_plazo_largo(http_falso, plazo_agotado):
+    """The library sync's full reads (movies, series, a series' files) get the long-read limit; the rest keep 25 s."""
+    from emuwarez_uploadrr.integrations import radarr, sonarr
+    base = "http://radarr:7878"
+    for leer in (lambda: radarr.get_movies(base, "k"), lambda: sonarr.get_series(base, "k"),
+                 lambda: sonarr.get_episode_files(base, "k", 1)):
+        with pytest.raises(IntegrationError, match="tiempo de espera agotado"):
+            leer()
+    assert plazo_agotado == [80] * 3  # request_json's 20 s timeout, times four
+    with pytest.raises(IntegrationError):
+        sonarr.get_episodes(base, "k", 1)
+    assert plazo_agotado[-1] == 25
+    assert http_falso.peticiones == []
+
+
+def test_una_lectura_larga_tambien_espera_mas_al_primer_byte(monkeypatch):
+    """Raising only the clock limit would still end a slow library read at httpx's read timeout."""
+    import httpx
+
+    from emuwarez_uploadrr.integrations import radarr
+    timeouts: list[float] = []
+
+    def pedir(metodo, url, **kw):
+        timeouts.append(kw["timeout"])
+        return httpx.Response(200, content=b'[{"id": 1}]')
+
+    monkeypatch.setattr(http_cliente, "pedir", pedir)
+    assert radarr.get_movies("http://radarr:7878", "k") == [{"id": 1}]
+    assert radarr.radarr_get_history({"url": "http://radarr:7878", "api_key": "k"}) == [{"id": 1}]
+    radarr.get_root_folders("http://radarr:7878", "k")  # a small read keeps the usual timeout
+    assert timeouts == [75, 55, 20]  # request_json (20 s) and arr_request (15 s) long reads, then a small one
+
+
+def test_la_prueba_de_un_tracker_tiene_plazo(http_falso, plazo_agotado, limitador_emuwarez):
+    """A tracker probe whose DNS never answers ends at PLAZO_PRUEBA, as a timeout, instead of hanging the request."""
+    from emuwarez_uploadrr.services.integration_tests import PLAZO_PRUEBA, test_emuwarez_connection
+    result = test_emuwarez_connection(api_key="CLAVEEMU")
+    assert result["ok"] is False and result["status"] == "timeout"
+    assert "tiempo de espera agotado" in result["message"]
+    assert len(plazo_agotado) == 1 and 0 < plazo_agotado[0] <= PLAZO_PRUEBA
+    assert http_falso.peticiones == []
+    assert "CLAVEEMU" not in str(result)
+
+
+def test_la_prueba_de_tmdb_tiene_plazo(http_falso, plazo_agotado):
+    from emuwarez_uploadrr.services.integration_tests import PLAZO_PRUEBA, test_tmdb_connection
+    result = test_tmdb_connection(api_key="CLAVETMDB")
+    assert result["ok"] is False and result["status"] == "timeout"
+    assert len(plazo_agotado) == 1 and 0 < plazo_agotado[0] <= PLAZO_PRUEBA
+    assert http_falso.peticiones == []
+    assert "CLAVETMDB" not in str(result)
+
+
+def test_los_dos_envios_de_una_prueba_comparten_el_plazo(http_falso, limitador_emuwarez, monkeypatch):
+    """The api_token retry after a 401 gets what is left of the probe's limit, not a fresh one."""
+    from emuwarez_uploadrr.services import integration_tests
+    plazos: list[float] = []
+    real = http_cliente.con_plazo
+
+    def apuntar(funcion, segundos):
+        plazos.append(segundos)
+        return real(funcion, segundos)
+
+    monkeypatch.setattr(http_cliente, "con_plazo", apuntar)
+    http_falso.responde(respuesta(401, json={"message": "Unauthenticated."}),
+                        respuesta(200, json={"data": []}))
+    result = integration_tests.test_emuwarez_connection(api_key="CLAVEEMU")
+    assert result["ok"] is True
+    assert len(plazos) == 2 and plazos[1] <= plazos[0] <= integration_tests.PLAZO_PRUEBA
+
+
+def test_la_espera_del_limitador_antes_del_reintento_no_gasta_el_plazo(http_falso, limitador_emuwarez, monkeypatch):
+    """The limiter turn before the api_token retry may take long: only network time counts against PLAZO_PRUEBA, so a
+    slow turn never ends the probe as a timeout."""
+    import types
+
+    from emuwarez_uploadrr.integrations import emu
+    from emuwarez_uploadrr.services import integration_tests
+    reloj = [1000.0]
+    monkeypatch.setattr(integration_tests, "time", types.SimpleNamespace(monotonic=lambda: reloj[0]))
+    turnos: list[str] = []
+
+    def turno(api_key, tracker, prioridad):
+        turnos.append(prioridad)
+        if len(turnos) == 2:  # the retry's turn waits longer than the whole probe limit
+            reloj[0] += integration_tests.PLAZO_PRUEBA * 3
+
+    monkeypatch.setattr(emu, "_turno", turno)
+    plazos: list[float] = []
+    real = http_cliente.con_plazo
+
+    def apuntar(funcion, segundos):
+        plazos.append(segundos)
+        reloj[0] += 2  # each send takes two seconds of network time
+        return real(funcion, segundos)
+
+    monkeypatch.setattr(http_cliente, "con_plazo", apuntar)
+    http_falso.responde(respuesta(401, json={"message": "Unauthenticated."}),
+                        respuesta(200, json={"data": []}))
+    result = integration_tests.test_emuwarez_connection(api_key="CLAVEEMU")
+    assert result["ok"] is True, result
+    assert len(turnos) == 2
+    assert plazos == [integration_tests.PLAZO_PRUEBA, integration_tests.PLAZO_PRUEBA - 2]
+
+
 def test_la_prueba_de_qbittorrent_tiene_plazo(http_falso, plazo_agotado):
     from emuwarez_uploadrr.integrations.qbittorrent import qbit_test_connection
     result = qbit_test_connection("http://qbit:8080", None, "u", "p", timeout=4)

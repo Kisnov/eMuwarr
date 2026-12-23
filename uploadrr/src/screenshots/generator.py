@@ -11,7 +11,7 @@ from typing import Dict, Tuple
 
 import ffmpeg
 import psutil
-from PIL import Image
+from PIL import Image, ImageStat
 from pymediainfo import MediaInfo
 
 from src.mediainfo import MediaInfoHandler
@@ -21,6 +21,10 @@ from src.utils.console import log
 OXIPNG = shutil.which("oxipng")
 # Seconds one screenshot's ffmpeg may run before it is killed, as for ffprobe and oxipng.
 FFMPEG_TIMEOUT = 300
+# A capture whose brightest 0.5% of pixels is no lighter than this (0-255 luma) is a fade, a black gap or a dark slate.
+NEAR_BLACK_LUMA = 40
+# A capture whose luma spread is below this is a flat card with no picture, even with grain or a faint gradient.
+FLAT_LUMA_SPREAD = 4
 if not OXIPNG:
     log.warning("oxipng not found in PATH. PNG optimization will use ffmpeg only.")
 
@@ -38,6 +42,7 @@ class ScreenshotGenerator:
         self.use_oxipng = bool(self.screens.get("use_oxipng", False) and OXIPNG)
         self.oxipng_level = self.screens.get("oxipng_level", 4)  # Default level 4
         self.ffdebug = False
+        self.interlaced = False
         # Como mucho dos ffmpeg a la vez: con un 4K, todas las capturas en paralelo ahogan la CPU y la RAM del NAS.
         self._ffmpeg = asyncio.Semaphore(2)
 
@@ -48,6 +53,7 @@ class ScreenshotGenerator:
             pm.update(f"Starting screenshot generation for {meta.get('manual_name') or meta.get('name', filename)}")
 
         self.ffdebug = meta.get("ffdebug", False) or meta.get("deep_debug")
+        self.interlaced = self._is_interlaced(meta)
 
         screens = meta.get("screens", self.config.get("DEFAULT", {}).get("screens", 3))
 
@@ -247,7 +253,7 @@ class ScreenshotGenerator:
         disc_info = meta["discs"][0]
         vobs = [
             {"file": vob, "duration": float(ffmpeg.probe(vob)["format"]["duration"])}
-            for vob in sorted(glob.glob(f"{disc_info['path']}/VTS_*_*.VOB"))
+            for vob in sorted(glob.glob(f"{glob.escape(disc_info['path'])}/VTS_*_*.VOB"))
             if float(ffmpeg.probe(vob)["format"]["duration"]) >= 60
         ]
         if not vobs:
@@ -378,7 +384,7 @@ class ScreenshotGenerator:
     ):
         loglevel = "verbose" if ffdebug else "error"
         vf_filters = []
-        if vobs:
+        if vobs or self.interlaced:
             vf_filters.append(self.screens.get("deinterlace_method", "yadif"))
         if hdr == "DV" and self.screens.get("tonemap_hdr", True):
             # Dolby Vision sin capa HDR10 (perfil 5): no trae etiquetas de color y zscale falla; libplacebo aplica el RPU.
@@ -442,7 +448,7 @@ class ScreenshotGenerator:
                     args.insert(1, "-skip_frame")
                     args.insert(2, "nokey")
 
-                if vf_filter.startswith("libplacebo"):
+                if "libplacebo" in vf_filter:
                     args[1:1] = ["-init_hw_device", "vulkan"]
 
                 if ffdebug:
@@ -487,18 +493,19 @@ class ScreenshotGenerator:
         indices = [int(m.group(1)) for p in self.tmp_dir.glob(f"{filename}-*.png") if (m := re.search(r"-(\d+)\.png$", p.name))]
         return max(indices, default=-1) + 1
 
-    async def _validate_and_retry(self, meta, results, file, filename, length, keyframe, num_screens, vobs=None):
-        """Validate screenshots and retry missing ones"""
+    def _is_usable_capture(self, r):
+        return bool(r) and Path(r[0]).exists() and self.min_image_size <= Path(r[0]).stat().st_size and not self.is_monochromatic(r[0])
 
-        valid = [
-            (r[0], r[1])
-            for r in results
-            if r and Path(r[0]).exists() and self.min_image_size <= Path(r[0]).stat().st_size and not self.is_monochromatic(r[0])
-        ]
+    async def _validate_and_retry(self, meta, results, file, filename, length, keyframe, num_screens, vobs=None):
+        """Validate screenshots and retry missing ones, also those that came out almost black or flat."""
+
+        taken = [(r[0], r[1]) for r in results if self._is_usable_capture(r)]
+        valid = [r for r in taken if not self.is_low_content(r[0])]
+        dark = [r for r in taken if r not in valid]
 
         missing = num_screens - len(valid)
         if missing > 0:
-            used_times = {t for _, t in valid}
+            used_times = {t for _, t in taken}
             new_times = self._generate_valid_ss_times(length, missing, avoid_times=used_times)
             start_idx = self._next_index(filename)
             tasks = [
@@ -508,11 +515,18 @@ class ScreenshotGenerator:
                 for i, t in enumerate(new_times)
             ]
             retry_results = await asyncio.gather(*tasks)
-            valid.extend([
-                r
-                for r in retry_results
-                if r and Path(r[0]).exists() and self.min_image_size <= Path(r[0]).stat().st_size and not self.is_monochromatic(r[0])
-            ])
+            for r in retry_results:
+                if self._is_usable_capture(r):
+                    (dark if self.is_low_content(r[0]) else valid).append(r)
+
+        # Still short after the retry (a very dark film): a dark capture is better than one capture fewer.
+        shortfall = max(num_screens - len(valid), 0)
+        if shortfall and dark:
+            log.warning(f"Se usan {min(shortfall, len(dark))} capturas casi negras de {filename}: no salió otra mejor.")
+        valid.extend(dark[:shortfall])
+        for path, _ in dark[shortfall:]:
+            log.debug(f"Descartada {path}: casi negra o sin contenido")
+            Path(path).unlink(missing_ok=True)
         return valid
 
     def _generate_valid_ss_times(self, length, num_screens, avoid_times=None):
@@ -539,6 +553,33 @@ class ScreenshotGenerator:
                     times.add(t)
                     break
         return sorted(times)
+
+    @staticmethod
+    def _is_interlaced(meta) -> bool:
+        """Interlaced per the resolution (1080i, 576i, 480i). It already counts 25 fps WEB/HDTV as progressive: MediaInfo
+        marks many of them interlaced by mistake, and deinterlacing a progressive frame only blurs it."""
+        return str(meta.get("resolution") or "").lower().endswith("i")
+
+    def is_low_content(self, image_path) -> bool:
+        """Almost black (a fade or a gap between scenes) or flat with no picture: the random sample of
+        is_monochromatic lets these through, since grain and compression noise make every pixel a little different."""
+        try:
+            with Image.open(image_path) as img:
+                # Downsized first: converting a 4K capture at full size is wasted work.
+                img.thumbnail((320, 320))
+                gray = img.convert("L")
+            histogram = gray.histogram()
+            # The 99.5th percentile: a lamp or the moon covering a fraction of a percent still counts as picture.
+            cutoff, cumulative, brightness = 0.995 * sum(histogram), 0, 255
+            for value, count in enumerate(histogram):
+                cumulative += count
+                if cumulative >= cutoff:
+                    brightness = value
+                    break
+            return brightness <= NEAR_BLACK_LUMA or ImageStat.Stat(gray).stddev[0] < FLAT_LUMA_SPREAD
+        except Exception as e:
+            log.error(f"No se pudo comprobar si {image_path} tiene imagen: {e}")
+            return False
 
     def is_monochromatic(self, image_path, sample_size=100):
         try:

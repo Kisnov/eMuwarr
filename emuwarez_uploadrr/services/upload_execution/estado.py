@@ -19,7 +19,8 @@ def _avanzar_job(job_id: int, status: str, **kwargs) -> bool:
     return escribir_estado(job_id, salvo=("cancelled",), status=status, **kwargs)
 
 
-def _finalize_job_status(job_id: int, desired_status: str, **kwargs) -> bool:
+def _finalize_job_status(job_id: int, desired_status: str, *, salvo: tuple[str, ...] = ("cancelled",),
+                         **kwargs) -> bool:
     """Atomically set the terminal status of a job, unless it was already
     cancelled — as a single conditional UPDATE, not a read-then-write, so
     there is no race window with cancel_upload_job() running concurrently
@@ -36,25 +37,34 @@ def _finalize_job_status(job_id: int, desired_status: str, **kwargs) -> bool:
     clause here blocks clobbering an already-cancelled job, and only the
     non-status bookkeeping fields (exit_code/finished_at/duration) are kept.
 
-    Devuelve si escribió el estado: False es una subida cancelada, que no se da por fallida.
+    `salvo`: the statuses it must not overwrite. The handler of an unexpected exception passes every terminal one: a
+    step that fails after the job already finished (its bookkeeping, a locked database) must not turn a completed
+    upload into a failed one.
+
+    Devuelve si escribió el estado: False es una subida cancelada (o ya terminada), que no se da por fallida.
     """
     from ..upload_states import escribir_estado
 
-    escrito = escribir_estado(job_id, salvo=("cancelled",),
+    escrito = escribir_estado(job_id, salvo=salvo,
                               status=desired_status, **kwargs)
-    conn = _get_db_conn()
-    try:
-        if not escrito:
-            # Already cancelled — keep status/stage, but still record the
-            # bookkeeping fields (exit_code, finished_at, duration_seconds…)
-            # for observability. El error no: la canceló el usuario.
-            extra = {k: v for k, v in kwargs.items() if k not in ("stage", "error_message")}
-            if extra:
-                escribir_estado(job_id, conn=conn, **extra)
-    finally:
-        conn.close()
-    if escrito and desired_status == "completed":
-        seeding_qbit.olvidar_cache()  # la lista de qBittorrent leída antes no tiene su torrent
+    # What follows is best-effort and never raises: an exception here would read as a failed status write, and the
+    # caller would retry it or fall into its failure path after `completed` was already committed.
+    if not escrito:
+        # Already cancelled — keep status/stage, but still record the
+        # bookkeeping fields (exit_code, finished_at, duration_seconds…)
+        # for observability. El error no: la canceló el usuario.
+        # Only on a cancelled row: a job that already finished keeps its own.
+        extra = {k: v for k, v in kwargs.items() if k not in ("stage", "error_message")}
+        if extra:
+            try:
+                escribir_estado(job_id, desde=("cancelled",), **extra)
+            except Exception:
+                logger.exception("Subida %s: no se pudieron guardar los datos del final de una subida cancelada", job_id)
+    elif desired_status == "completed":
+        try:
+            seeding_qbit.olvidar_cache()  # la lista de qBittorrent leída antes no tiene su torrent
+        except Exception:
+            logger.exception("Subida %s: no se pudo olvidar la lista de qBittorrent leída antes", job_id)
     return escrito
 
 
@@ -93,9 +103,12 @@ def _check_trailer_and_log(job_id: int) -> None:
             result = check_trailer_for_job(uploadrr_path, candidate_names, desde=job.get("started_at"),
                                            tracker=tracker_del_trabajo(job).uploadrr)
             if result["found"]:
-                create_upload_artifact(job_id, "trailer_url", name="Trailer", url=result["url"], conn=conn)
-                append_upload_log(job_id, "info", t("Trailer incluido en la descripción: {url}", url=result["url"]), stream="system", conn=conn)
+                # The artifact and the verdict in one commit (escribir_estado's): an interruption between two
+                # commits left a trailer artifact with no `trailer_estado`, and nothing repairs that at startup.
+                create_upload_artifact(job_id, "trailer_url", name="Trailer", url=result["url"], conn=conn,
+                                       commit=False)
                 escribir_estado(job_id, salvo=(), trailer_estado=TRAILER_INCLUIDO, trailer_url=result["url"], conn=conn)
+                append_upload_log(job_id, "info", t("Trailer incluido en la descripción: {url}", url=result["url"]), stream="system", conn=conn)
             elif result["checked"]:
                 escribir_estado(job_id, salvo=(), trailer_estado=TRAILER_FALTA, conn=conn)
                 append_upload_log(
@@ -207,7 +220,7 @@ def _avisar_subida_fallida(job_id: int, error_message: str | None, result_url: s
                 return
             title = (job or {}).get("title") or t("Subida")
             body = t("Ha fallado al subirse a {tracker}.", tracker=tracker_del_trabajo(job or {}).nombre)
-            if result_url:
+            if result_url or (job or {}).get("torrent_subido"):
                 body += t(" El torrent sí llegó a subirse.")
             if job and job.get("request_title"):
                 body += t(" Petición: «{title}».", title=job["request_title"])

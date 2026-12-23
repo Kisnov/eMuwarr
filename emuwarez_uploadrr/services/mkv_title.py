@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import unicodedata
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -209,6 +210,7 @@ def apply_internal_title_update(
     """
     own = conn is None
     conn = conn or connect()
+    turno = ExitStack()
     try:
         preview = preview_internal_title_update(library_item_id, conn=conn, ruta=ruta, nombre=nombre)
 
@@ -243,6 +245,9 @@ def apply_internal_title_update(
         prepared_path = preview["prepared_path"]
         internal_title = preview["internal_mkv_title"]
 
+        # Not while another upload edits or links it: see mkv_remux.editing_file.
+        from .mkv_remux import editing_file
+        turno.enter_context(editing_file(prepared_path))
         if not Path(prepared_path).exists():
             return {
                 **preview,
@@ -329,5 +334,6 @@ def apply_internal_title_update(
             "errors": [error_msg] if error_msg else [],
         }
     finally:
+        turno.close()
         if own:
             conn.close()
