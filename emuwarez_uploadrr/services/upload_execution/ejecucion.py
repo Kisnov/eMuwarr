@@ -648,6 +648,16 @@ def _lanzar_uploadrr(job_id: int, argv: list[str], cwd: str) -> subprocess.Popen
     return proc
 
 
+def _cerrar_sin_lanzar(conn) -> None:
+    """Close a reader's connection, if any, without raising. Returns None so the caller can drop its reference."""
+    if conn is not None:
+        try:
+            conn.close()
+        except Exception:
+            logger.debug("No se pudo cerrar la conexión del lector", exc_info=True)
+    return None
+
+
 def _leer_y_esperar(
     job_id: int,
     proc: subprocess.Popen,
@@ -663,18 +673,28 @@ def _leer_y_esperar(
     stderr_lines: list[str] = []
 
     def _read_stream(stream, level, stream_name, buf):
-        for line in stream:
-            line = line.rstrip("\n")
-            safe_line = redact_secrets(line, secrets)
-            buf.append(safe_line)
-            # Si guardar la línea falla (base bloqueada, disco lleno) se
-            # sigue leyendo: sin nadie vaciando la tubería, Uploadrr se
-            # queda bloqueado escribiendo hasta el timeout.
-            try:
-                append_upload_log(job_id, level, safe_line, stream=stream_name)
-            except Exception:
-                logger.exception("Subida %s: no se pudo registrar una línea de %s", job_id, stream_name)
-            procesar(line)
+        # One connection per reader thread for the whole job, each line still committed on its own: opening (with
+        # init_db) and closing one per line cost a WAL checkpoint, with its fsyncs, whenever it was the last one open.
+        conn = None
+        try:
+            for line in stream:
+                line = line.rstrip("\n")
+                safe_line = redact_secrets(line, secrets)
+                buf.append(safe_line)
+                # Si guardar la línea falla (base bloqueada, disco lleno) se
+                # sigue leyendo: sin nadie vaciando la tubería, Uploadrr se
+                # queda bloqueado escribiendo hasta el timeout.
+                try:
+                    if conn is None:
+                        conn = _get_db_conn()
+                    append_upload_log(job_id, level, safe_line, stream=stream_name, conn=conn)
+                except Exception:
+                    logger.exception("Subida %s: no se pudo registrar una línea de %s", job_id, stream_name)
+                    # The next line starts on a fresh connection, without whatever this one left half done.
+                    conn = _cerrar_sin_lanzar(conn)
+                procesar(line)
+        finally:
+            _cerrar_sin_lanzar(conn)
 
     t_out = threading.Thread(
         target=_read_stream,
