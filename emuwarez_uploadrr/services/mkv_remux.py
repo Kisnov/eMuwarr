@@ -41,7 +41,8 @@ from typing import Callable, Iterator
 
 from .. import i18n
 from ..database import connect
-from .emu_format import SECUNDARIAS, cualificadores, format_channels, resolve_language
+from .emu_format import (SECUNDARIAS, cualificadores, format_channels, has_language_tag, resolve_audio_language,
+                         resolve_language)
 from .uploadrr_progress import parse_mkvmerge_gui_progress
 
 logger = logging.getLogger("emuwarez.mkv_remux")
@@ -237,6 +238,11 @@ def lang_display_name(lang: str | None, lang_ietf: str | None = None, existing_n
 IDIOMAS_ELEGIBLES = ("spa", "es-419", "cat", "ca-valencia", "eng", "fra", "ger", "ita", "por", "jpn", "kor", "zxx")
 
 
+# The tag to write when only the track's name says the language («Castellano» on an `und` track): without it the file
+# reaches the tracker with no language, whatever its name says. Which names say it: emu_format.resolve_audio_language.
+TAG_BY_CODE = {"ESP": "spa", "LAT": "es-419", "CAT": "cat", "VAL": "ca-valencia", "ENG": "eng"}
+
+
 def opciones_de_idioma() -> list[dict]:
     return [{"code": c, "label": lang_display_name(c) + (" (zxx)" if c == "zxx" else "")} for c in IDIOMAS_ELEGIBLES]
 
@@ -267,9 +273,17 @@ def _misma_pista(pista: dict, vista: dict) -> bool:
 def fijar_pistas(overrides: dict | None, vistas: list[dict] | None) -> dict | None:
     """Los overrides con la pista a la que se refiere cada uno (`pista`), según la tabla que vio el usuario
     (`ordered_tracks`): el id de mkvmerge es una posición, y cambia si otra subida reordena el archivo antes de
-    aplicarlos. Los que ya la llevan se quedan como están."""
+    aplicarlos. Los que ya la llevan se quedan como están. `repeated_uid`: the UID (zero or none too) doesn't tell that
+    track from another one of the file. A pin without it is from before it was noted."""
     por_id = {str(v.get("id")): v for v in vistas or [] if v.get("type")}
-    return {tid: {**ov, "pista": {k: por_id[str(tid)].get(k) for k in ("uid", "type", "codec", "language")}}
+    uids = [float(v.get("uid") or 0) for v in por_id.values()]
+
+    def pin(vista: dict) -> dict:
+        uid = float(vista.get("uid") or 0)
+        return {**{k: vista.get(k) for k in ("uid", "type", "codec", "language")},
+                "repeated_uid": not uid or uids.count(uid) > 1}
+
+    return {tid: {**ov, "pista": pin(por_id[str(tid)])}
             if ov and not ov.get("pista") and str(tid) in por_id else ov
             for tid, ov in (overrides or {}).items()} or None
 
@@ -277,8 +291,9 @@ def fijar_pistas(overrides: dict | None, vistas: list[dict] | None) -> dict | No
 def overrides_al_dia(overrides: dict | None, mkv_json: dict) -> dict[int, dict] | None:
     """Los overrides con el id que tiene ahora cada pista fijada (fijar_pistas), o None si alguna ya no está. Uno sin
     fijar se queda con su id. La que sigue donde se vio vale aunque otra case también: hay MKV con los UID repetidos o a
-    cero."""
+    cero. Also None when another upload has since tagged an untagged track with a language other than the chosen one."""
     salida: dict[int, dict] = {}
+    por_id = {p["id"]: p.get("properties") or {} for p in mkv_json.get("tracks") or []}
     for tid, ov in _por_id(overrides).items():
         if ov.get("pista"):
             iguales = [p["id"] for p in mkv_json.get("tracks") or [] if _misma_pista(p, ov["pista"])]
@@ -287,6 +302,10 @@ def overrides_al_dia(overrides: dict | None, mkv_json: dict) -> dict[int, dict] 
                     return None
                 tid = iguales[0]
             if tid in salida:  # dos elecciones no pueden ir a la misma pista
+                return None
+            now = por_id[tid].get("language"), por_id[tid].get("language_ietf")
+            if (ov.get("language") in IDIOMAS_ELEGIBLES and not has_language_tag(ov["pista"].get("language"))
+                    and has_language_tag(*now) and resolve_language(*now) != resolve_language(ov["language"])):
                 return None
         salida[tid] = ov
     return salida
@@ -322,12 +341,13 @@ def idiomas_por_posicion(idiomas: dict | None) -> dict[int, str]:
     return salida
 
 
-def overrides_de_idiomas(mkv_json: dict | None, idiomas: dict | None) -> dict[int, dict]:
+def overrides_de_idiomas(mkv_json: dict | None, idiomas: dict | None, *, keep_named: bool = False) -> dict[int, dict]:
     """Los overrides de remux ({id de pista: {"language": código}}) de UN fichero
     para los idiomas elegidos por posición de audio, la misma posición que usan
     el asistente y build_mediainfo_report. Solo para pistas sin idioma: un pack
     elige una vez para todos sus capítulos, y en uno que sí trae el idioma no se
-    pisa (build_track_plan tampoco lo haría)."""
+    pisa (build_track_plan tampoco lo haría). The choice wins over what the track's name says, except with
+    `keep_named` (a pack): the same position can be another language in an episode whose track says so."""
     elegidos = idiomas_por_posicion(idiomas)
     if not elegidos or not mkv_json:
         return {}
@@ -338,8 +358,9 @@ def overrides_de_idiomas(mkv_json: dict | None, idiomas: dict | None) -> dict[in
             continue
         pista = audio[posicion - 1]
         props = pista.get("properties") or {}
-        if resolve_language(props.get("language"), props.get("language_ietf"),
-                            props.get("track_name")) == "UND":
+        tags = props.get("language"), props.get("language_ietf")
+        if not has_language_tag(*tags) and not (
+                keep_named and resolve_audio_language(*tags, props.get("track_name")) != "UND"):
             salida[pista["id"]] = {"language": codigo}
     return salida
 
@@ -356,14 +377,17 @@ def _secundarias_por_mediainfo(ruta: str) -> list[bool]:
 
 
 def idiomas_de_las_pistas(ruta: str | None, *, overrides: dict | None = None,
-                          idiomas: dict | None = None, solo_principales: bool = False) -> list[str] | None:
+                          idiomas: dict | None = None, solo_principales: bool = False,
+                          only_tags: bool = False, read: dict | None = None) -> list[str] | None:
     """El código de cada pista de audio de un MKV, en su orden, con el idioma elegido en «Ver pistas» puesto en las que
     no traen (`overrides` por id de pista, o `idiomas` por posición): lo que tendrá el fichero preparado. Las que siguen
     sin idioma salen "UND". None si no es un MKV o no se leen sus pistas.
-    `solo_principales`: sin comentarios ni audiodescripción, salvo que todas lo sean (lo que miran las normas)."""
+    `solo_principales`: sin comentarios ni audiodescripción, salvo que todas lo sean (lo que miran las normas).
+    `only_tags`: what the file itself carries; a language that only the track's name says is "UND" too.
+    `read`: its read_tracks_json, for a caller that already has it."""
     if not ruta or not ruta.lower().endswith(".mkv"):
         return None
-    leido = read_tracks_json(ruta)
+    leido = read or read_tracks_json(ruta)
     if not leido.get("ok"):
         return None
     elegidos = (idiomas_elegidos(overrides_al_dia(overrides, leido["data"]))
@@ -378,10 +402,11 @@ def idiomas_de_las_pistas(ruta: str | None, *, overrides: dict | None = None,
     salida = []
     for pista in audio:
         props = pista.get("properties") or {}
-        codigo = resolve_language(props.get("language"), props.get("language_ietf"), props.get("track_name"))
-        if codigo == "UND" and pista.get("id") in elegidos:
-            codigo = resolve_language(elegidos[pista["id"]])
-        salida.append(codigo)
+        if pista.get("id") in elegidos and not has_language_tag(props.get("language"), props.get("language_ietf")):
+            salida.append(resolve_language(elegidos[pista["id"]]))
+        else:
+            salida.append(resolve_audio_language(props.get("language"), props.get("language_ietf"),
+                                                 None if only_tags else props.get("track_name")))
     return salida
 
 
@@ -686,7 +711,9 @@ def build_track_plan(mkv_json: dict, *, known_resolution: str | None = None,
 
     `idiomas` ({id de pista: código}): el idioma elegido para una pista de
     audio que no trae ninguno. Cuenta para su nombre, su orden y la bandera, y
-    se escribe en el fichero (`language_after`)."""
+    se escribe en el fichero (`language_after`). A track whose name states its
+    language beyond doubt gets that tag when none was chosen, unless the file
+    isn't touched."""
     raw_tracks = mkv_json.get("tracks") or []
     tracks: list[dict] = []
     ietf_by_id: dict[int, str | None] = {}
@@ -694,9 +721,12 @@ def build_track_plan(mkv_json: dict, *, known_resolution: str | None = None,
         props = t.get("properties") or {}
         tid = t.get("id")
         ietf_by_id[tid] = props.get("language_ietf")
-        sin_idioma = t.get("type") == "audio" and resolve_language(
-            props.get("language"), props.get("language_ietf"), props.get("track_name")) == "UND"
+        sin_idioma = t.get("type") == "audio" and not has_language_tag(props.get("language"),
+                                                                       props.get("language_ietf"))
         elegido = (idiomas or {}).get(tid) if sin_idioma else None
+        if sin_idioma and mark_default and elegido not in IDIOMAS_ELEGIBLES:
+            elegido = TAG_BY_CODE.get(resolve_audio_language(props.get("language"), props.get("language_ietf"),
+                                                              props.get("track_name")))
         if elegido in IDIOMAS_ELEGIBLES:
             ietf_by_id[tid] = None
         else:
@@ -712,7 +742,8 @@ def build_track_plan(mkv_json: dict, *, known_resolution: str | None = None,
             # columna Idioma de "Ver Pistas" enseñaba solo `language`, así que
             # un valenciano salía como "cat" aunque Ver MediaInfo lo dijera.
             "language_ietf": props.get("language_ietf"),
-            # Audio sin idioma: Ver Pistas ofrece elegirlo (IDIOMAS_ELEGIBLES).
+            # Audio track with no language tag: «Ver pistas» offers to choose it (IDIOMAS_ELEGIBLES), also when its
+            # name already gives one. It is still missing while there is no `language_after`.
             "sin_idioma": sin_idioma,
             "language_after": elegido,
             "current_name": props.get("track_name"),
@@ -733,8 +764,10 @@ def build_track_plan(mkv_json: dict, *, known_resolution: str | None = None,
     subs = [t for t in tracks if t["type"] == "subtitles"]
 
     for t in audio + subs:
+        # An untagged audio track is what gets written in it (`language_after`), not whatever its name contains.
+        t["_name_hint"] = None if t["sin_idioma"] else t["current_name"]
         t["_priority"] = lang_priority(t.get("language_after") or t["language"], ietf_by_id.get(t["id"]),
-                                       t["current_name"])
+                                       t["_name_hint"])
 
     # Dentro de un idioma, los comentarios y la audiodescripción van detrás:
     # la primera pista es la que queda predeterminada.
@@ -765,11 +798,14 @@ def build_track_plan(mkv_json: dict, *, known_resolution: str | None = None,
     principal = next((t for t in audio_sorted if not _secundaria(t)), audio_sorted[0] if audio_sorted else None)
     for t in audio_sorted:
         lang_name = lang_display_name(t.get("language_after") or t["language"], ietf_by_id.get(t["id"]),
-                                      t["current_name"])
+                                      t["_name_hint"])
         codec = _audio_codec_label(t["codec"])
         # Los mismos canales que el nombre del release; ninguno si no se sabe.
         ch = format_channels(t["audio_channels"])
         t["new_name"] = " - ".join([lang_name, " ".join(x for x in (codec, ch) if x)] + t["qualifiers"])
+        if t["sin_idioma"] and not t["language_after"] and t["current_name"]:
+            # Its own name may be the only clue to the language still to be chosen: «Desconocido» would erase it.
+            t["new_name"] = t["current_name"]
         # La predeterminada es la primera que no es de comentarios ni audiodescripción.
         t["default_after"] = t is principal
 
@@ -797,9 +833,13 @@ def build_track_plan(mkv_json: dict, *, known_resolution: str | None = None,
     # AQUÍ y no antes para no repetir la regla del nombre predeterminado: los
     # `default_after` de arriba se calculan igual, porque marcar la pista no es
     # renombrarla y se sigue haciendo en los tres modos que tocan el fichero.
+    # Except an audio name that would turn the language written in the track into its variant («Latino» on one chosen as
+    # Castilian): whatever reads the file later would go by the name.
     if not rename:
         for t in video + audio_sorted + subs_sorted:
-            t["new_name"] = t.get("current_name")
+            tag = t.get("language_after") if mark_default else None
+            if not tag or resolve_language(tag, None, t.get("current_name")) == resolve_language(tag):
+                t["new_name"] = t.get("current_name")
 
     # Igual con la pista predeterminada cuando no se va a tocar el fichero
     # ("Ninguno"): la columna tiene que enseñar la que ya trae, no la que se
@@ -826,6 +866,7 @@ def build_track_plan(mkv_json: dict, *, known_resolution: str | None = None,
             or bool(t.get("language_after"))
         )
         t.pop("_priority", None)
+        t.pop("_name_hint", None)
 
     return {
         "tracks": tracks,                  # original file order

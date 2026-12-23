@@ -61,6 +61,7 @@ requests: dict[str, str] = {
     'Elige eMuwarez o un tracker con su clave de API puesta en Configuración.': "Tria eMuwarez o un tracker que tingui la clau d'API posada a Configuració.",
     'Los días deben estar entre 1 y 365.': "Els dies han d'estar entre 1 i 365.",
     'La recompensa mínima es de 100 de bonus.': 'La recompensa mínima és de 100 de bonus.',
+    'Ese tracker no da sus peticiones por la API, así que no se sabe qué hay ya pedido: elige otro.': "Aquest tracker no dona les seves peticions per l'API, així que no se sap què hi ha ja demanat: tria'n un altre.",
     'Ese tracker no tiene ese tipo.': 'Aquest tracker no té aquest tipus.',
     'Ese tracker no tiene esa resolución.': 'Aquest tracker no té aquesta resolució.',
     'Valor no válido en las peticiones automáticas: {campo}.': 'Valor no vàlid a les peticions automàtiques: {campo}.',

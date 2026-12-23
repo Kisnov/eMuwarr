@@ -20,7 +20,9 @@ const SOURCE = { nombre: 'Source', paso: 1, pestana: 'nomenclatura', campo: '[id
 const ARREGLOS: Record<string, (c: UploadCheck, x: Contexto) => Arreglo | null> = {
   // De un fichero suelto, el Resumen ofrece el tipo ahí mismo; en una tanda, el Source del elemento.
   tipo: (_c, x) => x.tanda ? SOURCE : { nombre: t('Tipo'), paso: 2, campo: `select[aria-label="${t('Tipo de la copia')}"]` },
-  idioma_audio: (c, x) => c.fix === 'tracks_mode_none' ? { nombre: t('Subida en Configuración'), ajustes: 'subida' }
+  // The language can't be written in the file: choosing it in «Pistas» would not help.
+  idioma_audio: (c, x) => c.fix === 'file_not_editable' ? null
+    : c.fix === 'tracks_mode_none' || c.fix === 'reflink_setting' ? { nombre: t('Subida en Configuración'), ajustes: 'subida' }
     : x.pack ? { nombre: t('Pistas sin idioma'), paso: 1, pestana: 'nomenclatura', campo: '[id*="-pista-"]' }
     : x.capitulos ? null
     : { nombre: t('Pistas'), paso: 1, pestana: 'pistas', campo: `select[aria-label^="${t('Idioma de la {pista}', { pista: '' })}"]` },

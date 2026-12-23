@@ -11,7 +11,7 @@ from emuwarez_uploadrr.services import auto_requests
 from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY
 from emuwarez_uploadrr.services.requests import SYNC_COMPLETA_KEY
 from emuwarez_uploadrr.services.settings import set_setting_canonical
-from emuwarez_uploadrr.services.trackers import EMU, LT, NOBS
+from emuwarez_uploadrr.services.trackers import EMU, LT, NOBS, TRACKERS
 
 NOW = dt.datetime(2026, 12, 18, 12, 0, tzinfo=dt.timezone.utc)
 
@@ -317,6 +317,24 @@ def test_only_a_tracker_the_app_reads_can_be_chosen(conn):
     set_setting_canonical(conn, NOBS.clave("api_key"), "key")
     assert auto_requests.save_config(conn, {"tracker": NOBS.id})["tracker"] == NOBS.id
     set_setting_canonical(conn, NOBS.clave("api_key"), "")
+    assert auto_requests.read_config(conn)["tracker"] == EMU.id
+
+
+def test_a_tracker_without_a_requests_api_is_neither_offered_nor_saved(conn, client, auth_headers):
+    """Its open requests can't be read, so the list would wait for them forever."""
+    without_api = TRACKERS["oe"]
+    assert not without_api.has_requests_api
+    set_setting_canonical(conn, without_api.clave("api_key"), "key")
+    set_setting_canonical(conn, NOBS.clave("api_key"), "key")
+    conn.commit()
+    trackers = client.get("/api/requests/auto/trackers", headers=auth_headers).json()
+    assert [t["id"] for t in trackers] == [EMU.id, NOBS.id]
+    refused = client.put("/api/requests/auto/config", json={"tracker": without_api.id}, headers=auth_headers)
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == ("Ese tracker no da sus peticiones por la API, así que no se sabe qué hay ya "
+                                        "pedido: elige otro.")
+    # One saved by an earlier version reads as eMuwarez.
+    set_setting_canonical(conn, auto_requests.SETTING_KEY, json.dumps({"tracker": without_api.id}))
     assert auto_requests.read_config(conn)["tracker"] == EMU.id
 
 

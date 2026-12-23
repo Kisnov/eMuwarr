@@ -156,6 +156,7 @@ queue: dict[str, str] = {
     'Solo se puede subir igualmente una subida que falló por duplicado.': 'Només es pot pujar igualment una pujada que hagi fallat per duplicat.',
     'El job original no tiene un elemento de biblioteca asociado.': 'El job original no té cap element de biblioteca associat.',
     'Ya se reintentó (subida #{job_id}): reintenta el último intento de la cadena.': "Ja s'ha reintentat (pujada #{job_id}): reintenta l'últim intent de la cadena.",
+    '«{file}» ya está preparado para la subida #{job_id} con el audio en {there}, no en {wanted}, y retocarlo rompería ese torrent. Elige los mismos idiomas.': "«{file}» ja està preparat per a la pujada #{job_id} amb l'àudio en {there}, no en {wanted}, i retocar-lo trencaria aquell torrent. Tria els mateixos idiomes.",
     '{reason} Es el archivo que siembra la subida #{job_id}: no se sube a otro tracker.': '{reason} És el fitxer que sembra la pujada #{job_id}: no es puja a un altre tracker.',
     '«{file}»: la pista de audio {tracks} no tiene idioma (und) en el archivo que siembra la subida #{job_id}, y retocarlo rompería ese torrent: no se sube a otro tracker.': "«{file}»: la pista d'àudio {tracks} no té idioma (und) al fitxer que sembra la pujada #{job_id}, i retocar-lo trencaria aquell torrent: no es puja a un altre tracker.",
     'Puedes reintentar la subida.': 'Pots reintentar la pujada.',

@@ -984,7 +984,7 @@ def rematch_in_background(done_key: Optional[str] = None) -> threading.Thread:
                 set_state(c, done_key, "1")
                 c.commit()
         except Exception:
-            logger.exception("Re-matching requests after a settings change failed")
+            logger.exception("No se pudieron volver a cruzar las peticiones tras cambiar los ajustes")
         finally:
             c.close()
 

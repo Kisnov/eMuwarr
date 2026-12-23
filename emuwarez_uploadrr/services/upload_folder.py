@@ -639,14 +639,15 @@ def _seeded_through_symlink(file: str, conn) -> Optional[str]:
     return doubtful
 
 
-def reason_not_to_edit(file: str, conn, *, root: Optional[str] = None) -> Optional[str]:
+def reason_not_to_edit(file: str, conn, *, root: Optional[str] = None, replaced: int = 0) -> Optional[str]:
     """Por qué no se edita `fichero` en su sitio (un torrent puede sembrarlo), o None.
 
     Un enlace simbólico de la carpeta de subidas no suma a `st_nlink`: con la carpeta en otro disco, el original
     parece no compartido aunque otra subida lo siembre a través de él. Sin poder probar el enlace no se sabe, y no se
-    edita; y un simbólico de una subida de cuando la carpeta estaba en otro disco tampoco lo dice la prueba de hoy."""
+    edita; y un simbólico de una subida de cuando la carpeta estaba en otro disco tampoco lo dice la prueba de hoy.
+    `replaced`: hard links that will be gone by the time it is edited."""
     with _PROBING:  # another thread's probe link doesn't count as a hard link
-        links = os.stat(file).st_nlink
+        links = os.stat(file).st_nlink - replaced
         if links > 1:
             return t("lo comparten {n} enlaces duros (un torrent que siembra o una subida anterior)", n=links)
         probe = check_link(file, root=root)
@@ -725,6 +726,23 @@ def check_link(file: str, *, root: Optional[str] = None) -> dict:
                     os.unlink(probe)
             except OSError:
                 pass
+
+
+def can_clone(file: str, *, root: Optional[str] = None) -> bool:
+    """Whether `file` gets a reflink copy (`clone`) in the uploads folder `root` (without it, the one it would go to):
+    tried for real and undone, like check_link."""
+    root = root or root_for(file)
+    probe = os.path.join(root, f".prueba-enlace-{os.getpid()}")
+    with _PROBING:
+        try:
+            os.makedirs(root, exist_ok=True)
+            if os.path.lexists(probe):
+                os.unlink(probe)
+            clone(file, probe)
+            os.unlink(probe)
+            return True
+        except OSError:
+            return False
 
 
 _VISIBILITY_PROBE = ".prueba-qbit-"

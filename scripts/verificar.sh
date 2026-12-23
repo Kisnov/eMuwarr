@@ -87,6 +87,7 @@ if [ "$modo" = "--rapid" ]; then
     tests/test_limitador_compartido.py
     tests/test_cliente_unit3d.py
     tests/test_web_abre_la_base.py
+    tests/test_logs_en_espanol.py
     tests/test_nombres_en_comprensiones.py
   )
   if tiene_python_mod pytest && tiene_python_mod fastapi; then

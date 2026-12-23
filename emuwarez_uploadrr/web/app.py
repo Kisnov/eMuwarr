@@ -72,7 +72,7 @@ def _rematch_for_excluded_groups() -> threading.Thread | None:
         return requests.rematch_in_background(done_key="excluded_groups_rematched")
     except Exception:
         logging.getLogger("emuwarez.web").warning(
-            "Could not re-match requests for the excluded groups on startup", exc_info=True)
+            "No se pudieron volver a cruzar las peticiones por los grupos excluidos al arrancar", exc_info=True)
         return None
 
 

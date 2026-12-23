@@ -43,7 +43,7 @@ class ToolResult:
         try:
             return json.loads(self.stdout)
         except json.JSONDecodeError as exc:
-            log.warning("%s produced invalid JSON: %s", self.tool, exc)
+            log.warning("source_engine: %s ha devuelto un JSON no válido: %s", self.tool, exc)
             return None
 
 

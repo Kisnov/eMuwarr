@@ -111,11 +111,11 @@ Los argumentos entre corchetes son opcionales.
 |---|---|
 | `tasks list [--limit LIMIT]` | Listar últimas tareas |
 
-## `logs` — Logs del uploader heredado
+## `logs` — Últimas líneas del registro del servidor web
 
 | Comando | Qué hace |
 |---|---|
-| `logs [--tail TAIL]` | Logs del uploader heredado |
+| `logs [--tail TAIL]` | Últimas líneas del registro del servidor web. `--tail`: Número de líneas (default: 80) |
 
 ## `web` — Servidor web backend FastAPI
 

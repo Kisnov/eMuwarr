@@ -7,9 +7,11 @@ every tool answers, pages its lists, and no answer carries a key.
 from __future__ import annotations
 
 import collections
+import contextlib
 import io
 import json
 import logging
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
@@ -33,12 +35,14 @@ def local(client):
 def _sin_limite():
     mcp_http.limiter._hits.clear()
     mcp_http.auth_failures._hits.clear()
+    mcp_http.block_warnings._hits.clear()
     tools._last_start.clear()
     tools._my_uploads_running = False
     tools._my_uploads_last = None
     yield
     mcp_http.limiter._hits.clear()
     mcp_http.auth_failures._hits.clear()
+    mcp_http.block_warnings._hits.clear()
     tools._last_start.clear()
     tools._my_uploads_running = False
     tools._my_uploads_last = None
@@ -546,9 +550,54 @@ def test_muchos_tokens_malos_se_frenan_antes_de_la_base_y_quedan_en_el_registro(
                    for _ in range(4)]
     assert codigos == [401, 401, 401, 429]
     assert "sin un token válido" in caplog.text and "emwmcp_inventado" not in caplog.text
-    # The client's own token goes through a different address in real life; here it is the same one.
-    mcp_http.auth_failures._hits.clear()
+
+
+def test_a_real_token_passes_from_an_address_held_off(local, token, auth_headers, monkeypatch):
+    """Clients behind one address share its failures, not their consequences."""
+    monkeypatch.setattr(mcp_http.auth_failures, "limit", 1)
+    bad = {**ACCEPT, "Authorization": "Bearer emwmcp_inventado"}
+    ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    assert [local.post("/mcp", json=ping, headers=bad).status_code for _ in range(2)] == [401, 429]
     assert _rpc(local, token, "ping").status_code == 200
+    # One created during the block too, even if another request reads the tokens just before it is committed; once
+    # revoked it is a bad token like any other.
+    create = mcp_tokens.create_token
+
+    def create_while_another_reads(conn, *args):
+        created = create(conn, *args)
+        with contextlib.closing(connect(db_path())) as other:
+            mcp_tokens.remember_hashes(other)
+        return created
+    monkeypatch.setattr(mcp_tokens, "create_token", create_while_another_reads)
+    made = local.post("/api/mcp/tokens", json={"name": "Otro", "scope": "read"}, headers=auth_headers).json()
+    token_id, new = made["token"]["id"], made["secret"]
+    assert _rpc(local, new, "ping").status_code == 200
+    with db() as conn:
+        mcp_tokens.revoke(conn, token_id)
+    assert [_rpc(local, new, "ping").status_code for _ in range(2)] == [401, 429]
+    assert _rpc(local, token, "ping").status_code == 200
+
+
+def test_a_new_token_is_shown_even_if_the_hint_cannot_be_refreshed(local, auth_headers, monkeypatch):
+    _activar(local, auth_headers)
+
+    def locked(_conn):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(mcp_tokens, "remember_hashes", locked)
+    made = local.post("/api/mcp/tokens", json={"name": "Otro", "scope": "read"}, headers=auth_headers)
+    assert made.status_code == 200, made.text
+    assert _rpc(local, made.json()["secret"], "ping").status_code == 200
+
+
+def test_an_address_held_off_is_logged_once_a_minute(local, token, monkeypatch, caplog):
+    monkeypatch.setattr(mcp_http.auth_failures, "limit", 1)
+    bad = {**ACCEPT, "Authorization": "Bearer emwmcp_inventado"}
+    with caplog.at_level(logging.WARNING, logger="emuwarez.mcp"):
+        codes = [local.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "ping"}, headers=bad).status_code
+                 for _ in range(5)]
+    assert codes == [401, 429, 429, 429, 429]
+    assert [r.getMessage() for r in caplog.records if "se le frena" in r.getMessage()] == [
+        "MCP: testclient sigue con tokens malos; se le frena un minuto"]
 
 
 def test_rutas_de_windows_y_de_red_tambien_pierden_las_carpetas():
