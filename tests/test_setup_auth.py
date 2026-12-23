@@ -150,6 +150,28 @@ def test_no_rehash_while_a_restore_runs(client, isolated_db):
     assert _stored_hash(db_file).startswith("pbkdf2_sha256$600000$")
 
 
+def test_no_rehash_when_a_restore_starts_during_the_hash(client, isolated_db, monkeypatch):
+    """The stronger hash takes a while: a restore that starts meanwhile still finds the older one unchanged."""
+    from emuwarez_uploadrr.services import backup_service
+    from emuwarez_uploadrr.web.services import auth_service
+    db_file = _admin_with_old_hash(client, isolated_db)
+    real_hash = auth_service.hash_password
+
+    def hash_then_restore_starts(password):
+        result = real_hash(password)
+        assert backup_service._restaurando.acquire(blocking=False)
+        return result
+    monkeypatch.setattr(auth_service, "hash_password", hash_then_restore_starts)
+    try:
+        resp = client.post("/api/auth/login", json={"username": "admin", "password": "Secure!Pass1234"})
+        assert resp.status_code == 200
+        assert backup_service.restore_running()
+        assert _stored_hash(db_file).startswith("pbkdf2_sha256$210000$")
+    finally:
+        if backup_service._restaurando.locked():
+            backup_service._restaurando.release()
+
+
 def test_create_and_hash_token():
     from emuwarez_uploadrr.web.security import create_token, hash_token, verify_token
     token = create_token()

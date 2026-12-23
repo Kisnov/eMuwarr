@@ -180,16 +180,16 @@ def authenticate(conn: sqlite3.Connection, username: str, password: str) -> dict
     old_hash = user["password_hash"]
     # Same password, stronger hash. Computed before any write, so the slow PBKDF2 run never holds the write lock.
     # Skipped while a restore runs: it compares the users before and after and would give up over this change.
+    from ...services.backup_service import restore_running
     new_hash = None
-    if needs_rehash(old_hash):
-        from ...services.backup_service import restore_running
-        if not restore_running():
-            new_hash = hash_password(password)
+    if needs_rehash(old_hash) and not restore_running():
+        new_hash = hash_password(password)
     conn.execute(
         "UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?",
         (user["id"],),
     )
-    if new_hash:
+    # Asked again: a restore can start during the slow hash above, and it would give up over this change too.
+    if new_hash and not restore_running():
         # Not a password change, so neither `updated_at` (it would clear lockouts, see seconds_since_password_change)
         # nor the sessions are touched; and only over the hash just verified, so a password changed meanwhile (another
         # tab, the CLI) is never undone.
