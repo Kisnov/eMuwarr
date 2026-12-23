@@ -39,7 +39,7 @@ export function useMaintenanceRuns(onFinished: (operation: Operation) => void) {
     try {
       answer = await getMaintenanceRuns()
     } catch {
-      return  // what was there stays; the next event, the channel's return or the safety net asks again
+      return  // what was there stays; the next event or the channel's return asks again
     }
     if (read < applied.current) return
     applied.current = read
@@ -55,9 +55,8 @@ export function useMaintenanceRuns(onFinished: (operation: Operation) => void) {
   }, [show])
 
   useEffect(() => { void load() }, [load])
-  useRefrescoPorAvisos(['mantenimiento-terminado'], () => { void load() }, {
-    cadaSinCanal: 5000, activo: OPERATIONS.some(op => runs[op]?.running),
-  })
+  // No timer: the event or the channel's return says when to read.
+  useRefrescoPorAvisos(['mantenimiento-terminado'], () => { void load() }, { cadaSinCanal: 60_000, activo: false })
 
   /** Launches one and follows it. Throws what the launch throws (a 409 with another one going). */
   const start = useCallback(async <K extends Operation>(op: K, launch: () => Promise<RunStarted<unknown>>) => {
