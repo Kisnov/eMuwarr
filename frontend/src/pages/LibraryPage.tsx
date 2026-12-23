@@ -560,6 +560,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     // Leaving the section is no return to the list: nothing to put back.
     volverA.current = null
     fichaAbierta.current = null
+    volverPendiente.current = null
     setSelected(null)
     setTab('contenido')
     closeDetailPath('library')
@@ -739,32 +740,53 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
 
   // An item's page that closes («Volver a la biblioteca», Back) gives the list back as it was left: the same scroll and
   // the focus on the item it was opened from, or on the one that closed when it was opened elsewhere (its address, the
-  // bell). The list is virtualized: its rows for the restored position paint after the scroll event, a few frames.
+  // bell). The place waits, pending, until the list has its rows: an item opened by its address can close before the
+  // list's first read has answered. The list is virtualized: its rows for the restored position paint after the scroll
+  // event, a few frames; an item that is not in the list (filtered out, not loaded) leaves the focus on the page's title.
   const fichaAbierta = useRef<number | null>(null)
+  const volverPendiente = useRef<{ id: number; scrollTop: number | null } | null>(null)
+  const tituloPaginaRef = useRef<HTMLHeadingElement>(null)
+  const listaEsperando = (loading || isPending) && !items.length
   useEffect(() => {
-    if (selected) { fichaAbierta.current = selected.id; return }
+    if (selected) { fichaAbierta.current = selected.id; volverPendiente.current = null; return }
     // Still under an item's address: another item is loading in its place (Back/Forward between items), not a close.
     // The list place and the item it was left on wait for the real close.
     if (getDetailIdFromPath('library') != null) return
     const cerrada = fichaAbierta.current
-    fichaAbierta.current = null
-    const lugar = volverA.current
-    volverA.current = null
+    if (cerrada != null) {
+      fichaAbierta.current = null
+      const lugar = volverA.current
+      volverA.current = null
+      volverPendiente.current = { id: lugar?.id ?? cerrada, scrollTop: lugar?.scrollTop ?? null }
+    }
+    const pendiente = volverPendiente.current
+    if (!pendiente) return
+    // Ideas has no list to go back to (it keeps its own place).
+    if (tab !== 'contenido') { volverPendiente.current = null; return }
+    if (listaEsperando) return
+    volverPendiente.current = null
     const lista = listaRef.current ?? rejillaRef.current
-    if (cerrada == null || !lista) return
-    if (lugar) lista.scrollTop = lugar.scrollTop
-    const id = lugar?.id ?? cerrada
+    if (lista && pendiente.scrollTop != null) lista.scrollTop = pendiente.scrollTop
+    // Only while the focus is nowhere (it was on the page that closed): a field focused meanwhile keeps it.
+    const libre = () => !document.activeElement || document.activeElement === document.body
     let frames = 0
     let marco = 0
+    let hecho = false
     const enfocar = () => {
-      const fila = lista.querySelector(`[data-library-id="${id}"]`)
-      const destino = fila?.querySelector<HTMLElement>('.lib-title-link, .bib-tarjeta-abrir')
-      if (destino) destino.focus({ preventScroll: true })
-      else if (++frames < 6) marco = requestAnimationFrame(enfocar)
+      const destino = lista?.querySelector(`[data-library-id="${pendiente.id}"]`)
+        ?.querySelector<HTMLElement>('.lib-title-link, .bib-tarjeta-abrir')
+      if (!destino && lista && ++frames < 6) { marco = requestAnimationFrame(enfocar); return }
+      hecho = true
+      if (libre()) (destino ?? tituloPaginaRef.current)?.focus({ preventScroll: true })
     }
     enfocar()
-    return () => cancelAnimationFrame(marco)
-  }, [selected])
+    // A new render before the rows painted (a refresh that answered meanwhile): the next run tries again.
+    return () => {
+      if (hecho) return
+      cancelAnimationFrame(marco)
+      volverPendiente.current ??= pendiente
+    }
+  }, [selected, tab, listaEsperando, items])
 
   // La tabla solo se apaga si la espera se nota. Filtrar u ordenar tarda unos
   // milisegundos, y apagarla en cuanto sale la petición se veía como un
@@ -1009,7 +1031,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     <div data-tour="library-content" className="bib-pagina">
       <div className="page-header">
         <div>
-          <h1 className="page-title">{t('Biblioteca')}</h1>
+          <h1 className="page-title" ref={tituloPaginaRef} tabIndex={-1}>{t('Biblioteca')}</h1>
           <div className="page-subtitle">
             {/* Cuenta ARCHIVOS (películas + capítulos que tienes), no filas de la
                 tabla: enseñando las filas, una serie con 90 capítulos contaba 1.

@@ -456,6 +456,48 @@ describe('Clic en la fila', () => {
     expect(document.querySelector<HTMLElement>('.bib-scroll')!.scrollTop).toBe(120)
   })
 
+  // The list's first read waits behind a gate: the item opened by its address closes before the list is there.
+  async function fichaPorDireccionConLaListaEsperando() {
+    let soltar: () => void = () => {}
+    const puerta = new Promise<void>(r => { soltar = r })
+    const real = vi.mocked(getLibrary).getMockImplementation()!
+    vi.mocked(getLibrary).mockImplementation(async q => { await puerta; return real(q) })
+    localStorage.setItem('emuwarez_uploadrr_library_view', 'list')
+    window.history.replaceState(null, '', '/library/2')
+    await montar(<Envoltorio />)
+    await esperar(() => document.querySelector('h1.bibdet-h1')?.textContent?.includes('Alien'))
+    await pulsar(boton('Volver a la biblioteca'))
+    expect(document.querySelector('tr.bib-fila')).toBeNull()
+    return () => act(async () => { soltar() })
+  }
+
+  it('una ficha abierta por su dirección y cerrada antes de que llegue la lista lleva el foco a su fila cuando llega', async () => {
+    const soltar = await fichaPorDireccionConLaListaEsperando()
+    expect(document.activeElement).toBe(document.body)
+    await soltar()
+    await esperar(() => document.activeElement?.classList.contains('lib-title-link'))
+    expect(document.activeElement).toBe(fila('Alien').querySelector('.lib-title-link'))
+  })
+
+  it('si la ficha cerrada no está en la lista que llega, el foco va al título de la página', async () => {
+    vi.mocked(getLibrary).mockImplementation(async () => ({ items: [DUNE], total: 1, archivos: 1 }) as never)
+    const soltar = await fichaPorDireccionConLaListaEsperando()
+    await soltar()
+    await esperar(() => texto().includes('Dune'))
+    await esperar(() => document.activeElement?.matches('h1.page-title'))
+    expect(document.activeElement).toBe(document.querySelector('h1.page-title'))
+  })
+
+  it('un campo enfocado mientras la lista llega se queda con el foco', async () => {
+    const soltar = await fichaPorDireccionConLaListaEsperando()
+    const buscar = [...document.querySelectorAll<HTMLInputElement>('input')].find(i => !i.closest('[hidden]'))!
+    buscar.focus()
+    await soltar()
+    await esperar(() => texto().includes('Alien') && !!fila('Alien'))
+    await act(async () => { for (let i = 0; i < 8; i++) await new Promise(r => requestAnimationFrame(() => r(null))) })
+    expect(document.activeElement).toBe(buscar)
+  })
+
   it('Atrás desde la ficha también devuelve el foco a la tarjeta que la abrió, en la vista de pósters', async () => {
     await pagina('grid')
     const tarjeta = () => document.querySelector('[data-library-id="2"]')!
