@@ -37,9 +37,11 @@ _MAX_KEYS = 1000
 _PRUNE_EVERY_SECONDS = 60
 _USERNAME_MAX_LEN = 128
 _failures: dict[tuple[str, Optional[str]], tuple[int, float]] = {}
-# The same limit for the current password a signed-in user types to change their credentials, by user id and from any
-# IP: whoever holds a stolen session must not get unlimited guesses at it. Bounded by the number of users.
-_password_check_failures: dict[int, tuple[int, float]] = {}
+# The same limit for the current password a signed-in user types to change their credentials, by session (the hash of
+# its token) and from any IP: whoever holds a stolen session must not get unlimited guesses at it, nor lock the owner's
+# own sessions out of changing it. Pruned like _failures.
+_password_check_failures: dict[str, tuple[int, float]] = {}
+_last_password_check_prune = float("-inf")
 _last_prune = float("-inf")
 _lock = threading.Lock()
 
@@ -112,27 +114,31 @@ def record_success(ip: Optional[str], login_name: str) -> None:
         _failures.pop(_keys(ip, login_name)[0][0], None)
 
 
-def password_check_lockout_seconds(user_id: int) -> int:
-    """What is left before this user may type their current password again (change-credentials); 0 if they may."""
+def reserve_password_check(session_key: str) -> int:
+    """Counts one current-password attempt (change-credentials) for this session BEFORE it is checked, so parallel
+    requests cannot get past the limit; a right password clears it (record_password_check_success). Returns what is
+    left of a lockout, in seconds, without counting anything; 0 when the attempt may go ahead."""
+    global _last_password_check_prune
     with _lock:
         now = time.monotonic()
-        failures, last = _password_check_failures.get(user_id, (0, now))
+        if len(_password_check_failures) > _MAX_KEYS and now - _last_password_check_prune >= _PRUNE_EVERY_SECONDS:
+            _last_password_check_prune = now
+            for key, (_, last) in list(_password_check_failures.items()):
+                if now - last >= LOCKOUT_SECONDS:
+                    del _password_check_failures[key]
+        failures, last = _password_check_failures.get(session_key, (0, now))
         remaining = LOCKOUT_SECONDS - (now - last)
-        return math.ceil(remaining) if failures >= MAX_FAILURES and remaining > 0 else 0
-
-
-def record_password_check_failure(user_id: int) -> None:
-    with _lock:
-        now = time.monotonic()
-        failures, last = _password_check_failures.get(user_id, (0, now))
+        if failures >= MAX_FAILURES and remaining > 0:
+            return math.ceil(remaining)
         if now - last >= LOCKOUT_SECONDS:
             failures = 0  # consecutive failures, not lifetime ones
-        _password_check_failures[user_id] = (failures + 1, now)
+        _password_check_failures[session_key] = (failures + 1, now)
+        return 0
 
 
-def record_password_check_success(user_id: int) -> None:
+def record_password_check_success(session_key: str) -> None:
     with _lock:
-        _password_check_failures.pop(user_id, None)
+        _password_check_failures.pop(session_key, None)
 
 
 def admin_exists(conn: sqlite3.Connection) -> bool:

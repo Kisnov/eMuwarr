@@ -96,13 +96,14 @@ def change_credentials(
     authorization: Optional[str] = Header(None),
 ) -> ChangeCredentialsResponse:
     from ..services.auth_service import (
-        password_check_lockout_seconds, record_password_check_failure, record_password_check_success,
-        update_password, update_username,
+        record_password_check_success, reserve_password_check, update_password, update_username,
     )
-    from ..security import verify_password
+    from ..security import hash_token, verify_password
     if not body.new_username and not body.new_password:
         raise HTTPException(status_code=400, detail=t("No hay ningún cambio que aplicar."))
-    wait = password_check_lockout_seconds(current_user["id"])
+    # Per session: a stolen one cannot lock the owner's own sessions out of changing the password.
+    session_key = hash_token(_resolve_token(authorization) or "")
+    wait = reserve_password_check(session_key)
     if wait:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -110,13 +111,13 @@ def change_credentials(
             headers={"Retry-After": str(wait)},
         )
     if not verify_password(body.current_password, current_user["password_hash"]):
-        record_password_check_failure(current_user["id"])
+        # Already counted by reserve_password_check.
         # 400, not 401 — this is "wrong current password", not an invalid
         # session token. The frontend's global 401 handler clears the
         # active session on any 401, which would otherwise log the user
         # out just for mistyping their current password.
         raise HTTPException(status_code=400, detail=t("La contraseña actual no es correcta."))
-    record_password_check_success(current_user["id"])
+    record_password_check_success(session_key)
     with _base() as conn:
         try:
             if body.new_username and body.new_username != current_user["username"]:

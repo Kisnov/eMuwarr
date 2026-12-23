@@ -231,6 +231,7 @@ def _login_sin_memoria():
     auth_service._password_check_failures.clear()
     auth_service._recorded.clear()
     auth_service._last_prune = float("-inf")
+    auth_service._last_password_check_prune = float("-inf")
     yield
 
 
