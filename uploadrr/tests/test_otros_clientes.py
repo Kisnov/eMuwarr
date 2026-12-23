@@ -137,19 +137,17 @@ def test_rtorrent_recibe_el_torrent_con_sus_datos_de_reanudacion(subida, monkeyp
     assert etiqueta == (subida.infohash, "pelis")
 
 
-@pytest.mark.parametrize(("opcion", "modo"), [({}, ssl.CERT_REQUIRED), ({"VERIFY_WEBUI_CERTIFICATE": False}, ssl.CERT_NONE)],
-                         ids=["por-defecto", "desactivado"])
-def test_rtorrent_comprueba_el_certificado_salvo_que_se_diga(subida, monkeypatch, opcion, modo):
+def test_rtorrent_comprueba_siempre_el_certificado(subida, monkeypatch):
     class Parada(Exception):
         pass
 
     def servidor(_url, context):
-        raise Parada(context.verify_mode)
+        raise Parada(context.verify_mode, context.check_hostname)
 
     monkeypatch.setattr(clients.xmlrpc.client, "Server", servidor)
     with pytest.raises(Parada) as parada:
-        subida(torrent_client="rtorrent", rtorrent_url="https://ejemplo.test", **opcion)
-    assert parada.value.args[0] == modo
+        subida(torrent_client="rtorrent", rtorrent_url="https://ejemplo.test")
+    assert parada.value.args == (ssl.CERT_REQUIRED, True)
 
 
 def test_sin_mediainfo_se_para_diciendo_que_falta(tmp_path, monkeypatch):

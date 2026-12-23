@@ -438,10 +438,8 @@ class Clients:
         tracker,
     ) -> None:
         """Add torrent to rTorrent with fast resume support."""
-        # The URL carries the user's password: a certificate that isn't valid is only accepted if the config says so.
-        verificar = client.get("VERIFY_WEBUI_CERTIFICATE", True)
-        contexto = ssl.create_default_context() if verificar else ssl._create_unverified_context()
-        rtorrent = xmlrpc.client.Server(client["rtorrent_url"], context=contexto)
+        # The URL carries the user's password, so the certificate is always checked (a private one goes in SSL_CERT_FILE).
+        rtorrent = xmlrpc.client.Server(client["rtorrent_url"], context=ssl.create_default_context())
         metainfo = bencode.bread(torrent_path)
 
         try:
