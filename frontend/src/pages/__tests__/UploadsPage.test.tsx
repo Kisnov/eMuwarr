@@ -179,6 +179,13 @@ describe('el banner del lote', () => {
     expect(apagado('Borrar lote')).toBe(false)
   })
 
+  it('a button that is off says why on a touch screen too: it is marked as help, so a tap opens its reason', async () => {
+    await filtrarPorLote()
+    expect(boton('Reintentar fallidas')!.hasAttribute('data-ayuda')).toBe(true)
+    expect(boton('Cancelar pendientes')!.hasAttribute('data-ayuda')).toBe(false)
+    expect(boton('Borrar lote')!.hasAttribute('data-ayuda')).toBe(false)
+  })
+
   it('«Cancelar pendientes» pregunta antes y, sin la casilla, cancela solo las de la cola', async () => {
     vi.mocked(cancelarLote).mockResolvedValue(accion({ canceladas: 3, intactas: 1 }))
     await filtrarPorLote()
@@ -1444,5 +1451,120 @@ describe('opening a detail', () => {
     await esperar(() => document.title === 'Película suelta (2024) · Subidas · eMuwarr')
     await pulsar(boton('Volver a Subidas'))
     expect(document.title).not.toContain('Película suelta')
+  })
+})
+
+describe('reads that cross', () => {
+  afterEach(() => { window.history.replaceState({}, '', '/') })
+  const otroFiltro = () => act(async () => {
+    window.history.pushState({}, '', '/uploads?status=failed')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+
+  it('an older read that fails late lays no error over the newer list', async () => {
+    window.history.replaceState({}, '', '/uploads')
+    const vieja = diferida<UploadJob[]>()
+    vi.mocked(getUploads).mockImplementationOnce(() => vieja.promesa)
+    await pagina(false)
+    await otroFiltro()
+    await esperar(() => document.querySelectorAll('tbody tr').length > 0)
+    await act(async () => { vieja.rechazar(new Error('503')) })
+    expect(texto()).not.toContain('Error al cargar los trabajos de subida.')
+    expect(document.querySelectorAll('tbody tr').length).toBeGreaterThan(0)
+  })
+
+  it('an older read that ends first does not take the spinner off the newer one still on its way', async () => {
+    window.history.replaceState({}, '', '/uploads?status=failed')
+    const vieja = diferida<UploadJob[]>()
+    const nueva = diferida<UploadJob[]>()
+    vi.mocked(getUploads)
+      // The filtered read asks for the unfiltered summary first, then its list.
+      .mockImplementationOnce(async () => [TANDA, LOTE_DE_UNO, SUELTA])
+      .mockImplementationOnce(() => vieja.promesa)
+      .mockImplementationOnce(() => nueva.promesa)
+    await pagina(false)
+    // Back to the list without filters: a new read while the filtered one is still out.
+    await act(async () => {
+      window.history.pushState({}, '', '/uploads')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(texto()).toContain('Cargando Subidas…')
+    await act(async () => { vieja.rechazar(new Error('503')) })
+    expect(texto()).toContain('Cargando Subidas…')
+    expect(texto()).not.toContain('Error al cargar los trabajos de subida.')
+    await act(async () => { nueva.resolver([SUELTA]) })
+    await esperar(() => document.querySelectorAll('tbody tr').length > 0)
+    expect(texto()).not.toContain('Cargando Subidas…')
+  })
+
+  // A silent refresh (a push notice or the safety tick) that starts while the visible read is out.
+  const refrescoSilencioso = async () => {
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        for (const [t, cb] of vi.mocked(suscribirse).mock.calls) {
+          if (t === 'subida-estado') (cb as (a: unknown) => void)({ tipo: t })
+        }
+        await vi.advanceTimersByTimeAsync(500)
+      })
+    } finally { vi.useRealTimers() }
+  }
+
+  it('a silent refresh that overtakes the visible read does not leave the spinner on an empty list', async () => {
+    window.history.replaceState({}, '', '/uploads')
+    const visible = diferida<UploadJob[]>()
+    vi.mocked(getUploads)
+      .mockImplementationOnce(() => visible.promesa)
+      .mockImplementationOnce(async () => [])
+    await pagina(false)
+    expect(texto()).toContain('Cargando Subidas…')
+    await refrescoSilencioso()
+    await act(async () => { visible.resolver([]) })
+    await esperar(() => !texto().includes('Cargando Subidas…'))
+    expect(texto()).not.toContain('Cargando Subidas…')
+  })
+
+  it('when the visible read and a silent refresh that overtook it both fail, the error shows', async () => {
+    window.history.replaceState({}, '', '/uploads')
+    const visible = diferida<UploadJob[]>()
+    vi.mocked(getUploads)
+      .mockImplementationOnce(() => visible.promesa)
+      .mockImplementationOnce(async () => { throw new Error('503') })
+    await pagina(false)
+    await refrescoSilencioso()
+    await act(async () => { visible.rechazar(new Error('503')) })
+    await esperar(() => texto().includes('Error al cargar los trabajos de subida.'))
+    expect(texto()).not.toContain('Cargando Subidas…')
+  })
+
+  it('a silent refresh that overtook a visible read which then answered, and failed afterwards, shows the error', async () => {
+    window.history.replaceState({}, '', '/uploads')
+    const visible = diferida<UploadJob[]>()
+    const silencioso = diferida<UploadJob[]>()
+    vi.mocked(getUploads)
+      .mockImplementationOnce(() => visible.promesa)
+      .mockImplementationOnce(() => silencioso.promesa)
+    await pagina(false)
+    await refrescoSilencioso()
+    // The visible read answers after the silent one started: its list gives way to the newer read.
+    await act(async () => { visible.resolver([SUELTA]) })
+    expect(texto()).not.toContain('Error al cargar los trabajos de subida.')
+    await act(async () => { silencioso.rechazar(new Error('503')) })
+    await esperar(() => texto().includes('Error al cargar los trabajos de subida.'))
+    expect(texto()).not.toContain('Cargando Subidas…')
+  })
+
+  it('a silent refresh that fails after a visible read put its list on screen stays quiet', async () => {
+    window.history.replaceState({}, '', '/uploads')
+    const silencioso = diferida<UploadJob[]>()
+    vi.mocked(getUploads)
+      .mockImplementationOnce(async () => [SUELTA])
+      .mockImplementationOnce(() => silencioso.promesa)
+    await pagina(false)
+    await esperar(() => document.querySelectorAll('tbody tr').length > 0)
+    await refrescoSilencioso()
+    await act(async () => { silencioso.rechazar(new Error('503')) })
+    expect(texto()).not.toContain('Error al cargar los trabajos de subida.')
+    expect(document.querySelectorAll('tbody tr').length).toBeGreaterThan(0)
   })
 })

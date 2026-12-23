@@ -26,28 +26,36 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
 }) {
   const [children, setChildren] = useState<LibraryItemResponse[]>([])
   const [loading, setLoading] = useState(true)
+  // The first read failed: said as such, with a retry, not as «Sin temporadas».
+  const [failed, setFailed] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
   // Solo cuenta la última petición, la de entrar o la de tras una sincronización: una más vieja no pisa la nueva.
   const ultimaPedida = useRef(0)
+  // Whether this parent's list has been read once: a refresh that fails keeps it, but with none there is nothing to keep.
+  const leida = useRef(false)
+  const tituloRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     const esta = ++ultimaPedida.current
+    leida.current = false
     setLoading(true)
+    setFailed(false)
     getLibrary({ parent_id: parentId, type: childType, limit: 500 })
-      .then(r => { if (esta === ultimaPedida.current) setChildren(r.items) })
-      .catch(() => { if (esta === ultimaPedida.current) setChildren([]) })
+      .then(r => { if (esta === ultimaPedida.current) { leida.current = true; setChildren(r.items) } })
+      .catch(() => { if (esta === ultimaPedida.current) { setChildren([]); setFailed(true) } })
       .finally(() => { if (esta === ultimaPedida.current) setLoading(false) })
   }, [parentId, childType, reloadKey])
 
   // Tras una sincronización se vuelven a pedir sin «Cargando…»: la tabla, su desplazamiento y lo desplegado se quedan.
   // Si falla, se queda lo que había.
+  // With no list yet (it overtook the first read, which then gave way), its failure is shown with the retry.
   const lastInvalidatedAt = useContext(SyncContext)?.lastInvalidatedAt ?? 0
   useEffect(() => {
     if (!lastInvalidatedAt) return
     const esta = ++ultimaPedida.current
     getLibrary({ parent_id: parentId, type: childType, limit: 500 })
-      .then(r => { if (esta === ultimaPedida.current) setChildren(r.items) })
-      .catch(() => {})
+      .then(r => { if (esta === ultimaPedida.current) { leida.current = true; setChildren(r.items); setFailed(false) } })
+      .catch(() => { if (esta === ultimaPedida.current && !leida.current) { setChildren([]); setFailed(true) } })
       .finally(() => { if (esta === ultimaPedida.current) setLoading(false) })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando algo invalida la lista
   }, [lastInvalidatedAt])
@@ -62,7 +70,7 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
   return (
     <div className="hijos-seccion">
       <div className="hijos-titulo">
-        <h2 className="hijos-nombre">{title}</h2>
+        <h2 className="hijos-nombre" ref={tituloRef} tabIndex={-1}>{title}</h2>
         {!loading && children.length > 0 && <span className="hijos-cuenta">{children.length}</span>}
         {/* La flecha apunta a donde va a ir la tabla: arriba para comerse el
             hueco de la ficha, abajo para devolvérselo. Mismo .tree-expander
@@ -84,6 +92,15 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
       </div>
       {loading ? (
         <div className="hijos-aviso">{t('Cargando…')}</div>
+      ) : failed ? (
+        <div className="hijos-aviso" role="alert">
+          {t('No se pudo cargar')}{' '}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => {
+            // The button goes with the error: the focus stays in the section, on its title.
+            setReloadKey(k => k + 1)
+            tituloRef.current?.focus()
+          }}>{t('Reintentar')}</button>
+        </div>
       ) : children.length === 0 ? (
         <div className="hijos-aviso">{emptyLabel}</div>
       ) : (
