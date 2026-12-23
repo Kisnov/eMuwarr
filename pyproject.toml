@@ -39,6 +39,8 @@ dev = [
     # Throwaway CAs and certificates for the TLS tests of integrations/http_cliente.py.
     "cryptography>=42.0.0",
 ]
+# The journeys of tests/browser, with the machine's own Chrome.
+browser = ["playwright>=1.66.1"]
 
 [project.scripts]
 emuwarr = "emuwarez_uploadrr.cli:main"
