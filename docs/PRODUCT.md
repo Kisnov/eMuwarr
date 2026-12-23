@@ -8,23 +8,23 @@ web
 
 ## Users
 
-Uploaders hispanohablantes de eMuwarez (tracker privado UNIT3D, https://emu-warez.com) con Radarr y Sonarr
-en un NAS doméstico. No es una herramienta genérica para cualquier tracker. Saben lo que es
+Uploaders de trackers privados UNIT3D, sobre todo hispanohablantes (eMuwarez, https://emu-warez.com, es el primero),
+con Radarr y Sonarr en un NAS doméstico. Saben lo que es
 un release, un pack, un trump o el seeding; quieren subir contenido de su biblioteca, a menudo para cubrir peticiones con
 recompensa, sin hacerlo a mano. Trabajan sobre todo en escritorio (1280-1440 px); el móvil sirve para mirar el estado y
 alguna acción suelta.
 
 ## Product Purpose
 
-Convierte la biblioteca de Radarr/Sonarr en subidas correctas a eMuwarez sin cambiar los nombres de la biblioteca: sincroniza, cruza con
-las peticiones abiertas y con lo que ya hay en el tracker, genera el nombre con la nomenclatura de eMuwarez, enlaza los
+Convierte la biblioteca de Radarr/Sonarr en subidas correctas a cada tracker configurado sin cambiar los nombres de la biblioteca: sincroniza, cruza con
+las peticiones abiertas y con lo que ya hay en el tracker, genera el nombre con la nomenclatura del tracker, enlaza los
 ficheros en una carpeta de subidas aparte (para seguir sembrando) y lanza la subida con Uploadrr, que va dentro de la
 imagen. El éxito es subir más y bien (sin rechazos ni duplicados) con menos trabajo manual.
 
 ## Positioning
 
-Una herramienta hecha para pocos trackers (eMuwarez, N.O.B.S y Milnueve): conoce su nomenclatura, sus peticiones, su
-catálogo y su límite de API, y trabaja sobre la biblioteca real del NAS sin cambiar el nombre de sus ficheros.
+Una herramienta hecha para una lista cerrada de trackers UNIT3D, no para cualquiera: cada uno tiene su definición en
+`uploadrr/data/trackers/` (categorías, normas, nomenclatura y límite de API; ver [trackers](trackers.md)). Trabaja sobre la biblioteca real del NAS sin cambiar el nombre de sus ficheros.
 
 ## Operating Context
 
@@ -36,14 +36,14 @@ catálogo y su límite de API, y trabaja sobre la biblioteca real del NAS sin ca
 
 ## Capabilities and Constraints
 
-- Interfaz, README y docs en castellano.
+- Interfaz en castellano (por defecto), inglés y catalán. README y docs de usuario en castellano primero.
 - Nunca se renombra un fichero de la biblioteca ni se escribe en uno que comparta inodo con un torrent que se siembra:
   Jellyfin usa los nombres de Sonarr/Radarr. Un MKV con un solo enlace recibe en su sitio el nombre de las pistas y el
   título interno.
 - Autoalojado y de un solo proceso: SQLite, un uvicorn, bus de eventos en memoria; sin servicios externos propios. El
   servidor avisa por `/api/eventos` en vez de que la interfaz sondee.
-- Ningún secreto a la vista: las claves de eMuwarez y TMDb nunca salen en logs, respuestas ni pantallas.
-- La API de eMuwarez admite 30 llamadas por minuto, compartidas con Uploadrr.
+- Ningún secreto a la vista: las claves de los trackers y TMDb nunca salen en logs, respuestas ni pantallas.
+- Cada tracker tiene su límite de API (eMuwarez, 30 llamadas por minuto), compartido con Uploadrr.
 
 ## Brand Commitments
 
