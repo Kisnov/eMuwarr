@@ -521,12 +521,15 @@ def test_con_la_carpeta_un_nivel_mas_arriba_no_se_retiene_lo_que_se_encuentra(
     for n in range(12):
         (carpeta_dir / f"Pelicula.{n}.20{10 + n}.1080p.WEB-DL.H.264-GRUPO.mkv").write_bytes(b"x" * 10)
     _escanear(conn, instancia)
-    conn.execute("UPDATE library_items SET local_status = 'Faltante' WHERE instance_id = ? AND external_id = ?",
-                 (instancia.id, f"peli:{PELI}"))
+    conn.execute("UPDATE library_items SET local_status = 'Faltante', tmdb_id = 872585, title = 'Confirmada' "
+                 "WHERE instance_id = ? AND external_id = ?", (instancia.id, f"peli:{PELI}"))
     conn.commit()
     _mover(conn, instancia, tmp_path)
     assert _escanear(conn, instancia) == (15, 0)
     filas = _sin_series(conn, instancia)
+    # The film's new row keeps what the user confirmed on TMDb.
+    assert [(f["title"], f["path"]) for f in filas.values() if f["tmdb_id"] == 872585] == [
+        ("Confirmada", str(carpeta_dir / PELI))]
     assert len(filas) == 15 and {f["local_status"] for f in filas.values()} == {"Disponible"}
 
 
@@ -581,8 +584,8 @@ def test_la_api_quita_solo_el_conjunto_retenido_que_se_mostro(
     for params in (abierto, {"accepted_removals": 1}):
         negado = client.post(ruta, headers=auth_headers, params=params).json()
         assert negado["errors"] == [
-            "Los vídeos retenidos ya no son los que confirmaste quitar: no se ha quitado ninguno; vuelve a confirmarlo "
-            "en Instancias. 1 vídeo(s) de la carpeta «Manual» no se ven, quizá porque su disco no está montado o ha "
+            "Los vídeos retenidos ya no son los que confirmaste quitar: no se ha quitado ninguno de ellos; vuelve a "
+            "confirmarlo en Instancias. 1 vídeo(s) de la carpeta «Manual» no se ven, quizá porque su disco no está montado o ha "
             "cambiado: no se ha borrado ninguno y no se suben mientras. Si ya no están, quítalos desde Instancias."]
         assert set(_sin_series(conn, instancia)) == {f"peli:{PELI}", *(f"episode:{c}" for c in CAPITULOS)}
     assert not client.post(ruta, headers=auth_headers, params=ahora).json()["errors"]

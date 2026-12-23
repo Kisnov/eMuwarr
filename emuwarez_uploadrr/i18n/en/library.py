@@ -35,10 +35,10 @@ library: dict[str, str] = {
     "borrado ninguno y no se suben mientras. Si ya no están, quítalos desde Instancias.":
         "{n} video(s) in the folder “{nombre}” can't be seen, perhaps because their disk is not mounted or has changed: "
         "none was deleted and they are not uploaded meanwhile. If they are really gone, remove them from Instances.",
-    "Los vídeos retenidos ya no son los que confirmaste quitar: no se ha quitado ninguno; vuelve a confirmarlo en "
-    "Instancias.":
-        "The held videos are no longer the ones you confirmed removing: none was removed; confirm it again in "
-        "Instances.",
+    "Los vídeos retenidos ya no son los que confirmaste quitar: no se ha quitado ninguno de ellos; vuelve a "
+    "confirmarlo en Instancias.":
+        "The held videos are no longer the ones you confirmed removing: none of them was removed; confirm it "
+        "again in Instances.",
     "El elemento {item_id} no es de una carpeta manual": "Item {item_id} is not from a manual folder",
     "Esta ficha es una película: elige una película de TMDb": "This entry is a movie: choose a movie from TMDb",
     "Esta ficha es una serie: elige una serie de TMDb": "This entry is a series: choose a series from TMDb",

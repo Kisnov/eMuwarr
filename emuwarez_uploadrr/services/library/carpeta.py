@@ -236,7 +236,7 @@ def _seguir_reteniendo(conn, instance_id: int, raiz: str, visto: str, ultimo_id:
       held removals, a pool that lost one of its disks looks just like it: all of them are held.
     Only rows from before the scan count (`ultimo_id`); the mass loss counts the rows inside the folder alone (one that
     moved drops what it had elsewhere). A row whose file the scan found (`ficheros`) under another row, as when the
-    folder is now one above, lost nothing: it is not held."""
+    folder is now one above, lost nothing: it is not held (a film's new row takes over what the user confirmed)."""
     base = os.path.normpath(raiz)
     prefijo = base if base.endswith(os.sep) else base + os.sep
     filas = conn.execute(
@@ -757,10 +757,16 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
             on_progress(hechos)
         return item
 
+    por_ruta = {f["path"]: f["external_id"] for f in conn.execute(
+        "SELECT path, external_id FROM library_items WHERE instance_id = ? AND item_type = ? AND path IS NOT NULL",
+        (instance.id, MediaKind.MOVIE.value))}
     for ruta, info in peliculas:
         rel = _relative_path(ruta, raiz)
         external_id = f"peli:{rel}"
         guardada = _guardada(conn, instance.id, MediaKind.MOVIE.value, external_id)
+        if not guardada and ruta in por_ruta:
+            # The folder is now one above or below: the same file under another name keeps what the user confirmed.
+            guardada = _guardada(conn, instance.id, MediaKind.MOVIE.value, por_ruta[ruta])
         # Con la carpeta en otra ruta, otro fichero con el mismo nombre no hereda la ficha: solo si pesa lo mismo.
         # A disc whose largest stream is now another one is still the same disc.
         same_disc = disc_folder_root(ruta) is not None and disc_folder_root(guardada.get("path")) == disc_folder_root(ruta)
@@ -824,7 +830,7 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
             nombre=instance.name, n=len(sin_ver))
         if accepted_removals and not confirmado:
             held["message"] = i18n.t("Los vídeos retenidos ya no son los que confirmaste quitar: no se ha quitado "
-                                     "ninguno; vuelve a confirmarlo en Instancias.") + " " + held["message"]
+                                     "ninguno de ellos; vuelve a confirmarlo en Instancias.") + " " + held["message"]
     return hechos, len(sin_ver)
 
 
