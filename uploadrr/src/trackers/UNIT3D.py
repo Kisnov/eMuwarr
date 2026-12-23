@@ -349,6 +349,8 @@ class Unit3d:
             eventos.emitir("subido", torrent_id=meta["subido"]["id"], url=url)
             eventos.fase("envio", "hecha")
             print(f"Torrent URL: {url}", flush=True)
+        elif not dudoso:  # a yes with a link that carries no id: closed as when there is no link, without `subido`
+            eventos.fase("envio", "hecha")
         # El tracker firma el .torrent: el que se le da al cliente es el que se descarga aquí,
         # con la misma autenticación que la subida (eMuwarez da 403 sin ella): la pone el cliente.
         if content is None:

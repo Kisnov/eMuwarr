@@ -1221,6 +1221,17 @@ def test_un_200_solo_cierra_el_envio_si_dice_que_si_o_que_no(tracker, emu, uploa
     assert _envio(emu, upload_meta, tmp_path)[1] == (["empieza", "hecha"] if cerrado else ["empieza"])
 
 
+def test_un_si_con_un_enlace_sin_id_cierra_el_envio_sin_ficha(tracker, emu, upload_meta, signed_torrent, tmp_path, capsys):
+    """Sin `hecha` la app la daba por incierta (envío abierto y sin `subido`) aunque el tracker dijo que sí."""
+    tracker.routes[("POST", UPLOAD)] = lambda q: (200, {"success": True, "data": f"{tracker.url}/torrent/download/x.rsskey"})
+    tracker.routes[("GET", "/torrent/download/x.rsskey")] = lambda q: (200, signed_torrent)
+
+    ok, envio, orden = _envio(emu, upload_meta, tmp_path)
+    assert ok is True and envio == ["empieza", "hecha"]
+    assert "subido" not in orden
+    assert "Torrent URL:" not in capsys.readouterr().out
+
+
 def test_un_429_no_deja_duda_porque_el_tracker_no_lo_proceso(tracker, emu, upload_meta, sleeps, tmp_path):
     answers = iter([(429, b"", ("Retry-After", "1")), (422, {"success": False, "message": "mal"})])
     tracker.routes[("POST", UPLOAD)] = lambda q: next(answers)
