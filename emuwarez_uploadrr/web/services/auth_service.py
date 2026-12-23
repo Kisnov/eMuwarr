@@ -35,6 +35,9 @@ _MAX_KEYS = 1000
 _PRUNE_EVERY_SECONDS = 60
 _USERNAME_MAX_LEN = 128
 _failures: dict[tuple[str, Optional[str]], tuple[int, float]] = {}
+# The same limit for the current password a signed-in user types to change their credentials, by user id and from any
+# IP: whoever holds a stolen session must not get unlimited guesses at it. Bounded by the number of users.
+_password_check_failures: dict[int, tuple[int, float]] = {}
 _last_prune = float("-inf")
 _lock = threading.Lock()
 
@@ -105,6 +108,29 @@ def seconds_since_password_change(conn: sqlite3.Connection, username: str) -> Op
 def record_success(ip: Optional[str], login_name: str) -> None:
     with _lock:
         _failures.pop(_keys(ip, login_name)[0][0], None)
+
+
+def password_check_lockout_seconds(user_id: int) -> int:
+    """What is left before this user may type their current password again (change-credentials); 0 if they may."""
+    with _lock:
+        now = time.monotonic()
+        failures, last = _password_check_failures.get(user_id, (0, now))
+        remaining = LOCKOUT_SECONDS - (now - last)
+        return math.ceil(remaining) if failures >= MAX_FAILURES and remaining > 0 else 0
+
+
+def record_password_check_failure(user_id: int) -> None:
+    with _lock:
+        now = time.monotonic()
+        failures, last = _password_check_failures.get(user_id, (0, now))
+        if now - last >= LOCKOUT_SECONDS:
+            failures = 0  # consecutive failures, not lifetime ones
+        _password_check_failures[user_id] = (failures + 1, now)
+
+
+def record_password_check_success(user_id: int) -> None:
+    with _lock:
+        _password_check_failures.pop(user_id, None)
 
 
 def admin_exists(conn: sqlite3.Connection) -> bool:

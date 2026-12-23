@@ -172,6 +172,39 @@ def test_pasados_los_15_minutos_se_puede_volver_a_probar(client, admin_token, re
     assert _login(client).status_code == 200
 
 
+def _cambiar(client, token, actual, nueva="OtraClave2!segura"):
+    return client.post("/api/auth/change-credentials", headers={"Authorization": f"Bearer {token}"},
+                       json={"current_password": actual, "new_password": nueva})
+
+
+def test_la_clave_actual_al_cambiar_credenciales_tambien_se_bloquea(client, admin_token, reloj):
+    """Whoever holds a session must not get unlimited guesses at the current password: the login's limit, per user."""
+    for _ in range(MAX_FAILURES):
+        assert _cambiar(client, admin_token, "Incorrecta1!").status_code == 400
+    resp = _cambiar(client, admin_token, CLAVE)
+    assert resp.status_code == 429 and int(resp.headers["Retry-After"]) == LOCKOUT_SECONDS
+    assert _login(client).status_code == 200  # the login of that user is a separate count
+
+    reloj[0] += LOCKOUT_SECONDS
+    assert _cambiar(client, admin_token, CLAVE).status_code == 200
+
+
+def test_el_bloqueo_de_la_clave_actual_es_por_usuario_aunque_cambie_la_ip(client, admin_token):
+    for _ in range(MAX_FAILURES):
+        _cambiar(client, admin_token, "Incorrecta1!")
+    otra_ip = TestClient(client.app, client=("10.9.9.9", 50000))
+    assert _cambiar(otra_ip, admin_token, CLAVE).status_code == 429
+
+
+def test_acertar_la_clave_actual_pone_su_contador_a_cero(client, admin_token):
+    for _ in range(MAX_FAILURES - 1):
+        _cambiar(client, admin_token, "Incorrecta1!")
+    assert _cambiar(client, admin_token, CLAVE).status_code == 200
+    for _ in range(MAX_FAILURES - 1):
+        assert _cambiar(client, admin_token, "Incorrecta1!").status_code == 400
+    assert _cambiar(client, admin_token, "OtraClave2!segura", nueva="TerceraClave3!segura").status_code == 200
+
+
 def test_los_fallos_viejos_no_suman(reloj):
     for _ in range(MAX_FAILURES - 1):
         record_failure("1.1.1.1", "ana")
