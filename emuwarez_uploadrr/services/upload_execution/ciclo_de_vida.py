@@ -538,7 +538,8 @@ def quitar_enlaces_pendientes(conn, recien: frozenset[str] = frozenset()) -> Non
                 and not propio and not upload_folder.delete_from_uploads(ruta) \
                 and upload_folder.in_uploads_folder(ruta) and not _ya_no_esta(ruta):
             quedan.append(ruta)  # a permission or I/O error, not one already gone or outside the uploads folder
-    set_json_state(conn, ENLACES_POR_QUITAR, {**pendientes, "quitar": quedan} if quedan else None)
+    # Those left are not in "siembra", so it has done its job: kept, it would protect a path nobody seeds any more.
+    set_json_state(conn, ENLACES_POR_QUITAR, {"quitar": quedan, "siembra": []} if quedan else None)
     conn.commit()
 
 

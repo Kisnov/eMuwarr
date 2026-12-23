@@ -453,7 +453,7 @@ def test_un_enlace_que_no_se_pudo_quitar_se_intenta_otra_vez(biblioteca, monkeyp
     atascado, ya_borrado = (prepare_single_file(f, root=biblioteca["uploads"])["ruta"] for f in biblioteca["ficheros"])
     conn = connect()
     init_db(conn)
-    trabajos = [_subida(conn, "failed", atascado), _subida(conn, "failed", ya_borrado)]
+    trabajos = [_subida(conn, "failed", atascado), _subida(conn, "completed", ya_borrado)]
     conn.commit()
     os.unlink(ya_borrado)
     quitar = os.unlink
@@ -468,7 +468,7 @@ def test_un_enlace_que_no_se_pudo_quitar_se_intenta_otra_vez(biblioteca, monkeyp
         for job in trabajos:
             assert delete_upload_job(job, confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)["ok"]
         reconcile_interrupted_jobs(conn)
-        assert get_json_state(conn, ciclo_de_vida.ENLACES_POR_QUITAR)["quitar"] == [atascado]
+        assert get_json_state(conn, ciclo_de_vida.ENLACES_POR_QUITAR) == {"quitar": [atascado], "siembra": []}
 
     reconcile_interrupted_jobs(conn)
 
