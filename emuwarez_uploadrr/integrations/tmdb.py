@@ -72,6 +72,17 @@ def get_movie_title(tmdb_id: int, *, language: str = "es-ES", api_key: str | Non
     return title or (data.get("original_title") or "").strip() or None
 
 
+def get_alternative_titles(kind: str, tmdb_id: str | int, *, api_key: str | None = None, conn=None) -> list[str]:
+    """The other titles of /movie/{id} or /tv/{id} (`kind`), the ones of the English-speaking countries first."""
+    _key = api_key or _get_tmdb_api_key(conn)
+    if not _key:
+        raise IntegrationError(t("TMDb API key no configurada"))
+    data = request_json("GET", f"{_TMDB_BASE}/{kind}/{int(tmdb_id)}/alternative_titles?api_key={_key}", solo_seguras=True)
+    found = (data.get("titles") or data.get("results") or []) if isinstance(data, dict) else []
+    rows = [r for r in found if isinstance(r, dict) and isinstance(r.get("title"), str) and r["title"].strip()]
+    return [r["title"].strip() for r in sorted(rows, key=lambda r: r.get("iso_3166_1") not in ("US", "GB"))]
+
+
 def get_images(kind: str, tmdb_id: str, *, language: str = "es-ES", api_key: str | None = None,
                conn=None) -> tuple[str | None, str | None]:
     """(poster_path, backdrop_path) de /movie/{id} o /tv/{id} (`kind` = "movie" o "tv"); el póster sale en ese

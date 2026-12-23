@@ -14,7 +14,6 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'requests', label: t('Peticiones'), icon: 'requests' },
   { id: 'uploads', label: t('Subidas'), icon: 'uploads' },
   { id: 'stats', label: t('Estadísticas'), icon: 'stats' },
-  { id: 'guide', label: t('Guía'), icon: 'guide' },
   { id: 'tasks', label: t('Tareas'), icon: 'tasks' },
   { id: 'instances', label: t('Instancias'), icon: 'instances' },
   { id: 'logs', label: 'Logs', icon: 'logs' },

@@ -2,6 +2,7 @@ import {
   useState, useEffect, useCallback, useId, useRef, type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction,
 } from 'react'
 import { getInstances, addInstance, updateInstance, testInstance, syncInstance, deleteInstance } from '../api/instances'
+import type { AcceptedRemovals } from '../api/instances'
 import { getDashboardSummary } from '../api/dashboard'
 import { getScheduledTasks, type ScheduledTask } from '../api/scheduledTasks'
 import { testArrConnection, type IntegrationTestResult } from '../api/integrationTests'
@@ -116,19 +117,30 @@ function ConfirmarEliminar({ instancia, onCancelar, onConfirmar }: {
   )
 }
 
-// Radarr/Sonarr stopped listing most of its titles and the sync kept them: removing them asks first, with the count.
+// The button that removes what a sync held back: titles for Radarr/Sonarr, videos for a manual folder.
+function removeHeldLabel(type: string, n: number) {
+  return type === 'carpeta' ? t('Quitar {n} vídeos', { n }) : t('Quitar {n} títulos', { n })
+}
+
+// Radarr/Sonarr stopped listing most of its titles, or a manual folder can't see some of its videos, and the sync kept
+// them: removing them asks first, with the count.
 function ConfirmRemoveHeld({ instance, held, onCancel, onConfirm }: {
   instance: InstanceSafeResponse; held: number; onCancel: () => void; onConfirm: () => void
 }) {
+  const folder = instance.type === 'carpeta'
   return (
-    <Modal titulo={<>{t('Quitar {n} títulos de «{name}»', { n: held, name: instance.name })}</>} onClose={onCancel} className="inst-modal-borrar">
+    <Modal titulo={<>{folder
+      ? t('Quitar {n} vídeos de «{name}»', { n: held, name: instance.name })
+      : t('Quitar {n} títulos de «{name}»', { n: held, name: instance.name })}</>} onClose={onCancel} className="inst-modal-borrar">
       <div className="modal-body">
         <p className="inst-modal-texto">
-          {t('Se vuelve a sincronizar y los títulos que ya no liste salen de la biblioteca, con sus cruces con peticiones. Las subidas se quedan en el historial y tus archivos no se tocan.')}
+          {folder
+            ? t('Se vuelve a escanear la carpeta y los vídeos que sigan sin verse salen de la biblioteca, con su ficha de TMDb. Las subidas se quedan en el historial y tus archivos no se tocan.')
+            : t('Se vuelve a sincronizar y los títulos que ya no liste salen de la biblioteca, con sus cruces con peticiones. Las subidas se quedan en el historial y tus archivos no se tocan.')}
         </p>
         <div className="inst-modal-acciones">
           <button className="btn btn-secondary" type="button" onClick={onCancel} autoFocus>{t('Cancelar')}</button>
-          <button className="btn btn-danger" type="button" onClick={onConfirm}>{t('Quitar {n} títulos', { n: held })}</button>
+          <button className="btn btn-danger" type="button" onClick={onConfirm}>{removeHeldLabel(instance.type, held)}</button>
         </div>
       </div>
     </Modal>
@@ -305,7 +317,7 @@ function StatusLines({ inst, health, syncing, onRemoveHeld }: {
               {sync.error && <span className={`inst-status__reason${tone('sync', sync.partial ? 'aviso' : 'error')}`}>{sync.error}</span>}
               {(sync.held ?? 0) > 0 && (
                 <span className="inst-status__action">
-                  <BusyButton busy={syncing} onPress={onRemoveHeld}>{t('Quitar {n} títulos', { n: sync.held ?? 0 })}</BusyButton>
+                  <BusyButton busy={syncing} onPress={onRemoveHeld}>{removeHeldLabel(inst.type, sync.held ?? 0)}</BusyButton>
                 </span>
               )}
             </>
@@ -503,8 +515,9 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   const addBusy = useRef(false)
   const saveBusy = useRef(false)
   const [aEliminar, setAEliminar] = useState<InstanceSafeResponse | null>(null)
-  // The instance whose held titles are about to be removed, with the count the user is shown (and accepts).
-  const [removing, setRemoving] = useState<{ inst: InstanceSafeResponse; held: number } | null>(null)
+  // The instance whose held titles are about to be removed, with the count the user is shown (and accepts) and which
+  // ones it is, kept as they were when the dialog opened: the list can change behind it.
+  const [removing, setRemoving] = useState<{ inst: InstanceSafeResponse } & AcceptedRemovals | null>(null)
   const botonAnadir = useRef<HTMLButtonElement>(null)
   // El botón que abrió el alta (el de la cabecera o el del estado vacío): «Cancelar» devuelve ahí el foco.
   const origenAlta = useRef<HTMLElement | null>(null)
@@ -553,7 +566,9 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
       setSyncResults(p => ({ ...p, [id]: syncOutcome(inst) }))
     }
     for (const inst of list) {
-      if (inst.sync_run?.running && !followedSyncs.current.has(inst.id)) followedSyncs.current.set(inst.id, seq)
+      // One asked for here is followed from its own answer on (handleSync): a read before it may show an older run.
+      if (!inst.sync_run?.running || syncsInFlight.current.has(inst.id) || followedSyncs.current.has(inst.id)) continue
+      followedSyncs.current.set(inst.id, seq)
     }
   }, [])
   // Con `silencioso` no se vuelve a la pantalla de carga: solo se refrescan los datos (y la salud de cada instancia).
@@ -818,17 +833,18 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
     }
   }
 
-  async function handleSync(inst: InstanceSafeResponse, acceptedRemovals = 0) {
+  async function handleSync(inst: InstanceSafeResponse, accepted?: AcceptedRemovals) {
     const id = inst.id
     const carpeta = inst.type === 'carpeta'
     if (syncsInFlight.current.has(id)) return
     syncsInFlight.current.add(id)
+    followedSyncs.current.delete(id)
     pin(id)
     setBusy(setSyncingIds, id, true)
     setSyncResults(p => ({ ...p, [id]: { tono: 'neutro', texto: carpeta ? t('Escaneando…') : t('Sincronizando…') } }))
     try {
       // It goes on in the server and may take minutes: `load` says how it ended, now or on `sync-terminada`.
-      await syncInstance(id, acceptedRemovals)
+      await syncInstance(id, accepted)
       followedSyncs.current.set(id, loadSeq.current)
     } catch (e: unknown) {
       setSyncResults(p => ({ ...p, [id]: { tono: 'error', texto: e instanceof Error && e.message ? e.message : t('Error de sincronización') } }))
@@ -842,9 +858,9 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
   // Returns the failure reason for the dialog to show; after a delete, focus goes to the row opened instead (or the add button).
   function removeHeld() {
     if (!removing) return
-    const { inst, held } = removing
+    const { inst, held, heldSet } = removing
     setRemoving(null)
-    void handleSync(inst, held)
+    void handleSync(inst, { held, heldSet })
     // The button that asked goes away once they are removed: the focus goes to «Sincronizar», which says it runs.
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-sync="${inst.id}"]`)?.focus())
   }
@@ -1075,8 +1091,8 @@ export function InstancesPage({ onNavigate }: { onNavigate?: (page: string) => v
       syncResult={syncResults[inst.id]} stacked={stacked} panelId={panelId} testing={testingIds.has(inst.id)}
       syncing={syncingIds.has(inst.id) || !!inst.sync_run?.running} editLocked={editingId !== null && editingId !== inst.id}
       onTest={() => handleTest(inst)} onSync={() => handleSync(inst)}
-      onRemoveHeld={() => setRemoving({ inst, held: inst.last_sync?.held ?? 0 })} onEdit={() => startEdit(inst)}
-      onDelete={() => setAEliminar(inst)} onFocusInside={() => pin(inst.id)} editForm={editFormFor(inst)} />
+      onRemoveHeld={() => setRemoving({ inst, held: inst.last_sync?.held ?? 0, heldSet: inst.last_sync?.held_set ?? null })}
+      onEdit={() => startEdit(inst)} onDelete={() => setAEliminar(inst)} onFocusInside={() => pin(inst.id)} editForm={editFormFor(inst)} />
   )
 
   const besideList = !stacked && instances.length > 0

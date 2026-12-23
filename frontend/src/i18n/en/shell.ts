@@ -7,7 +7,6 @@ export const shell: Record<string, string> = {
   'Peticiones': 'Requests',
   'Subidas': 'Uploads',
   'Estadísticas': 'Stats',
-  'Guía': 'Guide',
   'Tareas': 'Tasks',
   'Instancias': 'Instances',
   'Configuración': 'Settings',

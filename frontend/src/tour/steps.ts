@@ -73,14 +73,6 @@ export const TOUR_STEPS: TourStep[] = [
     description: t('Cómo evoluciona tu cuenta en cada tracker (ritmo y gráficos de ratio, subido, bajado y bonus, con una instantánea al día; en eMuwarez, también tus objetivos) y, debajo, las cifras de tu biblioteca y tus peticiones.'),
   },
   {
-    id: 'guide',
-    tab: 'guide',
-    selector: '[data-tour="guide-content"]',
-    title: t('Guía'),
-    placement: 'top-center',
-    description: t('La referencia de nomenclatura oficial de eMuwarez: cómo se nombra un archivo correctamente, campo a campo.'),
-  },
-  {
     id: 'tasks',
     tab: 'tasks',
     selector: '[data-tour="tasks-content"]',

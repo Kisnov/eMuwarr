@@ -16,6 +16,7 @@ from .base import (
 from ..i18n import t
 from ..services.full_disc import FULL_BLURAY, FULL_DVD, dvd_root, is_full_disc
 from ..models import LibraryItem, LocalStatus, MediaKind, NomenclatureStatus
+from ..release_names import arr_release_name
 
 
 # ---------------------------------------------------------------------------
@@ -267,7 +268,8 @@ def movie_to_library_item(
         size_bytes=movie_file.get("size") if isinstance(movie_file, dict) else None,
         local_status=local_status,
         nomenclature_status=_nomenclature(path, has_file),
-        raw_json=json.dumps({c: movie.get(c) for c in CAMPOS_RAW_JSON}, ensure_ascii=False),
+        raw_json=json.dumps({**{c: movie.get(c) for c in CAMPOS_RAW_JSON}, **arr_release_name(movie_file)},
+                            ensure_ascii=False),
         poster_url=extract_poster_url(movie.get("images")),
         backdrop_url=extract_backdrop_url(movie.get("images")),
     )
