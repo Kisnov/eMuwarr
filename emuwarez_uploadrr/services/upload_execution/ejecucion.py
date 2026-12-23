@@ -17,6 +17,7 @@ from ...database import get_setting_canonical
 from ...i18n import t
 from ...integrations.emu_limitador import directorio_compartido
 from ...integrations.qbittorrent import qbit_configurado
+from ..upload_states import TERMINAL_STATUSES
 from ..upload_steps import read_substeps, substep_from_line
 from ..upload_result_parser import build_error_summary, classify_upload_result
 from ..uploadrr_contract import RUNTIME_EMU, get_runtime_settings
@@ -133,6 +134,14 @@ def _estado_para_el_log(job_id: int) -> str:
         return "?"
 
 
+def _log_failure(job_id: int, message: str) -> None:
+    """The log line of a job already saved as failed: one that can't be written must not cost it its notice."""
+    try:
+        append_upload_log(job_id, "error", message, stream="system")
+    except Exception:
+        logger.exception("Subida %s: no se pudo registrar el final de la subida", job_id)
+
+
 def _intake_ready(job: dict, cmd: dict, log=None) -> bool:
     """Check again after the thread handoff and just before spawning Uploadrr."""
     from ..intake_folder import approval_error, approval_valid
@@ -146,7 +155,7 @@ def _intake_ready(job: dict, cmd: dict, log=None) -> bool:
             return True
     message = approval_error()
     if _finalize_job_status(job["id"], "failed", stage="failed", error_message=message, finished_at=_now()):
-        append_upload_log(job["id"], "error", message, stream="system")
+        _log_failure(job["id"], message)
         _notify_upload_failed(job["id"], message)
         if log:
             log("fail", "Subida fallida", job=job["id"], tracker=job.get("tracker"), error=message)
@@ -178,6 +187,45 @@ def _record_qbit_phase(job_id: int, progress_state: dict, hay_qbit: bool, nombre
         )
     else:
         mark_phase_done(job_id, "qbittorrent_add")
+
+
+def _record_qbit_phase_safe(job_id: int, progress_state: dict, hay_qbit: bool, nombre: str) -> None:
+    """_record_qbit_phase after the job's outcome is written: a failure there is logged and changes nothing else.
+    Tried twice (it can be repeated): «Reenviar» is offered by the failed phase it records."""
+    for _ in range(2):
+        try:
+            return _record_qbit_phase(job_id, progress_state, hay_qbit, nombre)
+        except Exception:
+            logger.exception("Subida %s: no se pudo apuntar la fase de qBittorrent", job_id)
+
+
+def _ya_completada(job_id: int) -> bool:
+    """Whether the row already has `completed` committed. False when it can't be read."""
+    try:
+        with closing(_get_db_conn()) as conn:
+            fila = conn.execute("SELECT status FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+        return bool(fila) and fila["status"] == "completed"
+    except Exception:
+        logger.exception("Subida %s: no se pudo leer su estado", job_id)
+        return False
+
+
+def _guardar_completada(job_id: int, campos: dict) -> bool:
+    """Write `completed` (False: cancelled meanwhile). Retried once (a conditional UPDATE, safe to repeat): a database
+    locked past its busy timeout once would otherwise leave the tracker's acceptance to the unexpected-exception
+    handler. A write that raised after its commit still counts: the completion side (qBittorrent phase, notice) goes
+    on instead of the failure path."""
+    for intento in (1, 2):
+        try:
+            return _finalize_job_status(job_id, "completed", **campos)
+        except Exception:
+            if _ya_completada(job_id):
+                logger.exception("Subida %s: guardada como completada, pero falló un paso posterior", job_id)
+                return True
+            if intento == 2:
+                raise
+            logger.exception("Subida %s: no se pudo guardar como completada; se reintenta", job_id)
+    return False  # unreachable
 
 
 def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) -> None:
@@ -213,6 +261,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
     # escribir el primer estado, p. ej.) termina el job como fallido y borra
     # el config de la subida, en vez de dejarlo «en marcha» para siempre.
     proc: subprocess.Popen | None = None
+    accepted: dict = {}  # the torrent's record once the tracker accepted it, kept if `completed` can't be saved
     eventos_ruta = cmd.get("eventos")
     config_ruta = cmd.get("config")
     tracker_files = cmd.get("tracker_files")
@@ -464,28 +513,11 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 last_log_at=_now(),
                 last_error_at=finished_at,
             ):
-                append_upload_log(job_id, "error", msg, stream="system")
+                _log_failure(job_id, msg)
                 _log_upload("fail", "Subida fallida por timeout", job=job_id,
                             tracker=job.get("tracker"), durationMs=duration_ms(empezada), timeout=timeout)
                 _notify_upload_failed(job_id, msg, result_url=subido.get("result_url"))
             return
-
-        # Transient progress marker only, applied atomically and only while
-        # still "running" — must never clobber a "cancelled" status that
-        # cancel_upload_job() may have set concurrently while this process
-        # was still exiting after SIGTERM.
-        conn = _get_db_conn()
-        try:
-            conn.execute(
-                "UPDATE upload_jobs SET stage = 'finalizing', updated_at = ? WHERE id = ? AND status = 'running'",
-                (_now(), job_id),
-            )
-            conn.commit()
-            hay_qbit = qbit_configurado(
-                get_setting_canonical(conn, "qbit.url"), get_setting_canonical(conn, "qbit.qui_proxy_url"),
-            )
-        finally:
-            conn.close()
 
         finished_dt = datetime.now(timezone.utc)
         finished_at = finished_dt.isoformat()
@@ -494,6 +526,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         stdout_text = "\n".join(stdout_lines)
         stderr_text = "\n".join(stderr_lines)
 
+        # The outcome first, from what Uploadrr said and without touching the database: a write below that fails
+        # (a locked database) must not turn an upload the tracker accepted into a generic failure.
         if por_eventos:
             result = classify_with_events(estado_ev, returncode, destino.nombre, destino.uploadrr)
             if (estado_ev.result or {}).get("codigo") == "rechazado" and result["status"] == "failed":
@@ -506,15 +540,45 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         else:
             result = classify_upload_result(stdout_text, stderr_text, returncode)
 
-        if result["status"] == "completed":
-            # La ficha del torrent: la línea `Torrent URL:` de Uploadrr, no la primera URL que imprima.
-            if result["result_url"]:
-                create_upload_artifact(job_id, "uploaded_url", name="URL subida", url=result["result_url"])
-            if result["torrent_id"]:
-                create_upload_artifact(job_id, "torrent_id", name="torrent_id", value=result["torrent_id"])
+        # Whether qBittorrent is configured, read on its own: unknown (the settings could not be read) counts as
+        # configured, so a torrent nothing confirmed was added leaves the phase failed and «Reenviar» available.
+        try:
+            with closing(_get_db_conn()) as conn:
+                hay_qbit = qbit_configurado(
+                    get_setting_canonical(conn, "qbit.url"), get_setting_canonical(conn, "qbit.qui_proxy_url"),
+                )
+        except Exception:
+            logger.exception("Subida %s: no se pudo leer si qBittorrent está configurado", job_id)
+            hay_qbit = True
+        # Transient progress marker only, applied atomically and only while
+        # still "running" — must never clobber a "cancelled" status that
+        # cancel_upload_job() may have set concurrently while this process
+        # was still exiting after SIGTERM. Best-effort: the outcome is already decided.
+        try:
+            with closing(_get_db_conn()) as conn:
+                conn.execute(
+                    "UPDATE upload_jobs SET stage = 'finalizing', updated_at = ? WHERE id = ? AND status = 'running'",
+                    (_now(), job_id),
+                )
+                conn.commit()
+        except Exception:
+            logger.exception("Subida %s: no se pudo apuntar la fase final", job_id)
 
-            if not _finalize_job_status(
-                job_id, "completed",
+        if result["status"] == "completed":
+            accepted = {"torrent_subido": 1, **{k: v for k, v in (
+                ("result_url", result["result_url"]), ("result_torrent_id", result["torrent_id"])) if v}}
+            # La ficha del torrent: la línea `Torrent URL:` de Uploadrr, no la primera URL que imprima.
+            # Informative copies (the row keeps result_url and result_torrent_id): one that can't be written doesn't
+            # change an upload already made.
+            try:
+                if result["result_url"]:
+                    create_upload_artifact(job_id, "uploaded_url", name="URL subida", url=result["result_url"])
+                if result["torrent_id"]:
+                    create_upload_artifact(job_id, "torrent_id", name="torrent_id", value=result["torrent_id"])
+            except Exception:
+                logger.exception("Subida %s: no se pudo guardar la ficha del torrent como artefacto", job_id)
+
+            campos_completada = dict(
                 stage="finished",
                 exit_code=0,
                 finished_at=finished_at,
@@ -523,17 +587,23 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 result_torrent_id=result["torrent_id"],
                 last_log_at=_now(),
                 last_success_at=finished_at,
-            ):
+            )
+            completada = _guardar_completada(job_id, campos_completada)
+            if not completada:
                 # Cancelled by the user: neither «completed» nor its notice, but its torrent did reach the tracker and
                 # the qBittorrent step still says whether «Reenviar a qBittorrent» is needed.
-                _record_qbit_phase(job_id, progress_state, hay_qbit, destino.nombre)
+                _record_qbit_phase_safe(job_id, progress_state, hay_qbit, destino.nombre)
                 return
-            _record_qbit_phase(job_id, progress_state, hay_qbit, destino.nombre)
-            append_upload_log(
-                job_id, "info",
-                t("Proceso finalizado correctamente (exit code 0). Duración: {seconds}s", seconds=duration_seconds),
-                stream="system",
-            )
+            # From here on the job is completed: what follows is bookkeeping, and none of it may fail the upload.
+            _record_qbit_phase_safe(job_id, progress_state, hay_qbit, destino.nombre)
+            try:
+                append_upload_log(
+                    job_id, "info",
+                    t("Proceso finalizado correctamente (exit code 0). Duración: {seconds}s", seconds=duration_seconds),
+                    stream="system",
+                )
+            except Exception:
+                logger.exception("Subida %s: no se pudo registrar el final de la subida", job_id)
             _log_upload("end", "Subida completada", job=job_id, tracker=job.get("tracker"),
                         durationMs=duration_ms(empezada), url=result["result_url"] or None)
             _check_trailer_and_log(job_id)
@@ -567,11 +637,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 last_error_at=finished_at,
             ):
                 return  # cancelada por el usuario: ni «fallida» ni aviso
-            append_upload_log(
-                job_id, "error",
-                t("Proceso fallido (exit code {code}). Duración: {seconds}s", code=returncode, seconds=duration_seconds),
-                stream="system",
-            )
+            _log_failure(job_id, t("Proceso fallido (exit code {code}). Duración: {seconds}s", code=returncode,
+                                   seconds=duration_seconds))
             _log_upload("fail", "Subida fallida", job=job_id, tracker=job.get("tracker"),
                         exit=returncode, durationMs=duration_ms(empezada), error=safe_err)
             _notify_upload_failed(job_id, safe_err, result_url=subido.get("result_url"))
@@ -582,15 +649,16 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
         # First, so a DB that fails below can't leave the run without its fail line.
         _log_upload("fail", "Subida fallida", level=logging.ERROR, job=job_id,
                     durationMs=duration_ms(empezada), error=msg)
-        _finalize_job_status(
+        if _finalize_job_status(
             job_id, "failed",
+            salvo=tuple(TERMINAL_STATUSES),
             stage="failed",
             finished_at=finished_at,
             error_message=msg[:2000],
             last_error_at=finished_at,
-        )
-        append_upload_log(job_id, "error", msg, stream="system")
-        _notify_upload_failed(job_id, msg)
+        ):  # one cancelled or already finished keeps its outcome, with no failure in its log or the notices
+            _log_failure(job_id, msg)
+            _notify_upload_failed(job_id, msg)
     except Exception as exc:
         finished_at = _now()
         msg = redact_secrets(texto_de_error(exc), secrets)
@@ -598,14 +666,18 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                     durationMs=duration_ms(empezada), error=msg)
         if _finalize_job_status(
             job_id, "failed",
+            # Only from a status that is not final yet: a step that fails after the job completed (or failed) must
+            # not overwrite its outcome, and a job cancelled meanwhile stays cancelled.
+            salvo=tuple(TERMINAL_STATUSES),
             stage="failed",
             finished_at=finished_at,
             error_message=msg[:2000],
             last_error_at=finished_at,
+            **accepted,
         ):  # a job cancelled meanwhile stays cancelled, with no failure in its log or the notices
-            append_upload_log(job_id, "error", msg if isinstance(exc, ConfigNoPreparada) else t("Excepción inesperada: {error}", error=msg),
-                              stream="system")
-            _notify_upload_failed(job_id, msg)
+            _log_failure(job_id, msg if isinstance(exc, ConfigNoPreparada)
+                         else t("Excepción inesperada: {error}", error=msg))
+            _notify_upload_failed(job_id, msg, result_url=accepted.get("result_url"))
     finally:
         _soltar_proceso(job_id, proc)
         borrar_config_de_la_subida(config_ruta)

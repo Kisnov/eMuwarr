@@ -99,6 +99,7 @@ uploads: dict[str, str] = {
     'La subida aún está terminando el paso en curso; bórrala en un momento.': "La pujada encara està acabant el pas en curs; esborra-la d'aquí a un moment.",
     'El servidor se está apagando; no se encola la subida.': "El servidor s'està aturant; la pujada no es posa a la cua.",
     'Se está reenviando a qBittorrent; espera a que termine para borrarla.': "S'està reenviant a qBittorrent; espera que acabi per esborrar-la.",
+    'La subida ha cambiado mientras se borraba; vuelve a intentarlo.': "La pujada ha canviat mentre s'esborrava; torna-ho a provar.",
     ' Se conserva la subida #{job_id}, que llegó a su tracker.': ' Es conserva la pujada #{job_id}, que ha arribat al seu tracker.',
     ' Se conservan {n} subidas que llegaron a su tracker.': ' Es conserven {n} pujades que han arribat al seu tracker.',
     'SIGTERM enviado al grupo del proceso {pid}.': 'SIGTERM enviat al grup del procés {pid}.',
