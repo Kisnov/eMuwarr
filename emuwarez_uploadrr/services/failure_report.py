@@ -1,5 +1,5 @@
 """El registro entero de una subida y el diagnóstico para un informe de fallo, sin claves y, con `ocultar`, sin rutas,
-release ni grupos."""
+release, grupos ni el número de sus torrents."""
 from __future__ import annotations
 
 import json
@@ -29,6 +29,10 @@ _EXTENSION = re.compile(r"\.(?:mkv|mp4|avi|m2ts|ts|iso|wmv)$", re.IGNORECASE)
 # Cualquier nombre de vídeo, también el de un capítulo que no es de la subida (sale en el registro sin su ruta).
 _VIDEO_FILE = re.compile(r"[^\s/'\"<>]+\.(?:mkv|mp4|avi|m2ts|ts|iso|wmv)\b", re.IGNORECASE)
 _SYMBOL = {"ok": "✓", "warning": "⚠", "error": "✗"}
+# A tracker's torrent page or download link (`Torrent URL: https://…/torrents/12345`): its number says who uploaded
+# what, and `_PATH` leaves URLs alone. The rest of a URL (host, API endpoint) stays: it helps to read the report.
+_TORRENT_URL = re.compile(r"(\bhttps?://[^\s/'\"<>]+/(?:api/)?torrents?/(?:download/)?)\d+[^\s'\"<>|,;)\]]*",
+                          re.IGNORECASE)
 
 
 def _upload_names(job: Optional[dict]) -> tuple[set[str], set[str], set[str]]:
@@ -94,6 +98,7 @@ def _redactor(conn: sqlite3.Connection, job: Optional[dict], hide: bool,
         text = redact_secrets(text or "", secret_values)
         if not hide:
             return text
+        text = _TORRENT_URL.sub(r"\1<id>", text)
         for path in sorted(paths, key=len, reverse=True):
             text = text.replace(path, "<ruta>")
         for name in sorted(names, key=len, reverse=True):
