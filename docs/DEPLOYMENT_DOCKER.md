@@ -128,12 +128,15 @@ no compila nada. Lo que hay que mirar:
 | `init` | `true` | Un init como proceso 1 recoge los procesos que quedan sueltos al cancelar una subida (ffmpeg, mkbrr...). |
 | `ports` | `${EMUWARR_BIND_IP:-127.0.0.1}` y `${EMUWARR_PORT:-${EMUWAREZ_UPLOADRR_PORT:-9494}}` → `9494/tcp` | Interfaz web y API. |
 | `user` | `${PUID:-1000}:${PGID:-1000}` | El usuario con el que corre todo (sección 3). |
-| `cpus`, `mem_limit` | `"2"`, `"2g"` | Cada subida activa puede ocupar un núcleo entero (el hash del torrent) y unos 0,8 GB de RAM: con estos valores caben unas dos subidas en paralelo. Si subes *Máximo de Subidas en Paralelo* (Configuración → Otros), sube también estos dos. |
+| `cpus`, `mem_limit` | `"2"`, `"2g"` | Cada subida activa puede ocupar un núcleo entero (el hash del torrent) y unos 0,8 GB de RAM: con estos valores caben unas dos subidas en paralelo. Si subes *Máximo de subidas en paralelo* (Configuración → Subida), sube también estos dos. |
 | `TZ` | `Europe/Madrid` | Zona horaria. |
 | `CONFIG_DIR` | `/config` | Dónde vive la configuración. No lo cambies. |
 | `UPLOADRR_UPLOADS_DIR` | `/data/uploads/emu` | Carpeta de subidas (sección 2). |
 | `UPLOADRR_EXTRA_UPLOADS_DIRS` | (vacía) | Una carpeta de subidas más por cada disco de media, separadas por `:` (sección 2). |
 | `EMUWARR_API_DOCS` | (no está) | Con `1`, la API publica su documentación interactiva en `/api/docs` y `/api/redoc` (y el esquema en `/api/openapi.json`). Apagada por defecto: cargan scripts de un CDN en el mismo origen que la sesión, así que actívala solo mientras la uses. |
+| `UPLOADRR_PATH` | (no está) | Carpeta de Uploadrr cuando el ajuste `uploadrr.path` está vacío; sin ella, `/opt/Uploadrr`, la que trae la imagen. Solo para instalaciones sin Docker o desarrollo. |
+| `UPLOADRR_PYTHON` | (no está) | Intérprete de Python con el que se lanza Uploadrr cuando el ajuste `uploadrr.python_path` está vacío; sin ella, el mismo de la app. Solo para instalaciones sin Docker o desarrollo. |
+| `EMUWAREZ_ADMIN_PASSWORD` | (no está) | No va en el compose. La leen `web create-admin` y `web reset-password` para no pedir la contraseña por teclado (ver [He olvidado la contraseña](#he-olvidado-la-contraseña)). |
 | `volumes` | `/srv/emuwarr/config:/config` y `/srv/data:/data` | Cambia la parte del host por tus rutas. |
 
 Si Radarr, Sonarr y qBittorrent corren en Docker, descomenta `networks` y pon el contenedor en su misma red: así
@@ -419,6 +422,11 @@ docker compose -f docker-compose.example.yml up -d
 ```bash
 docker exec -it emuwarr python3 emuwarez_uploader.py web reset-password --username admin
 ```
+
+Sin terminal (un script), la contraseña nueva puede ir en la variable `EMUWAREZ_ADMIN_PASSWORD`, y entonces no se
+pide; tiene que cumplir los mismos requisitos. Pásala con `docker exec -e EMUWAREZ_ADMIN_PASSWORD emuwarr ...` desde
+una variable ya exportada en tu shell, no escrita en la orden, para que no quede en el historial. `web create-admin`
+la lee igual.
 
 ## 10. Diagnóstico
 
