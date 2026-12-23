@@ -914,6 +914,58 @@ def test_delete_blocked_while_any_attempt_is_still_running(db_conn):
         assert db_conn.execute("SELECT id FROM upload_jobs WHERE id=?", (x,)).fetchone() is not None
 
 
+def test_a_hidden_preparatory_attempt_does_not_block_deleting_its_chain(db_conn):
+    """The interface hides 'ready'/'blocked': one left in the chain (an attempt nothing started) refused deleting the
+    visible upload with «status=ready», and it could not be cancelled either."""
+    for estado in ("ready", "blocked", "preflight"):
+        jid = _insert_job(db_conn, status="failed")
+        oculta = _insert_retry(db_conn, jid, status=estado)
+
+        result = delete_upload_job(jid, confirmation=DELETE_CONFIRMATION_TOKEN, conn=db_conn)
+
+        assert result["ok"] is True, estado
+        assert sorted(result["deleted_job_ids"]) == sorted([jid, oculta])
+
+
+def test_a_direct_start_waiting_for_its_slot_still_blocks_deleting(db_conn):
+    from emuwarez_uploadrr.services.upload_execution.comun import ETAPA_ESPERANDO_TURNO
+
+    jid = _insert_job(db_conn, status="failed")
+    esperando = _insert_retry(db_conn, jid, status="ready")
+    db_conn.execute("UPDATE upload_jobs SET stage = ? WHERE id = ?", (ETAPA_ESPERANDO_TURNO, esperando))
+    db_conn.commit()
+
+    result = delete_upload_job(jid, confirmation=DELETE_CONFIRMATION_TOKEN, conn=db_conn)
+
+    assert (result["ok"], result["error"]) == (False, "invalid_status")
+    assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs WHERE id IN (?, ?)", (jid, esperando)).fetchone()[0] == 2
+
+
+def test_a_retry_committed_while_deleting_is_checked_again_under_the_write_lock(db_conn, monkeypatch):
+    """The checks ran before the write transaction: a retry queued in between was left pointing at a deleted row
+    (or deleted mid-run if it was in the chain already)."""
+    from emuwarez_uploadrr import database
+
+    jid = _insert_job(db_conn, status="failed")
+    nueva = []
+    real = database.get_json_state
+
+    def con_un_reintento_entre_medias(conn, key):
+        if not nueva:
+            otra = connect(database.db_path())
+            try:
+                nueva.append(_insert_retry(otra, jid, status="queued"))
+            finally:
+                otra.close()
+        return real(conn, key)
+
+    monkeypatch.setattr(database, "get_json_state", con_un_reintento_entre_medias)
+    result = delete_upload_job(jid, confirmation=DELETE_CONFIRMATION_TOKEN, conn=db_conn)
+
+    assert (result["ok"], result["error"]) == (False, "invalid_status")
+    assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs WHERE id IN (?, ?)", (jid, nueva[0])).fetchone()[0] == 2
+
+
 def test_delete_removes_every_attempt_of_the_chain(db_conn):
     """Borrar es borrar la fila que se ve en la tabla, que son todos sus
     intentos: con 5 reintentos había que pulsar Borrar 6 veces."""

@@ -14,6 +14,7 @@ from .procesos import _PROCESOS, _PROCESOS_LOCK, _detener_proceso, _pid_es_de_es
 from .registro import append_upload_log
 from ..events import EVENT_UPLOAD_STATUS, publish
 from ..trackers import POR_DEFECTO
+from ..upload_states import PREPARATORY_STATUSES
 from ...i18n import t
 from ...integrations.base import texto_de_error
 
@@ -527,6 +528,65 @@ def _copy_first(job_id: int, copy_id: int) -> dict:
     }
 
 
+def _cadena_a_borrar(conn, job_id: int) -> tuple[list[int], list[int], list[int]]:
+    """(the whole retry chain, the rows deleted, the ones kept): another upload that reached its tracker is only
+    deleted by entering through it (see delete_upload_job)."""
+    cadena = retry_chain_ids(job_id, conn=conn)
+    subidas = {f["id"] for f in conn.execute(
+        f"SELECT id FROM upload_jobs WHERE id IN ({','.join('?' * len(cadena))}) "
+        "AND (status = 'completed' OR torrent_subido = 1)", cadena)}
+    chain = [i for i in cadena if i == job_id or i not in subidas]
+    return cadena, chain, [i for i in cadena if i not in chain]
+
+
+def _motivo_para_no_borrar(conn, job_id: int, cadena: list[int], chain: list[int]) -> dict | None:
+    """The refusal when something in the chain is still live, or None.
+
+    A preparatory row (PREPARATORY_STATUSES: a 'ready' one nothing will start, a CLI preflight) does not block:
+    the interface hides them, so it could never be cancelled or deleted, and it kept the visible chain from going.
+    A direct start waiting for its slot ('ready' at ETAPA_ESPERANDO_TURNO) does, and so does one a worker of
+    this process still owns (_condicion_activa)."""
+    preparatorios = sorted(PREPARATORY_STATUSES)
+    vivos = conn.execute(
+        f"SELECT id, status FROM upload_jobs WHERE id IN ({','.join('?' * len(cadena))}) "
+        "AND status NOT IN ('cancelled', 'failed', 'completed') "
+        f"AND (status NOT IN ({','.join('?' * len(preparatorios))}) OR (status = 'ready' AND stage = ?))",
+        (*cadena, *preparatorios, ETAPA_ESPERANDO_TURNO),
+    ).fetchall()
+    if vivos:
+        estados = ", ".join(sorted({str(r["status"]) for r in vivos}))
+        return {
+            "ok": False,
+            "error": "invalid_status",
+            "message": t("Solo se pueden borrar subidas terminadas: completadas, canceladas o fallidas "
+                         "(status={status}).", status=estados),
+            "job_id": job_id,
+        }
+    # Una cancelada cuyo hilo aún termina el paso en curso sigue escribiendo en su fila y en la carpeta de subidas.
+    from ..upload_queue import _condicion_activa
+    condicion, parametros = _condicion_activa()
+    if conn.execute(f"SELECT 1 FROM upload_jobs WHERE id IN ({','.join('?' * len(cadena))}) AND {condicion}",
+                    (*cadena, *parametros)).fetchone():
+        return {
+            "ok": False,
+            "error": "invalid_status",
+            "message": t("La subida aún está terminando el paso en curso; bórrala en un momento."),
+            "job_id": job_id,
+        }
+    # Un reenvío a qBittorrent en marcha escribe en su registro y en su fila.
+    if conn.execute(
+        f"SELECT 1 FROM upload_jobs WHERE id IN ({','.join('?' * len(chain))}) AND reenvio_qbit_estado = 'en_curso'",
+        chain,
+    ).fetchone():
+        return {
+            "ok": False,
+            "error": "reenvio_en_curso",
+            "message": t("Se está reenviando a qBittorrent; espera a que termine para borrarla."),
+            "job_id": job_id,
+        }
+    return None
+
+
 def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -> dict:
     """Permanently remove a job and everything registered about it (logs,
     artifacts) — never the real media file, which lives in Radarr/Sonarr's own
@@ -534,7 +594,8 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
 
     Only allowed for a TERMINAL status: 'cancelled', 'failed' or 'completed'.
     A job still queued/staging/preparing/running has to be cancelled first
-    (there's a live subprocess/timer to stop, which this never does).
+    (there's a live subprocess/timer to stop, which this never does). A hidden
+    preparatory row nothing is starting goes with its chain (_motivo_para_no_borrar).
 
     'completed' entra porque borrar el registro de una subida que salió bien
     no deshace nada: el torrent ya está en eMuwarez y el archivo sigue en su
@@ -574,52 +635,13 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
                 "job_id": job_id,
             }
 
-        cadena = retry_chain_ids(job_id, conn=conn)
-        subidas = {f["id"] for f in conn.execute(
-            f"SELECT id FROM upload_jobs WHERE id IN ({','.join('?' * len(cadena))}) "
-            "AND (status = 'completed' OR torrent_subido = 1)", cadena)}
-        chain = [i for i in cadena if i == job_id or i not in subidas]
-        conservadas = [i for i in cadena if i not in chain]
-
-        vivos = conn.execute(
-            f"SELECT id, status FROM upload_jobs WHERE id IN ({','.join('?' * len(cadena))}) "
-            "AND status NOT IN ('cancelled', 'failed', 'completed')",
-            cadena,
-        ).fetchall()
-        if vivos:
-            estados = ", ".join(sorted({str(r["status"]) for r in vivos}))
-            return {
-                "ok": False,
-                "error": "invalid_status",
-                "message": t("Solo se pueden borrar subidas terminadas: completadas, canceladas o fallidas "
-                             "(status={status}).", status=estados),
-                "job_id": job_id,
-            }
+        cadena, chain, conservadas = _cadena_a_borrar(conn, job_id)
+        motivo = _motivo_para_no_borrar(conn, job_id, cadena, chain)
+        if motivo is not None:
+            return motivo
         copia = _copy_of_adopted(conn, chain)
         if copia is not None:
             return _copy_first(job_id, copia)
-        # Una cancelada cuyo hilo aún termina el paso en curso sigue escribiendo en su fila y en la carpeta de subidas.
-        from ..upload_queue import _condicion_activa
-        condicion, parametros = _condicion_activa()
-        if conn.execute(f"SELECT 1 FROM upload_jobs WHERE id IN ({','.join('?' * len(cadena))}) AND {condicion}",
-                        (*cadena, *parametros)).fetchone():
-            return {
-                "ok": False,
-                "error": "invalid_status",
-                "message": t("La subida aún está terminando el paso en curso; bórrala en un momento."),
-                "job_id": job_id,
-            }
-        # Un reenvío a qBittorrent en marcha escribe en su registro y en su fila.
-        if conn.execute(
-            f"SELECT 1 FROM upload_jobs WHERE id IN ({','.join('?' * len(chain))}) AND reenvio_qbit_estado = 'en_curso'",
-            chain,
-        ).fetchone():
-            return {
-                "ok": False,
-                "error": "reenvio_en_curso",
-                "message": t("Se está reenviando a qBittorrent; espera a que termine para borrarla."),
-                "job_id": job_id,
-            }
 
         # Las carpetas de enlaces de los packs, antes de perder sus rutas. Solo
         # borra enlaces: los ficheros de verdad siguen en la carpeta de Sonarr,
@@ -682,6 +704,16 @@ def delete_upload_job(job_id: int, confirmation: str | None = None, conn=None) -
         # content: it is completed, so its prepared_path counts as in use. (Taken after LINKS_LOCK, never inside it.)
         conn.commit()
         conn.execute("BEGIN IMMEDIATE")
+        # The chain and its live attempts too: a retry or a start that committed after the first check (and before this
+        # lock) would otherwise be deleted mid-run, or left pointing at a deleted row.
+        cadena_ahora, chain_ahora, _ = _cadena_a_borrar(conn, job_id)
+        motivo = _motivo_para_no_borrar(conn, job_id, cadena_ahora, chain_ahora)
+        if motivo is None and (cadena_ahora, chain_ahora) != (cadena, chain):
+            motivo = {"ok": False, "error": "invalid_status", "job_id": job_id,
+                      "message": t("La subida ha cambiado mientras se borraba; vuelve a intentarlo.")}
+        if motivo is not None:
+            conn.rollback()
+            return motivo
         copia = _copy_of_adopted(conn, chain)
         if copia is not None:
             conn.rollback()
