@@ -135,3 +135,35 @@ def test_no_api_keys_exposed_in_health(db_with_instances):
     import json
     result_str = json.dumps(result)
     assert "testkey" not in result_str
+
+
+@pytest.mark.parametrize("newest_first", [True, False])
+def test_the_newest_history_event_wins(db_with_movie_item, newest_first):
+    """Radarr/Sonarr send several events per title: the import that came after a failure is what the row shows."""
+    from emuwarez_uploadrr.services.arr_health import _map_radarr_history, _map_sonarr_history
+    conn, item_id, inst_id = db_with_movie_item
+    events = [
+        {"eventType": "downloadFolderImported", "sourceTitle": "new", "date": "2026-12-02T10:00:00Z"},
+        {"eventType": "downloadFailed", "sourceTitle": "old", "date": "2026-12-01T10:00:00Z", "data": {"message": "x"}},
+    ]
+    if not newest_first:
+        events.reverse()
+    history = [{**e, "movieId": 42, "seriesId": 42} for e in events]
+    shown = "SELECT arr_history_status, arr_history_error, arr_history_source_title FROM library_items WHERE id = ?"
+
+    assert _map_radarr_history(history, inst_id, conn) == 1
+    assert tuple(conn.execute(shown, (item_id,)).fetchone()) == ("ok", None, "new")
+
+    conn.execute("UPDATE library_items SET item_type = 'series', instance_type = 'sonarr', arr_history_status = NULL")
+    assert _map_sonarr_history(history, inst_id, conn) == 1
+    assert tuple(conn.execute(shown, (item_id,)).fetchone()) == ("ok", None, "new")
+
+
+def test_without_dates_the_first_history_event_wins(db_with_movie_item):
+    from emuwarez_uploadrr.services.arr_health import _map_radarr_history
+    conn, item_id, inst_id = db_with_movie_item
+    _map_radarr_history([{"movieId": 42, "eventType": "downloadFolderImported", "sourceTitle": "new"},
+                         {"movieId": 42, "eventType": "downloadFailed", "sourceTitle": "old"}], inst_id, conn)
+    row = conn.execute("SELECT arr_history_status, arr_history_source_title FROM library_items WHERE id = ?",
+                       (item_id,)).fetchone()
+    assert tuple(row) == ("ok", "new")

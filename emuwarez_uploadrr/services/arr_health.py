@@ -340,12 +340,20 @@ def _map_sonarr_queue(queue: list[dict], instance_id: int, conn: sqlite3.Connect
     return updated
 
 
+def _newest_per_item(history: list[dict], key: str) -> list[dict]:
+    """The newest event of each movie or series (`key`): the row shows its latest one, and an older failure must not
+    cover the import that came after it. Without dates, the first one wins (Radarr/Sonarr send the newest first)."""
+    newest: dict[Any, dict] = {}
+    for rec in sorted(history, key=lambda rec: str(rec.get("date") or ""), reverse=True):
+        if rec.get(key):
+            newest.setdefault(rec[key], rec)
+    return list(newest.values())
+
+
 def _map_radarr_history(history: list[dict], instance_id: int, conn: sqlite3.Connection) -> int:
     updated = 0
-    for rec in history:
-        movie_id = rec.get("movieId")
-        if not movie_id:
-            continue
+    for rec in _newest_per_item(history, "movieId"):
+        movie_id = rec["movieId"]
         row = conn.execute(
             "SELECT id FROM library_items WHERE instance_id = ? AND item_type = 'movie' AND external_id = ?",
             (instance_id, str(movie_id)),
@@ -382,10 +390,8 @@ def _map_radarr_history(history: list[dict], instance_id: int, conn: sqlite3.Con
 
 def _map_sonarr_history(history: list[dict], instance_id: int, conn: sqlite3.Connection) -> int:
     updated = 0
-    for rec in history:
-        series_id = rec.get("seriesId")
-        if not series_id:
-            continue
+    for rec in _newest_per_item(history, "seriesId"):
+        series_id = rec["seriesId"]
         rows = conn.execute(
             "SELECT id FROM library_items WHERE instance_id = ? AND instance_type = 'sonarr' AND external_id = ?",
             (instance_id, str(series_id)),
