@@ -54,7 +54,7 @@ def test_el_tipo_de_tags_json_no_pisa_el_tipo_manual(procesador, tmp_path, manua
     assert asyncio.run(procesador.tag_override(meta))["type"] == tipo
 
 
-@pytest.mark.parametrize(("given", "category"), [("MOVIE", "MOVIE"), (None, "SPORTS")])
+@pytest.mark.parametrize(("given", "category"), [("MOVIE", "MOVIE"), (None, "SPORTS"), ("SPORTS", "SPORTS")])
 def test_a_given_category_is_not_sports_for_a_word_of_the_name(procesador, monkeypatch, given, category):
     async def not_scene(video, imdb):
         return video, False, imdb
@@ -64,4 +64,5 @@ def test_a_given_category_is_not_sports_for_a_word_of_the_name(procesador, monke
     monkeypatch.setattr(procesador, "get_video", lambda *_args: (video, [video]))
     meta = {"manual_type": "webdl", "manual_year": 0, "is_disc": None, "path": str(video), "uuid": video.name,
             "category": given, "edit": True}
-    assert asyncio.run(procesador._process_disc_type(meta, video))["category"] == category
+    meta = asyncio.run(procesador._process_disc_type(meta, video))
+    assert meta["category"] == category and meta.get("is_sports", False) is (category == "SPORTS")
