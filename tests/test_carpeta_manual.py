@@ -528,7 +528,7 @@ def test_con_la_carpeta_un_nivel_mas_arriba_no_se_retiene_lo_que_se_encuentra(
     assert _escanear(conn, instancia) == (15, 0)
     filas = _sin_series(conn, instancia)
     # The film's new row keeps what the user confirmed on TMDb.
-    assert [(f["title"], f["path"]) for f in filas.values() if f["tmdb_id"] == 872585] == [
+    assert [(f["title"], f["path"]) for f in filas.values() if f["tmdb_id"] == "872585"] == [
         ("Confirmada", str(carpeta_dir / PELI))]
     assert len(filas) == 15 and {f["local_status"] for f in filas.values()} == {"Disponible"}
 
