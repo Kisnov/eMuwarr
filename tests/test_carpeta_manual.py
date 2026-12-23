@@ -315,6 +315,97 @@ def test_confirmar_menos_de_los_que_hay_retenidos_no_quita_ninguno(conn, instanc
     assert len([k for k in _filas(conn, instancia) if not k.startswith(("serie:", "season:"))]) == 3
 
 
+
+def _retenidos(conn, instancia):
+    from emuwarez_uploadrr.database import get_json_state
+    return get_json_state(conn, carpeta.RETENIDOS.format(instancia.id))
+
+
+def _sin_series(conn, instancia):
+    return {k: f for k, f in _filas(conn, instancia).items() if not k.startswith(("serie:", "season:"))}
+
+
+def test_lo_retenido_sigue_retenido_aunque_vuelva_un_video(conn, instancia, carpeta_dir, lecturas, busquedas):
+    """A share or pool that is still out when one video is back: the rest stay held, even on the folder's own device."""
+    from emuwarez_uploadrr.services.instances import remove_instance
+    _escanear(conn, instancia)
+    peli = (carpeta_dir / PELI).read_bytes()
+    for rel in (PELI, *CAPITULOS):
+        (carpeta_dir / rel).unlink()
+    with pytest.raises(library.RemovalsHeld):
+        _escanear(conn, instancia)
+    (carpeta_dir / PELI).write_bytes(peli)
+    with pytest.raises(library.RemovalsHeld) as retenidas:
+        _escanear(conn, instancia)
+    assert retenidas.value.held == 2 and retenidas.value.imported == 1
+    assert {k: f["local_status"] for k, f in _sin_series(conn, instancia).items()} == {
+        f"peli:{PELI}": "Disponible", **{f"episode:{c}": "Faltante" for c in CAPITULOS}}
+    # What was held goes with the instance.
+    remove_instance(conn, instancia.id)
+    assert _retenidos(conn, instancia) is None
+
+
+def test_perder_de_golpe_la_mayor_parte_de_la_carpeta_se_retiene(conn, instancia, carpeta_dir, lecturas, busquedas):
+    """Like Radarr/Sonarr's held removals: a pool that lost one of its disks keeps the folder's device and the folders
+    around the files, so losing most of the folder at once waits for the user's confirmation."""
+    extras = [f"Lote/Pelicula.{n}.20{10 + n}.1080p.WEB-DL.H.264-GRUPO.mkv" for n in range(12)]
+    for rel in extras:
+        (carpeta_dir / rel).parent.mkdir(exist_ok=True)
+        (carpeta_dir / rel).write_bytes(b"x" * 10)
+    _escanear(conn, instancia)
+    assert len(_sin_series(conn, instancia)) == 15
+    for rel in extras[:10]:
+        (carpeta_dir / rel).unlink()
+    with pytest.raises(library.RemovalsHeld) as retenidas:
+        _escanear(conn, instancia)
+    assert retenidas.value.held == 10
+    filas = _sin_series(conn, instancia)
+    assert len(filas) == 15 and sum(f["local_status"] == "Faltante" for f in filas.values()) == 10
+    library.sync_instance(conn, get_instance(conn, instancia.id), accepted_removals=10)
+    assert len(_sin_series(conn, instancia)) == 5 and _retenidos(conn, instancia) is None
+
+
+def test_confirmar_quita_solo_lo_que_se_retuvo(conn, instancia, carpeta_dir, lecturas, busquedas):
+    """The confirmation is for the videos Instancias showed, not for a count: others of the same number that stopped
+    being seen since are held again."""
+    uno, dos = "Uno/Arrival.2016.1080p.WEB-DL.H.264-GRUPO.mkv", "Dos/Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv"
+    for rel in (uno, dos):
+        (carpeta_dir / rel).parent.mkdir()
+        (carpeta_dir / rel).write_bytes(b"x")
+    _escanear(conn, instancia)
+    _en_otro_disco(conn, instancia, "Uno/")
+    (carpeta_dir / uno).unlink()
+    with pytest.raises(library.RemovalsHeld) as retenidas:
+        _escanear(conn, instancia)
+    assert retenidas.value.held == 1
+    assert _retenidos(conn, instancia) == [_filas(conn, instancia)[f"peli:{uno}"]["id"]]
+    # Arrival is back and Dune is the one not seen now when the user confirms removing «1 video».
+    (carpeta_dir / uno).write_bytes(b"x")
+    _en_otro_disco(conn, instancia, "Dos/")
+    (carpeta_dir / dos).unlink()
+    with pytest.raises(library.RemovalsHeld) as retenidas:
+        library.sync_instance(conn, get_instance(conn, instancia.id), accepted_removals=1)
+    assert retenidas.value.held == 1
+    assert _estado(conn, instancia, f"peli:{dos}") == "Faltante"
+    assert _estado(conn, instancia, f"peli:{uno}") == "Disponible"
+    # Confirming what is shown now removes it.
+    library.sync_instance(conn, get_instance(conn, instancia.id), accepted_removals=1)
+    assert f"peli:{dos}" not in _filas(conn, instancia) and _retenidos(conn, instancia) is None
+
+
+def test_un_video_sin_dispositivo_guardado_se_retiene_aunque_haya_otros(
+        conn, instancia, carpeta_dir, lecturas, busquedas):
+    """A row from before the device was kept says nothing about its disk being here: held, as in an empty folder."""
+    _escanear(conn, instancia)
+    conn.execute("UPDATE library_items SET raw_json = json_remove(raw_json, '$.file_id') WHERE instance_id = ?",
+                 (instancia.id,))
+    conn.commit()
+    (carpeta_dir / PELI).unlink()
+    with pytest.raises(library.RemovalsHeld) as retenidas:
+        _escanear(conn, instancia)
+    assert retenidas.value.held == 1
+    assert _estado(conn, instancia, f"peli:{PELI}") == "Faltante"
+
 def test_sin_clave_de_tmdb_escanea_sin_buscar(conn, instancia, lecturas, busquedas):
     set_setting_canonical(conn, "tmdb.api_key", "")
     conn.commit()

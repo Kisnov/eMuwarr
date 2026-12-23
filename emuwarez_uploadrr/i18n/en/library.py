@@ -31,10 +31,10 @@ library: dict[str, str] = {
     "no está montado, y no se suben mientras. Si la has vaciado a propósito, quítalos desde Instancias.":
         "No video can be seen in the folder “{nombre}” and its library has {n}: nothing was deleted, in case the disk "
         "is not mounted, and they are not uploaded meanwhile. If you emptied it on purpose, remove them from Instances.",
-    "{n} vídeo(s) de la carpeta «{nombre}» no se ven porque su disco no está montado o ha cambiado: no se ha borrado "
-    "ninguno y no se suben mientras. Si ya no están, quítalos desde Instancias.":
-        "{n} video(s) in the folder “{nombre}” can't be seen because their disk is not mounted or has changed: none was "
-        "deleted and they are not uploaded meanwhile. If they are really gone, remove them from Instances.",
+    "{n} vídeo(s) de la carpeta «{nombre}» no se ven, quizá porque su disco no está montado o ha cambiado: no se ha "
+    "borrado ninguno y no se suben mientras. Si ya no están, quítalos desde Instancias.":
+        "{n} video(s) in the folder “{nombre}” can't be seen, perhaps because their disk is not mounted or has changed: "
+        "none was deleted and they are not uploaded meanwhile. If they are really gone, remove them from Instances.",
     "El elemento {item_id} no es de una carpeta manual": "Item {item_id} is not from a manual folder",
     "Esta ficha es una película: elige una película de TMDb": "This entry is a movie: choose a movie from TMDb",
     "Esta ficha es una serie: elige una serie de TMDb": "This entry is a series: choose a series from TMDb",

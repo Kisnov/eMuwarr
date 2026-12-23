@@ -225,6 +225,8 @@ def remove_instance(conn: sqlite3.Connection, instance_id: int) -> bool:
         _, peticiones = borrar_biblioteca(conn, "instance_id = ?", (instance_id,))
         cur = conn.execute("DELETE FROM instances WHERE id = ?", (instance_id,))
         conn.execute("DELETE FROM app_state WHERE key = ?", (_last_sync_key(instance_id),))
+        from .library.carpeta import RETENIDOS
+        conn.execute("DELETE FROM app_state WHERE key = ?", (RETENIDOS.format(instance_id),))
         from .intake_folder import forget_rules
         forget_rules(conn, instance_id)
         conn.commit()
