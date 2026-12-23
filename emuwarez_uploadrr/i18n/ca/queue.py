@@ -158,6 +158,7 @@ queue: dict[str, str] = {
     'Puedes reintentar la subida.': 'Pots reintentar la pujada.',
     'Interrumpido al pararse la aplicación. {next}': "Interromput en aturar-se l'aplicació. {next}",
     'La aplicación se detuvo mientras esta subida estaba en marcha. Marcada como fallida para poder reintentarla. Revisa el archivo antes: pudo quedarse a medio renombrar.': "L'aplicació es va aturar mentre aquesta pujada estava en marxa. S'ha marcat com a fallida perquè es pugui reintentar. Revisa abans el fitxer: pot ser que s'hagi quedat amb el canvi de nom a mitges.",
+    'La aplicación se detuvo con esta subida preparada y antes de lanzar Uploadrr. Marcada como fallida para poder reintentarla.': "L'aplicació es va aturar amb aquesta pujada preparada i abans de llançar Uploadrr. S'ha marcat com a fallida perquè es pugui reintentar.",
     'La aplicación se detuvo durante el reenvío a qBittorrent; queda como fallido.': "L'aplicació es va aturar durant el reenviament a qBittorrent; queda com a fallit.",
     'MediaInfo no pudo leer el archivo del capítulo {episode} (posible corrupción).': 'MediaInfo no ha pogut llegir el fitxer del capítol {episode} (possible corrupció).',
     'mkvtoolnix no pudo leer el archivo del capítulo {episode}: {error}': 'mkvtoolnix no ha pogut llegir el fitxer del capítol {episode}: {error}',
