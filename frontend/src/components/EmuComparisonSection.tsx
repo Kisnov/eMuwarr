@@ -124,7 +124,7 @@ export function EmuComparisonContent({ data }: { data: EmuComparison | null }) {
   if (!data || !data.available) {
     return (
       <span className="comp-mensaje">
-        {data?.message ?? t('Sincroniza con eMuwarez para ver la comparación.')}
+        {data?.message ?? t('Sincroniza el catálogo para ver la comparación.')}
       </span>
     )
   }

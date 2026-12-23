@@ -250,7 +250,9 @@ class TMDbHandler:
             # El código ISO 639-1 de TMDb: `original_language` puede venir de IMDb con el nombre del idioma.
             "tmdb_original_language": (data.get("original_language") or "").lower(),
             "aka": aka,
-            "original_language": original_language or data["original_language"],
+            # TMDb's code first: the audio check and the name compare it with MediaInfo's codes, and IMDb's language
+            # name ("Spanish") only came in on a --resume, which already had the IMDb id: a DUBBED on later trackers.
+            "original_language": (data.get("original_language") or "").lower() or original_language,
             "original_title": data.get("original_title" if meta["category"] == "MOVIE" else "original_name", default_title),
             "keywords": ", ".join(
                 kw["name"].replace(",", " ")

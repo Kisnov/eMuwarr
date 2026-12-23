@@ -33,7 +33,7 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
 - CI (`.github/workflows/ci.yml`) runs pytest, ruff (`--select E9,F`: syntax errors and pyflakes, so no unused imports or variables),
   the Uploadrr suite (job `uploadrr`) and the frontend checks on every PR, and from
   `publicar.yml` before a release; it uploads coverage, test results and the frontend bundle size to Codecov
-  (`codecov.yml`: the changed `emuwarez_uploadrr/` lines of a PR need 70 % coverage or `codecov/patch` fails; for
+  (`.github/codecov.yml`: the changed `emuwarez_uploadrr/` lines of a PR need 70 % coverage or `codecov/patch` fails; for
   `uploadrr/` it is informational, but its job fails below 55 % total, without the inherited code its `pyproject.toml` omits; the frontend is not measured; the total is informational;
   needs the `CODECOV_TOKEN` secret). On pushes to `dev` CI runs the backend only; `bundle.yml`
   builds the frontend on every push to `dev` (~40 s), even one that doesn't touch `frontend/`: Codecov compares a PR with
@@ -57,8 +57,9 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
 - `fusionar-dependabot.yml` runs after CI completes on a Dependabot PR to `dev` (never `dependabot/docker/…`): when
   every update in its commit is a patch, or a minor outside 0.x, it waits for the rest of the checks and merges it with
   a merge commit (`gh pr merge --merge`); majors, 0.x minors and base-image updates wait for a manual review. It never
-  checks out the PR, and the merge (with `github.token`) doesn't trigger the push workflows, so `:dev` is rebuilt by
-  the next push.
+  checks out the PR. The merge (with `github.token`) doesn't trigger the push workflows, so after a successful merge it
+  dispatches `publicar.yml` on `dev` with `solo_prueba=true` (needs `actions: write`), which builds and promotes
+  `:dev` from dev's new tip; nothing is dispatched when it doesn't merge.
 - `zizmor.yml` audits the workflows and `dependabot.yml` when `.github/` changes; run `zizmor --gh-token "$(gh auth token)" .` locally (without a token it skips online audits) before pushing a workflow edit.
 
 ## Releases and manifests
@@ -72,10 +73,10 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   tag: version, commit SHA, and other deployable tags move only after both platforms pass Trivy. A retry can reuse the
   checked index for that release commit and version from the workflow's internal `checked-*` tag; a public alias alone
   does not count as scan evidence. Release when Gabriel asks: `gh workflow run publicar.yml -f notas="…"`, with a
-  neutral public note. Every push to `dev` (except docs/`.md`-only) and `solo_prueba=true` build `:dev` from dev's tip only (no tests). The long-lived branch `multitracker` (Gabriel's multi-tracker work, [the plan](PLAN.md); its PRs target it, `dev` is merged into it, never rebased) builds `:multitracker` the same way and can never publish a version; `auto` only sees the one merge of it into `dev`, not its PRs, so publish that merge with `escala=minor`. `ref=<commit|branch|tag>` publishes that commit's version instead (the version commit and tag go to `release/vX.Y.Z`, to merge into dev afterwards; neither `main` nor `:dev` moves). `scripts/desplegar.sh` is
+  neutral public note. Runs of `publicar.yml` and `limpieza-ghcr.yml` share one concurrency group with `queue: max`, so a pending release waits instead of being replaced; a queued push build that finds its branch already moved on (beyond docs/`.md`) builds nothing and leaves it to the newer run, and a `:dev` build whose branch moved on that way while it was building keeps only its candidate image and leaves moving `:dev` to that run (docs/`.md`-only commits start no run, so `:dev` still moves; a Dependabot merge dispatches its own run). Both checks fetch with a forced refspec, so a rewritten `dev` is still compared, and a failed fetch builds and promotes anyway. Every push to `dev` (except docs/`.md`-only) and `solo_prueba=true` build `:dev` from dev's tip only (no tests). The long-lived branch `multitracker` (Gabriel's multi-tracker work, [the plan](PLAN.md); its PRs target it, `dev` is merged into it, never rebased) builds `:multitracker` the same way and can never publish a version; `auto` only sees the one merge of it into `dev`, not its PRs, so publish that merge with `escala=minor`. `ref=<commit|branch|tag>` publishes that commit's version instead (it must be in `dev`, or be the version commit of a `release/vX.Y.Z` being resumed; the version commit and tag go to `release/vX.Y.Z`, to merge into dev afterwards; neither `main` nor `:dev` moves). `scripts/desplegar.sh` is
   the local fallback (no Actions minutes, no tests, amd64 only: a version published with it leaves `:latest` without
   arm64, so prefer `publicar.yml`, which builds amd64 and arm64 via QEMU) and pushes in the same order; `--solo-prueba` pushes only
-  `:dev`. It refuses a commit that is not in GitHub's `dev` (`--fuera-de-dev` to do it on purpose). The image copies `uploadrr/` from the same commit (`.dockerignore` keeps out its tests and any local
+  `:dev`. It refuses a commit that is not in GitHub's `dev` (`--fuera-de-dev` to do it on purpose), and stops after `:<sha>` when `dev` has moved past the commit, since it can't tag it. The image copies `uploadrr/` from the same commit (`.dockerignore` keeps out its tests and any local
   `config.yaml` or cookies), so a feat/fix PR there counts towards a release like any other.
 - Version manifest: the Diagnóstico card compares the commit in the image's `/app/build_info.json` (build arg `APP_COMMIT`; not an env variable, since
   recreating a container can copy the old ones) with `latest.json` in this repo's

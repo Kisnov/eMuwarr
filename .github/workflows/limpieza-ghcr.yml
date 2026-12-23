@@ -18,8 +18,10 @@ on:
 permissions: {}
 
 # El mismo grupo que «Publicar versión»: no limpia mientras se sube una imagen.
+# The queue makes it wait its turn instead of replacing a pending release.
 concurrency:
   group: publicar
+  queue: max
   cancel-in-progress: false
 
 jobs:

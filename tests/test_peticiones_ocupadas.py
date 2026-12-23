@@ -15,7 +15,7 @@ from emuwarez_uploadrr.services import emu_catalog
 from emuwarez_uploadrr.services import requests as reqs
 from emuwarez_uploadrr.services.settings import set_setting
 
-CATALOGO = "Se está sincronizando el catálogo de eMuwarez; vuelve a probar cuando termine."
+CATALOGO = "Se está sincronizando el catálogo; vuelve a probar cuando termine."
 SUBIDA = "Hay una subida en marcha; vuelve a probar cuando termine."
 
 

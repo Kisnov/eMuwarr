@@ -113,6 +113,11 @@ puede crear ni cambiar de dueño nada dentro de una carpeta que no sea suya. Por
 de arrancar y con ese dueño. El mismo usuario tiene que ser dueño de la media, o al menos poder escribir en ella: si no
 puede, no edita las pistas de un MKV de la biblioteca (usa una copia o lo omite).
 
+La base de datos (`/config/emuwarez_uploadrr.db` y sus `-wal`/`-shm`) solo la puede leer su dueño (permisos `0600`).
+Una herramienta del host que la lea con otro usuario (una copia de seguridad del NAS, un visor de SQLite) pierde el
+acceso: ejecútala como `PUID:PGID`. Si `/config` está en un recurso compartido que no deja cambiar permisos (SMB/CIFS),
+la app abre igual y avisa una vez en el registro: los permisos los marcan entonces las opciones del montaje.
+
 ## 4. El compose
 
 [`docker-compose.yml`](../docker-compose.yml) usa la imagen publicada en `ghcr.io/kisnov/emuwarr`, así que
@@ -172,15 +177,15 @@ Actualiza el motor o aplica restricciones de red adicionales; consulta la
 
 ### Construir la imagen tú mismo
 
-[`docker-compose.example.yml`](../docker-compose.example.yml) es el mismo compose, pero construye la imagen desde
-el código:
+Clona el repositorio y, en [`docker-compose.yml`](../docker-compose.yml), sustituye la línea `image:` por las dos
+que vienen comentadas debajo (`image: emuwarr:local` y `build: .`):
 
 ```bash
 git clone https://github.com/Kisnov/eMuwarr.git
 cd eMuwarr
 cp .env.example .env
-docker compose -f docker-compose.example.yml build
-docker compose -f docker-compose.example.yml up -d
+# edita docker-compose.yml como se indica arriba
+docker compose up -d --build
 ```
 
 Uploadrr sale de la carpeta `uploadrr/` del mismo código: la imagen lleva siempre la versión que va con la app.
@@ -410,7 +415,8 @@ Git ha convertido `docker-entrypoint.sh` a finales de línea CRLF. Construye des
 
 ```bash
 git -c core.autocrlf=false archive HEAD | docker build -t emuwarr:local -
-docker compose -f docker-compose.example.yml up -d
+# con `image: emuwarr:local` en docker-compose.yml
+docker compose up -d
 ```
 
 ### He olvidado la contraseña
@@ -437,7 +443,7 @@ las claves de TMDb y eMuwarez, las instancias de Radarr/Sonarr y las herramienta
 mkvmerge y mkbrr, y si las capturas de Dolby Vision perfil 5 funcionan con libplacebo y Vulkan). En la web,
 Configuración → Diagnóstico muestra la versión, esas mismas comprobaciones, la base de datos y el inventario de
 `/config`, y Logs, los registros de la app y de cada subida. La CLI
-completa está en [`README_CLI_READY.md`](../README_CLI_READY.md).
+completa está en [`cli.md`](cli.md).
 
 ## 11. Widget para Homepage
 

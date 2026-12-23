@@ -238,7 +238,13 @@ def _evaluate_readiness(
     if local_status == LocalStatus.PARTIAL.value:
         if excluded:
             return _excluded()
-        blockers.append(t("serie/temporada parcialmente disponible"))
+        faltan = lib.get("capitulos_que_faltan")
+        if faltan and faltan["n"] == 1:
+            blockers.append(t("te falta 1 capítulo: {lista}", lista=faltan["lista"]))
+        elif faltan:
+            blockers.append(t("te faltan {n} capítulos: {lista}", n=faltan["n"], lista=faltan["lista"]))
+        else:
+            blockers.append(t("serie/temporada parcialmente disponible"))
         return {"status": "partially_available", "action": "review_arr", "blockers": blockers, "reasons": reasons}
 
     # Not locally available
@@ -456,6 +462,47 @@ def _biblioteca(conn: sqlite3.Connection) -> list[dict]:
     ).fetchall()]
 
 
+# An episode that counts as had: on disk, or already uploaded or uploading (requests._AVAILABLE, without the rollup's
+# «Parcial»).
+_CAPITULO_TENIDO = (LocalStatus.AVAILABLE.value, LocalStatus.UPLOADED.value, LocalStatus.UPLOADING.value)
+# A series with many incomplete seasons names the first ones only; the count is always the whole.
+_TEMPORADAS_NOMBRADAS = 5
+
+
+def _capitulos_que_faltan(conn: sqlite3.Connection, fila_id: int, item_type: str) -> Optional[dict]:
+    """{n, lista} of the episodes an incomplete season or series doesn't have yet: «3, 5-8» for a season,
+    «temporada 1: 3; temporada 2: 1-10» for a series (leaving out specials when Ajustes says so). One query, only for
+    an incomplete candidate. None when there is nothing to name."""
+    if item_type == "season":
+        filas = conn.execute(
+            "SELECT NULL AS season_number, episode_number FROM library_items WHERE parent_id = ? "
+            "AND item_type = 'episode' AND episode_number IS NOT NULL AND local_status NOT IN (?, ?, ?) "
+            "ORDER BY episode_number", (fila_id, *_CAPITULO_TENIDO)).fetchall()
+    elif item_type == "series":
+        sin_especiales = bool(leer_ajuste(conn, "series_ignore_specials"))
+        filas = conn.execute(
+            "SELECT se.season_number, e.episode_number FROM library_items e JOIN library_items se ON e.parent_id = se.id "
+            "WHERE se.parent_id = ? AND se.item_type = 'season' AND e.item_type = 'episode' "
+            "AND e.episode_number IS NOT NULL AND e.local_status NOT IN (?, ?, ?) "
+            "AND NOT (? AND IFNULL(se.season_number, -1) = 0) ORDER BY se.season_number, e.episode_number",
+            (fila_id, *_CAPITULO_TENIDO, sin_especiales)).fetchall()
+    else:
+        return None
+    if not filas:
+        return None
+    from .season_pack import _numeros
+    por_temporada: dict[Any, list[int]] = {}
+    for fila in filas:
+        por_temporada.setdefault(fila["season_number"], []).append(fila["episode_number"])
+    if item_type == "season":
+        lista = _numeros(por_temporada[None])
+    else:
+        partes = [t("temporada {season}: {episodes}", season="?" if temporada is None else temporada, episodes=_numeros(caps))
+                  for temporada, caps in list(por_temporada.items())[:_TEMPORADAS_NOMBRADAS]]
+        lista = "; ".join(partes) + ("; …" if len(por_temporada) > _TEMPORADAS_NOMBRADAS else "")
+    return {"n": len(filas), "lista": lista}
+
+
 def build_request_candidates(
     request_item_id: int, conn: sqlite3.Connection, library: Optional[list[dict]] = None,
 ) -> list[dict]:
@@ -509,6 +556,8 @@ def build_request_candidates(
         if fuera_de_alcance:
             # Lo pedido no está en la biblioteca, solo su serie o su temporada: no hay nada que preparar.
             pedida.update(local_status="Faltante", emu_in_catalog=None)
+        if pedida["local_status"] == LocalStatus.PARTIAL.value and not fuera_de_alcance:
+            pedida["capitulos_que_faltan"] = _capitulos_que_faltan(conn, destino, pedida["item_type"])
         del pedida["item_type"]
         # «Compatible» lo decide la misma función que la lista de peticiones (resolución y fuente pedidas, y la
         # temporada por su peor capítulo); aquí solo se añade lo que hace falta para poder subirlo.

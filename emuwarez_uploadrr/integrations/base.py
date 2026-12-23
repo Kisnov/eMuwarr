@@ -12,7 +12,7 @@ from .error_messages import (
     bad_response_message, connection_error_message, connection_failure_message, http_error_message, one_line,
     site_of,
 )
-from ..i18n import t
+from ..i18n import N_, t
 
 logger = logging.getLogger(__name__)
 
@@ -281,6 +281,40 @@ def _tapar_claves(texto: str, url: str) -> str:
     for clave in _claves_de(url):
         texto = texto.replace(clave, "***")
     return texto
+
+
+# Una URL de servicio guardada se devuelve tal cual en Configuración y en las copias sin claves: no lleva credenciales.
+ERROR_URL_CON_CREDENCIALES = N_("La URL no puede llevar usuario ni contraseña (usuario:clave@)")
+
+
+def _formas_de_url(url: Optional[str]) -> tuple[str, ...]:
+    """`url` as typed and, without a `://`, with the `http://` the clients put in front (`build_base_url`,
+    `normalize_base_url`): `admin:clave@nas:8080` has no host for urlsplit until then. Both are checked."""
+    texto = (url or "").strip()
+    return (texto,) if "://" in texto else (texto, "http://" + texto)
+
+
+def lleva_credenciales(url: Optional[str]) -> bool:
+    """Whether the URL carries a `user:password@` (or a bare `@`) before its host, as typed or with the `http://` a
+    client adds when it has no scheme. One urlsplit cannot read is judged on its raw text between `//` and the path."""
+    def _en(texto: str) -> bool:
+        try:
+            return "@" in urllib.parse.urlsplit(texto).netloc
+        except ValueError:
+            return "@" in re.split(r"[/?#]", texto.partition("//")[2], maxsplit=1)[0]
+    return any(_en(forma) for forma in _formas_de_url(url))
+
+
+def url_ilegible(url: Optional[str]) -> bool:
+    """Whether the URL's host part cannot be read (an unclosed `[`, a port that is not a number), as typed or with the
+    `http://` a client adds when it has no scheme: a new one like that is refused when saved, as it could never be
+    used."""
+    for forma in _formas_de_url(url):
+        try:
+            urllib.parse.urlsplit(forma).port
+        except ValueError:
+            return True
+    return False
 
 
 def url_sin_claves(url: str) -> str:

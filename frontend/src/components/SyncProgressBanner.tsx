@@ -20,10 +20,9 @@ export function SyncProgressBanner() {
   const { requestsSyncing } = useSync()
   const { libProgress, catalogProgress, requestsProgress, message, messageIsError, messageFadingOut } = useSyncProgress()
   const haySincronizacion = Boolean(libProgress || catalogProgress || requestsSyncing || message)
-  // The catalog run reads eMuwarez and then every other tracker with a key: the chip names the one being read.
-  // `error` is only ever eMuwarez's (another tracker's failure goes to `error_otros`), so it keeps eMuwarez's name.
-  const catalogTracker = catalogProgress?.error ? 'emu' : catalogProgress?.tracker || 'emu'
-  const catalogNombre = catalogProgress?.error ? 'eMuwarez' : catalogProgress?.tracker_nombre || 'eMuwarez'
+  // The catalog run reads every tracker with a key, one after another: the chip names the one being read.
+  const catalogTracker = catalogProgress?.tracker || 'emu'
+  const catalogNombre = catalogProgress?.tracker_nombre || 'eMuwarez'
 
   // La región viva existe siempre (una que aparece ya con texto no la anuncia el lector de pantalla): el aviso de fin
   // de sincronización, para quien no ve la cabecera. El progreso en curso no se lee, sería un parte continuo.
@@ -89,7 +88,7 @@ export function SyncProgressBanner() {
               label={t('Peticiones')}
               // Mientras baja las páginas, la página; después, lo que está haciendo (cruzar, preparar, pósters).
               detail={requestsProgress
-                ? (/^(Descargando|Downloading)/.test(requestsProgress.phase) &&requestsProgress.total_pages
+                ? (/^(Descargando|Downloading|S'estan baixant)/.test(requestsProgress.phase) &&requestsProgress.total_pages
                   ? t('pág. {page}/{total}', { page: requestsProgress.page, total: requestsProgress.total_pages }) : requestsProgress.phase)
                 : t('Sincronizando…')}
               percent={requestsProgress?.total_pages

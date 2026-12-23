@@ -12,7 +12,7 @@ function fmtWait(seconds: number): string {
   return rem ? `${h} h ${rem} min` : `${h} h`
 }
 
-// eMuwarez catalog sync. The button opens a centered card with the two sync
+// Catalog sync, of every tracker with a key. The button opens a centered card with the two sync
 // modes and their descriptions:
 //  · "Solo nuevos" (incremental, 1/hour) — fast, only torrents uploaded since
 //    last time.
@@ -20,7 +20,7 @@ function fmtWait(seconds: number): string {
 //    deleted on the tracker (the incremental pass can't detect deletions).
 // Backed by the global SyncContext, so it stays disabled while a sync runs on
 // any tab. Used in the Dashboard and the Biblioteca header.
-export function EmuSyncButton({ label = t('Sincronizar eMuwarez') }: { label?: string }) {
+export function EmuSyncButton({ label = t('Sincronizar catálogo') }: { label?: string }) {
   const { catalogSyncing, catalogStatus, startCatalogSync, isAnySyncing } = useSync()
   const [open, setOpen] = useState(false)
 
@@ -31,7 +31,7 @@ export function EmuSyncButton({ label = t('Sincronizar eMuwarez') }: { label?: s
 
   return (
     <>
-      <Tooltip content={t('Sincroniza el catálogo de eMuwarez para comparar con tu biblioteca (elige rápido o completo).')}>
+      <Tooltip content={t('Sincroniza el catálogo de tus trackers para comparar con tu biblioteca (elige rápido o completo).')}>
         {/* Sincronizar no es lo que se viene a hacer en Biblioteca: secundario, y el brillo solo mientras trabaja. */}
         <button className={`btn btn-sm ${catalogSyncing ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setOpen(true)} disabled={isAnySyncing}>
           {catalogSyncing
@@ -41,12 +41,12 @@ export function EmuSyncButton({ label = t('Sincronizar eMuwarez') }: { label?: s
       </Tooltip>
 
       {open && (
-        <Modal titulo={t('Sincronizar eMuwarez')} onClose={() => setOpen(false)} className="emusync-modal">
+        <Modal titulo={t('Sincronizar catálogo')} onClose={() => setOpen(false)} className="emusync-modal">
           <div className="modal-body emusync-cuerpo">
             <SyncOption
               icon="↻"
               title={t('Solo nuevos')}
-              desc={t('Trae solo los torrents subidos a eMuwarez desde la última vez. Rápido.')}
+              desc={t('Trae solo los torrents subidos a tus trackers desde la última vez. Rápido.')}
               cadence={t('1 vez/hora')}
               wait={incWait}
               blocked={isAnySyncing}
