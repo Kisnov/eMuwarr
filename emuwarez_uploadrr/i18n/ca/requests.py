@@ -5,7 +5,6 @@ requests: dict[str, str] = {
     'Error': 'Error',
     '{imported} peticiones importadas, {matched} cruces actualizados.': '{imported} peticions importades, {matched} encreuaments actualitzats.',
     ' {n} retiradas.': ' {n} retirades.',
-    'Descargando peticiones…': "S'estan baixant les peticions…",
     'Descargando peticiones de {nombre}…': "S'estan baixant les peticions de {nombre}…",
     'Guardando peticiones…': "S'estan desant les peticions…",
     'Cruzando con tu biblioteca…': "S'està encreuant amb la teva biblioteca…",

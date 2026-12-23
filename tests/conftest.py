@@ -242,6 +242,19 @@ def isolated_db(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _hilos_de_subida_terminados(isolated_db):
+    """An upload's thread still restores its config and writes logs after the job is terminal. Join it before this
+    test's CONFIG_DIR goes away (this fixture tears down before isolated_db), or it writes into the next test's
+    database. Only threads this test started; one that never ends is left to its daemon flag, as before."""
+    from tests.hilos_de_subida import hilos_de_subida
+    antes = set(hilos_de_subida())
+    yield
+    for hilo in hilos_de_subida():
+        if hilo not in antes:
+            hilo.join(15)
+
+
+@pytest.fixture(autouse=True)
 def _carpeta_de_subidas_de_la_prueba(tmp_path, monkeypatch):
     """La carpeta de subidas de serie (/config/Uploadrr/uploads) no se puede crear en CI, y sin poder probar el enlace
     no se edita ningún original: cada prueba tiene la suya, en su temporal (las que la necesitan en otro sitio la

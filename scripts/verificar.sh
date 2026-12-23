@@ -99,13 +99,16 @@ if [ "$modo" = "--rapid" ]; then
     falta "frontend (tsc, vitest i18n)" "cd frontend && npm ci"
   fi
 else
-  if tiene_python_mod pytest && tiene_python_mod fastapi; then
-    paso "pytest backend" "$python_bin" -m pytest tests -q -p no:cacheprovider
+  # The same coverage floors as ci.yml: 78 % for the app, 55 % for Uploadrr.
+  if tiene_python_mod pytest && tiene_python_mod pytest_cov && tiene_python_mod fastapi; then
+    paso "pytest backend" "$python_bin" -m pytest tests -q -p no:cacheprovider --cov=emuwarez_uploadrr \
+      --cov-report= --cov-fail-under=78
   else
     falta "pytest backend" "pip install -c constraints.txt -e \".[web,dev]\""
   fi
-  if tiene_python_mod pytest && (cd uploadrr && "$python_bin" -c 'import yaml' >/dev/null 2>&1); then
-    paso "pytest uploadrr" bash -c "cd uploadrr && $python_bin -m pytest tests -q -p no:cacheprovider"
+  if tiene_python_mod pytest && tiene_python_mod pytest_cov && (cd uploadrr && "$python_bin" -c 'import yaml' >/dev/null 2>&1); then
+    paso "compileall uploadrr" bash -c "cd uploadrr && $python_bin -m compileall -q ."
+    paso "pytest uploadrr" bash -c "cd uploadrr && $python_bin -m pytest tests -q -p no:cacheprovider --cov=src --cov-report= --cov-fail-under=55"
   else
     falta "pytest uploadrr" "cd uploadrr && pip install -r requirements.txt pytest pytest-cov"
   fi

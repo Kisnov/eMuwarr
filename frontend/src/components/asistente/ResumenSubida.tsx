@@ -325,7 +325,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   const yaHay = (
     // Uno por tracker elegido, uno debajo de otro.
     <div className="asist-resumen-yahay">
-      <PanelesYaHay items={destinos.map(d => ({ id: d.id, tracker: d.nombre, esEmu: d.id === 'emu', yaHay: yaHayEn(d.id) }))} />
+      <PanelesYaHay items={destinos.map(d => ({ id: d.id, tracker: d.nombre, yaHay: yaHayEn(d.id) }))} />
     </div>
   )
   if (esTanda) {
@@ -410,7 +410,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   )
 }
 
-type ItemYaHay = { id: string; tracker: string; esEmu: boolean; yaHay: YaHay }
+type ItemYaHay = { id: string; tracker: string; yaHay: YaHay }
 
 // Un panel por tracker elegido. Al marcar uno entra con una altura que crece (y al desmarcarlo sale igual, sin
 // desmontarse hasta acabar) para que el resto de la pantalla no pegue un salto.
@@ -442,19 +442,19 @@ export function PanelesYaHay({ items }: { items: ItemYaHay[] }) {
     <>
       {todos.map(i => (
         <div key={i.id} className={`asist-yahay-envoltorio${i.sale ? ' asist-yahay-sale' : entrantes.current.has(i.id) ? ' asist-yahay-entra' : ''}`} aria-hidden={i.sale || undefined}>
-          <div className="asist-yahay-interior"><div className="asist-yahay-hueco"><PanelYaHay tracker={i.tracker} esEmu={i.esEmu} yaHay={i.yaHay} /></div></div>
+          <div className="asist-yahay-interior"><div className="asist-yahay-hueco"><PanelYaHay tracker={i.tracker} yaHay={i.yaHay} /></div></div>
         </div>
       ))}
     </>
   )
 }
 
-function PanelYaHay({ tracker, esEmu, yaHay }: { tracker: string; esEmu: boolean; yaHay: YaHay }) {
+function PanelYaHay({ tracker, yaHay }: { tracker: string; yaHay: YaHay }) {
   const id = useId()
   return (
     <section className="detail-card asist-panel" aria-labelledby={id}>
       <h3 className="asist-panel-titulo" id={id}>{t('En {tracker} ya hay', { tracker })}</h3>
-      <YaHayEn tracker={tracker} esEmu={esEmu} yaHay={yaHay} />
+      <YaHayEn tracker={tracker} yaHay={yaHay} />
       {yaHay.estado === 'listo' && (
         <p className="asist-nota-catalogo">
           {t('Del catálogo local, sincronizado {when}. No cuenta como permiso: revisa las reglas de trumps.', { when: timeAgo(yaHay.sincronizado) })}
@@ -471,7 +471,7 @@ export function NombreDeLaTanda({ nombre, espera }: { nombre: string | null | un
   return <span className="asist-lista-nombre" translate="no">{nombre}</span>
 }
 
-function YaHayEn({ tracker, esEmu, yaHay }: { tracker: string; esEmu: boolean; yaHay: YaHay }) {
+function YaHayEn({ tracker, yaHay }: { tracker: string; yaHay: YaHay }) {
   if (yaHay.estado === 'cargando') {
     return <p className="asist-t12 text-muted"><span className="spinner asist-spinner-12" /> {t('Mirando el catálogo local…')}</p>
   }
@@ -479,9 +479,7 @@ function YaHayEn({ tracker, esEmu, yaHay }: { tracker: string; esEmu: boolean; y
   if (yaHay.estado === 'sin-catalogo') {
     return (
       <p className="asist-t13">
-        {esEmu
-          ? t('Sin catálogo local: sincroniza con eMuwarez para saber si ya está.')
-          : t('Sin catálogo local de {tracker}: se lee al sincronizar el de eMuwarez.', { tracker })}
+        {t('Sin catálogo local de {tracker}: sincronízalo para saber si ya está.', { tracker })}
       </p>
     )
   }

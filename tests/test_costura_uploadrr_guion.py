@@ -11,6 +11,8 @@ import time
 import psutil
 import pytest
 
+from tests.hilos_de_subida import esperar_hilo_de_subida
+
 from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.services import upload_steps as sp
 from emuwarez_uploadrr.services.upload_execution import (
@@ -64,7 +66,7 @@ def _terminal(db_conn, jid, plazo=15.0):
     limite = time.monotonic() + plazo
     while time.monotonic() < limite:
         if get_upload_job(jid, conn=db_conn)["status"] in ("completed", "failed", "cancelled"):
-            time.sleep(1)  # el finally del hilo (restaurar config, avisos) va justo detrás
+            esperar_hilo_de_subida(jid)  # el finally del hilo (restaurar config, avisos) va justo detrás
             return get_upload_job(jid, conn=db_conn)
         time.sleep(0.05)
     raise AssertionError("la subida no terminó")
