@@ -276,16 +276,29 @@ def fijar_pistas(overrides: dict | None, vistas: list[dict] | None) -> dict | No
 
 def overrides_al_dia(overrides: dict | None, mkv_json: dict) -> dict[int, dict] | None:
     """Los overrides con el id que tiene ahora cada pista fijada (fijar_pistas), o None si alguna ya no está. Uno sin
-    fijar se queda con su id."""
+    fijar se queda con su id. La que sigue donde se vio vale aunque otra case también: hay MKV con los UID repetidos o a
+    cero."""
     salida: dict[int, dict] = {}
     for tid, ov in _por_id(overrides).items():
         if ov.get("pista"):
             iguales = [p["id"] for p in mkv_json.get("tracks") or [] if _misma_pista(p, ov["pista"])]
-            if len(iguales) != 1:
+            if tid not in iguales:
+                if len(iguales) != 1:
+                    return None
+                tid = iguales[0]
+            if tid in salida:  # dos elecciones no pueden ir a la misma pista
                 return None
-            tid = iguales[0]
         salida[tid] = ov
     return salida
+
+
+def refijar_pistas(overrides: dict[int, dict], quedaron: list[dict], mkv_json: dict) -> dict | None:
+    """Los overrides, por el id de antes de apply_remux, fijados a las pistas del archivo que dejó: `quedaron` son sus
+    `ordered_tracks`, en el orden que tienen ahora. Al reordenar, mkvmerge da otro UID a los repetidos o a cero, y un
+    reintento no los encontraría."""
+    ahora = {p["id"]: n for n, p in enumerate(quedaron)}
+    return fijar_pistas({ahora[tid]: {k: v for k, v in ov.items() if k != "pista"}
+                         for tid, ov in overrides.items() if tid in ahora}, build_track_plan(mkv_json)["tracks"])
 
 
 def idiomas_elegidos(overrides: dict | None) -> dict[int, str]:
@@ -938,6 +951,17 @@ def build_mkvpropedit_args(path: str, plan: dict) -> list[str]:
     return args
 
 
+def _mkvpropedit_commands(path: str, plan: dict) -> list[list[str]]:
+    """The mkvpropedit runs that apply the plan: one, unless several tracks share a UID (or have none). It takes two of
+    those for the same track within one run, and by UID it always edits the first, so then it is one run per track, by
+    position."""
+    tracks = plan["ordered_tracks"]
+    if len({t.get("uid") for t in tracks}) == len(tracks):
+        return [build_mkvpropedit_args(path, plan)]
+    runs = [build_mkvpropedit_args(path, {**plan, "ordered_tracks": [{**t, "uid": None}]}) for t in tracks]
+    return [args for args in runs if "--edit" in args] or runs[:1]
+
+
 def _preview_command(args: list[str]) -> str:
     return " ".join(f'"{a}"' if " " in a else a for a in args)
 
@@ -1164,11 +1188,13 @@ def apply_remux(
             #
             # mkvmerge se reserva para cuando de verdad hay que mover pistas,
             # que es lo único que obliga a rehacer el contenedor.
-            args = build_mkvpropedit_args(prepared_path, plan)
             logger.info("Renombrado de pistas del item %s con mkvpropedit (sin reordenar): "
                         "edición en el sitio, sin reescribir el contenedor.", library_item_id)
             try:
-                proc = subprocess.run(args, capture_output=True, text=True, timeout=300)
+                for args in _mkvpropedit_commands(prepared_path, plan):
+                    proc = subprocess.run(args, capture_output=True, text=True, timeout=300)
+                    if proc.returncode != 0:
+                        break
             except FileNotFoundError:
                 return {**preview, "status": "error", "dry_run": False, "apply": True,
                         "errors": [i18n.t("mkvpropedit no encontrado al ejecutar (instala mkvtoolnix).")]}

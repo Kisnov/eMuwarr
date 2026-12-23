@@ -1201,9 +1201,12 @@ def test_preparar_el_fichero_cuenta_el_idioma_elegido(tmp_path, monkeypatch):
     def _plan(*a, **kw):
         raise _Visto(kw)
     monkeypatch.setattr(mkv_remux, "build_remux_plan", _plan)
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: {"ok": True, "data": {"tracks": [
+        {"id": 5, "type": "audio", "codec": "AAC", "properties": {"uid": 7, "language": "und"}}]}})
     origen = tmp_path / "peli.mkv"
     origen.write_bytes(b"x")
+    vista = {"uid": 7, "type": "audio", "codec": "AAC", "language": "und"}
     with pytest.raises(_Visto) as visto:
         uq._preparar_fichero(1, 1, str(origen), str(tmp_path / "subida.mkv"), "solo_renombrar", None,
-                             overrides={"5": {"language": "spa"}})
+                             overrides={"5": {"language": "spa", "pista": vista}})
     assert visto.value.args[0]["idiomas"] == {5: "spa"}

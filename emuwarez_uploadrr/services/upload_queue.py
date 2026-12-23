@@ -1853,7 +1853,8 @@ def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, mo
     """
     from .upload_folder import clone, plain_link
     from .mkv_remux import (apply_remux, build_remux_plan, editing_file, idiomas_elegidos, overrides_al_dia,
-                            overrides_cambian, read_tracks_json, toca_el_fichero, REMUX_CONFIRMATION_TOKEN)
+                            overrides_cambian, read_tracks_json, refijar_pistas, toca_el_fichero,
+                            REMUX_CONFIRMATION_TOKEN)
     from .mkv_title import (apply_internal_title_update, preview_internal_title_update,
                             titulo_actual, MKV_CONFIRMATION_TOKEN)
     from .upload_execution import append_upload_log
@@ -1892,11 +1893,17 @@ def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, mo
         return fin([], False, None, i18n.t("no es MKV"))
 
     if overrides:
-        leido = read_tracks_json(origen)
         # Uno sin `pista` es de antes de fijarlas, o llegó sin la tabla: no se sabe a cuál se refería.
-        if leido.get("ok"):
-            overrides = overrides_al_dia(overrides, leido["data"]) if all(
-                ov.get("pista") for ov in overrides.values() if ov) else None
+        if not all(ov.get("pista") for ov in overrides.values() if ov):
+            raise CouldNotPrepare(i18n.t(
+                "«{file}»: la subida se encoló sin guardar a qué pista corresponde cada nombre o idioma elegido, así "
+                "que no se aplican. Abre «Subir» otra vez desde la Biblioteca y revisa «Ver Pistas».",
+                file=os.path.basename(origen)))
+        leido = read_tracks_json(origen)
+        if not leido.get("ok"):  # con los ids de antes, una lectura posterior los aplicaría a otra pista
+            raise CouldNotPrepare(i18n.t("«{file}»: no se pudieron reordenar/renombrar las pistas: {reason}",
+                                         file=nombre, reason=leido.get("error") or ""))
+        overrides = overrides_al_dia(overrides, leido["data"])
         if overrides is None:
             raise CouldNotPrepare(i18n.t(
                 "«{file}»: sus pistas ya no son las que se vieron al encolar la subida, así que no se aplican los "
@@ -1935,6 +1942,11 @@ def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, mo
         pistas_en_copia = False
         if editado:
             hecho.append(i18n.t("pistas editadas en el original, que no comparte nadie"))
+            if overrides and not de_pack:  # los de un pack no se guardan: se sacan de cada capítulo
+                leido = read_tracks_json(origen)
+                if leido.get("ok"):
+                    _write_snapshot(job_id, "remux_overrides_json",
+                                    refijar_pistas(overrides, pistas or [], leido["data"]), conn=conn)
 
     # Con el nombre de eMuwarez de `destino`, no con el de la biblioteca.
     deseado = preview_internal_title_update(
@@ -2733,6 +2745,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
     if cancelada:
         append_upload_log(job_id, "info", i18n.t("Subida cancelada; se detiene la preparación."), stream="system",
                           conn=conn)
+        _releer_en_arr(t)
         return False
     if preparada["status"] != "ready":
         _fail(job_id, i18n.t("No se pudo preparar la subida en la carpeta de subidas: {errors}",
@@ -2790,8 +2803,13 @@ def _tras_preparar(t: _Trabajo) -> None:
                  if editados else i18n.t("Los originales no se han tocado.")),
         stream="system", conn=t.conn,
     )
-    # Radarr/Sonarr solo tiene algo que releer si se renombró o se escribió en el original.
-    if editados or t.renombrados:
+    _releer_en_arr(t)
+
+
+def _releer_en_arr(t: _Trabajo) -> None:
+    """Radarr/Sonarr solo tiene algo que releer si se renombró o se escribió en el original."""
+    from .upload_execution import append_upload_log
+    if t.renombrados or any(r["original_editado"] for r in t.resultados):
         from .library import refresh_arr_and_resync
         refresh_arr_and_resync(
             t.conn, t.item_id,
