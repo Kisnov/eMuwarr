@@ -248,3 +248,43 @@ def test_imgbox_sin_respuesta_tambien_pasa_al_siguiente_host(tmp_path, monkeypat
 
     assert asyncio.run(subidor._upload_with_retries("imgbox", pendientes, [0, 1], "Serie", hay_otro=hay_otro)) == {}
     assert host.intentos == lotes
+
+
+def _tiempos_sin_colgarse(generador, *args, **kwargs):
+    """`_generate_valid_ss_times` en un hilo: sin arreglo se queda en un bucle infinito y el test fallaría sin acabar."""
+    import threading
+
+    resultado = {}
+
+    def correr():
+        try:
+            resultado["tiempos"] = generador._generate_valid_ss_times(*args, **kwargs)
+        except Exception as error:  # noqa: BLE001 - se comprueba en el test
+            resultado["error"] = error
+
+    hilo = threading.Thread(target=correr, daemon=True)
+    hilo.start()
+    hilo.join(5)
+    assert not hilo.is_alive(), "las capturas de un vídeo corto se quedan buscando un momento para siempre"
+    return resultado
+
+
+@pytest.mark.parametrize("duracion", [5.0, 15.0, 19.9, 20.0])
+def test_un_video_de_menos_de_20_segundos_tiene_capturas_dentro(tmp_path, duracion):
+    generador = ScreenshotGenerator({"SCREENS": {}}, tmp_path)
+    tiempos = _tiempos_sin_colgarse(generador, duracion, 4)["tiempos"]
+    assert len(tiempos) == 4
+    assert all(0 < t < duracion for t in tiempos)
+
+
+def test_los_reintentos_no_se_cuelgan_aunque_el_momento_ya_se_usara(tmp_path):
+    generador = ScreenshotGenerator({"SCREENS": {}}, tmp_path)
+    tiempos = _tiempos_sin_colgarse(generador, 20.0, 1, avoid_times={10.0})["tiempos"]
+    assert 10.0 not in tiempos
+
+
+@pytest.mark.parametrize("duracion", [0, -3.0, None])
+def test_sin_duracion_valida_las_capturas_fallan_con_un_error_claro(tmp_path, duracion):
+    generador = ScreenshotGenerator({"SCREENS": {}}, tmp_path)
+    error = _tiempos_sin_colgarse(generador, duracion, 4)["error"]
+    assert isinstance(error, ValueError) and "Duración no válida" in str(error)

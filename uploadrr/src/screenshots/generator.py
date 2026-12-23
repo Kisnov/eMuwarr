@@ -516,12 +516,18 @@ class ScreenshotGenerator:
 
     def _generate_valid_ss_times(self, length, num_screens, avoid_times=None):
         avoid_times = avoid_times or set()
+        if not length or length <= 0:
+            raise ValueError(f"Duración no válida para las capturas: {length}")
         start_buffer = max(length * 0.1, 10)
         end_buffer = min(length * 0.9, length - 10)
+        if end_buffer <= start_buffer:
+            # Under 20 s the 10 s margins cross and no time fits between them: 10% to 90% of what there is.
+            start_buffer, end_buffer = length * 0.1, length * 0.9
         interval = (end_buffer - start_buffer) / max(num_screens, 1)
         times = set()
         for i in range(num_screens):
-            while True:
+            # Bounded: a time that keeps landing on one already used gives one capture fewer, never a hang.
+            for _ in range(100):
                 t = start_buffer + i * interval + random.uniform(-interval / 4, interval / 4)
                 if t not in avoid_times and start_buffer <= t <= end_buffer:
                     times.add(t)
