@@ -14,6 +14,10 @@ What a file holds (version 2):
   `prefers_1080` (or `prefers_1080_series`, for series only): it takes a copy below 1080 only while it has no 1080p,
   so the duplicate check still compares the two.
   `bans_adult` makes Uploadrr refuse adult content there.
+  The `english` family reads three more: `accepts_nordic` (Nordic audio or subtitles count as English),
+  `english_subtitles` (`or_audio`: English audio or English subtitles; `required`: English subtitles on anything not
+  in English; `advisory`: neither blocks, it only warns) and `original_audio` (`required` without English audio,
+  `advisory` or `none`).
 - `naming`: whose name the upload carries on the tracker (`style`: eMuwarez's or the one Uploadrr makes) and how
   Uploadrr writes its own: `format` (`standard`, or `latino`: no AKA and [SUBS] / [CAST] before the group) and
   `replace` (whole words it spells differently: `{"DUAL": "Dual-Audio"}`). Both are for `style` `uploadrr` only.
@@ -42,6 +46,8 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 VERSION = 2
 PLATFORMS = ("unit3d",)
 LANGUAGE_RULES = ("emu", "spanish", "english", "latin")
+ENGLISH_SUBTITLES = ("or_audio", "required", "advisory")
+ORIGINAL_AUDIO = ("required", "advisory", "none")
 NAMING_STYLES = ("emu", "uploadrr")
 NAMING_FORMATS = ("standard", "latino")
 ANY_CODEC = "*"
@@ -187,6 +193,9 @@ _RULES = {
     "accepts_catalan": (_flag, False),
     "latino_category": (_flag, False),
     "accepts_vose": (_flag, True),
+    "accepts_nordic": (_flag, False),
+    "english_subtitles": (_one_of(ENGLISH_SUBTITLES), "or_audio"),
+    "original_audio": (_one_of(ORIGINAL_AUDIO), "advisory"),
     "prefers_1080": (_flag, False),
     "prefers_1080_series": (_flag, False),
     "movies_only": (_flag, False),
@@ -423,5 +432,6 @@ def load_all(directory: Path, raw: Optional[Dict[str, bytes]] = None) -> List[Di
     return definitions
 
 
-__all__ = ["VERSION", "PLATFORMS", "LANGUAGE_RULES", "NAMING_STYLES", "NAMING_FORMATS", "ANY_CODEC", "ID_SECTIONS",
-           "RESERVED_IDS", "DefinitionError", "token_key", "validate", "load", "load_all"]
+__all__ = ["VERSION", "PLATFORMS", "LANGUAGE_RULES", "ENGLISH_SUBTITLES", "ORIGINAL_AUDIO", "NAMING_STYLES",
+           "NAMING_FORMATS", "ANY_CODEC", "ID_SECTIONS", "RESERVED_IDS", "DefinitionError", "token_key", "validate",
+           "load", "load_all"]
