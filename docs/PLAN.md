@@ -199,6 +199,6 @@ Todo lo de interfaz se ha comprobado en Chromium (con emulación táctil), no en
 
 - `/data` del NAS es btrfs y reflink funciona.
 - Los nombres de la biblioteca no cambian fuera de la carpeta de subidas. Las subidas van a `UPLOADRR_UPLOADS_DIR`
-  con el nombre del release, o uno generado en inglés, igual para todos los trackers: enlace duro, o copia reflink cuando hay que editar un fichero compartido (salvo que el
+  con el nombre del release, o uno generado en inglés, igual para todos los trackers (salvo si se corrige el título o las pistas, o el nombre está ocupado): enlace duro, o copia reflink cuando hay que editar un fichero compartido (salvo que el
   ajuste lo prohíba).
 - Cleanuparr «unlinked» solo vigila las categorías de radarr y sonarr.

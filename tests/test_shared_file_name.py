@@ -332,6 +332,85 @@ def test_a_corrected_track_does_not_reuse_the_file_without_it(entorno, mkv_base,
     assert r["visto"] == {"prepared_path": str(entorno["uploads"] / f"{expected}.mkv"), "status": "ready"}, r["logs"]
 
 
+def test_a_retitled_retry_leaves_the_file_another_tracker_seeds(entorno, mkv_base):  # noqa: F811
+    from emuwarez_uploadrr.services.settings import set_setting
+    set_setting(entorno["conn"], "nobs.api_key", "c")
+    _modo(entorno, "ninguno")
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    _done(entorno, _subir(entorno, movie["id"], movie["proposal_id"]))
+    nobs = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")
+    c = entorno["conn"]
+    c.execute("UPDATE upload_jobs SET status = 'failed', etapa_parada = 'preflight' WHERE id = ?", (nobs["id"],))
+    c.execute("UPDATE nomenclature_proposals SET proposed_filename = 'Otro-EMU', proposed_torrent_name = 'Otro-EMU'")
+    c.commit()
+
+    r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs", retry_of_job_id=nobs["id"],
+               reutiliza_preparacion=1)
+
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "Otro-EMU.mkv"), "status": "ready"}, r["logs"]
+    assert (entorno["uploads"] / f"{FICHERO}.mkv").exists()
+
+
+def test_an_upload_without_corrections_takes_the_file_without_them(entorno, mkv_base):  # noqa: F811
+    from emuwarez_uploadrr.services.settings import set_setting
+    for prefix in ("nobs", "mnv"):
+        set_setting(entorno["conn"], f"{prefix}.api_key", "c")
+    _modo(entorno, "ninguno")
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    _done(entorno, _subir(entorno, movie["id"], movie["proposal_id"]))
+    _done(entorno, _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs",
+                          remux_overrides_json='{"1": {"language": "cat"}}'))
+
+    r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="mnv")
+
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / f"{FICHERO}.mkv"), "status": "ready"}, r["logs"]
+
+
+def test_the_prepared_file_is_shared_from_its_own_uploads_folder(entorno, mkv_base, monkeypatch):  # noqa: F811
+    """Another file of that name in the main folder doesn't take its place."""
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.settings import set_setting
+    set_setting(entorno["conn"], "nobs.api_key", "c")
+    _modo(entorno, "ninguno")
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    first = _subir(entorno, movie["id"], movie["proposal_id"])
+    extra = entorno["tmp"] / "uploads_b"
+    extra.mkdir()
+    there = extra / f"{FICHERO}.mkv"
+    os.rename(first["visto"]["prepared_path"], there)
+    (entorno["uploads"] / f"{FICHERO}.mkv").write_bytes(b"other")
+    entorno["conn"].execute("UPDATE upload_jobs SET prepared_path = ? WHERE id = ?", (str(there), first["id"]))
+    _done(entorno, first)
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(extra)])
+    monkeypatch.setattr(upload_folder, "ignored_extra_root", lambda _r: None)
+
+    r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")
+
+    assert r["visto"] == {"prepared_path": str(there), "status": "ready"}, r["logs"]
+
+
+def test_the_dynamic_range_is_the_proposals(conn, monkeypatch):
+    _tmdb(monkeypatch, "Movie")
+    item = _series(conn, item_type="movie", dynamic_range="HDR10")
+    fields = {"resolution": "2160p", "source": "WEB-DL"}
+    assert sfn.generated_name(conn, item, fields) == "Movie.2160p.WEB-DL.HDR"
+    assert sfn.generated_name(conn, item, {**fields, "raw_json": '{"dynamic_range": "DV HDR10"}'}) == \
+        "Movie.2160p.WEB-DL.DV.HDR"
+    assert sfn.generated_name(conn, item, {**fields, "raw_json": '{"dynamic_range": null}'}) == "Movie.2160p.WEB-DL"
+
+
+@pytest.mark.parametrize("after, own", [(".1080p", True), ("-1080p", True), ("-720p", True), ("-576i", True),
+                                        ("-03.1080p", False), ("-E03.1080p", False), ("E03.1080p", False)])
+def test_a_dash_after_the_episode_is_a_separator_unless_another_one_follows(conn, monkeypatch, after, own):
+    _tmdb(monkeypatch, "Other")
+    season = _series(conn, item_type="season", season_number=1)
+    name = f"Show-S01E02{after}-WEB-DL-x264-GRUPO"
+    episode = _series(conn, item_type="episode", season_number=1, episode_number=2,
+                      raw_json=json.dumps({"releaseName": name}))
+    names = sfn.pack_names(conn, season, {}, [(episode, {})])[1]
+    assert (names[episode["id"]] == name) is own
+
+
 def test_a_pack_asks_for_its_title_once(conn, monkeypatch):
     calls = []
     monkeypatch.setattr(sfn, "english_title", lambda *_a: calls.append(1) or None)

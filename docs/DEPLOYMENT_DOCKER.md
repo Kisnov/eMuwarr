@@ -31,7 +31,10 @@ Es lo único delicado del despliegue. El contenedor trabaja con tres:
    el release sin tocar la carpeta de Sonarr. El enlace lleva el nombre con el que se descargó el release, el que
    guardan Radarr y Sonarr. Si no lo saben, o el encode es de un grupo tuyo, la app genera uno en inglés, como
    `Movie.2024.1080p.WEB-DL.DDP5.1.H.264-GRUPO`. Todos los trackers siembran ese mismo fichero, y lo que ya está
-   en la carpeta de una subida anterior conserva su nombre.
+   en la carpeta de una subida anterior conserva su nombre. Hay dos excepciones, en las que la subida lleva un
+   fichero propio con el nombre de eMuwarez: si corriges el título o las pistas después de otra subida, o si ese
+   nombre ya lo ocupa algo que no se puede compartir. Ese fichero propio también es un enlace o una copia reflink,
+   salvo los datos que cambien.
 3. Uploadrr crea el torrent desde ahí, lo sube a eMuwarez y se lo pasa a qBittorrent con esa carpeta como ruta
    de guardado. qBittorrent siembra desde la carpeta de subidas.
 

@@ -1266,7 +1266,8 @@ def _calcular_plan(
                 "release_group": grupo or None,
                 # What its name in the uploads folder is made of when its release's isn't known (shared_file_name).
                 "fields": {**{k: proposal.get(k) for k in ("resolution", "source", "provider_final", "video_codec",
-                                                           "audio_summary", "dynamic_range")}, "release_tag": grupo},
+                                                           "audio_summary")},
+                           "dynamic_range": _hdr_de(proposal), "release_tag": grupo},
             })
 
         # Un nombre de más de 255 bytes no se puede crear: que se vea ahora, no

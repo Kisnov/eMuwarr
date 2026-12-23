@@ -94,6 +94,14 @@ def english_title(conn: sqlite3.Connection, item: dict) -> Optional[str]:
     return None
 
 
+def _dynamic_range(item: dict, fields: dict) -> Optional[str]:
+    """What the proposal resolved, which a proposal keeps in its raw_json; the library's only when it says nothing."""
+    from .season_pack import _hdr_de
+    if fields.get("raw_json") or fields.get("fields_json"):
+        return _hdr_de(fields)
+    return fields.get("dynamic_range", item.get("dynamic_range"))
+
+
 def _title(conn: sqlite3.Connection, item: dict) -> str:
     return english_title(conn, item) or f"TMDb {item.get('tmdb_id') or item.get('id')}"
 
@@ -119,7 +127,7 @@ def generated_name(conn: sqlite3.Connection, item: dict, fields: dict, *, season
     title = title or _title(conn, item)
     provider = fields.get("provider") or fields.get("provider_final") or ""
     words = [title, when, resolution_code_of(fields.get("resolution") or item.get("resolution")), provider if source == "WEB-DL" else "",
-             _SOURCES.get(source, source), sound, format_hdr(fields.get("dynamic_range") or item.get("dynamic_range")),
+             _SOURCES.get(source, source), sound, format_hdr(_dynamic_range(item, fields)),
              _CODECS.get(source, {}).get(codec, codec)]
     name = " ".join(str(w) for w in words if w)
     group = (fields.get("release_tag") or "").strip()
@@ -158,7 +166,9 @@ def pack_names(conn: sqlite3.Connection, season: dict, plan: dict,
     for item, fields in episodes:
         name = _own_release_name(conn, item)
         code = f"S{int(item.get('season_number') or 0):02d}E{int(item.get('episode_number') or 0):02d}"
-        if not name or not re.search(rf"(?<![a-z0-9]){code}(?![0-9E-])", name, re.I) or name in names.values():
+        # Not "E01E02" nor "E01-02", which are more than this episode; "E01-1080p" is only a separator.
+        if not name or not re.search(rf"(?<![a-z0-9]){code}(?![0-9E]|-E?\d{{1,3}}(?![0-9pi]))", name, re.I) \
+                or name in names.values():
             title = title or _title(conn, season)
             name = generated_name(conn, item, fields, title=title)
         names[item["id"]] = name

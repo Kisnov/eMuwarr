@@ -2294,6 +2294,8 @@ class _Trabajo:
     # The pack's folder in the uploads folder (None: named after the pack's title) and, for its episodes' internal
     # titles, the eMuwarez name of each one.
     carpeta: str | None = None
+    # What another upload of this same content already has prepared, whichever uploads folder it is in.
+    en_uso: str | None = None
     titulos: dict[int, str] = field(default_factory=dict)
     # Lo deja el paso de preparación, para el resumen y la relectura en Radarr/Sonarr.
     resultados: list[dict] = field(default_factory=list)
@@ -2526,28 +2528,28 @@ def _edited_languages(job: dict) -> tuple:
 
 
 def _names_in_use(t: _Trabajo, files: list[tuple[int, str, str]]) -> tuple[str, list[tuple[int, str, str]]] | None:
-    """(name in the uploads folder, `files` with the names they have there) of the upload this one retries, or of
+    """(path in the uploads folder, `files` with the names they have there) of the upload this one retries, or of
     another one of the same item, while what it prepared is still what has to go up: every torrent of it seeds from one
     file, so the new one takes its name, whatever the rule for new names is by then. Not when the file isn't what this
-    one asks for: the retried attempt, which no tracker got, had another title, or this one corrects the tracks."""
+    one asks for: it retries, with another title, an attempt no tracker got, or it corrects the tracks. Among several,
+    the one with this job's very corrections, or with none like it."""
     from .upload_folder import in_uploads_folder
+    mine = _edited_languages(t.job)
     rows = rows_to_dicts(t.conn.execute(
         "SELECT * FROM upload_jobs WHERE library_item_id = ? AND id != ? AND prepared_path IS NOT NULL "
         "AND adoptada_qbit_hash IS NULL AND (id = ? OR status NOT IN ('cancelled', 'failed') OR torrent_subido = 1) "
         "ORDER BY id = ? DESC, id DESC LIMIT 20",
         (t.item_id, t.job_id, t.job.get("retry_of_job_id"), t.job.get("retry_of_job_id"))).fetchall())
-    for row in rows:
+    if any(r["id"] == t.job.get("retry_of_job_id") and not r["torrent_subido"]
+           and _title_changed(t.conn, r["id"], t.job_id) for r in rows):
+        return None
+    for row in sorted(rows, key=lambda r: _edited_languages(r) != mine):
         path = row["prepared_path"]
-        if not in_uploads_folder(path):
-            continue
-        if row["id"] == t.job.get("retry_of_job_id") and not row["torrent_subido"] \
-                and _title_changed(t.conn, row["id"], t.job_id):
-            continue
-        if any(mine and mine != theirs for mine, theirs in zip(_edited_languages(t.job), _edited_languages(row))):
+        if not in_uploads_folder(path) or any(a and a != b for a, b in zip(mine, _edited_languages(row))):
             continue
         named = _con_nombres_de_la_fuente(path, files, t.is_season)
         if _motivo_preparacion_cambiada(row, path, named, t.is_season) is None:
-            return os.path.basename(os.path.normpath(path)), named
+            return os.path.normpath(path), named
     return None
 
 
@@ -2600,9 +2602,10 @@ def _uploads_folder_names(t: _Trabajo, files: list[tuple[int, str, str]]) -> lis
     if t.job.get("copia_de_job_id"):  # its source's names, set by _paso_preparar
         return files
     if in_use := _names_in_use(t, files):
-        if _already_sent_with_another_title(t, in_use[0]):
+        path, named = in_use
+        if _already_sent_with_another_title(t, os.path.basename(path)):
             return files
-        t.carpeta, named = in_use
+        t.en_uso, t.carpeta = path, os.path.basename(path)
         append_upload_log(t.job_id, "info", i18n.t(
             "Se conserva el nombre que ya tiene en la carpeta de subidas: «{name}».", name=t.carpeta),
             stream="system", conn=t.conn)
@@ -2675,7 +2678,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
     raiz = next((r for r in uploads_roots() if (r == UPLOADS_ROOT or disk_marked(r))
                  and os.path.lexists(os.path.join(r, nombre_destino))), None) \
         or root_for(next((f for _i, f, _n in ficheros if f), None))
-    t.destino_uploadrr = os.path.join(raiz, nombre_destino)
+    t.destino_uploadrr = t.en_uso or os.path.join(raiz, nombre_destino)
     copia_de = t.job.get("copia_de_job_id")
     if copia_de:
         # «Subir también a…»: el fichero y el nombre de la subida de origen, aunque la nomenclatura haya cambiado luego.
