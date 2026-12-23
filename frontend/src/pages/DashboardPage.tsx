@@ -6,7 +6,6 @@ import { ACTIVE_JOB_STATUSES, fundirPorId } from '../utils/uploadStatus'
 import { fetchSettings } from '../api/settings'
 import { getVersionInfo } from '../api/maintenance'
 import { getLibraryItem } from '../api/library'
-import { suscribirse } from '../api/eventos'
 import type { DashboardSummaryResponse, UploadJob } from '../types/api'
 import { SyncCard } from '../components/SyncCard'
 import { CuentaEmu } from '../components/CuentaEmu'
@@ -28,7 +27,7 @@ import { queSalieron, soloVivas, idsDe, ultimasTerminadas, ESPERA_MS, DESVANECER
 import {
   avisosDeAtencion, fallidasRecientes, lineaSincronizacion, ordenarEnCurso, repartirRecomendaciones,
 } from '../utils/hoy'
-import { useAlSalir, useSeccionVisible } from '../context/SeccionVisible'
+import { useAlSalir, useAvisoALaVista, useSeccionVisible } from '../context/SeccionVisible'
 import { useCoincide } from '../hooks/useCoincide'
 import { useLaneRoom } from '../hooks/useLaneRoom'
 import { abrirAsistente, useAlEncolarSubida } from '../utils/asistenteSesion'
@@ -287,7 +286,8 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
     { cadaSinCanal: hasLiveUpload ? 2500 : 30_000, soloVisible: AVISOS_SUBIDA_PROGRESO, recargarProgreso: cargarProgresoSubidas })
   // Cuando termina una tarea programada (la vigilancia de instancias cada 5 min, una sincronización) cambia lo que
   // dice «Necesita atención» y la hora de la última sincronización. Solo escucha: el sondeo de arriba ya es la red.
-  useEffect(() => suscribirse('tarea-terminada', () => { void loadData() }), [loadData])
+  // Hidden, it waits until the Panel is seen again.
+  useAvisoALaVista('tarea-terminada', () => { void loadData() })
 
   // How tall the lanes may be so the Panel fits its window (see useLaneRoom). Callback refs: the page mounts once its
   // data is in.
