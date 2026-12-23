@@ -225,14 +225,16 @@ def decide(tmp_path):
     git("init", "-q", "--bare", str(tmp_path / "origin.git"))
     git("remote", "add", "origin", str(tmp_path / "origin.git"))
 
-    def run(ref):
+    def run(ref, push=False):
         git("checkout", "-q", "--detach", ref)
         output = tmp_path / "output"
         output.write_text("")
+        event = {"EVENTO": "push", "REF": "", "GITHUB_SHA": git("rev-parse", "HEAD")} if push else {
+            "EVENTO": "workflow_dispatch", "REF": ref}
         result = subprocess.run(
             ["bash", "-e", "-c", DECIDE["run"]], cwd=repo, capture_output=True, text=True, check=False,
-            env={**env, "GITHUB_OUTPUT": str(output), "EVENTO": "workflow_dispatch", "RAMA": "dev",
-                 "ESCALA": "auto", "PRUEBA": "false", "REF": ref, "NOTAS": "Fixture"},
+            env={**env, "GITHUB_OUTPUT": str(output), "RAMA": "dev", "ESCALA": "auto", "PRUEBA": "false",
+                 "NOTAS": "Fixture", **event},
         )
         return result, output.read_text()
 
@@ -283,6 +285,37 @@ def test_resuming_a_ref_release_accepts_only_its_version_commit(decide):
     result, _ = decide.run(decide.git("rev-parse", "HEAD"))
     assert result.returncode == 1
     assert "no está en dev" in result.stdout
+
+
+def test_a_push_build_skips_when_the_branch_already_moved_on(decide):
+    first = decide.commit("fix: arreglo", extra="a.txt")
+    decide.git("push", "-q", "origin", "dev")
+
+    result, output = decide.run(first, push=True)
+    assert result.returncode == 0, result.stderr
+    assert "accion=prueba" in output
+
+    # A later docs-only push starts no run of its own, so this one still builds. The step's grep mirrors this list.
+    assert PUBLISH[True]["push"]["paths-ignore"] == ["docs/**", "**.md"]
+    decide.git("checkout", "-q", "dev")
+    (Path(decide.git("rev-parse", "--show-toplevel")) / "docs").mkdir()
+    decide.commit("docs: guía", extra="docs/guia.txt")
+    decide.commit("docs: notas", extra="NOTAS.md")
+    decide.git("push", "-q", "origin", "dev")
+    result, output = decide.run(first, push=True)
+    assert result.returncode == 0, result.stderr
+    assert "accion=prueba" in output
+
+    # A newer push with code is queued behind this run: it builds the tip, this one builds nothing.
+    decide.git("checkout", "-q", "dev")
+    decide.commit("fix: otro", extra="b.txt")
+    decide.git("push", "-q", "origin", "dev")
+    result, output = decide.run(first, push=True)
+    assert result.returncode == 0, result.stderr
+    assert "accion=ninguna" in output and "accion=prueba" not in output
+    # Every later job runs only for publicar or prueba, so ninguna skips them all.
+    for job in ("tests", "smoke", "imagen"):
+        assert set(re.findall(r"accion == '(\w+)'", PUBLISH["jobs"][job]["if"])) <= {"publicar", "prueba"}
 
 
 def test_publication_runs_queue_instead_of_replacing_a_pending_release():
