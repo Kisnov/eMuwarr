@@ -914,7 +914,8 @@ def sync_instance(
                 conn.commit()  # before the next series' requests
 
     elif instance.type == "carpeta":
-        from .carpeta import escanear
+        from .carpeta import escanear, filas_a_podar, marcas_de_filas
+        marcas = marcas_de_filas(conn, instance.id)
         imported, missing = escanear(conn, instance, visto=visto, tiene_filas=tiene_filas,
                                      on_progress=on_progress, on_total=on_total,
                                      accepted_removals=accepted_removals, accepted_set=accepted_set,
@@ -938,7 +939,11 @@ def sync_instance(
             held = gone
         else:
             delete_state(conn, titles_key)
-    borrados, peticiones = (0, []) if held else borrar_biblioteca(conn, donde, (instance.id, visto))
+    params: tuple = (instance.id, visto)
+    if instance.type == "carpeta":
+        donde = "id IN (SELECT value FROM json_each(?))"
+        params = (json.dumps(filas_a_podar(conn, instance.id, visto, marcas)),)
+    borrados, peticiones = (0, []) if held else borrar_biblioteca(conn, donde, params)
     if folder_held:
         from .carpeta import recalcular_padres
         recalcular_padres(conn, instance.id)

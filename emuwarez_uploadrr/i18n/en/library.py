@@ -35,6 +35,12 @@ library: dict[str, str] = {
     "borrado ninguno y no se suben mientras. Si ya no están, quítalos desde Instancias.":
         "{n} video(s) in the folder “{nombre}” can't be seen, perhaps because their disk is not mounted or has changed: "
         "none was deleted and they are not uploaded meanwhile. If they are really gone, remove them from Instances.",
+    "Se han quitado los vídeos que confirmaste ({quitados}). Hay otros {n} de la carpeta «{nombre}» que tampoco se "
+    "ven, quizá porque su disco no está montado o ha cambiado: esos no se han borrado y no se suben mientras. Si ya no "
+    "están, quítalos desde Instancias.":
+        "The videos you confirmed were removed ({quitados}). Another {n} in the folder “{nombre}” can't be seen either, "
+        "perhaps because their disk is not mounted or has changed: those were not deleted and are not uploaded "
+        "meanwhile. If they are really gone, remove them from Instances.",
     "Los vídeos retenidos ya no son los que confirmaste quitar: no se ha quitado ninguno de ellos; vuelve a "
     "confirmarlo en Instancias.":
         "The held videos are no longer the ones you confirmed removing: none of them was removed; confirm it "

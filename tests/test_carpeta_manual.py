@@ -409,6 +409,96 @@ def test_confirmar_quita_solo_lo_que_se_retuvo(conn, instancia, carpeta_dir, lec
     assert f"peli:{dos}" not in _filas(conn, instancia) and _retenidos(conn, instancia) is None
 
 
+def _retener_arrival(conn, instancia, carpeta_dir):
+    """Arrival is held (its disk is out) and shown in Instancias: (its path in the folder, the RemovalsHeld)."""
+    rel = "Uno/Arrival.2016.1080p.WEB-DL.H.264-GRUPO.mkv"
+    (carpeta_dir / rel).parent.mkdir()
+    (carpeta_dir / rel).write_bytes(b"x")
+    _escanear(conn, instancia)
+    _en_otro_disco(conn, instancia, "Uno/")
+    (carpeta_dir / rel).unlink()
+    with pytest.raises(library.RemovalsHeld) as mostrado:
+        _escanear(conn, instancia)
+    assert mostrado.value.held == 1
+    return rel, mostrado.value
+
+
+def test_al_confirmar_se_retiene_lo_que_acaba_de_irse_de_un_disco_montado(
+        conn, instancia, carpeta_dir, lecturas, busquedas):
+    """An episode that went from a disk still mounted before the confirmation of Arrival was not in what the user was
+    shown: that run holds it (an ordinary scan removes it), and says that the confirmed one was removed."""
+    uno, mostrado = _retener_arrival(conn, instancia, carpeta_dir)
+    (carpeta_dir / CAPITULOS[1]).unlink()
+    with pytest.raises(library.RemovalsHeld) as retenidas:
+        _confirmar(conn, instancia, mostrado)
+    assert str(retenidas.value) == (
+        "Se han quitado los vídeos que confirmaste (1). Hay otros 1 de la carpeta «Manual» que tampoco se ven, quizá "
+        "porque su disco no está montado o ha cambiado: esos no se han borrado y no se suben mientras. Si ya no están, "
+        "quítalos desde Instancias.")
+    assert retenidas.value.held == 1
+    assert f"peli:{uno}" not in _filas(conn, instancia)
+    assert _estado(conn, instancia, f"episode:{CAPITULOS[1]}") == "Faltante"
+    _confirmar(conn, instancia, retenidas.value)
+    assert f"episode:{CAPITULOS[1]}" not in _filas(conn, instancia)
+
+
+@pytest.mark.parametrize("escaneo_cortado", [False, True])
+def test_una_confirmacion_antigua_no_vale_para_un_video_que_volvio_y_se_retuvo_otra_vez(
+        conn, instancia, carpeta_dir, lecturas, busquedas, monkeypatch, escaneo_cortado):
+    uno, mostrado = _retener_arrival(conn, instancia, carpeta_dir)
+    with pytest.raises(library.RemovalsHeld) as igual:
+        _escanear(conn, instancia)
+    assert igual.value.held_set == mostrado.held_set   # the same hold, scanned again
+    # Another file is there now, and its disk goes too: the row is the same one, held anew.
+    (carpeta_dir / uno).write_bytes(b"another file")
+    if escaneo_cortado:
+        # The scan that found it failed before its end: it wrote the row, not what is held.
+        with monkeypatch.context() as m:
+            m.setattr(carpeta, "_seguir_reteniendo", lambda *a, **k: (_ for _ in ()).throw(OSError("cortado")))
+            with pytest.raises(OSError):
+                _escanear(conn, instancia)
+    else:
+        assert _escanear(conn, instancia) == (4, 0)
+    _en_otro_disco(conn, instancia, "Uno/")
+    (carpeta_dir / uno).unlink()
+    if not escaneo_cortado:
+        with pytest.raises(library.RemovalsHeld):
+            _escanear(conn, instancia)
+    with pytest.raises(library.RemovalsHeld, match="ya no son los que confirmaste quitar") as retenidas:
+        _confirmar(conn, instancia, mostrado)
+    assert retenidas.value.held == 1 and _estado(conn, instancia, f"peli:{uno}") == "Faltante"
+    _confirmar(conn, instancia, retenidas.value)
+    assert f"peli:{uno}" not in _filas(conn, instancia)
+
+
+def test_la_poda_no_quita_lo_que_otra_sincronizacion_escribio_mientras_tanto(
+        conn, instancia, isolated_db, carpeta_dir, lecturas, busquedas, monkeypatch):
+    """The CLI's `sync` runs in another process, out of the server's lock: an episode it added while the server
+    scanned (its season's mark still the old one) and a film it saw meanwhile are not the server scan's to remove."""
+    _escanear(conn, instancia)
+    for rel in (PELI, *CAPITULOS):
+        (carpeta_dir / rel).unlink()
+    otra_peli = "Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv"
+    (carpeta_dir / otra_peli).write_bytes(b"x")
+    real = carpeta._sin_montar
+
+    def mientras(c, *args):
+        otra = connect(isolated_db / "emuwarez_uploadrr.db")
+        otra.execute(
+            "INSERT INTO library_items (item_type, title, instance_id, external_id, parent_id, path, local_status, "
+            "last_seen_at) SELECT 'episode', 'x', instance_id, 'episode:nuevo.mkv', id, '/nuevo.mkv', 'Disponible', "
+            "'cli' FROM library_items WHERE item_type = 'season'")
+        otra.execute("UPDATE library_items SET last_seen_at = 'cli' WHERE external_id = ?", (f"peli:{PELI}",))
+        otra.commit()
+        otra.close()
+        return real(c, *args)
+
+    monkeypatch.setattr(carpeta, "_sin_montar", mientras)
+    assert _escanear(conn, instancia) == (1, 0)
+    assert set(_filas(conn, instancia)) == {
+        f"peli:{PELI}", f"peli:{otra_peli}", "episode:nuevo.mkv", "serie:shogun:2024:1080p", "season:shogun:2024:1080p:1"}
+
+
 def test_un_video_sin_dispositivo_guardado_se_retiene_aunque_haya_otros(
         conn, instancia, carpeta_dir, lecturas, busquedas):
     """A row from before the device was kept says nothing about its disk being here: held, as in an empty folder."""
@@ -806,6 +896,24 @@ def test_otra_carpeta_con_el_mismo_nombre_no_hereda_la_ficha(
     assert _filas(conn, instancia)[f"peli:{PELI}"]["tmdb_id"] is None
 
 
+@pytest.mark.parametrize("otro_fichero", [False, True])
+def test_mover_la_carpeta_y_renombrar_la_pelicula_conserva_la_ficha_del_mismo_fichero(
+        conn, instancia, carpeta_dir, tmp_path, lecturas, busquedas, fichas, otro_fichero):
+    _escanear(conn, instancia)
+    carpeta.identificar(conn, _filas(conn, instancia)[f"peli:{PELI}"]["id"], "872585")
+    movida, nuevo = tmp_path / "movida", "Oppen.2023.1080p.WEB-DL.H.264-GRUPO.mkv"
+    os.rename(carpeta_dir, movida)
+    os.rename(movida / PELI, movida / nuevo)
+    if otro_fichero:   # as big as the one identified
+        (movida / nuevo).unlink()
+        (movida / nuevo).write_bytes(b"y" * 10)
+    _mover(conn, instancia, movida)
+    _escanear(conn, instancia)
+    filas = _filas(conn, instancia)
+    assert f"peli:{PELI}" not in filas
+    assert filas[f"peli:{nuevo}"]["tmdb_id"] == (None if otro_fichero else "872585")
+
+
 def test_titulos_en_otro_alfabeto_no_se_identifican_a_la_vez(conn, instancia, carpeta_dir, lecturas, busquedas, fichas):
     for titulo in ("山", "海"):
         (carpeta_dir / f"{titulo}.2020.1080p.WEB-DL.H.264-GRUPO.mkv").write_bytes(b"x")
@@ -939,6 +1047,20 @@ def test_un_nombre_que_no_es_utf8_se_salta_y_el_resto_se_escanea(
     assert not any(k.startswith("peli:") and k != f"peli:{PELI}" for k in _filas(conn, instancia))
     avisos = [r.getMessage() for r in caplog.records if "UTF-8" in r.getMessage()]
     assert len(avisos) == 2 and all("\\xed" in a for a in avisos)
+
+
+@pytest.mark.parametrize("es_la_raiz", [False, True])
+def test_un_disco_cuyo_stream_no_es_utf8_se_salta(conn, instancia, carpeta_dir, lecturas, busquedas, caplog, es_la_raiz):
+    disco = carpeta_dir / "Dune.2021.1080p.BluRay-GRUPO"
+    (disco / "BDMV" / "STREAM").mkdir(parents=True)
+    open(os.fsencode(str(disco / "BDMV" / "STREAM")) + b"/0000\xed.m2ts", "wb").close()
+    if es_la_raiz:
+        assert carpeta._videos(str(disco / "BDMV")) == []
+        return
+    with caplog.at_level("WARNING"):
+        assert _escanear(conn, instancia) == (3, 0)
+    assert set(_sin_series(conn, instancia)) == {f"peli:{PELI}", *(f"episode:{c}" for c in CAPITULOS)}
+    assert len([r for r in caplog.records if "UTF-8" in r.getMessage()]) == 1
 
 
 def _montado_en(monkeypatch, carpeta_dir, carpetas, desplazamiento=1):
