@@ -40,7 +40,8 @@ logger = logging.getLogger("emuwarez.upload")
 from .ajustes_registro import AJUSTES as _AJUSTES
 from .upload_steps import (REUSABLE_SUBSTEPS, read_substeps, resume_from, substeps_it_would_reuse,
                            uploadrr_can_resume)
-from .upload_states import ACTIVE_JOB_STATUSES, asignacion_etapa_parada, escribir_estado  # noqa: E402
+from .upload_states import (ACTIVE_JOB_STATUSES, PREPARATORY_STATUSES, asignacion_etapa_parada,  # noqa: E402
+                            escribir_estado)
 from .events import EVENT_UPLOAD_STATUS, publish
 from . import trackers
 from .full_disc import disc_folder_root
@@ -101,12 +102,18 @@ def _find_latest_job_for_item(conn, item_id: int, tracker: str = trackers.POR_DE
     this instead of creating an unrelated row, so the item's full upload
     activity (including past Completado attempts) stays in one place.
 
-    Una cadena por tracker: la subida a N.O.B.S de un elemento no reintenta la de eMuwarez."""
+    Una cadena por tracker: la subida a N.O.B.S de un elemento no reintenta la de eMuwarez.
+
+    Preparatory rows (PREPARATORY_STATUSES: a CLI `upload preflight`, a 'ready' row nothing started) are skipped,
+    as tips and as retries: the interface hides them, so a new upload chained onto one hung from a row nobody
+    sees. (The batch's own tip rule, consultas.CONDICION_PUNTA, keeps them: there a 'ready' attempt is still running.)"""
+    preparatorios = sorted(PREPARATORY_STATUSES)
+    marcas = ",".join("?" * len(preparatorios))
     row = conn.execute(
-        "SELECT * FROM upload_jobs WHERE library_item_id = ? AND tracker = ? "
+        f"SELECT * FROM upload_jobs WHERE library_item_id = ? AND tracker = ? AND status NOT IN ({marcas}) "
         "AND id NOT IN (SELECT retry_of_job_id FROM upload_jobs "
-        "WHERE retry_of_job_id IS NOT NULL) ORDER BY id DESC LIMIT 1",
-        (item_id, tracker),
+        f"WHERE retry_of_job_id IS NOT NULL AND status NOT IN ({marcas})) ORDER BY id DESC LIMIT 1",
+        (item_id, tracker, *preparatorios, *preparatorios),
     ).fetchone()
     return row_to_dict(row)
 
@@ -1117,12 +1124,13 @@ def reconcile_interrupted_jobs(conn=None) -> int:
         conn.execute("UPDATE upload_jobs SET stage = 'preflight', updated_at = ? WHERE status = 'ready' AND stage = ?",
                      (_now_iso(), ETAPA_ESPERANDO_TURNO))
         conn.commit()
+        listas = _fallar_listas_sin_lanzar(conn)
         # Un reenvío a qBittorrent que murió con el proceso: falla el reenvío, la subida sigue como estaba.
         reenvios = conn.execute("SELECT id FROM upload_jobs WHERE reenvio_qbit_estado = 'en_curso'").fetchall()
         conn.execute("UPDATE upload_jobs SET reenvio_qbit_estado = 'fallido', reenvio_qbit_at = ? "
                      "WHERE reenvio_qbit_estado = 'en_curso'", (_now_iso(),))
         conn.commit()
-        if rows or reenvios:
+        if rows or reenvios or listas:
             wake_upload_dispatcher()
         for row in reenvios:
             try:
@@ -1131,13 +1139,51 @@ def reconcile_interrupted_jobs(conn=None) -> int:
                                                              "qBittorrent; queda como fallido."), stream="system")
             except Exception:
                 logger.warning("No se pudo registrar el log del job %s", row["id"], exc_info=True)
-        return len(rows)
+        return len(rows) + listas
     except Exception:
         logger.warning("No se pudieron reconciliar los jobs interrumpidos", exc_info=True)
         return 0
     finally:
         if own:
             conn.close()
+
+
+def _fallar_listas_sin_lanzar(conn) -> int:
+    """At startup, fails the 'ready' rows the upload pipeline (or a legacy retry) left between preparing and
+    launching Uploadrr: their thread died with the previous process and nothing starts them again. The interface
+    hides 'ready', so they could not be cancelled or deleted, stayed the tip of their retry chain and kept their
+    batch from finishing. Uploadrr never ran for them (a job is 'running' before it is launched).
+
+    A CLI `upload preflight` row (the only one with `preflight_json`) is left alone: `upload start` still starts it.
+    Returns how many it failed."""
+    parada, parametros_parada = asignacion_etapa_parada()
+    ids = [r["id"] for r in conn.execute(
+        "SELECT id FROM upload_jobs WHERE status = 'ready' AND preflight_json IS NULL").fetchall()]
+    falladas = 0
+    for job_id in ids:
+        cur = conn.execute(
+            "UPDATE upload_jobs SET status = 'failed', stage = 'failed', "
+            f"finished_at = ?, updated_at = ?, error_message = ?, {parada} "
+            "WHERE id = ? AND status = 'ready' AND preflight_json IS NULL",
+            (_now_iso(), _now_iso(),
+             # The same message as an interrupted running job: the batch brake does not count it (batches._APP_MARKERS).
+             i18n.t("Interrumpido al pararse la aplicación. {next}", next=i18n.t("Puedes reintentar la subida.")),
+             *parametros_parada, job_id),
+        )
+        conn.commit()
+        if not cur.rowcount:
+            continue
+        falladas += 1
+        try:
+            from .upload_execution import append_upload_log
+            append_upload_log(job_id, "error", i18n.t(
+                "La aplicación se detuvo con esta subida preparada y antes de lanzar Uploadrr. Marcada como fallida "
+                "para poder reintentarla."), stream="system")
+        except Exception:
+            logger.warning("No se pudo registrar el log del job %s", job_id, exc_info=True)
+    if falladas:
+        logger.info("Marcados como fallidos %d job(s) preparados que no llegaron a lanzarse", falladas)
+    return falladas
 
 
 def job_was_cancelled(job_id: int, conn=None) -> bool:

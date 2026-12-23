@@ -706,6 +706,17 @@ def test_find_latest_job_for_item_returns_tip_of_chain(db_conn):
     assert latest["id"] == j3
 
 
+def test_find_latest_job_for_item_skips_hidden_preparatory_rows(db_conn):
+    """A CLI `upload preflight` leaves a 'ready'/'blocked' row the interface hides: a new «Subir» chained onto it hung
+    from a row nobody sees (and the visible chain could not be deleted)."""
+    iid = _movie_with_path(db_conn, "/x/movie.mkv")
+    visible = _failed_job_row(db_conn, iid, status="failed")
+    for estado in ("ready", "blocked"):
+        _failed_job_row(db_conn, iid, status=estado)
+
+    assert uq._find_latest_job_for_item(db_conn, iid)["id"] == visible
+
+
 def test_queue_upload_chains_onto_terminal_job_including_completed(db_conn, tmp_path):
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 100)
@@ -892,6 +903,34 @@ def test_interrupted_jobs_are_marked_failed_on_boot(db_conn):
         # 'failed' y no 'cancelled' porque nadie los canceló: se interrumpieron.
         # Y failed es lo que enciende el botón Reintentar.
         assert "Interrumpido" in (row["error_message"] or "")
+
+
+def test_a_ready_job_the_pipeline_left_is_failed_on_boot(db_conn):
+    """Between preparing and launching Uploadrr the pipeline leaves the row 'ready'. If the app stops right there,
+    nothing starts it again, the interface hides it, and it can be neither cancelled nor deleted."""
+    from emuwarez_uploadrr.services.upload_execution.comun import ETAPA_ESPERANDO_TURNO
+    from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
+    lista = _seed_job(db_conn, "ready", stage="preflight")
+    esperando = _seed_job(db_conn, "ready", stage=ETAPA_ESPERANDO_TURNO)
+    # A CLI `upload preflight` row (it has preflight_json): `upload start` can still start it.
+    cli = _seed_job(db_conn, "ready", stage="preflight")
+    bloqueada = _seed_job(db_conn, "blocked", stage="preflight")
+    db_conn.execute("UPDATE upload_jobs SET preflight_json = '{}' WHERE id IN (?, ?)", (cli, bloqueada))
+    db_conn.commit()
+
+    assert reconcile_interrupted_jobs(conn=db_conn) == 2
+
+    def fila(jid):
+        return db_conn.execute("SELECT status, stage, error_message, etapa_parada FROM upload_jobs WHERE id = ?",
+                               (jid,)).fetchone()
+    for jid in (lista, esperando):
+        assert (fila(jid)["status"], fila(jid)["stage"]) == ("failed", "failed")
+        assert "Interrumpido" in fila(jid)["error_message"]
+        assert fila(jid)["etapa_parada"] == "preflight"  # its retry reuses the prepared files
+    assert (fila(cli)["status"], fila(cli)["stage"]) == ("ready", "preflight")
+    assert fila(bloqueada)["status"] == "blocked"
+    log = db_conn.execute("SELECT message FROM upload_job_logs WHERE upload_job_id = ?", (lista,)).fetchone()
+    assert "antes de lanzar Uploadrr" in log["message"]
 
 
 def test_reconciling_leaves_finished_jobs_alone(db_conn):
