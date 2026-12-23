@@ -325,7 +325,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   const yaHay = (
     // Uno por tracker elegido, uno debajo de otro.
     <div className="asist-resumen-yahay">
-      {destinos.map(d => <PanelYaHay key={d.id} tracker={d.nombre} esEmu={d.id === 'emu'} yaHay={yaHayEn(d.id)} />)}
+      <PanelesYaHay items={destinos.map(d => ({ id: d.id, tracker: d.nombre, esEmu: d.id === 'emu', yaHay: yaHayEn(d.id) }))} />
     </div>
   )
   if (esTanda) {
@@ -407,6 +407,41 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
       </section>
       {junto}
     </div>
+  )
+}
+
+type ItemYaHay = { id: string; tracker: string; esEmu: boolean; yaHay: YaHay }
+
+// Un panel por tracker elegido. Al marcar uno entra con una altura que crece (y al desmarcarlo sale igual, sin
+// desmontarse hasta acabar) para que el resto de la pantalla no pegue un salto.
+const MS_PANEL = 220
+export function PanelesYaHay({ items }: { items: ItemYaHay[] }) {
+  const [saliendo, setSaliendo] = useState<ItemYaHay[]>([])
+  const ultimos = useRef<ItemYaHay[]>(items)
+  const entrantes = useRef(new Set<string>())
+  const vistos = useRef<Set<string> | null>(null)
+  const ids = items.map(i => i.id).join('|')
+  // Solo los que aparecen después del primer pintado animan su entrada; el resto no repite nada.
+  if (vistos.current) for (const i of items) if (!vistos.current.has(i.id)) entrantes.current.add(i.id)
+  useEffect(() => { vistos.current = new Set(items.map(i => i.id)) })
+  useEffect(() => {
+    const quitados = ultimos.current.filter(p => !items.some(i => i.id === p.id))
+    setSaliendo(s => [...s.filter(x => !items.some(i => i.id === x.id) && !quitados.some(q => q.id === x.id)), ...quitados])
+    const timer = window.setTimeout(() => setSaliendo(s => (s.length ? [] : s)), MS_PANEL)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids])
+  useEffect(() => { ultimos.current = items })
+  const vivos = new Set(items.map(i => i.id))
+  const todos = [...items.map(i => ({ ...i, sale: false })), ...saliendo.filter(x => !vivos.has(x.id)).map(i => ({ ...i, sale: true }))]
+  return (
+    <>
+      {todos.map(i => (
+        <div key={i.id} className={`asist-yahay-envoltorio${i.sale ? ' asist-yahay-sale' : entrantes.current.has(i.id) ? ' asist-yahay-entra' : ''}`} aria-hidden={i.sale || undefined}>
+          <div className="asist-yahay-interior"><div className="asist-yahay-hueco"><PanelYaHay tracker={i.tracker} esEmu={i.esEmu} yaHay={i.yaHay} /></div></div>
+        </div>
+      ))}
+    </>
   )
 }
 
