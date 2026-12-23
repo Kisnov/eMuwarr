@@ -406,6 +406,42 @@ def test_deleting_completed_then_failed_from_other_tracker_keeps_link(biblioteca
     assert os.path.lexists(enlace)
 
 
+def test_los_enlaces_de_una_subida_borrada_al_pararse_la_app_se_quitan_al_arrancar(biblioteca, monkeypatch,
+                                                                                   isolated_db):
+    """The rows go first: if the app stops before the links do, the next start removes them, but not the one the
+    deleted upload seeded nor one another upload points at by then, a failed one included (it can still be retried from it)."""
+    from emuwarez_uploadrr.database import connect, get_json_state, init_db
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, ciclo_de_vida, delete_upload_job
+    from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
+
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
+    tercero = biblioteca["temporada"] / "Serie S01E03.mkv"
+    tercero.write_bytes(b"x")
+    cuarto = biblioteca["temporada"] / "Serie S01E04.mkv"
+    cuarto.write_bytes(b"x")
+    suelto, sembrado, reusado, repetido = (prepare_single_file(f, root=biblioteca["uploads"])["ruta"]
+                                 for f in (*biblioteca["ficheros"], str(tercero), str(cuarto)))
+    conn = connect()
+    init_db(conn)
+    trabajos = [_subida(conn, "failed", suelto), _subida(conn, "completed", sembrado),
+                _subida(conn, "failed", reusado), _subida(conn, "failed", repetido)]
+    conn.commit()
+    with monkeypatch.context() as m:
+        m.setattr(ciclo_de_vida, "quitar_enlaces_pendientes", lambda *_a: (_ for _ in ()).throw(RuntimeError("boom")))
+        for job in trabajos:
+            assert delete_upload_job(job, confirmation=DELETE_CONFIRMATION_TOKEN, conn=conn)["ok"]
+    assert all(os.path.lexists(r) for r in (suelto, sembrado, reusado, repetido))
+    _subida(conn, "completed", reusado)
+    _subida(conn, "running", repetido)  # the restart below marks it as failed first
+    conn.commit()
+
+    reconcile_interrupted_jobs(conn)
+
+    assert [os.path.lexists(r) for r in (suelto, sembrado, reusado, repetido)] == [False, True, True, True]
+    assert get_json_state(conn, ciclo_de_vida.ENLACES_POR_QUITAR) is None
+
+
 def test_seeded_link_no_longer_on_disk_is_dropped(biblioteca, monkeypatch, isolated_db):
     from emuwarez_uploadrr.database import connect, get_json_state, init_db
     from emuwarez_uploadrr.services import upload_folder

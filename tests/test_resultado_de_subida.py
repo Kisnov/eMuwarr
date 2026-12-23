@@ -295,8 +295,13 @@ def test_un_final_que_falla_tras_guardar_completada_sigue_por_la_completada(db_c
     assert [a["event_type"] for a in _notificaciones(db_conn, jid)] == ["upload_completed"]
 
 
-def test_un_final_que_no_llega_a_guardarse_sigue_dandola_por_fallida(db_conn, tmp_path):
-    """The other side: both attempts fail before the commit, so the row is not completed and the failure path runs."""
+@pytest.mark.parametrize("salida, url, torrent_id", [
+    (SALIDA_CON_OTRAS_URLS, "https://emu-warez.com/torrents/123456", "123456"),
+    ("Torrent uploaded successfully!\n", None, None),
+])
+def test_un_final_que_no_llega_a_guardarse_sigue_dandola_por_fallida(db_conn, tmp_path, salida, url, torrent_id):
+    """The other side: both attempts fail before the commit, so the row is not completed and the failure path runs.
+    The tracker did accept it: the row and its notice say so, and it can't be sent again as if it hadn't."""
     from emuwarez_uploadrr.services.upload_execution import ejecucion
 
     real = ejecucion._finalize_job_status
@@ -308,6 +313,71 @@ def test_un_final_que_no_llega_a_guardarse_sigue_dandola_por_fallida(db_conn, tm
 
     jid = _job(db_conn, "ready")
     with patch.object(ejecucion, "_finalize_job_status", side_effect=bloqueada_si_completa):
+        job = _ejecutar(db_conn, tmp_path, jid, returncode=0, stdout=salida)
+
+    assert job["status"] == "failed"
+    assert [a["event_type"] for a in _notificaciones(db_conn, jid)] == ["upload_failed"]
+    assert (job["result_url"], job["result_torrent_id"], job["torrent_subido"]) == (url, torrent_id, 1)
+    assert "sí llegó a subirse" in _notificaciones(db_conn, jid)[0]["body"]
+
+
+@pytest.mark.parametrize("veces, fase", [(1, "failed"), (2, None)])
+def test_la_fase_de_qbittorrent_se_apunta_al_segundo_intento(db_conn, tmp_path, veces, fase):
+    """«Reenviar» is offered by the failed phase: a write that fails once is repeated; twice, the upload stays
+    completed with its notice."""
+    from emuwarez_uploadrr.services.upload_execution import ejecucion
+
+    real, fallos = ejecucion.mark_phase_failed, []
+
+    def falla(job_id, stage_key):
+        if len(fallos) < veces:
+            fallos.append(1)
+            _bloqueada()
+        return real(job_id, stage_key)
+
+    jid = _job(db_conn, "ready")
+    with patch.object(ejecucion, "qbit_configurado", return_value=True), \
+            patch.object(ejecucion, "mark_phase_failed", side_effect=falla):
+        job = _ejecutar(db_conn, tmp_path, jid, returncode=0, stdout=SALIDA_CON_OTRAS_URLS)
+
+    assert len(fallos) == veces and job["status"] == "completed"
+    assert (_fase_qbit(db_conn, jid) == "failed") is (fase == "failed")
+    assert [a["event_type"] for a in _notificaciones(db_conn, jid)][0] == "upload_completed"
+
+
+def _sin_registro_de_errores(real):
+    def registra(job_id, level, message, **kw):
+        if level == "error":
+            _bloqueada()
+        return real(job_id, level, message, **kw)
+    return registra
+
+
+def test_un_timeout_sin_poder_registrarlo_no_pierde_su_aviso(db_conn, tmp_path):
+    """Already failed when its log line can't be written: the handler of unexpected errors leaves a finished job
+    alone, so the notice has to go out here."""
+    from emuwarez_uploadrr.services.upload_execution import ejecucion
+
+    jid = _job(db_conn, "ready")
+    with patch.object(ejecucion, "_leer_y_esperar", return_value=(-9, True, [], [])), \
+            patch.object(ejecucion, "append_upload_log",
+                         side_effect=_sin_registro_de_errores(ejecucion.append_upload_log)):
+        job = _ejecutar(db_conn, tmp_path, jid, returncode=-9, stdout="")
+
+    assert (job["status"], job["stage"]) == ("failed", "timeout")
+    assert [a["event_type"] for a in _notificaciones(db_conn, jid)] == ["upload_failed"]
+
+
+def test_una_aprobacion_caducada_sin_poder_registrarla_no_pierde_su_aviso(db_conn, tmp_path):
+    from emuwarez_uploadrr.services import intake_folder
+    from emuwarez_uploadrr.services.upload_execution import ejecucion
+
+    jid = _job(db_conn, "ready")
+    db_conn.execute("UPDATE upload_jobs SET intake_approval = '{}' WHERE id = ?", (jid,))
+    db_conn.commit()
+    with patch.object(intake_folder, "approval_valid", return_value=False), \
+            patch.object(ejecucion, "append_upload_log",
+                         side_effect=_sin_registro_de_errores(ejecucion.append_upload_log)):
         job = _ejecutar(db_conn, tmp_path, jid, returncode=0, stdout=SALIDA_CON_OTRAS_URLS)
 
     assert job["status"] == "failed"

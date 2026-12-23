@@ -134,6 +134,14 @@ def _estado_para_el_log(job_id: int) -> str:
         return "?"
 
 
+def _log_failure(job_id: int, message: str) -> None:
+    """The log line of a job already saved as failed: one that can't be written must not cost it its notice."""
+    try:
+        append_upload_log(job_id, "error", message, stream="system")
+    except Exception:
+        logger.exception("Subida %s: no se pudo registrar el final de la subida", job_id)
+
+
 def _intake_ready(job: dict, cmd: dict, log=None) -> bool:
     """Check again after the thread handoff and just before spawning Uploadrr."""
     from ..intake_folder import approval_error, approval_valid
@@ -147,7 +155,7 @@ def _intake_ready(job: dict, cmd: dict, log=None) -> bool:
             return True
     message = approval_error()
     if _finalize_job_status(job["id"], "failed", stage="failed", error_message=message, finished_at=_now()):
-        append_upload_log(job["id"], "error", message, stream="system")
+        _log_failure(job["id"], message)
         _notify_upload_failed(job["id"], message)
         if log:
             log("fail", "Subida fallida", job=job["id"], tracker=job.get("tracker"), error=message)
@@ -182,11 +190,13 @@ def _record_qbit_phase(job_id: int, progress_state: dict, hay_qbit: bool, nombre
 
 
 def _record_qbit_phase_safe(job_id: int, progress_state: dict, hay_qbit: bool, nombre: str) -> None:
-    """_record_qbit_phase after the job's outcome is written: a failure there is logged and changes nothing else."""
-    try:
-        _record_qbit_phase(job_id, progress_state, hay_qbit, nombre)
-    except Exception:
-        logger.exception("Subida %s: no se pudo apuntar la fase de qBittorrent", job_id)
+    """_record_qbit_phase after the job's outcome is written: a failure there is logged and changes nothing else.
+    Tried twice (it can be repeated): «Reenviar» is offered by the failed phase it records."""
+    for _ in range(2):
+        try:
+            return _record_qbit_phase(job_id, progress_state, hay_qbit, nombre)
+        except Exception:
+            logger.exception("Subida %s: no se pudo apuntar la fase de qBittorrent", job_id)
 
 
 def _ya_completada(job_id: int) -> bool:
@@ -251,6 +261,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
     # escribir el primer estado, p. ej.) termina el job como fallido y borra
     # el config de la subida, en vez de dejarlo «en marcha» para siempre.
     proc: subprocess.Popen | None = None
+    accepted: dict = {}  # the torrent's record once the tracker accepted it, kept if `completed` can't be saved
     eventos_ruta = cmd.get("eventos")
     config_ruta = cmd.get("config")
     tracker_files = cmd.get("tracker_files")
@@ -502,7 +513,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 last_log_at=_now(),
                 last_error_at=finished_at,
             ):
-                append_upload_log(job_id, "error", msg, stream="system")
+                _log_failure(job_id, msg)
                 _log_upload("fail", "Subida fallida por timeout", job=job_id,
                             tracker=job.get("tracker"), durationMs=duration_ms(empezada), timeout=timeout)
                 _notify_upload_failed(job_id, msg, result_url=subido.get("result_url"))
@@ -554,6 +565,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             logger.exception("Subida %s: no se pudo apuntar la fase final", job_id)
 
         if result["status"] == "completed":
+            accepted = {"torrent_subido": 1, **{k: v for k, v in (
+                ("result_url", result["result_url"]), ("result_torrent_id", result["torrent_id"])) if v}}
             # La ficha del torrent: la línea `Torrent URL:` de Uploadrr, no la primera URL que imprima.
             # Informative copies (the row keeps result_url and result_torrent_id): one that can't be written doesn't
             # change an upload already made.
@@ -624,15 +637,8 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 last_error_at=finished_at,
             ):
                 return  # cancelada por el usuario: ni «fallida» ni aviso
-            try:  # already failed: a line that can't be written must not cost it its notice
-                append_upload_log(
-                    job_id, "error",
-                    t("Proceso fallido (exit code {code}). Duración: {seconds}s", code=returncode,
-                      seconds=duration_seconds),
-                    stream="system",
-                )
-            except Exception:
-                logger.exception("Subida %s: no se pudo registrar el final de la subida", job_id)
+            _log_failure(job_id, t("Proceso fallido (exit code {code}). Duración: {seconds}s", code=returncode,
+                                   seconds=duration_seconds))
             _log_upload("fail", "Subida fallida", job=job_id, tracker=job.get("tracker"),
                         exit=returncode, durationMs=duration_ms(empezada), error=safe_err)
             _notify_upload_failed(job_id, safe_err, result_url=subido.get("result_url"))
@@ -651,7 +657,7 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             error_message=msg[:2000],
             last_error_at=finished_at,
         ):  # one cancelled or already finished keeps its outcome, with no failure in its log or the notices
-            append_upload_log(job_id, "error", msg, stream="system")
+            _log_failure(job_id, msg)
             _notify_upload_failed(job_id, msg)
     except Exception as exc:
         finished_at = _now()
@@ -667,10 +673,11 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
             finished_at=finished_at,
             error_message=msg[:2000],
             last_error_at=finished_at,
+            **accepted,
         ):  # a job cancelled meanwhile stays cancelled, with no failure in its log or the notices
-            append_upload_log(job_id, "error", msg if isinstance(exc, ConfigNoPreparada) else t("Excepción inesperada: {error}", error=msg),
-                              stream="system")
-            _notify_upload_failed(job_id, msg)
+            _log_failure(job_id, msg if isinstance(exc, ConfigNoPreparada)
+                         else t("Excepción inesperada: {error}", error=msg))
+            _notify_upload_failed(job_id, msg, result_url=accepted.get("result_url"))
     finally:
         _soltar_proceso(job_id, proc)
         borrar_config_de_la_subida(config_ruta)

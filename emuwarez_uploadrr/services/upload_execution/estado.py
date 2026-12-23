@@ -228,7 +228,7 @@ def _avisar_subida_fallida(job_id: int, error_message: str | None, result_url: s
                 return
             title = (job or {}).get("title") or t("Subida")
             body = t("Ha fallado al subirse a {tracker}.", tracker=tracker_del_trabajo(job or {}).nombre)
-            if result_url:
+            if result_url or (job or {}).get("torrent_subido"):
                 body += t(" El torrent sí llegó a subirse.")
             if job and job.get("request_title"):
                 body += t(" Petición: «{title}».", title=job["request_title"])

@@ -833,6 +833,27 @@ def test_dos_peticiones_a_la_vez_dejan_una_sola_subida(db_conn, tmp_path, monkey
     assert activos == 1
 
 
+def test_un_reintento_de_una_subida_borrada_entretanto_no_se_encola(db_conn, tmp_path, monkeypatch):
+    """The previous attempt is deleted after being read and before the insert: nothing is left hanging from it."""
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 100)
+    iid = _movie_with_path(db_conn, str(f))
+    previa = _failed_job_row(db_conn, iid, status="failed")
+    db_conn.commit()
+    original = uq._insert_and_start_queued_job
+
+    def borrada_antes(conn, *a, **kw):
+        conn.execute("DELETE FROM upload_jobs WHERE id = ?", (previa,))
+        conn.commit()
+        return original(conn, *a, **kw)
+
+    monkeypatch.setattr(uq, "_insert_and_start_queued_job", borrada_antes)
+    resultado = uq.queue_retry_for_job(previa, conn=db_conn)
+
+    assert resultado["status"] == "blocked" and f"#{previa}" in resultado["errors"][0]
+    assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 0
+
+
 # ---------------------------------------------------------------------------
 # staging ("Automático") — the job appears immediately as 'staging', gets
 # its nomenclature/remux/checks previews computed in the background, then is

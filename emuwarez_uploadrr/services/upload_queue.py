@@ -432,14 +432,18 @@ def _insert_and_start_queued_job(
                 return {"status": "blocked", "job": None, "errors": [
                     i18n.t("Ya se reintentó (subida #{job_id}): reintenta el último intento de la cadena.",
                            job_id=hijo[0])]}
-            previa = row_to_dict(conn.execute("SELECT * FROM upload_jobs WHERE id = ?", (retry_of_job_id,)).fetchone()) \
-                if comprobar_incierta or avisar_si_ya_subido or reintento_confirmado is not None else None
-            if previa and reintento_confirmado is not None and (
+            previa = row_to_dict(conn.execute("SELECT * FROM upload_jobs WHERE id = ?", (retry_of_job_id,)).fetchone())
+            if not previa:
+                # Deleted since the caller read it: the new attempt would hang from a row that is gone.
+                conn.execute("ROLLBACK")
+                return {"status": "blocked", "job": None, "errors": [i18n.t(
+                    "La subida #{job_id} cambió mientras se encolaba: vuelve a intentarlo.", job_id=retry_of_job_id)]}
+            if reintento_confirmado is not None and (
                     motivo_reintento := _motivo_reintento_ahora(previa, reintento_confirmado)):
                 conn.execute("ROLLBACK")
                 return {"status": "blocked", "job": None, "errors": [motivo_reintento]}
             from .upload_execution.comun import torrent_ya_subido
-            if previa and (comprobar_incierta or (avisar_si_ya_subido and torrent_ya_subido(previa))) and (
+            if (comprobar_incierta or (avisar_si_ya_subido and torrent_ya_subido(previa))) and (
                     aviso := _aviso_incierta(previa, tracker)):
                 conn.execute("ROLLBACK")
                 # `incierta_job_id`: the attempt the warning is about; confirming binds to it (queue_upload_for_item).
@@ -1135,6 +1139,15 @@ def reconcile_interrupted_jobs(conn=None) -> int:
         conn.commit()
         if rows or reenvios or listas:
             wake_upload_dispatcher()
+        # The links of an upload deleted just before the app stopped.
+        from .upload_execution.ciclo_de_vida import quitar_enlaces_pendientes
+        from .upload_folder import LINKS_LOCK
+        with LINKS_LOCK:
+            try:
+                quitar_enlaces_pendientes(conn)
+            except Exception:
+                conn.rollback()
+                logger.warning("No se pudieron quitar los enlaces de una subida borrada", exc_info=True)
         for row in reenvios:
             try:
                 from .upload_execution import append_upload_log
