@@ -1117,3 +1117,43 @@ def test_run_subprocess_qbittorrent_configured_without_added_to_marks_failed(db_
 def test_run_subprocess_qbittorrent_not_configured_still_marks_done(db_conn, tmp_path):
     _jid, fase = _lanzar_sin_added_to(db_conn, tmp_path, False)
     assert fase == "done"
+
+
+def test_advancing_the_running_phase_from_two_threads_loses_no_update(db_conn, monkeypatch):
+    """Uploadrr's stdout and stderr readers (and the event follower) advance the phases from their own threads. Here
+    the 90 % write lands first and the 10 % one, read before it, lands after: without serializing the read-modify-
+    write the phase rolls back to 10 %."""
+    import threading
+
+    from emuwarez_uploadrr.services.upload_execution import progreso
+
+    jid = _insert_job(db_conn, status="running")
+    real_read = progreso._read_progress_state
+    read_10, written_90 = threading.Event(), threading.Event()
+    real_write = progreso._write_progress_json
+
+    def read(job_id):
+        state = real_read(job_id)
+        if threading.current_thread().name == "p90":
+            read_10.wait(1)        # without the lock the other thread reads the same old state meanwhile
+        else:
+            read_10.set()
+            written_90.wait(1)     # and writes after this one
+        return state
+
+    def write(job_id, state):
+        real_write(job_id, state)
+        if threading.current_thread().name == "p90":
+            written_90.set()
+
+    monkeypatch.setattr(progreso, "_read_progress_state", read)
+    monkeypatch.setattr(progreso, "_write_progress_json", write)
+    hilos = [threading.Thread(target=progreso.advance_running_phase, args=(jid, "uploading_emu", pct), name=f"p{pct}")
+             for pct in (90, 10)]
+    hilos[0].start()
+    hilos[1].start()
+    for h in hilos:
+        h.join(5)
+
+    fases = {p["key"]: p for p in real_read(jid)["phases"]}
+    assert fases["uploading_emu"]["pct"] == 90
