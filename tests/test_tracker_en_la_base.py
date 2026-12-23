@@ -83,6 +83,7 @@ def _base_del_esquema_59() -> None:
             conn.execute(sql)
         conn.execute("CREATE INDEX idx_requests_tmdb ON request_items(tmdb_id)")
         conn.execute("ALTER TABLE upload_jobs DROP COLUMN tracker")
+        conn.execute("DROP INDEX idx_emu_catalog_tracker_torrent")  # schema 74, on the column schema 59 lacks
         conn.execute("ALTER TABLE emu_catalog DROP COLUMN tracker")
         conn.execute("INSERT INTO request_items (id, emu_id, title, tmdb_id) VALUES (7, '123', 'Pedida', '550')")
         conn.execute("INSERT INTO request_items (id, emu_id, title) VALUES (9, '124', 'Borrada')")
