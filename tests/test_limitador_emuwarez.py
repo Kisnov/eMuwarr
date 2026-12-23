@@ -398,3 +398,16 @@ def test_a_walk_that_advances_is_not_stopped(monkeypatch, limitador_emuwarez):
     monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: {
         "data": next(paginas), "meta": {"last_page": 2, "total": 3}})
     assert [f["id"] for f in emu.emu_fetch_all_pages(CLAVE)[0]] == [3, 2, 1]
+
+
+def test_pages_of_items_without_id_do_not_stop_a_walk(monkeypatch, limitador_emuwarez):
+    """Missing ids must not compare as the same page ("None" == "None"): the walk reads every page it is told of."""
+    pedidas = []
+
+    def sin_id(method, url, **kw):
+        pedidas.append(url)
+        return {"data": [{"name": f"Pelicula {len(pedidas)}"}], "meta": {"last_page": 3, "total": 3}}
+
+    monkeypatch.setattr(emu, "request_json", sin_id)
+    emu.emu_fetch_all_pages(CLAVE)
+    assert len(pedidas) == 3

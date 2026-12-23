@@ -495,10 +495,13 @@ MENSAJE_SIN_AVANCE = i18n.N_(
 def _comprobar_avance(vistas: set[tuple[str, ...]], items: list[Any], pagina: int, nombre: str, ruta: str) -> None:
     """Stop a `page=` walk whose tracker doesn't advance: a page whose ids are those of one it already gave (it
     ignores `page`, or keeps answering the same one). Walking on would spend a limiter slot per page up to the page
-    limit and then keep nothing, so it fails now: IntegrationError, the run's error. `vistas` keeps each page's ids."""
-    ids = tuple(str(i.get("id")) for i in items if isinstance(i, dict))
-    if not ids:
+    limit and then keep nothing, so it fails now: IntegrationError, the run's error. `vistas` keeps each page's ids.
+    A page with an item without an id isn't compared: two pages of id-less items would look the same and stop a walk
+    that does advance."""
+    crudos = [i.get("id") if isinstance(i, dict) else None for i in items]
+    if not crudos or any(id_ is None or id_ == "" for id_ in crudos):
         return
+    ids = tuple(str(id_) for id_ in crudos)
     if ids in vistas:
         logger.warning("%s ha devuelto otra vez la misma página en %s (pedida la %s): se para el recorrido",
                        nombre, ruta, pagina)
