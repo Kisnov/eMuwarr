@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import type { LibraryItemResponse, InstanceSafeResponse } from '../types/api'
 import { getLibraryItem } from '../api/library'
 import { LibraryChildrenSection } from './LibraryChildrenSection'
@@ -26,7 +26,7 @@ const ALTO_FICHA = 420
 // con las tres apiladas, «Temporadas» empezaba tras ~1200 px de tarjetas.
 export const CONSULTA_FICHA_ESTRECHA = '(max-width: 760px)'
 
-export function LibraryDetailPage({ item, instances, onBack, onSelect, onAction, onOpenRequest }: {
+export function LibraryDetailPage({ item, instances, onBack, onSelect, onAction, onOpenRequest, focusOnOpen = false }: {
   item: LibraryItemResponse
   instances: InstanceSafeResponse[]
   onBack: () => void
@@ -34,6 +34,9 @@ export function LibraryDetailPage({ item, instances, onBack, onSelect, onAction,
   onAction: (kind: LibraryActionKind, item: LibraryItemResponse) => void
   /** Abre una petición en su ficha de Peticiones (la fila «Petición»). */
   onOpenRequest?: (requestId: number) => void
+  /** Opened from inside the app (a row, a link, Back/Forward): the title takes the focus on the first render too.
+   *  Without it (the app starting on the item's address) the focus stays where the browser put it. */
+  focusOnOpen?: boolean
 }) {
   const isRollup = item.item_type === 'series' || item.item_type === 'season'
   // Ancestor navigation: a season can go up to its series; an episode can go up
@@ -90,6 +93,18 @@ export function LibraryDetailPage({ item, instances, onBack, onSelect, onAction,
     </>
   )
 
+  // Opening an item moves the focus to its title, so a keyboard or screen-reader user lands on what opened (the list
+  // it came from is gone). Only when another item opens: a refresh keeps the focus where it is.
+  // On the first render only when opened from inside the app (see focusOnOpen). Compared with the item it was last
+  // placed for, not a first-run flag, so StrictMode's repeated effect changes nothing.
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const enfocadoPara = useRef<number | null>(focusOnOpen ? null : item.id)
+  useEffect(() => {
+    if (enfocadoPara.current === item.id) return
+    enfocadoPara.current = item.id
+    headingRef.current?.focus({ preventScroll: true })
+  }, [item.id])
+
   return (
     <div className="bibdet-pagina">
       <div className="bibdet-cabecera">
@@ -108,7 +123,7 @@ export function LibraryDetailPage({ item, instances, onBack, onSelect, onAction,
 
       {/* El nombre y lo que se hace con él, en la misma línea: las acciones estaban en otra fila, lejos de lo que actúan. */}
       <div className="bibdet-titulo">
-        <DetailTitle><h1 className="detcard-h1"><DetailTitleText title={item.display_title || item.title} /></h1></DetailTitle>
+        <DetailTitle><h1 className="detcard-h1 bibdet-h1" ref={headingRef} tabIndex={-1}><DetailTitleText title={item.display_title || item.title} /></h1></DetailTitle>
         <div className="bibdet-acciones">
           <LibraryActionButtons
             item={item}

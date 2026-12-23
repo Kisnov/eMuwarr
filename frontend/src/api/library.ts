@@ -314,13 +314,14 @@ export interface EmuSyncProgress {
   total_pages: number | null
   eta_seconds: number | null
   error: string | null
-  // Lo que falló al leer el catálogo de otro tracker (N.O.B.S, Milnueve).
+  // The trackers that failed while others were read; `error` is only for a run that read none.
   error_otros?: string | null
-  // The tracker being read now (eMuwarez first, then every other one with a key), and its place in the run.
+  // The tracker being read now and its place in the run; `trackers_read` is how many were read, once done.
   tracker?: string
   tracker_nombre?: string
   tracker_n?: number
   trackers_total?: number
+  trackers_read?: number
 }
 
 export async function getEmuSyncProgress(): Promise<EmuSyncProgress> {

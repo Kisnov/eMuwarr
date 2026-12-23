@@ -111,6 +111,9 @@ errors: dict[str, str] = {
     'Demasiados intentos fallidos. Prueba de nuevo en {min} min.': "Massa intents fallits. Torna-ho a provar d'aquí a {min} min.",
     'Usuario o contraseña incorrectos': 'Usuari o contrasenya incorrectes',
     'No hay ningún cambio que aplicar.': 'No hi ha cap canvi per aplicar.',
+    'Otro cambio ha guardado otra URL mientras tanto: no se ha cambiado nada. Vuelve a abrir la instancia.': "Un altre canvi ha desat una altra URL mentrestant: no s'ha canviat res. Torna a obrir la instància.",
+    'Otro cambio ha guardado otra URL de qBittorrent mientras tanto: no se ha guardado nada. Recarga la página y vuelve a intentarlo.': "Un altre canvi ha desat una altra URL de qBittorrent mentrestant: no s'ha desat res. Recarrega la pàgina i torna-ho a provar.",
+    'La contraseña ha cambiado mientras se guardaba: no se ha cambiado nada. Vuelve a intentarlo.': "La contrasenya ha canviat mentre es desava: no s'ha canviat res. Torna-ho a provar.",
     'La contraseña actual no es correcta.': 'La contrasenya actual no és correcta.',
     'Ese nombre de usuario ya está en uso.': "Aquest nom d'usuari ja s'està fent servir.",
     'El nombre de usuario no puede estar vacío': "El nom d'usuari no pot estar buit",
@@ -124,6 +127,7 @@ errors: dict[str, str] = {
     'La URL no puede estar vacía': "L'URL no pot estar buida",
     'El tráiler tiene que ser un enlace de YouTube.': 'El tràiler ha de ser un enllaç de YouTube.',
     'La URL debe empezar por http:// o https:// e incluir un host válido': "L'URL ha de començar per http:// o https:// i incloure un host vàlid",
+    'La URL no puede llevar usuario ni contraseña (usuario:clave@)': "L'URL no pot portar usuari ni contrasenya (usuari:contrasenya@)",
     'Escribe la contraseña de qBittorrent: la guardada es de otra URL': "Escriu la contrasenya de qBittorrent: la desada és d'una altra URL",
     'Escribe la API key: la guardada es de otra URL': "Escriu l'API key: la desada és d'una altra URL",
 }

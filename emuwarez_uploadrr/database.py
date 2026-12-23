@@ -73,15 +73,46 @@ _esquema_listo: set[str] = set()
 _cascada = threading.Lock()
 
 
+# Files whose mode could not be restricted, already warned about once in this process.
+_sin_permisos_avisados: set[str] = set()
+
+
+def _solo_para_el_dueno(ruta: str) -> None:
+    """The live database holds every key and password: owner-only (0600), like the backups, whatever the umask. Not a
+    global umask: qBittorrent, maybe as another user, reads what the app creates under /config/Uploadrr/uploads.
+    SQLite creates -wal and -shm with the database's own mode; an install from before this keeps them as they were,
+    so they are fixed here too. Best effort: a missing file (or `:memory:`) is left alone, and a filesystem that refuses
+    the change (SMB/CIFS shares on a NAS often do) still opens, with one warning per file and process; refusing to open
+    would stop the whole app there."""
+    if os.name == "nt":
+        return
+    for fichero in (ruta, f"{ruta}-wal", f"{ruta}-shm"):
+        try:
+            if not os.stat(fichero).st_mode & 0o077:
+                continue
+        except OSError:
+            continue
+        try:
+            os.chmod(fichero, 0o600)
+        except FileNotFoundError:  # gone since the stat (SQLite drops -wal/-shm when the last connection closes)
+            continue
+        except OSError as exc:
+            if fichero not in _sin_permisos_avisados:
+                _sin_permisos_avisados.add(fichero)
+                logger.warning("No se pudieron restringir al dueño los permisos de %s (%s): otros usuarios del sistema "
+                               "podrían leerlo", fichero, exc.strerror or type(exc).__name__)
+
+
 def connect(path: Optional[Path] = None, *, entre_hilos: bool = False) -> sqlite3.Connection:
     ruta = str(path or db_path())
     conn = sqlite3.connect(ruta, factory=_Conexion, check_same_thread=not entre_hilos)
+    _solo_para_el_dueno(ruta)
     conn.ruta = ruta
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     # Concurrent requests each open their own connection (see require_auth,
-    # every endpoint's _get_conn()). Without this, two connections racing to
+    # get_db and open_db). Without this, two connections racing to
     # write at the same moment (e.g. a table-rebuild migration) get an
     # immediate "database is locked"/"table already exists" error instead of
     # one simply waiting its turn.

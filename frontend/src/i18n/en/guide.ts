@@ -218,7 +218,7 @@ export const guide: Record<string, string> = {
   'En esta sección': 'In this section',
   'Contenido de «{title}»': 'Contents of “{title}”',
   'Sincronizar todo': 'Sync everything',
-  'Trae los cambios de Radarr/Sonarr, lo nuevo del catálogo de eMuwarez y las peticiones abiertas, una sincronización tras otra. La barra de arriba enseña cuál va.': 'Pulls in the changes from Radarr/Sonarr, what is new in the eMuwarez catalogue and the open requests, one sync after another. The bar at the top shows which one is running.',
+  'Trae los cambios de Radarr/Sonarr, lo nuevo del catálogo de tus trackers y las peticiones abiertas, una sincronización tras otra. La barra de arriba enseña cuál va.': 'Pulls in the changes from Radarr/Sonarr, what is new in your trackers\' catalogues and the open requests, one sync after another. The bar at the top shows which one is running.',
   'Listo para subir': 'Ready to upload',
   'Las peticiones de eMuwarez que tu biblioteca ya cubre, la que más paga primero. «Subir» abre el asistente con la petición ya elegida; con «Seleccionar» marcas varias y las subes de una vez, cada una con su petición.': 'The eMuwarez requests your library already covers, the best paying first. “Upload” opens the wizard with the request already chosen; with “Select” you mark several and upload them in one go, each with its own request.',
   'En curso': 'In progress',

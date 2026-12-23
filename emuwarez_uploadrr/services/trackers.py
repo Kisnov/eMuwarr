@@ -64,7 +64,7 @@ class Tracker:
     group_only_types: tuple[tuple[str, tuple[str, ...]], ...] = ()
     # Its ids were read from its upload form (docs/trackers-ids.md). False: they weren't, so nothing is uploaded there
     # (para_subir, motivo_para_no_subir) until they are checked; its key, catalog and profile still work.
-    ids_checked: bool = True
+    ids_checked: bool = False
     # Its UNIT3D serves /api/requests/filter. False (OnlyEncodes+ answers 404 «route not found»): the requests sync skips it.
     has_requests_api: bool = True
     requests_per_minute: int | None = None

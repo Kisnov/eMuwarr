@@ -111,11 +111,38 @@ def test_what_uploadrr_does_differently_per_tracker_is_in_the_file_too():
 
 
 def test_no_tracker_id_can_be_one_of_the_apps_settings_namespaces():
-    """A tracker's settings are `<id>.api_key`, `<id>.username`…: an id like `tmdb` would share TMDb's key."""
+    """A tracker's settings are `<id>.api_key`, `<id>.username`… and its state `<id>.perfil`: an id like `tmdb` would
+    share TMDb's key. The keys outside the settings registry are named by each service's own constant."""
+    from emuwarez_uploadrr.services import (
+        account_goals, ai_assistant, maintenance_service, mcp_tokens, path_mapping, scheduler,
+        seeding_watch, settings, widget,
+    )
     from emuwarez_uploadrr.services.ajustes_registro import POR_CLAVE
-    namespaces = {key.split(".")[0] for key in POR_CLAVE if "." in key} - set(trackers.TRACKERS)
+    from emuwarez_uploadrr.services.library import carpeta
+    keys = {
+        *POR_CLAVE, *settings._OTROS_SECRETOS, *settings._PREFIJOS_SECRETOS, *maintenance_service.OPCIONES,
+        ai_assistant.ENABLED_SETTING, ai_assistant.API_TYPE_SETTING, ai_assistant.BASE_URL_SETTING,
+        ai_assistant.MODEL_SETTING, ai_assistant.API_KEY_SETTING, widget.CLAVE_HASH_SETTING,
+        mcp_tokens.ENABLED_SETTING, mcp_tokens.ALLOWED_HOSTS_SETTING, path_mapping._SETTING_KEY,
+        account_goals.STATE_KEY, seeding_watch.STATE_KEY, scheduler.FULL_CATALOG_MONTHLY_STATE_KEY,
+        carpeta._RECALCULO_PENDIENTE,
+    }
+    namespaces = {key.split(".")[0] for key in keys if "." in key} - set(trackers.TRACKERS)
+    assert {"ai", "widget", "mcp", "seeding", "imghost"} <= namespaces
     assert {n for n in namespaces if td._SITE_ID.fullmatch(n)} <= td.RESERVED_IDS
     assert not td.RESERVED_IDS & set(trackers.TRACKERS)
+
+
+def test_a_file_that_does_not_say_its_ids_were_checked_uploads_nothing(tmp_path):
+    """Fail closed: `site.ids_checked` left out is false, so a new file never uploads with ids nobody read from the
+    upload form. Every bundled file but Lat-Team's says true explicitly."""
+    assert td.validate(_minimal())["site"]["ids_checked"] is False
+    _write(tmp_path, _minimal())
+    _write(tmp_path, _raw("EMU"))
+    assert trackers.load_trackers(tmp_path)["new"].ids_checked is False
+    for path in FILES.glob("*.json"):
+        site = json.loads(path.read_text(encoding="utf-8"))["site"]
+        assert site["ids_checked"] is (path.stem != "LT"), path.name
 
 
 # --- where the files are read from ---

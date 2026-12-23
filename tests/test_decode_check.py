@@ -245,7 +245,7 @@ def test_a_prepared_copy_that_exists_is_the_file_checked(client, auth_headers, t
     prepared.write_bytes(b"x")
     film = _insert("movie", str(gone))
     from emuwarez_uploadrr.web.api import library as api
-    with api._get_conn() as conn:
+    with api.open_db() as conn:
         conn.execute("UPDATE library_items SET prepared_path = ? WHERE id = ?", (str(prepared), film))
         conn.commit()
     started = {}

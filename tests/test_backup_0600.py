@@ -274,3 +274,95 @@ def test_si_falla_publicar_la_copia_no_quedan_parciales(copia_previa, monkeypatc
     monkeypatch.setattr(database.os, "replace", falla)
     assert not database._copia_antes_de_migrar(c, 44)
     assert list(copia.parent.iterdir()) == []
+
+
+@solo_posix
+def test_la_base_viva_nace_solo_legible_por_su_dueno(tmp_path):
+    """The live database holds every key, like a backup with keys: 0600 whatever the umask, -wal and -shm too."""
+    ruta = tmp_path / "emuwarez_uploadrr.db"
+    old = os.umask(0o022)
+    try:
+        conn = connect(ruta)
+        try:
+            init_db(conn)
+            conn.commit()
+            for fichero in (ruta, Path(f"{ruta}-wal"), Path(f"{ruta}-shm")):
+                assert fichero.exists(), fichero
+                assert stat.S_IMODE(fichero.stat().st_mode) == 0o600, fichero
+        finally:
+            conn.close()
+    finally:
+        os.umask(old)
+
+
+@solo_posix
+def test_una_base_que_ya_era_legible_por_todos_se_cierra_al_abrirla(tmp_path):
+    """An install from before this keeps its 0644 database, -wal and -shm until the next connection fixes them."""
+    ruta = tmp_path / "emuwarez_uploadrr.db"
+    conn = connect(ruta)
+    init_db(conn)
+    conn.commit()
+    try:
+        ficheros = (ruta, Path(f"{ruta}-wal"), Path(f"{ruta}-shm"))
+        for fichero in ficheros:
+            os.chmod(fichero, 0o644)
+        connect(ruta).close()
+        assert [stat.S_IMODE(f.stat().st_mode) for f in ficheros] == [0o600] * 3
+    finally:
+        conn.close()
+
+
+def test_sin_permisos_que_cambiar_la_base_abre_igual(tmp_path, monkeypatch):
+    """A filesystem that refuses chmod (some NAS shares) must not stop the app from opening its database."""
+    def falla(*_a, **_k):
+        raise PermissionError("chmod no soportado")
+    monkeypatch.setattr(os, "chmod", falla)
+    conn = connect(tmp_path / "emuwarez_uploadrr.db")
+    try:
+        assert conn.execute("SELECT 1").fetchone()[0] == 1
+    finally:
+        conn.close()
+
+
+@solo_posix
+def test_sin_permisos_que_cambiar_la_base_avisa_una_vez_por_fichero(tmp_path, monkeypatch, caplog):
+    """The database stays open, but the refused change is logged: once per file and process, not on every connection."""
+    import errno
+    import logging
+    from emuwarez_uploadrr import database
+    ruta = tmp_path / "emuwarez_uploadrr.db"
+    connect(ruta).close()
+    os.chmod(ruta, 0o644)
+
+    def falla(*_a, **_k):
+        raise PermissionError(errno.EPERM, "Operation not permitted")
+    monkeypatch.setattr(os, "chmod", falla)
+    monkeypatch.setattr(database, "_sin_permisos_avisados", set())
+    with caplog.at_level(logging.WARNING, logger="emuwarez_uploadrr.database"):
+        for _ in range(3):
+            conn = connect(ruta)
+            assert conn.execute("SELECT 1").fetchone()[0] == 1
+            conn.close()
+    avisos = [r.getMessage() for r in caplog.records if r.name == "emuwarez_uploadrr.database"]
+    assert avisos == [f"No se pudieron restringir al dueño los permisos de {ruta} (Operation not permitted): otros "
+                      "usuarios del sistema podrían leerlo"]
+
+
+@solo_posix
+def test_un_fichero_que_desaparece_entre_el_stat_y_el_chmod_no_avisa(tmp_path, monkeypatch, caplog):
+    """SQLite drops -wal/-shm when the last connection closes: one gone since the stat needs no change and no warning."""
+    import errno
+    import logging
+    from emuwarez_uploadrr import database
+    ruta = tmp_path / "emuwarez_uploadrr.db"
+    connect(ruta).close()
+    os.chmod(ruta, 0o644)
+
+    def desaparece(*_a, **_k):
+        raise FileNotFoundError(errno.ENOENT, "No such file or directory")
+    monkeypatch.setattr(os, "chmod", desaparece)
+    monkeypatch.setattr(database, "_sin_permisos_avisados", set())
+    with caplog.at_level(logging.WARNING, logger="emuwarez_uploadrr.database"):
+        database._solo_para_el_dueno(str(ruta))
+    assert [r for r in caplog.records if r.name == "emuwarez_uploadrr.database"] == []
+    assert database._sin_permisos_avisados == set()

@@ -175,4 +175,7 @@ checks: dict[str, str] = {
     'Preparar la subida no lo quita: límpialo con MKVToolNix en el original o en una copia, nunca en un archivo que se esté sembrando.': "Preparar la pujada no ho treu: neteja-ho amb MKVToolNix a l'original o en una còpia, mai en un fitxer que s'estigui sembrant.",
     'Elemento no encontrado.': "No s'ha trobat l'element.",
     'Tracker desconocido: {tracker}.': 'Tracker desconegut: {tracker}.',
+    'Todos los capítulos: {notice}': 'Tots els capítols: {notice}',
+    'Capítulo {n}: {notice}': 'Capítol {n}: {notice}',
+    'Capítulos {n}: {notice}': 'Capítols {n}: {notice}',
 }

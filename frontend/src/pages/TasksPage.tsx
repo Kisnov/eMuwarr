@@ -28,8 +28,8 @@ const MS_CONFIRMACION = 3000
 // Adónde ir a arreglar lo que hace fallar cada tarea (task_key del backend, services/scheduler.py). Sin entrada, la
 // tarea solo enseña su error.
 const DONDE_SE_ARREGLA: Record<string, { pagina: string; texto: string }> = {
-  'sync-emu-requests': { pagina: 'settings', texto: t('Revisar eMuwarez en Configuración') },
-  'leer-cuenta-emu': { pagina: 'settings', texto: t('Revisar eMuwarez en Configuración') },
+  'sync-emu-requests': { pagina: 'settings', texto: t('Revisar tus trackers en Configuración') },
+  'leer-cuenta-emu': { pagina: 'settings', texto: t('Revisar tus trackers en Configuración') },
   'sync-library': { pagina: 'instances', texto: t('Revisar las instancias') },
   'vigilar-instancias': { pagina: 'instances', texto: t('Revisar las instancias') },
 }
@@ -224,6 +224,9 @@ const RUNS_STACKED = 5
 const SETTLE_MS = 250
 // Narrower than this the list and the panel don't fit side by side: the panel opens under its row instead.
 const STACKED_QUERY = '(max-width: 900px)'
+
+// The server forgets its runs when it restarts: one this page was waiting for is no longer there.
+const lostRun = () => t('El servidor se reinició antes de que terminara.')
 
 type RunResult = { ok: boolean; text: string; at: number }
 type RunState = { running: boolean; result: RunResult | null }
@@ -722,6 +725,9 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   // «Ejecutar ahora» per task, kept here so its result stays on the row when another task is opened.
   const [runs, setRuns] = useState<Record<string, RunState>>({})
   const startedRuns = useRef(new Set<string>())
+  // The runs by hand the server goes on with, started here or found running (after coming back to the page), each with
+  // the last read of the list asked for before it (only a later one can say how it ended) and the task's last run then.
+  const followedRuns = useRef(new Map<string, { since: number; lastRunAt: string | null }>())
   // Each task's last runs as last read. A push event or a run moves the generation on, so they are read again.
   const [recentRuns, setRecentRuns] = useState<Record<string, CachedRuns>>({})
   const [runsGeneration, setRunsGeneration] = useState(0)
@@ -753,6 +759,28 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
   const lastRead = useRef(0)
   // Until a list has arrived, a quiet read that fails is not quiet: there is nothing on screen to keep.
   const loadedOnce = useRef(false)
+  const settleRuns = useCallback((list: ScheduledTask[], read: number) => {
+    for (const [key, { since, lastRunAt }] of [...followedRuns.current]) {
+      const task = list.find(x => x.task_key === key)
+      const run = task?.manual_run
+      if (read <= since || run?.running) continue
+      followedRuns.current.delete(key)
+      startedRuns.current.delete(key)
+      // Dated by the server, like last_run_at: read late, it must not hide a later run.
+      const at = Date.parse(run?.finished_at ?? '') || Date.now()
+      let result: RunResult | null = run?.result
+        ? { ok: run.result.status !== 'failed', text: run.result.summary, at }
+        : { ok: false, text: run?.error || lostRun(), at }
+      // Forgotten in a restart, but the task noted a run meanwhile: its own line says how that went.
+      if (!run && task && task.last_run_at !== lastRunAt) result = null
+      setRuns(r => ({ ...r, [key]: { running: false, result } }))
+    }
+    for (const x of list) {
+      if (x.manual_run?.running && !followedRuns.current.has(x.task_key)) {
+        followedRuns.current.set(x.task_key, { since: read, lastRunAt: x.last_run_at })
+      }
+    }
+  }, [])
   const load = useCallback(async (silencioso = false) => {
     const read = ++lastRead.current
     if (!silencioso) setError(null)
@@ -761,13 +789,14 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
       if (read !== lastRead.current) return
       loadedOnce.current = true
       setTasks(list)
+      settleRuns(list, read)
       setError(null)
     } catch {
       if (read === lastRead.current && (!silencioso || !loadedOnce.current)) setError(t('Error al cargar las tareas automáticas'))
     } finally {
       if (read === lastRead.current) setLoading(false)
     }
-  }, [])
+  }, [settleRuns])
 
   useEffect(() => { load() }, [load])
 
@@ -933,15 +962,15 @@ export function TasksPage({ onNavigate }: { onNavigate?: (page: string) => void 
     pin(selected?.task_key)
     startedRuns.current.add(key)
     setRuns(r => ({ ...r, [key]: { running: true, result: null } }))
-    let result: RunResult
     try {
-      const r = await runScheduledTaskNow(key)
-      result = { ok: r.status !== 'failed', text: r.summary, at: Date.now() }
+      // It goes on in the server and may take minutes: `load` says how it ended, now or on the event it publishes.
+      await runScheduledTaskNow(key)
+      followedRuns.current.set(key, { since: lastRead.current, lastRunAt: task.last_run_at })
     } catch (e: unknown) {
-      result = { ok: false, text: e instanceof Error && e.message ? e.message : t('Error al ejecutar la tarea'), at: Date.now() }
+      const text = e instanceof Error && e.message ? e.message : t('Error al ejecutar la tarea')
+      startedRuns.current.delete(key)
+      setRuns(r => ({ ...r, [key]: { running: false, result: { ok: false, text, at: Date.now() } } }))
     }
-    startedRuns.current.delete(key)
-    setRuns(r => ({ ...r, [key]: { running: false, result } }))
     load(true)
   }
 

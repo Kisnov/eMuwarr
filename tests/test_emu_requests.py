@@ -856,3 +856,31 @@ def test_el_filtro_de_estado_del_tracker_separa_las_llenas(db_conn):
     ids = lambda estado: sorted(i["emu_id"] for i in list_request_items(db_conn, emu_status=estado)["items"])
     assert ids("filled") == ["a", "b"]
     assert ids("open") == ["c", "d"]
+
+
+def test_descripcion_de_la_peticion_es_texto_plano_y_acotado():
+    from emuwarez_uploadrr.services.requests import MAX_DESCRIPCION, descripcion_de_la_peticion
+    import json as _json
+
+    def leer(raw_json):
+        return descripcion_de_la_peticion({"raw_json": raw_json})
+
+    assert leer(_json.dumps({"description": "[b]Audio[/b] [url=http://x]latino[/url]\r\n\r\n\r\n\r\nDTS"})) == "Audio latino\n\nDTS"
+    assert leer(_json.dumps({"description": "<script>x</script>"})) == "<script>x</script>"
+    assert len(leer(_json.dumps({"description": "a" * 9000}))) == MAX_DESCRIPCION + 1
+    assert leer(_json.dumps({"description": "[[b]b]x\u202e\x00y"})) == "xy"
+    assert leer(_json.dumps({"description": "  "})) is None
+    assert leer(_json.dumps({"description": 5})) is None
+    assert leer("no json") is None
+    assert leer(None) is None
+
+
+def test_la_ficha_lleva_la_descripcion_y_la_lista_no(db_conn):
+    from emuwarez_uploadrr.models import RequestItem
+    from emuwarez_uploadrr.services.requests import get_request_detail, upsert_request
+
+    upsert_request(db_conn, RequestItem(id=None, emu_id="req-desc", title="Dune", category="Movies",
+                                        raw_json='{"description": "[b]Audio latino[/b]"}'))
+    rid = db_conn.execute("SELECT id FROM request_items WHERE emu_id='req-desc'").fetchone()["id"]
+    assert get_request_detail(db_conn, rid)["description"] == "Audio latino"
+    assert get_request_detail(db_conn, 99999) is None

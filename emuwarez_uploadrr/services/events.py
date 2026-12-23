@@ -77,6 +77,8 @@ EVENT_SCREENSHOTS = "capturas-comprobadas"
 # The check of which seeded season packs are the library's own files (services/external_uploads.py) found something new:
 # an open «Subidas hechas fuera» reads its list again.
 EVENT_EXTERNAL_UPLOADS = "subidas-externas"
+# A backup, an integrity check or a VACUUM run in the background (services/maintenance_runs.py) ended.
+EVENT_MAINTENANCE = "mantenimiento-terminado"
 
 # Cuántos avisos se le guardan a un cliente que no lee. Al llenarse se tira el
 # más viejo: son órdenes de recargar, y la última vale por todas las anteriores.
@@ -173,6 +175,9 @@ def publish(kind: str, data: Optional[dict[str, Any]] = None) -> int:
 
 
 _last_throttled: dict[str, float] = {}
+# The last call each key dropped, and the one-shot timer that publishes it when the window closes.
+_pending_throttled: dict[str, tuple[str, Optional[dict[str, Any]], Any]] = {}
+_trailing_timers: dict[str, threading.Timer] = {}
 _throttle_lock = threading.Lock()
 
 
@@ -187,17 +192,64 @@ def publish_throttled(key: str, kind: str, data: Optional[dict[str, Any]] = None
 
     Se puede tirar sin miedo porque un aviso solo dice "esto ha cambiado, vuelve
     a pedirlo": el que sí sale trae consigo todo lo que se perdieron los que no.
+    The last call of a burst is not lost, though: when the window closes, the
+    latest dropped one goes out once (a single timer per key, armed only after a
+    drop), so the interface sees the final state and not the one at the start
+    of the window.
 
-    Devuelve True si lo publicó.
+    Devuelve True si lo publicó ya.
     """
-    now = (clock or time.monotonic)()
-    with _throttle_lock:
-        previous = _last_throttled.get(key)
-        if previous is not None and (now - previous) < every:
+    try:
+        now = (clock or time.monotonic)()
+        timer_error: Optional[BaseException] = None
+        with _throttle_lock:
+            previous = _last_throttled.get(key)
+            dropped = previous is not None and (now - previous) < every
+            if dropped:
+                already_pending = key in _pending_throttled
+                _pending_throttled[key] = (kind, data, clock)
+                if key not in _trailing_timers:
+                    try:
+                        timer = threading.Timer(max(0.0, every - (now - previous)), _flush_throttled, args=(key,))
+                        timer.name, timer.daemon = f"aviso-agrupado-{key}", True
+                        _trailing_timers[key] = timer
+                        timer.start()
+                    except Exception as exc:
+                        # Still dropped: a timer that can't start loses the trailing notice, never the throttle.
+                        # Logged once per pending burst, not on every call of the window.
+                        _trailing_timers.pop(key, None)
+                        timer_error = None if already_pending else exc
+            else:
+                _last_throttled[key] = now
+                # This one carries everything a pending trailing call would have said.
+                _pending_throttled.pop(key, None)
+                timer = _trailing_timers.pop(key, None)
+        if dropped:
+            if timer_error is not None:
+                logger.error("fallo agrupando un aviso", exc_info=timer_error)
             return False
-        _last_throttled[key] = now
+        if timer is not None:
+            timer.cancel()
+    except Exception:
+        logger.exception("fallo agrupando un aviso")
     publish(kind, data)
     return True
+
+
+def _flush_throttled(key: str) -> None:
+    """The window of `key` closed with a dropped call: publish the latest one. Runs in the timer's thread; never
+    raises."""
+    try:
+        with _throttle_lock:
+            _trailing_timers.pop(key, None)
+            pending = _pending_throttled.pop(key, None)
+            if pending is None:
+                return
+            kind, data, clock = pending
+            _last_throttled[key] = (clock or time.monotonic)()
+        publish(kind, data)
+    except Exception:
+        logger.exception("fallo publicando el último aviso agrupado")
 
 
 def forget_all() -> None:
@@ -207,3 +259,8 @@ def forget_all() -> None:
         _subscribers = []
     with _throttle_lock:
         _last_throttled.clear()
+        _pending_throttled.clear()
+        timers = list(_trailing_timers.values())
+        _trailing_timers.clear()
+    for timer in timers:
+        timer.cancel()

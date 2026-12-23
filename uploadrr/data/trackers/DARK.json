@@ -2,7 +2,7 @@
   "version": 2,
   "tracker": "DARK",
   "description": "Ids de UNIT3D de DarkPeers (darkpeers.org), de su formulario de subida el 03/12/2026 (docs/trackers-ids.md). Uploadrr envía el id del token que recibe; una entrada sin tokens solo se etiqueta, nunca se envía. Solo se suben vídeo (películas y series): el resto de categorías y tipos (música, juegos, software, libros...) no los sube eMuwarr.",
-  "site": {"id": "dark", "name": "DarkPeers", "url": "https://darkpeers.org", "platform": "unit3d", "order": 50},
+  "site": {"id": "dark", "name": "DarkPeers", "url": "https://darkpeers.org", "platform": "unit3d", "order": 50, "ids_checked": true},
   "rules": {
     "language": "english",
     "accepts_nordic": true,

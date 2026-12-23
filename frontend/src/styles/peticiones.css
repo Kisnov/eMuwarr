@@ -934,6 +934,10 @@
   gap: 8px;
   padding: 8px 0;
 }
+/* Takes the focus after «Reintentar» (the button goes with the error), but it is no control: a ring for the keyboard
+   only, inside the box so that the dialog's scroller doesn't clip it. */
+.pet-cand-cuerpo:focus:not(:focus-visible) { outline: none; }
+.pet-cand-cuerpo:focus-visible { outline-offset: -2px; }
 
 .detail-card.pet-cand {
   padding: 10px 14px;
@@ -1227,6 +1231,16 @@
 
 .pet-fila-lib {
   background: color-mix(in srgb, var(--color-available) 6%, transparent);
+}
+
+.pet-descripcion { margin-top: 20px; }
+.pet-descripcion-card { padding: 14px 16px; }
+.pet-descripcion-aviso { font-size: 12.5px; margin: 0 0 8px; color: var(--text-muted); }
+.pet-descripcion-texto {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: calc(var(--vh100) * 0.4);
+  overflow-y: auto;
 }
 
 .pet-aviso {

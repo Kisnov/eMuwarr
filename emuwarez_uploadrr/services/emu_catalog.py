@@ -994,10 +994,8 @@ def get_item_comparison(conn: sqlite3.Connection, item_id: int, *,
     # confidently claiming "contenido único" for every single item.
     synced_at = catalogo_leido(conn, tracker)
     if not synced_at:
-        mensaje = (t("Sincroniza con eMuwarez para ver la comparación.") if tracker is EMU
-                   else t("El catálogo de {tracker} se lee al sincronizar el de eMuwarez.", tracker=tracker.nombre))
-        return {"available": False, "message": mensaje, "matches": []}
-
+        return {"available": False, "matches": [],
+                "message": t("Sincroniza el catálogo de {tracker} para ver la comparación.", tracker=tracker.nombre)}
 
     rows = filas_del_catalogo(conn, item, tracker)
     if itype not in ("movie", "season", "episode"):
@@ -1059,15 +1057,17 @@ def _safe_json(raw):
 
 # --- Public sync -------------------------------------------------------------
 
-# Live progress of the eMuwarez sync, so the UI can show a card of what it's
+# Live progress of the catalog sync, so the UI can show a card of what it's
 # doing. Single-process app → an in-memory dict is enough (the sync is on-demand,
 # 1/hour). Polled via GET /library/emu-sync-progress.
 _SYNC_LOCK = threading.Lock()
-# `error_otros`: lo que falló al leer el catálogo de otro tracker (lo de eMuwarez vale igual).
-# `tracker`/`tracker_nombre`: the tracker being read now; `tracker_n` of `trackers_total` in this run (eMuwarez is 1).
+# `error`: no tracker could be read, or the run was cut short. `error_otros`: the ones that failed while others were read (theirs is saved).
+# `tracker`/`tracker_nombre`: the tracker being read now, `tracker_n` of `trackers_total` in this run; `trackers_read`:
+# how many were read, once done.
 _SYNC_PROGRESS: dict = {"active": False, "done": False, "phase": "", "torrents": 0, "items": 0,
                         "page": 0, "total_pages": None, "eta_seconds": None, "error": None, "error_otros": None,
                         "tracker": EMU.id, "tracker_nombre": EMU.nombre, "tracker_n": 1, "trackers_total": 1,
+                        "trackers_read": 0,
                         "mode": "incremental"}
 
 
@@ -1097,12 +1097,18 @@ def motivo_subida_en_marcha(conn: sqlite3.Connection) -> Optional[str]:
 
 
 def _trackers_in_run(conn: sqlite3.Connection) -> int:
-    """eMuwarez plus every other tracker with a key: only the progress bar's «n/total» uses it."""
+    """How many trackers have a key: only the progress bar's «n/total» uses it."""
     try:
-        return 1 + sum(1 for tr in TRACKERS.values() if tr is not EMU and tiene_clave(conn, tr))
+        return max(1, sum(1 for tr in TRACKERS.values() if tiene_clave(conn, tr)))
     except Exception:  # noqa: BLE001 — a count for the bar never stops the run
         logger.exception("No se pudo contar los trackers con clave")
         return 1
+
+
+def failure_text(tracker: Tracker, exc: BaseException) -> str:
+    """A tracker's error for a run that reads several: with its name, unless the message already has it."""
+    texto = texto_de_error(exc)
+    return texto if tracker.nombre in texto else f"{tracker.nombre}: {texto}"
 
 
 def start_emu_sync_background(force: bool = False, mode: str = "incremental") -> dict:
@@ -1141,44 +1147,52 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         conn.close()
     _set_progress(active=True, done=False, error=None, error_otros=None, phase=t("Iniciando…"), torrents=0, items=0,
                   page=0, total_pages=None, eta_seconds=None, tracker=EMU.id, tracker_nombre=EMU.nombre,
-                  tracker_n=1, trackers_total=1, mode=mode)
+                  tracker_n=1, trackers_total=1, trackers_read=0, mode=mode)
     publish(EVENT_SYNC_STARTED, {"que": "catalogo"})
 
     def _run() -> None:
         c = connect(db_path())
-        torrents_emu = 0
-        # A failed sync shouldn't lock you out: the previous throttle timestamp(s) come back, once every tracker
-        # has been read. Not after a 429 from any of them: that tracker asked us to slow down.
+        # The trackers with a key, in order and one by one (each spends its own API budget): one's failure doesn't stop
+        # the others. The run fails only when none could be read.
+        leidos: list[Tracker] = []
+        fallidos: list[tuple[Tracker, BaseException]] = []
+        torrents = 0
+        # A failed run shouldn't lock you out: the previous throttle timestamp(s) come back. Not after a 429 from any
+        # of them: that tracker asked us to slow down.
+        error: Optional[str] = None
         restaurar = False
-        _set_progress(trackers_total=_trackers_in_run(c))
         try:
-            sync_emu_catalog(c, force=True, mode=mode)  # throttle already recorded above
-            torrents_emu = get_sync_progress()["torrents"]
-        except Exception as exc:  # noqa: BLE001 — surface the error to the card
-            _set_progress(error=texto_de_error(exc), phase=t("Error"))
-            restaurar = getattr(exc, "status", None) != 429
-        try:
-            # Luego cada otro tracker con clave, de uno en uno: cada uno gasta su propio cupo de la API.
-            fallos: list[str] = []
-            n = 1
+            _set_progress(trackers_total=_trackers_in_run(c))
             # A tracker's key is checked when its turn comes, so one added during the run is read too.
-            for tracker in (tr for tr in TRACKERS.values() if tr is not EMU and tiene_clave(c, tr)):
-                n += 1
+            for n, tracker in enumerate((tr for tr in TRACKERS.values() if tiene_clave(c, tr)), start=1):
                 _set_progress(tracker_n=n, trackers_total=max(n, _trackers_in_run(c)))
                 try:
-                    sync_emu_catalog(c, force=True, mode=mode, tracker=tracker)
-                except Exception as exc:  # noqa: BLE001 — su fallo no deshace lo de eMuwarez
-                    if getattr(exc, "status", None) == 429:
-                        restaurar = False
-                    fallos.append(f"{tracker.nombre}: {texto_de_error(exc)}")
-                    _set_progress(error_otros="; ".join(fallos))
+                    torrents += sync_emu_catalog(c, force=True, mode=mode, tracker=tracker).get("torrents", 0)
+                    leidos.append(tracker)
+                except Exception as exc:  # noqa: BLE001 — shown in the bar once every tracker has been read
+                    fallidos.append((tracker, exc))
+            if not leidos:
+                error = ("; ".join(failure_text(*f) for f in fallidos) if len(fallidos) > 1
+                         else texto_de_error(fallidos[0][1]) if fallidos
+                         else t("Sin ninguna API key de tracker en Configuración"))
+                restaurar = all(getattr(exc, "status", None) != 429 for _, exc in fallidos)
             _refresh_requests_readiness(c)
+        except Exception as exc:  # noqa: BLE001 — surface the error to the card
+            logger.exception("La sincronización del catálogo se ha cortado")
+            error = texto_de_error(exc)
+            restaurar = not leidos and all(getattr(e, "status", None) != 429 for _, e in fallidos)
         finally:
             c.close()
             if restaurar:
                 _restore_throttle(prev, prev_full, is_full)
-            # El aviso del final cuenta los torrents de eMuwarez, no los del último tracker.
-            _set_progress(active=False, done=True, torrents=torrents_emu, tracker=EMU.id, tracker_nombre=EMU.nombre)
+            if error:
+                _set_progress(error=error, phase=t("Error"))
+            elif fallidos:
+                _set_progress(error_otros="; ".join(failure_text(*f) for f in fallidos))
+            # The end notice counts every tracker read, and names it when it is only one.
+            primero = (leidos or [tr for tr, _ in fallidos] or [EMU])[0]
+            _set_progress(active=False, done=True, torrents=torrents, trackers_read=len(leidos),
+                          tracker=primero.id, tracker_nombre=primero.nombre)
             # Aquí termina la sincronización del catálogo, salga bien o mal.
             publish(EVENT_SYNC_FINISHED, {"que": "catalogo"})
 
@@ -1212,8 +1226,9 @@ def _notify_if_unique_content_changed(conn: sqlite3.Connection) -> None:
     """"Contenido único" (movies/seasons/episodes not yet on eMuwarez) just got
     recomputed above — reuse the exact same counts already shown on the
     Dashboard (get_dashboard_summary) so the notification always matches what
-    the user sees there, and only actually notify when they changed since the
-    last sync (comparing every sync would spam the same numbers repeatedly).
+    the user sees there, and only actually notify when one of them grew since the
+    last sync (comparing every sync would spam the same numbers repeatedly, and
+    a drop -every upload makes one- is not new content).
     Best-effort — never raises, mirrors services/library.py::_notify_new_missing.
     """
     try:
@@ -1227,7 +1242,9 @@ def _notify_if_unique_content_changed(conn: sqlite3.Connection) -> None:
         }
         prev = get_json_state(conn, UNIQUE_CONTENT_COUNTS_STATE_KEY)
         set_json_state(conn, UNIQUE_CONTENT_COUNTS_STATE_KEY, counts)
-        if prev == counts:
+        prev = prev if isinstance(prev, dict) else {}
+        # A count missing from the stored state (first sync) counts as 0.
+        if not any(n > (v if isinstance(v := prev.get(k), int) else 0) for k, n in counts.items()):
             return
         emit(
             conn, "content_unique_changed",
@@ -1275,7 +1292,7 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
         if not api_key:
             raise IntegrationError(t("No hay API key de {nombre} configurada", nombre=nombre))
 
-        # Fail fast (and clearly) if eMuwarez itself is unreachable, instead of only
+        # Fail fast (and clearly) if the tracker itself is unreachable, instead of only
         # discovering it mid-download — this is a single cheap request (perPage=1)
         # bound by request_json's own timeout, so a down/unreachable tracker surfaces
         # as an error within seconds rather than the sync silently hanging.
@@ -1360,7 +1377,7 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
         _set_progress(phase=t("Listo"))
         now_iso = _utcnow().isoformat()
         set_state(conn, _clave(SYNC_COMPLETED_STATE_KEY, tracker), now_iso)
-        if tracker is EMU:  # los límites de 1/hora y 1/día son los de la tanda entera, que empieza por eMuwarez
+        if tracker is EMU:  # los límites de 1/hora y 1/día ya se anotaron al empezar la tanda; esto los pone al día
             set_state(conn, SYNC_STATE_KEY, now_iso)
             if not incremental:  # a full pass also refreshes the 1/day full throttle
                 set_state(conn, FULL_SYNC_STATE_KEY, now_iso)

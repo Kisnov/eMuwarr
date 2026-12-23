@@ -111,7 +111,7 @@ def test_un_usuario_que_no_existe_tarda_lo_mismo_que_una_clave_mala(client, monk
     monkeypatch.setattr(auth_service, "verify_password", espia)
     assert _login(client, usuario="nadie", clave="Incorrecta1!").status_code == 401
     assert vistos == [DUMMY_PASSWORD_HASH]
-    assert DUMMY_PASSWORD_HASH.split("$")[1] == "210000"
+    assert DUMMY_PASSWORD_HASH.split("$")[1] == "600000"
 
 
 def test_restablecer_la_clave_desde_la_cli_quita_el_bloqueo(client, admin_token, reloj, monkeypatch, isolated_db):
@@ -170,6 +170,69 @@ def test_pasados_los_15_minutos_se_puede_volver_a_probar(client, admin_token, re
     assert _login(client).status_code == 429
     reloj[0] += 1
     assert _login(client).status_code == 200
+
+
+def _cambiar(client, token, actual, nueva="OtraClave2!segura"):
+    return client.post("/api/auth/change-credentials", headers={"Authorization": f"Bearer {token}"},
+                       json={"current_password": actual, "new_password": nueva})
+
+
+def test_la_clave_actual_al_cambiar_credenciales_tambien_se_bloquea(client, admin_token, reloj):
+    """Whoever holds a session must not get unlimited guesses at the current password: the login's limit, per user."""
+    for _ in range(MAX_FAILURES):
+        assert _cambiar(client, admin_token, "Incorrecta1!").status_code == 400
+    resp = _cambiar(client, admin_token, CLAVE)
+    assert resp.status_code == 429 and int(resp.headers["Retry-After"]) == LOCKOUT_SECONDS
+    assert _login(client).status_code == 200  # the login of that user is a separate count
+
+    reloj[0] += LOCKOUT_SECONDS
+    assert _cambiar(client, admin_token, CLAVE).status_code == 200
+
+
+def test_el_bloqueo_de_la_clave_actual_es_por_sesion_aunque_cambie_la_ip(client, admin_token):
+    """By session, not by user: a stolen session that burns its attempts leaves the owner's own one able to change
+    the password; and changing IP does not get that session more attempts."""
+    for _ in range(MAX_FAILURES):
+        _cambiar(client, admin_token, "Incorrecta1!")
+    otra_ip = TestClient(client.app, client=("10.9.9.9", 50000))
+    assert _cambiar(otra_ip, admin_token, CLAVE).status_code == 429
+    propia = _login(client).json()["token"]
+    assert _cambiar(client, propia, CLAVE).status_code == 200
+
+
+def test_cada_intento_de_clave_actual_cuenta_antes_de_comprobarse(client, admin_token, monkeypatch):
+    """Parallel requests cannot get past the limit: an attempt is counted before its (slow) check, so when the check
+    runs the count already includes it, and once MAX_FAILURES are under way the rest are refused unchecked."""
+    from emuwarez_uploadrr.web import security
+    from emuwarez_uploadrr.web.security import hash_token
+    clave_sesion = hash_token(admin_token)
+    vistos = []
+
+    def espia(password, stored_hash):
+        vistos.append(auth_service._password_check_failures[clave_sesion][0])
+        return False
+
+    monkeypatch.setattr(security, "verify_password", espia)
+    for _ in range(MAX_FAILURES + 2):
+        _cambiar(client, admin_token, "Incorrecta1!")
+    assert vistos == list(range(1, MAX_FAILURES + 1))
+
+
+def test_reservar_intentos_de_clave_actual_no_deja_pasar_mas_del_maximo(reloj):
+    """Many attempts in flight at once (none answered yet): only MAX_FAILURES go ahead."""
+    esperas = [auth_service.reserve_password_check("sesion") for _ in range(MAX_FAILURES * 3)]
+    assert esperas.count(0) == MAX_FAILURES and all(w == LOCKOUT_SECONDS for w in esperas[MAX_FAILURES:])
+    auth_service.record_password_check_success("sesion")
+    assert auth_service.reserve_password_check("sesion") == 0
+
+
+def test_acertar_la_clave_actual_pone_su_contador_a_cero(client, admin_token):
+    for _ in range(MAX_FAILURES - 1):
+        _cambiar(client, admin_token, "Incorrecta1!")
+    assert _cambiar(client, admin_token, CLAVE).status_code == 200
+    for _ in range(MAX_FAILURES - 1):
+        assert _cambiar(client, admin_token, "Incorrecta1!").status_code == 400
+    assert _cambiar(client, admin_token, "OtraClave2!segura", nueva="TerceraClave3!segura").status_code == 200
 
 
 def test_los_fallos_viejos_no_suman(reloj):

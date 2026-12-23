@@ -9,6 +9,7 @@ from emuwarez_uploadrr.integrations import emu
 from emuwarez_uploadrr.integrations.base import IntegrationError
 from emuwarez_uploadrr.services import notification_center as nc
 from emuwarez_uploadrr.services import requests as reqs
+from emuwarez_uploadrr.services import scheduler
 from emuwarez_uploadrr.services.settings import set_setting
 
 
@@ -106,10 +107,11 @@ def test_las_de_un_tracker_sin_clave_se_borran_aunque_falle_emuwarez(db_conn, tr
     db_conn.execute("INSERT INTO request_items (tracker, emu_id, title) VALUES ('nobs', '9', 'De cuando tenía clave')")
     db_conn.commit()
     trackers["EMU"] = IntegrationError("eMuwarez no responde")
-    trackers["MNV"] = ([_fila(3)], 1)
-    with pytest.raises(IntegrationError):
+    trackers["MNV"] = IntegrationError("Milnueve no responde")
+    with pytest.raises(IntegrationError, match="eMuwarez no responde; Milnueve no responde"):
         reqs.sync_emu_requests(db_conn, force=True)
     assert ("nobs", "9") not in _filas(db_conn)
+    assert reqs.can_sync_requests(db_conn)[0] is True  # none could be read: the hour comes back
 
 
 def test_al_volver_a_poner_la_clave_sus_peticiones_no_se_avisan_como_nuevas(db_conn, trackers):
@@ -164,16 +166,48 @@ def test_a_tracker_without_a_requests_api_is_never_asked(db_conn, trackers):
     assert not reqs.get_request_sync_progress()["error_otros"]
 
 
-def test_si_falla_emuwarez_los_demas_se_guardan_y_la_sincronizacion_falla_como_siempre(db_conn, trackers):
+def test_when_emuwarez_fails_it_counts_like_any_other_tracker(db_conn, trackers, monkeypatch):
     set_setting(db_conn, "nobs.api_key", "clave-nobs")
-    # Not a 429: that one keeps the hour (test_tracker_api_budget.py).
+    db_conn.execute("INSERT INTO request_items (tracker, emu_id, title) VALUES ('emu', '9', 'De antes')")
+    db_conn.commit()
     trackers["EMU"] = IntegrationError("eMuwarez no responde", status=503)
     trackers["NOBS"] = ([_fila(2)], 1)
-    with pytest.raises(IntegrationError):
-        reqs.sync_emu_requests(db_conn, force=True)
-    assert _filas(db_conn) == [("nobs", "2")]
+    assert reqs.sync_emu_requests(db_conn, force=True)["status"] == "ok"
+    assert _filas(db_conn) == [("emu", "9"), ("nobs", "2")]
     assert db_conn.execute("SELECT 1 FROM request_readiness").fetchone()  # se cruzaron y prepararon
-    assert reqs.can_sync_requests(db_conn)[0] is True  # como siempre: un fallo de eMuwarez no bloquea una hora
+    progreso = reqs.get_request_sync_progress()
+    assert (progreso["error"], progreso["error_otros"]) == (None, "eMuwarez no responde")
+    # Its card in Tareas shows the failure (a revoked key must not look healthy every day).
+    monkeypatch.setattr(reqs, "can_sync_requests", lambda conn, force=False: (True, 0))
+    estado = scheduler.run_scheduled_task(db_conn, scheduler.TASK_EMU_SYNC)
+    assert (estado["status"], estado["summary"]) == ("failed", "eMuwarez no responde. 1 peticiones importadas, 0 cruces")
+    monkeypatch.undo()
+    assert reqs.can_sync_requests(db_conn)[0] is False
+
+
+def test_without_emuwarez_key_the_other_trackers_are_read(db_conn, trackers):
+    set_setting(db_conn, "emu.api_key", "")
+    set_setting(db_conn, "nobs.api_key", "clave-nobs")
+    db_conn.execute("INSERT INTO request_items (tracker, emu_id, title) VALUES ('emu', '9', 'De cuando tenía clave')")
+    db_conn.commit()
+    trackers["NOBS"] = ([_fila(2)], 1)
+    result = reqs.sync_emu_requests(db_conn, force=True)
+    assert (result["imported"], result["removed"]) == (1, 1)
+    assert [t for t, *_ in trackers["llamadas"]] == ["NOBS"]
+    assert _filas(db_conn) == [("nobs", "2")]
+
+
+def test_without_any_key_nothing_is_asked_nor_deleted(db_conn, trackers):
+    set_setting(db_conn, "emu.api_key", "")
+    set_setting(db_conn, "oe.api_key", "clave-oe")  # a key, but no requests API
+    db_conn.execute("INSERT INTO request_items (tracker, emu_id, title) VALUES ('emu', '9', 'De antes')")
+    db_conn.commit()
+    motivo = "Ningún tracker con peticiones tiene su API key en Configuración"
+    with pytest.raises(IntegrationError, match=motivo):
+        reqs.sync_emu_requests(db_conn, force=True)
+    with pytest.raises(IntegrationError, match=motivo):
+        reqs.start_requests_sync_background(force=True)
+    assert trackers["llamadas"] == [] and _filas(db_conn) == [("emu", "9")]
 
 
 def test_solo_un_recorrido_completo_de_un_tracker_borra_las_suyas(db_conn, trackers):
