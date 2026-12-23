@@ -55,3 +55,17 @@ def test_un_404_desatendido_no_pregunta(tmdb, monkeypatch):
 
     assert meta["tmdb_not_found"] is True
     assert pedidas == ["/movie/603"]  # un id que no existe no se vuelve a pedir
+
+
+def test_el_idioma_original_es_el_codigo_de_tmdb_aunque_imdb_de_su_nombre(tmdb):
+    """Al reanudar ya hay id de IMDb, que da «Spanish»: get_audio lo compara con los códigos de MediaInfo («es») y el
+    nombre de los siguientes trackers salía DUBBED."""
+    datos = {"title": "The Title", "original_title": "El Titulo", "original_language": "es", "release_date": "2024-01-02",
+             "adult": False, "overview": "", "external_ids": {"imdb_id": "tt0088109"}}
+    meta = {"category": "MOVIE", "imdb_id": "0088109"}
+
+    resultado = asyncio.run(tmdb._parse_tmdb_data(datos, meta, "", "Spanish"))
+
+    assert (resultado["original_language"], resultado["tmdb_original_language"]) == ("es", "es")
+    sin_codigo = asyncio.run(tmdb._parse_tmdb_data({**datos, "original_language": ""}, meta, "", "Spanish"))
+    assert sin_codigo["original_language"] == "Spanish"
