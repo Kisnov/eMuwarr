@@ -9,7 +9,7 @@
   <link rel="icon" href="favicon-32x32.png?v=2" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
   <meta property="og:title" content="eMuwarr">
-  <meta property="og:description" content="Sube a eMuwarez, N.O.B.S y Milnueve lo que ya tienes en Radarr y Sonarr.">
+  <meta property="og:description" content="Sube a eMuwarez y a otros trackers UNIT3D lo que ya tienes en Radarr y Sonarr.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://kisnov.github.io/eMuwarr/">
   <meta property="og:image" content="https://kisnov.github.io/eMuwarr/capturas/panel.webp?v=2">
@@ -36,7 +36,7 @@
       <div class="hero">
         <h1>Sube a eMuwarez lo que ya tienes en Radarr y Sonarr</h1>
         <p class="lema">Aplicación web autoalojada. Te dice qué puedes subir, pone el nombre que pide el tracker, sube el
-          torrent y lo deja sembrando en qBittorrent. Todo desde el navegador, en castellano o en inglés.</p>
+          torrent y lo deja sembrando en qBittorrent. Todo desde el navegador, en castellano, en catalán o en inglés.</p>
         <div class="botones">
           <a class="boton principal" href="#instalar">Instalar con Docker</a>
           <a class="boton" href="https://github.com/Kisnov/eMuwarr">Ver en GitHub</a>
@@ -63,8 +63,16 @@
 
       <section id="trackers">
         <h2>Trackers</h2>
-        <p>eMuwarez es el tracker principal. <strong>N.O.B.S</strong> y <strong>Milnueve</strong>, dos UNIT3D, se activan
-          poniendo su API key en Configuración.</p>
+        <p>eMuwarez es el tracker principal. Los demás, todos UNIT3D, se activan poniendo su API key en Configuración →
+          Otros trackers.</p>
+        <ul class="lista">
+          <li><strong>Subidas habilitadas:</strong> eMuwarez, N.O.B.S, Milnueve, Torrenteros, DarkPeers, OnlyEncodes+,
+            ReelFliX e InfinityHD.</li>
+          <li><strong>Pendientes de validar con subidas reales:</strong> DarkPeers, OnlyEncodes+, ReelFliX e
+            InfinityHD.</li>
+          <li><strong>Integración parcial:</strong> Lat-Team permite consultar el catálogo y el perfil. Las subidas se
+            habilitarán cuando se verifiquen las categorías, tipos y resoluciones de su formulario.</li>
+        </ul>
         <div class="rejilla">
           <div class="tarjeta"><h3>Una subida por tracker</h3><p>Todas usan el mismo fichero, el mismo nombre y las mismas piezas: se hashea una vez y los torrents valen para cross-seed.</p></div>
           <div class="tarjeta"><h3>Las normas de cada uno</h3><p>Idiomas, categorías y calidades de cada tracker. Lo que uno no admite no se le sube, y el Resumen dice por qué.</p></div>
@@ -131,9 +139,16 @@
     container_name: emuwarr
     restart: unless-stopped
     init: true
+    logging:            # el log de Docker no rota solo: sin esto crece sin límite
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     user: "1000:1000"   # el dueño de tu media (PUID:PGID)
     ports:
-      - "9494:9494"
+      - target: 9494
+        published: "9494"
+        host_ip: "${EMUWARR_BIND_IP:-127.0.0.1}"   # solo desde el servidor; para la LAN, su IP privada
     environment:
       TZ: Europe/Madrid
       UPLOADRR_UPLOADS_DIR: /data/uploads/emu   # carpeta de subidas, en el disco de la media
@@ -141,8 +156,10 @@
       - /srv/emuwarr/config:/config   # base de datos y ajustes
       - /srv/data:/data               # media de Radarr/Sonarr y carpeta de subidas</code></pre>
 <pre><code>docker compose up -d</code></pre>
-        <p>Abre <code>http://localhost:9494</code> y el asistente de configuración inicial se abre solo. Las API keys se
-          ponen ahí, nunca en el compose.</p>
+        <p>Abre <code>http://127.0.0.1:9494</code> en el propio servidor y el asistente de configuración inicial se abre
+          solo. Las API keys se ponen ahí, nunca en el compose. Para entrar desde otro equipo de la LAN o la VPN, pon la
+          IP privada del servidor en <code>EMUWARR_BIND_IP</code> (en un <code>.env</code> al lado del compose) y no abras el puerto en
+          el router: lo explica la <a href="https://github.com/Kisnov/eMuwarr/blob/dev/docs/DEPLOYMENT_DOCKER.md#acceso-web">guía de acceso web</a>.</p>
         <p><strong>Lo único delicado son las rutas:</strong> la carpeta de subidas tiene que estar en el mismo sistema de
           ficheros que la media (así el enlace es duro y no ocupa disco), y qBittorrent tiene que verla en la misma ruta que
           el contenedor. Hay plantillas para Unraid y Synology en la guía de instalación.</p>

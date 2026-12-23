@@ -8,7 +8,7 @@ fichero en el mismo PR que cierra un punto: bórralo.**
 
 - **Subida por lotes:** si guardar los `campos` de un elemento y crear su trabajo van en una sola transacción. Se
   decide al probarla en el NAS.
-- **Editar el original con un enlace simbólico sin registrar (#107):** `carpeta_subida.motivo_para_no_editar` veta la
+- **Editar el original con un enlace simbólico sin registrar (#107):** `upload_folder.reason_not_to_edit` veta la
   edición si el original lo siembra un enlace simbólico de una subida registrada (`prepared_path` o
   `enlaces_sembrados_sin_fila`). No ve uno que no tenga fila ni rastro (hecho a mano, o de una subida posterior a la
   copia que se restauró), y solo importa con la carpeta ya en el disco del original: en otro disco no se edita nunca.
@@ -35,10 +35,25 @@ fichero en el mismo PR que cierra un punto: bórralo.**
 - **Informe MediaInfo incompleto.** Detectar pistas ausentes o bitrates no disponibles en el informe respecto a los
   datos disponibles, sin inventar valores, exigir campos no aplicables ni bloquear la subida.
 
+## Por hacer: fallos conocidos que las pruebas dejan en `xfail`
+
+Cada uno tiene una prueba `xfail(strict=True)`: al arreglarlo, quita la marca y borra el punto.
+
+- **Una línea `Torrent URL:` cortada con salida no cero** (`tests/test_costura_uploadrr_guion.py`,
+  `test_url_cortada_a_medias_no_se_da_por_la_ficha`). Por la lectura del texto de la salida (sin eventos), si el
+  proceso muere a mitad de esa línea, sin salto de línea y con un código de salida distinto de cero, la app la da por
+  completa: guarda un id de torrent truncado y marca `torrent_subido`, que habilita «Reenviar a qBittorrent». Una línea
+  sin terminar no debería contar como prueba de subida.
+- **Reconciliar al arrancar con el Uploadrr anterior aún vivo** (`tests/test_reinicio_con_subproceso_vivo.py`,
+  `test_reconciliar_no_deja_un_uploadrr_huerfano_vivo`). En una instalación sin Docker, si el servidor se reinicia y
+  el proceso de Uploadrr (con sesión propia) sigue en marcha, la subida se da por fallida con «Puedes reintentar»; un
+  reintento lanzaría un segundo Uploadrr sobre el mismo `tmp/` y podría duplicar la subida. Al arrancar no se mira
+  `process_id`. Falta decidir si se espera a ese proceso, se termina o se marca la subida como incierta.
+
 ## Por hacer: subir a más trackers
 
-Ya se sube a eMuwarez, N.O.B.S, Milnueve, Torrenteros, Lat-Team, DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD (cómo
-se añade un UNIT3D: [guía de trackers](trackers.md#adding-a-unit3d-tracker) y
+Ya se sube a eMuwarez, N.O.B.S, Milnueve, Torrenteros, DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD; de Lat-Team solo
+se leen el catálogo y el perfil (cómo se añade un UNIT3D: [guía de trackers](trackers.md#adding-a-unit3d-tracker) y
 [su fichero](trackers-ids.md#cómo-escribir-el-fichero-de-un-tracker)). Queda:
 
 - **Por probar en el NAS:**
@@ -50,8 +65,8 @@ se añade un UNIT3D: [guía de trackers](trackers.md#adding-a-unit3d-tracker) y
   - Un lote y una tanda con lo que solo admite Milnueve (una temporada de anime solo en catalán y una en castellano, a
     eMuwarez y Milnueve).
   - Los internacionales (DarkPeers, OnlyEncodes+, ReelFliX, InfinityHD).
-- **Lat-Team** sin subida real: la cuenta de Gabriel no puede subir. Cuando pueda, releer los ids de `/torrents/create`
-  y hacer una subida real.
+- **Lat-Team** sin subida real (`ids_checked` sigue en `false`, así que no se le sube): la cuenta de Gabriel no puede
+  subir. Cuando pueda, releer los ids de `/torrents/create`, poner `ids_checked` a `true` y hacer una subida real.
 - **seedpool** queda fuera hasta que la cuenta de Gabriel llegue: solo suben MegaPool (12 meses y 25 TiB sembrando) y
   grupos por invitación.
 - **Panel con muchos trackers** (se espera a tener 20; decidido el 10/12): entonces no caben todos: elegir qué

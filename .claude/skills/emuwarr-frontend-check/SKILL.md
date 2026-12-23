@@ -21,7 +21,8 @@ For each item that applies, write a vitest case that fails without the fix:
 
 ## 2. House rules
 - Every new UI string goes through `t()`/`tj()` (`frontend/src/i18n/`), keyed by the Spanish text, with its English
-  entry in `i18n/en/<area>.ts` (`i18n.test.tsx` fails on a missing or unused entry).
+  entry in `i18n/en/<area>.ts` and its Catalan entry in `i18n/ca/<area>.ts` (`i18n.test.tsx` fails on a missing or
+  unused entry).
 - No new `setInterval` or chained `setTimeout` polls: push from the server (`events.publish` in the one place that writes
   the data). Otherwise `test_no_han_aparecido_sondeos_nuevos` fails.
 - Dialogs through `components/Modal.tsx`; design tokens, not inline colours; no raw `vh`/`dvh` (use

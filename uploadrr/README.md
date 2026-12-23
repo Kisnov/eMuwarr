@@ -70,8 +70,9 @@ Para eMuwarez hace falta:
 | `TORRENT_CLIENTS.qbit` | qBittorrent al que se añade el torrent para sembrarlo |
 | `TORRENT_CLIENTS.qbit.qui_proxy_url` | Opcional: la URL del proxy de [qui](https://getqui.com/docs/features/reverse-proxy) (`http://qui:7476/proxy/<clave>`). Con ella se habla con qBittorrent a través de qui y sobran `qbit_url`, `qbit_port`, `qbit_user` y `qbit_pass` |
 
-Con eMuwarr no hace falta tocarlo a mano: la aplicación escribe estas claves antes de cada subida y las
-restaura después. El resto de opciones están en `data/backup/example_config.yaml` y en la
+Con eMuwarr no hace falta tocarlo a mano: para cada subida, la aplicación escribe un config propio (tu
+`config.yaml` más estas claves) en un fichero privado, se lo pasa con `--config <ruta absoluta>` y lo borra al
+terminar. Tu `config.yaml` nunca se escribe. El resto de opciones están en `data/backup/example_config.yaml` y en la
 [guía de configuración de Uploadrr](https://codeberg.org/CvT/Uploadrr/wiki/Full-Config-Guide).
 
 ## Uso
@@ -113,8 +114,8 @@ python -m pytest tests -q -p no:cacheprovider
 ```
 
 Las pruebas lanzan la búsqueda de duplicados y la subida contra un tracker UNIT3D falso en local, sin salir de la máquina. En cada
-PR de eMuwarr, el CI pasa las reglas graves de `ruff`, `compileall` y estas pruebas con cobertura, que sube a Codecov
-(solo informativa).
+PR de eMuwarr, el CI pasa las reglas graves de `ruff`, `compileall` y estas pruebas con cobertura, que sube a Codecov.
+El CI falla si la cobertura total baja del 55 % (sin contar el código heredado que omite `pyproject.toml`).
 
 Dependabot propone cada semana las versiones nuevas de `requirements.txt`, cuando llevan 7 días publicadas: las
 menores y los parches juntos en un PR, y cada versión mayor en el suyo. Las de seguridad no esperan esos 7 días:
