@@ -121,6 +121,32 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: true
 
+  # The real app in a real browser, with everything outside faked: tests/browser.
+  browser:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.commit || '' }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+          cache: pip
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: scripts/paquetes-ci.sh
+      - run: pip install -c constraints.txt -e ".[web,dev,browser]"
+      - run: npm ci && npx vite build
+        working-directory: frontend
+      # Without Playwright pytest would skip them all and pass: the first command makes that a failure.
+      - run: python -m playwright --version && pytest tests/browser -q -n 4
+
   frontend:
     # En dev el bundle ya lo sube Bundle.
     if: github.event_name != 'push'

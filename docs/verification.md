@@ -18,6 +18,11 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   The root `pytest` only collects `tests/` (`testpaths`), and the root ruff skips `uploadrr/`: its CI job checks
   `E9,F` on `src/` and `upload.py`, and only `E9,F63,F7,F82` on its tests (fixtures as arguments trip `F811`).
 - Frontend: `cd frontend && npm ci && npx tsc --noEmit && npm run lint && npx vitest run && npx vite build`.
+- Browser journeys (`tests/browser`): the real app in a real browser, with Radarr, TMDb, the tracker and Uploadrr faked:
+  install, sign in, sync, upload, retry, cancel, fill a request. `pip install -c constraints.txt -e ".[web,dev,browser]"`,
+  build the frontend, then `python -m pytest tests/browser -q -n logical -p no:cacheprovider` (~30 s; needs Chrome, ffmpeg,
+  mediainfo and mkvtoolnix). A change to one of those journeys updates its test; a new one an owner would notice broken
+  gets its own. `tests/browser/world.py` answers what the app asks outside, and a request nobody answers fails the test.
 - Architecture guards: `test_una_sola_puerta_a_settings.py` (settings only through `services/settings.py`
   or `database.py`; `services/` never imports from `web/`), `test_web_no_habla_sql.py`,
   `test_copias_frontend.py` (frontend copies of backend constants must match), `test_dependencia_legacy.py`
@@ -32,7 +37,7 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
 ## CI and review images
 
 - CI (`.github/workflows/ci.yml`) runs pytest, ruff (`--select E9,F`: syntax errors and pyflakes, so no unused imports or variables),
-  the Uploadrr suite (job `uploadrr`) and the frontend checks on every PR, and from
+  the Uploadrr suite (job `uploadrr`), the browser journeys (job `browser`) and the frontend checks on every PR, and from
   `publicar.yml` before a release; it uploads coverage, test results and the frontend bundle size to Codecov
   (`.github/codecov.yml`: the changed `emuwarez_uploadrr/` lines of a PR need 70 % coverage or `codecov/patch` fails; for
   `uploadrr/` it is informational, but its job fails below 55 % total, without the inherited code its `pyproject.toml` omits; the frontend is not measured; the total is informational;

@@ -106,7 +106,7 @@ else
   procesos=""
   if tiene_python_mod xdist; then procesos="-n logical"; fi
   if tiene_python_mod pytest && tiene_python_mod pytest_cov && tiene_python_mod fastapi; then
-    paso "pytest backend" "$python_bin" -m pytest tests -q $procesos -p no:cacheprovider --cov=emuwarez_uploadrr \
+    paso "pytest backend" "$python_bin" -m pytest tests -q $procesos -p no:cacheprovider --ignore=tests/browser --cov=emuwarez_uploadrr \
       --cov-report= --cov-fail-under=78
   else
     falta "pytest backend" "pip install -c constraints.txt -e \".[web,dev]\""
@@ -122,6 +122,11 @@ else
     paso "eslint" bash -c 'cd frontend && npm run --silent lint'
     paso "vitest" bash -c 'cd frontend && npx --no-install vitest run'
     paso "vite build" bash -c 'cd frontend && npx --no-install vite build --logLevel warn'
+    if tiene_python_mod playwright; then  # after the build, which is what the browser opens
+      paso "browser" "$python_bin" -m pytest tests/browser -q $procesos -p no:cacheprovider
+    else
+      falta "browser" "pip install -c constraints.txt -e \".[web,dev,browser]\""
+    fi
   else
     falta "frontend" "cd frontend && npm ci"
   fi
