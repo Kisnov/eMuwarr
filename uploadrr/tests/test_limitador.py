@@ -112,7 +112,7 @@ def test_una_pausa_del_tracker_se_espera_entera_aunque_pase_la_espera_maxima(mon
     limitador.penalizar(tmp_path, "EMU", "k", 1.5)
     avisos = []
     esperado = run(limitador.esperar("EMU", "k", espera_maxima=0.1, avisar=avisos.append))
-    assert 0.5 <= esperado < 3 and not any("se pide igualmente" in aviso for aviso in avisos)
+    assert 1 <= esperado < 3 and not any("se pide igualmente" in aviso for aviso in avisos)
 
 
 def test_sin_fichero_tambien_vale_el_limite_que_dice_el_tracker(monkeypatch):
