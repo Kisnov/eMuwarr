@@ -12,12 +12,12 @@
 [![Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2FKisnov%2FeMuwarr%2Fdev%2Fpyproject.toml&logo=python&logoColor=white&color=3776AB)](pyproject.toml)
 [![Node 26](https://img.shields.io/badge/node-26-5FA04E?logo=nodedotjs&logoColor=white)](frontend/package.json)
 
-A self-hosted web app to upload to **eMuwarez**, and also to **N.O.B.S** and **Milnueve**, what you already have in
-**Radarr** and **Sonarr** or in a folder. It tells you what you can upload, builds the name the tracker asks for,
+A self-hosted web app to upload to **eMuwarez** and other UNIT3D trackers what you already have in **Radarr** and
+**Sonarr** or in a folder. It tells you what you can upload, builds the name the tracker asks for,
 uploads the torrent and leaves it seeding in qBittorrent. All from the browser.
 
-The interface is in Spanish by default, since its users come from Spanish trackers. To use it in English, pick
-**English** in Configuración → Otros → Idioma (Settings → Other → Language) and save. The screenshots below show the
+The interface is in Spanish by default, since its users come from Spanish trackers. To use it in English or Catalan,
+pick **English** or **Català** in Configuración → Interfaz → Idioma (Settings → Interface → Language) and save. The screenshots below show the
 Spanish interface.
 
 ![Dashboard with sample data](docs/capturas/panel-animado.webp)
@@ -38,8 +38,8 @@ Spanish interface.
    tracker and adding it to qBittorrent, with live progress.
 
 MKV, MP4 and TS files can be uploaded, and full Blu-rays, as an ISO or a folder (`BDMV`): the upload carries its BDInfo
-report and the screenshots come from the disc itself. A disc inside a pack can't: the format check says so before
-preparing anything.
+report and the screenshots come from the disc itself. Full DVDs go as a folder (`VIDEO_TS`). Full disc uploads are in
+beta. A disc inside a pack can't: the format check says so before preparing anything.
 
 **Without Radarr or Sonarr:** in Instances, add a **manual folder** (for example `/data/torrents/manual`) and put the
 videos there. When it scans the folder, the app reads each file name for the title, year, season and episode, source
@@ -49,9 +49,14 @@ the allowed paths.
 
 ## Trackers
 
-eMuwarez is the main tracker. **N.O.B.S** and **Milnueve**, two UNIT3D trackers, are turned on by entering their API
-key in Settings → Other trackers; that is also where each group's marks go (Personal release, anonymous), which start
-as eMuwarez's.
+- **Uploads enabled**: eMuwarez, N.O.B.S, Milnueve, Torrenteros, DarkPeers, OnlyEncodes+, ReelFliX and InfinityHD.
+- **Still to be validated with real uploads**: DarkPeers, OnlyEncodes+, ReelFliX and InfinityHD.
+- **Partial integration**: Lat-Team lets you browse its catalogue and profile. Uploads will be enabled once the
+  categories, types and resolutions of its upload form are verified.
+
+eMuwarez is the main tracker and has its own section in Settings. The others are turned on by entering their API key
+in Settings → Other trackers; that is also where each group's marks go (Personal release, anonymous), which start as
+eMuwarez's. Full Blu-ray and DVD uploads are in beta.
 
 - **One upload per tracker.** In the upload wizard's Summary and in "Batch upload" you tick which trackers it goes to.
   They all use the same file in the uploads folder, the same name and the same pieces: the file is hashed once and the
@@ -59,8 +64,9 @@ as eMuwarez's.
 - **Each tracker's rules.** eMuwarez requires Spanish (Spain) audio or subtitles; N.O.B.S accepts Spanish, Latin
   American Spanish or original-language with Spanish subtitles, and Milnueve also Catalan. Anime goes to the anime
   categories and, on Milnueve, what only has Catalan or Latin American Spanish goes to its own. N.O.B.S and Milnueve
-  have no SD type: an SD copy (a DVD) goes there as an Encode. Nothing is uploaded to a tracker that doesn't accept it,
-  and the Summary says why.
+  have no SD type: an SD copy (a DVD) goes there as an Encode. The other trackers' rules are in
+  [`docs/trackers-ids.md`](docs/trackers-ids.md). Nothing is uploaded to a tracker that doesn't accept it, and the
+  Summary says why.
 - **What's already there.** The Summary shows what each chosen tracker already has of the same title and whether yours
   is better. In a batch, a tracker that already has it as good or better is skipped for that upload.
 - **"Also upload to…".** An upload completed with eMuwarr can be uploaded to another tracker you have a key for, from
@@ -81,7 +87,7 @@ The app talks to each tracker through an adapter, so others can be added.
 - **The tracks and internal title** of an MKV (depending on the "Rename/Sort tracks" mode) are edited in place only
   if the file has a single link, that is, if no torrent shares it. If it is shared, a reflink copy in the uploads
   folder is edited instead, which only takes the space of what changes. If the disk doesn't support reflinks, or with
-  "Never make reflink copies" (Settings → Other), those edits are skipped with a notice and the file is uploaded as is.
+  "Never make reflink copies" (Settings → Upload), those edits are skipped with a notice and the file is uploaded as is.
   Reordering the tracks of a shared file is always skipped.
 - **What already seeds isn't redone**: uploading to another tracker reuses the same file, and deleting an upload or a
   batch doesn't remove a link another one uses.
@@ -90,8 +96,8 @@ The app talks to each tracker through an adapter, so others can be added.
 
 - A machine with **Docker** (24+ with Compose v2). The image brings everything else.
 - **Radarr** and/or **Sonarr** with your library, or a **manual folder** with what you want to upload without them.
-- An **eMuwarez** account with its API key, and a **TMDb** API key (free). To also upload to **N.O.B.S** or
-  **Milnueve**, an account there with its API key, which goes in Settings → Other trackers.
+- An **eMuwarez** account with its API key, and a **TMDb** API key (free). To also upload to another tracker, an
+  account there with its API key, which goes in Settings → Other trackers.
 - **qBittorrent**, seeing the uploads folder at the same path as this container.
 - The media and the uploads folder on the **same filesystem**, so the upload is a hardlink and doesn't take double
   the space.
@@ -155,7 +161,7 @@ qBittorrent" adds it again without uploading anything.
 - **Tasks**: periodic sync, instance watching, automatic backups and new-version notices.
 - **Instances**: your Radarr and Sonarr, and your manual folders.
 - **Logs**: the app's logs and each upload's, with secrets masked.
-- **Settings**: keys (N.O.B.S's and Milnueve's in Other trackers), qBittorrent, image providers, notifications
+- **Settings**: keys (the other trackers' in Other trackers), qBittorrent, image providers, notifications
   (Discord, Telegram, webhook), a widget for [Homepage](https://gethomepage.dev), the interface language, diagnostics
   and backups.
 - **Ctrl+K** opens a palette to jump to a section or a title. On narrow screens the menu is a drawer.
@@ -209,9 +215,9 @@ qBittorrent" adds it again without uploading anything.
 - **Instances**: your Radarr and Sonarr, and your manual folders.
 - **Logs**: the app's logs and each upload's, with secrets redacted.
 - **Settings**: a section index with search and a save bar that counts the changed fields. TMDb, eMuwarez and image
-  host keys (checked against the provider), N.O.B.S's and Milnueve's with each group's marks (Other trackers),
+  host keys (checked against the provider), the other trackers' with each group's marks (Other trackers),
   qBittorrent, path mapping, notifications (Discord, Telegram, webhook), a widget for
-  [Homepage](https://gethomepage.dev) with its own read-only key, the interface language (Spanish or English),
+  [Homepage](https://gethomepage.dev) with its own read-only key, the interface language (Spanish, English or Catalan),
   diagnostics, backup and maintenance. Restoring a backup is refused while uploads are running, and it first saves
   what was there: restoring that copy undoes the restore.
 
@@ -243,7 +249,7 @@ services:
 ```
 
 Each running upload can take one core and about 0.8 GB of RAM: if you limit the container (`cpus`, `mem_limit`),
-also adjust "Maximum parallel uploads" in Settings. On ARM, preferably 2 GB or more and one upload at a time.
+also adjust "Maximum parallel uploads" in Settings → Upload. On ARM, preferably 2 GB or more and one upload at a time.
 
 Start it:
 
@@ -371,7 +377,8 @@ workflows and `dependabot.yml`. The *Claude* workflow answers when the maintaine
 on an issue, a PR or a PR's code (mentioning it in the description is not enough).
 
 Interface text is written in Spanish and wrapped in `t()` (`frontend/src/i18n/`), with its English in
-`frontend/src/i18n/en/<area>.ts`; a test fails when an English entry is missing or no longer used.
+`frontend/src/i18n/en/<area>.ts` and its Catalan in `frontend/src/i18n/ca/<area>.ts`; a test fails when an entry is
+missing or no longer used.
 
 Dependabot proposes new versions every week for pip (the app and `uploadrr/`), npm, the `Dockerfile` base image and
 GitHub Actions, once they have been out for 7 days: minors and patches together in one PR per ecosystem, and each
@@ -388,15 +395,15 @@ These are in Spanish:
 
 - [`docs/DEPLOYMENT_DOCKER.md`](docs/DEPLOYMENT_DOCKER.md): step-by-step Docker deployment and troubleshooting.
 - [`docs/source_engine.md`](docs/source_engine.md): the source detection engine and naming.
-- [`docs/trackers-ids.md`](docs/trackers-ids.md): N.O.B.S's and Milnueve's category, type and resolution ids, and
-  their rules.
+- [`docs/trackers-ids.md`](docs/trackers-ids.md): each UNIT3D tracker's category, type and resolution ids, and its
+  rules.
 - [`README_CLI_READY.md`](README_CLI_READY.md): the CLI reference, generated with `scripts/referencia_cli.py`.
 
 ## Stack
 
 - Backend: Python (FastAPI) + SQLite.
 - Frontend: React + Vite + TypeScript, served as static files by the backend.
-- Integrations: Radarr, Sonarr, TMDb, eMuwarez, N.O.B.S and Milnueve (UNIT3D), Uploadrr, qBittorrent.
+- Integrations: Radarr, Sonarr, TMDb, eMuwarez and other UNIT3D trackers, Uploadrr, qBittorrent.
 
 ## Reporting something
 
