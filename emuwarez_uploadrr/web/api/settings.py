@@ -360,7 +360,7 @@ def _build_response(conn) -> SettingsResponse:
         upload_tags=_read_upload_tags(conn),
         upload_tags_personal_release=personal_release_groups(conn),
         upload_tags_anonimos=anonymous_groups(conn),
-        marcas_por_tracker={t: own_tags(conn, t) for t in TRACKERS if t != EMU.id},
+        marcas_por_tracker={tid: own_tags(conn, tid) for tid in TRACKERS if tid != EMU.id},
         provider_priority_order=priority,
         uploadrr_allowed_roots=allowed_roots,
         qbit_configured=qbit_configured,

@@ -715,15 +715,19 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
   useEffect(() => { setSearchHits(searchSettings(consulta, raiz.current)) }, [consulta, formReady])
 
   // ----- opening an area, and the field a result points at -----
+  // What was asked for goes with its own frame, and only the last area opened moves the focus: areas changed faster than
+  // the screen paints would otherwise take each other's request (the picker lost the focus it keeps).
+  const focusFrame = useRef(0)
   function focusPending(id: string) {
-    requestAnimationFrame(() => {
+    const requested = pending.current
+    pending.current = null
+    const keep = keepFocus.current
+    keepFocus.current = false
+    const toFirst = focusFirstControl.current
+    focusFirstControl.current = false
+    cancelAnimationFrame(focusFrame.current)
+    focusFrame.current = requestAnimationFrame(() => {
       const container = raiz.current?.querySelector<HTMLElement>(`[data-area="${id}"]`)
-      const requested = pending.current
-      pending.current = null
-      const keep = keepFocus.current
-      keepFocus.current = false
-      const toFirst = focusFirstControl.current
-      focusFirstControl.current = false
       // A part of an area mounted just now: its card, found by its title.
       const anchor = typeof requested === 'string'
         ? [...(container?.querySelectorAll<HTMLElement>('.aj-cab__titulo') ?? [])]

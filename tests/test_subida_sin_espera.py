@@ -341,8 +341,12 @@ def test_cancelar_un_arranque_directo_que_espera_turno_no_lo_lanza(
     assert _estado(db_conn, jid)["status"] == "cancelled"
     assert puerta._active == 0 and puerta._retirados == set()
     # Its structured `start` line gets one `end`, so the log doesn't show it as still running.
-    lineas = [r.getMessage() for r in caplog.records
-              if r.getMessage().startswith("[upload] [") and f"job={jid} " in r.getMessage()]
+    def lines():
+        return [r.getMessage() for r in list(caplog.records)
+                if r.getMessage().startswith("[upload] [") and f"job={jid} " in r.getMessage()]
+    # The thread writes it after the row in upload_job_logs awaited above, so it may still be on its way.
+    assert _esperar(lambda: len(lines()) >= 2)
+    lineas = lines()
     assert [linea.split(" ")[1] for linea in lineas] == ["[start]", "[end]"]
     assert "resultado=cancelled" in lineas[-1]
 

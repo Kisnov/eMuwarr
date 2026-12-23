@@ -5,8 +5,8 @@ name: CI
 on:
   pull_request:
   push:
+    # Every commit, docs too: Bundle registers each one in Codecov, whose badge says "unknown" if the tip has no coverage.
     branches: [dev, multitracker]
-    paths-ignore: ["frontend/**", "docs/**", "**.md"]
   workflow_call:
     inputs:
       commit:
@@ -18,8 +18,9 @@ permissions:
   contents: read
 
 # Con el evento, un merge a dev no cancela los tests de «Publicar versión».
+# On push each run has its own group: GitHub's badge shows a cancelled run as "failing".
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:

@@ -123,6 +123,21 @@ async def marcar_paso_hecho(meta: Dict, paso: str, base_dir: Optional[Path] = No
         eventos.emitir("paso_hecho", paso=paso)
 
 
+# Found from the TMDb id on each run; a saved one belongs to whatever title the saved TMDb id was.
+# With "anime" set TMDb skips AniList, and AniList falls back to the old "mal_id" or a -mal given for the old title
+# ("mal"), both sent as UNIT3D "mal". A -mal given in the same run or edit still applies. "mal" matters on an edit
+# (edit_meta drops it unless typed again, so the saved one would come back here); on a resume normalize_args always
+# sends "mal" (None without -mal) and overwrite_keys already replaces the saved one, so there it is only defensive.
+_IDS_OF_THE_TITLE = ("imdb_id", "imdb", "imdb_info", "tvdb_id", "tvmaze_id", "mal_id", "mal", "anime")
+
+
+def _other_tmdb_id(saved_meta: Dict, new_meta: Dict) -> bool:
+    """True when this run gives a TMDb id (-tmdb) and the saved meta.json was made with another one."""
+    new_id = new_meta.get("tmdb_manual")
+    old_id = saved_meta.get("tmdb_manual") or saved_meta.get("tmdb")
+    return new_id not in (None, "") and old_id not in (None, "") and str(new_id) != str(old_id)
+
+
 async def load_existing_meta(base_dir: Path, path: str, new_meta: Dict) -> Dict:
     """Load existing metadata, overwriting specified keys with CLI Args."""
     meta_file = base_dir / "tmp" / Path(path).name / "meta.json"
@@ -146,6 +161,10 @@ async def load_existing_meta(base_dir: Path, path: str, new_meta: Dict) -> Dict:
     try:
         with meta_file.open("r", encoding="utf-8") as f:
             saved_meta = json.load(f)
+            if _other_tmdb_id(saved_meta, new_meta):
+                # The ids found for the old title would be looked up and uploaded with the new one.
+                for key in _IDS_OF_THE_TITLE:
+                    saved_meta.pop(key, None)
             for key, value in saved_meta.items():
                 if key not in my_meta:
                     my_meta[key] = value
@@ -199,6 +218,11 @@ async def edit_meta(
         edit_meta_dict = supplied_args(edit_argv, parser)
         new_meta = {**meta, **edit_meta_dict}
         new_meta = apply_special_logic(new_meta)
+        if "tmdb_manual" in edit_meta_dict and _other_tmdb_id(meta, new_meta):
+            # The ids of the old title are still in memory: gather_prep would look them up with the new one.
+            for key in _IDS_OF_THE_TITLE:
+                if key not in edit_meta_dict:
+                    new_meta.pop(key, None)
         new_meta["edit"] = True
 
         base_dir = Path(meta["base_dir"])
