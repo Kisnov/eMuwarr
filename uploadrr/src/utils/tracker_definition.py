@@ -19,8 +19,11 @@ What a file holds (version 2):
   in English; `advisory`: neither blocks, it only warns) and `original_audio` (`required` without English audio,
   `advisory` or `none`).
 - `naming`: whose name the upload carries on the tracker (`style`: eMuwarez's or the one Uploadrr makes) and how
-  Uploadrr writes its own: `format` (`standard`, or `latino`: no AKA and [SUBS] / [CAST] before the group) and
-  `replace` (whole words it spells differently: `{"DUAL": "Dual-Audio"}`). Both are for `style` `uploadrr` only.
+  Uploadrr writes its own: `format` (`standard`, or `latino`: no AKA and [SUBS] / [CAST] before the group, or
+  `english`: the order and the language tag of the English-speaking trackers' guides, uploadrr's
+  src/utils/english_names.py) and `replace` (whole words it spells differently: `{"DUAL": "Dual-Audio"}`). Both are for `style` `uploadrr` only.
+  With `english`, `dub` says which language tags it uses (`english`: Dual-Audio and Dubbed; `multi`: and Multi; `matrix`:
+  and MULTi with the other language's name) and `language` true writes the language in capitals when none is English.
 - `image_hosts`: the screenshot hosts it accepts; empty, any.
 - `upload`: fixed values of its torrents: `torrent_comment` (left out, eMuwarr's), and what its description can't have
   or must: `logo` false (no title logo), `episode_screens` false (a pack's screenshots only from its first episode,
@@ -51,7 +54,8 @@ LANGUAGE_RULES = ("emu", "spanish", "english", "latin")
 ENGLISH_SUBTITLES = ("or_audio", "required", "advisory")
 ORIGINAL_AUDIO = ("required", "advisory", "none")
 NAMING_STYLES = ("emu", "uploadrr")
-NAMING_FORMATS = ("standard", "latino")
+NAMING_FORMATS = ("standard", "latino", "english")
+NAMING_DUBS = ("english", "multi", "matrix")
 ANY_CODEC = "*"
 ID_SECTIONS = ("categories", "types", "resolutions")
 LAST = 1000  # `site.order` of a file that doesn't say
@@ -224,6 +228,8 @@ def _words(value: Any, where: str) -> Dict[str, str]:
 _NAMING = {
     "style": (_one_of(NAMING_STYLES), "emu"),
     "format": (_one_of(NAMING_FORMATS), "standard"),
+    "dub": (_one_of(NAMING_DUBS), "english"),
+    "language": (_flag, False),
     "replace": (_words, {}),
 }
 _UPLOAD = {
@@ -403,6 +409,8 @@ def validate(raw: Any) -> Dict[str, Any]:
     if naming["style"] != "uploadrr" and (naming["format"] != NAMING_FORMATS[0] or naming["replace"]):
         raise DefinitionError("naming.format and naming.replace are for the name Uploadrr makes: with the style "
                               f"{naming['style']!r} they would never be used")
+    if naming["format"] != "english" and (naming["dub"] != NAMING_DUBS[0] or naming["language"]):
+        raise DefinitionError("naming.dub and naming.language are for the format 'english'")
     return definition
 
 
@@ -440,5 +448,5 @@ def load_all(directory: Path, raw: Optional[Dict[str, bytes]] = None) -> List[Di
 
 
 __all__ = ["VERSION", "PLATFORMS", "LANGUAGE_RULES", "ENGLISH_SUBTITLES", "ORIGINAL_AUDIO", "NAMING_STYLES",
-           "NAMING_FORMATS", "ANY_CODEC", "ID_SECTIONS", "RESERVED_IDS", "DefinitionError", "token_key", "validate",
+           "NAMING_FORMATS", "NAMING_DUBS", "ANY_CODEC", "ID_SECTIONS", "RESERVED_IDS", "DefinitionError", "token_key", "validate",
            "load", "load_all"]

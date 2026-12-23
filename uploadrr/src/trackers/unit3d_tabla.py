@@ -11,6 +11,7 @@ from src.utils import eventos, limitador, tracker_definition
 from rich.markup import escape
 
 from src.utils.console import console
+from src.utils.english_names import english_name, media_tracks
 
 DIRECTORY = Path(__file__).resolve().parents[2] / "data" / "trackers"
 
@@ -64,7 +65,7 @@ def spanish_mark(meta: Dict[str, Any]) -> str:
     original = str(meta.get("tmdb_original_language") or meta.get("original_language") or "").lower()
     if original in ("es", "spa", "spanish"):
         return ""
-    tracks = (meta.get("mediainfo") or {}).get("media", {}).get("track", [])
+    tracks = media_tracks(meta)
     audio = [t for t in tracks if str(t.get("StreamKind_String", t.get("@type", ""))).lower() == "audio"
              and not any(w in str(t.get("Title", "")).lower() for w in _COMMENTARY)]
     text = [t for t in tracks if str(t.get("StreamKind_String", t.get("@type", ""))).lower() in ("text", "subtitle")]
@@ -206,7 +207,11 @@ class Unit3dConTabla(Unit3d):
     def edit_name(self, meta: Dict[str, Any]) -> str:
         """Uploadrr's name the way the tracker writes it (`naming` in its file); the app's `-mt` goes before this."""
         naming = self.definition["naming"]
-        name = self._latino_name(meta) if naming["format"] == "latino" else self._standard_name(meta)
+        if naming["format"] == "latino":
+            name = self._latino_name(meta)
+        else:
+            english = english_name(meta, naming) if naming["format"] == "english" else ""
+            name = self._shorten(english, meta) if english else self._standard_name(meta)
         if self._replace:
             name = self._replace.sub(lambda found: naming["replace"][found.group()], name)
         return name[:255]
@@ -254,6 +259,11 @@ class Unit3dConTabla(Unit3d):
         else:
             emu_name = built_name
 
+        return Unit3dConTabla._shorten(emu_name, meta)
+
+    @staticmethod
+    def _shorten(emu_name: str, meta: Dict[str, Any]) -> str:
+        aka = meta.get("aka", "")
         # Over 255: the AKA goes, then the resolution, then the type, until it fits; if it still doesn't, it is cut.
         # One pass: a loop would never end on a name that is still too long without the three.
         for extra in (aka, meta.get("resolution", ""), meta.get("type", "")):

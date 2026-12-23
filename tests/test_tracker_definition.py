@@ -102,7 +102,9 @@ def test_what_uploadrr_does_differently_per_tracker_is_in_the_file_too():
     d = {path.stem: td.load(path) for path in FILES.glob("*.json")}
     assert [name for name, x in sorted(d.items()) if x["rules"]["bans_adult"]] == ["RF"]
     assert [name for name, x in sorted(d.items()) if x["naming"]["format"] == "latino"] == ["LT"]
-    assert d["IHD"]["naming"]["replace"] == {"DUAL": "Dual-Audio", "MULTI": "Multi"}
+    english = {name: (x["naming"]["dub"], x["naming"]["language"]) for name, x in d.items()
+               if x["naming"]["format"] == "english"}
+    assert english == {"DARK": ("matrix", False), "IHD": ("multi", False), "OE": ("english", True), "RF": ("english", False)}
     assert d["OE"]["type_by_codec"]["encode"] == {"hevc": 10, "h265": 10, "x265": 10, "avc": 15, "h264": 15,
                                                   "x264": 15, "av1": 14, "*": 16}
     assert [name for name, x in sorted(d.items()) if x["type_by_codec"]] == ["OE"]
@@ -269,7 +271,8 @@ def test_a_file_that_says_nothing_about_the_upload_gets_the_plain_one():
     for key in ("rules", "naming", "validation", "upload", "type_by_codec"):  # each file its own, never one object for all
         assert definition[key] == other[key] and definition[key] is not other[key]
     assert definition["naming"]["replace"] is not other["naming"]["replace"]
-    assert definition["naming"] == {"style": "emu", "format": "standard", "replace": {}}
+    assert definition["naming"] == {"style": "emu", "format": "standard", "dub": "english", "language": False,
+                                    "replace": {}}
     assert definition["type_by_codec"] == {} and definition["rules"]["bans_adult"] is False
 
 
@@ -338,7 +341,10 @@ def _changed(path: str, value) -> dict:
     ("rules.group_required_types", ["web-dl"], "lowercase, no hyphens): web-dl"),
     ("naming", "uploadrr", "naming"),
     ("naming.style", "english", "naming.style"),
-    ("naming.format", "english", "naming.format"),
+    ("naming.format", "french", "naming.format"),
+    ("naming.dub", "dual", "naming.dub"),
+    ("naming", {"style": "uploadrr", "dub": "multi"}, "naming.dub and naming.language are for the format"),
+    ("naming", {"style": "uploadrr", "language": True}, "naming.dub and naming.language are for the format"),
     ("naming.replace", ["DUAL"], "naming.replace"),
     ("naming.replace", {"DUAL": ""}, "naming.replace.DUAL"),
     # A key that could never be found as a whole word, or would be found inside another (WEB-DL DUAL -> WEB-DLX).
