@@ -35,7 +35,8 @@ logger = logging.getLogger(__name__)
 _TIMEOUT = 10  # seconds — short timeout for connection probes
 # The wall-clock limit of a whole probe's network part, DNS included: httpx's timeout only bounds each phase once a
 # socket exists, and a stuck resolver would otherwise hold the probe (and whoever waits for it) for minutes. A tracker
-# probe may send twice (Bearer, then ?api_token=): both share this limit. The limiter's wait comes before and has its own.
+# probe may send twice (Bearer, then ?api_token=): both share this limit, counted only while a send is in flight, so
+# the limiter's wait before either send (rate_limited when too long) never shows as a timeout.
 PLAZO_PRUEBA = _TIMEOUT + 5
 _CABECERAS_PRUEBA = {"Accept": "application/json", "User-Agent": "emuwarr/3"}
 
@@ -259,13 +260,18 @@ def test_emuwarez_connection(
     from ..integrations import cliente_unit3d, emu
     from ..integrations.base import IntegrationError
 
-    limite: list[float] = []  # set on the first send: the limiter's wait doesn't eat into the network's time
+    # Network time already spent by earlier sends. The client takes a limiter turn before each send (the api_token
+    # retry too), and that wait must not eat into the network's limit.
+    gastado = [0.0]
 
     def enviar(metodo, url, cabeceras):
-        if not limite:
-            limite.append(time.monotonic() + PLAZO_PRUEBA)
-        return _con_plazo_de_prueba(limite[0], lambda: http_cliente.pedir(
-            metodo, url, cabeceras={"Accept": "application/json", **cabeceras}, timeout=_TIMEOUT, solo_seguras=True))
+        inicio = time.monotonic()
+        try:
+            return _con_plazo_de_prueba(inicio + PLAZO_PRUEBA - gastado[0], lambda: http_cliente.pedir(
+                metodo, url, cabeceras={"Accept": "application/json", **cabeceras}, timeout=_TIMEOUT,
+                solo_seguras=True))
+        finally:
+            gastado[0] += time.monotonic() - inicio
 
     en_curso = _PRUEBA_EN_CURSO[t.id] if enforce_rate_limit else None
     if en_curso is not None and not en_curso.acquire(blocking=False):

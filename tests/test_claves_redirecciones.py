@@ -298,6 +298,40 @@ def test_los_dos_envios_de_una_prueba_comparten_el_plazo(http_falso, limitador_e
     assert len(plazos) == 2 and plazos[1] <= plazos[0] <= integration_tests.PLAZO_PRUEBA
 
 
+def test_la_espera_del_limitador_antes_del_reintento_no_gasta_el_plazo(http_falso, limitador_emuwarez, monkeypatch):
+    """The limiter turn before the api_token retry may take long: only network time counts against PLAZO_PRUEBA, so a
+    slow turn never ends the probe as a timeout."""
+    import types
+
+    from emuwarez_uploadrr.integrations import emu
+    from emuwarez_uploadrr.services import integration_tests
+    reloj = [1000.0]
+    monkeypatch.setattr(integration_tests, "time", types.SimpleNamespace(monotonic=lambda: reloj[0]))
+    turnos: list[str] = []
+
+    def turno(api_key, tracker, prioridad):
+        turnos.append(prioridad)
+        if len(turnos) == 2:  # the retry's turn waits longer than the whole probe limit
+            reloj[0] += integration_tests.PLAZO_PRUEBA * 3
+
+    monkeypatch.setattr(emu, "_turno", turno)
+    plazos: list[float] = []
+    real = http_cliente.con_plazo
+
+    def apuntar(funcion, segundos):
+        plazos.append(segundos)
+        reloj[0] += 2  # each send takes two seconds of network time
+        return real(funcion, segundos)
+
+    monkeypatch.setattr(http_cliente, "con_plazo", apuntar)
+    http_falso.responde(respuesta(401, json={"message": "Unauthenticated."}),
+                        respuesta(200, json={"data": []}))
+    result = integration_tests.test_emuwarez_connection(api_key="CLAVEEMU")
+    assert result["ok"] is True, result
+    assert len(turnos) == 2
+    assert plazos == [integration_tests.PLAZO_PRUEBA, integration_tests.PLAZO_PRUEBA - 2]
+
+
 def test_la_prueba_de_qbittorrent_tiene_plazo(http_falso, plazo_agotado):
     from emuwarez_uploadrr.integrations.qbittorrent import qbit_test_connection
     result = qbit_test_connection("http://qbit:8080", None, "u", "p", timeout=4)
