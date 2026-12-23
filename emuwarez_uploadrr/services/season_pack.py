@@ -12,8 +12,8 @@ already supports this exact shape (season set, episode=None -> only
 
 A pack requires every available episode to already live in the same
 directory (the common Sonarr/Radarr convention: one folder per season). Nada
-se renombra ahí: upload_queue enlaza cada capítulo, con su nombre de eMuwarez,
-en una carpeta con el título del pack dentro de la de subidas.
+se renombra ahí: upload_queue enlaza cada capítulo, con el nombre de su release
+(shared_file_name.py), en una carpeta dentro de la de subidas.
 
 The whole season is required to be consistent (same HDR across every
 available episode) and complete (every episode of the season must be
@@ -1252,6 +1252,7 @@ def _calcular_plan(
         pack_folder = common_dir
 
         episodes_out = []
+        from .shared_file_name import dynamic_range
         for entry in episode_entries:
             ep = entry["episode"]
             proposal = entry["proposal"]
@@ -1279,6 +1280,10 @@ def _calcular_plan(
                 "proposed_filename": proposed_filename,
                 # Its own group, for the per-episode notices (upload_checks._pack_track_notices).
                 "release_group": grupo or None,
+                # What its name in the uploads folder is made of when its release's isn't known (shared_file_name).
+                "fields": {**{k: proposal.get(k) for k in ("resolution", "source", "provider_final", "video_codec",
+                                                           "audio_summary")},
+                           "dynamic_range": dynamic_range(ep, proposal), "release_tag": grupo},
             })
 
         # Un nombre de más de 255 bytes no se puede crear: que se vea ahora, no
