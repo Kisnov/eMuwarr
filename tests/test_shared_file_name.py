@@ -494,7 +494,9 @@ def test_the_dynamic_range_is_the_proposals(conn, monkeypatch):
 
 @pytest.mark.parametrize("after, own", [(".1080p", True), ("-1080p", True), ("-720p", True), ("-576i", True),
                                         ("-4K", True), ("-10bit-1080p", True), ("-S01E03.1080p", False),
-                                        ("-03.1080p", False), ("-E03.1080p", False), ("E03.1080p", False)])
+                                        ("-03.1080p", False), ("-E03.1080p", False), ("E03.1080p", False),
+                                        (".E03.1080p", False), (" E03 1080p", False), ("_E03.1080p", False),
+                                        (".S01E03.1080p", False), (".Extra.1080p", True)])
 def test_a_dash_after_the_episode_is_a_separator_unless_another_one_follows(conn, monkeypatch, after, own):
     _tmdb(monkeypatch, "Other")
     season = _series(conn, item_type="season", season_number=1)

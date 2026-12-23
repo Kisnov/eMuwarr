@@ -228,8 +228,8 @@ class VideoProcessor:
                     media_path=videopath, is_dir=meta.get("is_dir", False), uuid=meta["uuid"], export_text=True
                 )
             meta["type"] = manual_type if manual_type else self.get_type(meta["uuid"], meta["scene"], meta["is_disc"])
-        # The name only decides when no category was given: "Conflict" has an NFL in it.
-        if category_given == "SPORTS" or (not category_given and self.is_sports(meta["uuid"])):
+        # The name can't change a given category: "Conflict" has an NFL in it.
+        if category_given in ("", "SPORTS") and self.is_sports(meta["uuid"]):
             meta["is_sports"] = True
             meta["category"] = "SPORTS"
         return meta

@@ -166,8 +166,8 @@ def pack_names(conn: sqlite3.Connection, season: dict, plan: dict,
     for item, fields in episodes:
         name = _own_release_name(conn, item)
         code = f"S{int(item.get('season_number') or 0):02d}E{int(item.get('episode_number') or 0):02d}"
-        # Not "E01E02" nor "E01-02", which are more than this episode; "E01-1080p" is only a separator.
-        only = rf"(?<![a-z0-9]){code}(?![0-9E]|-(?:S\d+)?E?\d{{1,3}}(?![0-9pik]|bit))"
+        # Not "E01E02", "E01.E02" nor "E01-02", which are more than this episode; "E01-1080p" is only a separator.
+        only = rf"(?<![a-z0-9]){code}(?![0-9E]|[. _-]+(?:S\d+)?E\d|-(?:S\d+)?\d{{1,3}}(?![0-9pik]|bit))"
         if not name or not re.search(only, name, re.I) or name in names.values():
             title = title or _title(conn, season)
             name = generated_name(conn, item, fields, title=title)
