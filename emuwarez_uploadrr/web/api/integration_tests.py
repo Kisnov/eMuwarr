@@ -17,8 +17,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from ...i18n import t
-from ..dependencies import require_auth
-from ..runtime import _db_path
+from ..dependencies import open_db, require_auth
 from ..schemas import (
     IntegrationTestResult,
     TestArrRequest,
@@ -35,13 +34,6 @@ router = APIRouter(prefix="/integrations", tags=["integrations"])
 _VALID_ARR_KINDS = {"radarr", "sonarr"}
 
 
-def _get_conn():
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
-
-
 @router.post("/test/tmdb", response_model=IntegrationTestResult)
 def test_tmdb(
     body: TestTmdbRequest,
@@ -49,7 +41,7 @@ def test_tmdb(
 ) -> IntegrationTestResult:
     """Probe TMDb using the provided (or stored) API key. Never stores credentials."""
     from emuwarez_uploadrr.services.integration_tests import test_tmdb_connection
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = test_tmdb_connection(
             api_key=body.api_key or None,
             language=body.language or "es-ES",
@@ -66,7 +58,7 @@ def test_emuwarez(
 ) -> IntegrationTestResult:
     """Probe eMuwarez using the provided (or stored) credentials. Never stores credentials."""
     from emuwarez_uploadrr.services.integration_tests import test_emuwarez_connection
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = test_emuwarez_connection(api_key=body.api_key or None, conn=conn)
     return IntegrationTestResult(**result)
 
@@ -81,7 +73,7 @@ def test_tracker(
     from emuwarez_uploadrr.services.trackers import TRACKERS
     if body.tracker not in TRACKERS:
         raise HTTPException(status_code=422, detail=t("Tracker desconocido: {tracker}", tracker=body.tracker))
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = test_emuwarez_connection(api_key=body.api_key or None, conn=conn, tracker=body.tracker)
     return IntegrationTestResult(**result)
 
@@ -94,7 +86,7 @@ def test_qbit(
     """Probe qBittorrent WebUI with the provided (or stored) credentials.
     Never stores credentials, never touches torrents."""
     from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = test_qbit_connection(
             url=body.url or None,
             port=body.port or None,
@@ -113,7 +105,7 @@ def test_imghost(
 ) -> IntegrationTestResult:
     """Reachability probe for an image host. Never uploads anything."""
     from emuwarez_uploadrr.services.integration_tests import test_imghost_connection
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = test_imghost_connection(body.host, body.api_key if body.api_key is not None else None, conn=conn)
     return IntegrationTestResult(**result)
 
@@ -128,7 +120,7 @@ def test_arr(
     from emuwarez_uploadrr.services.integration_tests import test_arr_connection
 
     if body.instance_id is not None:
-        with _get_conn() as conn:
+        with open_db() as conn:
             result = test_arr_connection(instance_id=body.instance_id, conn=conn)
         return IntegrationTestResult(**result)
 
@@ -152,7 +144,7 @@ def test_uploadrr(
 ) -> IntegrationTestResult:
     """Check Uploadrr runtime paths (filesystem only). Never executes Uploadrr."""
     from emuwarez_uploadrr.services.integration_tests import test_uploadrr_connection
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = test_uploadrr_connection(
             path=body.path or None,
             python_path=body.python_path or None,

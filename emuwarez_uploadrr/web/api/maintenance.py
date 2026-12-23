@@ -94,12 +94,16 @@ def restore_backup(
     path = resolver_copia(body.backup_name)
     if path is None:
         return {"ok": False, "dry_run": body.dry_run, "error": t("Backup no encontrado: {name}", name=body.backup_name)}
-    return restore_config_backup(
+    result = restore_config_backup(
         str(path),
         dry_run=body.dry_run,
         apply=body.apply,
         confirmation=body.confirmation,
     )
+    if result.get("en_marcha"):
+        # A sync, a scheduled task or an upload would keep writing into the restored database: retry once it ends.
+        raise HTTPException(status_code=409, detail=result["error"])
+    return result
 
 
 @router.post("/db/integrity-check")

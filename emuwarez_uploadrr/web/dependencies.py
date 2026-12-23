@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from typing import Annotated, Iterator, Optional
 
 from fastapi import Depends, Header, HTTPException, status
@@ -38,6 +38,19 @@ def get_db() -> Iterator[sqlite3.Connection]:
             conn = stack.enter_context(db(_db_path(), entre_hilos=True))
         except DB_ERRORS:
             raise db_unavailable("get_db")
+        yield conn
+
+
+@contextmanager
+def open_db(where: str = "open_db") -> Iterator[sqlite3.Connection]:
+    """get_db for an endpoint that only needs the database for part of its work (to let it go before a network call,
+    say): commits when the block ends, before the response, rolls back if it fails and always closes. If the database
+    can't be opened, 503."""
+    with ExitStack() as stack:
+        try:
+            conn = stack.enter_context(db(_db_path()))
+        except DB_ERRORS:
+            raise db_unavailable(where)
         yield conn
 
 
