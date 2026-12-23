@@ -133,6 +133,7 @@ comprobar_etiqueta() {
 # Con :<sha> ya subida y antes que :X.Y.Z y :latest: crea la etiqueta, o sube
 # la que una ejecución anterior dejó solo aquí. Solo si el commit es la punta de
 # dev en GitHub: la etiqueta marca en el repo el commit de esta versión, y main avanza hasta él.
+# Without the tag nothing else is pushed (like the workflow's atomic push), unless --fuera-de-dev asked for it.
 etiquetar() {
   # Otra vez, por si algo ha cambiado mientras se construía.
   comprobar_etiqueta || return 1
@@ -143,6 +144,11 @@ etiquetar() {
   git fetch -q origin dev
   if [[ "$(git rev-parse origin/dev)" != "$COMMIT" ]]; then
     echo "Este commit no es la punta de dev en GitHub, así que no creo $ETIQUETA." >&2
+    if [[ "$FUERA_DE_DEV" -eq 0 ]]; then
+      echo "No se sube :$VERSION, :dev, :latest ni el manifiesto: solo queda :$COMMIT." >&2
+      echo "Actualiza a la punta de dev y vuelve a lanzar esto (o usa --fuera-de-dev si es a propósito)." >&2
+      return 1
+    fi
     echo "Cuando lo sea:  git tag -a $ETIQUETA -m \"…\" $COMMIT && git push --atomic origin $ETIQUETA $COMMIT:refs/heads/main" >&2
     return 0
   fi
@@ -207,7 +213,7 @@ subir "$COMMIT"
 # Otra vez: si durante la construcción salió una versión más nueva, :latest y :dev no vuelven atrás.
 "$PYTHON" scripts/publicar_version.py --solo-comprobar --notas "$NOTAS" --repo
 # Como el workflow: la etiqueta de git antes que :X.Y.Z y :latest, y el manifiesto lo último.
-etiquetar
+etiquetar || exit 1
 subir "$VERSION"
 # :dev antes que :latest: si algo falla entre medias, :dev nunca queda por detrás.
 subir dev

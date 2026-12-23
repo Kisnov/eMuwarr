@@ -177,3 +177,18 @@ def test_fuera_de_dev_lo_permite_a_proposito(entorno):
 
     assert r.returncode == 0, r.stderr
     assert _docker(entorno) == [["build"], ["push", "dev"]]
+
+
+def test_un_commit_que_ya_no_es_la_punta_de_dev_no_mueve_latest(entorno):
+    """dev advanced after this commit: no tag, so neither :X.Y.Z, :dev, :latest nor the manifest move."""
+    entorno.git("commit", "-q", "--allow-empty", "-m", "después", cwd=entorno.repo)
+    entorno.git("push", "-q", "origin", "dev", cwd=entorno.repo)
+    entorno.git("reset", "-q", "--hard", "HEAD~1", cwd=entorno.repo)
+
+    r = _desplegar(entorno, "--notas", "Mejoras")
+
+    assert r.returncode == 1
+    assert "no es la punta de dev" in r.stderr and "No se sube" in r.stderr
+    assert _docker(entorno) == [["build"], ["push", entorno.commit]]
+    assert entorno.git("--git-dir=origen.git", "tag") == ""
+    assert _manifiesto(entorno)["version"] == "0.0.1"
