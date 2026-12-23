@@ -179,6 +179,13 @@ describe('el banner del lote', () => {
     expect(apagado('Borrar lote')).toBe(false)
   })
 
+  it('a button that is off says why on a touch screen too: it is marked as help, so a tap opens its reason', async () => {
+    await filtrarPorLote()
+    expect(boton('Reintentar fallidas')!.hasAttribute('data-ayuda')).toBe(true)
+    expect(boton('Cancelar pendientes')!.hasAttribute('data-ayuda')).toBe(false)
+    expect(boton('Borrar lote')!.hasAttribute('data-ayuda')).toBe(false)
+  })
+
   it('«Cancelar pendientes» pregunta antes y, sin la casilla, cancela solo las de la cola', async () => {
     vi.mocked(cancelarLote).mockResolvedValue(accion({ canceladas: 3, intactas: 1 }))
     await filtrarPorLote()
