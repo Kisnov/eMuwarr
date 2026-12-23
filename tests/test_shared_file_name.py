@@ -206,9 +206,9 @@ def test_another_tracker_shares_the_file_already_uploaded_with_its_old_name(ento
 
     r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")
 
-    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / f"{PROPUESTO}.mkv"), "status": "ready"}, r["logs"]
-    assert r["visto"]["prepared_path"] == before["visto"]["prepared_path"]
-    assert os.listdir(entorno["uploads"]) == [f"{PROPUESTO}.mkv"]
+    mine = entorno["uploads"] / "NOBS" / f"{PROPUESTO}.mkv"
+    assert r["visto"] == {"prepared_path": str(mine), "status": "ready"}, r["logs"]
+    assert os.path.samefile(mine, before["visto"]["prepared_path"])
     assert any(m.startswith("Se conserva el nombre") for m in r["logs"])
 
 
@@ -222,9 +222,11 @@ def test_another_tracker_shares_a_pack_already_uploaded_with_its_old_names(entor
 
     r = _subir(entorno, pack["id"], tracker="nobs")
 
-    assert r["visto"] == {"prepared_path": before["visto"]["prepared_path"], "status": "ready"}, r["logs"]
-    assert sorted(os.listdir(before["visto"]["prepared_path"])) == inside
-    assert os.listdir(entorno["uploads"]) == [os.path.basename(before["visto"]["prepared_path"])]
+    theirs = Path(before["visto"]["prepared_path"])
+    mine = entorno["uploads"] / "NOBS" / theirs.name
+    assert r["visto"] == {"prepared_path": str(mine), "status": "ready"}, r["logs"]
+    assert sorted(os.listdir(theirs)) == sorted(os.listdir(mine)) == inside
+    assert all(os.path.samefile(theirs / n, mine / n) for n in inside)
 
 
 def test_two_trackers_share_the_release_named_file(entorno, mkv_base):  # noqa: F811
@@ -237,7 +239,8 @@ def test_two_trackers_share_the_release_named_file(entorno, mkv_base):  # noqa: 
     r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")
 
     assert r["visto"]["status"] == "ready", r["logs"]
-    assert os.listdir(entorno["uploads"]) == [f"{FICHERO}.mkv"]
+    emu, nobs = (entorno["uploads"] / d / f"{FICHERO}.mkv" for d in ("EMU", "NOBS"))
+    assert r["visto"]["prepared_path"] == str(nobs) and os.path.samefile(emu, nobs)
 
 
 def test_another_copy_with_the_same_name_does_not_take_the_first_ones_file(entorno, mkv_base):  # noqa: F811
@@ -248,8 +251,8 @@ def test_another_copy_with_the_same_name_does_not_take_the_first_ones_file(entor
 
     r = _subir(entorno, second["id"], second["proposal_id"])
 
-    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / f"{PROPUESTO}.mkv"), "status": "ready"}, r["logs"]
-    assert os.path.samefile(entorno["uploads"] / f"{FICHERO}.mkv", first["f"])
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "EMU" / f"{PROPUESTO}.mkv"), "status": "ready"}, r["logs"]
+    assert os.path.samefile(entorno["uploads"] / "EMU" / f"{FICHERO}.mkv", first["f"])
 
 
 @pytest.mark.parametrize("held_by", ["nobody", "an adopted upload"])
@@ -257,8 +260,8 @@ def test_a_file_already_there_with_the_release_name_is_left_alone(entorno, mkv_b
     """A cross-seed made by hand, or an upload made outside: the new one takes eMuwarez's name instead of failing."""
     _modo(entorno, "ninguno")
     movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
-    entorno["uploads"].mkdir()
-    there = entorno["uploads"] / f"{FICHERO}.mkv"
+    (entorno["uploads"] / "EMU").mkdir(parents=True)
+    there = entorno["uploads"] / "EMU" / f"{FICHERO}.mkv"
     there.write_bytes(b"seeding")
     if held_by != "nobody":
         entorno["conn"].execute(
@@ -269,7 +272,7 @@ def test_a_file_already_there_with_the_release_name_is_left_alone(entorno, mkv_b
 
     r = _subir(entorno, movie["id"], movie["proposal_id"])
 
-    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / f"{PROPUESTO}.mkv"), "status": "ready"}, r["logs"]
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "EMU" / f"{PROPUESTO}.mkv"), "status": "ready"}, r["logs"]
     assert there.read_bytes() == b"seeding"
 
 
@@ -290,9 +293,9 @@ def test_a_retry_with_another_title_prepares_the_file_again(entorno, mkv_base, m
 
     r = _subir(entorno, movie["id"], movie["proposal_id"], retry_of_job_id=first["id"], reutiliza_preparacion=1)
 
-    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / f"{FICHERO}.mkv"), "status": "ready"}, r["logs"]
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "EMU" / f"{FICHERO}.mkv"), "status": "ready"}, r["logs"]
     assert any("el título ha cambiado" in m for m in r["logs"]) is retitled
-    assert _mkv_info(entorno["uploads"] / f"{FICHERO}.mkv")["titulo"] == ("Otro-EMU" if retitled else PROPUESTO)
+    assert _mkv_info(entorno["uploads"] / "EMU" / f"{FICHERO}.mkv")["titulo"] == ("Otro-EMU" if retitled else PROPUESTO)
 
 
 def test_a_retitled_retry_does_not_block_on_a_file_a_deleted_upload_may_seed(entorno, mkv_base):  # noqa: F811
@@ -310,13 +313,13 @@ def test_a_retitled_retry_does_not_block_on_a_file_a_deleted_upload_may_seed(ent
     _borrar(entorno, emu["id"])
     c.execute("UPDATE nomenclature_proposals SET proposed_filename = 'Otro-EMU', proposed_torrent_name = 'Otro-EMU'")
     c.commit()
-    inode = (entorno["uploads"] / f"{FICHERO}.mkv").stat().st_ino
+    inode = (entorno["uploads"] / "EMU" / f"{FICHERO}.mkv").stat().st_ino
 
     r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs", retry_of_job_id=nobs["id"],
                reutiliza_preparacion=1)
 
-    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "Otro-EMU.mkv"), "status": "ready"}, r["logs"]
-    assert (entorno["uploads"] / f"{FICHERO}.mkv").stat().st_ino == inode
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "NOBS" / f"{FICHERO}.mkv"), "status": "ready"}, r["logs"]
+    assert (entorno["uploads"] / "EMU" / f"{FICHERO}.mkv").stat().st_ino == inode
 
 
 @pytest.mark.parametrize("corrected", [True, False])
@@ -330,8 +333,8 @@ def test_a_corrected_track_does_not_reuse_the_file_without_it(entorno, mkv_base,
 
     r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs", **extra)
 
-    expected = PROPUESTO if corrected else FICHERO
-    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / f"{expected}.mkv"), "status": "ready"}, r["logs"]
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "NOBS" / f"{FICHERO}.mkv"), "status": "ready"}, r["logs"]
+    assert any(m.startswith("Se reutiliza la preparación") for m in r["logs"]) is not corrected
 
 
 def test_a_retitled_retry_leaves_the_file_another_tracker_seeds(entorno, mkv_base):  # noqa: F811
@@ -349,8 +352,8 @@ def test_a_retitled_retry_leaves_the_file_another_tracker_seeds(entorno, mkv_bas
     r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs", retry_of_job_id=nobs["id"],
                reutiliza_preparacion=1)
 
-    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "Otro-EMU.mkv"), "status": "ready"}, r["logs"]
-    assert (entorno["uploads"] / f"{FICHERO}.mkv").exists()
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "NOBS" / f"{FICHERO}.mkv"), "status": "ready"}, r["logs"]
+    assert (entorno["uploads"] / "EMU" / f"{FICHERO}.mkv").exists()
 
 
 def test_an_upload_without_corrections_takes_the_file_without_them(entorno, mkv_base):  # noqa: F811
@@ -365,7 +368,7 @@ def test_an_upload_without_corrections_takes_the_file_without_them(entorno, mkv_
 
     r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="mnv")
 
-    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / f"{FICHERO}.mkv"), "status": "ready"}, r["logs"]
+    assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "MNV" / f"{FICHERO}.mkv"), "status": "ready"}, r["logs"]
 
 
 def test_the_prepared_file_is_shared_from_its_own_uploads_folder(entorno, mkv_base, monkeypatch):  # noqa: F811
@@ -389,7 +392,9 @@ def test_the_prepared_file_is_shared_from_its_own_uploads_folder(entorno, mkv_ba
 
     r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")
 
-    assert r["visto"] == {"prepared_path": str(there), "status": "ready"}, r["logs"]
+    mine = extra / "NOBS" / there.name
+    assert r["visto"] == {"prepared_path": str(mine), "status": "ready"}, r["logs"]
+    assert os.path.samefile(mine, there)
 
 
 @pytest.mark.parametrize("marked", [True, False])
@@ -400,12 +405,12 @@ def test_a_retry_never_redoes_a_file_of_the_same_name_in_another_folder(entorno,
     movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
     first = _subir(entorno, movie["id"], movie["proposal_id"])
     extra = entorno["tmp"] / "uploads_b"
-    extra.mkdir()
-    there = extra / f"{FICHERO}.mkv"
+    (extra / "EMU").mkdir(parents=True)
+    there = extra / "EMU" / f"{FICHERO}.mkv"
     os.rename(first["visto"]["prepared_path"], there)
     os.unlink(there)
     there.write_bytes(b"left by the failed attempt")
-    seeding = entorno["uploads"] / f"{FICHERO}.mkv"
+    seeding = entorno["uploads"] / "EMU" / f"{FICHERO}.mkv"
     seeding.write_bytes(b"seeding")
     entorno["conn"].execute("UPDATE upload_jobs SET prepared_path = ?, status = 'failed', etapa_parada = 'preflight' "
                             "WHERE id = ?", (str(there), first["id"]))
@@ -425,7 +430,7 @@ def test_a_retry_never_redoes_a_file_of_the_same_name_in_another_folder(entorno,
         assert there.read_bytes() != b"left by the failed attempt"  # redone in its own place
     else:
         assert there.read_bytes() == b"left by the failed attempt"
-        assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "Peli.2024.1080p.WEB-DL.AVC.ESP-ENG-EMU.mkv"),
+        assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "EMU" / "Peli.2024.1080p.WEB-DL.AVC.ESP-ENG-EMU.mkv"),
                               "status": "ready"}, r["logs"]
 
 
@@ -465,17 +470,16 @@ def test_a_retry_leaves_what_a_deleted_upload_seeds_however_the_folder_is_writte
     movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
     emu = _subir(entorno, movie["id"], movie["proposal_id"])
     _done(entorno, emu)
-    nobs = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")
-    entorno["conn"].execute("UPDATE upload_jobs SET status = 'failed', etapa_parada = 'preflight' WHERE id = ?",
-                            (nobs["id"],))
+    failed = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'failed', etapa_parada = 'preflight', tracker = 'emu', "
+                            "prepared_path = ? WHERE id = ?", (emu["visto"]["prepared_path"], failed["id"]))
     entorno["conn"].commit()
     _borrar(entorno, emu["id"])
-    seeding = entorno["uploads"] / f"{FICHERO}.mkv"
+    seeding = entorno["uploads"] / "EMU" / f"{FICHERO}.mkv"
     os.unlink(seeding)
     seeding.write_bytes(b"seeding")
 
-    _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs", retry_of_job_id=nobs["id"],
-           reutiliza_preparacion=0)
+    _subir(entorno, movie["id"], movie["proposal_id"], retry_of_job_id=failed["id"], reutiliza_preparacion=0)
 
     assert seeding.read_bytes() == b"seeding"
     assert not (entorno["uploads"] / upload_folder.DISK_MARKER).exists()
@@ -537,7 +541,7 @@ def test_a_name_too_long_leaves_emuwarezs(entorno, mkv_base, monkeypatch):  # no
     monkeypatch.setattr(sfn, "file_name", lambda *_a: ("M" * 252, sfn.GENERATED))
     movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
     r = _subir(entorno, movie["id"], movie["proposal_id"])
-    assert r["visto"]["prepared_path"] == str(entorno["uploads"] / f"{PROPUESTO}.mkv"), r["logs"]
+    assert r["visto"]["prepared_path"] == str(entorno["uploads"] / "EMU" / f"{PROPUESTO}.mkv"), r["logs"]
 
 
 def test_a_manual_folder_file_keeps_the_name_it_came_with():

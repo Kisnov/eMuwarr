@@ -26,17 +26,20 @@ Es lo único delicado del despliegue. El contenedor trabaja con tres:
 ### Qué pasa al subir
 
 1. La app calcula el título del torrent para cada tracker. El fichero de la biblioteca conserva su nombre.
-2. Lo enlaza en la carpeta de subidas. Una película o un capítulo suelto va directamente en la raíz; un pack de
-   temporada, en una carpeta con el nombre del release y un enlace por capítulo, para que el torrent se llame como
-   el release sin tocar la carpeta de Sonarr. El enlace lleva el nombre con el que se descargó el release, el que
+2. Lo enlaza en la carpeta de subidas, dentro de la del tracker: `EMU` para eMuwarez, `DARK` para DarkPeers… Una
+   película o un capítulo suelto va directamente ahí; un pack de temporada, en una carpeta con el nombre del release y
+   un enlace por capítulo, para que el torrent se llame como el release sin tocar la carpeta de Sonarr. El enlace lleva el nombre con el que se descargó el release, el que
    guardan Radarr y Sonarr. Si no lo saben, o el encode es de un grupo tuyo, la app genera uno en inglés, como
-   `Movie.2024.1080p.WEB-DL.DDP5.1.H.264-GRUPO`. Todos los trackers siembran ese mismo fichero, y lo que ya está
-   en la carpeta de una subida anterior conserva su nombre.
+   `Movie.2024.1080p.WEB-DL.DDP5.1.H.264-GRUPO`. Todos los trackers siembran ese mismo contenido: al
+   subirlo a otro, la app pone en su carpeta un enlace duro más, que no ocupa disco, y conserva el nombre de la primera
+   subida. Borrar una subida no toca el fichero de las demás. Lo que subiste antes de que cada tracker tuviera su
+   carpeta sigue en la raíz y no se mueve. Si no se puede enlazar, y en las copias de una subida hecha fuera de la
+   app, las dos siembran desde el mismo sitio.
    Una subida lleva un fichero propio, y no el compartido, cuando corriges sus pistas, cuando vuelves a subir al mismo tracker
    con otro título, cuando reintentas con otro título una que no llegó a ningún tracker o cuando el nombre del
    release no se puede usar (ya lo ocupa otra cosa o es demasiado largo). Si solo cambias el título y subes a otro
    tracker, el fichero sigue siendo el mismo.
-3. Uploadrr crea el torrent desde ahí, lo sube a eMuwarez y se lo pasa a qBittorrent con esa carpeta como ruta
+3. Uploadrr crea el torrent desde ahí, lo sube al tracker y se lo pasa a qBittorrent con esa carpeta como ruta
    de guardado. qBittorrent siembra desde la carpeta de subidas.
 
 El enlace es **duro** siempre que se puede: otro nombre para los mismos datos, que no ocupa disco. Si no se puede,

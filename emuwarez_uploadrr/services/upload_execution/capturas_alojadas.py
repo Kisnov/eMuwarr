@@ -21,7 +21,7 @@ from ...i18n import t
 from ..trackers import Tracker
 from .comun import _now
 from .config import ConfigNoPreparada
-from .consultas import nombre_en_tmp, tmp_es_del_fichero, tmp_libre, tracker_del_trabajo
+from .consultas import nombre_en_tmp, paths_with_same_content, tmp_es_del_fichero, tmp_libre, tracker_del_trabajo
 
 # Copia de IMGHOST_DOMAINS de Uploadrr (uploadrr/src/screenshots/rehoster.py): el dominio de las imágenes de cada id.
 IMGHOST_DOMAINS = {
@@ -121,10 +121,11 @@ def _sembrar(job: dict, uploadrr_path: str, prepared: str) -> str | None:
     if meta_previo.exists():
         return _quitar_caidas(meta_previo, prepared)
     with db() as conn:
+        rutas = paths_with_same_content(job, conn)
         anteriores = [f["id"] for f in conn.execute(
             "SELECT DISTINCT j.id FROM upload_jobs j JOIN upload_artifacts h ON h.upload_job_id = j.id "
-            "WHERE h.artifact_type = 'huella_capturas' AND j.prepared_path = ? AND j.id != ? ORDER BY j.id DESC",
-            (prepared, job.get("id") or 0)).fetchall()]
+            f"WHERE h.artifact_type = 'huella_capturas' AND j.prepared_path IN ({','.join('?' * len(rutas))}) "
+            "AND j.id != ? ORDER BY j.id DESC", (*rutas, job.get("id") or 0)).fetchall()]
         # A screenshot found dead under any upload (the weekly check only reads completed ones, and a failed job
         # can carry the same URLs) rules out every set that has it.
         por_subida = [rows_to_dicts(conn.execute(

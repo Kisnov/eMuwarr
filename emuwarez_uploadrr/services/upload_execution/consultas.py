@@ -226,16 +226,36 @@ def tracker_del_trabajo(job: dict) -> trackers.Tracker:
     return trackers.obtener(job.get("tracker") or trackers.POR_DEFECTO)
 
 
+def paths_with_same_content(job: dict, conn) -> list[str]:
+    """`job`'s prepared path, first, and those of the other uploads of its item that hold the same files: each tracker
+    has its own folder, with hard links to one content (upload_folder.same_content). Also the one it was copied from
+    («Subir también a…»), even if its link is gone by now: it was made from it."""
+    from ..upload_folder import same_content
+    mine = job.get("prepared_path")
+    if not mine:
+        return []
+    if not job.get("library_item_id"):
+        return [mine]
+    others = conn.execute(
+        "SELECT prepared_path, MAX(id = ?) AS source FROM upload_jobs WHERE library_item_id = ? "
+        "AND prepared_path IS NOT NULL AND prepared_path != ? GROUP BY prepared_path ORDER BY MAX(id) DESC",
+        (job.get("copia_de_job_id") or 0, job["library_item_id"], mine)).fetchall()
+    return [mine] + [r[0] for r in others if same_content(r[0], mine) or (
+        r[1] and not os.path.lexists(r[0]) and os.path.basename(r[0]) == os.path.basename(mine))]
+
+
 def uploads_with_same_file(job: dict, conn) -> list[dict]:
-    """Las subidas completadas del mismo elemento a otros trackers que siembran el mismo fichero de la carpeta de
-    subidas (`prepared_path`) y tienen apuntado su torrent: las que pueden dar las piezas a una subida que reutiliza su
-    preparación. La de «Subir también a…» (`copia_de_job_id`) primero: es la que el usuario eligió."""
+    """Las subidas completadas del mismo elemento a otros trackers que siembran el mismo contenido de la carpeta de
+    subidas (paths_with_same_content) y tienen apuntado su torrent: las que pueden dar las piezas a una subida que
+    reutiliza su preparación. La de «Subir también a…» (`copia_de_job_id`) primero: es la que el usuario eligió."""
     if not job.get("prepared_path") or not job.get("library_item_id"):
         return []
+    paths = paths_with_same_content(job, conn)
     return rows_to_dicts(conn.execute(
-        "SELECT * FROM upload_jobs WHERE library_item_id = ? AND prepared_path = ? AND tracker != ? AND id != ? "
+        f"SELECT * FROM upload_jobs WHERE library_item_id = ? AND prepared_path IN ({','.join('?' * len(paths))}) "
+        "AND tracker != ? AND id != ? "
         "AND status = 'completed' AND result_torrent_id IS NOT NULL ORDER BY id = ? DESC, id",
-        (job["library_item_id"], job["prepared_path"], job.get("tracker") or trackers.POR_DEFECTO, job.get("id") or 0,
+        (job["library_item_id"], *paths, job.get("tracker") or trackers.POR_DEFECTO, job.get("id") or 0,
          job.get("copia_de_job_id") or 0),
     ).fetchall())
 
@@ -298,12 +318,13 @@ def nombre_en_tmp(prepared_path: str) -> str:
 def tmp_es_del_fichero(meta: object, prepared_path: str) -> bool:
     """Whether a `tmp/<nombre>/meta.json` Uploadrr left belongs to `prepared_path`. Two files of the same name share
     `tmp/<nombre>` (a symlink's is keyed by the library file's name), so when it records a `path` (the resolved path
-    Uploadrr was given) that path must be this file's; a `--resume` wipes it otherwise (`tmp_de_otro_fichero` in
+    Uploadrr was given) that path must be this file's, or that of the same content in another tracker's folder; a `--resume` wipes it otherwise (`tmp_de_otro_fichero` in
     uploadrr/src/utils/meta.py). One without `path` counts only for a path that isn't a symlink, as before."""
+    from ..upload_folder import same_content
     guardada = meta.get("path") if isinstance(meta, dict) else None
     try:
         if isinstance(guardada, str) and guardada:
-            return os.path.realpath(guardada) == os.path.realpath(prepared_path)
+            return same_content(guardada, prepared_path)
         return not Path(prepared_path).is_symlink()
     except (OSError, ValueError):
         return False
@@ -367,9 +388,11 @@ def base_desde_para(job: dict, conn, uploadrr_path: str) -> list[str] | None:
         return fuentes[:1] or None
     if adoptada:
         return [f"QBIT:{adoptada}"] + fuentes
-    from ..seeding_qbit import content_infohashes
+    from ..seeding_qbit import content_infohashes_by_path
     try:
-        en_qbit = content_infohashes(conn, job["prepared_path"])
+        rutas = paths_with_same_content(job, conn)
+        por_ruta = content_infohashes_by_path(conn, rutas)
+        en_qbit = list(dict.fromkeys(h for r in rutas for h in por_ruta.get(r, [])))
     except Exception:  # the trackers can still give it; a defect here must not stop the upload, but is logged
         logger.exception("Subida %s: no se pudieron leer de qBittorrent los torrents del fichero", job.get("id"))
         en_qbit = []

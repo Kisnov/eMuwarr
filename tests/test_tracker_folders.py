@@ -1,0 +1,331 @@
+"""One folder per tracker inside the uploads folder: the same content hard linked in each, and what already seeds from the
+uploads folder itself left where it is."""
+from __future__ import annotations
+
+import errno
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from emuwarez_uploadrr.services import seeding_qbit, upload_folder
+from emuwarez_uploadrr.services import upload_queue as uq
+from emuwarez_uploadrr.services.upload_execution import capturas_alojadas as ca
+from emuwarez_uploadrr.services.upload_execution import get_upload_job
+from emuwarez_uploadrr.services.upload_execution.consultas import (
+    base_desde_para, paths_with_same_content, tmp_es_del_fichero, uploads_with_same_file,
+)
+from tests.test_subida_por_tracker import (  # noqa: F401 (fixtures)
+    _fila, _logs, _peli, _subida_a_emu_hecha, _trabajo, db_conn, pipeline,
+)
+
+
+@pytest.fixture(autouse=True)
+def _allowed(tmp_path, monkeypatch):
+    from emuwarez_uploadrr.services import uploadrr_contract
+    monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
+
+
+@pytest.fixture
+def uploads(tmp_path, monkeypatch):
+    root = tmp_path / "uploads"
+    root.mkdir()
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(root))
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [])
+    return root
+
+
+def _uploadrr_same_content():
+    """Uploadrr's own copy of same_content: its modules can't be imported beside the app's."""
+    import ast
+    source = Path(__file__).parents[1] / "uploadrr" / "src" / "utils" / "meta.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("_ficheros", "mismo_contenido")]
+    space: dict = {"os": os}
+    exec(compile(tree, str(source), "exec"), space)
+    return space["mismo_contenido"]
+
+
+def _file(path: Path, data: bytes = b"x") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
+
+
+def _link(source: Path, target: Path) -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    os.link(source, target)
+    return target
+
+
+# --- The uploads folder ---------------------------------------------------------------------------------------------------
+
+def test_both_sides_agree_on_what_the_same_content_is(tmp_path):
+    a = _file(tmp_path / "EMU" / "Movie.mkv")
+    linked = _link(a, tmp_path / "NOBS" / "Movie.mkv")
+    renamed = _link(a, tmp_path / "NOBS" / "Other.mkv")
+    copied = _file(tmp_path / "DARK" / "Movie.mkv")
+    pack = _file(tmp_path / "EMU" / "Pack" / "E01.mkv").parent
+    _file(pack / "E02.mkv")
+    same = _link(pack / "E01.mkv", tmp_path / "NOBS" / "Pack" / "E01.mkv").parent
+    _link(pack / "E02.mkv", same / "E02.mkv")
+    short = _link(pack / "E01.mkv", tmp_path / "DARK" / "Pack" / "E01.mkv").parent
+    pairs = [(a, linked, True), (a, a, True), (a, renamed, False), (a, copied, False), (pack, same, True),
+             (pack, short, False), (short, pack, False), (a, tmp_path / "gone" / "Movie.mkv", False), (a, pack, False)]
+    theirs = _uploadrr_same_content()
+    for one, other, expected in pairs:
+        assert upload_folder.same_content(str(one), str(other)) is expected, (one, other)
+        assert theirs(str(one), str(other)) is expected, (one, other)
+    assert upload_folder.same_content(None, str(a)) is False and upload_folder.same_content("a\0", str(a)) is False
+
+
+def test_a_file_a_pack_and_a_symlink_are_linked_in_another_trackers_folder(uploads, tmp_path):
+    original = _file(tmp_path / "library" / "Original.mkv")
+    disc = uploads / "EMU" / "Disc"
+    _file(disc / "BDMV" / "STREAM" / "00001.m2ts")
+    os.symlink(original, disc / "extra.mkv")
+    target = uploads / "NOBS" / "Disc"
+    assert upload_folder.link_tree(str(disc), str(target))
+    assert os.path.samefile(disc / "BDMV" / "STREAM" / "00001.m2ts", target / "BDMV" / "STREAM" / "00001.m2ts")
+    assert os.readlink(target / "extra.mkv") == str(original)
+    # Again: what is there is the same, so nothing is touched; and what is not is redone.
+    inode = os.stat(target).st_ino
+    assert upload_folder.link_tree(str(disc), str(target)) and os.stat(target).st_ino == inode
+    os.unlink(target / "extra.mkv")
+    assert upload_folder.link_tree(str(disc), str(target)) and (target / "extra.mkv").is_symlink()
+
+
+def test_nothing_is_left_when_it_cannot_be_linked(uploads, monkeypatch):
+    pack = _file(uploads / "EMU" / "Pack" / "E01.mkv").parent
+    _file(pack / "E02.mkv")
+    real, calls = os.link, []
+
+    def link(source, target, **kw):
+        calls.append(target)
+        if len(calls) > 1:
+            raise OSError(errno.EMLINK, "too many")
+        real(source, target, **kw)
+    monkeypatch.setattr(os, "link", link)
+    assert upload_folder.link_tree(str(pack), str(uploads / "NOBS" / "Pack")) is False
+    assert not (uploads / "NOBS" / "Pack").exists() and len(list(pack.iterdir())) == 2
+
+
+def test_only_the_uploads_folder_and_its_trackers_folders_count(uploads, tmp_path):
+    root = str(uploads)
+    assert upload_folder.folder_of(f"{root}/Movie.mkv") == (root, root)
+    assert upload_folder.folder_of(f"{root}/DARK/Movie.mkv") == (root, f"{root}/DARK")
+    for elsewhere in (f"{root}/Movie/Movie.mkv", f"{root}/DARK/Pack/E01.mkv", str(tmp_path / "Movie.mkv")):
+        assert upload_folder.folder_of(elsewhere) is None
+
+
+def test_a_symlink_inside_a_trackers_pack_is_seen_before_editing(uploads, tmp_path, monkeypatch):
+    extra = tmp_path / "uploads_b"
+    extra.mkdir()
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(extra)])
+    monkeypatch.setattr(upload_folder, "ignored_extra_root", lambda _r: None)
+    original = _file(tmp_path / "library" / "E01.mkv")
+    (uploads / "EMU" / "Pack").mkdir(parents=True)
+    assert upload_folder._symlinked_from_another_folder(str(original)) is None
+    os.symlink(original, uploads / "EMU" / "Pack" / "E01.mkv")
+    assert upload_folder._symlinked_from_another_folder(str(original))
+
+
+# --- The queue ------------------------------------------------------------------------------------------------------------
+
+def _run(conn, iid, tracker, **extra):  # noqa: F811
+    job = _trabajo(conn, iid, tracker=tracker, **extra)
+    uq._run_queued_job(job)
+    return _fila(conn, job)
+
+
+def _completed(conn, row):  # noqa: F811
+    conn.execute("UPDATE upload_jobs SET status = 'completed', stage = 'completed', torrent_subido = 1, "
+                 "result_torrent_id = '7' WHERE id = ?", (row["id"],))
+    conn.commit()
+
+
+def test_what_seeds_from_the_uploads_folder_itself_is_left_there(db_conn, pipeline):  # noqa: F811
+    iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
+    before = os.stat(pipeline.destino)
+
+    row = _run(db_conn, iid, "nobs")
+
+    mine = pipeline.destino.parent / "NOBS" / pipeline.destino.name
+    assert row["status"] != "failed", _logs(db_conn, row["id"])
+    assert row["prepared_path"] == str(mine) and os.path.samefile(mine, pipeline.destino)
+    assert os.stat(pipeline.destino).st_mtime_ns == before.st_mtime_ns and pipeline.preparados == []
+
+
+@pytest.mark.parametrize("copy", [True, False])
+def test_the_same_tracker_does_not_get_it_twice_through_its_new_folder(db_conn, pipeline, copy):  # noqa: F811
+    """N.O.B.S already has it, from the uploads folder itself, and eMuwarez's copy could be linked in NOBS/."""
+    iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
+    theirs = _link(pipeline.destino, pipeline.destino.parent / "EMU" / pipeline.destino.name)
+    db_conn.execute("UPDATE upload_jobs SET prepared_path = ? WHERE id = ?", (str(theirs), emu))
+    done = _trabajo(db_conn, iid, tracker="nobs", status="completed", stage="completed", torrent_subido=1,
+                    prepared_path=str(pipeline.destino))
+    db_conn.commit()
+
+    row = _run(db_conn, iid, "nobs", **({"copia_de_job_id": emu} if copy else {}))
+
+    assert row["status"] == "failed" and f"subida #{done}" in row["error_message"]
+    assert not (pipeline.destino.parent / "NOBS").exists()
+
+
+@pytest.mark.parametrize("orphan", [True, False])
+@pytest.mark.parametrize("copy", [True, False])
+def test_the_same_tracker_does_not_get_it_twice_after_sharing_anothers_path(db_conn, pipeline, orphan, copy):  # noqa: F811
+    """N.O.B.S seeds from eMuwarez's path and Milnueve has a link of its own: that one isn't a way in."""
+    iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
+    nobs = _file(pipeline.destino.parent / "NOBS" / pipeline.destino.name, b"seeding")
+    shared = _run(db_conn, iid, "nobs")
+    _completed(db_conn, shared)
+    mnv = _run(db_conn, iid, "mnv")
+    _completed(db_conn, mnv)
+    if not orphan:
+        os.unlink(nobs)
+
+    row = _run(db_conn, iid, "nobs", **({"copia_de_job_id": mnv["id"]} if copy else {}))
+
+    assert row["status"] == "failed" and f"subida #{shared['id']}" in row["error_message"], _logs(db_conn, row["id"])
+
+
+def test_a_library_file_in_the_trackers_folder_is_never_replaced(db_conn, pipeline):  # noqa: F811
+    """A manual library inside the uploads folder: a failed attempt that went up in place points at the original."""
+    iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
+    original = _file(pipeline.destino.parent / "NOBS" / pipeline.destino.name, b"original")
+    db_conn.execute("UPDATE library_items SET path = ? WHERE id = ?", (str(original), iid))
+    _trabajo(db_conn, iid, tracker="nobs", status="failed", stage="failed", prepared_path=str(original))
+    job = _trabajo(db_conn, iid, tracker="nobs")
+    for files in ([(iid, str(original), original.name)], []):  # as this upload's source, and as any library item
+        t = uq._Trabajo(job, db_conn, get_upload_job(job, conn=db_conn), {}, iid, False, None, {}, ficheros=files,
+                        destino_uploadrr=str(pipeline.destino))
+        assert uq._enlazar_en_su_carpeta(t) is None
+        assert original.read_bytes() == b"original" and t.destino_uploadrr == str(pipeline.destino)
+
+
+def test_a_retry_keeps_its_own_file_over_another_trackers(db_conn, pipeline):  # noqa: F811
+    iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
+    mine = _file(pipeline.destino.parent / "NOBS" / "Own.mkv", b"edited")
+    before = _trabajo(db_conn, iid, tracker="nobs", status="failed", stage="failed", etapa_parada="preflight",
+                      prepared_path=str(mine), remux_snapshot_json="{}",
+                      huellas_preparacion_json=json.dumps({"Own.mkv": uq._huella_de(str(pipeline.origen))}))
+
+    row = _run(db_conn, iid, "nobs", retry_of_job_id=before, reutiliza_preparacion=1)
+
+    assert row["prepared_path"] == str(mine) and mine.read_bytes() == b"edited", _logs(db_conn, row["id"])
+    assert pipeline.preparados == []
+
+
+def test_a_failed_link_shares_the_other_uploads_file(db_conn, pipeline, monkeypatch):  # noqa: F811
+    iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
+    monkeypatch.setattr(upload_folder, "link_tree", lambda _s, _t: False)
+
+    row = _run(db_conn, iid, "nobs")
+
+    assert row["status"] != "failed" and row["prepared_path"] == str(pipeline.destino)
+    assert any("No se pudo enlazar" in m for m in _logs(db_conn, row["id"]))
+
+
+def test_what_a_deleted_upload_may_seed_in_the_trackers_folder_is_not_taken(db_conn, pipeline):  # noqa: F811
+    iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
+    orphan = _file(pipeline.destino.parent / "NOBS" / pipeline.destino.name, b"seeding")
+
+    row = _run(db_conn, iid, "nobs")
+
+    assert row["status"] != "failed" and row["prepared_path"] == str(pipeline.destino)
+    assert orphan.read_bytes() == b"seeding"
+
+
+def test_deleting_one_upload_leaves_the_other_trackers_file(db_conn, pipeline):  # noqa: F811
+    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
+    row = _run(db_conn, iid, "nobs")
+    db_conn.execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (row["id"],))
+    db_conn.commit()
+
+    assert delete_upload_job(row["id"], confirmation=DELETE_CONFIRMATION_TOKEN, conn=db_conn)["ok"]
+
+    assert not os.path.lexists(row["prepared_path"]) and pipeline.destino.exists()
+    assert _fila(db_conn, emu)["prepared_path"] == str(pipeline.destino)
+
+
+def test_a_retry_links_it_again_instead_of_preparing_another(db_conn, pipeline):  # noqa: F811
+    iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
+    first = _run(db_conn, iid, "nobs")
+    db_conn.execute("UPDATE upload_jobs SET status = 'failed', etapa_parada = 'preflight' WHERE id = ?", (first["id"],))
+    db_conn.commit()
+    os.unlink(first["prepared_path"])
+
+    row = _run(db_conn, iid, "nobs", retry_of_job_id=first["id"])
+
+    assert row["status"] != "failed", _logs(db_conn, row["id"])
+    assert row["prepared_path"] == first["prepared_path"] and pipeline.preparados == []
+    assert os.path.samefile(row["prepared_path"], pipeline.destino)
+
+
+def test_a_copy_of_a_copy_goes_to_its_own_folder(db_conn, pipeline):  # noqa: F811
+    iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
+    nobs = _run(db_conn, iid, "nobs", copia_de_job_id=emu)
+    _completed(db_conn, nobs)
+
+    row = _run(db_conn, iid, "mnv", copia_de_job_id=nobs["id"])
+
+    assert row["prepared_path"] == str(pipeline.destino.parent / "MNV" / pipeline.destino.name), _logs(db_conn, row["id"])
+    assert os.stat(pipeline.destino).st_nlink >= 3
+
+
+# --- What the other tracker's upload left: BASE.torrent, screenshots, pieces ----------------------------------------------
+
+@pytest.fixture
+def linked(db_conn, tmp_path):  # noqa: F811
+    """An upload to eMuwarez and one to N.O.B.S that resumes it, each with its own link; and a third file of that name."""
+    theirs = _file(tmp_path / "EMU" / "Movie.mkv")
+    mine = _link(theirs, tmp_path / "NOBS" / "Movie.mkv")
+    other = _file(tmp_path / "MNV" / "Movie.mkv")
+    iid = _peli(db_conn, str(tmp_path / "library.mkv"))
+    done = {"status": "completed", "stage": "completed", "torrent_subido": 1}
+    emu = _trabajo(db_conn, iid, prepared_path=str(theirs), result_torrent_id="42", **done)
+    _trabajo(db_conn, iid, tracker="mnv", prepared_path=str(other), result_torrent_id="43", **done)
+    nobs = _trabajo(db_conn, iid, tracker="nobs", prepared_path=str(mine), copia_de_job_id=emu, reanuda_uploadrr=1)
+    return {"emu": emu, "job": get_upload_job(nobs, conn=db_conn), "theirs": theirs, "mine": mine, "tmp": tmp_path}
+
+
+def test_the_pieces_come_from_the_other_links_of_the_same_content(db_conn, linked, monkeypatch):  # noqa: F811
+    asked = []
+
+    def hashes(_conn, paths):
+        asked.extend(paths)
+        return {str(linked["theirs"]): ["a" * 40]}
+    monkeypatch.setattr(seeding_qbit, "content_infohashes_by_path", hashes)
+    assert [u["id"] for u in uploads_with_same_file(linked["job"], db_conn)] == [linked["emu"]]
+    assert base_desde_para(linked["job"], db_conn, str(Path(__file__).parents[1] / "uploadrr"))[-2:] == [
+        "QBIT:" + "a" * 40, "EMU:42"]
+    assert asked == [str(linked["mine"]), str(linked["theirs"])]
+
+
+def test_the_source_still_counts_once_its_own_link_is_gone(db_conn, linked):  # noqa: F811
+    os.unlink(linked["theirs"])
+    assert paths_with_same_content(linked["job"], db_conn) == [str(linked["mine"]), str(linked["theirs"])]
+
+
+def test_the_temporary_folder_of_the_other_link_is_reused(linked):
+    assert tmp_es_del_fichero({"path": str(linked["theirs"])}, str(linked["mine"]))
+    assert not tmp_es_del_fichero({"path": str(linked["tmp"] / "MNV" / "Movie.mkv")}, str(linked["mine"]))
+
+
+def test_hosted_screenshots_pass_to_the_other_link(db_conn, linked):  # noqa: F811
+    uploadrr = linked["tmp"] / "uploadrr"
+    meta = _file(uploadrr / "tmp" / "Movie.mkv" / "meta.json")
+    image = {"img_url": "https://i.ibb.co/a/1.png", "raw_url": "https://i.ibb.co/a/1.png", "web_url": "https://ibb.co/a",
+             "local_file": "1.png"}
+    meta.write_text(json.dumps({"path": str(linked["theirs"]), "image_list": {"main": [image], "episodes": {}},
+                                "pasos_hechos": ["screenshots", "torrent"]}), encoding="utf-8")
+    assert ca.guardar(linked["emu"], str(uploadrr), str(linked["theirs"]), ca.huellas(str(linked["theirs"]))) == 1
+    os.unlink(meta)
+    meta.parent.rmdir()
+
+    assert ca.sembrar(linked["job"], str(uploadrr))
+    seeded = json.loads(meta.read_text(encoding="utf-8"))
+    assert seeded["path"] == str(linked["mine"]) and len(seeded["image_list"]["main"]) == 1

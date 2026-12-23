@@ -79,8 +79,28 @@ def limpiar_tmp_item(base_dir: Path, path: str) -> bool:
     return True
 
 
+def _ficheros(carpeta: str) -> set:
+    return {os.path.relpath(os.path.join(d, f), carpeta) for d, _dirs, fs in os.walk(carpeta) for f in fs}
+
+
+def mismo_contenido(a: str, b: str) -> bool:
+    """True si las dos rutas dan el mismo torrent: el mismo sitio, o el mismo nombre con los mismos datos en disco
+    (enlaces duros de un fichero; una carpeta, fichero a fichero). eMuwarr pone cada subida en la carpeta de su tracker
+    y tiene su copia (same_content en services/upload_folder.py): las dos tienen que decir lo mismo."""
+    a, b = os.path.realpath(a), os.path.realpath(b)
+    if a == b:
+        return True
+    if os.path.basename(a) != os.path.basename(b):
+        return False
+    if not (os.path.isdir(a) and os.path.isdir(b)):
+        return os.path.isfile(a) and os.path.isfile(b) and os.path.samefile(a, b)
+    ficheros = _ficheros(a)
+    return bool(ficheros) and ficheros == _ficheros(b) and all(
+        os.path.samefile(os.path.join(a, f), os.path.join(b, f)) for f in ficheros)
+
+
 def tmp_de_otro_fichero(base_dir: Path, path: str) -> bool:
-    """True si ``tmp/<uuid>/meta.json`` se guardó para otra ruta: dos ficheros con el mismo nombre comparten
+    """True si ``tmp/<uuid>/meta.json`` se guardó para otro contenido (``mismo_contenido``): dos ficheros con el mismo nombre comparten
     ``tmp/<uuid>`` (un fichero de la biblioteca enlazado con un symlink se sube con su propio nombre), y un
     ``--resume`` no debe tomar las capturas ni el BASE.torrent del otro. Un meta.json sin ``path`` o que no se puede leer
     no se juzga aquí (eMuwarr siembra las capturas alojadas con la ruta de su fichero)."""
@@ -89,9 +109,14 @@ def tmp_de_otro_fichero(base_dir: Path, path: str) -> bool:
         guardada = json.loads(meta_file.read_text(encoding="utf-8")).get("path")
         if not isinstance(guardada, str) or not guardada:
             return False
-        return os.path.realpath(guardada) != os.path.realpath(path)
-    except (OSError, ValueError, AttributeError):  # ValueError: also a path with a NUL in it
+    except (OSError, ValueError, AttributeError):
         return False
+    try:
+        return not mismo_contenido(guardada, path)
+    except ValueError:  # a path with a NUL in it
+        return False
+    except OSError:  # one of them went away meanwhile: not known to be the same, so it isn't taken
+        return True
 
 
 def queda_estado_viejo(base_dir: Path, path: str) -> bool:

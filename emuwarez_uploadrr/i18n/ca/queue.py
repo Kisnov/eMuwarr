@@ -85,6 +85,7 @@ queue: dict[str, str] = {
     'No se renombra «{file}»: la subida #{job_id} siembra desde ahí. Se enlaza con otro nombre.': "No es canvia el nom de «{file}»: la pujada #{job_id} sembra des d'allà. S'enllaça amb un altre nom.",
     'No se renombra «{file}»: una subida borrada de la lista siembra desde ahí. Se enlaza con otro nombre.': "No es canvia el nom de «{file}»: una pujada esborrada de la llista sembra des d'allà. S'enllaça amb un altre nom.",
     'Se conserva el nombre que ya tiene en la carpeta de subidas: «{name}».': 'Es conserva el nom que ja té a la carpeta de pujades: «{name}».',
+    'No se pudo enlazar «{file}» en la carpeta de {tracker}: se siembra desde la de la otra subida.': "No s'ha pogut enllaçar «{file}» a la carpeta de {tracker}: se sembra des de la de l'altra pujada.",
     'Nombre en la carpeta de subidas: «{name}», el de la release.': 'Nom a la carpeta de pujades: «{name}», el de la release.',
     'Nombre en la carpeta de subidas: «{name}», generado en inglés: el encode es tuyo o el nombre de la release no se sabe o no vale para este contenido.': "Nom a la carpeta de pujades: «{name}», generat en anglès: l'encode és teu o el nom de la release no se sap o no serveix per a aquest contingut.",
     'el título ha cambiado': 'el títol ha canviat',

@@ -437,16 +437,12 @@ def completo_en_qbit(conn: sqlite3.Connection, rutas: dict[str, str]) -> dict[st
 _INFO_HASH = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
-def content_infohashes(conn: sqlite3.Connection, ruta: str) -> list[str]:
-    """The info-hashes of the torrents qBittorrent has whole (100 %, no error) with `ruta`, a file of the uploads
-    folder, as content (`content_path`: the same match as `completo_en_qbit`), of any tracker: each one has that file's
-    pieces, so Uploadrr can build another upload's BASE.torrent from it (`--base-desde QBIT:<hash>`) without asking
-    any tracker. Empty without qBittorrent or without an answer; the short cache is fine (Uploadrr checks the files)."""
-    return content_infohashes_by_path(conn, [ruta]).get(ruta, []) if ruta else []
-
-
 def content_infohashes_by_path(conn: sqlite3.Connection, rutas: Iterable[str]) -> dict[str, list[str]]:
-    """content_infohashes for several paths from one read and one index of qBittorrent's list."""
+    """For each of `rutas`, a file or folder of the uploads folder, the info-hashes of the torrents qBittorrent has whole
+    (100 %, no error) with it as content (`content_path`: the same match as `completo_en_qbit`), of any tracker: each one
+    has that content's pieces, so Uploadrr can build another upload's BASE.torrent from it (`--base-desde QBIT:<hash>`)
+    without asking any tracker. Empty without qBittorrent or without an answer; the short cache is fine (Uploadrr checks
+    the files)."""
     rutas = [r for r in rutas if r]
     url, usuario, clave, _etiqueta = _configuracion(conn)
     if not url or not rutas:

@@ -1026,7 +1026,7 @@ def test_uploadrr_recibe_el_enlace_de_la_carpeta_de_subidas(db_conn, tmp_path, m
     nombre en inglés y el original conserva el suyo."""
     visto = _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch)
     assert visto["status"] == "ready"
-    assert visto["prepared_path"] == str(Path(visto["uploads"]) / "X.2024.1080p.mkv")
+    assert visto["prepared_path"] == str(Path(visto["uploads"]) / "EMU" / "X.2024.1080p.mkv")
     assert visto["errores"] == []
     assert [p.name for p in Path(visto["biblioteca"]).parent.iterdir()] == ["Movie.2024.mkv"]
 

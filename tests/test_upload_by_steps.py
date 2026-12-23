@@ -470,7 +470,7 @@ def test_retry_prepares_again_if_original_changed(db_conn, pipeline):
 
     uq._run_queued_job(nuevo)
 
-    assert pipeline.preparados == [str(pipeline.destino)]
+    assert pipeline.preparados == [str(pipeline.destino.parent / "EMU" / pipeline.destino.name)]
     assert any("No se reutiliza la preparación anterior" in m and "ha cambiado" in m for m in _logs(db_conn, nuevo))
     # Ficheros rehechos: el torrent y las capturas de la anterior no valen, Uploadrr empieza de cero.
     assert _reanuda(db_conn, nuevo) == 0
@@ -487,11 +487,14 @@ def test_preparing_records_the_originals_fingerprint(db_conn, pipeline):
 
 
 def test_retry_prepares_again_if_file_is_gone(db_conn, pipeline):
-    _anterior_id, nuevo = _retry_en_marcha(db_conn, pipeline, originales={"Peli.2024.mkv": pipeline.origen})
+    anterior_id, nuevo = _retry_en_marcha(db_conn, pipeline, originales={"Peli.2024.mkv": pipeline.origen})
+    db_conn.execute("UPDATE upload_jobs SET prepared_path = ? WHERE id = ?",
+                    (str(pipeline.destino.parent / "EMU" / pipeline.destino.name), anterior_id))
+    db_conn.commit()
 
     uq._run_queued_job(nuevo)
 
-    assert pipeline.preparados == [str(pipeline.destino)]
+    assert pipeline.preparados == [str(pipeline.destino.parent / "EMU" / pipeline.destino.name)]
     assert any("No se reutiliza la preparación anterior" in m and "ya no está" in m for m in _logs(db_conn, nuevo))
 
 
@@ -504,7 +507,7 @@ def test_retry_from_the_start_always_prepares(db_conn, pipeline):
     pipeline.destino.unlink()      # prepare_single_file rehace lo que dejó un intento anterior
     uq._run_queued_job(nuevo)
 
-    assert pipeline.preparados == [str(pipeline.destino)]
+    assert pipeline.preparados == [str(pipeline.destino.parent / "EMU" / pipeline.destino.name)]
 
 
 # ---------------------------------------------------------------------------
