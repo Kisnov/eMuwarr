@@ -27,7 +27,7 @@ from .emu_catalog import _clave, catalogo_cubre, catalogo_leido
 from .requests import FILLED_STATUSES, SYNC_COMPLETA_KEY
 from .library.panel import _rec_content_name
 from .settings import get_setting_canonical, leer_ajuste, set_setting_canonical
-from .trackers import EMU, TRACKERS, Tracker, with_key
+from .trackers import EMU, TRACKERS, Tracker, default_among, with_key
 from ..integrations import emu
 
 SETTING_KEY = "requests.auto"
@@ -69,9 +69,10 @@ def read_config(conn: sqlite3.Connection) -> dict[str, Any]:
         value = saved.get(key)
         if value is not None and isinstance(value, type(default)):
             config[key] = value
-    # A tracker whose key was removed since is no longer read: back to eMuwarez.
-    if config["tracker"] not in _usable(conn):
-        config["tracker"] = DEFAULTS["tracker"]
+    # A tracker whose key was removed since is no longer read: back to the one a new choice starts with.
+    readable = with_key(conn)
+    if config["tracker"] not in {tracker.id for tracker in readable}:
+        config["tracker"] = default_among(readable).id
     table = emu.tabla_de_peticiones(TRACKERS[config["tracker"]].uploadrr)
     for key, labels in (("type", table["types"]), ("resolution", table["resolutions"])):
         if config[key] and config[key] not in labels:
@@ -80,7 +81,7 @@ def read_config(conn: sqlite3.Connection) -> dict[str, Any]:
 
 
 def _usable(conn: sqlite3.Connection) -> set[str]:
-    """The trackers a request can go to: the ones the app reads (eMuwarez, and the others with a key)."""
+    """The trackers a request can go to: the ones the app reads (those with a key)."""
     return {tracker.id for tracker in with_key(conn)}
 
 
@@ -224,7 +225,7 @@ def create_url(tracker: Tracker, candidate: dict) -> str:
 
 
 def options(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """The trackers a request can go to (those the app reads: eMuwarez, and the others with a key) with the types and
+    """The trackers a request can go to (those the app reads: the ones with a key) with the types and
     resolutions their form offers."""
     result = []
     for tracker in with_key(conn):

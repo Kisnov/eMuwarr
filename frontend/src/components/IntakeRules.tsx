@@ -43,9 +43,8 @@ export function IntakeRules({ instanceId }: { instanceId: number }) {
   const set = (patch: Partial<Rules>) => { setForm(p => p && ({ ...p, ...patch })); setResult(null) }
   const toggleTracker = (id: string, on: boolean) =>
     set({ trackers: on ? [...form.trackers.filter(x => x !== id), id] : form.trackers.filter(x => x !== id) })
-  // A tracker chosen before that can't be uploaded to now (its key was removed) still shows, so it can be unticked.
-  const choices = [...loaded.available_trackers,
-    ...form.trackers.filter(id => !loaded.available_trackers.some(tr => tr.id === id)).map(id => ({ id, name: id }))]
+  // It also brings a tracker chosen before that can't be uploaded to now (its key was removed), to untick it.
+  const choices = loaded.available_trackers
 
   async function save() {
     if (saving || !form || !changed) return

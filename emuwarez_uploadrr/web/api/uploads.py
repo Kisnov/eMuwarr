@@ -365,7 +365,7 @@ def upload_eligibility(item_id: int, current_user: dict = Depends(require_auth))
 
 @router.get("/upload/trackers", response_model=list[SummaryTarget])
 def upload_trackers(current_user: dict = Depends(require_auth)):
-    """Los trackers que el Resumen ofrece: eMuwarez y los que tienen su clave puesta."""
+    """Los trackers que el Resumen ofrece: los que tienen su clave puesta (trackers.para_subir)."""
     from ...services.uploadrr_config import automatic_screenshots
     with open_db() as conn:
         screenshots, every_episode = automatic_screenshots(conn)

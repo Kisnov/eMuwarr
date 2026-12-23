@@ -90,7 +90,7 @@ export function EstadisticasPage() {
   const [intentoResumen, setIntentoResumen] = useState(0)
   const [resumenFallo, setResumenFallo] = useState(false)
   const [resultado, setResultado] = useState<Resultado | null>(null)
-  // eMuwarez y los demás trackers con clave: con más de uno, se elige de cuál es la evolución.
+  // Los trackers con clave: con más de uno, se elige de cuál es la evolución.
   const [trackers, setTrackers] = useState<TrackerParaSubir[]>([EMU])
   const [tracker, setTracker] = useState(EMU)
 
@@ -111,9 +111,12 @@ export function EstadisticasPage() {
     let vigente = true
     fetchTrackersParaSubir().then(lista => {
       if (!vigente) return
-      setTrackers(lista)
-      // El elegido ya no tiene clave: vuelve a eMuwarez (sin selector no se podría cambiar).
-      setTracker(actual => (lista.some(x => x.id === actual.id) ? actual : EMU))
+      // Ninguno tiene clave: eMuwarez, como sin lista.
+      const hay = lista.length ? lista : [EMU]
+      setTrackers(hay)
+      // El elegido no tiene clave (la de eMuwarez tampoco es obligatoria): el primero de la lista, que es eMuwarez si
+      // está. Sin selector no se podría cambiar.
+      setTracker(actual => (hay.some(x => x.id === actual.id) ? actual : hay[0]))
     }, () => { /* sin lista: solo eMuwarez */ })
     return () => { vigente = false }
   }, [seVe])

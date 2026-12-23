@@ -23,6 +23,8 @@ from emuwarez_uploadrr.services.source_assistant import aviso_source_discrepante
 
 from .mkv_sinteticos import hacer_mkv, requiere_herramientas
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 
 def _open(isolated_db):
     conn = connect(isolated_db / "emuwarez_uploadrr.db")

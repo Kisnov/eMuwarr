@@ -11,6 +11,8 @@ from emuwarez_uploadrr.services import batches
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.upload_execution import count_upload_jobs, list_upload_jobs
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 LOTE = "0123456789ab"
 OTRO = "ba9876543210"
 

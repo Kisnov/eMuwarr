@@ -272,14 +272,14 @@ def test_the_create_link_fills_what_unit3d_takes_from_the_url(conn):
 
 # --- Settings ----------------------------------------------------------------
 
-def test_settings_default_to_1080p_any_type_and_1000_bonus(conn):
+def test_settings_default_to_1080p_any_type_and_1000_bonus(conn, emu_key):
     config = auto_requests.read_config(conn)
     assert (config["days"], config["bounty"], config["type"], config["resolution"]) == (7, 1000, "", "1080p")
     auto_requests.save_config(conn, {"resolution": ""})
     assert auto_requests.read_config(conn)["resolution"] == ""  # «any» stays any once chosen
 
 
-def test_settings_keep_what_is_saved_and_reject_what_does_not_fit(conn):
+def test_settings_keep_what_is_saved_and_reject_what_does_not_fit(conn, emu_key):
     auto_requests.save_config(conn, {"seasons": False, "days": 14, "resolution": " 1080p "})
     assert auto_requests.read_config(conn) == {**auto_requests.DEFAULTS, "seasons": False, "days": 14,
                                                "resolution": "1080p"}
@@ -289,14 +289,14 @@ def test_settings_keep_what_is_saved_and_reject_what_does_not_fit(conn):
     assert auto_requests.read_config(conn)["days"] == 14
 
 
-def test_the_api_reads_and_saves_the_settings_and_lists_candidates(client, auth_headers):
+def test_the_api_reads_and_saves_the_settings_and_lists_candidates(client, auth_headers, emu_key):
     assert client.get("/api/requests/auto/config", headers=auth_headers).json()["bounty"] == 1000
     saved = client.put("/api/requests/auto/config", json={"bounty": 2500}, headers=auth_headers)
     assert saved.status_code == 200 and saved.json()["bounty"] == 2500
     bad = client.put("/api/requests/auto/config", json={"bounty": 10}, headers=auth_headers)
     assert bad.status_code == 422 and bad.json()["detail"] == "La recompensa mínima es de 100 de bonus."
     no_key = client.put("/api/requests/auto/config", json={"tracker": NOBS.id}, headers=auth_headers)
-    assert no_key.status_code == 422 and no_key.json()["detail"].startswith("Elige eMuwarez")
+    assert no_key.status_code == 422 and no_key.json()["detail"].startswith("Elige un tracker con su clave")
     trackers = client.get("/api/requests/auto/trackers", headers=auth_headers).json()
     assert [t["id"] for t in trackers] == [EMU.id]
     assert "WEB-DL" in trackers[0]["types"] and "1080p" in trackers[0]["resolutions"]

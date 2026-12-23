@@ -337,7 +337,8 @@ class IntakeTracker(BaseModel):
 
 
 class IntakeRulesResponse(IntakeRules):
-    # The trackers it can upload to now (with their key and checked ids), to choose from.
+    # The trackers to choose from: the ones it can upload to now (with their key and checked ids) and any chosen before
+    # that it no longer can (its key was removed), so it can be unticked.
     available_trackers: list[IntakeTracker] = Field(default_factory=list)
 
 

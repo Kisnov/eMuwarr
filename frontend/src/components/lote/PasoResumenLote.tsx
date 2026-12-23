@@ -49,7 +49,7 @@ const CLASE_NIVEL: Record<string, string> = {
 
 export function PasoResumenLote({
   filas, entorno, comprobando, comprobandoIndice, errorComprobando, analizando, paralelo, enviando, rechazo,
-  falloEnvio, trackersParaSubir, trackersElegidos, onElegirTracker, destinoSubida, marcas, onMarcar, onIncluir, onRepetir,
+  falloEnvio, trackersParaSubir, hayOtros, trackersElegidos, onElegirTracker, destinoSubida, marcas, onMarcar, onIncluir, onRepetir,
   onVolver, onSubir,
 }: {
   filas: readonly FilaResumenLote[]
@@ -65,6 +65,7 @@ export function PasoResumenLote({
   rechazo: string[] | null
   falloEnvio: string | null
   trackersParaSubir: readonly TrackerParaSubir[]
+  hayOtros: boolean
   trackersElegidos: readonly string[]
   onElegirTracker: (id: string, si: boolean) => void
   // «eMuwarez y N.O.B.S»; vacío si no hay ninguno elegido.
@@ -99,7 +100,7 @@ export function PasoResumenLote({
         {porComprobar > 0 && <span className="lote-cifra">{tj('{n} por comprobar', { n: <strong>{porComprobar}</strong> })}</span>}
       </div>
       {/* Cambiar el primero rehace las comprobaciones (son sus normas): no mientras se hacen. */}
-      {trackersParaSubir.length > 1 && (
+      {hayOtros && (
         <div className="lote-trackers">
           <span className="asist-etiqueta">{t('Trackers')}</span>
           <CasillasTrackers trackers={trackersParaSubir} elegidos={trackersElegidos} onElegir={onElegirTracker}
@@ -245,7 +246,7 @@ export function PasoResumenLote({
       <div className="asist-pie">
         <button className="btn btn-secondary" onClick={onVolver} type="button" disabled={enviando}>{t('← Volver')}</button>
         <button className="btn btn-primary" onClick={onSubir} type="button" disabled={!puedeSubir}>
-          {enviando ? t('Encolando…') : `${t('Subir ({n})', { n: incluidas })}${trackersParaSubir.length > 1 && destinoSubida ? ` ${t('a {tracker}', { tracker: destinoSubida })}` : ''}`}
+          {enviando ? t('Encolando…') : `${t('Subir ({n})', { n: incluidas })}${hayOtros && destinoSubida ? ` ${t('a {tracker}', { tracker: destinoSubida })}` : ''}`}
         </button>
       </div>
     </div>

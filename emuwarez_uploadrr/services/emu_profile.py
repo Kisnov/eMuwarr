@@ -78,8 +78,8 @@ def get_profile(conn: sqlite3.Connection, *, refresh: bool = False, tracker: Tra
         "nombre": tracker.nombre,
         "url": tracker.url,
         **shown,
-        # Sin perfil todavía, el usuario de Ajustes basta para los enlaces.
-        "username": shown["username"] or ajuste_de_tracker(conn, "username", tracker.id) or None,
+        # Sin perfil todavía, el usuario de Ajustes basta para los enlaces. Without a key there is no account to show.
+        "username": (shown["username"] or ajuste_de_tracker(conn, "username", tracker.id) or None) if key else None,
         "updated_at": saved.get("leido_at"),
         "error": saved.get("error"),
     }

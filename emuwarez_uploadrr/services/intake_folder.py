@@ -252,6 +252,8 @@ def get_rules(conn: sqlite3.Connection, instance_id: int) -> dict:
         stored = {}
     if isinstance(stored, dict):
         rules.update({k: v for k, v in stored.items() if k in rules})
+    if not isinstance(stored, dict) or "trackers" not in stored:
+        rules["trackers"] = [trackers.default_among(trackers.para_subir(conn)).id]
     if not isinstance(rules["generacion"], int):
         rules["generacion"] = 0
     device = rules["dispositivo"]

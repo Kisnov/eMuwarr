@@ -19,6 +19,8 @@ from emuwarez_uploadrr.services.upload_execution import (
     ciclo_de_vida, concurrencia, ejecucion, cancel_upload_job, get_upload_job,
 )
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 
 @pytest.fixture(autouse=True)
 def _biblioteca_en_tmp(tmp_path, monkeypatch):

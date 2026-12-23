@@ -330,6 +330,22 @@ describe('película', () => {
     expect(llamadas.every(c => c[0] === 10)).toBe(true)
   })
 
+  it('without the eMuwarez key, the only tracker with one is the chosen one and the upload goes there', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'nobs', nombre: 'N.O.B.S' }])
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    const casillas = [...document.querySelectorAll<HTMLInputElement>('.asist-marcas input')]
+    const nobs = casillas.find(c => c.closest('label')?.textContent?.includes('N.O.B.S'))!
+    expect(nobs.checked).toBe(true)
+    await pulsar(boton('Subir a N.O.B.S'))
+    await esperar(() => onClose.mock.calls.length > 0)
+    expect(m(subidas.queueUpload).mock.calls.map(c => c[8])).toEqual(['nobs'])
+    // Its own rules are asked for, though it is the only one.
+    expect(subidas.fetchElegibilidad).toHaveBeenCalled()
+  })
+
   it('el Resumen dice lo que ya hay en cada tracker elegido, con su catálogo', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
     m(biblioteca.getEmuComparisons).mockImplementation(async (_ids, _tuya, tracker) => (tracker === 'nobs'

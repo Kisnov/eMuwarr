@@ -125,7 +125,7 @@ def test_daily_snapshot_is_overwritten_and_old_one_pruned(conn, tracker):
     assert [tuple(f) for f in filas] == [(AHORA.strftime("%Y-%m-%d"), 12)]
 
 
-@pytest.mark.parametrize("ajuste, motivo", [("emu.api_key", "Sin API key"), ("emu.username", "usuario")])
+@pytest.mark.parametrize("ajuste, motivo", [("emu.api_key", "Sin ninguna API key"), ("emu.username", "usuario")])
 def test_without_key_or_user_it_is_skipped(conn, tracker, ajuste, motivo):
     set_setting(conn, ajuste, "")
     conn.commit()

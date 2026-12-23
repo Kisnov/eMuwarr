@@ -78,8 +78,8 @@ requests: dict[str, str] = {
     "Readiness no calculado para esta petición": "Readiness not calculated for this request",
     "No encontrada": "Not found",
     # web/api/auto_requests.py
-    "Elige eMuwarez o un tracker con su clave de API puesta en Configuración.":
-        "Choose eMuwarez or a tracker whose API key is set in Settings.",
+    "Elige un tracker con su clave de API puesta en Configuración.":
+        "Choose a tracker whose API key is set in Settings.",
     "Los días deben estar entre 1 y 365.": "Days must be between 1 and 365.",
     "La recompensa mínima es de 100 de bonus.": "The minimum bounty is 100 bonus points.",
     "Ese tracker no tiene ese tipo.": "That tracker has no such type.",

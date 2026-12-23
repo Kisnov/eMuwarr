@@ -35,17 +35,8 @@ class AlsoUploadRejected(Exception):
 
 
 def targets(conn: sqlite3.Connection) -> list[trackers.Tracker]:
-    """Los trackers a los que se puede subir también: los que tienen su clave puesta, eMuwarez también."""
-    return [t for t in trackers.para_subir(conn) if trackers.tiene_clave(conn, t)]
-
-
-def _tracker_reason(conn: sqlite3.Connection, tracker_id: str) -> str | None:
-    """trackers.motivo_para_no_subir, y además sin la clave de eMuwarez: aquí no hay asistente que la pida."""
-    reason = trackers.motivo_para_no_subir(conn, tracker_id)
-    if reason or trackers.tiene_clave(conn, trackers.obtener(tracker_id)):
-        return reason
-    return i18n.t("Falta la clave de API de {nombre}: ponla en Configuración.",
-                  nombre=trackers.obtener(tracker_id).nombre)
+    """Los trackers a los que se puede subir también."""
+    return trackers.para_subir(conn)
 
 
 def _source_reason(job: dict | None) -> str | None:
@@ -87,7 +78,7 @@ def _target_reason(conn: sqlite3.Connection, job: dict, tracker_id: str,
                    existing: dict[tuple[int, str], int]) -> str | None:
     """None si se puede crear la subida de `job` a `tracker_id`; si no, por qué no. Su propio tracker no sale nunca:
     `job` misma está en `existentes`."""
-    reason = _tracker_reason(conn, tracker_id)
+    reason = trackers.motivo_para_no_subir(conn, tracker_id)
     if reason:
         return reason
     other = existing.get((job["library_item_id"], tracker_id))
@@ -282,7 +273,7 @@ def also_upload(conn: sqlite3.Connection, job_ids: list[int], tracker_ids: list[
         raise AlsoUploadRejected([i18n.t("Elige al menos una subida y un tracker.")])
     if len(job_ids) > MAX_BATCH_ITEMS:
         raise AlsoUploadRejected([i18n.t("Como mucho {n} subidas a la vez.", n=MAX_BATCH_ITEMS)])
-    unable = [m for t in tracker_ids if (m := _tracker_reason(conn, t))]
+    unable = [m for t in tracker_ids if (m := trackers.motivo_para_no_subir(conn, t))]
     if unable:
         raise AlsoUploadRejected(unable)
 

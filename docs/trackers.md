@@ -26,6 +26,11 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   `other_trackers`, PUT takes `tracker_api_keys`), its id labels (`emu._etiquetas_de`), its series categories (labels whose
   tokens are all `tv*`) and its rate limit (`rules.requests_per_minute`, otherwise `limitador_compartido.DEFAULT_CAPACITY`). The
   English rule needs `library_items.original_language` (from Radarr/Sonarr; NULL, so blocked, until the next sync).
+- No tracker is required, eMuwarez included: a tracker is offered as a destination when it has its key and its ids were
+  checked (`trackers.para_subir`), an upload asks for its own tracker's key (`trackers.motivo_para_no_subir`), and what
+  needs one tracker when none was chosen takes `trackers.default_among` (eMuwarez if it is there, else the first).
+  Removing a key goes through `settings.clear_setting`, which empties the old-name row too: otherwise it would come back.
+  `tests/test_tracker_special_cases.py` counts the places that name eMuwarez apart: that number never goes up.
 
 ## Client and rate limits
 

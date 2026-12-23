@@ -13,6 +13,8 @@ from tests.test_uploadrr_events import INICIO_G, _crear_job, _lanzar, _mensajes,
 from tests.test_subida_por_tracker import _fila, _peli, _trabajo, db_conn  # noqa: F401 (fixture)
 from tests.test_also_upload import sin_hilos  # noqa: F401 (fixture)
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 _FIXTURES_COMPARTIDAS = (db_conn, sin_hilos)
 
 CANDIDATO = {"nombre": "Peli 2024 1080p WEB-DL-GRP", "tamaño": 4096, "enlace": "https://fake-emu.invalid.test/torrents/7"}

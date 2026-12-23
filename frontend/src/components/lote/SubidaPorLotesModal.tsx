@@ -43,10 +43,10 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
   const expansion = useExpansionLote(copia)
   const elementos = useMemo(() => expansion.elementos ?? [], [expansion.elementos])
   const [paso, setPaso] = useState<Paso>('contenido')
-  const { trackersParaSubir, trackersElegidos, setTrackersElegidos, elegirTracker, destinos, destinoSubida, listo: destinosListos } = useDestinos()
-  // Con más de un tracker, qué admite cada uno: entra lo que admita alguno.
+  const { trackersParaSubir, trackersElegidos, setTrackersElegidos, elegirTracker, destinos, destinoSubida, hayOtros, listo: destinosListos } = useDestinos()
+  // Con otro tracker que eMuwarez, qué admite cada uno: entra lo que admita alguno.
   const { reglas: elegibilidad, listo: elegibilidadLista } = useElegibilidadLote({
-    activo: trackersParaSubir.length > 1, ids: elementos.map(e => e.id),
+    activo: hayOtros, ids: elementos.map(e => e.id),
   })
   const razon = (e: LibraryItemResponse) => {
     const r = elegibilidad.get(e.id)
@@ -167,7 +167,7 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
     if (elementosLote.length === 0 || elementosLote.some(e => !e.checks)) return
     setFase('processing'); setRechazo(null); setFalloEnvio(null)
     try {
-      const trackers = trackersParaSubir.length > 1 ? destinos.map(tr => tr.id) : undefined
+      const trackers = hayOtros ? destinos.map(tr => tr.id) : undefined
       const tocadas = marcas.anonimo !== null || marcas.personalRelease !== null
       const r = tocadas
         ? await queueLote(elementosLote, trackers, marcas)
@@ -261,7 +261,7 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
           enviando={fase === 'processing'}
           rechazo={rechazo}
           falloEnvio={falloEnvio}
-          trackersParaSubir={trackersParaSubir}
+          trackersParaSubir={trackersParaSubir} hayOtros={hayOtros}
           trackersElegidos={trackersElegidos}
           onElegirTracker={elegirTracker}
           destinoSubida={destinoSubida}

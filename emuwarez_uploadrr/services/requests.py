@@ -28,7 +28,7 @@ from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .tasks import start_task, finish_task
 from .tmdb_titles import tmdb_configured
 from .trackers import EMU, TRACKERS, Tracker
-from .settings import ajuste_de_tracker
+from .settings import ajuste_de_tracker, get_setting_raw
 from .compatibility import (
     match_request_to_library,
     classify_request_match,
@@ -170,6 +170,8 @@ def _resolve_emu_api_key(conn: sqlite3.Connection) -> Optional[str]:
     key = ajuste_de_tracker(conn, "api_key")
     if key:
         return key
+    if get_setting_raw(conn, EMU.clave("api_key")) is not None:
+        return None  # removed in Configuración: the old CLI's must not bring it back
     return cli_config.emu_api_key()
 
 

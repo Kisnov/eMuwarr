@@ -19,6 +19,8 @@ from emuwarez_uploadrr.services.library import carpeta
 from emuwarez_uploadrr.services.notification_center import list_notifications
 from emuwarez_uploadrr.services.settings import get_setting_raw, set_setting_canonical
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 MEDIA = {"video_codec": "H.264", "audio_codec": "EAC3", "audio_languages": "ESP / ENG", "subtitle_languages": "ESP"}
 CON_ID = "Oppenheimer (2023) {tmdb-872585}/Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
 SIN_ID = "Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv"

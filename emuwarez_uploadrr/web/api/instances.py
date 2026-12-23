@@ -128,9 +128,11 @@ def delete_instance_endpoint(
 
 
 def _intake_response(conn, rules: dict) -> IntakeRulesResponse:
-    from emuwarez_uploadrr.services.trackers import para_subir
+    from emuwarez_uploadrr.services.trackers import TRACKERS, para_subir
+    ready = para_subir(conn)
+    chosen = [tr for tr in TRACKERS.values() if tr.id in rules["trackers"] and tr not in ready]
     return IntakeRulesResponse(**rules, available_trackers=[IntakeTracker(id=tr.id, name=tr.nombre)
-                                                            for tr in para_subir(conn)])
+                                                            for tr in (*ready, *chosen)])
 
 
 @router.get("/{instance_id}/entrada", response_model=IntakeRulesResponse)

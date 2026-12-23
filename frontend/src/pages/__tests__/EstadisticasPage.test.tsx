@@ -75,6 +75,15 @@ describe('EstadisticasPage', () => {
     expect(boton('N.O.B.S')!.getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('without the eMuwarez key, shows the first tracker that has one', async () => {
+    pedirTrackers.mockResolvedValue([{ id: 'nobs', nombre: 'N.O.B.S' }])
+    pedir.mockResolvedValue({ dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01', { hit_and_runs: 1 })] })
+    await montar(<EstadisticasPage />)
+    await esperar(() => texto().includes('H&R en N.O.B.S'))
+    expect(document.querySelector('#est-grupo-mis-subidas-nobs')).not.toBeNull()
+    expect(document.querySelector('#est-grupo-mis-subidas')).toBeNull()
+  })
+
   it('lleva el objetivo del paso «Estadísticas» del tour', async () => {
     pedir.mockResolvedValue({ dias: 90, ritmos: SIN_RITMOS, puntos: [] })
     await montar(<EstadisticasPage />)

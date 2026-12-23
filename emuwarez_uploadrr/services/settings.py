@@ -117,6 +117,15 @@ def set_setting_canonical(conn: sqlite3.Connection, key: str, value: str) -> Non
     set_setting(conn, key, value)
 
 
+def clear_setting(conn: sqlite3.Connection, key: str) -> None:
+    """Empties a setting for good («Quitar»). Reading an empty one falls back to its legacy underscore alias, so an
+    installation that still has that row would get the removed value back: it is emptied too."""
+    set_setting(conn, key, "")
+    alias = CANONICAL_SETTING_ALIASES.get(key)
+    if alias and get_setting_raw(conn, alias):
+        set_setting(conn, alias, "")
+
+
 def get_configured(conn: sqlite3.Connection, key: str) -> bool:
     """Return True if key (or its legacy underscore alias) has a non-empty value."""
     v = _get_setting_canonical(conn, key)

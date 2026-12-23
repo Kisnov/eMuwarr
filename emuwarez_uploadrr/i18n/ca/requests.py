@@ -61,7 +61,7 @@ requests: dict[str, str] = {
     'Readiness recalculado: {n} peticiones, {errors} errores': 'Readiness recalculat: {n} peticions, {errors} errors',
     'Readiness no calculado para esta petición': 'Readiness no calculat per a aquesta petició',
     'No encontrada': 'No trobada',
-    'Elige eMuwarez o un tracker con su clave de API puesta en Configuración.': "Tria eMuwarez o un tracker que tingui la clau d'API posada a Configuració.",
+    'Elige un tracker con su clave de API puesta en Configuración.': "Tria un tracker que tingui la clau d'API posada a Configuració.",
     'Los días deben estar entre 1 y 365.': "Els dies han d'estar entre 1 i 365.",
     'La recompensa mínima es de 100 de bonus.': 'La recompensa mínima és de 100 de bonus.',
     'Ese tracker no tiene ese tipo.': 'Aquest tracker no té aquest tipus.',
