@@ -254,9 +254,9 @@ class Unit3dConTabla(Unit3d):
         og_title = meta.get("original_title", "")
 
         # A Spanish original goes by its original title: it takes the place of "Title AKA Aka", or of the title alone
-        # when there is no AKA (str.replace with "" would write it between every character).
+        # when the name has no AKA (none known, or `--no-aka`).
         if _spanish_original(meta) and title and og_title:
-            if aka:
+            if aka and aka in built_name:
                 emu_name = built_name.replace(title, "").replace(aka, og_title).strip()
             else:
                 emu_name = built_name.replace(title, og_title, 1).strip()

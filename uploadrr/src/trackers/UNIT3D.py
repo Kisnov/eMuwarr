@@ -311,6 +311,8 @@ class Unit3d:
             return False
 
         # `envio hecha`: el tracker contestó y ningún intento pudo entrar sin saberlo; con un sí, después de `subido`.
+        # A yes that gives no torrent id leaves it open: with no `subido`, a run cut off after this would look like an
+        # upload that never got in, and the app would send it again without warning.
         if raw_url is None:
             if not 200 <= response.status_code < 300:
                 if not dudoso:
@@ -334,8 +336,6 @@ class Unit3d:
                 return False
             raw_url = response_json.get("data")
             if not isinstance(raw_url, str) or not raw_url:
-                if not dudoso:
-                    eventos.fase("envio", "hecha")
                 console.print("[yellow]Torrent upload succeeded, but failed to download the torrent file: no hay enlace[/yellow]")
                 return True
 
@@ -349,8 +349,6 @@ class Unit3d:
             eventos.emitir("subido", torrent_id=meta["subido"]["id"], url=url)
             eventos.fase("envio", "hecha")
             print(f"Torrent URL: {url}", flush=True)
-        elif not dudoso:  # a yes with a link that carries no id: closed as when there is no link, without `subido`
-            eventos.fase("envio", "hecha")
         # El tracker firma el .torrent: el que se le da al cliente es el que se descarga aquí,
         # con la misma autenticación que la subida (eMuwarez da 403 sin ella): la pone el cliente.
         if content is None:
