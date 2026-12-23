@@ -1108,8 +1108,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     }
   }
 
-  // Pack: idioma de una pista de audio sin idioma, para todos los capítulos (una
-  // elección por posición). Mismas reglas que elegirIdioma: Continuar espera al
+  // Pack: idioma de una pista de audio sin idioma, para los capítulos donde
+  // no lo dice (una elección por posición). Mismas reglas que elegirIdioma: Continuar espera al
   // recálculo, solo vale la última respuesta, y si falla vuelve a lo último que
   // se recalculó bien. A la cola solo viaja lo confirmado (idiomasPorTemporada).
   const elegirIdiomaPack = async (posicion: number, codigo: string) => {

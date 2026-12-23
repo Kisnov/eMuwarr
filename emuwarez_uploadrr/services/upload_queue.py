@@ -1780,11 +1780,38 @@ def _destino_sin_dueno(conn, destino: str, job_id: int, origenes: list[str]) -> 
                         (destino, job_id)).fetchone() is None
 
 
-def _motivo_para_no_tocar(origen: str, conn, destino: str | None = None) -> str | None:
+def upload_target(nombre: str, fichero: str | None) -> str:
+    """Where `nombre` (a file, or a pack's folder) is prepared. The uploads folder (one per disk with
+    UPLOADRR_EXTRA_UPLOADS_DIRS; a pack goes whole to one): the one that already holds this release (a retry, another
+    tracker), so a probe that fails today doesn't move it; else the one where `fichero` gets a hard link. An extra
+    folder that lost its disk marker is skipped here too (maybe the directory under an unmounted disk)."""
+    from .upload_folder import UPLOADS_ROOT, disk_marked, root_for, uploads_roots
+    raiz = next((r for r in uploads_roots() if (r == UPLOADS_ROOT or disk_marked(r))
+                 and os.path.lexists(os.path.join(r, nombre))), None) or root_for(fichero)
+    return os.path.join(raiz, nombre)
+
+
+def _links_to_replace(origen: str, conn, destino: str) -> int:
+    """How many hard links of `origen` preparing `destino` (its file, or its pack's folder) would remove first: what a
+    failed try left there, unless another upload uses it (the same test as _paso_preparar)."""
+    try:
+        original = os.stat(origen)
+        if (original.st_nlink == 1 or _subida_que_lo_usa(conn, destino, 0) is not None
+                or _destino_sin_dueno(conn, destino, 0, [origen])):
+            return 0
+        links = ([os.path.join(destino, n) for n in os.listdir(destino)] if os.path.isdir(destino) else
+                 [destino] if os.path.lexists(destino) else [])
+        return sum(os.path.samestat(os.lstat(link), original) for link in links
+                   if os.path.abspath(link) != os.path.abspath(origen))
+    except OSError:
+        return 0
+
+
+def _motivo_para_no_tocar(origen: str, conn, destino: str | None = None, *, replaced: int = 0) -> str | None:
     """None si se puede escribir en el original; si no, por qué no. With `destino`, the link is probed in the uploads
     folder it is going to (a retry may reuse another folder than the one a fresh probe would pick)."""
     from .upload_folder import reason_not_to_edit, root_of
-    motivo = reason_not_to_edit(origen, conn, root=root_of(destino))
+    motivo = reason_not_to_edit(origen, conn, root=root_of(destino), replaced=replaced)
     if motivo:
         return motivo
     if not (os.access(origen, os.W_OK) and os.access(os.path.dirname(origen), os.W_OK)):
@@ -1792,13 +1819,14 @@ def _motivo_para_no_tocar(origen: str, conn, destino: str | None = None) -> str 
     return None
 
 
-def why_tags_stay_unwritten(origen: str, conn) -> dict | None:
+def why_tags_stay_unwritten(origen: str, conn, destino: str | None = None) -> dict | None:
     """Why preparing `origen` could not write its track tags, neither in it nor in a reflink copy, as {reason (with what
     to do about it), fix (upload_checks' code)}; None if it could. The same decision _preparar_fichero makes, for the
-    checks before queueing."""
+    checks before queueing. `destino`: the upload_target it would go to, whose own old links don't count."""
     from .settings import leer_ajuste
-    from .upload_folder import can_clone, check_link, reason_not_to_edit
-    motivo = _motivo_para_no_tocar(origen, conn)
+    from .upload_folder import can_clone, check_link, reason_not_to_edit, root_of
+    root, replaced = root_of(destino), _links_to_replace(origen, conn, destino) if destino else 0
+    motivo = _motivo_para_no_tocar(origen, conn, destino, replaced=replaced)
     if motivo is None:
         return None
     fix = "file_not_editable"
@@ -1807,9 +1835,12 @@ def why_tags_stay_unwritten(origen: str, conn) -> dict | None:
             return None
         fix = "reflink_setting"
         remedio = i18n.t("Desactiva «No hacer nunca copias reflink» en Configuración y se escribirá en una copia.")
-    elif reason_not_to_edit(origen, conn) is None:
+    elif not (link := check_link(origen, root=root))["ok"]:  # the uploads folder fails: nothing to change in the file
+        return {"reason": i18n.t("no se puede comprobar el enlace en la carpeta de subidas ({error})",
+                                 error=link["error"]) + ".", "fix": fix}
+    elif reason_not_to_edit(origen, conn, root=root, replaced=replaced) is None:
         remedio = i18n.t("Dale a la aplicación permiso de escritura en el archivo y en su carpeta.")
-    elif os.stat(origen).st_nlink == 1 and check_link(origen)["tipo"] == "simbólico":
+    elif os.stat(origen).st_nlink - replaced == 1 and link["tipo"] == "simbólico":
         remedio = i18n.t("Pon UPLOADRR_UPLOADS_DIR en el mismo disco que la biblioteca, o añade una carpeta en ese disco "
                          "a UPLOADRR_EXTRA_UPLOADS_DIRS.")
     else:
@@ -2532,8 +2563,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
     un pack, además, torf nombra el torrent con la carpeta."""
     from .upload_execution import append_upload_log, update_phase_progress
     from .mkv_remux import modo_pistas, toca_el_fichero
-    from .upload_folder import (LINKS_LOCK, UPLOADS_ROOT, disk_marked, in_uploads_folder, prepare_disc_folder,
-                                prepare_pack_folder, prepare_single_file, root_for, uploads_roots)
+    from .upload_folder import (LINKS_LOCK, in_uploads_folder, prepare_disc_folder, prepare_pack_folder,
+                                prepare_single_file)
     from .nomenclature import marcar_nombre_aplicado
 
     job_id, conn, ficheros, is_season = t.job_id, t.conn, t.ficheros, t.is_season
@@ -2554,14 +2585,9 @@ def _paso_preparar(t: _Trabajo) -> bool:
         from .season_pack import _sanitize_pack_folder_name
         carpeta_pack = _sanitize_pack_folder_name(t.plan_pack.get("season_pack_title") or "")
     nombre_destino = carpeta_pack if is_season else ficheros[0][2]
-    # The uploads folder (one per disk with UPLOADRR_EXTRA_UPLOADS_DIRS; a pack goes whole to one): the one that
-    # already holds this release (a retry, another tracker), so a probe that fails today doesn't move it; else the
-    # one where the first file gets a hard link. Chosen before the path is recorded.
-    # An extra folder that lost its disk marker is skipped here too (maybe the directory under an unmounted disk).
-    raiz = next((r for r in uploads_roots() if (r == UPLOADS_ROOT or disk_marked(r))
-                 and os.path.lexists(os.path.join(r, nombre_destino))), None) \
-        or root_for(next((f for _i, f, _n in ficheros if f), None))
-    t.destino_uploadrr = os.path.join(raiz, nombre_destino)
+    # Chosen before the path is recorded.
+    t.destino_uploadrr = upload_target(nombre_destino, next((f for _i, f, _n in ficheros if f), None))
+    raiz = os.path.dirname(t.destino_uploadrr)
     copia_de = t.job.get("copia_de_job_id")
     if copia_de:
         # «Subir también a…»: el fichero y el nombre de la subida de origen, aunque la nomenclatura haya cambiado luego.

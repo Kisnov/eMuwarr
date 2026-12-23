@@ -61,20 +61,17 @@ export function PasoTemporada({ a }: { a: Asistente }) {
 
   // El idioma de las pistas sin idioma del pack: junto al Audio y, si el plan está bloqueado (puede ser por eso: la
   // norma del castellano cuenta lo elegido), en el error.
-  const etiquetaIdioma = (code: string) => seasonPlan?.idiomas_elegibles?.find(o => o.code === code)?.label ?? code
   const selectorIdiomas = (seasonPlan?.pistas_sin_idioma?.length ?? 0) > 0 && (
     <div className="asist-col-completa asist-pila">
       {(seasonPlan?.pistas_sin_idioma ?? []).map(p => (
         <label htmlFor={`${idCampo}-pista-${p.posicion}`} key={p.posicion}>
-          <FieldLabel label={etiquetaPistaSinIdioma(p.posicion, p.pista, p.capitulos)} info={p.named?.length ? FIELD_INFO.idioma_pista_por_nombre : FIELD_INFO.idioma_pista_pack} />
+          <FieldLabel label={etiquetaPistaSinIdioma(p.posicion, p.pista, p.capitulos)} info={FIELD_INFO.idioma_pista_pack} />
           <select id={`${idCampo}-pista-${p.posicion}`}
             className="form-input form-select"
             value={idiomasPackActuales[p.posicion] ?? ''}
             onChange={e => elegirIdiomaPack(p.posicion, e.target.value)}
           >
-            <option value="">{p.missing === false && p.named?.length
-              ? t('— El que dice su nombre: {language} —', { language: p.named.map(etiquetaIdioma).join(' / ') })
-              : t('— Sin idioma (und): falta el dato —')}</option>
+            <option value="">{t('— Sin idioma (und): falta el dato —')}</option>
             {(seasonPlan?.idiomas_elegibles ?? []).map(o => <option key={o.code} value={o.code}>{o.label}</option>)}
           </select>
         </label>
@@ -169,7 +166,7 @@ export function PasoTemporada({ a }: { a: Asistente }) {
     </div>
   )
 
-  const sinIdioma = seasonPlan?.pistas_sin_idioma?.filter(p => p.missing !== false).length ?? 0
+  const sinIdioma = seasonPlan?.pistas_sin_idioma?.length ?? 0
   const pestanas: Pestana<PestanaArchivo>[] = [
     { id: 'nomenclatura', etiqueta: t('Nomenclatura') },
     { id: 'pistas', etiqueta: t('Pistas'), aviso: sinIdioma > 0 ? t('{n} sin idioma', { n: sinIdioma }) : undefined },

@@ -370,7 +370,8 @@ def test_preparing_writes_the_language_the_track_name_says(name, tag):
     ("und", "Japanese (English subs)"), ("und", "Japonés con subs en español"), ("und", "Non-English"),
     ("und", "Português (Latin America)"), ("und", "Comentarios de Catalina"), ("und", "Singles"),
     ("und", "Español / English"), ("und", "Castellano / Latino"), ("und", "Castellano sin subtítulos"),
-    ("und", "Spanish"), ("und", "English commentary"), ("mul", "Castellano + English"), ("mul", "Castellano"),
+    ("und", "English commentary"), ("und", "Castellano 5.1 + English2.0"), ("und", "Commentary1 English"),
+    ("und", "V.O.S. English"), ("und", "Castellano US"), ("und", "Español o Latino"), ("mul", "Castellano + English"), ("mul", "Castellano"),
 ])
 def test_a_name_that_leaves_any_doubt_writes_no_language(tmp_path, pistas, language, name):
     """The tag stays in the file for good, so the user chooses it: what they choose wins, whatever the name contains."""
@@ -378,7 +379,7 @@ def test_a_name_that_leaves_any_doubt_writes_no_language(tmp_path, pistas, langu
     data = _mkv({"language": language, "track_name": name})["data"]
     track = mkv_remux.build_track_plan(data)["ordered_tracks"][1]
     assert (track["language_after"], track["sin_idioma"]) == (None, True)
-    assert track["new_name"].startswith("Desconocido")
+    assert track["new_name"] == name  # «Desconocido» would erase the only clue
     assert mkv_remux.idiomas_de_las_pistas("a.mkv") == ["UND"]
     report = _informe(tmp_path, {"Format": "AC-3", "Channels": "6", "Title": name,
                                  **({"Language": language} if language != "und" else {})})
@@ -394,11 +395,27 @@ def test_a_name_that_leaves_any_doubt_writes_no_language(tmp_path, pistas, langu
     ("Español (Castellano) - DD+ 5.1", "ESP"), ("Audio en castellano", "ESP"), ("Spanish (Castilian)", "ESP"),
     ("Español (Latinoamérica) - DD+ Atmos 5.1", "LAT"), ("Spanish (Latin America)", "LAT"),
     ("Català (valencià)", "VAL"), ("Inglés - DTS-HD MA 5.1", "ENG"),
+    ("Spanish", "ESP"), ("Spanish AC3 5.1 @ 640 kbps", "ESP"), ("Español (es-419)", "LAT"), ("Castellano DDP5.1 640kbps", "ESP"),
+    ("English HE-AAC v2 2ch", "ENG"), ("English V.O. DTS-HD High Resolution 7.1", "ENG"), ("Català AC3 CBR", "CAT"),
+    ("English (US) AAC VBR", "ENG"), ("UK English DTS-HD Master Audio 5.1", "ENG"), ("English2.0", "ENG"),
 ])
 def test_a_name_with_one_language_and_technical_words_is_beyond_doubt(name, code):
     assert emu_format.resolve_audio_language("und", None, name) == code
     # The tag, when there is one, still rules.
     assert emu_format.resolve_audio_language("jpn", None, name) == "JPN"
+
+
+def test_an_unnamed_track_without_language_is_still_called_unknown():
+    track = mkv_remux.build_track_plan(_mkv({"language": "und"})["data"])["ordered_tracks"][1]
+    assert track["new_name"].startswith("Desconocido - ")
+
+
+def test_a_pack_choice_leaves_alone_a_track_whose_name_says_its_language():
+    data = _mkv({"language": "und", "track_name": "English"}, {"language": "und", "track_name": "Pista"},
+                {"language": "und"})["data"]
+    chosen = {"1": "spa", "2": "spa", "3": "spa"}
+    assert mkv_remux.overrides_de_idiomas(data, chosen, keep_named=True) == {2: {"language": "spa"}, 3: {"language": "spa"}}
+    assert set(mkv_remux.overrides_de_idiomas(data, chosen)) == {1, 2, 3}  # a single file: what the user chose
 
 
 def test_zxx_is_a_tag_and_is_never_offered_nor_replaced():
@@ -441,10 +458,8 @@ def test_the_report_and_the_pack_tell_a_named_track_from_a_tagged_one(tmp_path, 
     monkeypatch.setattr(svc, "build_mediainfo_report", lambda ruta, **k: report)
     entries = [{"episode": {"episode_number": 1, "path": "/s/e01.mkv"}}]
     assert season_pack._aviso_audio_sin_idioma(entries, db_conn, None) is None
-    # The selector is there for it, saying what the name gives if nothing is chosen.
-    [track] = season_pack._pistas_sin_idioma_del_pack(entries, None, db_conn)
-    assert track == {"posicion": 1, "pista": "DD 5.1", "capitulos": [1], "idioma": None, "named": ["spa"],
-                     "missing": False}
+    # Nothing to choose for it: a pack's choice doesn't touch a track whose name says its language.
+    assert season_pack._pistas_sin_idioma_del_pack(entries, None, db_conn) == []
     set_setting(db_conn, "remux.track_mode", "ninguno")
     db_conn.commit()
     # With «Ninguno» it isn't written. The pack's name does include it, so the notice doesn't say otherwise.
@@ -452,7 +467,6 @@ def test_the_report_and_the_pack_tell_a_named_track_from_a_tagged_one(tmp_path, 
         "Capítulo(s) 1: una pista de audio no tiene idioma (und). Su nombre dice cuál es, pero con "
         "«Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se escribe en el archivo, y sin él no se puede "
         "subir: cámbialo para que se ponga.")
-    assert season_pack._pistas_sin_idioma_del_pack(entries, None, db_conn)[0]["missing"] is True
     # One that nothing names keeps its own notice.
     report["pistas_sin_idioma"] = [1]
     assert season_pack._aviso_audio_sin_idioma(entries, db_conn, None) == (

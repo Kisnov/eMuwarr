@@ -410,7 +410,7 @@ def _episode_audio_by_language(ep: dict, conn, idiomas_audio: dict[int, str] | N
     path = ep.get("path")
     if path:
         # The stored path: build_mediainfo_report applies the mappings itself.
-        report = build_mediainfo_report(path, idiomas_audio=idiomas_audio, conn=conn)
+        report = build_mediainfo_report(path, idiomas_audio=_idiomas_del_capitulo(path, idiomas_audio, conn), conn=conn)
         por_idioma = report.get("audio_by_language") or {}
         if por_idioma:
             return {lang: f"{v['codec']} {v['channels'] or ''}".strip()
@@ -569,8 +569,8 @@ def _sin_idioma_en(episode_entries: list[dict], idiomas_audio: dict[int, str] | 
     # build_mediainfo_report ya aplica los mappings: se le pasa la ruta guardada,
     # sin mapear, para no aplicarlos dos veces.
     return [e for e in episode_entries if e["episode"].get("path")
-            and build_mediainfo_report(e["episode"]["path"], idiomas_audio=idiomas_audio,
-                                       conn=conn).get(which)]
+            and build_mediainfo_report(e["episode"]["path"], conn=conn, idiomas_audio=_idiomas_del_capitulo(
+                e["episode"]["path"], idiomas_audio, conn)).get(which)]
 
 
 def aviso_audio_sin_idioma_del_pack(capitulos: list) -> Optional[str]:
@@ -604,16 +604,12 @@ def _aviso_audio_sin_idioma(episode_entries: list[dict], conn, idiomas_audio: di
 def _pistas_sin_idioma_del_pack(episode_entries: list[dict], idiomas_audio: dict[int, str] | None,
                                 conn=None) -> list[dict]:
     """Las posiciones de audio que vienen sin idioma en algún capítulo, para el
-    selector del asistente: [{posicion, pista, capitulos, idioma, named,
-    missing}]. `named`: the languages the tracks' names say, which preparing the
-    upload writes if nothing is chosen; `missing`: whether some episode is left
-    without one unless it is chosen. Se mira sin
+    selector del asistente: [{posicion, pista, capitulos, idioma}]. Se mira sin
     los idiomas elegidos (si no, la pista ya elegida desaparecería y no se
     podría cambiar) y `idioma` dice lo elegido para ella. Una elección por
-    posición vale para todos los capítulos en los que esa pista no trae idioma."""
+    posición vale para sus `capitulos`: those where that track has no language,
+    neither in its tag nor in its name (_idiomas_del_capitulo)."""
     from .media_info_service import build_mediainfo_report
-    from .mkv_remux import TAG_BY_CODE, modo_pistas, toca_el_fichero
-    escribe = toca_el_fichero(modo_pistas(conn))
     por_posicion: dict[int, dict] = {}
     for e in episode_entries:
         path = e["episode"].get("path")
@@ -622,23 +618,27 @@ def _pistas_sin_idioma_del_pack(episode_entries: list[dict], idiomas_audio: dict
             continue
         informe = build_mediainfo_report(path, conn=conn)
         filas = {r.get("field"): r for r in informe.get("rows") or []}
-        for posicion in informe.get("untagged_audio") or []:
-            # "UND DD 5.1" -> "DD 5.1": lo que la distingue en el selector.
-            codigo, _, pista = ((filas.get(f"Audio {posicion}") or {}).get("emu") or "").partition(" ")
+        for posicion in informe.get("pistas_sin_idioma") or []:
             entrada = por_posicion.setdefault(posicion, {
                 "posicion": posicion,
-                "pista": pista or None,
+                # "UND DD 5.1" -> "DD 5.1": lo que la distingue en el selector.
+                "pista": re.sub(r"^UND\s*", "", (filas.get(f"Audio {posicion}") or {}).get("emu") or "") or None,
                 "capitulos": [],
                 "idioma": (idiomas_audio or {}).get(posicion),
-                "named": [],
-                "missing": not escribe,
             })
             entrada["capitulos"].append(e["episode"].get("episode_number"))
-            if posicion in (informe.get("pistas_sin_idioma") or []):
-                entrada["missing"] = True
-            elif (tag := TAG_BY_CODE.get(codigo)) and tag not in entrada["named"]:
-                entrada["named"].append(tag)
     return [por_posicion[p] for p in sorted(por_posicion)]
+
+
+def _idiomas_del_capitulo(path: Optional[str], idiomas_audio: dict[int, str] | None, conn=None) -> dict[int, str] | None:
+    """The languages chosen for the pack that apply to one episode: only for its tracks with no language, neither in
+    their tag nor in their name (idiomas_de_fichero does the same for the file). The same position can be «English» in
+    one episode and unnamed in the next."""
+    if not path or not idiomas_audio:
+        return None
+    from .media_info_service import build_mediainfo_report
+    missing = build_mediainfo_report(path, conn=conn).get("pistas_sin_idioma") or []
+    return {p: code for p, code in idiomas_audio.items() if p in missing} or None
 
 
 def _idiomas_del_pack(idiomas_audio: dict | None) -> dict[int, str] | None:
@@ -793,13 +793,19 @@ def _con_idiomas(episode_entries: list[dict], idiomas_audio: dict | None, *, rea
     without the read a Latin American episode would pass as Castilian. Subtitles stay Sonarr's: Latin American ones
     count as Spanish for every tracker, so the read can't change the verdict there."""
     from .media_info_service import with_file_languages
+    from .path_mapping import resolve_local_path, ruta_de_lectura
     from .tracker_rules import with_chosen_languages
+
+    def chosen(ep: dict) -> dict[int, dict]:
+        path = ruta_de_lectura(ep) if idiomas_audio else None
+        return {track: {"language": code} for track, code in
+                idiomas_de_fichero(resolve_local_path(path) or path, idiomas_audio).items()}
 
     def with_file_audio(ep: dict) -> dict:
         if not read_file:  # a whole list judged without reading any video (also_upload.candidates)
             return ep
         return {**ep, "audio_languages": with_file_languages(ep).get("audio_languages")}
-    return [{**e, "episode": with_chosen_languages(with_file_audio(e["episode"]), languages=idiomas_audio)}
+    return [{**e, "episode": with_chosen_languages(with_file_audio(e["episode"]), overrides=chosen(e["episode"]))}
             for e in episode_entries]
 
 
@@ -1074,7 +1080,8 @@ def _calcular_plan(
 
     `idiomas_audio` ({posición de audio: código}): el idioma elegido en el
     asistente para las pistas sin idioma. Una elección por posición vale para
-    todos los capítulos: entra en el nombre del pack, en el de cada capítulo y,
+    los capítulos donde esa pista no dice su idioma, ni en la etiqueta ni en el
+    nombre (_idiomas_del_capitulo): entra en el nombre del pack, en el de cada capítulo y,
     al subir, en el remux de cada uno (upload_queue, mismas posiciones).
 
     `tracker`: el de la subida (services/trackers.py). Su regla de idioma se aplica a cada capítulo y el plan lleva
@@ -1197,13 +1204,14 @@ def _calcular_plan(
             # fuerza nada (su propuesta guardada sigue valiendo); a los demás,
             # el del pack sin guardarla: es una decisión del pack, no suya.
             impuesto = provider if provider and decision["por_capitulo"].get(ep["id"]) != provider else None
+            idiomas_del_capitulo = _idiomas_del_capitulo(ep.get("path"), idiomas_audio, conn)
             proposal = build_nomenclature_proposal(
                 ep["id"], conn=conn,
                 provider_override=impuesto or provider_override, title_override=title_override,
                 # Lo que impone el pack (detectado o elegido a mano, también «Sin proveedor») no se
                 # guarda como propuesta del capítulo: no es suya, y la caducaría. Los idiomas, igual.
-                guardar=impuesto is None and provider_override is None and not idiomas_audio,
-                idiomas_audio=idiomas_audio,
+                guardar=impuesto is None and provider_override is None and not idiomas_del_capitulo,
+                idiomas_audio=idiomas_del_capitulo,
             )
             if ((provider or provider_override is not None)
                     and (proposal.get("provider_final") or None) != provider):
@@ -1211,7 +1219,7 @@ def _calcular_plan(
                 proposal = build_nomenclature_proposal(
                     ep["id"], conn=conn, provider_override=provider or "",
                     title_override=title_override, guardar=False,
-                    idiomas_audio=idiomas_audio,
+                    idiomas_audio=idiomas_del_capitulo,
                 )
             episode_entries.append({"episode": ep, "proposal": proposal})
         _set_season_plan_progress(season_id, done=total, total=total, current_title=None)
@@ -1415,7 +1423,8 @@ def get_season_episode_names(
         for ep in available:
             fields = build_editable_nomenclature_fields(
                 ep["id"], conn=conn, provider_override=provider_override,
-                tag_override=None if (ep.get("release_group") or "").strip() else "", idiomas_audio=idiomas_audio,
+                tag_override=None if (ep.get("release_group") or "").strip() else "",
+                idiomas_audio=_idiomas_del_capitulo(ep.get("path"), idiomas_audio, conn),
             )
             blocked = bool(fields.get("blocked"))
             out.append({
@@ -1532,11 +1541,12 @@ def _ruta_del_remux(item_id: int, conn) -> Optional[str]:
 def idiomas_de_fichero(ruta: Optional[str], idiomas_audio: dict | None) -> dict[int, str]:
     """Los idiomas elegidos para el pack ({posición de audio: código}) pasados a
     los ids de pista de UN fichero ({id de pista: código}), como los quiere el
-    remux. Vacío si no hay nada elegido o el fichero no se puede leer."""
+    remux, sin las pistas cuyo nombre ya dice el idioma (_idiomas_del_capitulo).
+    Vacío si no hay nada elegido o el fichero no se puede leer."""
     from .mkv_remux import idiomas_elegidos, overrides_de_idiomas, read_tracks_json
     if not idiomas_audio or not ruta or not ruta.lower().endswith(".mkv") or not os.path.isfile(ruta):
         return {}
     leido = read_tracks_json(ruta)
     if not leido.get("ok"):
         return {}
-    return idiomas_elegidos(overrides_de_idiomas(leido["data"], idiomas_audio))
+    return idiomas_elegidos(overrides_de_idiomas(leido["data"], idiomas_audio, keep_named=True))

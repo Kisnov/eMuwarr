@@ -64,7 +64,8 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   is set in «Ver pistas» (`upload_checks` «idioma_audio», and the prepared file in `upload_queue._populate_ready`). When
   the track's name states one language beyond doubt («Castellano 5.1»), preparing the upload writes that tag
   (`mkv_remux.build_track_plan`). Any other word in the name leaves it to the user (`emu_format.resolve_audio_language`),
-  whose choice always wins. What the prepared file carries is what counts: with the tracks in «Ninguno», or a file that
+  whose choice always wins on a single file. In a pack it is made once per position, so it only reaches the episodes where
+  neither the tag nor the name of that track says a language (`season_pack._idiomas_del_capitulo`). What the prepared file carries is what counts: with the tracks in «Ninguno», or a file that
   can't be edited (`upload_queue.why_tags_stay_unwritten`), it blocks before queueing. In
   another container the app can't tag it, so an MP4/AVI/TS… only warns to convert it to MKV and an ISO passes. `zxx` is a
   deliberate «no dialogue» tag, valid on every tracker and left out of the release name. Never group the two

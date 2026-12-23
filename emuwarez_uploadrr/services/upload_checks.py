@@ -171,24 +171,42 @@ def _edits_apply(conn: sqlite3.Connection, path: str, link: dict) -> bool:
     return not shared and os.access(path, os.W_OK) and os.access(os.path.dirname(path) or ".", os.W_OK)
 
 
-def _unwritable_tags(conn: sqlite3.Connection, path: str, tracks: list[int]) -> tuple[str, str] | None:
+def _unwritable_tags(conn: sqlite3.Connection, path: str, tracks: list[int],
+                     target: str | None = None) -> tuple[str, str] | None:
     """(message, `fix`) when the language of those untagged audio tracks could not be written in `path`, whether it is
-    chosen or read from their names: the job would only find out after preparing it. None if it can."""
+    chosen or read from their names: the job would only find out after preparing it. None if it can. `target`: where it
+    would be prepared (upload_queue.upload_target), if known."""
     from .upload_queue import why_tags_stay_unwritten
-    why = why_tags_stay_unwritten(path, conn) if tracks else None
+    why = why_tags_stay_unwritten(path, conn, target) if tracks else None
     return why and (t("La pista de audio {tracks} no tiene idioma (und) y no se puede escribir en el archivo: {reason}",
                       tracks=", ".join(map(str, tracks)), reason=why["reason"]), why["fix"])
 
 
+def _single_file_target(conn: sqlite3.Connection, item_id: int, path: str) -> str | None:
+    """Where preparing this movie or episode would leave it, by its current proposal; None without one."""
+    from .nomenclature import get_latest_nomenclature_proposal
+    from .upload_queue import upload_target
+    name = (get_latest_nomenclature_proposal(item_id, conn=conn) or {}).get("proposed_filename")
+    return upload_target(name + os.path.splitext(path)[1], path) if name else None
+
+
 def _pack_unwritable_tags(conn: sqlite3.Connection, plan: dict) -> tuple[str, str] | None:
     """_unwritable_tags for a pack's plan: each message once, with its episodes."""
-    from .season_pack import _numeros
+    from .media_info_service import build_mediainfo_report
+    from .season_pack import _numeros, _sanitize_pack_folder_name
+    from .upload_queue import upload_target
+    episodes = [(ep, ep["source_path"]) for ep in plan.get("episodes") or [] if ep.get("source_path")]
+    target = None
     found: dict[tuple[str, str], list] = {}
-    for ep in plan.get("episodes") or []:
-        number, path = ep.get("episode_number"), ep.get("source_path")
-        tracks = [p["posicion"] for p in plan.get("pistas_sin_idioma") or [] if number in p["capitulos"]]
-        if path and tracks and _se_puede_leer(path) and (why := _unwritable_tags(conn, path, tracks)):
-            found.setdefault(why, []).append(number)
+    for ep, path in episodes:
+        if not path.lower().endswith(".mkv") or not _se_puede_leer(path):
+            continue
+        # The stored path: build_mediainfo_report applies the mappings itself.
+        tracks = build_mediainfo_report(ep.get("raw_source_path") or path, conn=conn).get("untagged_audio") or []
+        if tracks:
+            target = target or upload_target(_sanitize_pack_folder_name(plan["season_pack_title"]), episodes[0][1])
+            if why := _unwritable_tags(conn, path, tracks, target):
+                found.setdefault(why, []).append(ep.get("episode_number"))
     if not found:
         return None
     return (" ".join(t("Capítulo(s) {n}: {aviso}", n=_numeros(eps), aviso=message)
@@ -539,7 +557,9 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         leido = read_tracks_json(local_path) if (local_path or "").lower().endswith(".mkv") else None
         pistas = idiomas_de_las_pistas(local_path, idiomas=elegidos, only_tags=not escribe, read=leido)
         tags = idiomas_de_las_pistas(local_path, only_tags=True, read=leido) if escribe else None
-        bloqueo = _unwritable_tags(conn, local_path, [i for i, c in enumerate(tags or [], 1) if c == "UND"])
+        untagged = [i for i, c in enumerate(tags or [], 1) if c == "UND"]
+        bloqueo = _unwritable_tags(conn, local_path, untagged, _single_file_target(conn, item_id, local_path)) \
+            if untagged else None
         sin_lengua = [i for i, c in enumerate(pistas or [], 1) if c == "UND"]
         falta = bool(sin_lengua) or (pistas is None and audio_sin_idioma(item.get("audio_languages")))
         if falta and not (local_path or "").lower().endswith(".mkv"):

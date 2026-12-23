@@ -249,12 +249,13 @@ def idiomas_por_posicion(idiomas: dict | None) -> dict[int, str]:
     return salida
 
 
-def overrides_de_idiomas(mkv_json: dict | None, idiomas: dict | None) -> dict[int, dict]:
+def overrides_de_idiomas(mkv_json: dict | None, idiomas: dict | None, *, keep_named: bool = False) -> dict[int, dict]:
     """Los overrides de remux ({id de pista: {"language": código}}) de UN fichero
     para los idiomas elegidos por posición de audio, la misma posición que usan
     el asistente y build_mediainfo_report. Solo para pistas sin idioma: un pack
     elige una vez para todos sus capítulos, y en uno que sí trae el idioma no se
-    pisa (build_track_plan tampoco lo haría). What the track's name says doesn't count: the choice wins."""
+    pisa (build_track_plan tampoco lo haría). The choice wins over what the track's name says, except with
+    `keep_named` (a pack): the same position can be another language in an episode whose track says so."""
     elegidos = idiomas_por_posicion(idiomas)
     if not elegidos or not mkv_json:
         return {}
@@ -265,7 +266,9 @@ def overrides_de_idiomas(mkv_json: dict | None, idiomas: dict | None) -> dict[in
             continue
         pista = audio[posicion - 1]
         props = pista.get("properties") or {}
-        if not has_language_tag(props.get("language"), props.get("language_ietf")):
+        tags = props.get("language"), props.get("language_ietf")
+        if not has_language_tag(*tags) and not (
+                keep_named and resolve_audio_language(*tags, props.get("track_name")) != "UND"):
             salida[pista["id"]] = {"language": codigo}
     return salida
 
@@ -707,6 +710,9 @@ def build_track_plan(mkv_json: dict, *, known_resolution: str | None = None,
         # Los mismos canales que el nombre del release; ninguno si no se sabe.
         ch = format_channels(t["audio_channels"])
         t["new_name"] = " - ".join([lang_name, " ".join(x for x in (codec, ch) if x)] + t["qualifiers"])
+        if t["sin_idioma"] and not t["language_after"] and t["current_name"]:
+            # Its own name may be the only clue to the language still to be chosen: «Desconocido» would erase it.
+            t["new_name"] = t["current_name"]
         # La predeterminada es la primera que no es de comentarios ni audiodescripción.
         t["default_after"] = t is principal
 

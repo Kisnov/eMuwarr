@@ -1263,3 +1263,36 @@ def test_the_checks_block_an_untagged_track_only_when_the_job_could_not_tag_it(
     assert r["job"]["status"] == ("failed" if reason else "ready"), r["logs"]
     if not reason:
         assert _mkv_info(r["visto"]["prepared_path"])["pistas"][2][1] == "spa"
+
+
+@pytest.mark.parametrize("left_by, status", [("failed", "ok"), ("completed", "fail"), ("nobody", "fail"),
+                                             ("another name", "fail")])
+def test_the_checks_ignore_the_link_the_job_would_replace(entorno, untagged_mkv, monkeypatch, left_by, status):
+    """A failed job leaves its hard link in the uploads folder. Preparing the file again removes it first, so it doesn't
+    make the file shared; one that another upload seeds, or that this job wouldn't touch, does."""
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
+    _modo(entorno, "solo_renombrar")
+    movie = _pelicula(entorno, untagged_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    entorno["uploads"].mkdir(exist_ok=True)
+    old = entorno["uploads"] / ("Otro.mkv" if left_by == "another name" else f"{PROPUESTO}.mkv")
+    os.link(movie["f"], old)
+    if left_by != "nobody":
+        entorno["conn"].execute(
+            """INSERT INTO upload_jobs (library_item_id, status, stage, title, path, source_path, prepared_path,
+                                        created_at, updated_at)
+               VALUES (?, ?, 'x', 'X', '', '', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""",
+            (movie["id"], "completed" if left_by == "completed" else "failed", str(old)))
+        entorno["conn"].commit()
+
+    check = next(c for c in run_upload_checks(entorno["conn"], movie["id"], scope="content")["checks"]
+                 if c["id"] == "idioma_audio")
+    assert check["status"] == status
+    assert (SHARED in check["message"]) == (status == "fail")
+
+    # The job agrees.
+    r = _subir(entorno, movie["id"], movie["proposal_id"])
+    assert r["job"]["status"] == ("ready" if status == "ok" else "failed"), r["logs"]
+    if status == "ok":
+        assert _mkv_info(r["visto"]["prepared_path"])["pistas"][2][1] == "spa"

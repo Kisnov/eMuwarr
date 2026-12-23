@@ -47,8 +47,7 @@ export const FIELD_INFO = {
   audio: t('Se lee con MediaInfo del archivo real (por pista).'),
   subs: t('Se genera con MediaInfo del archivo real: «SUBS» si tiene pistas de subtítulos.'),
   tag: t('Por defecto, el grupo de release del archivo (columna Grupo de Biblioteca); si no lo tiene, el de Ajustes (o ninguno, con «Subir sin grupo»). En un pack, el de más capítulos, y solo cambia el nombre del pack. Puedes elegir otro de los guardados o «Sin Tag».'),
-  idioma_pista_pack: t('Esta pista de audio no trae idioma, así que el nombre del pack no la incluye. El idioma que elijas vale para todos los capítulos: entra en el nombre del pack, en el de cada capítulo y se escribe en la pista al subir. Sin elegirlo no se puede subir; «Sin diálogo (zxx)» si la pista no tiene diálogo.'),
-  idioma_pista_por_nombre: t('Esta pista de audio no trae la etiqueta de idioma: solo lo dice su nombre. Si eliges otro, vale para todos los capítulos: entra en el nombre del pack, en el de cada capítulo y se escribe en la pista al subir.'),
+  idioma_pista_pack: t('Esta pista de audio no trae idioma, así que el nombre del pack no la incluye. El idioma que elijas vale solo para los capítulos de la etiqueta: entra en el nombre del pack, en el de cada uno de ellos y se escribe en la pista al subir. En los demás se queda el idioma que ya trae la pista o el que dice su nombre. Sin elegirlo no se puede subir; «Sin diálogo (zxx)» si la pista no tiene diálogo.'),
 }
 
 // Same value as the torrent name, just also used as the .mkv container's own
