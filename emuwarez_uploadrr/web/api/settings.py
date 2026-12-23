@@ -503,6 +503,17 @@ def update_settings(
                 detail="; ".join(key_errors),
             )
 
+        # The key tests above go over the network: with the write lock held, qBittorrent's URL must still be the one this
+        # save was checked against. If another save moved it, writing now would bring the old one back, or join it to
+        # a password typed for the other.
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        if ((body.qbit_url is not None or body.qbit_username is not None or body.qbit_password)
+                and (leer_ajuste(conn, "qbit_url") or "") != qbit_antes):
+            raise HTTPException(status_code=409, detail=i18n.t(
+                "Otro cambio ha guardado otra URL de qBittorrent mientras tanto: no se ha guardado nada. Recarga la "
+                "página y vuelve a intentarlo."))
+
         # Antes que las escrituras: si llega a la vez un valor nuevo, gana ese.
         for name in body.clear or []:
             set_setting(conn, _setting_to_clear(name), "")
@@ -513,8 +524,6 @@ def update_settings(
             setting_value = (body.tracker_api_keys or {}).get(setting.tracker) if setting.tracker else getattr(body, field)
             if setting_value is None or (setting.tipo == SECRET and not setting_value.strip()):
                 continue
-            if field == "qbit_url" and setting_value.strip() == qbit_antes.strip():
-                continue  # unchanged: writing it back could undo another save that replaced it meanwhile
             escribir_ajuste(conn, field, setting_value)
         if qbit_movido and not (body.qbit_password or "").strip():
             set_setting(conn, "qbit.password", "")

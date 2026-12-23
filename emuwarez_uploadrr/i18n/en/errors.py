@@ -161,6 +161,11 @@ errors: dict[str, str] = {
     "Demasiados intentos fallidos. Prueba de nuevo en {min} min.": "Too many failed attempts. Try again in {min} min.",
     "Usuario o contraseña incorrectos": "Wrong username or password",
     "No hay ningún cambio que aplicar.": "There is no change to apply.",
+    "Otro cambio ha guardado otra URL mientras tanto: no se ha cambiado nada. Vuelve a abrir la instancia.":
+        "Another change saved a different URL meanwhile: nothing was changed. Open the instance again.",
+    "Otro cambio ha guardado otra URL de qBittorrent mientras tanto: no se ha guardado nada. Recarga la página y "
+    "vuelve a intentarlo.":
+        "Another change saved a different qBittorrent URL meanwhile: nothing was saved. Reload the page and try again.",
     "La contraseña ha cambiado mientras se guardaba: no se ha cambiado nada. Vuelve a intentarlo.":
         "The password changed while saving: nothing was changed. Try again.",
     "La contraseña actual no es correcta.": "The current password is not correct.",

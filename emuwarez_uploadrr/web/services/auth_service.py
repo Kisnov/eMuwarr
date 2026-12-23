@@ -195,11 +195,17 @@ def authenticate(conn: sqlite3.Connection, username: str, password: str) -> dict
     )
     if not cur.rowcount:
         # Changed since it was read. Another login may only have made the hash stronger: then the password is the same.
-        now = conn.execute("SELECT * FROM users WHERE id = ? AND is_active = 1", (user["id"],)).fetchone()
-        if now is None or not verify_password(password, now["password_hash"]):
+        # The lock that UPDATE took is let go first: verifying is slow.
+        conn.rollback()
+        user, new_hash = get_user_by_username(conn, username), None
+        if user is None or not verify_password(password, user["password_hash"]):
             raise AuthError("Credenciales incorrectas")
-        user, new_hash = dict(now), None
-        conn.execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?", (user["id"],))
+        cur = conn.execute(
+            "UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ? AND password_hash = ? AND is_active = 1",
+            (user["id"], user["password_hash"]),
+        )
+        if not cur.rowcount:
+            raise AuthError("Credenciales incorrectas")
     # Asked again: a restore can start during the slow hash above, and it would give up over this change too.
     if new_hash and not restore_running():
         # Not a password change, so neither `updated_at` (it would clear lockouts, see seconds_since_password_change)
@@ -308,7 +314,8 @@ def revoke_other_sessions(conn: sqlite3.Connection, user_id: int, token: str) ->
 
 def confirm_password_unchanged(conn: sqlite3.Connection, user_id: int, verified_hash: str) -> None:
     """Takes the write lock and raises CredentialsChanged if the user's password is no longer the one of
-    `verified_hash`: a change authorized with it, still under way, must not undo a password reset."""
+    `verified_hash`: a change authorized with it, still under way, must not undo a password reset. A login that only made
+    the hash stronger in between also counts as a change (once per user, and trying again works)."""
     if not conn.in_transaction:
         conn.execute("BEGIN IMMEDIATE")
     row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()

@@ -106,8 +106,11 @@ def update_instance(
     enabled: Optional[bool] = None,
     is_4k: Optional[bool] = None,
     is_anime: Optional[bool] = None,
+    seen_url: Optional[str] = None,
     _retries: int = 2,
 ) -> bool:
+    """`seen_url`: a Radarr/Sonarr's URL as it was when the edit was checked (clave_para_el_destino), if that was before
+    this call. ValueError if another edit has changed it since."""
     sets = []
     params = []
     present = moved_to = None
@@ -171,14 +174,13 @@ def update_instance(
                 conn.rollback()
                 raise _MovedMeanwhile()
             if (actual is not None and actual.type != InstanceType.CARPETA.value and before is not None
-                    and params[0] != before[0]):
-                # Asked again of the URL it replaces: another edit may have removed the old one kept «unchanged» above.
-                try:
-                    _url_nueva_valida(url, params[0])
-                except ValueError:
-                    if began:
-                        conn.rollback()
-                    raise
+                    and before[0] != (actual.url if seen_url is None else seen_url)):
+                # Everything was decided for the old URL (kept as it is, or whose key stays): writing it now would bring
+                # it back, or join it to the key of the new one.
+                if began:
+                    conn.rollback()
+                raise ValueError(t("Otro cambio ha guardado otra URL mientras tanto: no se ha cambiado nada. Vuelve a "
+                                   "abrir la instancia."))
             cur = conn.execute(
                 f"UPDATE instances SET {', '.join(sets)} WHERE id = ?",
                 params,
@@ -198,7 +200,7 @@ def update_instance(
             conn.commit()
     except _MovedMeanwhile:
         return update_instance(conn, instance_id, url=url, api_key=api_key, name=name, enabled=enabled,
-                               is_4k=is_4k, is_anime=is_anime, _retries=_retries - 1)
+                               is_4k=is_4k, is_anime=is_anime, seen_url=seen_url, _retries=_retries - 1)
     if dropped:
         from .intake_folder import after_move_cancelled
         moved = get_instance(conn, instance_id)
