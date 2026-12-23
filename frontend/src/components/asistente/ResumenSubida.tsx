@@ -325,7 +325,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   const yaHay = (
     // Uno por tracker elegido, uno debajo de otro.
     <div className="asist-resumen-yahay">
-      {destinos.map(d => <PanelYaHay key={d.id} tracker={d.nombre} esEmu={d.id === 'emu'} yaHay={yaHayEn(d.id)} />)}
+      <PanelesYaHay items={destinos.map(d => ({ id: d.id, tracker: d.nombre, esEmu: d.id === 'emu', yaHay: yaHayEn(d.id) }))} />
     </div>
   )
   if (esTanda) {
@@ -407,6 +407,45 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
       </section>
       {junto}
     </div>
+  )
+}
+
+type ItemYaHay = { id: string; tracker: string; esEmu: boolean; yaHay: YaHay }
+
+// Un panel por tracker elegido. Al marcar uno entra con una altura que crece (y al desmarcarlo sale igual, sin
+// desmontarse hasta acabar) para que el resto de la pantalla no pegue un salto.
+const MS_PANEL = 220
+export function PanelesYaHay({ items }: { items: ItemYaHay[] }) {
+  const [, repintar] = useState(0)
+  const ultimos = useRef<ItemYaHay[]>(items)
+  const salen = useRef(new Map<string, { item: ItemYaHay; idx: number }>())
+  const entrantes = useRef(new Set<string>())
+  const vistos = useRef<Set<string> | null>(null)
+  const ids = items.map(i => i.id).join('|')
+  const vivos = new Set(items.map(i => i.id))
+  // Se decide en el mismo pintado en que desaparece de la lista, para que el nodo siga en el DOM y pueda encogerse
+  // (si no, React lo desmonta y se monta uno nuevo ya encogido: salto igual). Solo animan los que aparecen tras
+  // el primer pintado.
+  ultimos.current.forEach((p, idx) => { if (!vivos.has(p.id) && !salen.current.has(p.id)) salen.current.set(p.id, { item: p, idx }) })
+  for (const id of vivos) salen.current.delete(id)
+  if (vistos.current) for (const i of items) if (!vistos.current.has(i.id)) entrantes.current.add(i.id)
+  useEffect(() => { vistos.current = new Set(items.map(i => i.id)); ultimos.current = items })
+  useEffect(() => {
+    if (!salen.current.size) return
+    const timer = window.setTimeout(() => { salen.current.clear(); repintar(n => n + 1) }, MS_PANEL)
+    return () => window.clearTimeout(timer)
+  }, [ids])
+  const todos = items.map(i => ({ ...i, sale: false }))
+  const fuera = [...salen.current.values()].sort((x, y) => x.idx - y.idx)
+  for (const f of fuera) todos.splice(Math.min(f.idx, todos.length), 0, { ...f.item, sale: true })
+  return (
+    <>
+      {todos.map(i => (
+        <div key={i.id} className={`asist-yahay-envoltorio${i.sale ? ' asist-yahay-sale' : entrantes.current.has(i.id) ? ' asist-yahay-entra' : ''}`} aria-hidden={i.sale || undefined}>
+          <div className="asist-yahay-interior"><div className="asist-yahay-hueco"><PanelYaHay tracker={i.tracker} esEmu={i.esEmu} yaHay={i.yaHay} /></div></div>
+        </div>
+      ))}
+    </>
   )
 }
 
