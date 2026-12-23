@@ -1562,9 +1562,9 @@ def test_un_archivo_editado_que_luego_no_se_puede_enlazar_se_relee_en_radarr(ent
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(upload_folder, "plain_link", sin_espacio)
-    r = _subir(entorno, peli["id"])
+    r = _subir(entorno, peli["id"], peli["proposal_id"])
 
-    assert r["job"]["status"] == "failed" and _sha(peli["f"]) != antes
+    assert r["job"]["status"] == "failed" and _sha(peli["f"]) != antes  # same path, new bytes
     assert r["refrescos"] == [peli["id"]]
 
 
