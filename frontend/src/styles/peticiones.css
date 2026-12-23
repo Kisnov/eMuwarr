@@ -934,6 +934,10 @@
   gap: 8px;
   padding: 8px 0;
 }
+/* Takes the focus after «Reintentar» (the button goes with the error), but it is no control: a ring for the keyboard
+   only, inside the box so that the dialog's scroller doesn't clip it. */
+.pet-cand-cuerpo:focus:not(:focus-visible) { outline: none; }
+.pet-cand-cuerpo:focus-visible { outline-offset: -2px; }
 
 .detail-card.pet-cand {
   padding: 10px 14px;

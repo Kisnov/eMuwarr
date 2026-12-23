@@ -379,6 +379,9 @@
   gap: 8px;
 }
 .hijos-nombre { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-primary); }
+/* Takes the focus after «Reintentar» (the button goes with the error), but it is no control: a ring for the keyboard
+   only. */
+.hijos-nombre:focus:not(:focus-visible) { outline: none; }
 .hijos-cuenta {
   font-variant-numeric: tabular-nums;
   padding: 0 8px;

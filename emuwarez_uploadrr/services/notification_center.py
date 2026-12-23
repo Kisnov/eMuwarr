@@ -296,13 +296,15 @@ def emit(
             (event_type, title, body, link, level, entity_type, entity_id, poster_url, content_title),
         )
         notif_id = int(cur.lastrowid)
-        if commit:
-            conn.commit()
-        # La campana sondeaba cada 30 segundos, así que una notificación podía
-        # tardar medio minuto en aparecer. Solo se avisa si de verdad se
-        # guardó: si el canal UI está desactivado no hay nada que enseñar.
-        if announce:
-            publish(EVENT_NOTIFICATION, {"event_type": event_type, "level": level})
+    # Also when the bell doesn't keep it: Discord/Telegram take up to 10 s each, and the caller's own pending writes
+    # (a set_state before the emit) would hold the database's write lock for that long.
+    if commit:
+        conn.commit()
+    # La campana sondeaba cada 30 segundos, así que una notificación podía
+    # tardar medio minuto en aparecer. Solo se avisa si de verdad se
+    # guardó: si el canal UI está desactivado no hay nada que enseñar.
+    if notif_id and announce:
+        publish(EVENT_NOTIFICATION, {"event_type": event_type, "level": level})
     # Discord/Telegram fan-out is independent of the bell (each has its own
     # enabled flag + event selection).
     if dispatch:

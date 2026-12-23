@@ -146,7 +146,13 @@ export function McpCard({ open = true }: { open?: boolean }) {
     setCreated({ id: result.token.id, name: result.token.name, secret: result.secret })
     setClientName('')
     setScope('read')
-    setStatus(await getMcp())
+    // The token exists now: a failed re-read must not say the creation failed. The new token goes into the list as
+    // the server returned it, and the re-read, when it answers, replaces the whole list.
+    setStatus(prev => (prev && !prev.tokens.some(tk => tk.id === result.token.id)
+      ? { ...prev, tokens: [...prev.tokens, result.token] } : prev))
+    try {
+      setStatus(await getMcp())
+    } catch { /* the list already holds the new token */ }
   })
 
   function confirm() {

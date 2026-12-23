@@ -98,8 +98,21 @@ def test_hiding_redacts_paths_release_and_group_but_not_urls(conn):
         assert "La.Peli.2020.1080p.BluRay-<grupo> ya está" in texto  # otro release, con el grupo tapado
         assert "/data" not in texto and "/config" not in texto and "(2020)" not in texto
         assert "Analizando <ruta>" in texto
-        assert "https://nobs.rawsmoke.net/torrents/7" in texto
+        # The torrent's number says who uploaded what; the rest of its URL and other URLs stay.
+        assert "Torrent URL: https://nobs.rawsmoke.net/torrents/<id>" in texto
+        assert "torrents/7" not in texto
+        assert "https://nobs.rawsmoke.net/api/torrents/filter?api_token=" in texto
         assert "# Rutas, nombre del release y grupos ocultos" in texto
+
+
+def test_hiding_drops_the_number_of_a_torrent_download_link(conn):
+    jid = _subida(conn)
+    append_upload_log(jid, "info", "Descargando https://nobs.rawsmoke.net/torrent/download/12345.abc, listo",
+                      stream="stdout", conn=conn)
+    texto = upload_log(conn, jid, hide=True)
+    assert "https://nobs.rawsmoke.net/torrent/download/<id>, listo" in texto
+    assert "12345" not in texto
+    assert "https://nobs.rawsmoke.net/torrent/download/12345.abc" in upload_log(conn, jid)
 
 
 def test_says_if_the_log_is_missing_lines(conn):

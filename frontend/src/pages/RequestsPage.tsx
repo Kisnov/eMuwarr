@@ -339,17 +339,35 @@ function ReadinessBadge({ status, tracker }: { status: string | null | undefined
 function CandidatesPanel({ requestId }: { requestId: number }) {
   const [candidates, setCandidates] = useState<RequestCandidateResponse[]>([])
   const [loading, setLoading] = useState(true)
+  // A failed read says so, with a retry, instead of «Sin candidatos».
+  const [error, setError] = useState<string | null>(null)
+  const [intento, setIntento] = useState(0)
+  const cuerpo = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    let vigente = true
+    setLoading(true)
+    setError(null)
     getCandidates(requestId)
-      .then(setCandidates)
-      .catch(() => setCandidates([]))
-      .finally(() => setLoading(false))
-  }, [requestId])
+      .then(c => { if (vigente) setCandidates(c) })
+      .catch((e: unknown) => {
+        if (!vigente) return
+        setCandidates([])
+        setError((e instanceof Error && e.message) || t('error desconocido'))
+      })
+      .finally(() => { if (vigente) setLoading(false) })
+    return () => { vigente = false }
+  }, [requestId, intento])
 
   return (
-    <div className="modal-body">
-      {loading ? <LoadingState label={t('Cargando candidatos…')} /> : candidates.length === 0 ? (
+    <div className="modal-body pet-cand-cuerpo" ref={cuerpo} tabIndex={-1}>
+      {loading ? <LoadingState label={t('Cargando candidatos…')} /> : error ? (
+        <ErrorState title={t('No se pudo cargar')} message={error} onRetry={() => {
+          // The retry button goes with the error: the focus stays in the dialog, on its body.
+          setIntento(n => n + 1)
+          cuerpo.current?.focus()
+        }} />
+      ) : candidates.length === 0 ? (
         <div className="empty-inline">{t('Sin candidatos en la biblioteca.')}</div>
       ) : (
         <div className="pet-cand-lista">
