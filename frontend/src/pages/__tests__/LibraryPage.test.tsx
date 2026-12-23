@@ -424,6 +424,24 @@ describe('Clic en la fila', () => {
     expect(document.activeElement).toBe(fila('Alien').querySelector('.lib-title-link'))
   })
 
+  it('pasar de una ficha a otra por su dirección no cuenta como cerrar: Atrás a la lista vuelve a la fila de partida', async () => {
+    await pagina()
+    document.querySelector<HTMLElement>('.bib-scroll')!.scrollTop = 120
+    await pulsar(fila('Alien').querySelector('td.bib-celda-calidad')!)
+    await esperar(() => document.querySelector('h1.bibdet-h1')?.textContent?.includes('Alien'))
+    const navegar = (ruta: string) => act(async () => {
+      window.history.pushState({}, '', ruta)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    // Forward to another item's address: it loads in place of Alien's page.
+    await navegar('/library/3')
+    await esperar(() => document.querySelector('h1.bibdet-h1')?.textContent?.includes('Serie'))
+    await navegar('/library')
+    await esperar(() => document.activeElement?.classList.contains('lib-title-link'))
+    expect(document.activeElement).toBe(fila('Alien').querySelector('.lib-title-link'))
+    expect(document.querySelector<HTMLElement>('.bib-scroll')!.scrollTop).toBe(120)
+  })
+
   it('Atrás desde la ficha también devuelve el foco a la tarjeta que la abrió, en la vista de pósters', async () => {
     await pagina('grid')
     const tarjeta = () => document.querySelector('[data-library-id="2"]')!

@@ -738,6 +738,9 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
   const fichaAbierta = useRef<number | null>(null)
   useEffect(() => {
     if (selected) { fichaAbierta.current = selected.id; return }
+    // Still under an item's address: another item is loading in its place (Back/Forward between items), not a close.
+    // The list place and the item it was left on wait for the real close.
+    if (getDetailIdFromPath('library') != null) return
     const cerrada = fichaAbierta.current
     fichaAbierta.current = null
     const lugar = volverA.current
