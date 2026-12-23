@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -604,3 +605,62 @@ def test_un_uploadrr_emu_sin_config_por_subida_no_se_lanza(db_conn, fake_uploadr
     fila = db_conn.execute("SELECT status, error_message FROM upload_jobs WHERE id = ?", (jid,)).fetchone()
     assert fila["status"] == "failed" and "es anterior a esta versión de eMuwarr" in fila["error_message"]
     assert config.read_bytes() == antes and not config.with_name("config.yaml.bak").exists()
+
+
+def _lineas_registradas(conn, jid):
+    return [r[0] for r in conn.execute(
+        "SELECT message FROM upload_job_logs WHERE upload_job_id = ? ORDER BY sequence", (jid,))]
+
+
+def test_each_output_reader_reuses_one_connection_for_the_whole_job(db_conn, monkeypatch):
+    """Opening (and closing, with its WAL checkpoint) a connection per Uploadrr line was the cost: one per stream."""
+    import subprocess
+    import sys
+    jid = _job(db_conn)
+    abiertas = []
+    real = ejecucion._get_db_conn
+
+    def _abre():
+        conn = real()
+        abiertas.append(conn)
+        return conn
+
+    monkeypatch.setattr(ejecucion, "_get_db_conn", _abre)
+    proc = subprocess.Popen(
+        [sys.executable, "-c", "import sys\nfor i in range(40): print(f'out {i}')\nprint('err', file=sys.stderr)"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True)
+
+    code, timed_out, out, err = ejecucion._leer_y_esperar(jid, proc, 30, [], lambda _l: None)
+
+    assert (code, timed_out, len(out), err) == (0, False, 40, ["err"])
+    assert len(abiertas) == 2
+    lineas = _lineas_registradas(db_conn, jid)
+    assert sorted(lineas) == sorted([f"out {i}" for i in range(40)] + ["err"])
+    for conn in abiertas:  # closed when its stream ended
+        with pytest.raises(sqlite3.ProgrammingError):
+            conn.execute("SELECT 1")
+
+
+def test_a_line_that_fails_to_save_does_not_lose_the_next_ones(db_conn, monkeypatch):
+    import subprocess
+    import sys
+    jid = _job(db_conn)
+    real = ejecucion.append_upload_log
+    fallos = []
+
+    def _una_falla(job_id, level, message, **kw):
+        if message == "out 1" and not fallos:
+            fallos.append(kw["conn"])
+            raise RuntimeError("database is locked")
+        return real(job_id, level, message, **kw)
+
+    monkeypatch.setattr(ejecucion, "append_upload_log", _una_falla)
+    proc = subprocess.Popen([sys.executable, "-c", "for i in range(4): print(f'out {i}')"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True)
+
+    ejecucion._leer_y_esperar(jid, proc, 30, [], lambda _l: None)
+
+    assert _lineas_registradas(db_conn, jid) == ["out 0", "out 2", "out 3"]
+    assert len(fallos) == 1 and fallos[0] is not None
+    with pytest.raises(sqlite3.ProgrammingError):  # the failed line's connection was dropped, the next one is new
+        fallos[0].execute("SELECT 1")
