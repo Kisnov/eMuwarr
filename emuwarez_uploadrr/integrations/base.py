@@ -172,12 +172,14 @@ def request_json(
     al_responder: Optional[Callable[[Any], Any]] = None,
     sin_redirecciones: bool = False,
     solo_seguras: bool = False,
+    lectura_larga: bool = False,
 ) -> Any:
     """The JSON of the response; IntegrationError (without the URL's keys) on any failure. `al_responder`, if given,
     gets the response headers of every answer, an HTTP error too (the tracker clients read their rate limit there).
     `sin_redirecciones` and `solo_seguras` go to `http_cliente.pedir`: the first refuses every redirect, the second is
     for a key in the URL (it only follows https redirects to the same server). With `api_key` (X-Api-Key) a redirect
-    is only followed to the same server or its http to https upgrade (`solo_mismo_servidor`)."""
+    is only followed to the same server or its http to https upgrade (`solo_mismo_servidor`). `lectura_larga` (a whole
+    Radarr/Sonarr library) gives the call the longer limits of `http_cliente.plazos`."""
     req_headers = {"Accept": "application/json", "User-Agent": "emuwarr-cli/2"}
     if headers:
         req_headers.update(headers)
@@ -189,6 +191,7 @@ def request_json(
     if data is not None:
         body = json.dumps(data).encode("utf-8")
         req_headers["Content-Type"] = "application/json"
+    red, plazo = http_cliente.plazos(timeout, lectura_larga=lectura_larga)
 
     def _al_responder(cabeceras: Any) -> None:
         if al_responder is not None:
@@ -200,7 +203,7 @@ def request_json(
     def _do_request() -> Any:
         try:
             respuesta = http_cliente.pedir(
-                method, url, cabeceras=req_headers, contenido=body, timeout=timeout, verify=verify_ssl,
+                method, url, cabeceras=req_headers, contenido=body, timeout=red, verify=verify_ssl,
                 sin_redirecciones=sin_redirecciones, solo_seguras=solo_seguras,
                 solo_mismo_servidor=solo_mismo_servidor,
             )
@@ -233,9 +236,9 @@ def request_json(
     # The UI gets a short sentence (error_messages); the detail, keys masked, goes to the log.
     sitio = site_of(safe_url)
     try:
-        return http_cliente.con_plazo(_do_request, timeout + 5)
+        return http_cliente.con_plazo(_do_request, plazo)
     except http_cliente.PlazoAgotado:
-        logger.warning("%s %s: plazo de %s s agotado", method, safe_url, timeout + 5)
+        logger.warning("%s %s: plazo de %s s agotado", method, safe_url, plazo)
         raise IntegrationError(connection_error_message(sitio, timed_out=True)) from None
     except http_cliente.ErrorHTTP as exc:
         # El cuerpo de error puede repetir la URL pedida, clave incluida.

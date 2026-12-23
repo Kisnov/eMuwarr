@@ -60,7 +60,8 @@ def get_command_status(url: str, api_key: str, command_id: int) -> dict[str, Any
 
 
 def get_movies(url: str, api_key: str) -> list[dict[str, Any]]:
-    data = request_json("GET", build_url(url, "/api/v3/movie"), api_key=api_key)
+    # The whole library in one answer: a long read (on a big library it can pass the usual limit).
+    data = request_json("GET", build_url(url, "/api/v3/movie"), api_key=api_key, lectura_larga=True)
     if not es_lista_de_fichas(data):
         raise IntegrationError(t("Radarr no ha devuelto la lista de películas"))
     return data

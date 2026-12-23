@@ -227,6 +227,39 @@ def test_una_lectura_larga_de_arr_tiene_mas_plazo(http_falso, plazo_agotado):
     assert plazo_agotado[-1] == 20
 
 
+def test_la_sincronizacion_de_biblioteca_lee_el_catalogo_entero_con_plazo_largo(http_falso, plazo_agotado):
+    """The library sync's full reads (movies, series, a series' files) get the long-read limit; the rest keep 25 s."""
+    from emuwarez_uploadrr.integrations import radarr, sonarr
+    base = "http://radarr:7878"
+    for leer in (lambda: radarr.get_movies(base, "k"), lambda: sonarr.get_series(base, "k"),
+                 lambda: sonarr.get_episode_files(base, "k", 1)):
+        with pytest.raises(IntegrationError, match="tiempo de espera agotado"):
+            leer()
+    assert plazo_agotado == [80] * 3  # request_json's 20 s timeout, times four
+    with pytest.raises(IntegrationError):
+        sonarr.get_episodes(base, "k", 1)
+    assert plazo_agotado[-1] == 25
+    assert http_falso.peticiones == []
+
+
+def test_una_lectura_larga_tambien_espera_mas_al_primer_byte(monkeypatch):
+    """Raising only the clock limit would still end a slow library read at httpx's read timeout."""
+    import httpx
+
+    from emuwarez_uploadrr.integrations import radarr
+    timeouts: list[float] = []
+
+    def pedir(metodo, url, **kw):
+        timeouts.append(kw["timeout"])
+        return httpx.Response(200, content=b'[{"id": 1}]')
+
+    monkeypatch.setattr(http_cliente, "pedir", pedir)
+    assert radarr.get_movies("http://radarr:7878", "k") == [{"id": 1}]
+    assert radarr.radarr_get_movies({"url": "http://radarr:7878", "api_key": "k"}) == [{"id": 1}]
+    radarr.get_root_folders("http://radarr:7878", "k")  # a small read keeps the usual timeout
+    assert timeouts == [75, 55, 20]  # request_json (20 s) and arr_request (15 s) long reads, then a small one
+
+
 def test_la_prueba_de_un_tracker_tiene_plazo(http_falso, plazo_agotado, limitador_emuwarez):
     """A tracker probe whose DNS never answers ends at PLAZO_PRUEBA, as a timeout, instead of hanging the request."""
     from emuwarez_uploadrr.services.integration_tests import PLAZO_PRUEBA, test_emuwarez_connection
