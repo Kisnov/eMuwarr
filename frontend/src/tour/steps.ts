@@ -10,7 +10,7 @@ export const TOUR_STEPS: TourStep[] = [
     tab: 'dashboard',
     selector: '[data-tour="dashboard-sync-buttons"]',
     title: t('Sincronizar todo'),
-    description: t('Trae los cambios de Radarr/Sonarr, lo nuevo del catálogo de eMuwarez y las peticiones abiertas, una sincronización tras otra. La barra de arriba enseña cuál va.'),
+    description: t('Trae los cambios de Radarr/Sonarr, lo nuevo del catálogo de tus trackers y las peticiones abiertas, una sincronización tras otra. La barra de arriba enseña cuál va.'),
   },
   {
     id: 'dashboard-ready',

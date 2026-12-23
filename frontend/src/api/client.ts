@@ -66,6 +66,15 @@ export function endSession(): void {
   unauthorizedHandler?.()
 }
 
+// What every 401 does, whichever client got it (the JSON one below, or a file transfer): the token goes and the app
+// leaves for the login screen, unless a restore that closed the sessions is holding the exit. Returns the error to throw.
+export function handleUnauthorized(): ApiClientError {
+  clearToken()
+  if (salidaRetenida) salidaPendiente = true
+  else unauthorizedHandler?.()
+  return new ApiClientError(t('No autorizado'), 401, null)
+}
+
 export class ApiClientError extends Error {
   status: number
   body: unknown
@@ -163,12 +172,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     )
   }
 
-  if (resp.status === 401) {
-    clearToken()
-    if (salidaRetenida) salidaPendiente = true
-    else unauthorizedHandler?.()
-    throw new ApiClientError(t('No autorizado'), 401, null)
-  }
+  if (resp.status === 401) throw handleUnauthorized()
 
   // Reading the body can fail too, and for the same kind of reason: a proxy
   // that truncates the response, or one that answers with an HTML error page

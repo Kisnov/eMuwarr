@@ -15,8 +15,8 @@ The rules are data of each tracker (`Tracker.language_rules` and its flags in se
   categorías Latino. VHS/Retro y Documentales no se eligen solas. The Catalan-only audio counts only for an anime
   series: «Anime en Catalan» is a series category (it needs season and episode), and the staff does not take other
   series or films with only Catalan audio.
-- English-speaking (`english`): the original language is English and the file keeps that English audio (a dub into
-  English is not enough). Castilian or any other track may come along.
+- English-speaking (`english`): English audio or English subtitles, whatever the original language; each tracker adds
+  its own from its file (`english_subtitles`, `original_audio`, `accepts_nordic`, see _english_rules).
 - Latin (`latin`, Lat-Team): the original-language audio plus the Latino dub. Without a Latino dub, Spanish subtitles
   (the name gets [SUBS]) or, only when no Latino dub exists, a Castilian dub ([CAST]); the app cannot know that, so it
   warns in the reason. A Spanish-language original passes on its own.
@@ -146,25 +146,71 @@ def _other_rules(tracker, item: dict, anime: bool) -> Rules:
     return Rules(True, reason, variant)
 
 
+# Nordic languages a tracker with `accepts_nordic` counts as English (DarkPeers' «English/NORDiC»).
+_NORDIC = frozenset({"SWE", "NOR", "DAN", "FIN", "ICE"})
+
+
 def _english_rules(tracker, item: dict, anime: bool) -> Rules:
-    audio_langs = item.get("audio_languages")
-    original = item.get("original_language")
-    if format_language(original or "") in (None, "UNK"):
-        # Unknown blocks, as with the audio. Radarr/Sonarr give it at each library sync; a folder instance never does.
-        return Rules(False, i18n.t(
-            "{tracker} pide el audio original en inglés y no se sabe el idioma original de esta ficha (lo da "
-            "Radarr/Sonarr al sincronizar la biblioteca).", tracker=tracker.nombre), None)
-    if format_language(original) != "ENG":
-        return Rules(False, i18n.t(
-            "{tracker} solo admite contenido con el audio original en inglés, y el idioma original es {original}.",
-            tracker=tracker.nombre, original=format_language(original)), None)
+    """The English-speaking trackers (rules of 23/12/2026, docs/trackers-ids.md). None asks for an English original:
+    what they ask is that an English speaker can follow it, with English audio or English subtitles, and each one adds
+    its own (`english_subtitles`, `original_audio`, `accepts_nordic` in its file). A rule a tracker only recommends
+    is a notice in the reason, not a block."""
+    english = {"ENG"} | (_NORDIC if tracker.accepts_nordic else set())
+    audio_langs, sub_langs = item.get("audio_languages"), item.get("subtitle_languages")
+    variant = "anime" if anime else None
     if solo_sin_dialogo(audio_langs):
-        return Rules(True, i18n.t("Sin diálogo (zxx), y el idioma original es el inglés."), "anime" if anime else None)
-    if "ENG" not in _split_languages(audio_langs):
+        return Rules(True, i18n.t("Sin diálogo (zxx): no hacen falta audio ni subtítulos en inglés."), variant)
+    audio = {_language(c) for c in _split_languages(audio_langs)}
+    english_audio = bool(audio & english)
+    english_subs = bool(set(_split_languages(sub_langs)) & english)
+    code = _language(format_language(item.get("original_language") or ""))
+    known = code not in (None, "UNK")
+    in_english = known and code in english
+    notices: list[str] = []
+    # How the reasons name the languages that count: «inglés», or «inglés o nórdico» where Nordic counts too.
+    lang = i18n.t("inglés o nórdico") if tracker.accepts_nordic else i18n.t("inglés")
+
+    if not (english_audio or english_subs):
+        if tracker.english_subtitles != "advisory":
+            return Rules(False, i18n.t(
+                "{tracker} pide audio o subtítulos en {lengua}: ni el audio ({audio}) ni los subtítulos ({subs}) lo "
+                "están.", tracker=tracker.nombre, lengua=lang, audio=_short_langs(audio_langs),
+                subs=_short_langs(sub_langs)), None)
+    if tracker.english_subtitles == "advisory" and not english_subs and known and not in_english:
+        notices.append(i18n.t("Sin subtítulos en inglés: en {tracker} se puede sustituir por una copia que los "
+                              "lleve.", tracker=tracker.nombre))
+    if tracker.english_subtitles == "required" and not english_subs and not in_english:
+        if not known:
+            return Rules(False, i18n.t(
+                "{tracker} pide subtítulos en inglés en lo que no está en inglés, y no se sabe el idioma original de "
+                "esta ficha (lo da Radarr/Sonarr al sincronizar la biblioteca).", tracker=tracker.nombre), None)
         return Rules(False, i18n.t(
-            "{tracker} pide el audio original en inglés, y el audio ({audio}) no lo lleva.",
-            tracker=tracker.nombre, audio=_short_langs(audio_langs)), None)
-    return Rules(True, i18n.t("Audio original en inglés."), "anime" if anime else None)
+            "{tracker} pide subtítulos en inglés en lo que no está en inglés (el original es {original}), y los "
+            "subtítulos ({subs}) no los llevan.", tracker=tracker.nombre, original=code,
+            subs=_short_langs(sub_langs)), None)
+
+    # A Spanish original is either Spanish (_latin_rules says the same).
+    original_audio = known and bool(audio & ({"ESP", "LAT"} if code in ("ESP", "LAT") else {code}))
+    if tracker.original_audio == "required" and not english_audio and not original_audio:
+        if not known:
+            return Rules(False, i18n.t(
+                "{tracker} pide el audio original si no hay audio en {lengua}, y no se sabe el idioma original de esta "
+                "ficha (lo da Radarr/Sonarr al sincronizar la biblioteca).", tracker=tracker.nombre, lengua=lang), None)
+        return Rules(False, i18n.t(
+            "{tracker} pide el audio original ({original}) si no hay audio en {lengua}, y el audio ({audio}) no lo "
+            "lleva.", tracker=tracker.nombre, original=code, lengua=lang, audio=_short_langs(audio_langs)), None)
+    if tracker.original_audio == "advisory" and known and not original_audio:
+        notices.append(i18n.t("{tracker} recomienda el audio original ({original}), y este no lo lleva.",
+                              tracker=tracker.nombre, original=code))
+
+    if english_audio:
+        reason = i18n.t("Audio en {lengua}.", lengua=lang)
+    elif english_subs:
+        reason = i18n.t("Subtítulos en {lengua}, sin audio en {lengua} ({audio}).", lengua=lang,
+                        audio=_short_langs(audio_langs))
+    else:
+        reason = i18n.t("Sin audio ni subtítulos en inglés, y {tracker} no lo prohíbe.", tracker=tracker.nombre)
+    return Rules(True, " ".join([reason, *notices]), variant)
 
 
 # Codes that name one spoken language two ways: Radarr/Sonarr's original language («Spanish (Latino)», «Flemish»,
@@ -219,7 +265,7 @@ def rules_for(tracker_id: str, item: dict, *, anime: bool = False) -> Rules:
     """Si `item` (una fila de library_items, con sus `audio_languages` / `subtitle_languages`) se puede subir a ese
     tracker, por qué, y su variante de categoría. Un tracker desconocido es un ValueError (trackers.obtener)."""
     tracker = obtener(tracker_id)
-    # An English-speaking tracker still asks for an English original (_english_rules).
+    # An English-speaking tracker says it its own way (_english_rules).
     if solo_sin_dialogo(item.get("audio_languages")) and tracker.language_rules != ENGLISH_RULES:
         return Rules(True, i18n.t("Sin diálogo (zxx): no hay nada que doblar."), "anime" if anime else None)
     if tracker.language_rules == EMU_RULES:

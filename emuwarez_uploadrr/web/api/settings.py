@@ -16,13 +16,14 @@ logger = logging.getLogger("emuwarez.settings")
 
 from pydantic import BaseModel, Field, field_validator
 
-from ..dependencies import require_auth
+from ..dependencies import open_db, require_auth
 from ... import i18n
 from ...i18n import set_language, t
-from ..runtime import _db_path
-from ...services.settings import escribir_ajuste, estado_secreto, leer_ajuste, set_setting
+from ...services.settings import begin_write_if_same, escribir_ajuste, estado_secreto, get_setting_canonical, leer_ajuste, set_setting
 from ...services.library.excluded_groups import excluded_groups
-from ...services.ajustes_registro import AJUSTES, SECRET, error_de, error_de_url_app, error_de_url_publica
+from ...services.ajustes_registro import (
+    AJUSTES, ERROR_URL_QBIT_CON_CREDENCIALES, SECRET, error_de, error_de_url_app, error_de_url_publica,
+)
 from ...services.uploadrr_contract import DEFAULT_ALLOWED_ROOTS
 from ...services.source_assistant import EMU_PROVIDERS
 from ...services.notification_center import EVENT_TYPES, channel_events
@@ -32,7 +33,7 @@ from ...services.tracker_options import (
 )
 from ...services.trackers import EMU, TRACKERS
 from ...services.integration_tests import test_tmdb_connection, test_emuwarez_connection
-from ...database import get_setting_canonical
+from ...integrations.base import lleva_credenciales, url_ilegible
 from ...integrations.qbittorrent import misma_webui
 
 router = APIRouter(tags=["settings"])
@@ -302,13 +303,6 @@ def _read_upload_tags(conn) -> list[str]:
     return list(dict.fromkeys([default, *saved]))
 
 
-def _get_conn():
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
-
-
 def _build_response(conn) -> SettingsResponse:
     raw_priority = get_setting_canonical(conn, "provider_priority_order")
     try:
@@ -381,7 +375,7 @@ def _build_response(conn) -> SettingsResponse:
 
 @router.get("/settings", response_model=SettingsResponse)
 def get_settings(current_user: dict = Depends(require_auth)) -> SettingsResponse:
-    with _get_conn() as conn:
+    with open_db() as conn:
         return _build_response(conn)
 
 
@@ -463,7 +457,7 @@ def update_settings(
             detail="; ".join(errors),
         )
 
-    with _get_conn() as conn:
+    with open_db() as conn:
         groups_before = excluded_groups(conn)
         # Live-validate any new TMDb/eMuwarez key BEFORE writing anything else —
         # an invalid key must abort the whole save, not just that field.
@@ -474,6 +468,14 @@ def update_settings(
         # user is told instead of losing it silently. Emptying the URL (qBittorrent removed) just forgets it. Checked
         # first, so a refused save doesn't spend the TMDb/eMuwarez key tests.
         qbit_antes = leer_ajuste(conn, "qbit_url") or ""
+        # A new URL with `user:password@` would be stored and shown verbatim; one saved by an earlier version still
+        # saves unchanged (the form always sends it back).
+        if body.qbit_url is not None and body.qbit_url.strip() != qbit_antes.strip():
+            if lleva_credenciales(body.qbit_url):
+                raise HTTPException(status_code=422, detail=i18n.t(ERROR_URL_QBIT_CON_CREDENCIALES))
+            if url_ilegible(body.qbit_url):
+                raise HTTPException(status_code=422, detail=i18n.t(
+                    "La URL de qBittorrent debe empezar por http:// o https:// e incluir un host válido"))
         qbit_movido = (body.qbit_url is not None and bool(body.qbit_url.strip() or qbit_antes.strip())
                        and not misma_webui(body.qbit_url, qbit_antes))
         if (qbit_movido and body.qbit_url.strip() and not (body.qbit_password or "").strip()
@@ -500,6 +502,15 @@ def update_settings(
                 status_code=422,
                 detail="; ".join(key_errors),
             )
+
+        # The key tests above go over the network: with the write lock held, qBittorrent's URL must still be the one this
+        # save was checked against. If another save moved it, writing now would bring the old one back, or join it to
+        # a password typed for the other.
+        qbit_same = begin_write_if_same(conn, "qbit_url", qbit_antes)
+        if not qbit_same and (body.qbit_url is not None or body.qbit_username is not None or body.qbit_password):
+            raise HTTPException(status_code=409, detail=i18n.t(
+                "Otro cambio ha guardado otra URL de qBittorrent mientras tanto: no se ha guardado nada. Recarga la "
+                "página y vuelve a intentarlo."))
 
         # Antes que las escrituras: si llega a la vez un valor nuevo, gana ese.
         for name in body.clear or []:

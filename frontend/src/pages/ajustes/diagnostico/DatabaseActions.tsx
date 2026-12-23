@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { runIntegrityCheck, runVacuum } from '../../../api/maintenance'
+import { previewVacuum, runIntegrityCheck, runVacuum } from '../../../api/maintenance'
+import { useMaintenanceRuns } from '../../../hooks/useMaintenanceRuns'
+import { MaintenanceResult } from '../MaintenanceResult'
 import { useSettingsMessage } from '../mensajes'
 import { t, tj } from '../../../i18n'
 
@@ -9,28 +11,34 @@ export function DatabaseActions({ onRefresh }: { onRefresh: () => void }) {
   const [vacuumConfirm, setVacuumConfirm] = useState('')
   const showMessage = useSettingsMessage()
 
-  async function handleIntegrity() {
+  // The check and VACUUM go on in the server: this card follows them, also after leaving the page.
+  const { runs, start } = useMaintenanceRuns(operation => { if (operation === 'vacuum') onRefresh() })
+  const checking = !!runs.integrity_check?.running
+  const compacting = !!runs.vacuum?.running
+  const blocked = busy || checking || compacting
+
+  async function attempt(action: () => Promise<void>) {
+    if (blocked) return
     setBusy(true)
     try {
-      const r = await runIntegrityCheck()
-      showMessage(r.ok, r.ok ? `✓ ${r.message}` : `✗ ${r.message || r.error}`)
+      await action()
     } catch (e: unknown) {
       showMessage(false, `✗ ${e instanceof Error ? e.message : String(e)}`)
     } finally { setBusy(false) }
   }
 
-  async function handleVacuum(dry: boolean) {
-    if (!dry && vacuumConfirm !== 'MANTENIMIENTO_DB') {
+  const handleIntegrity = () => attempt(() => start('integrity_check', runIntegrityCheck))
+
+  const handlePreview = () => attempt(async () => {
+    const r = await previewVacuum()
+    showMessage(r.ok, r.ok ? `✓ ${r.message}` : `✗ ${r.error}`)
+  })
+
+  async function handleVacuum() {
+    if (vacuumConfirm !== 'MANTENIMIENTO_DB') {
       showMessage(false, t('Escribe MANTENIMIENTO_DB para confirmar')); return
     }
-    setBusy(true)
-    try {
-      const r = await runVacuum({ dry_run: dry, apply: !dry, confirmation: dry ? undefined : vacuumConfirm })
-      showMessage(r.ok ?? false, r.ok ? `✓ ${r.message}` : `✗ ${r.error}`)
-      if (r.ok && !dry) onRefresh()
-    } catch (e: unknown) {
-      showMessage(false, `✗ ${e instanceof Error ? e.message : String(e)}`)
-    } finally { setBusy(false) }
+    await attempt(() => start('vacuum', () => runVacuum(vacuumConfirm)))
   }
 
   return (
@@ -53,10 +61,17 @@ export function DatabaseActions({ onRefresh }: { onRefresh: () => void }) {
         className="form-input aj-campo-ancho"
       />
       <div className="aj-flex-8 aj-wrap">
-        <button className="btn btn-secondary" onClick={handleIntegrity} disabled={busy}>{t('Verificar integridad')}</button>
-        <button className="btn btn-secondary" onClick={() => handleVacuum(true)} disabled={busy}>{t('Previsualizar VACUUM')}</button>
-        <button className="btn btn-danger" onClick={() => handleVacuum(false)} disabled={busy}>{t('Ejecutar VACUUM')}</button>
+        {/* aria-disabled: they take a while, and a disabled button would drop the keyboard focus. */}
+        <button className="btn btn-secondary" onClick={handleIntegrity} aria-disabled={blocked || undefined}>
+          {checking ? t('Verificando…') : t('Verificar integridad')}
+        </button>
+        <button className="btn btn-secondary" onClick={handlePreview} aria-disabled={blocked || undefined}>{t('Previsualizar VACUUM')}</button>
+        <button className="btn btn-danger" onClick={handleVacuum} aria-disabled={blocked || undefined}>
+          {compacting ? t('Compactando…') : t('Ejecutar VACUUM')}
+        </button>
       </div>
+      <MaintenanceResult run={runs.integrity_check} />
+      <MaintenanceResult run={runs.vacuum} />
     </div>
   )
 }

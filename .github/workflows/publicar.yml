@@ -38,8 +38,11 @@ on:
 
 permissions: {}
 
+# One at a time, and every pending run waits its turn: without the queue a later push to dev (or the daily ghcr
+# cleanup) would replace a pending, hand-started release.
 concurrency:
   group: publicar
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -73,6 +76,25 @@ jobs:
             echo "::error::solo_prueba y ref no se combinan: :dev es la punta de dev."
             exit 1
           fi
+          # A ref publishes only code dev already has (never multitracker or another branch). Resuming with
+          # ref=release/vX.Y.Z is the version commit on top of one from dev, and it changes only __version__.
+          if [ -n "$REF" ]; then
+            git fetch -q origin +refs/heads/dev:refs/remotes/origin/dev
+            probado=HEAD
+            # And within that file only the `__version__ =` line may change, to exactly one plain X.Y.Z line.
+            if git log -1 --format=%s | grep -q '^chore: versión ' &&
+               [ "$(git diff --name-only HEAD^ HEAD)" = emuwarez_uploadrr/__init__.py ] &&
+               [ "$(git show HEAD:emuwarez_uploadrr/__init__.py | grep -c '^__version__ =')" = 1 ] &&
+               git show HEAD:emuwarez_uploadrr/__init__.py | grep -qxE '__version__ = "[0-9]+\.[0-9]+\.[0-9]+"' &&
+               cmp -s <(git show HEAD^:emuwarez_uploadrr/__init__.py | grep -v '^__version__ =') \
+                      <(git show HEAD:emuwarez_uploadrr/__init__.py | grep -v '^__version__ ='); then
+              probado=HEAD^
+            fi
+            if ! git merge-base --is-ancestor "$probado" origin/dev; then
+              echo "::error::El commit de ref no está en dev: solo se publican versiones de commits de dev."
+              exit 1
+            fi
+          fi
           # El flujo ejecuta los scripts del commit elegido: uno que no publica el manifiesto en la rama version no sirve.
           if [ -n "$REF" ] && ! grep -q '^RAMA = "version"' scripts/publicar_version.py 2>/dev/null; then
             echo "::error::El commit de ref es demasiado antiguo: su scripts/publicar_version.py publica el manifiesto en un repo que ya no existe."
@@ -81,6 +103,17 @@ jobs:
           if [ "$RAMA" = multitracker ] && [ "$PRUEBA" != true ] && [ "$EVENTO" != push ]; then
             echo "::error::Desde multitracker solo se construye :multitracker (solo_prueba); las versiones salen de dev."
             exit 1
+          fi
+          # Push builds queue behind each other (queue: max) and arm64 is slow: if the branch has already moved on
+          # with files outside paths-ignore, that push queued a newer run that builds its tip (fusionar-dependabot.yml
+          # dispatches one for its merges), so this one builds nothing. Docs-only pushes start no run, and a failed
+          # fetch or diff still builds.
+          if [ "$EVENTO" = push ] &&
+             git fetch -q origin "+refs/heads/$RAMA:refs/remotes/origin/$RAMA" &&
+             [ -n "$(git diff --name-only "$GITHUB_SHA" "refs/remotes/origin/$RAMA" | grep -vE '^docs/|\.md$')" ]; then
+            echo "::notice::$RAMA ya ha avanzado: la construirá la ejecución que espera en la cola."
+            echo "accion=ninguna" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           if [ "$PRUEBA" = true ] || [ "$EVENTO" = push ]; then
             echo "accion=prueba" >> "$GITHUB_OUTPUT"
@@ -112,7 +145,7 @@ jobs:
           REF: ${{ inputs.ref }}
         run: |
           if [ "$ACCION" = publicar ]; then
-            git fetch -q origin refs/heads/dev:refs/remotes/origin/dev
+            git fetch -q origin +refs/heads/dev:refs/remotes/origin/dev
             # Re-ejecución de un intento que falló después de subir la versión: se completa esa, no otra, aunque
             # dev ya haya avanzado. La versión es el primer commit de dev sobre el que se lanzó este flujo.
             subida=""
@@ -346,12 +379,23 @@ jobs:
           [[ "$failed" = 0 ]]
           echo "digest=$INDEX_DIGEST" >> "$GITHUB_OUTPUT"
 
-      - name: Promover la imagen de desarrollo
+      - id: promover
+        name: Promover la imagen de desarrollo
         if: env.ACCION == 'prueba' && github.ref_name == 'dev'
         env:
           INDEX_DIGEST: ${{ steps.validada.outputs.digest }}
+          COMMIT: ${{ steps.sello.outputs.commit }}
         run: |
           imagen=ghcr.io/kisnov/emuwarr
+          # Same rule as decidir, now at the end of the build: if dev gained files outside paths-ignore meanwhile,
+          # that push queued a run that builds and promotes the newer tip (a Dependabot merge, which starts no push
+          # run, dispatches one), so :dev stays put and this build keeps only its immutable candidate tag. A docs-only
+          # push starts no run, so this is still dev's newest image and :dev moves. A failed fetch or diff still promotes.
+          if git fetch -q origin +refs/heads/dev:refs/remotes/origin/dev &&
+             [ -n "$(git diff --name-only "$COMMIT" refs/remotes/origin/dev | grep -vE '^docs/|\.md$')" ]; then
+            echo "::notice::dev ha avanzado durante la construcción: :dev lo moverá la ejecución que espera en la cola."
+            exit 0
+          fi
           docker buildx imagetools create --tag "$imagen:dev" "$imagen@$INDEX_DIGEST"
 
       # Con la imagen ya subida, y todo a la vez: si dev ha avanzado durante los tests (o main no es un

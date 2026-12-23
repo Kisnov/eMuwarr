@@ -14,9 +14,9 @@ in-process mechanism:
 Reuses existing sync functions/logging wherever they already exist:
 - library sync reuses services.library.sync_all() (already logs to
   task_runs under the name "sync-library").
-- full eMuwarez catalogue sync reuses services.emu_catalog.start_emu_sync_background(mode="full");
+- full catalogue sync (every tracker with a key) reuses services.emu_catalog.start_emu_sync_background(mode="full");
   with an upload running it is skipped and retried on the next tick.
-- eMuwarez request sync reuses services.requests.sync_emu_requests()
+- request sync (every tracker with a key) reuses services.requests.sync_emu_requests()
   (already logs to task_runs under "sync-emu-requests", and already
   enforces the 1-hour minimum via can_sync_requests()).
 """
@@ -34,6 +34,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..i18n import N_, language, t
 from ..integrations.base import texto_de_error
+from .background_runs import AlreadyRunning, BackgroundRuns, Finish
 from .events import EVENT_TASK, EVENT_TASK_SKIPPED, EVENT_TASK_STARTED, publish
 from .structured_log import duration_ms, log_event
 
@@ -70,19 +71,19 @@ DEFAULT_TASKS: list[tuple[str, str, str, int, int, int, Optional[str]]] = [
     (
         TASK_EMU_SYNC,
         N_("Sincronizar peticiones"),
-        N_("Descarga las peticiones abiertas de eMuwarez y de cada otro tracker con clave, y las cruza con tu biblioteca. Una vez al día, para gastar pocas llamadas de la API."),
+        N_("Descarga las peticiones abiertas de cada tracker con clave, y las cruza con tu biblioteca. Una vez al día, para gastar pocas llamadas de la API."),
         1440, 60, 1, None,
     ),
     (
         TASK_EMU_CATALOG_FULL,
         N_("Sincronizar catálogo (completo)"),
-        N_("Vuelve a descargar todo el catálogo de eMuwarez y de cada otro tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez al mes: los nuevos ya entran cada día."),
+        N_("Vuelve a descargar todo el catálogo de cada tracker con clave, lo único que detecta los torrents borrados del tracker. Una vez al mes: los nuevos ya entran cada día."),
         MONTHLY_MINUTES, 1440, 1, None,
     ),
     (
         TASK_EMU_CATALOG_NEW,
         N_("Sincronizar catálogo (nuevo)"),
-        N_("Lee solo los torrents nuevos del catálogo de eMuwarez y de cada otro tracker con clave, y los que un moderador aprobó tarde: unas pocas llamadas de la API por tracker. Los borrados los ve la completa."),
+        N_("Lee solo los torrents nuevos del catálogo de cada tracker con clave, y los que un moderador aprobó tarde: unas pocas llamadas de la API por tracker. Los borrados los ve la completa."),
         1440, 60, 1, None,
     ),
     (
@@ -381,8 +382,11 @@ def _run_emu_sync(conn: sqlite3.Connection) -> tuple[str, str]:
         return "skipped", t("Esperando {s}s (mínimo 1 hora entre sincronizaciones)", s=result.get("wait_seconds", 0))
     if result.get("status") == "busy":
         return "busy", str(result["message"])
-    return "completed", t("{imported} peticiones importadas, {matched} cruces",
-                          imported=result.get("imported", 0), matched=result.get("matched", 0))
+    resumen = t("{imported} peticiones importadas, {matched} cruces",
+                imported=result.get("imported", 0), matched=result.get("matched", 0))
+    # A tracker that failed shows on the task's card, as in _run_emu_cuenta; what the others gave is saved.
+    fallos = result.get("failures")
+    return ("failed", f"{fallos}. {resumen}") if fallos else ("completed", resumen)
 
 
 def _run_emu_catalog_full(conn: sqlite3.Connection) -> tuple[str, str]:
@@ -478,7 +482,7 @@ def _run_emu_cuenta(conn: sqlite3.Connection) -> tuple[str, str]:
     perfil = profiles(conn)
     todos = [p for p in (perfil, *perfil["otros"]) if p["configured"]]
     if not todos:
-        return "skipped", t("Sin API key de eMuwarez en Configuración")
+        return "skipped", t("Sin ninguna API key de tracker en Configuración")
     textos = [p["error"] or f"Ratio {p['ratio']} · bonus {p['seedbonus']}" for p in todos]
     if len(todos) > 1:
         textos = [f"{p['nombre']}: {texto}" for p, texto in zip(todos, textos)]
@@ -669,10 +673,9 @@ def _sin_claves(conn: sqlite3.Connection) -> Optional[str]:
     return t("Sin ninguna API key de tracker en Configuración")
 
 
-def _sin_clave_de_emuwarez(conn: sqlite3.Connection) -> Optional[str]:
-    """The request sync needs eMuwarez's own key (it fails without it, whatever other trackers have)."""
-    from .requests import _resolve_emu_api_key
-    return None if _resolve_emu_api_key(conn) else t("Sin API key de eMuwarez en Configuración")
+def _sin_peticiones_que_leer(conn: sqlite3.Connection) -> Optional[str]:
+    from .requests import reason_nothing_to_read
+    return reason_nothing_to_read(conn)
 
 
 def _sin_carpetas_de_entrada(conn: sqlite3.Connection) -> Optional[str]:
@@ -706,7 +709,7 @@ def _nada_que_resumir(conn: sqlite3.Connection) -> Optional[str]:
 # on every turn of the task, so one that gets work (a folder marked as intake, a key set) runs on its next turn.
 _SIN_TRABAJO: dict[str, Callable[[sqlite3.Connection], Optional[str]]] = {
     TASK_LIBRARY_SYNC: _sin_instancias,
-    TASK_EMU_SYNC: _sin_clave_de_emuwarez,
+    TASK_EMU_SYNC: _sin_peticiones_que_leer,
     TASK_EMU_CATALOG_FULL: _sin_claves,
     TASK_EMU_CATALOG_NEW: _sin_claves,
     TASK_CARPETAS: _nada_que_identificar,
@@ -755,6 +758,8 @@ _EXECUTORS = {
 # it returns. Kept in memory, not in task_runs, so a run cut short by a restart never leaves a task marked as running.
 _RUNNING: dict[str, int] = {}
 _RUNNING_LOCK = threading.Lock()
+# The last «Ejecutar ahora» of each task: some take minutes, so they go on after the request that started them.
+_MANUAL_RUNS = BackgroundRuns("tarea")
 
 
 def running_task_keys() -> frozenset[str]:
@@ -764,6 +769,7 @@ def running_task_keys() -> frozenset[str]:
     running for as long as it does (the same progress the library's sync card reads)."""
     with _RUNNING_LOCK:
         keys = {key for key, count in _RUNNING.items() if count > 0}
+    keys |= _MANUAL_RUNS.running()
     from .emu_catalog import get_sync_progress
     progreso = get_sync_progress()
     if progreso.get("active"):
@@ -771,21 +777,53 @@ def running_task_keys() -> frozenset[str]:
     return frozenset(keys)
 
 
-def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool = False) -> dict:
-    """Execute one scheduled task. Never raises past this point for
-    known failures — they're recorded as status='failed' and returned,
-    not thrown, so a scheduler tick or a manual-run API call always gets
-    a clean result. Raises ValueError only for programmer errors (unknown
-    task_key, or a manual run attempted against a manual_allowed=0 task)."""
+def last_manual_run(task_key: str) -> Optional[dict]:
+    """The last run `start_scheduled_task` launched: its `result` is what run_scheduled_task answers."""
+    return _MANUAL_RUNS.last(task_key)
+
+
+def _runnable_task(conn: sqlite3.Connection, task_key: str, *, manual: bool) -> dict:
     task = get_scheduled_task(conn, task_key)
     if not task:
         raise UnknownTask(task_key)
     if manual and not task["manual_allowed"]:
         raise ValueError(t("Esta tarea no admite ejecución manual, para no saturar el servicio."))
-
-    executor = _EXECUTORS.get(task_key)
-    if executor is None:
+    if task_key not in _EXECUTORS:
         raise ValueError(t("Sin ejecutor registrado para: {task}", task=task_key))
+    return task
+
+
+def start_scheduled_task(conn: sqlite3.Connection, task_key: str) -> dict:
+    """«Ejecutar ahora» in the background: its run, to follow with last_manual_run. Same ValueErrors as
+    run_scheduled_task, and AlreadyRunning while a run of the task is going."""
+    _runnable_task(conn, task_key, manual=True)
+    with _RUNNING_LOCK:
+        if _RUNNING.get(task_key, 0) > 0:
+            raise AlreadyRunning()
+
+    def _work(finish: Finish) -> None:
+        from ..database import db
+        try:
+            with db() as own:
+                run_scheduled_task(own, task_key, manual=True, finish=finish)
+        except Exception as exc:  # noqa: BLE001 - it ended without its own event: Tareas must stop showing it busy
+            logger.exception("Tarea programada «%s» lanzada a mano: no se completó", task_key)
+            finish(error=texto_de_error(exc))
+            publish(EVENT_TASK_SKIPPED, {"task_key": task_key})
+
+    return _MANUAL_RUNS.start(task_key, _work)
+
+
+def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool = False,
+                       finish: Optional[Finish] = None) -> dict:
+    """Execute one scheduled task. Never raises past this point for
+    known failures — they're recorded as status='failed' and returned,
+    not thrown, so a scheduler tick or a manual-run API call always gets
+    a clean result. Raises ValueError only for programmer errors (unknown
+    task_key, or a manual run attempted against a manual_allowed=0 task).
+    `finish` (start_scheduled_task's) gets the result right before the event that says the run ended."""
+    task = _runnable_task(conn, task_key, manual=manual)
+    executor = _EXECUTORS[task_key]
 
     from ..database import delete_state
     # A request made before this run is served by it; one made while it runs is seen at the end.
@@ -863,18 +901,23 @@ def run_scheduled_task(conn: sqlite3.Connection, task_key: str, *, manual: bool 
                   level=logging.DEBUG if status in ("busy", ALREADY_RUNNING) or task_key in SIN_HISTORIAL
                   or sin_trabajo is not None else None,
                   task=task_key, manual=manual, status=status, durationMs=duration_ms(empezada))
-    if status in ("busy", ALREADY_RUNNING):
+    stepped_aside = status in ("busy", ALREADY_RUNNING)
+    result = {"task_key": task_key, "status": "skipped" if stepped_aside else status, "summary": summary,
+              "next_run_at": next_run_at}
+    if finish is not None:
+        finish(result=result)
+    if stepped_aside:
         publish(EVENT_TASK_SKIPPED, {"task_key": task_key})
-        return {"task_key": task_key, "status": "skipped", "summary": summary, "next_run_at": next_run_at}
+        return result
     if sin_trabajo is not None:
         # Nothing ran: Tareas shows the reason and the next turn, but the Panel and Instancias, which reload on
         # `tarea-terminada`, have nothing new to read (with nothing to watch, every five minutes).
         publish(EVENT_TASK_SKIPPED, {"task_key": task_key})
-        return {"task_key": task_key, "status": status, "summary": summary, "next_run_at": next_run_at}
+        return result
     # "Últimas tareas ejecutadas" sondeaba cada 30 segundos. Aquí termina toda
     # tarea, la lance el reloj o el botón de Ejecutar ahora.
     publish(EVENT_TASK, {"task_key": task_key, "status": status})
-    return {"task_key": task_key, "status": status, "summary": summary, "next_run_at": next_run_at}
+    return result
 
 
 def claim_due_tasks(conn: sqlite3.Connection) -> list[str]:

@@ -27,12 +27,12 @@ relacionados) y deja aparte lo que no tiene que ver; un renombrado va siempre en
 ## Antes de abrir el PR
 
 Pasa los tests del backend y las comprobaciones del frontend que toquen (los comandos están en
-[comprobaciones locales](docs/verification.md#local-checks)). Los tests del backend necesitan Linux: hardlinks,
+[comprobaciones locales](../docs/verification.md#local-checks)). Los tests del backend necesitan Linux: hardlinks,
 `mediainfo` y `mkvtoolnix`. Antes de cada push, ejecuta `scripts/verificar.sh --rapid` (se salta lo que necesite una
 herramienta que no tengas), o activa el hook que lo hace solo: `git config core.hooksPath .githooks`.
 
-Si el cambio toca el contrato con [Uploadrr](uploadrr/) (argumentos, claves de `config.yaml` o líneas de
-salida que se leen), cambia los dos lados en el mismo PR: [`AGENTS.md`](AGENTS.md) explica cómo. Un cambio en
+Si el cambio toca el contrato con [Uploadrr](../uploadrr/) (argumentos, claves de `config.yaml` o líneas de
+salida que se leen), cambia los dos lados en el mismo PR: [`AGENTS.md`](../AGENTS.md) explica cómo. Un cambio en
 `uploadrr/` pasa también sus tests.
 
 ## Revisión
@@ -45,4 +45,4 @@ Qodo y PR-Agent (con el plan gratuito de Gemini, `.github/workflows/pr-agent.yml
 
 ## Licencia
 
-Al contribuir aceptas que tu código se publique bajo la [GPL-3.0-or-later](LICENSE), como el resto del proyecto.
+Al contribuir aceptas que tu código se publique bajo la [GPL-3.0-or-later](../LICENSE), como el resto del proyecto.

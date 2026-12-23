@@ -5,6 +5,7 @@ F7 de la revisión de 2026-10-31.
 from __future__ import annotations
 
 import sqlite3
+import threading
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
@@ -235,6 +236,56 @@ def test_si_una_lectura_impide_vaciar_el_wal_optimizar_dice_que_no(conn):
         assert mant.optimizar_base(conn) is False
     finally:
         lector.close()
+
+
+def test_optimizing_a_busy_database_waits_for_the_next_night(conn):
+    """Another write that doesn't end in time. Everything was pruned, so the task did not fail."""
+    conn.execute("INSERT INTO task_runs(name, status) VALUES ('z', 'completed')")
+    conn.commit()
+    conn.execute("PRAGMA busy_timeout = 0")
+    writer = connect(db_path())
+    writer.execute("BEGIN IMMEDIATE")
+    try:
+        assert mant.optimizar_base(conn) is False
+        with patch.multiple(mant, **{step: lambda *_a: 0 for step in (
+                "podar_tareas", "recortar_registros_de_subidas", "podar_avisos_leidos", "podar_tmp_de_uploadrr",
+                "podar_propuestas_caducadas", "podar_restos", "podar_remux_abandonados")}):
+            estado, resumen = mant.ejecutar_mantenimiento(conn, AHORA)
+        assert estado == "completed" and "Base ocupada" in resumen
+    finally:
+        writer.close()
+
+
+def test_optimizing_waits_for_a_short_write_of_a_request(conn):
+    conn.execute("INSERT INTO task_runs(name, status) VALUES ('z', 'completed')")
+    conn.commit()
+    conn.execute("PRAGMA busy_timeout = 5000")
+    writer = connect(db_path(), entre_hilos=True)
+    writer.execute("BEGIN IMMEDIATE")
+    ending = threading.Timer(0.2, writer.rollback)
+    ending.start()
+    try:
+        assert mant.optimizar_base(conn) is True
+        if sqlite3.sqlite_version_info >= (3, 46):  # an older one ignores the flag to look at every table
+            assert conn.execute("SELECT COUNT(*) FROM sqlite_stat1").fetchone()[0] > 0
+    finally:
+        ending.join()
+        writer.close()
+
+
+def test_an_error_that_is_not_a_lock_still_fails_the_optimization():
+    class Broken:
+        def commit(self):
+            pass
+
+        rollback = commit
+
+        def execute(self, _sql):
+            exc = sqlite3.OperationalError("disk I/O error")
+            exc.sqlite_errorcode = sqlite3.SQLITE_IOERR
+            raise exc
+    with pytest.raises(sqlite3.OperationalError, match="disk I/O"):
+        mant.optimizar_base(Broken())
 
 
 def test_optimizar_vacia_el_wal_si_nadie_lo_impide(conn):

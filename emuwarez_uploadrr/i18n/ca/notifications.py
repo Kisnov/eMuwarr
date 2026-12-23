@@ -77,6 +77,7 @@ notifications: dict[str, str] = {
     "Confirmación requerida: pasa confirmation='{token}'": "Cal confirmació: passa confirmation='{token}'",
     'Previsualización — no se han restaurado archivos': "Previsualització — no s'ha restaurat cap fitxer",
     'No se ha restaurado nada: no se pudo comprobar si hay subidas en marcha ({motivo})': "No s'ha restaurat res: no s'ha pogut comprovar si hi ha pujades en marxa ({motivo})",
+    'No se ha restaurado nada: hay una sincronización, una tarea programada o una operación de mantenimiento en marcha. Espera a que termine y vuelve a restaurar.': "No s'ha restaurat res: hi ha una sincronització, una tasca programada o una operació de manteniment en marxa. Espera que acabi i torna a restaurar.",
     'No se ha restaurado nada: hay subidas en marcha (o un reenvío a qBittorrent). Espera a que terminen o cancélalas en Subidas, y vuelve a restaurar.': "No s'ha restaurat res: hi ha pujades en marxa (o un reenviament a qBittorrent). Espera que acabin o cancel·la-les a Pujades, i torna a restaurar.",
     'No se ha restaurado nada: no se pudo guardar antes la configuración actual ({motivo})': "No s'ha restaurat res: no s'ha pogut desar abans la configuració actual ({motivo})",
     'La restauración no se completó ({motivo})': "La restauració no s'ha completat ({motivo})",

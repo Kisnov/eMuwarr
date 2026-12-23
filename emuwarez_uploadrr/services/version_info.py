@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 from pathlib import Path
@@ -107,12 +108,26 @@ def _novedades_en_mi_idioma(novedades: Any) -> list[dict[str, str]]:
             for e in lista if isinstance(e, dict) and e.get("titulo")]
 
 
+def _numeros_de_version(valor: Any) -> Optional[tuple[int, ...]]:
+    """«2.11.0» (or «v2.11.0») as (2, 11); None when it doesn't start with a version number.
+
+    Trailing zeros are dropped so that «2.11» and «2.11.0» are the same version and compare by commit."""
+    m = re.match(r"v?(\d+(?:\.\d+)*)", str(valor or "").strip())
+    if not m:
+        return None
+    numeros = [int(n) for n in m.group(1).split(".")]
+    while len(numeros) > 1 and numeros[-1] == 0:
+        numeros.pop()
+    return tuple(numeros)
+
+
 def estado_de_version(*, forzar: bool = False) -> dict[str, Any]:
     """Lo que enseña la tarjeta de Diagnóstico.
 
     `estado` es uno de:
-      al_dia        — el commit sellado coincide con el publicado
-      hay_novedad   — no coinciden: hay imagen nueva que pullear
+      al_dia        — el commit sellado coincide con el publicado, o esta versión es más nueva que la publicada
+                      (una build propia o de dev)
+      hay_novedad   — la publicada es más nueva o, con el mismo número de versión, el commit no coincide
       desconocido   — no se puede comparar, y `motivo` dice por qué
     """
     local = version_local()
@@ -138,14 +153,18 @@ def estado_de_version(*, forzar: bool = False) -> dict[str, Any]:
         estado, motivo = "desconocido", t("El manifiesto no dice qué commit es el último.")
     elif local["commit"] == remoto["commit"]:
         estado, motivo = "al_dia", None
+    elif (mia := _numeros_de_version(local["version"])) and (publicada := _numeros_de_version(remoto["version"])) \
+            and mia > publicada:
+        # Built after the published one: there is nothing newer to pull.
+        estado, motivo = "al_dia", None
     else:
         estado, motivo = "hay_novedad", None
 
-    # El digest solo es TUYO si estás al día: el manifiesto publica el de la
-    # última imagen, y decir que es el tuyo cuando vas por detrás sería mentir.
+    # El digest solo es TUYO si tu commit es el publicado: el manifiesto publica el de la
+    # última imagen, y decir que es el tuyo cuando vas por detrás (o por delante) sería mentir.
     return {
         **local,
-        "digest": remoto["digest"] if estado == "al_dia" else None,
+        "digest": remoto["digest"] if local["commit"] and local["commit"] == remoto["commit"] else None,
         "estado": estado,
         "motivo": motivo,
         "ultima": remoto,

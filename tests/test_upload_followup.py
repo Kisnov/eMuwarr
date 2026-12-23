@@ -205,11 +205,12 @@ def test_confirmations_are_capped_per_reading(conn, tracker, chats):
     ids = list(range(1, upload_followup.MAX_CONFIRMATIONS + 3))
     for torrent_id in ids:
         _upload(conn, torrent_id)
-    _read(conn, tracker, ids, 0)
-    _read(conn, tracker, [], 6)
-    _read(conn, tracker, [], 12)
+    # 99 stays listed: an answer without any upload would not be stored.
+    _read(conn, tracker, [*ids, 99], 0)
+    _read(conn, tracker, [99], 6)
+    _read(conn, tracker, [99], 12)
     assert len(tracker["asked"]) == upload_followup.MAX_CONFIRMATIONS
-    _read(conn, tracker, [], 18)
+    _read(conn, tracker, [99], 18)
     assert sorted(tracker["asked"]) == ids
 
 

@@ -3,8 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
 
-from ..dependencies import require_auth
-from ..runtime import _db_path
+from ..dependencies import open_db, require_auth
 from ..schemas import (
     DashboardActivityItem, DashboardActivityResponse,
     DashboardRecommendationItem, DashboardRecommendationsResponse,
@@ -14,17 +13,10 @@ from ..schemas import (
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 
-def _get_conn():
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
-
-
 @router.get("/summary", response_model=DashboardSummaryResponse)
 def dashboard_summary(current_user: dict = Depends(require_auth)) -> DashboardSummaryResponse:
     from emuwarez_uploadrr.services.library import get_dashboard_summary
-    with _get_conn() as conn:
+    with open_db() as conn:
         summary = get_dashboard_summary(conn)
         # Los contadores de peticiones y de subidas los calculan sus propios
         # servicios: el criterio de "Compatible", "Mías" y "Reclamadas" es de
@@ -64,7 +56,7 @@ def dashboard_summary(current_user: dict = Depends(require_auth)) -> DashboardSu
 @router.get("/activity", response_model=DashboardActivityResponse)
 def dashboard_activity(current_user: dict = Depends(require_auth)) -> DashboardActivityResponse:
     from emuwarez_uploadrr.services.library import get_recent_activity
-    with _get_conn() as conn:
+    with open_db() as conn:
         items = get_recent_activity(conn, limit=20)
     return DashboardActivityResponse(
         items=[DashboardActivityItem(**{k: i.get(k) for k in DashboardActivityItem.model_fields}) for i in items]
@@ -81,7 +73,7 @@ def dashboard_recommendations(
     request-priority feed shown under 'Actividad reciente'."""
     from emuwarez_uploadrr.services.library import get_dashboard_recommendations
     totals: dict[int, int] = {}
-    with _get_conn() as conn:
+    with open_db() as conn:
         rows = get_dashboard_recommendations(conn, limit=limit, totals=totals)
     return DashboardRecommendationsResponse(
         group_totals={str(g): n for g, n in totals.items()},
@@ -96,7 +88,7 @@ def dashboard_recommendations(
 def dashboard_emu_profile(current_user: dict = Depends(require_auth)) -> EmuProfileResponse:
     """Tu cuenta de eMuwarez y la de cada otro tracker con clave; se vuelven a leer como mucho una vez por hora."""
     from emuwarez_uploadrr.services.emu_profile import profiles
-    with _get_conn() as conn:
+    with open_db() as conn:
         return EmuProfileResponse(**profiles(conn))
 
 
@@ -104,7 +96,7 @@ def dashboard_emu_profile(current_user: dict = Depends(require_auth)) -> EmuProf
 def dashboard_emu_profile_refresh(current_user: dict = Depends(require_auth)) -> EmuProfileResponse:
     """«Actualizar»: las vuelve a leer si la última vez fue hace más de un minuto."""
     from emuwarez_uploadrr.services.emu_profile import profiles
-    with _get_conn() as conn:
+    with open_db() as conn:
         return EmuProfileResponse(**profiles(conn, refresh=True))
 
 
@@ -119,7 +111,7 @@ def dashboard_library_activity(
     available, unchanged, at GET /dashboard/activity)."""
     from emuwarez_uploadrr.services.library import get_dashboard_library_activity
     from .library import _to_lib_response
-    with _get_conn() as conn:
+    with open_db() as conn:
         rows = get_dashboard_library_activity(conn, limit=limit)
         items = [_to_lib_response(row, conn) for row in rows]
     return LibraryListResponse(
