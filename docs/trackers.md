@@ -6,8 +6,8 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
 
 - Define the tracker in `uploadrr/data/trackers/<X>.json` (version 2, checked whole by
   `services/tracker_definition.py`, which refuses a key it doesn't know): `site` (id, name, url, `order`, `ids_checked`),
-  `rules` (`language` emu/spanish/english/latin plus `accepts_catalan`/`latino_category`, read by
-  `services/tracker_rules.py`; `banned_groups`, `movies_only` and `min_resolution`, checked first by `rules_for_upload`;
+  `rules` (`language` emu/spanish/english/latin plus `accepts_catalan`/`latino_category`, and for `english`
+  `accepts_nordic`/`english_subtitles`/`original_audio`, read by `services/tracker_rules.py`; `banned_groups`, `movies_only` and `min_resolution`, checked first by `rules_for_upload`;
   `prefers_1080`/`prefers_1080_series`, read by the duplicate rule),
   `naming` (`emu`: eMuwarez's name as `-mt`; `uploadrr`: no `-mt`, so Uploadrr names it, the way `format`/`replace` say),
   `validation` (advisory: what the Resumen and Uploadrr say about the name, screenshots, trailer and description),
@@ -24,7 +24,8 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   `frontend/src/assets/trackers/<id>.png` (`tests/test_complete_trackers.py`). Everything else follows: its key in Settings (`ajustes_registro` generates it; GET `/settings` lists
   `other_trackers`, PUT takes `tracker_api_keys`), its id labels (`emu._etiquetas_de`), its series categories (labels whose
   tokens are all `tv*`) and its rate limit (`rules.requests_per_minute`, otherwise `limitador_compartido.DEFAULT_CAPACITY`). The
-  English rule needs `library_items.original_language` (from Radarr/Sonarr; NULL, so blocked, until the next sync).
+  English rules read `library_items.original_language` (from Radarr/Sonarr) to know whether content is in English; where
+  a rule needs it and it is NULL (until the next sync), it blocks.
 
 ## Client and rate limits
 

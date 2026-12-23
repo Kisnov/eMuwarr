@@ -316,6 +316,9 @@ def _changed(path: str, value) -> dict:
     ("naming", {"style": "emu", "format": "latino"}, "naming.format and naming.replace are for the name Uploadrr makes"),
     ("naming", {"style": "emu", "replace": {"DUAL": "Dual-Audio"}}, "naming.format and naming.replace are for"),
     ("rules.bans_adult", "yes", "rules.bans_adult"),
+    ("rules.english_subtitles", "always", "rules.english_subtitles"),
+    ("rules.original_audio", True, "rules.original_audio"),
+    ("rules.accepts_nordic", "yes", "rules.accepts_nordic"),
     ("upload", "OE", "upload"),
     ("upload", {"torrent_comment": ""}, "upload.torrent_comment"),
     ("upload", {"source_flag": "OE"}, "source_flag"),  # nothing ever read it: not a key
