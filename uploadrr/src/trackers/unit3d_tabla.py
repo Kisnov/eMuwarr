@@ -57,12 +57,16 @@ def _is_castilian(track: Dict[str, Any]) -> bool:
     return _is_spanish(track) and not _is_latino(track)
 
 
+def _spanish_original(meta: Dict[str, Any]) -> bool:
+    # TMDb's ISO code first: `original_language` may be IMDb's language name ("Spanish").
+    original = str(meta.get("tmdb_original_language") or meta.get("original_language") or "").lower()
+    return original in ("es", "spa", "spanish")
+
+
 def spanish_mark(meta: Dict[str, Any]) -> str:
     """" [SUBS]" when Spanish is only subtitles, " [CAST]" when the dub is Castilian, "" for a Latino dub, a
     Spanish original or no Spanish at all (Lat-Team's «Titulo Torrent» wiki)."""
-    # TMDb's ISO code first: `original_language` may be IMDb's language name ("Spanish").
-    original = str(meta.get("tmdb_original_language") or meta.get("original_language") or "").lower()
-    if original in ("es", "spa", "spanish"):
+    if _spanish_original(meta):
         return ""
     tracks = (meta.get("mediainfo") or {}).get("media", {}).get("track", [])
     audio = [t for t in tracks if str(t.get("StreamKind_String", t.get("@type", ""))).lower() == "audio"
@@ -249,8 +253,13 @@ class Unit3dConTabla(Unit3d):
         aka = meta.get("aka", "")
         og_title = meta.get("original_title", "")
 
-        if meta.get("original_language", "") in ("es", "spa"):
-            emu_name = built_name.replace(title, "").replace(aka, og_title).strip()
+        # A Spanish original goes by its original title: it takes the place of "Title AKA Aka", or of the title alone
+        # when there is no AKA (str.replace with "" would write it between every character).
+        if _spanish_original(meta) and title and og_title:
+            if aka:
+                emu_name = built_name.replace(title, "").replace(aka, og_title).strip()
+            else:
+                emu_name = built_name.replace(title, og_title, 1).strip()
         else:
             emu_name = built_name
 
