@@ -136,6 +136,19 @@ def test_transmission_pone_la_carpeta_del_torrent_en_la_de_encima(transmission, 
     assert json.loads(transmission.peticiones[-1].content)["arguments"]["download-dir"] == str(tmp_path)
 
 
+def test_transmission_con_una_muestra_al_lado_busca_el_video_en_su_carpeta(transmission, subida, tmp_path):
+    carpeta = tmp_path / "Una Peli"
+    carpeta.mkdir()
+    for nombre in ("a.mkv", "sample.mkv"):
+        (carpeta / nombre).write_bytes(b"x" * 100)
+    torrent = torf.Torrent(path=carpeta / "a.mkv", private=True)
+    torrent.generate()
+    torrent.write(subida.torrent, overwrite=True)
+    subida.meta.update(path=str(carpeta), category="MOVIE", video_files=["a.mkv", "sample.mkv"])
+    subida(torrent_client="transmission", transmission_url=URL)
+    assert json.loads(transmission.peticiones[-1].content)["arguments"]["download-dir"] == str(carpeta)
+
+
 def test_rtorrent_que_rechaza_no_deja_la_clave_en_el_error(subida, monkeypatch):
     def rechaza(*_a):
         raise clients.xmlrpc.client.ProtocolError("ana:SECRETO@ejemplo.test/RPC", 401, "Unauthorized", {})

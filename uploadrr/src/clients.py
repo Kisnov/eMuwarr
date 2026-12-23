@@ -482,15 +482,7 @@ class Clients:
         tracker: str,
     ) -> bool:
         """Add torrent to qBittorrent with corrected tag application."""
-        path_str = self._adjust_path(save_path, local_path, remote_path)
-        if save_path.is_dir() and (
-            (meta.get("category") in {"Anime", "MOVIE", "TV"} and len(meta.get("video_files", [])) > 1)
-            or meta.get("category") == "MUSIC"
-            and len(meta.get("music_files", [])) > 1
-            # Un torrent de carpeta cuya raíz ya es PATH (p. ej. un vídeo y un subtítulo) va en la carpeta de encima.
-            or (torrent.mode == "multifile" and torrent.name == save_path.name)
-        ):
-            path_str = str(Path(path_str).parent)
+        path_str = self._download_folder(save_path, torrent, local_path, remote_path)
         if not path_str.endswith("/"):
             path_str += "/"
 
@@ -617,14 +609,7 @@ class Clients:
         tracker: str,
     ) -> None:
         """Add torrent to Transmission."""
-        path_str = self._adjust_path(save_path, local_path, remote_path)
-        if save_path.is_dir() and (
-            (meta.get("category") in {"Anime", "MOVIE", "TV"} and len(meta.get("video_files", [])) > 1)
-            or meta.get("category") == "MUSIC"
-            # A folder torrent whose root already is PATH (a video and its subtitles, a disc) goes in the folder above.
-            or (torrent.mode == "multifile" and torrent.name == save_path.name)
-        ):
-            path_str = str(Path(path_str).parent)
+        path_str = self._download_folder(save_path, torrent, local_path, remote_path)
 
         async with self._transmission_client(client) as http_client:
             with torrent_path.open("rb") as f:
@@ -768,6 +753,16 @@ class Clients:
 
         if local_path.lower() in path_str.lower() and local_path != remote_path:
             path_str = path_str.replace(local_path, remote_path).replace("\\", "/")
+        return path_str
+
+    def _download_folder(self, save_path: Path, torrent: Torrent, local_path: str, remote_path: str) -> str:
+        """Folder where the client must look for the torrent: the one above PATH if PATH itself is the torrent's root.
+
+        The torrent decides, not the videos in the folder: with a sample beside it, the torrent is still one file.
+        """
+        path_str = self._adjust_path(save_path, local_path, remote_path)
+        if save_path.is_dir() and torrent.mode == "multifile" and torrent.name == save_path.name:
+            return str(Path(path_str).parent)
         return path_str
 
     def _check_auto_management(self, path: str, am_config: str) -> bool:
