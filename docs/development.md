@@ -27,7 +27,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   commit messages) with the PR's commits in its body, so `dev` has one commit per PR and `publicar.yml` counts its
   `feat:`/`fix:` prefix whatever the branch is called. Merging `multitracker` (or a `release/vX.Y.Z` branch) into `dev`
   stays a merge commit, so its history and the next merge of `dev` into it keep working.
-- «What's new» pop-up (`services/novedades.py`, shown once after an update): at release add the new version's few highlights to its `CATALOGO` with their English entries in `i18n/en/novedades.py`; a version without entries shows nothing.
+- «What's new» pop-up (`services/novedades.py`, shown once after an update): at release add the new version's few highlights to its `CATALOGO` with their English and Catalan entries in `i18n/en/novedades.py` and `i18n/ca/novedades.py`; a version without entries shows nothing.
 - Don't bump the version in a PR: `scripts/desplegar.sh --version` does it at release.
 - Commit identity is whatever the environment sets up; AI attribution in commits or comments is fine.
 
