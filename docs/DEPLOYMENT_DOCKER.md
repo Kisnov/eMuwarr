@@ -115,7 +115,8 @@ puede, no edita las pistas de un MKV de la biblioteca (usa una copia o lo omite)
 
 La base de datos (`/config/emuwarez_uploadrr.db` y sus `-wal`/`-shm`) solo la puede leer su dueño (permisos `0600`).
 Una herramienta del host que la lea con otro usuario (una copia de seguridad del NAS, un visor de SQLite) pierde el
-acceso: ejecútala como `PUID:PGID`.
+acceso: ejecútala como `PUID:PGID`. Si `/config` está en un recurso compartido que no deja cambiar permisos (SMB/CIFS),
+la app abre igual y avisa una vez en el registro: los permisos los marcan entonces las opciones del montaje.
 
 ## 4. El compose
 

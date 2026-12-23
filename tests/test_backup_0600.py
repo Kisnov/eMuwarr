@@ -322,3 +322,27 @@ def test_sin_permisos_que_cambiar_la_base_abre_igual(tmp_path, monkeypatch):
         assert conn.execute("SELECT 1").fetchone()[0] == 1
     finally:
         conn.close()
+
+
+@solo_posix
+def test_sin_permisos_que_cambiar_la_base_avisa_una_vez_por_fichero(tmp_path, monkeypatch, caplog):
+    """The database stays open, but the refused change is logged: once per file and process, not on every connection."""
+    import errno
+    import logging
+    from emuwarez_uploadrr import database
+    ruta = tmp_path / "emuwarez_uploadrr.db"
+    connect(ruta).close()
+    os.chmod(ruta, 0o644)
+
+    def falla(*_a, **_k):
+        raise PermissionError(errno.EPERM, "Operation not permitted")
+    monkeypatch.setattr(os, "chmod", falla)
+    monkeypatch.setattr(database, "_sin_permisos_avisados", set())
+    with caplog.at_level(logging.WARNING, logger="emuwarez_uploadrr.database"):
+        for _ in range(3):
+            conn = connect(ruta)
+            assert conn.execute("SELECT 1").fetchone()[0] == 1
+            conn.close()
+    avisos = [r.getMessage() for r in caplog.records if r.name == "emuwarez_uploadrr.database"]
+    assert avisos == [f"No se pudieron restringir al dueño los permisos de {ruta} (Operation not permitted): otros "
+                      "usuarios del sistema podrían leerlo"]
