@@ -342,6 +342,7 @@ function CandidatesPanel({ requestId }: { requestId: number }) {
   // A failed read says so, with a retry, instead of «Sin candidatos».
   const [error, setError] = useState<string | null>(null)
   const [intento, setIntento] = useState(0)
+  const cuerpo = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let vigente = true
@@ -359,9 +360,13 @@ function CandidatesPanel({ requestId }: { requestId: number }) {
   }, [requestId, intento])
 
   return (
-    <div className="modal-body">
+    <div className="modal-body pet-cand-cuerpo" ref={cuerpo} tabIndex={-1}>
       {loading ? <LoadingState label={t('Cargando candidatos…')} /> : error ? (
-        <ErrorState title={t('No se pudo cargar')} message={error} onRetry={() => setIntento(n => n + 1)} />
+        <ErrorState title={t('No se pudo cargar')} message={error} onRetry={() => {
+          // The retry button goes with the error: the focus stays in the dialog, on its body.
+          setIntento(n => n + 1)
+          cuerpo.current?.focus()
+        }} />
       ) : candidates.length === 0 ? (
         <div className="empty-inline">{t('Sin candidatos en la biblioteca.')}</div>
       ) : (

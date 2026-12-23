@@ -742,6 +742,8 @@ td.cuenta-emu-cifra.es-aviso,
   display: flex;
   flex-direction: column;
 }
+/* Takes the focus after «Reintentar» (the button goes with the error), but it is no control: no ring. */
+.provider-card__body:focus { outline: none; }
 
 /* Se queda con el alto que sobre y se desplaza por dentro, en vez de medir un
    alto fijo que no encogía (flex-shrink: 0 y un max-height en el JSX). Así el

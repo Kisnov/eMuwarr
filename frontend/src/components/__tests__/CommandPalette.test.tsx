@@ -87,7 +87,10 @@ describe('CommandPalette', () => {
     await esperar(() => document.querySelector('[role="alert"]'))
     expect(texto()).toContain('No se pudo buscar en la Biblioteca.')
     expect(texto()).not.toContain('Nada que coincida')
+    boton('Reintentar')!.focus()
     await act(async () => { boton('Reintentar')!.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    // The button leaves with the error: the focus goes back to the search box, not the page.
+    expect(document.activeElement).toBe(entrada())
     await esperar(() => texto().includes('Dune'))
     expect(document.querySelector('[role="alert"]')).toBeNull()
   })

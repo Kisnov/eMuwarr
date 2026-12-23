@@ -27,6 +27,8 @@ describe('LibraryChildrenSection', () => {
     await pulsar(boton('Reintentar'))
     await esperar(() => texto().includes('Temporada 1'))
     expect(document.querySelector('[role="alert"]')).toBeNull()
+    // The button left with the error: the focus stays in the section, on its title.
+    expect(document.activeElement).toBe(document.querySelector('h2.hijos-nombre'))
   })
 
   it('an empty answer still reads «Sin temporadas»', async () => {

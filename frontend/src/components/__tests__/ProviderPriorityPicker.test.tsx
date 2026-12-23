@@ -26,5 +26,7 @@ describe('ProviderPriorityPicker', () => {
     await pulsar(boton('Reintentar'))
     await esperar(() => texto().includes('+ Añadir proveedor (1)'))
     expect(document.querySelector('[role="alert"]')).toBeNull()
+    // The button left with the error: the focus stays on the picker, not the page.
+    expect(document.activeElement).toBe(document.querySelector('.provider-card__body'))
   })
 })

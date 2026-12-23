@@ -32,6 +32,7 @@ export function CommandPalette({ secciones, onSeccion, onElemento, onClose }: {
   const [intento, setIntento] = useState(0)
   const [seleccion, setSeleccion] = useState(0)
   const lista = useRef<HTMLUListElement>(null)
+  const entrada = useRef<HTMLInputElement>(null)
 
   // Búsqueda en la biblioteca con espera; una respuesta que llega tarde (la consulta ya cambió) se descarta.
   useEffect(() => {
@@ -84,6 +85,7 @@ export function CommandPalette({ secciones, onSeccion, onElemento, onClose }: {
   return (
     <Modal titulo={t('Buscar')} onClose={onClose} className="paleta-modal">
       <input
+        ref={entrada}
         className="form-input paleta-entrada"
         type="text"
         autoFocus
@@ -134,7 +136,11 @@ export function CommandPalette({ secciones, onSeccion, onElemento, onClose }: {
       {fallo && (
         <p className="paleta-vacio" role="alert">
           {t('No se pudo buscar en la Biblioteca.')}{' '}
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setIntento(n => n + 1)}>{t('Reintentar')}</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => {
+            // The button goes with the error: the focus goes back to the search box instead of the page.
+            setIntento(n => n + 1)
+            entrada.current?.focus()
+          }}>{t('Reintentar')}</button>
         </p>
       )}
       <p className="paleta-ayuda">{t('↑ ↓ para moverte · Intro para abrir · Esc para cerrar')}</p>

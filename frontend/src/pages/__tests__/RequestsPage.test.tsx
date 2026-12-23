@@ -488,6 +488,8 @@ describe('Peticiones: la ficha y el subtítulo', () => {
     expect(texto()).not.toContain('Sin candidatos en la biblioteca.')
     await pulsar(boton('Reintentar'))
     await esperar(() => texto().includes('Sin candidatos en la biblioteca.'))
+    // The button left with the error: the focus stays in the dialog, on its body.
+    expect(document.activeElement).toBe(document.querySelector('.pet-cand-cuerpo'))
   })
 
   it('opens the TV page for Anime when the tracker or scope identifies a series', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getEmuProviders } from '../api/nomenclature'
 import { Favicon } from './Favicon'
 import { SortableList, DragHandleIcon } from './SortableList'
@@ -79,6 +79,7 @@ export function ProviderPriorityPicker({ order, onChange, linkIcons = true }: Pr
   // The provider list failed to load: said as such, with a retry. Otherwise «Añadir proveedor» just went missing.
   const [fallo, setFallo] = useState(false)
   const [intento, setIntento] = useState(0)
+  const cuerpo = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let vigente = true
@@ -108,7 +109,7 @@ export function ProviderPriorityPicker({ order, onChange, linkIcons = true }: Pr
 
   return (
     <>
-    <div className="provider-card__body">
+    <div className="provider-card__body" ref={cuerpo} tabIndex={-1}>
       {order.length === 0 && (
         <p className="provprio-aviso">
           {t('Ningún proveedor activado: se añadirán por orden de prioridad.')}
@@ -146,7 +147,11 @@ export function ProviderPriorityPicker({ order, onChange, linkIcons = true }: Pr
       {fallo && (
         <p className="provprio-aviso" role="alert">
           {t('No se pudo cargar la lista de proveedores.')}{' '}
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setIntento(n => n + 1)}>{t('Reintentar')}</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => {
+            // The button goes with the error: the focus stays on the list instead of falling to the page.
+            setIntento(n => n + 1)
+            cuerpo.current?.focus()
+          }}>{t('Reintentar')}</button>
         </p>
       )}
       {available.length > 0 && (
