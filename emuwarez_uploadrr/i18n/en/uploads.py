@@ -148,6 +148,8 @@ uploads: dict[str, str] = {
         "The upload is still finishing the current step; delete it in a moment.",
     "Se está reenviando a qBittorrent; espera a que termine para borrarla.":
         "It is being resent to qBittorrent; wait for it to finish before deleting it.",
+    "La subida ha cambiado mientras se borraba; vuelve a intentarlo.":
+        "The upload changed while it was being deleted; try again.",
     " Se conserva la subida #{job_id}, que llegó a su tracker.": " Upload #{job_id} is kept, as it reached its tracker.",
     " Se conservan {n} subidas que llegaron a su tracker.": " {n} uploads that reached their tracker are kept.",
     "SIGTERM enviado al grupo del proceso {pid}.": "SIGTERM sent to the process group {pid}.",

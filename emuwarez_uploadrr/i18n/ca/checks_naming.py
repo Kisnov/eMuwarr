@@ -61,6 +61,7 @@ checks_naming: dict[str, str] = {
     'La temporada no tiene ningún episodio disponible.': 'La temporada no té cap episodi disponible.',
     'Temporada incompleta: faltan {n} episodio(s) por estar Disponible(s) (capítulo(s) {lista}).': 'Temporada incompleta: falten {n} episodi(s) per estar Disponible(s) (capítol(s) {lista}).',
     'Temporada incompleta: faltan {n} episodio(s) por estar Disponible(s).': 'Temporada incompleta: falten {n} episodi(s) per estar Disponible(s).',
+    'Los capítulos {lista} comparten fichero (varios capítulos en uno): un pack todavía no puede llevar ficheros con varios capítulos.': 'Els capítols {lista} comparteixen fitxer (diversos capítols en un): un pack encara no pot portar fitxers amb diversos capítols.',
     'Los episodios de esta temporada no están todos en la misma carpeta, así que no se puede unificar el pack. Muévelos a una carpeta común.': "Els episodis d'aquesta temporada no són tots a la mateixa carpeta, així que no es pot unificar el pack. Mou-los a una carpeta comuna.",
     'Capítulo {n}: {aviso}': 'Capítol {n}: {aviso}',
     'Tracker desconocido: {tracker}.': 'Tracker desconegut: {tracker}.',

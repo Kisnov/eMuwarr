@@ -294,13 +294,15 @@ class SetupInstanceRequest(BaseModel):
 
 class InstanceLastSync(BaseModel):
     """How the instance's last library sync ended: `error` set means it failed, or with `partial` was read in part.
-    `held`: titles it no longer lists, kept until the user confirms their removal."""
+    `held`: titles it no longer lists (videos a manual folder can't see), kept until the user confirms their removal.
+    `held_set`: which videos those are (a manual folder's only); the confirmation sends it back (`accepted_set`)."""
     at: str
     imported: int = 0
     missing: int = 0
     error: Optional[str] = None
     partial: bool = False
     held: int = 0
+    held_set: Optional[str] = None
 
 
 class BackgroundRun(BaseModel):

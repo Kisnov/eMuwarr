@@ -12,8 +12,8 @@ already supports this exact shape (season set, episode=None -> only
 
 A pack requires every available episode to already live in the same
 directory (the common Sonarr/Radarr convention: one folder per season). Nada
-se renombra ahí: upload_queue enlaza cada capítulo, con su nombre de eMuwarez,
-en una carpeta con el título del pack dentro de la de subidas.
+se renombra ahí: upload_queue enlaza cada capítulo, con el nombre de su release
+(shared_file_name.py), en una carpeta dentro de la de subidas.
 
 The whole season is required to be consistent (same HDR across every
 available episode) and complete (every episode of the season must be
@@ -1159,6 +1159,21 @@ def _calcular_plan(
             for e in available_episodes
         }
 
+        # A multi-episode file (S01E02E03) is one file for two Sonarr episode rows. Each entry is named after its own
+        # row, so linked once it would be named S01E02 alone, and twice it would upload the same file as two episodes:
+        # blocked until the pack can name one file with several episodes.
+        por_fichero: dict[str, list[dict]] = {}
+        for e in available_episodes:
+            if ruta := local_paths.get(e["id"]):
+                por_fichero.setdefault(os.path.normpath(ruta), []).append(e)
+        compartidos = sorted(e.get("episode_number") or 0 for grupo in por_fichero.values() if len(grupo) > 1
+                             for e in grupo)
+        if compartidos:
+            empty["errors"] = errors + [t(
+                "Los capítulos {lista} comparten fichero (varios capítulos en uno): un pack todavía no puede llevar "
+                "ficheros con varios capítulos.", lista=", ".join(str(n) for n in compartidos))]
+            return empty
+
         dirs = {os.path.dirname(p or "") for p in local_paths.values()}
         dirs.discard("")
         if len(dirs) != 1:
@@ -1276,6 +1291,7 @@ def _calcular_plan(
         pack_folder = common_dir
 
         episodes_out = []
+        from .shared_file_name import dynamic_range
         for entry in episode_entries:
             ep = entry["episode"]
             proposal = entry["proposal"]
@@ -1303,6 +1319,10 @@ def _calcular_plan(
                 "proposed_filename": proposed_filename,
                 # Its own group, for the per-episode notices (upload_checks._pack_track_notices).
                 "release_group": grupo or None,
+                # What its name in the uploads folder is made of when its release's isn't known (shared_file_name).
+                "fields": {**{k: proposal.get(k) for k in ("resolution", "source", "provider_final", "video_codec",
+                                                           "audio_summary")},
+                           "dynamic_range": dynamic_range(ep, proposal), "release_tag": grupo},
             })
 
         # Un nombre de más de 255 bytes no se puede crear: que se vea ahora, no

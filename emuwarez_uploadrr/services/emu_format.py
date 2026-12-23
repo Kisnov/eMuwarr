@@ -90,9 +90,7 @@ SIN_DIALOGO = "ZXX"
 _CHANNELS_MAP = {1: "Mono", 2: "2.0", 3: "3.0", 4: "3.1", 5: "5.0", 6: "5.1", 7: "6.1", 8: "7.1"}
 
 
-# La resolución tal como la escribe eMuwarez. Está en la Guía
-# (frontend/src/pages/GuidePage.tsx, RESOLUTION_ROWS) y un test vigila que las
-# dos listas digan lo mismo.
+# La resolución tal como la escribe eMuwarez.
 #
 # Las dos de arriba llevan el "4K"/"8K" además de la sigla, que es como se
 # nombran en la práctica. Las de abajo NO llevan "SD": la resolución ya lo dice
@@ -454,13 +452,9 @@ def has_spanish_subtitles(languages: Optional[str]) -> Optional[int]:
     return 1 if {"ESP", "LAT"} & set(_split_languages(languages)) else 0
 
 
-# Calidad de los códecs de audio, de mejor a peor. Está documentada para el
-# usuario en la Guía (frontend/src/pages/GuidePage.tsx, AUDIO_QUALITY_ROWS):
-# si tocas esta lista, actualiza aquella. El frontend no puede llamar a
-# Python, así que la copia es inevitable; que mienta, no.
+# Calidad de los códecs de audio, de mejor a peor.
 #
-# La guía los lista pero no
-# los ordena, así que el orden es este: primero los que no pierden nada
+# La guía de eMuwarez los lista pero no los ordena, así que el orden es este: primero los que no pierden nada
 # (PCM sin comprimir, luego los lossless), después los de alta resolución con
 # pérdida, y al final los comprimidos corrientes.
 #

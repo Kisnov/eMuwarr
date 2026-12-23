@@ -70,7 +70,7 @@ def test_el_marco_de_la_aplicacion_no_se_puede_desplazar_por_codigo():
 def test_ningun_salto_a_una_seccion_usa_scrollintoview_a_pelo():
     # Saltar a una tarjeta con scrollIntoView() desplazaba también la ventana con el zoom del body (utils/desplazar).
     src = Path(__file__).resolve().parents[1] / "frontend" / "src"
-    for ruta in ("pages/ajustes/ConfigTab.tsx", "pages/ajustes/Campo.tsx", "pages/GuidePage.tsx", "pages/RequestsPage.tsx"):
+    for ruta in ("pages/ajustes/ConfigTab.tsx", "pages/ajustes/Campo.tsx", "pages/RequestsPage.tsx"):
         fuente = (src / ruta).read_text(encoding="utf-8")
         assert "desplazarAlContenedor" in fuente, ruta
         assert not re.search(r"\.scrollIntoView", fuente), f"{ruta} vuelve a usar scrollIntoView"

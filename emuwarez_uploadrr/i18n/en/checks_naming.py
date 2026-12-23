@@ -100,6 +100,9 @@ checks_naming: dict[str, str] = {
         "Incomplete season: {n} episode(s) are not Available (episode(s) {lista}).",
     "Temporada incompleta: faltan {n} episodio(s) por estar Disponible(s).":
         "Incomplete season: {n} episode(s) are not Available.",
+    "Los capítulos {lista} comparten fichero (varios capítulos en uno): un pack todavía no puede llevar ficheros con "
+    "varios capítulos.":
+        "Episodes {lista} share a file (several episodes in one): a pack cannot carry multi-episode files yet.",
     "Los episodios de esta temporada no están todos en la misma carpeta, así que no se puede unificar el pack. "
     "Muévelos a una carpeta común.":
         "The episodes of this season are not all in the same folder, so the pack cannot be unified. "

@@ -75,13 +75,14 @@ def test_un_trabajo_que_no_existe_no_avisa(trabajo, monkeypatch):
 def test_avisar_no_puede_romper_una_escritura_de_estado(trabajo, monkeypatch):
     """La misma garantía que en la fase 1, y aquí importa más: si esto lanzara,
     una subida podría quedarse sin marcar como completada con el trabajo hecho.
-    `publicar` traga con todo (ver services/events.py)."""
+    `publicar` traga con todo (ver services/events.py), y aun si lanzara, lo
+    posterior al commit no sale de escribir_estado: quien llama daría por fallida
+    una escritura hecha."""
     def _revienta(*a, **k):
         raise RuntimeError("el bus está roto")
 
     monkeypatch.setattr(upload_states, "publish", _revienta)
-    with pytest.raises(RuntimeError):
-        upload_states.escribir_estado(trabajo, salvo=(), status="completed")
+    assert upload_states.escribir_estado(trabajo, salvo=(), status="completed") is True
 
     # Y aun así el estado quedó escrito: el aviso va DESPUÉS del commit.
     conn = connect(db_path()); init_db(conn)

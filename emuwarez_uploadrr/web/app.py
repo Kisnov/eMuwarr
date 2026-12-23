@@ -19,6 +19,7 @@ from starlette.datastructures import Headers
 from starlette.staticfiles import NotModifiedResponse
 
 from .api.router import api_router
+from .body_limit import STREAMED_PATHS, BodyLimit
 from .errors import db_busy_handler, generic_error_handler, validation_error_handler
 from .runtime import get_app_version
 from .security_headers import API_DOCS_PATHS, SecurityHeaders
@@ -364,6 +365,8 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json" if api_docs else None,
         lifespan=_lifespan,
     )
+    # Added first, so the innermost: its 413 also goes through the log and the security headers.
+    app.add_middleware(BodyLimit, streamed=STREAMED_PATHS)
     # La lista de Biblioteca son decenas de MB de JSON. El canal de avisos
     # (text/event-stream) queda fuera: Starlette no lo comprime. Nivel 6 y no
     # el 9 por defecto: un 10 % más grande en la mitad de tiempo.

@@ -95,7 +95,8 @@ _EN_NINGUNO = N_(" Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuraci�
 # Uploading a full disc (Full BluRay, FDVD) is in beta: tried on synthetic discs only, never on a real one.
 _DISCO_BETA = N_("Subir un disco completo (Full BluRay o FDVD) es nuevo y solo se ha probado con discos de prueba, no con "
                  "uno real. Revisa el nombre antes de subirlo y, ya en el tracker, el BDInfo o el MediaInfo, las "
-                 "capturas y el torrent.")
+                 "capturas y el torrent. No renombres ni organices la carpeta del disco desde Radarr: cambiaría el "
+                 "nombre de sus ficheros y el disco dejaría de valer.")
 
 
 def _track_label(finding: dict) -> str:
@@ -182,12 +183,16 @@ def _unwritable_tags(conn: sqlite3.Connection, path: str, tracks: list[int],
                       tracks=", ".join(map(str, tracks)), reason=why["reason"]), why["fix"])
 
 
-def _single_file_target(conn: sqlite3.Connection, item_id: int, path: str) -> str | None:
+def _single_file_target(conn: sqlite3.Connection, item_id: int, path: str, tracker: str,
+                        chosen: dict | None) -> str | None:
     """Where preparing this movie or episode would leave it, by its current proposal; None without one."""
     from .nomenclature import get_latest_nomenclature_proposal
-    from .upload_queue import upload_target
-    name = (get_latest_nomenclature_proposal(item_id, conn=conn) or {}).get("proposed_filename")
-    return upload_target(name + os.path.splitext(path)[1], path) if name else None
+    from .upload_queue import planned_preparation
+    proposal = get_latest_nomenclature_proposal(item_id, conn=conn) or {}
+    if not (name := proposal.get("proposed_filename")):
+        return None
+    return planned_preparation(conn, item_id, tracker, [(item_id, path, name + os.path.splitext(path)[1])],
+                               proposal=proposal, idiomas=chosen)[0]
 
 
 def _pack_unwritable_tags(conn: sqlite3.Connection, plan: dict, item_id: int, tracker: str,
@@ -195,8 +200,8 @@ def _pack_unwritable_tags(conn: sqlite3.Connection, plan: dict, item_id: int, tr
     """_unwritable_tags for a pack's plan: each message once, with its episodes. If the pack another tracker's upload
     prepared is the one that would go, it is that one's tags that count. `chosen`: the languages picked, by position."""
     from .media_info_service import build_mediainfo_report
-    from .season_pack import _numeros, _sanitize_pack_folder_name
-    from .upload_queue import shared_preparation, upload_target
+    from .season_pack import _numeros
+    from .upload_queue import planned_preparation, shared_preparation
     episodes = [(ep, ep["source_path"]) for ep in plan.get("episodes") or [] if ep.get("source_path")]
     untagged = []
     for ep, path in episodes:
@@ -208,10 +213,10 @@ def _pack_unwritable_tags(conn: sqlite3.Connection, plan: dict, item_id: int, tr
             untagged.append((ep.get("episode_number"), path, tracks))
     if not untagged:
         return None
-    target = upload_target(_sanitize_pack_folder_name(plan["season_pack_title"]), episodes[0][1])
-    shared, reason = shared_preparation(conn, target, item_id, tracker,
+    target, files = planned_preparation(conn, item_id, tracker,
                                         [(ep["episode_id"], path, ep.get("nombre")) for ep, path in episodes],
-                                        idiomas=chosen, is_season=True)
+                                        pack=plan, idiomas=chosen)
+    shared, reason = shared_preparation(conn, target, item_id, tracker, files, idiomas=chosen, is_season=True)
     if shared:
         return (reason, None) if reason else None
     found: dict[tuple[str, str], list] = {}
@@ -569,7 +574,7 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         pistas = idiomas_de_las_pistas(local_path, idiomas=elegidos, only_tags=not escribe, read=leido)
         tags = idiomas_de_las_pistas(local_path, only_tags=True, read=leido) if escribe else None
         untagged = [i for i, c in enumerate(tags or [], 1) if c == "UND"]
-        target = _single_file_target(conn, item_id, local_path) if untagged else None
+        target = _single_file_target(conn, item_id, local_path, tracker, elegidos) if untagged else None
         shared, motivo = False, None
         if target:
             from .upload_queue import shared_preparation

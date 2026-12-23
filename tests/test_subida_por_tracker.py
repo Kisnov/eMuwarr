@@ -407,7 +407,7 @@ def test_si_la_espera_falla_la_subida_queda_fallida_sin_tocar_la_plaza(db_conn, 
 @pytest.fixture
 def pipeline(db_conn, tmp_path, monkeypatch, ficheros_de_mentira):
     """_run_queued_job de una película hasta el arranque de Uploadrr, que no se lanza."""
-    from emuwarez_uploadrr.services import upload_folder, nomenclature, upload_execution
+    from emuwarez_uploadrr.services import upload_folder, nomenclature, shared_file_name, upload_execution
 
     subidas = tmp_path / "subidas"
     subidas.mkdir()
@@ -426,6 +426,7 @@ def pipeline(db_conn, tmp_path, monkeypatch, ficheros_de_mentira):
     monkeypatch.setattr(nomenclature, "build_nomenclature_apply_plan", lambda *a, **k: {
         "status": "ready", "source_path": str(origen), "nombre": "Peli.2024.mkv", "proposal": None,
         "raw_destination_path": None})
+    monkeypatch.setattr(shared_file_name, "file_name", lambda *a: ("Peli.2024", shared_file_name.RELEASE))
     preparados = []
 
     def preparar(job_id, item_id, org, destino, modo, conn, **kw):

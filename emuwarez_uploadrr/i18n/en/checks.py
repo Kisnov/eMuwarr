@@ -24,10 +24,13 @@ checks: dict[str, str] = {
     "Elemento no encontrado": "Item not found",
     "Disco completo: subida en beta": "Full disc: upload in beta",
     "Subir un disco completo (Full BluRay o FDVD) es nuevo y solo se ha probado con discos de prueba, no con uno real. "
-    "Revisa el nombre antes de subirlo y, ya en el tracker, el BDInfo o el MediaInfo, las capturas y el torrent.":
+    "Revisa el nombre antes de subirlo y, ya en el tracker, el BDInfo o el MediaInfo, las capturas y el torrent. "
+    "No renombres ni organices la carpeta del disco desde Radarr: cambiaría el nombre de sus ficheros y el disco "
+    "dejaría de valer.":
         "Uploading a full disc (Full BluRay or FDVD) is new and has only been tried on test discs, not on a real one. "
         "Check the name before uploading it and, once on the tracker, the BDInfo or MediaInfo, the screenshots and the "
-        "torrent.",
+        "torrent. Do not rename or organise the disc folder from Radarr: it would change the names of its files and "
+        "the disc would stop being valid.",
     " Con «Renombrar/Ordenar pistas» en «Ninguno» (Configuración) no se puede poner: cámbialo para elegirlo.":
         " With “Rename/Sort tracks” set to “None” (Settings) it cannot be set: change it to choose it.",
     "La pista de audio {tracks} no tiene idioma (und) y no se puede escribir en el archivo: {reason}":

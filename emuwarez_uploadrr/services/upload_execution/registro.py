@@ -153,7 +153,10 @@ def create_upload_artifact(
     value: str | None = None,
     raw: dict | None = None,
     conn=None,
+    commit: bool = True,
 ) -> dict:
+    """`commit=False` (only with the caller's `conn`) leaves the row in the caller's open transaction, so it lands
+    together with the caller's next commit."""
     own = conn is None
     conn = conn or _get_db_conn()
     try:
@@ -173,7 +176,8 @@ def create_upload_artifact(
                 json.dumps(raw, ensure_ascii=False) if raw else None,
             ),
         )
-        conn.commit()
+        if commit or own:
+            conn.commit()
         return {
             "id": cur.lastrowid,
             "upload_job_id": job_id,

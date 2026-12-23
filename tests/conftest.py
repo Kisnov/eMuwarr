@@ -360,3 +360,10 @@ def guion_uploadrr(tmp_path, monkeypatch):
         ruta.write_text(json.dumps(pasos), encoding="utf-8")
         monkeypatch.setenv("FAKE_UPLOADRR_SCRIPT", str(ruta))
     return poner
+
+
+@pytest.fixture
+def no_english_title(monkeypatch):
+    """TMDb gives no English title, so a generated file name takes the library's own (services/shared_file_name.py)."""
+    from emuwarez_uploadrr.services import tmdb_titles
+    monkeypatch.setattr(tmdb_titles, "resolve_english_title", lambda _conn, _kind, _id, fallback: fallback)

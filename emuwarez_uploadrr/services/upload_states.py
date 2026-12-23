@@ -19,11 +19,14 @@ lados del pipeline y tiene que poder estar debajo de ambos. La excepción es
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from typing import Iterable, Optional
 
 from ..database import connect
 from .events import EVENT_UPLOAD_STATUS, publish
+
+logger = logging.getLogger("emuwarez.upload")
 
 # Los estados que la interfaz enseña como una subida de verdad.
 VISIBLE_STATUSES: frozenset[str] = frozenset({
@@ -154,16 +157,20 @@ def escribir_estado(
     # exactamente lo mismo. Este es el único sitio desde el que se escribe el
     # estado de una subida, así que basta con ponerlo aquí.
     if escribio:
-        if status in TERMINAL_STATUSES:
-            from .upload_queue import wake_upload_dispatcher
-            wake_upload_dispatcher()
-        publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": status, "stage": stage})
-        if status in TERMINAL_STATUSES or stage == "queued" or "started_at" in extra:
-            # A finished upload closes (or reopens) the requests it fills, and so does one that starts (waits for its
-            # slot, or launches: the write that sets `started_at`), which a readiness pass during its 'ready' step
-            # before that may have left open. Requests and the Panel follow at once.
-            from .request_readiness import refresh_after_upload
-            refresh_after_upload(job_id)
+        # After the commit nothing may raise: the caller would take the written status for a failed write.
+        try:
+            if status in TERMINAL_STATUSES:
+                from .upload_queue import wake_upload_dispatcher
+                wake_upload_dispatcher()
+            publish(EVENT_UPLOAD_STATUS, {"job_id": job_id, "status": status, "stage": stage})
+            if status in TERMINAL_STATUSES or stage == "queued" or "started_at" in extra:
+                # A finished upload closes (or reopens) the requests it fills, and so does one that starts (waits for
+                # its slot, or launches: the write that sets `started_at`), which a readiness pass during its 'ready'
+                # step before that may have left open. Requests and the Panel follow at once.
+                from .request_readiness import refresh_after_upload
+                refresh_after_upload(job_id)
+        except Exception:
+            logger.exception("Subida %s: falló un aviso posterior a guardar su estado", job_id)
     return escribio
 
 
