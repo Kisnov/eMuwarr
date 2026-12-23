@@ -5,18 +5,10 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ..dependencies import require_auth
-from ..runtime import _db_path
+from ..dependencies import open_db, require_auth
 from ...services.library_verification import MAX_VERIFICACION
 
 router = APIRouter(tags=["arr-health"])
-
-
-def _get_conn():
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
 
 
 # ---------------------------------------------------------------------------
@@ -27,7 +19,7 @@ def _get_conn():
 def arr_health(current_user: dict = Depends(require_auth)):
     """Devuelve salud de instancias ARR. Solo lectura."""
     from emuwarez_uploadrr.services.arr_health import collect_arr_health
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = collect_arr_health(conn)
     return result
 
@@ -56,7 +48,7 @@ def arr_health_refresh(
         refresh_arr_queue_diagnostics,
         refresh_arr_history_diagnostics,
     )
-    with _get_conn() as conn:
+    with open_db() as conn:
         health = collect_arr_health(conn)
         queue_result = {}
         history_result = {}
@@ -90,7 +82,7 @@ def verify_library_files(
     filters: dict = {}
     if status:
         filters["status"] = status
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = _verify(conn, filters=filters, limit=limit)
     return result
 
@@ -106,7 +98,7 @@ def verify_single_file(
 ):
     """Verifica existencia del archivo en disco para un item concreto."""
     from emuwarez_uploadrr.services.library_verification import verify_library_item_file
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = verify_library_item_file(item_id, conn)
     if not result.get("ok", True) and result.get("error", "").startswith("Item"):
         raise HTTPException(status_code=404, detail=result["error"])
@@ -127,7 +119,7 @@ def refresh_recommendations(
     filters: dict = {}
     if status:
         filters["status"] = status
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = _refresh(conn, filters=filters)
     return result
 
@@ -143,7 +135,7 @@ def get_recommendation(
 ):
     """Devuelve recomendación almacenada para un item."""
     from emuwarez_uploadrr.services.recommendations import get_recommendation_for_item
-    with _get_conn() as conn:
+    with open_db() as conn:
         result = get_recommendation_for_item(item_id, conn)
     if result is None:
         raise HTTPException(status_code=404, detail=f"Item {item_id} no encontrado")
@@ -165,7 +157,7 @@ def library_diagnostics(
     current_user: dict = Depends(require_auth),
 ):
     """Devuelve diagnósticos de items de biblioteca con filtros."""
-    with _get_conn() as conn:
+    with open_db() as conn:
         from ...services.library import list_library_diagnostics
         rows, total = list_library_diagnostics(
             status=status, search=search, limit=limit, offset=offset, conn=conn,
@@ -199,7 +191,7 @@ def missing_diagnostics(
     current_user: dict = Depends(require_auth),
 ):
     """Devuelve faltantes enriquecidos con queue/history/recomendación."""
-    with _get_conn() as conn:
+    with open_db() as conn:
         from ...services.library import list_missing_diagnostics
         rows, total = list_missing_diagnostics(limit=limit, offset=offset, conn=conn)
 

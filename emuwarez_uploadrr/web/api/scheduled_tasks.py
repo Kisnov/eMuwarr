@@ -15,8 +15,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from ..dependencies import require_auth
-from ..runtime import _db_path
+from ..dependencies import open_db, require_auth
 from ..schemas import (
     RunScheduledTaskResponse,
     ScheduledTaskResponse,
@@ -28,13 +27,6 @@ from ...i18n import t
 from ...integrations.base import texto_de_error
 
 router = APIRouter(prefix="/tasks/scheduled", tags=["tasks"])
-
-
-def _get_conn():
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(_db_path())
-    init_db(conn)
-    return conn
 
 
 def _to_response(task: dict, options: list[dict]) -> ScheduledTaskResponse:
@@ -61,7 +53,7 @@ def _to_response(task: dict, options: list[dict]) -> ScheduledTaskResponse:
 @router.get("", response_model=list[ScheduledTaskResponse])
 def list_scheduled_tasks(current_user: dict = Depends(require_auth)) -> list[ScheduledTaskResponse]:
     from emuwarez_uploadrr.services.scheduler import list_scheduled_tasks as _list, opciones_de_tarea
-    with _get_conn() as conn:
+    with open_db() as conn:
         return [_to_response(task, opciones_de_tarea(conn, task["task_key"])) for task in _list(conn)]
 
 
@@ -72,7 +64,7 @@ def update_scheduled_task(
     current_user: dict = Depends(require_auth),
 ) -> ScheduledTaskResponse:
     from emuwarez_uploadrr.services.scheduler import UnknownTask, opciones_de_tarea, set_task_schedule
-    with _get_conn() as conn:
+    with open_db() as conn:
         try:
             task = set_task_schedule(conn, task_key, interval_minutes=body.interval_minutes, run_at=body.run_at)
         except ValueError as exc:
@@ -87,7 +79,7 @@ def update_scheduled_task_options(
     current_user: dict = Depends(require_auth),
 ) -> ScheduledTaskResponse:
     from emuwarez_uploadrr.services.scheduler import UnknownTask, get_scheduled_task, set_task_options
-    with _get_conn() as conn:
+    with open_db() as conn:
         try:
             options = set_task_options(conn, task_key, body.valores)
         except ValueError as exc:
@@ -101,7 +93,7 @@ def run_scheduled_task_now(
     current_user: dict = Depends(require_auth),
 ) -> RunScheduledTaskResponse:
     from emuwarez_uploadrr.services.scheduler import UnknownTask, run_scheduled_task
-    with _get_conn() as conn:
+    with open_db() as conn:
         try:
             result = run_scheduled_task(conn, task_key, manual=True)
         except ValueError as exc:
@@ -117,7 +109,7 @@ def get_scheduled_task_logs(
     current_user: dict = Depends(require_auth),
 ) -> TaskRunLogsResponse:
     from emuwarez_uploadrr.services.scheduler import historial_de_tarea
-    with _get_conn() as conn:
+    with open_db() as conn:
         try:
             history = historial_de_tarea(conn, task_key, limit=limit)
         except ValueError as exc:
