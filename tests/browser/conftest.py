@@ -113,12 +113,14 @@ def live(request, tmp_path, monkeypatch, http_falso, browser, fake_uploadrr_emu_
     page.on("console", lambda m: errors.append(m.text) if m.text.startswith("Error de render:") else None)
     request.node.live_app = Live(url, world, page, tmp_path)
     yield request.node.live_app
-    context.close()
-    server.should_exit = True
-    thread.join(20)
-    preparing = [t for t in threading.enumerate() if t.name.startswith("subida-")]
-    for upload in preparing:  # one that outlives its journey would ask Radarr during the next test
-        upload.join(20)
+    try:
+        context.close()
+    finally:
+        server.should_exit = True
+        thread.join(20)
+        preparing = [t for t in threading.enumerate() if t.name.startswith("subida-")]
+        for upload in preparing:  # one that outlives its journey would ask Radarr during the next test
+            upload.join(20)
     assert not any(t.is_alive() for t in [thread, *preparing]), "the app did not stop"
     assert not errors, f"the page threw: {errors}"
     assert not world.unknown, f"requests nobody answers for in tests/browser/world.py: {sorted(set(world.unknown))}"

@@ -135,7 +135,7 @@ def test_cancelling_a_running_upload(installed, guion_uploadrr):
     upload_the_movie(page)
     # The row already says "Subiendo" while the upload is being prepared: wait for Uploadrr itself.
     expect(upload_row(page)).to_contain_text("subiendo capturas")
-    [uploadrr] = _PROCESOS.values()
+    uploadrr = _PROCESOS[1]  # the first job of a new database
     upload_row(page).get_by_role("button", name="Cancelar").click()
     page.get_by_role("dialog").get_by_role("button", name="Cancelar la subida").click()
     expect(upload_row(page)).to_contain_text("Cancelado")

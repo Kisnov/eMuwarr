@@ -25,12 +25,12 @@ class World:
     def answer(self, request: httpx.Request):
         service = {"radarr.test": self._radarr, "api.themoviedb.org": self._tmdb, "emu-warez.com": self._tracker,
                    "pixhost.cc": lambda path: {}, "127.0.0.1": self._version}.get(request.url.host, lambda path: None)
-        if self._keys(request) & self.rejected_keys:
-            return respuesta(401, json={"message": "Unauthenticated."})
         found = service(request.url.path)
         if found is None:
             self.unknown.append(f"{request.method} {request.url.host}{request.url.path}")
             return respuesta(404, json={"message": "not found"})
+        if self._keys(request) & self.rejected_keys:
+            return respuesta(401, json={"message": "Unauthenticated."})
         return respuesta(200, json=found)
 
     @staticmethod
