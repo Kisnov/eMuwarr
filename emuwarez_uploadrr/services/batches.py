@@ -632,7 +632,9 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
         # primero que lo admite, como las comprobaciones del navegador, y con el Source que se va a guardar (`campos`
         # se escribe más abajo): el de la propuesta vigente puede ser otro. Uno que ya lo tiene (`omitir`), con la
         # última subida incierta o parado por el freno no va a recibirlo: sus normas no deciden mientras quede otro.
-        out = {*entry.get("omitir", ()), *uncertain(), *stopped}
+        heads = _heads(conn, batch_id)
+        failing = (t for t in tracker_ids if _failure_streak(_for_tracker(heads, t)))
+        out = {*entry.get("omitir", ()), *uncertain(), *stopped, *failing}
         judge = next((t for t in accepting if t not in out), accepting[0])
         content = run_upload_checks(conn, item_id, scope="content", tracker=judge,
                                     ajustes={**({"source": source} if source else {}),

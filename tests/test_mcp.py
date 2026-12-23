@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import logging
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
@@ -575,6 +576,17 @@ def test_a_real_token_passes_from_an_address_held_off(local, token, auth_headers
         mcp_tokens.revoke(conn, token_id)
     assert [_rpc(local, new, "ping").status_code for _ in range(2)] == [401, 429]
     assert _rpc(local, token, "ping").status_code == 200
+
+
+def test_a_new_token_is_shown_even_if_the_hint_cannot_be_refreshed(local, auth_headers, monkeypatch):
+    _activar(local, auth_headers)
+
+    def locked(_conn):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(mcp_tokens, "remember_hashes", locked)
+    made = local.post("/api/mcp/tokens", json={"name": "Otro", "scope": "read"}, headers=auth_headers)
+    assert made.status_code == 200, made.text
+    assert _rpc(local, made.json()["secret"], "ping").status_code == 200
 
 
 def test_an_address_held_off_is_logged_once_a_minute(local, token, monkeypatch, caplog):

@@ -8,6 +8,7 @@ DELETE /api/mcp/tokens        — revoke all
 """
 from __future__ import annotations
 
+import logging
 import sqlite3
 from typing import Annotated, Optional
 
@@ -19,6 +20,7 @@ from ...services import mcp_tokens
 from ..dependencies import _resolve_token, get_db, require_auth
 from ..services.auth_service import create_mcp_token_for_session
 
+log = logging.getLogger("emuwarez.mcp")
 router = APIRouter(prefix="/mcp", tags=["mcp"])
 
 _NO_CACHE = {"Cache-Control": "no-store"}
@@ -108,7 +110,10 @@ def create_mcp_token(
     response.headers.update(_NO_CACHE)
     row = next(r for r in mcp_tokens.list_tokens(conn) if r["id"] == token_id)
     conn.commit()
-    mcp_tokens.remember_hashes(conn)
+    try:
+        mcp_tokens.remember_hashes(conn)
+    except sqlite3.Error:  # only a hint: the next bad token reads them again, and this answer is the secret's only copy
+        log.warning("MCP: no se pudo releer la lista de tokens tras crear uno", exc_info=True)
     return McpTokenCreated(token=McpToken(**row), secret=secret)
 
 
