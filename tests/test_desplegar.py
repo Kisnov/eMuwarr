@@ -32,6 +32,10 @@ case "$1" in
          fi ;;
   image) case "$*" in *RepoDigests*) echo "x@sha256:abc" ;; *) cat "$FALSO/sello" ;; esac ;;
   push)  [ "${2#*:}" != "$FALLA" ] || exit 1
+         # dev advances on GitHub while this tag is being pushed.
+         if [ -f "$FALSO/avanza" ] && [ "${2#*:}" = "$(cat "$FALSO/avanza")" ]; then
+           git --git-dir="$FALSO/origen.git" update-ref refs/heads/dev refs/heads/siguiente
+         fi
          echo "push ${2#*:} $(git --git-dir="$FALSO/origen.git" tag)" >> "$FALSO/docker.log" ;;
 esac
 """
@@ -188,9 +192,35 @@ def test_un_commit_que_ya_no_es_la_punta_de_dev_no_mueve_latest(entorno):
     r = _desplegar(entorno, "--notas", "Mejoras")
 
     assert r.returncode == 1
-    assert "no es la punta de dev" in r.stderr and "No se sube" in r.stderr
+    assert r.stderr.splitlines()[-3:] == _no_es_la_punta(entorno)
     assert _docker(entorno) == [["build"], ["push", entorno.commit]]
     assert entorno.git("--git-dir=origen.git", "tag") == ""
+    assert _manifiesto(entorno)["version"] == "0.0.1"
+
+
+def _no_es_la_punta(entorno):
+    v = __version__
+    return [f"Este commit no es la punta de dev en GitHub, así que no creo v{v}.",
+            f"No se sube :{v}, :dev, :latest ni el manifiesto: solo queda :{entorno.commit}.",
+            "Actualiza a la punta de dev y vuelve a lanzar esto (o usa --fuera-de-dev si es a propósito)."]
+
+
+def test_dev_que_avanza_mientras_se_sube_el_sha_no_mueve_latest(entorno):
+    """dev is the tip when the script starts and moves on during the :<sha> push: same stop, only :<sha> stays."""
+    entorno.git("commit", "-q", "--allow-empty", "-m", "después", cwd=entorno.repo)
+    entorno.git("push", "-q", "origin", "HEAD:refs/heads/siguiente", cwd=entorno.repo)
+    entorno.git("reset", "-q", "--hard", "HEAD~1", cwd=entorno.repo)
+    assert entorno.git("--git-dir=origen.git", "rev-parse", "dev") == entorno.commit
+    (entorno.dir / "avanza").write_text(entorno.commit)
+
+    r = _desplegar(entorno, "--notas", "Mejoras")
+
+    assert r.returncode == 1
+    assert entorno.git("--git-dir=origen.git", "rev-parse", "dev") != entorno.commit
+    assert r.stderr.splitlines()[-3:] == _no_es_la_punta(entorno)
+    assert _docker(entorno) == [["build"], ["push", entorno.commit]]
+    assert entorno.git("--git-dir=origen.git", "tag") == ""
+    assert entorno.git("--git-dir=origen.git", "branch", "--list", "main") == ""
     assert _manifiesto(entorno)["version"] == "0.0.1"
 
 
