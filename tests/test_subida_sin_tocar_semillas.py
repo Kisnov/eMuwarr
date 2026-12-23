@@ -1360,6 +1360,34 @@ def test_the_checks_count_the_tagged_copy_another_tracker_prepared(entorno, unta
         assert (second["visto"]["prepared_path"] == first["visto"]["prepared_path"]) == (change is None)
 
 
+@pytest.mark.parametrize("again, status", [("spa", "ok"), ("cat", "fail")])
+def test_the_checks_see_the_copy_prepared_with_the_same_chosen_language(entorno, untagged_mkv, monkeypatch, again, status):
+    """The checks only get the languages, by position; the first job also carries the names from the browser. With the
+    same languages the second tracker shares its file; with others it needs a copy of its own, now off."""
+    from emuwarez_uploadrr.services import mkv_remux, upload_folder
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    _modo(entorno, "solo_renombrar")
+    movie = _pelicula(entorno, untagged_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+
+    def picked(language):
+        [track] = [p["id"] for p in mkv_remux.build_remux_plan(movie["id"], conn=entorno["conn"])["ordered_tracks"]
+                   if p["type"] == "audio" and p["language"] == "und"]
+        return json.dumps({track: {"language": language, "new_name": "A mano"}})
+
+    first = _subir(entorno, movie["id"], movie["proposal_id"], remux_overrides_json=picked("spa"))
+    assert first["job"]["status"] == "ready", first["logs"]
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'completed', torrent_subido = 1 WHERE id = ?", (first["id"],))
+    entorno["conn"].commit()
+    _sin_copias_reflink(entorno, True)
+
+    check = next(c for c in run_upload_checks(entorno["conn"], movie["id"], scope="content", tracker="nobs",
+                                              ajustes={"idiomas": {"2": again}})["checks"] if c["id"] == "idioma_audio")
+    assert check["status"] == status, check
+    second = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs", remux_overrides_json=picked(again))
+    assert second["job"]["status"] == ("ready" if status == "ok" else "failed"), second["logs"]
+
+
 @pytest.mark.parametrize("tracker, status", [("nobs", "ok"), ("emu", "fail")])
 def test_the_checks_count_the_tagged_pack_another_tracker_prepared(
         entorno, untagged_mkv, monkeypatch, herramientas, tracker, status):
