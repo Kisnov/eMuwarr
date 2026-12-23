@@ -120,7 +120,7 @@ class Clients:
         """Validate a torrent file against metadata."""
         log.debug(f"Validating torrent {torrenthash} at {torrent_path}")
 
-        torrenthash = torrenthash.lower().strip() if torrent_client in ("qbit", "deluge") else torrenthash.upper().strip()
+        torrenthash = torrenthash.lower().strip() if torrent_client in ("qbit", "deluge", "transmission") else torrenthash.upper().strip()
         torrent_path = torrent_path.with_name(f"{torrenthash}.torrent")
 
         if not torrent_path.exists():
@@ -239,18 +239,21 @@ class Clients:
         console.print("[green]Searching Transmission for an existing .torrent")
         torrent_storage_dir = Path(client.get("torrent_storage_dir", ""))
 
-        async with httpx.AsyncClient(auth=(client.get("transmission_user"), client.get("transmission_pass"))) as http_client:
+        async with self._transmission_client(client) as http_client:
             torrents_info = await self.transmission_rpc_call(
                 http_client, "torrent-get", {"fields": ["id", "name", "hashString", "downloadDir"]}
             )
-            if not torrents_info or "torrents" not in torrents_info["arguments"]:
+            if not torrents_info or "torrents" not in torrents_info.get("arguments", {}):
                 log.debug("No torrents found in Transmission")
                 return None
 
+            torrents = [{"hash": t.get("hashString"), "name": t.get("name"),
+                         "content_path": f"{t.get('downloadDir', '')}/{t.get('name', '')}"}
+                        for t in torrents_info["arguments"]["torrents"]]
             local_path, remote_path = await self.remote_path_map(meta)
             # Exact match
             match = await self._search_torrents(
-                torrents_info["arguments"]["torrents"],
+                torrents,
                 meta,
                 torrent_storage_dir,
                 local_path,
@@ -263,7 +266,7 @@ class Clients:
 
             # Fallback match
             match = await self._search_torrents(
-                torrents_info["arguments"]["torrents"],
+                torrents,
                 meta,
                 torrent_storage_dir,
                 local_path,
@@ -435,7 +438,10 @@ class Clients:
         tracker,
     ) -> None:
         """Add torrent to rTorrent with fast resume support."""
-        rtorrent = xmlrpc.client.Server(client["rtorrent_url"], context=ssl._create_stdlib_context())
+        # The URL carries the user's password: a certificate that isn't valid is only accepted if the config says so.
+        verificar = client.get("VERIFY_WEBUI_CERTIFICATE", True)
+        contexto = ssl.create_default_context() if verificar else ssl._create_unverified_context()
+        rtorrent = xmlrpc.client.Server(client["rtorrent_url"], context=contexto)
         metainfo = bencode.bread(torrent_path)
 
         try:
@@ -445,7 +451,7 @@ class Clients:
             raise
 
         if bencode.bencode(fast_resume) != metainfo:
-            fr_file = torrent_path.with_suffix("-resume.torrent")
+            fr_file = torrent_path.with_name(f"{torrent_path.stem}-resume.torrent")
             console.print("Creating fast resume")
             bencode.bwrite(fast_resume, fr_file)
         else:
@@ -456,12 +462,15 @@ class Clients:
             path_str = str(save_path.parent)
 
         console.print("[bold yellow]Adding and starting torrent")
-        rtorrent.load.start_verbose("", str(fr_file), f"d.directory_base.set={path_str}")
-        time.sleep(1)
+        try:
+            rtorrent.load.start_verbose("", str(fr_file), f"d.directory_base.set={path_str}")
+            await asyncio.sleep(1)
 
-        for label in (client.get("rtorrent_label"), meta.get("rtorrent_label")):
-            if label:
-                rtorrent.d.custom1.set(torrent.infohash, label)
+            for label in (client.get("rtorrent_label"), meta.get("rtorrent_label")):
+                if label:
+                    rtorrent.d.custom1.set(torrent.infohash, label)
+        except xmlrpc.client.ProtocolError as e:
+            raise RuntimeError(f"rTorrent: HTTP {e.errcode}") from None  # its own text carries the URL's user and password
 
         if meta.get("debug"):
             console.print(f"[cyan]Path: {path_str}")
@@ -620,7 +629,7 @@ class Clients:
         ):
             path_str = str(Path(path_str).parent)
 
-        async with httpx.AsyncClient(auth=(client.get("transmission_user"), client.get("transmission_pass"))) as http_client:
+        async with self._transmission_client(client) as http_client:
             with torrent_path.open("rb") as f:
                 torrent_data = f.read()
                 if not torrent_data:
@@ -678,21 +687,30 @@ class Clients:
             offset += fileinfo["length"]
         return metainfo
 
-    async def transmission_rpc_call(self, client: httpx.AsyncClient, method: str, arguments: dict = None) -> Optional[dict]:
-        """Execute an RPC call to Transmission."""
-        url = f"{self.config['TORRENT_CLIENTS']['transmission']['transmission_url']}/transmission/rpc"
-        data = {"method": method, "arguments": arguments or {}}
+    @staticmethod
+    def _transmission_client(client: dict) -> httpx.AsyncClient:
+        """HTTP client for this Transmission's own URL; without a user it sends no credentials."""
+        user = client.get("transmission_user")
+        return httpx.AsyncClient(
+            base_url=client["transmission_url"], auth=(user, client.get("transmission_pass") or "") if user else None, timeout=30
+        )
 
-        async with client.post(url, json=data) as response:
-            if response.status_code == 409:
-                session_id = response.headers.get("X-Transmission-Session-Id")
-                if session_id:
-                    async with client.post(url, json=data, headers={"X-Transmission-Session-Id": session_id}) as resp:
-                        return resp.json()
-            elif response.status_code == 200:
-                return resp.json()
-            console.print(f"[bold red]Failed to execute RPC: HTTP {response.status_code}")
+    async def transmission_rpc_call(self, client: httpx.AsyncClient, method: str, arguments: dict = None) -> Optional[dict]:
+        """Execute an RPC call to Transmission. None, with the reason on screen, if it can't be done."""
+        data = {"method": method, "arguments": arguments or {}}
+        try:
+            response = await client.post("/transmission/rpc", json=data)
+            # The first call is always answered with 409 and the session id that the next one must carry.
+            session_id = response.headers.get("X-Transmission-Session-Id")
+            if response.status_code == 409 and session_id:
+                response = await client.post("/transmission/rpc", json=data, headers={"X-Transmission-Session-Id": session_id})
+            if response.status_code == 200:
+                return response.json()
+        except (httpx.HTTPError, ValueError) as e:  # ValueError: a 200 that isn't JSON, from a proxy's login page
+            console.print(f"[bold red]Transmission no responde bien ({type(e).__name__})")
             return None
+        console.print(f"[bold red]Failed to execute RPC: HTTP {response.status_code}")
+        return None
 
     @staticmethod
     def _qbit_client(client: dict) -> qbittorrentapi.Client:

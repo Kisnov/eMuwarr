@@ -690,7 +690,7 @@ def pieza_distinta(torrent_path: Path, contenido: Path) -> Optional[str]:
         cuantas = -(-total // largo_pieza)
         for i in sorted({0, cuantas // 2, cuantas - 1}) if cuantas else []:
             inicio = i * largo_pieza
-            sha1 = hashlib.sha1()
+            sha1 = hashlib.sha1(usedforsecurity=False)  # what BitTorrent v1 pieces are made of
             _leer_tramo(tramos, inicio, min(largo_pieza, total - inicio), sha1.update)
             if sha1.digest() != piezas[i * 20:(i + 1) * 20]:
                 return f"la pieza {i + 1} de {cuantas}"

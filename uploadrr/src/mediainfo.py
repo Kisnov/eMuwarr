@@ -233,7 +233,7 @@ class MediaInfoHandler:
         width_mapping = WIDTH_FALLBACK.get(width, "OTHER")
         return width_mapping.get(scan, width_mapping) if isinstance(width_mapping, dict) else width_mapping
 
-    def get_audio(self, uuid: str, meta: dict, bdinfo=None) -> tuple[str, str, bool, bool]:
+    def get_audio(self, uuid: str, meta: dict, bdinfo=None) -> tuple[str, str, str, bool, bool]:
         """Extract audio information from MediaInfo or BDInfo (fallback)."""
         mi = self._cache.get(uuid)
         if not mi:
@@ -244,7 +244,7 @@ class MediaInfoHandler:
                     self._cache[uuid] = mi
 
         if not mi and not bdinfo:
-            return "Unknown", "Unknown", False, False
+            raise ValueError(f"No hay MediaInfo de {uuid}: no se puede saber el audio")
 
         # === Music mode === # TODO MAY NOT NEED ANYMORE? SCRAP or return
         if meta.get("is_music", False):
@@ -554,7 +554,7 @@ class MediaInfoHandler:
             log.error(f"Error in get_tmdb_imdb_from_mediainfo for uuid {uuid}: {str(e)}")
             return category, tmdbid, imdbid
 
-    def get_video_encode(self, uuid: str, type_: str, bdinfo=None) -> tuple[str, str, bool, str]:
+    def get_video_encode(self, uuid: str, type_: str, bdinfo=None) -> tuple[str, str, bool, str, str]:
         """Extract video encode information from cached MediaInfo JSON."""
         mi = self._cache.get(uuid)
         if not mi:
@@ -564,7 +564,7 @@ class MediaInfoHandler:
                     mi = json.load(f)
                     self._cache[uuid] = mi
             else:
-                return "Unknown", "Unknown", False, "0"
+                raise ValueError(f"No hay MediaInfo de {uuid}: no se puede saber el códec de vídeo")
 
         video_encode = ""
         codec = ""
