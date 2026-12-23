@@ -2294,8 +2294,9 @@ class _Trabajo:
     # The pack's folder in the uploads folder (None: named after the pack's title) and, for its episodes' internal
     # titles, the eMuwarez name of each one.
     carpeta: str | None = None
-    # What another upload of this same content already has prepared, whichever uploads folder it is in.
-    en_uso: str | None = None
+    # The uploads folder where another upload already has this same content prepared, as it is configured: the paths
+    # of an upload are compared as text.
+    raiz: str | None = None
     titulos: dict[int, str] = field(default_factory=dict)
     # Lo deja el paso de preparación, para el resumen y la relectura en Radarr/Sonarr.
     resultados: list[dict] = field(default_factory=list)
@@ -2527,13 +2528,14 @@ def _edited_languages(job: dict) -> tuple:
     return load("remux_overrides_json"), load("season_overrides_json").get("idiomas") or {}
 
 
-def _names_in_use(t: _Trabajo, files: list[tuple[int, str, str]]) -> tuple[str, list[tuple[int, str, str]]] | None:
-    """(path in the uploads folder, `files` with the names they have there) of the upload this one retries, or of
+def _names_in_use(t: _Trabajo, files: list[tuple[int, str, str]]) -> tuple[str, str, list[tuple[int, str, str]]] | None:
+    """(uploads folder, name in it, `files` with the names they have there) of the upload this one retries, or of
     another one of the same item, while what it prepared is still what has to go up: every torrent of it seeds from one
     file, so the new one takes its name, whatever the rule for new names is by then. Not when the file isn't what this
     one asks for: it retries, with another title, an attempt no tracker got, or it corrects the tracks. Among several,
-    the one with this job's very corrections, or with none like it."""
-    from .upload_folder import in_uploads_folder
+    the one with this job's very corrections, or with none like it. Only what sits right in an uploads folder whose
+    disk is there: this job may have to redo it in that same place."""
+    from .upload_folder import UPLOADS_ROOT, disk_marked, root_of
     mine = _edited_languages(t.job)
     rows = rows_to_dicts(t.conn.execute(
         "SELECT * FROM upload_jobs WHERE library_item_id = ? AND id != ? AND prepared_path IS NOT NULL "
@@ -2544,12 +2546,15 @@ def _names_in_use(t: _Trabajo, files: list[tuple[int, str, str]]) -> tuple[str, 
            and _title_changed(t.conn, r["id"], t.job_id) for r in rows):
         return None
     for row in sorted(rows, key=lambda r: _edited_languages(r) != mine):
-        path = row["prepared_path"]
-        if not in_uploads_folder(path) or any(a and a != b for a, b in zip(mine, _edited_languages(row))):
+        path = os.path.normpath(row["prepared_path"])
+        root = root_of(path)
+        if root is None or not (root == UPLOADS_ROOT or disk_marked(root)) \
+                or os.path.realpath(os.path.dirname(path)) != os.path.realpath(root) \
+                or any(a and a != b for a, b in zip(mine, _edited_languages(row))):
             continue
         named = _con_nombres_de_la_fuente(path, files, t.is_season)
         if _motivo_preparacion_cambiada(row, path, named, t.is_season) is None:
-            return os.path.normpath(path), named
+            return root, os.path.basename(path), named
     return None
 
 
@@ -2602,10 +2607,10 @@ def _uploads_folder_names(t: _Trabajo, files: list[tuple[int, str, str]]) -> lis
     if t.job.get("copia_de_job_id"):  # its source's names, set by _paso_preparar
         return files
     if in_use := _names_in_use(t, files):
-        path, named = in_use
-        if _already_sent_with_another_title(t, os.path.basename(path)):
+        root, name, named = in_use
+        if _already_sent_with_another_title(t, name):
             return files
-        t.en_uso, t.carpeta = path, os.path.basename(path)
+        t.raiz, t.carpeta = root, name
         append_upload_log(t.job_id, "info", i18n.t(
             "Se conserva el nombre que ya tiene en la carpeta de subidas: «{name}».", name=t.carpeta),
             stream="system", conn=t.conn)
@@ -2675,10 +2680,12 @@ def _paso_preparar(t: _Trabajo) -> bool:
     # already holds this release (a retry, another tracker), so a probe that fails today doesn't move it; else the
     # one where the first file gets a hard link. Chosen before the path is recorded.
     # An extra folder that lost its disk marker is skipped here too (maybe the directory under an unmounted disk).
-    raiz = next((r for r in uploads_roots() if (r == UPLOADS_ROOT or disk_marked(r))
-                 and os.path.lexists(os.path.join(r, nombre_destino))), None) \
+    # What is already prepared (`t.raiz`) is checked, recorded and, if it comes to that, redone in its own folder, never
+    # in another one that has a file of the same name: that one may be seeding.
+    raiz = t.raiz or next((r for r in uploads_roots() if (r == UPLOADS_ROOT or disk_marked(r))
+                         and os.path.lexists(os.path.join(r, nombre_destino))), None) \
         or root_for(next((f for _i, f, _n in ficheros if f), None))
-    t.destino_uploadrr = t.en_uso or os.path.join(raiz, nombre_destino)
+    t.destino_uploadrr = os.path.join(raiz, nombre_destino)
     copia_de = t.job.get("copia_de_job_id")
     if copia_de:
         # «Subir también a…»: el fichero y el nombre de la subida de origen, aunque la nomenclatura haya cambiado luego.

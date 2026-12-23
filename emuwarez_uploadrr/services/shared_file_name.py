@@ -97,7 +97,7 @@ def english_title(conn: sqlite3.Connection, item: dict) -> Optional[str]:
 def _dynamic_range(item: dict, fields: dict) -> Optional[str]:
     """What the proposal resolved, which a proposal keeps in its raw_json; the library's only when it says nothing."""
     from .season_pack import _hdr_de
-    if fields.get("raw_json") or fields.get("fields_json"):
+    if any('"dynamic_range"' in (fields.get(column) or "") for column in ("raw_json", "fields_json")):
         return _hdr_de(fields)
     return fields.get("dynamic_range", item.get("dynamic_range"))
 
@@ -167,8 +167,8 @@ def pack_names(conn: sqlite3.Connection, season: dict, plan: dict,
         name = _own_release_name(conn, item)
         code = f"S{int(item.get('season_number') or 0):02d}E{int(item.get('episode_number') or 0):02d}"
         # Not "E01E02" nor "E01-02", which are more than this episode; "E01-1080p" is only a separator.
-        if not name or not re.search(rf"(?<![a-z0-9]){code}(?![0-9E]|-E?\d{{1,3}}(?![0-9pi]))", name, re.I) \
-                or name in names.values():
+        only = rf"(?<![a-z0-9]){code}(?![0-9E]|-(?:S\d+)?E?\d{{1,3}}(?![0-9pik]|bit))"
+        if not name or not re.search(only, name, re.I) or name in names.values():
             title = title or _title(conn, season)
             name = generated_name(conn, item, fields, title=title)
         names[item["id"]] = name

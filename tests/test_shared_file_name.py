@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -13,6 +14,7 @@ from emuwarez_uploadrr.services import shared_file_name as sfn
 from emuwarez_uploadrr.services import upload_queue as uq
 from tests.test_subida_sin_tocar_semillas import (  # noqa: F401 (fixtures)
     FICHERO, PROPUESTO, _modo, _pelicula, _subir, _temporada, entorno, herramientas, mkv_base,
+    _borrar,
 )
 
 RELEASE = "Movie.2024.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO"
@@ -376,6 +378,7 @@ def test_the_prepared_file_is_shared_from_its_own_uploads_folder(entorno, mkv_ba
     first = _subir(entorno, movie["id"], movie["proposal_id"])
     extra = entorno["tmp"] / "uploads_b"
     extra.mkdir()
+    (extra / upload_folder.DISK_MARKER).touch()
     there = extra / f"{FICHERO}.mkv"
     os.rename(first["visto"]["prepared_path"], there)
     (entorno["uploads"] / f"{FICHERO}.mkv").write_bytes(b"other")
@@ -389,6 +392,95 @@ def test_the_prepared_file_is_shared_from_its_own_uploads_folder(entorno, mkv_ba
     assert r["visto"] == {"prepared_path": str(there), "status": "ready"}, r["logs"]
 
 
+@pytest.mark.parametrize("marked", [True, False])
+def test_a_retry_never_redoes_a_file_of_the_same_name_in_another_folder(entorno, mkv_base, monkeypatch, marked):  # noqa: F811
+    """What the retried attempt left is in an extra folder; the main one has, by the same name, one nobody accounts for."""
+    from emuwarez_uploadrr.services import upload_folder
+    _modo(entorno, "ninguno")
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    first = _subir(entorno, movie["id"], movie["proposal_id"])
+    extra = entorno["tmp"] / "uploads_b"
+    extra.mkdir()
+    there = extra / f"{FICHERO}.mkv"
+    os.rename(first["visto"]["prepared_path"], there)
+    os.unlink(there)
+    there.write_bytes(b"left by the failed attempt")
+    seeding = entorno["uploads"] / f"{FICHERO}.mkv"
+    seeding.write_bytes(b"seeding")
+    entorno["conn"].execute("UPDATE upload_jobs SET prepared_path = ?, status = 'failed', etapa_parada = 'preflight' "
+                            "WHERE id = ?", (str(there), first["id"]))
+    entorno["conn"].commit()
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(extra)])
+    monkeypatch.setattr(upload_folder, "ignored_extra_root", lambda _r: None)
+    # Without its marker, an extra folder in use may be the bare directory under an unmounted disk.
+    monkeypatch.setattr(upload_folder, "_used_before", lambda _r: True)
+    if marked:
+        (extra / upload_folder.DISK_MARKER).touch()
+
+    r = _subir(entorno, movie["id"], movie["proposal_id"], retry_of_job_id=first["id"], reutiliza_preparacion=0)
+
+    assert seeding.read_bytes() == b"seeding", r["logs"]
+    if marked:
+        assert r["visto"] == {"prepared_path": str(there), "status": "ready"}, r["logs"]
+        assert there.read_bytes() != b"left by the failed attempt"  # redone in its own place
+    else:
+        assert there.read_bytes() == b"left by the failed attempt"
+        assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "Peli.2024.1080p.WEB-DL.AVC.ESP-ENG-EMU.mkv"),
+                              "status": "ready"}, r["logs"]
+
+
+def test_a_retried_pack_never_redoes_a_folder_of_the_same_name_elsewhere(entorno, mkv_base, monkeypatch):  # noqa: F811
+    from emuwarez_uploadrr.services import upload_folder
+    _modo(entorno, "ninguno")
+    pack = _temporada(entorno, mkv_base)
+    first = _subir(entorno, pack["id"])
+    extra = entorno["tmp"] / "uploads_b"
+    extra.mkdir()
+    (extra / upload_folder.DISK_MARKER).touch()
+    by_hand = Path(first["visto"]["prepared_path"])
+    there = extra / by_hand.name
+    os.rename(by_hand, there)
+    by_hand.mkdir()
+    (by_hand / "seeding.mkv").write_bytes(b"seeding")
+    entorno["conn"].execute("UPDATE upload_jobs SET prepared_path = ?, status = 'failed', etapa_parada = 'preflight' "
+                            "WHERE id = ?", (str(there), first["id"]))
+    entorno["conn"].commit()
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(extra)])
+    monkeypatch.setattr(upload_folder, "ignored_extra_root", lambda _r: None)
+
+    r = _subir(entorno, pack["id"], retry_of_job_id=first["id"], reutiliza_preparacion=0)
+
+    assert r["visto"] == {"prepared_path": str(there), "status": "ready"}, r["logs"]
+    assert [f.name for f in by_hand.iterdir()] == ["seeding.mkv"]
+
+
+@pytest.mark.parametrize("spelling", ["/uploads/", "//uploads", "/./uploads"])
+def test_a_retry_leaves_what_a_deleted_upload_seeds_however_the_folder_is_written(
+        entorno, mkv_base, monkeypatch, spelling):  # noqa: F811
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.settings import set_setting
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", f"{entorno['tmp']}{spelling}")
+    set_setting(entorno["conn"], "nobs.api_key", "c")
+    _modo(entorno, "ninguno")
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    emu = _subir(entorno, movie["id"], movie["proposal_id"])
+    _done(entorno, emu)
+    nobs = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'failed', etapa_parada = 'preflight' WHERE id = ?",
+                            (nobs["id"],))
+    entorno["conn"].commit()
+    _borrar(entorno, emu["id"])
+    seeding = entorno["uploads"] / f"{FICHERO}.mkv"
+    os.unlink(seeding)
+    seeding.write_bytes(b"seeding")
+
+    _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs", retry_of_job_id=nobs["id"],
+           reutiliza_preparacion=0)
+
+    assert seeding.read_bytes() == b"seeding"
+    assert not (entorno["uploads"] / upload_folder.DISK_MARKER).exists()
+
+
 def test_the_dynamic_range_is_the_proposals(conn, monkeypatch):
     _tmdb(monkeypatch, "Movie")
     item = _series(conn, item_type="movie", dynamic_range="HDR10")
@@ -397,9 +489,11 @@ def test_the_dynamic_range_is_the_proposals(conn, monkeypatch):
     assert sfn.generated_name(conn, item, {**fields, "raw_json": '{"dynamic_range": "DV HDR10"}'}) == \
         "Movie.2160p.WEB-DL.DV.HDR"
     assert sfn.generated_name(conn, item, {**fields, "raw_json": '{"dynamic_range": null}'}) == "Movie.2160p.WEB-DL"
+    assert sfn.generated_name(conn, item, {**fields, "raw_json": '{"x": 1}'}) == "Movie.2160p.WEB-DL.HDR"
 
 
 @pytest.mark.parametrize("after, own", [(".1080p", True), ("-1080p", True), ("-720p", True), ("-576i", True),
+                                        ("-4K", True), ("-10bit-1080p", True), ("-S01E03.1080p", False),
                                         ("-03.1080p", False), ("-E03.1080p", False), ("E03.1080p", False)])
 def test_a_dash_after_the_episode_is_a_separator_unless_another_one_follows(conn, monkeypatch, after, own):
     _tmdb(monkeypatch, "Other")
