@@ -211,6 +211,8 @@ def _seguir_reteniendo(conn, instance_id: int, raiz: str, visto: str, ultimo_id:
                        retenidas: list[tuple[int, str]]) -> list[tuple[int, str]]:
     """After the scan, what else it didn't see is held too: [(id, path)], with `retenidas` first.
 
+    - What `retenidas` (taken before the scan) has and the scan found after all is not held: a full disc whose largest
+      stream is now another one is written again under the same row, named by its folder, with its old path gone.
     - A video already held (Faltante, from `_conservar`) stays held until it comes back or the user confirms: an
       outage that goes on is not a removal because one video of the folder is back, nor because its stored device is
       the folder's (a share or pool keeps it).
@@ -230,10 +232,11 @@ def _seguir_reteniendo(conn, instance_id: int, raiz: str, visto: str, ultimo_id:
         return ruta is not None and os.path.normpath(ruta).startswith(prefijo)
 
     no_vistas = [f for f in filas if f["last_seen_at"] != visto]
+    vistas = {f["id"] for f in filas if f["last_seen_at"] == visto}
+    retenidas = [(i, ruta) for i, ruta in retenidas if i not in vistas]
     perdidas = sum(1 for f in no_vistas if dentro(f["path"]))
     masiva = perdidas >= MIN_HELD_REMOVALS and perdidas * 2 > sum(1 for f in filas if dentro(f["path"]))
     ya = {i for i, _ in retenidas}
-    retenidas = list(retenidas)
     for fila in no_vistas:
         if fila["id"] not in ya and (fila["local_status"] == LocalStatus.MISSING.value
                                      or (masiva and dentro(fila["path"]))):

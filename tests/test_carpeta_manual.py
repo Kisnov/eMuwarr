@@ -406,6 +406,41 @@ def test_un_video_sin_dispositivo_guardado_se_retiene_aunque_haya_otros(
     assert retenidas.value.held == 1
     assert _estado(conn, instancia, f"peli:{PELI}") == "Faltante"
 
+
+def test_un_disco_cuyo_stream_principal_cambia_no_se_retiene_sin_dispositivo_guardado(
+        conn, instancia, carpeta_dir, lecturas, busquedas):
+    """A full disc is named by its folder: when another stream becomes the largest, the scan finds the same film again,
+    so a row from before the device was kept is not held as missing just because its old stream path is gone."""
+    stream = carpeta_dir / "Dune.2021.1080p.BluRay-GRUPO" / "BDMV" / "STREAM"
+    stream.mkdir(parents=True)
+    (stream / "00000.m2ts").write_bytes(b"x" * 20)
+    _escanear(conn, instancia)
+    clave = "peli:Dune.2021.1080p.BluRay-GRUPO"
+    assert _filas(conn, instancia)[clave]["path"] == str(stream / "00000.m2ts")
+    conn.execute("UPDATE library_items SET raw_json = json_remove(raw_json, '$.file_id') WHERE instance_id = ?",
+                 (instancia.id,))
+    conn.commit()
+    (stream / "00000.m2ts").unlink()
+    (stream / "00001.m2ts").write_bytes(b"x" * 30)
+    assert _escanear(conn, instancia) == (4, 0)
+    fila = _filas(conn, instancia)[clave]
+    assert fila["path"] == str(stream / "00001.m2ts") and fila["local_status"] == "Disponible"
+    assert fila["missing_since"] is None and _retenidos(conn, instancia) is None
+
+
+def test_un_fichero_o_capitulo_con_otra_ruta_guardada_que_el_escaneo_encuentra_no_se_retiene(
+        conn, instancia, carpeta_dir, lecturas, busquedas):
+    """Any row held before the scan for its stored path (a film or an episode) that the scan writes again is not held."""
+    _escanear(conn, instancia)
+    conn.execute("UPDATE library_items SET raw_json = json_remove(raw_json, '$.file_id'), path = ? || path "
+                 "WHERE instance_id = ? AND item_type IN ('movie', 'episode')", (str(carpeta_dir / "antes") + "/",
+                                                                                  instancia.id))
+    conn.commit()
+    assert _escanear(conn, instancia) == (3, 0)
+    assert {f["local_status"] for f in _filas(conn, instancia).values()} == {"Disponible"}
+    assert _retenidos(conn, instancia) is None
+
+
 def test_sin_clave_de_tmdb_escanea_sin_buscar(conn, instancia, lecturas, busquedas):
     set_setting_canonical(conn, "tmdb.api_key", "")
     conn.commit()
