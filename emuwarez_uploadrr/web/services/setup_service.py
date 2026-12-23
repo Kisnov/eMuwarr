@@ -196,17 +196,10 @@ def setup_add_instance(
     frontend already re-tests before calling this, but this is the real
     guarantee: a well-formed but unreachable/unauthorized instance must
     never be saved, from either entry point."""
-    from emuwarez_uploadrr.services.instances import add_instance
+    from emuwarez_uploadrr.services.instances import add_instance, set_instance_flags
     instance_id = add_instance(conn, instance_type, name, url, api_key, test_connection=True)
     if is_4k or is_anime:
-        conn.execute(
-            """
-            UPDATE instances
-            SET is_4k = ?, is_anime = ?, updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?
-            """,
-            (int(is_4k), int(is_anime), instance_id),
-        )
+        set_instance_flags(instance_id, is_4k=is_4k, is_anime=is_anime, conn=conn)
     return instance_id
 
 
