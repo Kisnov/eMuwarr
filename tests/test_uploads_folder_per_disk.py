@@ -214,7 +214,7 @@ def test_links_are_deleted_from_any_folder_and_never_the_library(disks):
     pack = upload_folder.prepare_pack_folder("Show S01", [(str(disks["episode"]), "E01.mkv")])["carpeta"]
 
     assert upload_folder.delete_from_uploads(single)
-    assert upload_folder.delete_pack_folder(pack)
+    assert upload_folder.delete_from_uploads(pack)
     assert not upload_folder.delete_from_uploads(str(disks["episode"]))
     assert disks["episode"].exists() and os.listdir(disks["uploads_b"]) == [upload_folder.DISK_MARKER]
 

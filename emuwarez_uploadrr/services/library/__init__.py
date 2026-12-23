@@ -73,8 +73,6 @@ from .listado import (  # noqa: F401
     contar_archivos,
     get_library_item,
     list_missing,
-    count_missing,
-    update_request_status,
     list_library_diagnostics,
     list_missing_diagnostics,
 )
@@ -87,9 +85,6 @@ from .resync import (  # noqa: F401
 from .panel import (  # noqa: F401
     get_dashboard_summary,
     get_dashboard_diagnostics,
-    get_recent_activity,
-    _REQUEST_PRIORITY_SQL,
-    get_dashboard_library_activity,
     _rec_series_title_year,
     _rec_content_name,
     content_display_title,

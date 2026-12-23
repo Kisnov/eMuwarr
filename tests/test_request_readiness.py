@@ -514,10 +514,10 @@ def _dune_reclamada(db_conn, claimed_by="__sin__", perfil="Gabriel"):
 
 
 def test_rematching_refreshes_the_readiness_of_a_claim_that_turns_out_to_be_yours(db_conn):
-    """`requests match` (match_and_prepare_all_requests) also refreshes the stored readiness: a request claimed by you, stored
+    """`requests match` (match_all_requests) also refreshes the stored readiness: a request claimed by you, stored
     as claimed_unknown before your username was known, opens up (the Panel hides the closed ones); someone else's
     claim stays closed."""
-    from emuwarez_uploadrr.services.requests import match_and_prepare_all_requests
+    from emuwarez_uploadrr.services.requests import match_all_requests
     from emuwarez_uploadrr.services.settings import set_setting
     _dune_lista(db_conn, resolution="2160p", source="Remux")
     ids = {}
@@ -529,12 +529,12 @@ def test_rematching_refreshes_the_readiness_of_a_claim_that_turns_out_to_be_your
     def status_of(req_id):
         return db_conn.execute("SELECT readiness_status FROM request_items WHERE id = ?", (req_id,)).fetchone()[0]
 
-    match_and_prepare_all_requests(db_conn)
+    match_all_requests(db_conn)
     assert (status_of(ids["Gabriel"]), status_of(ids["Ana"])) == ("claimed_unknown", "claimed_unknown")
 
     set_setting(db_conn, "emu.username", "gabriel")
     db_conn.commit()
-    match_and_prepare_all_requests(db_conn)
+    match_all_requests(db_conn)
     assert (status_of(ids["Gabriel"]), status_of(ids["Ana"])) == ("ready_to_upload", "claimed")
 
 

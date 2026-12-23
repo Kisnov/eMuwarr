@@ -45,13 +45,8 @@ def _sincroniza(conn, monkeypatch, filas):
 def test_the_api_messages_in_english(client, auth_headers):
     _en(client, auth_headers)
     assert client.get("/api/requests/9999", headers=auth_headers).json()["detail"] == "Request not found"
-    assert client.post("/api/requests/9999/mark-reviewed", headers=auth_headers).json()["detail"] == "Request not found"
     assert client.get("/api/requests/9999/readiness", headers=auth_headers).json()["detail"] == \
         "Readiness not calculated for this request"
-    assert client.post("/api/requests/9999/readiness/evaluate", headers=auth_headers).json()["detail"] == \
-        "Request 9999 not found"
-    assert client.post("/api/requests/readiness/refresh", headers=auth_headers).json()["message"] == \
-        "Readiness recalculated: 0 requests, 0 errors"
 
 
 def test_the_throttle_message_in_english(client, auth_headers, monkeypatch):

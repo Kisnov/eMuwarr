@@ -73,10 +73,7 @@ requests: dict[str, str] = {
         "Requests were updated recently. Available in {mins}m {secs}s.",
     "Sincronizando las peticiones…": "Syncing the requests…",
     "Petición no encontrada": "Request not found",
-    "Petición {id} marcada como revisada": "Request {id} marked as reviewed",
-    "Readiness recalculado: {n} peticiones, {errors} errores": "Readiness recalculated: {n} requests, {errors} errors",
     "Readiness no calculado para esta petición": "Readiness not calculated for this request",
-    "No encontrada": "Not found",
     # web/api/auto_requests.py
     "Elige eMuwarez o un tracker con su clave de API puesta en Configuración.":
         "Choose eMuwarez or a tracker whose API key is set in Settings.",

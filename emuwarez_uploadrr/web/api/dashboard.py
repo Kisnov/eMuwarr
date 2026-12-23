@@ -5,9 +5,8 @@ from fastapi import APIRouter, Depends, Query
 
 from ..dependencies import open_db, require_auth
 from ..schemas import (
-    DashboardActivityItem, DashboardActivityResponse,
     DashboardRecommendationItem, DashboardRecommendationsResponse,
-    DashboardSummaryResponse, EmuProfileResponse, LibraryListResponse,
+    DashboardSummaryResponse, EmuProfileResponse,
 )
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -53,16 +52,6 @@ def dashboard_summary(current_user: dict = Depends(require_auth)) -> DashboardSu
     return DashboardSummaryResponse(**summary)
 
 
-@router.get("/activity", response_model=DashboardActivityResponse)
-def dashboard_activity(current_user: dict = Depends(require_auth)) -> DashboardActivityResponse:
-    from emuwarez_uploadrr.services.library import get_recent_activity
-    with open_db() as conn:
-        items = get_recent_activity(conn, limit=20)
-    return DashboardActivityResponse(
-        items=[DashboardActivityItem(**{k: i.get(k) for k in DashboardActivityItem.model_fields}) for i in items]
-    )
-
-
 @router.get("/recommendations", response_model=DashboardRecommendationsResponse)
 def dashboard_recommendations(
     limit: int = Query(default=100, ge=0, le=100000),  # 0 = sin límite
@@ -98,25 +87,3 @@ def dashboard_emu_profile_refresh(current_user: dict = Depends(require_auth)) ->
     from emuwarez_uploadrr.services.emu_profile import profiles
     with open_db() as conn:
         return EmuProfileResponse(**profiles(conn, refresh=True))
-
-
-@router.get("/library-activity", response_model=LibraryListResponse)
-def dashboard_library_activity(
-    limit: int = Query(default=50, ge=1, le=300),
-    current_user: dict = Depends(require_auth),
-) -> LibraryListResponse:
-    """Phase 11F — 'Actividad reciente': library items prioritized by EMU
-    request satisfaction (filled > compatible/partial > everything else),
-    replacing the old task_runs feed of the same name (that data is still
-    available, unchanged, at GET /dashboard/activity)."""
-    from emuwarez_uploadrr.services.library import get_dashboard_library_activity
-    from .library import _to_lib_response
-    with open_db() as conn:
-        rows = get_dashboard_library_activity(conn, limit=limit)
-        items = [_to_lib_response(row, conn) for row in rows]
-    return LibraryListResponse(
-        items=items,
-        total=len(rows),
-        limit=limit,
-        offset=0,
-    )

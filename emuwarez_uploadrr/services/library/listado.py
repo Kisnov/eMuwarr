@@ -490,29 +490,6 @@ def list_missing(conn: sqlite3.Connection, *, limit: int = 50, offset: int = 0) 
     return [dict(row) for row in rows]
 
 
-def count_missing(conn: sqlite3.Connection) -> int:
-    """Cuántos elementos cuentan como faltantes, sin paginar."""
-    placeholders = ", ".join(["?"] * len(_MISSING_STATUSES))
-    row = conn.execute(
-        f"SELECT COUNT(*) AS cnt FROM library_items WHERE local_status IN ({placeholders})",
-        list(_MISSING_STATUSES),
-    ).fetchone()
-    return int(row["cnt"] or 0) if row else 0
-
-
-def update_request_status(
-    conn: sqlite3.Connection,
-    library_item_id: int,
-    request_status: str,
-    request_id: Optional[int] = None,
-) -> None:
-    conn.execute(
-        "UPDATE library_items SET request_status = ?, request_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-        (request_status, request_id, library_item_id),
-    )
-    conn.commit()
-
-
 def list_library_diagnostics(
     *, status: str | None = None, search: str | None = None,
     limit: int = 50, offset: int = 0, conn,

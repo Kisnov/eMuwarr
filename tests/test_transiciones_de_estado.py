@@ -69,19 +69,6 @@ def test_fail_respeta_la_cancelacion_del_usuario(db_conn, inicial):
     assert estado == ("cancelled" if inicial == "cancelled" else "failed")
 
 
-# --- _update_staging_stage: solo mientras siga en 'staging' ----------------
-
-@pytest.mark.parametrize("inicial", ESTADOS)
-def test_la_subfase_de_staging_solo_avanza_en_staging(db_conn, inicial):
-    from emuwarez_uploadrr.services.upload_queue import _update_staging_stage
-
-    jid = _job(db_conn, inicial)
-    _update_staging_stage(jid, "remux", db_conn)
-    _estado_, fase = _estado(db_conn, jid)
-
-    assert fase == ("remux" if inicial == "staging" else "preflight")
-
-
 # --- _finalize_job_status: el estado final, salvo sobre una cancelación ----
 
 @pytest.mark.parametrize("inicial", ESTADOS)
@@ -94,18 +81,6 @@ def test_el_estado_final_no_pisa_una_cancelacion(db_conn, inicial, destino):
     estado, _fase = _estado(db_conn, jid)
 
     assert estado == ("cancelled" if inicial == "cancelled" else destino)
-
-
-@pytest.mark.parametrize("inicial", ESTADOS)
-def test_update_job_status_escribe_siempre(db_conn, inicial):
-    """La única sin guardia. Se fotografía tal cual, incluido que pisa una
-    cancelación: es lo que hace hoy."""
-    from emuwarez_uploadrr.services.upload_execution import _update_job_status
-
-    jid = _job(db_conn, inicial)
-    _update_job_status(jid, "running")
-    estado, _fase = _estado(db_conn, jid)
-    assert estado == "running"
 
 
 @pytest.mark.parametrize("inicial", ESTADOS)

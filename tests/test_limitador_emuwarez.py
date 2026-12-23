@@ -335,14 +335,12 @@ def test_el_catalogo_largo_se_reparte_en_minutos_y_deja_sitio_al_perfil(monkeypa
     assert len(lim.reloj.dormidas) == antes
 
 
-def test_probar_conexion_y_detalle_son_consultas_y_el_catalogo_espera(monkeypatch, limitador_emuwarez):
+def test_probar_conexion_es_una_consulta_y_el_catalogo_espera(monkeypatch, limitador_emuwarez):
     lim = limitador_emuwarez
     monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: {})
     lim.penalizar(CLAVE, 60)
     with pytest.raises(IntegrationError, match="límite"):
         emu.emu_test_connection(CLAVE)
-    with pytest.raises(IntegrationError, match="límite"):
-        emu.emu_get_request_detail(CLAVE, 1)
     emu.emu_test_connection(CLAVE, interactiva=False)  # el primer paso de la sincronización espera
     assert sum(lim.reloj.dormidas) == pytest.approx(60.0)
 
