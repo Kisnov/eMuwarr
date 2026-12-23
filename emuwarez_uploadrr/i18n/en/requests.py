@@ -6,7 +6,6 @@ requests: dict[str, str] = {
     "{imported} peticiones importadas, {matched} cruces actualizados.":
         "{imported} requests imported, {matched} matches updated.",
     " {n} retiradas.": " {n} removed.",
-    "Descargando peticiones…": "Downloading requests…",
     "Descargando peticiones de {nombre}…": "Downloading requests from {nombre}…",
     "Guardando peticiones…": "Saving requests…",
     "Cruzando con tu biblioteca…": "Matching against your library…",

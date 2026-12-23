@@ -107,7 +107,7 @@ export const library: Record<string, string> = {
   'Aportas': 'You add',
   'Ver comparación con eMuwarez': 'View comparison with eMuwarez',
   'Comparación con eMuwarez': 'Comparison with eMuwarez',
-  'Sincroniza con eMuwarez para ver la comparación.': 'Sync with eMuwarez to see the comparison.',
+  'Sincroniza el catálogo para ver la comparación.': 'Sync the catalogue to see the comparison.',
   'No lo tienes descargado y no está en eMuwarez todavía': 'You do not have it downloaded and it is not on eMuwarez yet',
   'Está en eMuwarez, pero aún no lo tienes descargado': 'It is on eMuwarez, but you have not downloaded it yet',
   'No está en eMuwarez · Contenido único': 'Not on eMuwarez · Unique content',

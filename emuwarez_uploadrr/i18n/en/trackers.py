@@ -23,9 +23,8 @@ trackers: dict[str, str] = {
         "The catalogue download is incomplete ({got} of about {expected} torrents); the previous one is kept",
     # emu_catalog.py: what the local catalogue already has («Ya hay»)
     "Elemento no encontrado": "Item not found",
-    "Sincroniza con eMuwarez para ver la comparación.": "Sync with eMuwarez to see the comparison.",
-    "El catálogo de {tracker} se lee al sincronizar el de eMuwarez.":
-        "The {tracker} catalogue is read when the eMuwarez one syncs.",
+    "Sincroniza el catálogo de {tracker} para ver la comparación.":
+        "Sync the {tracker} catalogue to see the comparison.",
     "La comparación es a nivel de película, temporada o capítulo":
         "The comparison is done per movie, season or episode",
     "Pack de temporada": "Season pack",
