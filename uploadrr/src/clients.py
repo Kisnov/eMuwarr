@@ -707,7 +707,7 @@ class Clients:
                     raise ValueError("not a Transmission answer")
                 return {**answer, "arguments": answer.get("arguments") or {}}
         except (httpx.HTTPError, ValueError) as e:  # ValueError: a 200 that isn't Transmission's, from a proxy's login page
-            console.print(f"[bold red]Transmission no responde bien ({type(e).__name__})")
+            console.print(f"[bold red]Transmission did not answer properly ({type(e).__name__})")
             return None
         console.print(f"[bold red]Failed to execute RPC: HTTP {response.status_code}")
         return None

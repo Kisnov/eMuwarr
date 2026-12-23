@@ -244,7 +244,7 @@ class MediaInfoHandler:
                     self._cache[uuid] = mi
 
         if not mi and not bdinfo:
-            raise ValueError(f"No hay MediaInfo de {uuid}: no se puede saber el audio")
+            raise ValueError(f"No MediaInfo for {uuid}: its audio is unknown")
 
         # === Music mode === # TODO MAY NOT NEED ANYMORE? SCRAP or return
         if meta.get("is_music", False):
@@ -564,7 +564,7 @@ class MediaInfoHandler:
                     mi = json.load(f)
                     self._cache[uuid] = mi
             else:
-                raise ValueError(f"No hay MediaInfo de {uuid}: no se puede saber el códec de vídeo")
+                raise ValueError(f"No MediaInfo for {uuid}: its video codec is unknown")
 
         video_encode = ""
         codec = ""

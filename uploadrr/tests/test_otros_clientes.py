@@ -72,9 +72,9 @@ def test_transmission_recibe_el_torrent_tras_pedir_la_sesion(transmission, subid
 
 @pytest.mark.parametrize(("final", "aviso"), [
     (lambda: httpx.Response(401), "HTTP 401"),
-    (lambda: httpx.Response(200, text="<html>login</html>"), "no responde bien"),
-    (lambda: httpx.Response(200, json={"ok": True}), "no responde bien"),
-    (lambda: httpx.Response(200, json=[]), "no responde bien"),
+    (lambda: httpx.Response(200, text="<html>login</html>"), "did not answer properly"),
+    (lambda: httpx.Response(200, json={"ok": True}), "did not answer properly"),
+    (lambda: httpx.Response(200, json=[]), "did not answer properly"),
 ])
 def test_transmission_que_no_acepta_no_se_da_por_anadido(transmission, subida, capsys, final, aviso):
     transmission.final = final
@@ -164,7 +164,7 @@ def test_rtorrent_comprueba_siempre_el_certificado(subida, monkeypatch):
 def test_sin_mediainfo_se_para_diciendo_que_falta(tmp_path, monkeypatch):
     monkeypatch.setattr(MediaInfoHandler, "_instance", None)
     handler = MediaInfoHandler(config={}, base_dir=str(tmp_path))
-    with pytest.raises(ValueError, match="No hay MediaInfo de falta.*audio"):
+    with pytest.raises(ValueError, match="No MediaInfo for falta.*audio"):
         handler.get_audio("falta", {})
-    with pytest.raises(ValueError, match="No hay MediaInfo de falta.*códec"):
+    with pytest.raises(ValueError, match="No MediaInfo for falta.*codec"):
         handler.get_video_encode("falta", "ENCODE")
