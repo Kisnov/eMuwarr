@@ -93,6 +93,29 @@ def test_goes_down_comes_back_and_syncs_once(conn, arr, instancias, reloj, sincr
     assert sincronizaciones == ["Radarr"]
 
 
+def test_an_instance_that_hangs_again_halfway_stays_pending(conn, arr, instancias, reloj, monkeypatch):
+    """The rest was not even asked for, so it is synced again once the cooldown is over, and not said to be done."""
+    pedidas = []
+
+    def cortada(_conn, _id, **_kw):
+        pedidas.append(reloj.ahora)
+        if len(pedidas) == 1:
+            raise library.sync.SincronizacionParcial("3 serie(s) sin sincronizar", 0, 0, cut_short=True)
+
+    monkeypatch.setattr(library, "sync_instance_con_candado", cortada)
+    instancias["radarr"] = False
+    vig.watch_instances(conn)
+    reloj.avanza(5)
+    instancias["radarr"] = True
+    estado, resumen = vig.watch_instances(conn)
+    assert estado == "failed" and "3 serie(s)" in resumen
+    reloj.avanza(1)
+    vig.watch_instances(conn)
+    assert len(pedidas) == 1  # within the cooldown
+    reloj.avanza(vig.COOLDOWN.total_seconds() / 60)
+    assert vig.watch_instances(conn)[0] == "completed" and len(pedidas) == 2
+
+
 def test_down_that_stays_down_does_not_sync(conn, arr, instancias, reloj, sincronizaciones):
     vig.watch_instances(conn)
     instancias["sonarr"] = False

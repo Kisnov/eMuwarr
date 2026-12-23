@@ -322,8 +322,11 @@ def test_el_catalogo_largo_se_reparte_en_minutos_y_deja_sitio_al_perfil(monkeypa
     lim = limitador_emuwarez
     limite = lim.capacidad - lim.reserva_interactiva
     paginas = limite + 5
-    monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: {"data": [{"id": 1}] * 100})
-    with pytest.raises(IntegrationError):  # todas llenas: no ve el final
+    paginas_dadas = iter(range(1, paginas + 1))
+    # Every page full and different (the same one again would stop the walk at once): it never sees the end.
+    monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: {
+        "data": [{"id": n * 1000 + i} for n in [next(paginas_dadas)] for i in range(100)]})
+    with pytest.raises(IntegrationError, match="más de"):  # todas llenas: no ve el final
         emu.emu_fetch_all_torrents(CLAVE, max_pages=paginas)
     assert sum(lim.reloj.dormidas) == pytest.approx(60.0)  # la página limite+1 espera al minuto siguiente
     monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: {"username": "yo"})
@@ -355,3 +358,56 @@ def test_la_prueba_de_conexion_de_ajustes_pasa_por_el_limitador(http_falso, limi
     assert segundo["ok"] is False and segundo["status"] == "rate_limited"
     assert len(http_falso.peticiones) == 1  # el 429 pausa: la segunda no sale
     assert CLAVE not in str(segundo)
+
+
+# --- A tracker that doesn't advance ----------------------------------------
+
+def test_a_catalog_walk_whose_tracker_repeats_the_page_stops_at_once(monkeypatch, limitador_emuwarez, caplog):
+    """A tracker that ignores `page` answers page 1 again and again: the walk stops at the second request, with a
+    Spanish log line and an error for the run, instead of spending a slot per page up to max_pages."""
+    pedidas = []
+
+    def misma(method, url, **kw):
+        pedidas.append(url)
+        return {"data": [{"id": 500 - i} for i in range(100)]}
+
+    monkeypatch.setattr(emu, "request_json", misma)
+    caplog.set_level(logging.WARNING, logger="emuwarez.emu")
+    with pytest.raises(IntegrationError, match="no avanza"):
+        emu.emu_fetch_all_torrents(CLAVE, max_pages=500)
+    assert len(pedidas) == 2
+    assert "misma página" in caplog.text and "pedida la 2" in caplog.text
+    assert CLAVE not in caplog.text and "http" not in caplog.text
+
+
+def test_a_requests_walk_whose_tracker_repeats_the_page_stops_at_once(monkeypatch, limitador_emuwarez):
+    pedidas = []
+
+    def misma(method, url, **kw):
+        pedidas.append(url)
+        return {"data": [{"id": 1}, {"id": 2}], "meta": {"last_page": 40, "total": 80}}
+
+    monkeypatch.setattr(emu, "request_json", misma)
+    with pytest.raises(IntegrationError, match="no avanza"):
+        emu.emu_fetch_all_pages(CLAVE)
+    assert len(pedidas) == 2
+
+
+def test_a_walk_that_advances_is_not_stopped(monkeypatch, limitador_emuwarez):
+    paginas = iter([[{"id": 3}, {"id": 2}], [{"id": 1}]])
+    monkeypatch.setattr(emu, "request_json", lambda method, url, **kw: {
+        "data": next(paginas), "meta": {"last_page": 2, "total": 3}})
+    assert [f["id"] for f in emu.emu_fetch_all_pages(CLAVE)[0]] == [3, 2, 1]
+
+
+def test_pages_of_items_without_id_do_not_stop_a_walk(monkeypatch, limitador_emuwarez):
+    """Missing ids must not compare as the same page ("None" == "None"): the walk reads every page it is told of."""
+    pedidas = []
+
+    def sin_id(method, url, **kw):
+        pedidas.append(url)
+        return {"data": [{"name": f"Pelicula {len(pedidas)}"}], "meta": {"last_page": 3, "total": 3}}
+
+    monkeypatch.setattr(emu, "request_json", sin_id)
+    emu.emu_fetch_all_pages(CLAVE)
+    assert len(pedidas) == 3

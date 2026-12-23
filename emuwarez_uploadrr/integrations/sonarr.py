@@ -32,7 +32,8 @@ def get_root_folders(url: str, api_key: str) -> list[dict[str, Any]]:
 
 
 def get_series(url: str, api_key: str) -> list[dict[str, Any]]:
-    data = request_json("GET", build_url(url, "/api/v3/series"), api_key=api_key)
+    # The whole library in one answer: a long read (on a big library it can pass the usual limit).
+    data = request_json("GET", build_url(url, "/api/v3/series"), api_key=api_key, lectura_larga=True)
     if not es_lista_de_fichas(data):
         raise IntegrationError(t("Sonarr no ha devuelto la lista de series"))
     return data
@@ -74,7 +75,9 @@ def get_episodes(url: str, api_key: str, series_id: int) -> list[dict[str, Any]]
 
 def get_episode_files(url: str, api_key: str, series_id: int) -> list[dict[str, Any]]:
     """Vacía es válida (una serie sin ningún archivo); lo que no es una lista de ficheros con id, no."""
-    data = request_json("GET", build_url(url, "/api/v3/episodefile", {"seriesId": series_id}), api_key=api_key)
+    # Every file of the series with its mediainfo: a long read on a long-running show.
+    data = request_json("GET", build_url(url, "/api/v3/episodefile", {"seriesId": series_id}), api_key=api_key,
+                        lectura_larga=True)
     if not es_lista_de_fichas(data):
         raise IntegrationError(t("Sonarr no ha devuelto los archivos de la serie {id}", id=series_id))
     return data
