@@ -312,9 +312,11 @@ def _promote(decide, sha):
     calls = decide.tmp / "promote-calls"
     calls.write_text("")
     mock = 'docker() { printf \'%s\\n\' "$*" >> "$CALLS"; }\n'
+    # The step compares the commit sello says was built; GITHUB_SHA is deliberately unusable here.
+    assert PROMOTE["env"]["COMMIT"] == "${{ steps.sello.outputs.commit }}"
     result = subprocess.run(
         ["bash", "-e", "-c", mock + PROMOTE["run"]], cwd=decide.repo, capture_output=True, text=True, check=False,
-        env={**decide.env, "CALLS": str(calls), "GITHUB_SHA": sha, "INDEX_DIGEST": INDEX},
+        env={**decide.env, "CALLS": str(calls), "COMMIT": sha, "GITHUB_SHA": "0" * 40, "INDEX_DIGEST": INDEX},
     )
     return result, calls.read_text().splitlines()
 
@@ -353,6 +355,45 @@ def test_dev_promotion_skips_only_when_a_newer_code_push_will_promote_instead(de
     assert docs_only in DECIDE["run"] and docs_only in PROMOTE["run"]
 
 
+def _force_dev_to_a_sibling(decide, base):
+    """Rewrite origin's dev to a code commit beside the local origin/dev, so a plain fetch would be rejected."""
+    decide.git("checkout", "-q", "--detach", base)
+    sibling = decide.commit("fix: reescrito", extra="c.txt")
+    decide.git("push", "-q", "origin", f"{sibling}:refs/heads/otra")
+    decide.git("--git-dir", str(decide.tmp / "origin.git"), "update-ref", "refs/heads/dev", sibling)
+    return sibling
+
+
+def test_dev_promotion_still_promotes_when_the_fetch_fails_and_follows_a_force_pushed_dev(decide):
+    base = decide.git("rev-parse", "HEAD")
+    built = decide.commit("fix: arreglo", extra="a.txt")
+    decide.git("push", "-q", "origin", "dev")
+    move = [f"buildx imagetools create --tag {IMAGE}:dev {IMAGE}@{INDEX}"]
+
+    # dev was rewritten with other code during the build: the forced refspec still sees it and :dev stays put.
+    _force_dev_to_a_sibling(decide, base)
+    result, calls = _promote(decide, built)
+    assert result.returncode == 0, result.stderr
+    assert calls == []
+
+    # The local origin/dev now shows dev moved on, but a fetch that fails decides nothing: :dev moves.
+    decide.git("remote", "set-url", "origin", str(decide.tmp / "missing.git"))
+    result, calls = _promote(decide, built)
+    assert result.returncode == 0, result.stderr
+    assert calls == move
+
+
+def test_a_push_build_follows_a_force_pushed_branch(decide):
+    base = decide.git("rev-parse", "HEAD")
+    first = decide.commit("fix: arreglo", extra="a.txt")
+    decide.git("push", "-q", "origin", "dev")
+    _force_dev_to_a_sibling(decide, base)
+
+    result, output = decide.run(first, push=True)
+    assert result.returncode == 0, result.stderr
+    assert "accion=ninguna" in output and "accion=prueba" not in output
+
+
 def test_a_push_build_skips_when_the_branch_already_moved_on(decide):
     first = decide.commit("fix: arreglo", extra="a.txt")
     decide.git("push", "-q", "origin", "dev")
@@ -388,3 +429,70 @@ def test_publication_runs_queue_instead_of_replacing_a_pending_release():
     for name in ("publicar.yml", "limpieza-ghcr.yml"):
         workflow = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
         assert workflow["concurrency"] == {"group": "publicar", "queue": "max", "cancel-in-progress": False}, name
+
+
+DEPENDABOT = yaml.safe_load((WORKFLOWS / "fusionar-dependabot.yml").read_text(encoding="utf-8"))["jobs"]["fusionar"]
+GH_MOCK = r"""
+gh() {
+    printf '%s\n' "$*" >> "$CALLS"
+    case "$1 $2" in
+      'api '*/pulls) printf '%s\n' "$PR";;
+      'api '*) printf '%s\n' "$MESSAGE";;
+      'pr checks') return "$CHECKS";;
+      'pr merge') return "$MERGE";;
+      'workflow run') ;;
+      *) return 2;;
+    esac
+}
+"""
+
+
+def _dependabot(tmp_path, pr="7", update="semver-patch", version="1.2.3", checks=0, merge=0):
+    """Run the Dependabot merge step with `gh` recorded instead of called."""
+    if not shutil.which("bash"):
+        pytest.skip("workflow simulation needs bash")
+    calls = tmp_path / "gh-calls"
+    calls.write_text("")
+    message = (f"chore(deps): bump x\n\n---\nupdated-dependencies:\n- dependency-name: x\n"
+               f"  dependency-version: {version}\n  dependency-type: direct:production\n"
+               f"  update-type: version-update:{update}\n...\n")
+    sha = "f" * 40
+    result = subprocess.run(
+        ["bash", "-e", "-c", GH_MOCK + DEPENDABOT["steps"][-1]["run"]], capture_output=True, text=True, check=False,
+        env={**os.environ, "CALLS": str(calls), "GH_REPO": "o/r", "SHA": sha, "PR": pr, "MESSAGE": message,
+             "CHECKS": str(checks), "MERGE": str(merge)},
+    )
+    return result, calls.read_text().splitlines()
+
+
+def test_dependabot_merge_dispatches_a_dev_build_only_after_merging(tmp_path, decide):
+    """github.token merges start no push run, so the workflow itself queues the :dev build of the new tip."""
+    dispatch = "workflow run publicar.yml --ref dev -f solo_prueba=true"
+    assert DEPENDABOT["permissions"]["actions"] == "write"
+
+    result, calls = _dependabot(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert calls[-2:] == [f"pr merge 7 --merge --match-head-commit {'f' * 40}", dispatch]
+    assert result.stdout.splitlines()[-1] == "::notice::#7 fusionado: se construye :dev con la punta de dev."
+
+    # Nothing merged, nothing dispatched: no open Dependabot PR, a major or 0.x minor, failing checks, a failed merge.
+    for kwargs, code in (({"pr": ""}, 0), ({"update": "semver-major"}, 0),
+                         ({"update": "semver-minor", "version": "0.4.0"}, 0), ({"checks": 1}, 0), ({"merge": 1}, 1)):
+        result, calls = _dependabot(tmp_path, **kwargs)
+        assert result.returncode == code, kwargs
+        assert dispatch not in calls, kwargs
+        assert any(c.startswith("pr merge") for c in calls) == ("merge" in kwargs), kwargs
+
+    # The dispatched inputs make decidir build :dev from dev's tip and never publish a version.
+    assert PUBLISH[True]["workflow_dispatch"]["inputs"]["solo_prueba"]["type"] == "boolean"
+    decide.git("checkout", "-q", "--detach", "dev")
+    output = decide.tmp / "output"
+    output.write_text("")
+    run = subprocess.run(
+        ["bash", "-e", "-c", DECIDE["run"]], cwd=decide.repo, capture_output=True, text=True, check=False,
+        env={**decide.env, "GITHUB_OUTPUT": str(output), "EVENTO": "workflow_dispatch", "RAMA": "dev", "REF": "",
+             "ESCALA": "auto", "PRUEBA": "true", "NOTAS": "Fixture"},
+    )
+    assert run.returncode == 0, run.stderr
+    assert output.read_text() == "accion=prueba\n"
+    assert PROMOTE["if"] == "env.ACCION == 'prueba' && github.ref_name == 'dev'"
