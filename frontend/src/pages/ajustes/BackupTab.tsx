@@ -12,7 +12,9 @@ import { endSession, releaseClosedSession, retainClosedSession } from '../../api
 import { formatBytes, formatDate } from '../../utils/format'
 import { hasUnsavedChanges } from '../../utils/unsavedGuard'
 import { t, tj } from '../../i18n'
+import { useMaintenanceRuns } from '../../hooks/useMaintenanceRuns'
 import { useSettingsMessage } from './mensajes'
+import { MaintenanceResult } from './MaintenanceResult'
 import { CabeceraTarjeta } from './CabeceraTarjeta'
 import { IconoArchivo, IconoGuardar, IconoRestaurar } from '../../components/Iconos'
 
@@ -69,12 +71,19 @@ export function BackupTab({ status, onRefresh, onRestoring, onRestored, unsavedC
     endSession()
   }
 
+  // A backup goes on in the server: this page follows it, also one started before leaving it or in another tab.
+  const { runs, start } = useMaintenanceRuns(operation => {
+    if (operation !== 'backup') return
+    void loadBackups()
+    onRefresh()
+  })
+  const creating = !!runs.backup?.running
+
   async function handleBackup() {
+    if (busy || creating) return
     setBusy(true)
     try {
-      const r = await createBackup()
-      showMessage(r.ok, r.ok ? t('✓ Backup creado: {name} ({size})', { name: r.archive_name ?? '', size: formatBytes(r.size_bytes) }) : `✗ ${r.error}`)
-      if (r.ok) { loadBackups(); onRefresh() }
+      await start('backup', createBackup)
     } catch (e: unknown) {
       showMessage(false, `✗ ${e instanceof Error ? e.message : String(e)}`)
     } finally {
@@ -160,9 +169,12 @@ export function BackupTab({ status, onRefresh, onRestoring, onRestored, unsavedC
             config: <code>config.yaml</code>,
           })}
         />
-        <button className="btn btn-primary" onClick={handleBackup} disabled={busy}>
-          {busy ? t('Creando…') : t('Crear backup ahora')}
+        {/* aria-disabled: it takes a while, and a disabled button would drop the keyboard focus. */}
+        <button className="btn btn-primary aj-mb-8" onClick={handleBackup} aria-disabled={busy || creating || undefined}>
+          {creating ? t('Creando…') : t('Crear backup ahora')}
         </button>
+        <MaintenanceResult run={runs.backup}
+          text={r => t('✓ Backup creado: {name} ({size})', { name: r.archive_name ?? '', size: formatBytes(r.size_bytes) })} />
       </div>
 
       <div className="placeholder-card">

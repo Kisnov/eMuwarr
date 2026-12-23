@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { InstanceSafeResponse, InstanceTestResponse, OkResponse, SyncResponse } from '../types/api'
+import type { InstanceSafeResponse, InstanceTestResponse, OkResponse, RunStarted, SyncResponse } from '../types/api'
 
 export async function getInstances(): Promise<InstanceSafeResponse[]> {
   return api.get<InstanceSafeResponse[]>('/instances')
@@ -35,9 +35,10 @@ export async function testInstance(id: number): Promise<InstanceTestResponse> {
   return api.post<InstanceTestResponse>(`/instances/${id}/test`)
 }
 
-/** `acceptedRemovals`: how many titles the user confirmed it may remove at once (`InstanceLastSync.held`). */
-export async function syncInstance(id: number, acceptedRemovals = 0): Promise<SyncResponse> {
-  return api.post<SyncResponse>(`/instances/${id}/sync${acceptedRemovals > 0 ? `?accepted_removals=${acceptedRemovals}` : ''}`)
+/** Starts it in the server; its outcome comes in the list (`sync_run`) once `sync-terminada` arrives.
+ *  `acceptedRemovals`: how many titles the user confirmed it may remove at once (`InstanceLastSync.held`). */
+export async function syncInstance(id: number, acceptedRemovals = 0): Promise<RunStarted<SyncResponse>> {
+  return api.post<RunStarted<SyncResponse>>(`/instances/${id}/sync${acceptedRemovals > 0 ? `?accepted_removals=${acceptedRemovals}` : ''}`)
 }
 
 export async function deleteInstance(id: number): Promise<OkResponse> {

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+from tests.segundo_plano import lanzar
+
 
 def test_list_requires_auth(client):
     assert client.get("/api/tasks/scheduled").status_code == 401
@@ -68,9 +70,7 @@ def test_update_interval_unknown_task_returns_404(client, auth_headers):
 def test_run_library_sync_now(client, auth_headers):
     with patch("emuwarez_uploadrr.services.library.sync_all") as mock_sync:
         mock_sync.return_value = {"imported": 2, "missing": 0, "instances": 1, "errors": []}
-        resp = client.post("/api/tasks/scheduled/sync-library/run", headers=auth_headers)
-    assert resp.status_code == 200
-    data = resp.json()
+        data = lanzar(client, auth_headers, "/api/tasks/scheduled/sync-library/run")["result"]
     assert data["status"] == "completed"
     assert data["task_key"] == "sync-library"
 
@@ -78,10 +78,9 @@ def test_run_library_sync_now(client, auth_headers):
 def test_run_emu_sync_now(client, auth_headers):
     with patch("emuwarez_uploadrr.services.requests.sync_emu_requests") as mock_sync:
         mock_sync.return_value = {"status": "ok", "imported": 3, "matched": 1}
-        resp = client.post("/api/tasks/scheduled/sync-emu-requests/run", headers=auth_headers)
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "completed"
-    assert resp.json()["summary"] == "3 peticiones importadas, 1 cruces"
+        data = lanzar(client, auth_headers, "/api/tasks/scheduled/sync-emu-requests/run")["result"]
+    assert data["status"] == "completed"
+    assert data["summary"] == "3 peticiones importadas, 1 cruces"
 
 
 def test_run_unknown_task_returns_404(client, auth_headers):
@@ -94,7 +93,7 @@ def test_get_logs_for_known_task(client, auth_headers):
     # internal task_runs logging still runs for real, with zero instances
     # to iterate — no real network call, but a genuine task_runs row.
     with patch("emuwarez_uploadrr.services.library.sync.list_instances", return_value=[]):
-        client.post("/api/tasks/scheduled/sync-library/run", headers=auth_headers)
+        lanzar(client, auth_headers, "/api/tasks/scheduled/sync-library/run")
 
     resp = client.get("/api/tasks/scheduled/sync-library/logs", headers=auth_headers)
     assert resp.status_code == 200
@@ -113,11 +112,11 @@ def test_run_response_never_leaks_secrets(client, auth_headers):
     secret = "super_secret_radarr_key_value"
     with patch("emuwarez_uploadrr.services.library.sync_all") as mock_sync:
         mock_sync.return_value = {"imported": 1, "missing": 0, "instances": 1, "errors": [f"instance error with {secret}"]}
-        resp = client.post("/api/tasks/scheduled/sync-library/run", headers=auth_headers)
+        run = lanzar(client, auth_headers, "/api/tasks/scheduled/sync-library/run")
     # This just documents the contract: summary text is our own constructed
     # string, not a raw dump of instance errors, so a leaked key in an
     # instance-level error message would not automatically appear here.
-    assert secret not in resp.text
+    assert secret not in str(run)
 
 
 # --- «Ver logs» de las tareas que no apuntaban sus ejecuciones como ellas mismas --------------------------------------
@@ -130,7 +129,7 @@ def _logs(client, auth_headers, task_key):
 
 def test_leer_tus_subidas_deja_su_ejecucion_en_ver_logs(client, auth_headers):
     with patch("emuwarez_uploadrr.services.my_torrents.sync", return_value=("completed", "85 subidas, 0 sin seeders")):
-        client.post("/api/tasks/scheduled/leer-mis-subidas-emu/run", headers=auth_headers)
+        lanzar(client, auth_headers, "/api/tasks/scheduled/leer-mis-subidas-emu/run")
     datos = _logs(client, auth_headers, "leer-mis-subidas-emu")
     assert [(r["status"], r["summary"]) for r in datos["logs"]] == [("completed", "85 subidas, 0 sin seeders")]
     assert datos["sin_historial"] is False
@@ -138,7 +137,7 @@ def test_leer_tus_subidas_deja_su_ejecucion_en_ver_logs(client, auth_headers):
 
 def test_con_una_subida_en_marcha_no_se_apunta_cada_intento(client, auth_headers):
     with patch("emuwarez_uploadrr.services.my_torrents.sync", return_value=("busy", "Hay una subida en marcha")):
-        client.post("/api/tasks/scheduled/leer-mis-subidas-emu/run", headers=auth_headers)
+        lanzar(client, auth_headers, "/api/tasks/scheduled/leer-mis-subidas-emu/run")
     assert _logs(client, auth_headers, "leer-mis-subidas-emu")["logs"] == []
 
 
@@ -159,7 +158,7 @@ def test_las_tareas_sin_historial_ensenan_su_ultima_ejecucion(client, auth_heade
     assert antes == {"task_key": "vigilar-instancias", "logs": [], "sin_historial": True}
     with patch("emuwarez_uploadrr.services.instance_watch.watch_instances",
                return_value=("completed", "2 instancias responden")):
-        client.post("/api/tasks/scheduled/vigilar-instancias/run", headers=auth_headers)
+        lanzar(client, auth_headers, "/api/tasks/scheduled/vigilar-instancias/run")
     datos = _logs(client, auth_headers, "vigilar-instancias")
     assert datos["sin_historial"] is True
     assert [(r["status"], r["summary"]) for r in datos["logs"]] == [("completed", "2 instancias responden")]

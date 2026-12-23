@@ -346,12 +346,26 @@ def podar_restos(conn: sqlite3.Connection, ahora: Optional[datetime] = None) -> 
 
 
 def optimizar_base(conn: sqlite3.Connection) -> bool:
-    """PRAGMA optimize y vaciar el WAL. False si una lectura en curso no ha dejado vaciarlo del todo."""
+    """PRAGMA optimize y vaciar el WAL. False si otro uso de la base no ha dejado hacerlo del todo: no es un fallo, lo
+    acaba la próxima vez."""
     conn.commit()
-    # 0x10000: todas las tablas, no solo las que ha leído esta conexión (la del planificador no lee la biblioteca);
-    # 0x10: con analysis_limit, para no tener el bloqueo mucho rato. Son de SQLite 3.46 (la imagen); antes se ignoran.
-    conn.execute("PRAGMA optimize(0x10012)")
-    return conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0
+    optimized = True
+    try:
+        # The write lock is taken first: `optimize` asks for it halfway, where SQLite refuses at once instead of waiting
+        # the busy_timeout, so any short write of a request made it fail.
+        conn.execute("BEGIN IMMEDIATE")
+        # 0x10000: todas las tablas, no solo las que ha leído esta conexión (la del planificador no lee la biblioteca);
+        # 0x10: con analysis_limit, para no tener el bloqueo mucho rato. Son de SQLite 3.46 (la imagen); antes se ignoran.
+        conn.execute("PRAGMA optimize(0x10012)")
+        conn.commit()
+    except sqlite3.OperationalError as exc:
+        conn.rollback()
+        # The low byte is the primary code: SQLITE_BUSY_SNAPSHOT and the like count too.
+        if (getattr(exc, "sqlite_errorcode", None) or 0) & 0xFF != sqlite3.SQLITE_BUSY:
+            raise
+        logger.info("Base ocupada al optimizarla: se deja para la próxima vez (%s)", exc)
+        optimized = False
+    return conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0 and optimized
 
 
 def ejecutar_mantenimiento(conn: sqlite3.Connection, ahora: Optional[datetime] = None) -> tuple[str, str]:
@@ -380,7 +394,7 @@ def ejecutar_mantenimiento(conn: sqlite3.Connection, ahora: Optional[datetime] =
     resumen = t("Borradas {list}", list=", ".join(borrados)) if borrados else t("No se ha borrado nada")
     try:
         if not optimizar_base(conn):
-            resumen += t(". WAL pendiente de vaciar: hay lecturas en curso")
+            resumen += t(". Base ocupada: se acabará de optimizar la próxima vez")
     except sqlite3.Error as exc:
         fallos.append(f"{t('optimizar')}: {texto_de_error(exc)}")
     if fallos:

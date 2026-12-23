@@ -6,18 +6,21 @@ import json
 import logging
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Iterator, Optional
 
-from ...database import borrar_biblioteca, delete_state, get_json_state, get_state, set_json_state, set_state
+from ...database import borrar_biblioteca, db, delete_state, get_json_state, get_state, set_json_state, set_state
 from ...i18n import t
 from ...integrations import radarr, sonarr
 from ...integrations.base import IntegrationError, texto_de_error
 from ...models import InstanceConfig, LibraryItem, LocalStatus, MediaKind
+from ..background_runs import BackgroundRuns, Finish
 from ..instances import get_instance, list_instances, record_instance_sync
 from ..tasks import start_task, finish_task
 from ..events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
+from ..structured_log import duration_ms, log_event
 
 from .castellano import recompute_spanish_flags
 from .valores import olvidar_valores_de_filtro
@@ -1098,39 +1101,113 @@ def sync_instance_con_candado(conn: sqlite3.Connection, instance_id: int,
     instancia y la vigilancia de instancias que vuelven entran por aquí. Devuelve (importados, faltantes), o None si la
     instancia se borró antes de empezar; con otra sincronización en marcha lanza SyncAlreadyRunning."""
     with _lib_sync_guard():
-        # Ya con el candado: si se borró mientras, sincronizarla volvería a escribir lo suyo.
-        instance = get_instance(conn, instance_id)
-        if instance is None:
-            return None
-        _set_lib_progress(phase=f"Sincronizando {instance.type.capitalize()}: {instance.name}…",
-                          instance=instance.name, instance_type=instance.type)
-        reached = {"imported": 0, "missing": 0}  # what a walk cut by an error had written: the note keeps it
+        return _sync_guarded_instance(conn, instance_id, accepted_removals)
 
-        def _progress(c: int) -> None:
-            reached["imported"] = c
-            _set_lib_progress(imported=c)
+
+def _sync_guarded_instance(conn: sqlite3.Connection, instance_id: int,
+                           accepted_removals: int) -> Optional[tuple[int, int]]:
+    """sync_instance_con_candado once the guard is held."""
+    # Ya con el candado: si se borró mientras, sincronizarla volvería a escribir lo suyo.
+    instance = get_instance(conn, instance_id)
+    if instance is None:
+        return None
+    _set_lib_progress(phase=f"Sincronizando {instance.type.capitalize()}: {instance.name}…",
+                      instance=instance.name, instance_type=instance.type)
+    reached = {"imported": 0, "missing": 0}  # what a walk cut by an error had written: the note keeps it
+
+    def _progress(c: int) -> None:
+        reached["imported"] = c
+        _set_lib_progress(imported=c)
+    try:
+        result = sync_instance(
+            conn, instance, include_episodes=True,
+            on_progress=_progress, reached=reached,
+            on_total=lambda t: _set_lib_progress(total=t), accepted_removals=accepted_removals,
+        )
+        _note(conn, instance, imported=result[0], missing=result[1])
+        # The bar's closing message reads these: without them it said «0 no disponibles».
+        _set_lib_progress(imported=result[0], missing=result[1])
+        return result
+    except SincronizacionParcial as exc:
+        _set_lib_progress(imported=exc.imported, missing=exc.missing)
+        _note(conn, instance, imported=exc.imported, missing=exc.missing,
+              error=texto_de_error(exc, instance.api_key), partial=True, held=getattr(exc, "held", 0))
+        raise
+    except Exception as exc:
+        _note(conn, instance, imported=reached["imported"], missing=reached["missing"],
+              error=texto_de_error(exc, instance.api_key))
+        raise
+    finally:
+        recompute_after_sync(conn)
+
+
+# The last sync of each instance started from Instancias (start_instance_sync_background), by its id.
+_INSTANCE_RUNS = BackgroundRuns("sincronizar-instancia")
+
+
+def last_instance_run(instance_id: int) -> Optional[dict]:
+    """Its `result` is {imported, missing, errors, message}, with `errors` when part of it couldn't be read."""
+    return _INSTANCE_RUNS.last(instance_id)
+
+
+def start_instance_sync_background(instance: InstanceConfig, accepted_removals: int = 0) -> dict:
+    """«Sincronizar» and «Escanear» of one instance: a big Sonarr or folder takes minutes. Returns the run, to follow
+    with last_instance_run; SyncAlreadyRunning while any library sync is going."""
+    _reserve_lib_sync()
+
+    def _work(finish: Finish) -> None:
+        began = time.monotonic()
+        log_event(logger, "library_sync", "start", "Sincronización de una instancia", instance=instance.name)
+        error: Optional[str] = None
         try:
-            result = sync_instance(
-                conn, instance, include_episodes=True,
-                on_progress=_progress, reached=reached,
-                on_total=lambda t: _set_lib_progress(total=t), accepted_removals=accepted_removals,
-            )
-            _note(conn, instance, imported=result[0], missing=result[1])
-            # The bar's closing message reads these: without them it said «0 no disponibles».
-            _set_lib_progress(imported=result[0], missing=result[1])
-            return result
-        except SincronizacionParcial as exc:
-            _set_lib_progress(imported=exc.imported, missing=exc.missing)
-            _note(conn, instance, imported=exc.imported, missing=exc.missing,
-                                 error=texto_de_error(exc, instance.api_key), partial=True,
-                  held=getattr(exc, "held", 0))
+            with _reserved_lib_sync():
+                try:
+                    with db() as conn:
+                        done = _sync_guarded_instance(conn, instance.id, accepted_removals)
+                        result = None if done is None else {
+                            "imported": done[0], "missing": done[1], "errors": [],
+                            "message": _instance_sync_message(conn, instance, *done)}
+                except SincronizacionParcial as exc:
+                    # Lo demás sí se sincronizó: se cuenta, con el aviso de lo que no.
+                    error = texto_de_error(exc, instance.api_key)
+                    finish(result={"imported": exc.imported, "missing": exc.missing, "errors": [error],
+                                   "message": t("Instancia '{nombre}' sincronizada con errores: {error}",
+                                                nombre=instance.name, error=error)})
+                    raise
+                except Exception as exc:
+                    error = texto_de_error(exc, instance.api_key)
+                    finish(error=t("Error en sync: {error}", error=error))
+                    raise
+                if result is None:
+                    error = t("Instancia no encontrada")
+                finish(result=result, error=error)
+        except Exception:  # noqa: BLE001 - told in the run, in the progress and below
+            logger.debug("Sincronización de una instancia sin completar", exc_info=True)
+        log_event(logger, "library_sync", "fail" if error else "end", "Sincronización de una instancia",
+                  instance=instance.name, durationMs=duration_ms(began), error=error)
+
+    try:
+        return _INSTANCE_RUNS.start(instance.id, _work)
+    except Exception:
+        # No worker took ownership: release the reservation and surface the error.
+        with _reserved_lib_sync():
             raise
-        except Exception as exc:
-            _note(conn, instance, imported=reached["imported"], missing=reached["missing"],
-                                 error=texto_de_error(exc, instance.api_key))
-            raise
-        finally:
-            recompute_after_sync(conn)
+
+
+def _instance_sync_message(conn: sqlite3.Connection, instance: InstanceConfig, imported: int, missing: int) -> str:
+    if instance.type != "carpeta":
+        return t("Instancia '{nombre}' sincronizada: {imported} elementos, {missing} no disponibles",
+                 nombre=instance.name, imported=imported, missing=missing)
+    from .carpeta import contar_por_identificar, pendientes_y_por_que
+    message = t("Carpeta '{nombre}' escaneada: {imported} vídeos, {pendientes} por identificar en TMDb",
+                nombre=instance.name, imported=imported, pendientes=contar_por_identificar(conn, instance.id))
+    left, why = pendientes_y_por_que(conn, instance.id)
+    if left and why == "sin_clave":
+        message += ". " + t("{n} esperan a que pongas la clave de TMDb en Configuración para buscarse.", n=left)
+    elif left:
+        message += ". " + t("La tarea «Identificar carpetas manuales» sigue en segundo plano con {n} (por su "
+                            "id o buscando el título).", n=left)
+    return message
 
 
 def sync_all(conn: sqlite3.Connection, *, include_episodes: bool = False) -> dict:

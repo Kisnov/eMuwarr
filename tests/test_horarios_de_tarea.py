@@ -26,6 +26,7 @@ from emuwarez_uploadrr.services.scheduler import (
     siguiente_a_hora_fija,
     zona_horaria,
 )
+from tests.segundo_plano import lanzar
 
 MADRID = ZoneInfo("Europe/Madrid")
 
@@ -373,7 +374,7 @@ def test_opciones_piden_sesion(client):
 
 
 def test_ejecutar_a_mano_el_mantenimiento_por_la_api(client, auth_headers):
-    r = client.post(f"/api/tasks/scheduled/{TASK_MAINTENANCE}/run", headers=auth_headers)
-    assert r.status_code == 200 and r.json()["status"] == "completed"
+    run = lanzar(client, auth_headers, f"/api/tasks/scheduled/{TASK_MAINTENANCE}/run")
+    assert run["result"]["status"] == "completed", run["result"]["summary"]
     logs = client.get(f"/api/tasks/scheduled/{TASK_MAINTENANCE}/logs", headers=auth_headers).json()["logs"]
     assert [l["status"] for l in logs] == ["completed"]
