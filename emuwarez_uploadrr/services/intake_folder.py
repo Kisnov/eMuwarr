@@ -230,8 +230,18 @@ def _store_base(conn: sqlite3.Connection, instance_id: int, present: Optional[di
     appeared in the folder after it (its ctime), so one dropped into an empty folder before that check is still new,
     while the files of a share that was unmounted then keep their old ctime and count as already there. `device`: the
     root's identity (`_device`) read just before the list; a share mounted before the first check makes the list
-    another disk's, and that check goes by date instead (`_take_baseline`)."""
-    value = {"desde": time.time()} if present is None else {"ficheros": present, "dispositivo": device}
+    another disk's, and that check goes by date instead (`_take_baseline`).
+    With either, the folder's videos the library was holding then (`_held`, «retenidos»): their storage can be back
+    before the first check, whose scan makes them look like any other. A list that saw none of the folder's videos while
+    some were held was taken during the outage: by date too."""
+    from .instances import get_instance
+    instance = get_instance(conn, instance_id)
+    inside = os.path.join(os.path.normpath(instance.url.strip()), "") if instance else ""   # after a move, others may be left
+    held = {p: ident for p, ident in _held(conn, instance_id).items() if p.startswith(inside)}
+    value = ({"desde": time.time()} if present is None or (held and not present)
+             else {"ficheros": present, "dispositivo": device})
+    if held:
+        value["retenidos"] = held
     set_setting(conn, _base_key(instance_id), json.dumps(value))
 
 
@@ -479,6 +489,7 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
     stored_base = get_setting_raw(conn, _base_key(instance.id))
     since = _base_since(conn, instance.id)
     listed = _listed(conn, instance.id)
+    held_then = _listed(conn, instance.id, "retenidos") or {}
     kept, listed_on = _base_device(conn, instance.id)
     if listed is not None and kept and (listed_on is None or listed_on != device):
         # A share was mounted between the list and this check (or the list couldn't tell): the list may be of the
@@ -493,13 +504,15 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
             with _RULES:
                 if (_still_stands(conn, instance.id, rules)
                         and get_setting_raw(conn, _base_key(instance.id)) == stored_base):
-                    set_setting(conn, _base_key(instance.id), json.dumps({"desde": rules.get("activada") or time.time()}))
+                    set_setting(conn, _base_key(instance.id), json.dumps(
+                        {"desde": rules.get("activada") or time.time(), "retenidos": held_then}))
                     conn.commit()
         return
     # Read off the disk before the locks. Without a list, when each file appeared; with one, whether each listed path
     # still holds the file listed (`_same_file`: one moved or copied over it since is new).
     appeared = ({p: _appeared_after(p, since) for p in measured_rows} if since is not None else {})
     same = {p for p, ident in listed.items() if _same_file(ident, _identity(p))} if listed is not None else set()
+    same_held = {p for p, ident in held_then.items() if _same_file(ident, _identity(p))}   # back since it was turned on
     # A scan meanwhile would write its own copy of these rows over the marks; a save, its rules under this write.
     with _sin_sincronizar(), _RULES:
         if not _still_stands(conn, instance.id, rules) or get_setting_raw(conn, _base_key(instance.id)) != stored_base:
@@ -511,7 +524,7 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
         by_date: set[str] = set()
         absent: dict[str, Optional[list]] = {}
         if listed is not None:
-            present = same & unchanged
+            present = (same | same_held) & unchanged
             # Listed then but not in the library yet: marked as already there when they turn up, not announced as new.
             absent = {p: listed[p] for p in same - set(rows)}
         elif since is not None:
@@ -521,10 +534,10 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
                 # Still nothing to go by: a share that isn't mounted yet looks just like this. The baseline waits for
                 # the first files, and judges them by when they appeared then (never uploaded alone).
                 return
-            present = {p for p in unchanged if appeared.get(p) is False}
+            present = {p for p in unchanged if appeared.get(p) is False or p in same_held}
             by_date = set(rows) - present
         # So are the videos the library had and can't be seen now, when their files come back.
-        absent = {**_held(conn, instance.id), **absent}
+        absent = {**{p: held_then[p] for p in same_held - set(rows)}, **_held(conn, instance.id), **absent}
         try:
             _store_paths(conn, _by_date_key(instance.id), by_date)
             _mark_existing(conn, instance.id, present, keep_marked=_base_keeps_marks(conn, instance.id))
@@ -539,15 +552,16 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
             raise
 
 
-def _listed(conn: sqlite3.Connection, instance_id: int) -> Optional[dict[str, Optional[list]]]:
-    """The list `_store_base` kept (path: identity), or None when there is none (no list, or `desde`)."""
+def _listed(conn: sqlite3.Connection, instance_id: int, key: str = "ficheros") -> Optional[dict[str, Optional[list]]]:
+    """The list `_store_base` kept (path: identity), or None when there is none (no list, or `desde`). `key`:
+    "retenidos" for the videos held then (None in a base from before they were kept)."""
     try:
         stored = json.loads(get_setting_raw(conn, _base_key(instance_id)) or "null")
     except (TypeError, ValueError):
         return None
     if isinstance(stored, list):   # only the names
-        return {p: None for p in stored if isinstance(p, str)}
-    files = stored.get("ficheros") if isinstance(stored, dict) else None
+        return {p: None for p in stored if isinstance(p, str)} if key == "ficheros" else None
+    files = stored.get(key) if isinstance(stored, dict) else None
     if not isinstance(files, dict):
         return None
     return {p: (i if isinstance(i, list) else None) for p, i in files.items() if isinstance(p, str)}
