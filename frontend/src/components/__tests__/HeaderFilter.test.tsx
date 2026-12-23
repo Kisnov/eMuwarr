@@ -20,6 +20,7 @@ function Arnes() {
     <>
       <HeaderFilter label="Estado" value={valor} options={OPCIONES} onChange={setValor} />
       <p id="fuera">Fuera</p>
+      <button id="otro">Otro</button>
     </>
   )
 }
@@ -70,5 +71,38 @@ describe('HeaderFilter', () => {
     await abrir()
     await disparar(document.getElementById('fuera')!, 'mousedown')
     expect(menu()).not.toBeNull()
+  })
+  it('Tab tras el último control lo cierra y devuelve el foco a la cabecera; Mayús+Tab antes del primero también', async () => {
+    await abrir()
+    const controles = () => [...menu()!.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)')]
+    const ultimo = controles().slice(-1)[0]
+    ultimo.focus()
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    await act(async () => { ultimo.dispatchEvent(tab) })
+    expect(tab.defaultPrevented).toBe(true)
+    expect(menu()).toBeNull()
+    expect(document.activeElement).toBe(document.querySelector('.hf-trigger'))
+
+    await pulsar(document.querySelector('.hf-trigger') ?? undefined)
+    const primero = controles()[0]
+    expect(document.activeElement).toBe(primero)
+    await act(async () => { primero.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })) })
+    expect(menu()).toBeNull()
+    expect(document.activeElement).toBe(document.querySelector('.hf-trigger'))
+  })
+
+  it('Tab entre controles del menú no lo cierra', async () => {
+    await abrir()
+    const primero = document.activeElement as HTMLElement
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    await act(async () => { primero.dispatchEvent(tab) })
+    expect(tab.defaultPrevented).toBe(false)
+    expect(menu()).not.toBeNull()
+  })
+
+  it('si el foco se va a otro control fuera del menú, se cierra', async () => {
+    await abrir()
+    await act(async () => { document.getElementById('otro')!.focus() })
+    expect(menu()).toBeNull()
   })
 })
