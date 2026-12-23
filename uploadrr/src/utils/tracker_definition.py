@@ -7,7 +7,8 @@ What a file holds (version 2):
 - `tracker`: its name in Uploadrr (`-tk`, `TRACKERS.<name>`), the same as the file's name.
 - `site`: who it is. `id` (stored in every `tracker` column and the prefix of its settings, so short and for ever),
   `name`, `url` (its fixed origin, the only place its key is sent to), `platform` and, optionally, `order` (where it
-  goes in every list), `ids_checked` (false: nothing is uploaded there yet) and `requests_api`.
+  goes in every list), `ids_checked` (true once its ids were read from its upload form; left out or false, nothing is
+  uploaded there) and `requests_api`.
 - `rules`: what it accepts. `language` picks the family of language rules (services/tracker_rules.py) and the rest
   adjusts it or refuses a copy outright (banned groups, films only, a minimum resolution, types that need a group).
   `prefers_1080` (or `prefers_1080_series`, for series only): it takes a copy below 1080 only while it has no 1080p,
@@ -174,7 +175,7 @@ _SITE = {
     "url": (_matching(_ORIGIN, "an https origin with no path or trailing slash", show=False), _REQUIRED),
     "platform": (_one_of(PLATFORMS), _REQUIRED),
     "order": (_count, LAST),
-    "ids_checked": (_flag, True),
+    "ids_checked": (_flag, False),  # fail closed: a file must say its ids were checked before anything goes there
     "requests_api": (_flag, True),
 }
 _RULES = {

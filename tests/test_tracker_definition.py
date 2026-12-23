@@ -118,6 +118,18 @@ def test_no_tracker_id_can_be_one_of_the_apps_settings_namespaces():
     assert not td.RESERVED_IDS & set(trackers.TRACKERS)
 
 
+def test_a_file_that_does_not_say_its_ids_were_checked_uploads_nothing(tmp_path):
+    """Fail closed: `site.ids_checked` left out is false, so a new file never uploads with ids nobody read from the
+    upload form. Every bundled file but Lat-Team's says true explicitly."""
+    assert td.validate(_minimal())["site"]["ids_checked"] is False
+    _write(tmp_path, _minimal())
+    _write(tmp_path, _raw("EMU"))
+    assert trackers.load_trackers(tmp_path)["new"].ids_checked is False
+    for path in FILES.glob("*.json"):
+        site = json.loads(path.read_text(encoding="utf-8"))["site"]
+        assert site["ids_checked"] is (path.stem != "LT"), path.name
+
+
 # --- where the files are read from ---
 
 def _installed_at(tmp_path, monkeypatch) -> Path:

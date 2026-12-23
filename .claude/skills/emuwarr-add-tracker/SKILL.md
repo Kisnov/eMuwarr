@@ -21,8 +21,8 @@ file). `emuwarez_uploadrr/services/tracker_definition.py` says what each key is 
 app builds its tracker list from these files, so there is no row to add in `services/trackers.py`. A key left out is
 the default.
 - `site`: `id` (stored forever, short, also the prefix of its settings), `name`, `url` (its https origin, nothing
-  else), `platform` (`unit3d`), `order` (where it goes in every list), `ids_checked` (false until its ids are read
-  from the form), `requests_api` (false if `/api/requests/filter` answers 404).
+  else), `platform` (`unit3d`), `order` (where it goes in every list), `ids_checked` (`true` only once its ids are read
+  from the form; left out, it is false), `requests_api` (false if `/api/requests/filter` answers 404).
 - `rules`: `language` (emu/spanish/english/latin), `accepts_catalan`, `latino_category`, `accepts_vose`,
   `banned_groups`, `movies_only`, `min_resolution`, `group_required_types`, and `notes` (where and when each rule
   was read, and what is left out).

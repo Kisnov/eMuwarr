@@ -5,7 +5,8 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
 ## Adding a UNIT3D tracker
 
 - Define the tracker in `uploadrr/data/trackers/<X>.json` (version 2, checked whole by
-  `services/tracker_definition.py`, which refuses a key it doesn't know): `site` (id, name, url, `order`, `ids_checked`),
+  `services/tracker_definition.py`, which refuses a key it doesn't know): `site` (id, name, url, `order`, `ids_checked`:
+  true only once the ids were read from the upload form, left out it is false),
   `rules` (`language` emu/spanish/english/latin plus `accepts_catalan`/`latino_category`, read by
   `services/tracker_rules.py`; `banned_groups`, `movies_only` and `min_resolution`, checked first by `rules_for_upload`;
   `prefers_1080`/`prefers_1080_series`, read by the duplicate rule),
