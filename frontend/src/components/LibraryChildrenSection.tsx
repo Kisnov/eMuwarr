@@ -26,6 +26,8 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
 }) {
   const [children, setChildren] = useState<LibraryItemResponse[]>([])
   const [loading, setLoading] = useState(true)
+  // The first read failed: said as such, with a retry, not as «Sin temporadas».
+  const [failed, setFailed] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
   // Solo cuenta la última petición, la de entrar o la de tras una sincronización: una más vieja no pisa la nueva.
@@ -33,9 +35,10 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
   useEffect(() => {
     const esta = ++ultimaPedida.current
     setLoading(true)
+    setFailed(false)
     getLibrary({ parent_id: parentId, type: childType, limit: 500 })
       .then(r => { if (esta === ultimaPedida.current) setChildren(r.items) })
-      .catch(() => { if (esta === ultimaPedida.current) setChildren([]) })
+      .catch(() => { if (esta === ultimaPedida.current) { setChildren([]); setFailed(true) } })
       .finally(() => { if (esta === ultimaPedida.current) setLoading(false) })
   }, [parentId, childType, reloadKey])
 
@@ -46,7 +49,7 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
     if (!lastInvalidatedAt) return
     const esta = ++ultimaPedida.current
     getLibrary({ parent_id: parentId, type: childType, limit: 500 })
-      .then(r => { if (esta === ultimaPedida.current) setChildren(r.items) })
+      .then(r => { if (esta === ultimaPedida.current) { setChildren(r.items); setFailed(false) } })
       .catch(() => {})
       .finally(() => { if (esta === ultimaPedida.current) setLoading(false) })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando algo invalida la lista
@@ -84,6 +87,11 @@ export function LibraryChildrenSection({ parentId, childType, title, instances, 
       </div>
       {loading ? (
         <div className="hijos-aviso">{t('Cargando…')}</div>
+      ) : failed ? (
+        <div className="hijos-aviso" role="alert">
+          {t('No se pudo cargar')}{' '}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReloadKey(k => k + 1)}>{t('Reintentar')}</button>
+        </div>
       ) : children.length === 0 ? (
         <div className="hijos-aviso">{emptyLabel}</div>
       ) : (

@@ -61,6 +61,7 @@ export const shell: Record<string, string> = {
   'Buscando…': "S'està cercant…",
   'Nada que coincida con «{query}».': 'Res que coincideixi amb «{query}».',
   'Buscando en la Biblioteca…': "S'està cercant a la Biblioteca…",
+  'No se pudo buscar en la Biblioteca.': "No s'ha pogut cercar a la Biblioteca.",
   '↑ ↓ para moverte · Intro para abrir · Esc para cerrar': "↑ ↓ per moure't · Retorn per obrir · Esc per tancar",
   'sin datos': 'sense dades',
   'Velocidad de bajada: {speed}': 'Velocitat de baixada: {speed}',

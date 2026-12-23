@@ -65,6 +65,7 @@ export const shell: Record<string, string> = {
   'Buscando…': 'Searching…',
   'Nada que coincida con «{query}».': 'Nothing matches “{query}”.',
   'Buscando en la Biblioteca…': 'Searching the Library…',
+  'No se pudo buscar en la Biblioteca.': 'Could not search the Library.',
   '↑ ↓ para moverte · Intro para abrir · Esc para cerrar': '↑ ↓ to move · Enter to open · Esc to close',
   // System status
   'sin datos': 'no data',

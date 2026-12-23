@@ -24,6 +24,8 @@ vi.mock('../../api/auth', () => ({
   getMe: vi.fn(), changeCredentials: vi.fn(), getSessions: vi.fn(), closeOtherSessions: vi.fn(),
 }))
 vi.mock('../../api/system', () => ({ getUploadConcurrencyEstimate: vi.fn() }))
+// The provider order picker reads its list on its own: answered, so its retry doesn't join the page's.
+vi.mock('../../api/nomenclature', () => ({ getEmuProviders: vi.fn(async () => ({ providers: [] })) }))
 vi.mock('../../api/widget', () => ({
   getWidgetKeyStatus: vi.fn(), generateWidgetKey: vi.fn(), removeWidgetKey: vi.fn(),
 }))

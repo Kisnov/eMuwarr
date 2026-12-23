@@ -76,16 +76,22 @@ interface ProviderPriorityPickerProps {
 export function ProviderPriorityPicker({ order, onChange, linkIcons = true }: ProviderPriorityPickerProps) {
   const [options, setOptions] = useState<ProviderOption[]>([])
   const [showAdd, setShowAdd] = useState(false)
+  // The provider list failed to load: said as such, with a retry. Otherwise «Añadir proveedor» just went missing.
+  const [fallo, setFallo] = useState(false)
+  const [intento, setIntento] = useState(0)
 
   useEffect(() => {
+    let vigente = true
+    setFallo(false)
     getEmuProviders()
-      .then(r => setOptions(
+      .then(r => vigente && setOptions(
         r.providers
           .map(p => ({ code: p.code, label: p.name, domain: p.domain }))
           .sort((a, b) => a.code.localeCompare(b.code, undefined, { sensitivity: 'base' })),
       ))
-      .catch(() => setOptions([]))
-  }, [])
+      .catch(() => { if (vigente) { setOptions([]); setFallo(true) } })
+    return () => { vigente = false }
+  }, [intento])
 
   function enable(code: string) {
     // Newly-added provider goes FIRST — it's presumably being added because
@@ -136,6 +142,12 @@ export function ProviderPriorityPicker({ order, onChange, linkIcons = true }: Pr
             )
           }} />
         </div>
+      )}
+      {fallo && (
+        <p className="provprio-aviso" role="alert">
+          {t('No se pudo cargar la lista de proveedores.')}{' '}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setIntento(n => n + 1)}>{t('Reintentar')}</button>
+        </p>
       )}
       {available.length > 0 && (
         <button className="btn btn-secondary btn-sm provider-card__add-btn" type="button" onClick={() => setShowAdd(true)}>
