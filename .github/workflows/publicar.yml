@@ -81,8 +81,11 @@ jobs:
           if [ -n "$REF" ]; then
             git fetch -q origin refs/heads/dev:refs/remotes/origin/dev
             probado=HEAD
+            # And within that file only the `__version__ =` line may change.
             if git log -1 --format=%s | grep -q '^chore: versión ' &&
-               [ "$(git diff --name-only HEAD^ HEAD)" = emuwarez_uploadrr/__init__.py ]; then
+               [ "$(git diff --name-only HEAD^ HEAD)" = emuwarez_uploadrr/__init__.py ] &&
+               cmp -s <(git show HEAD^:emuwarez_uploadrr/__init__.py | grep -v '^__version__ =') \
+                      <(git show HEAD:emuwarez_uploadrr/__init__.py | grep -v '^__version__ ='); then
               probado=HEAD^
             fi
             if ! git merge-base --is-ancestor "$probado" origin/dev; then

@@ -272,6 +272,18 @@ def test_resuming_a_ref_release_accepts_only_its_version_commit(decide):
     assert result.returncode == 1
     assert "no está en dev" in result.stdout
 
+    # Nor is one that changes another line of __init__.py besides __version__.
+    decide.git("checkout", "-q", "--detach", base)
+    init = decide.commit("chore: versión 1.0.1", version="1.0.1")
+    path = Path(decide.git("rev-parse", "--show-toplevel")) / "emuwarez_uploadrr" / "__init__.py"
+    path.write_text(path.read_text() + "import os\n")
+    decide.git("commit", "-q", "--amend", "-a", "--no-edit")
+    assert decide.git("diff", "--name-only", "HEAD^", "HEAD") == "emuwarez_uploadrr/__init__.py"
+    assert init != decide.git("rev-parse", "HEAD")
+    result, _ = decide.run(decide.git("rev-parse", "HEAD"))
+    assert result.returncode == 1
+    assert "no está en dev" in result.stdout
+
 
 def test_publication_runs_queue_instead_of_replacing_a_pending_release():
     for name in ("publicar.yml", "limpieza-ghcr.yml"):
