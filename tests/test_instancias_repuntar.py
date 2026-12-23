@@ -192,7 +192,9 @@ def test_an_old_url_kept_unchanged_does_not_come_back_over_another_edit(conn, mo
     assert get_instance(conn, RADARR).url == "http://radarr:7878"
 
 
-def test_an_edit_checked_against_a_url_that_another_edit_replaced_is_refused(conn, client, auth_headers, monkeypatch):
+@pytest.mark.parametrize("edit", [{"url": "http://radarr", "name": "Otro"}, {"api_key": "de-la-vieja"}])
+def test_an_edit_checked_against_a_url_that_another_edit_replaced_is_refused(
+        conn, client, auth_headers, monkeypatch, edit):
     """Through the API: the stored key is let through because the URL has not changed, and then it has."""
     from emuwarez_uploadrr.database import connect, db_path
     from emuwarez_uploadrr.services import instances
@@ -205,7 +207,7 @@ def test_an_edit_checked_against_a_url_that_another_edit_replaced_is_refused(con
 
     with monkeypatch.context() as during:
         during.setattr(instances, "clave_para_el_destino", replaced_after_the_check)
-        resp = client.put(f"/api/instances/{RADARR}", json={"url": "http://radarr", "name": "Otro"}, headers=auth_headers)
+        resp = client.put(f"/api/instances/{RADARR}", json=edit, headers=auth_headers)
     assert resp.status_code == 400 and "ha guardado otra URL mientras tanto" in resp.json()["detail"]
     now = get_instance(conn, RADARR)
     assert (now.url, now.api_key) == ("http://nueva:7878", "nueva") and now.name != "Otro"

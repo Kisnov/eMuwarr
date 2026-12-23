@@ -166,15 +166,16 @@ def update_instance(
                 # The write lock first, then the read: another edit can't commit between what we read as «before» and
                 # our UPDATE, so a change of server is always seen and the note of the old one dropped.
                 conn.execute("BEGIN IMMEDIATE")
-            before_row = conn.execute("SELECT url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
+            before_row = conn.execute("SELECT type, url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
             before = (before_row["url"], before_row["api_key"]) if before_row is not None else None
             if (began and _retries > 0 and actual is not None and actual.type == InstanceType.CARPETA.value
                     and before is not None and before[0] != actual.url):
                 # Another edit moved it after the list above was taken (or decided not to take one): read it again.
                 conn.rollback()
                 raise _MovedMeanwhile()
-            if (actual is not None and actual.type != InstanceType.CARPETA.value and before is not None
-                    and before[0] != (actual.url if seen_url is None else seen_url)):
+            seen = seen_url if seen_url is not None else actual.url if actual is not None else None
+            if ((url is not None or api_key is not None) and seen is not None and before is not None
+                    and before_row["type"] != InstanceType.CARPETA.value and before[0] != seen):
                 # Everything was decided for the old URL (kept as it is, or whose key stays): writing it now would bring
                 # it back, or join it to the key of the new one.
                 if began:
