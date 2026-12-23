@@ -277,10 +277,19 @@ def test_un_video_de_menos_de_20_segundos_tiene_capturas_dentro(tmp_path, duraci
     assert all(0 < t < duracion for t in tiempos)
 
 
-def test_los_reintentos_no_se_cuelgan_aunque_el_momento_ya_se_usara(tmp_path):
+def test_los_reintentos_no_se_cuelgan_aunque_el_momento_ya_se_usara(tmp_path, monkeypatch):
+    """Si cada intento cae en un momento ya usado, se deja de buscar y sale una captura menos."""
+    import random
+
     generador = ScreenshotGenerator({"SCREENS": {}}, tmp_path)
-    tiempos = _tiempos_sin_colgarse(generador, 20.0, 1, avoid_times={10.0})["tiempos"]
-    assert 10.0 not in tiempos
+    llamadas = []
+    monkeypatch.setattr(random, "uniform", lambda a, b: llamadas.append((a, b)) or 0.0)
+    # 100 s y 3 capturas: márgenes de 10 a 90, una cada 80/3 s; la segunda siempre cae en un momento ya usado.
+    usado = 10 + 1 * (80 / 3)
+    tiempos = _tiempos_sin_colgarse(generador, 100.0, 3, avoid_times={usado})["tiempos"]
+    assert usado not in tiempos
+    assert len(tiempos) == 2
+    assert len(llamadas) == 1 + 100 + 1
 
 
 @pytest.mark.parametrize("duracion", [0, -3.0, None])
