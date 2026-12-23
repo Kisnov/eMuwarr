@@ -424,6 +424,20 @@ describe('Clic en la fila', () => {
     expect(document.activeElement).toBe(fila('Alien').querySelector('.lib-title-link'))
   })
 
+  it.each([false, true])('la ficha abierta por su dirección al arrancar no se lleva el foco; otra abierta luego sí (StrictMode: %s)', async estricto => {
+    window.history.replaceState(null, '', '/library/2')
+    await montar(estricto ? <StrictMode><Envoltorio /></StrictMode> : <Envoltorio />)
+    const titulo = await esperar(() => document.querySelector<HTMLElement>('h1.bibdet-h1'))
+    expect(titulo.textContent).toContain('Alien')
+    expect(document.activeElement).not.toBe(titulo)
+    await act(async () => {
+      window.history.pushState({}, '', '/library/1')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    await esperar(() => document.querySelector('h1.bibdet-h1')?.textContent?.includes('Dune'))
+    expect(document.activeElement).toBe(document.querySelector('h1.bibdet-h1'))
+  })
+
   it('pasar de una ficha a otra por su dirección no cuenta como cerrar: Atrás a la lista vuelve a la fila de partida', async () => {
     await pagina()
     document.querySelector<HTMLElement>('.bib-scroll')!.scrollTop = 120

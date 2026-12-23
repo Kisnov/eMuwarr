@@ -208,7 +208,11 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
       setSelected(prev => (prev && prev.id === id ? full : prev))
     }).catch(() => {})
   }, [])
+  // Whether an item has been opened from inside the app (a row, a link, Back/Forward): only then its page moves the
+  // focus to its title on opening. The one read from the address as the app starts leaves the focus alone.
+  const [abiertaDesdeLaApp, setAbiertaDesdeLaApp] = useState(false)
   const mostrarDetalle = useCallback((item: LibraryItemResponse, desdeIdeas: boolean) => {
+    setAbiertaDesdeLaApp(true)
     pushDetailPath('library', item.id)
     if (desdeIdeas) window.history.replaceState(IDEAS_STATE, '', window.location.pathname)
     setSelected(item)
@@ -580,6 +584,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
     if (id != null) leerDetalle(id, 'ruta')
 
     const onPopState = (event: PopStateEvent) => {
+      setAbiertaDesdeLaApp(true)
       if (esDeLaSeccion(window.location.pathname, 'library')) setTab(tabFromPath())
       const popId = getDetailIdFromPath('library')
       const enlace = entregaNotificacion.current
@@ -849,6 +854,7 @@ export function LibraryPage({ onNavigate }: { onNavigate?: (page: string) => voi
           onSelect={openDetail}
           onAction={handleTreeAction}
           onOpenRequest={onNavigate ? openRequest : undefined}
+          focusOnOpen={abiertaDesdeLaApp}
         />
         {modals}
       </div>
