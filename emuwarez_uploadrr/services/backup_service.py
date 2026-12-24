@@ -15,6 +15,7 @@ import sqlite3
 import tarfile
 import tempfile
 import threading
+import time
 import zlib
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager, suppress
@@ -43,6 +44,7 @@ PREFIJO_SUBIDA = "emuwarez_config_subida_"
 # What an undo replaced when it is over the limits of a restore: kept apart, not listed with the copies.
 PREFIJO_NO_RESTAURABLE = "emuwarez_no_restaurable_"
 _COPIAS_NO_RESTAURABLES = 3
+_DIAS_NO_RESTAURABLES = 7
 _COPIAS_ANTES_DE_RESTAURAR = 5
 # Una restauración a la vez: dos se pisarían los ficheros, y la base de una podía quedar dada por migrada sin estarlo.
 _restaurando = threading.Lock()
@@ -608,21 +610,45 @@ def _tipo_de_copia(nombre: str) -> str:
     return "subida" if nombre.startswith(PREFIJO_SUBIDA) else "manual"
 
 
-def _retirar_antiguas(carpeta: Path, prefijo: str, conservar: int, salvo: tuple[str, ...] = ()) -> list[str]:
-    """Borra las copias con ese prefijo más antiguas y deja las `conservar` últimas (mínimo 1), sin contar `salvo`."""
+def _retirar_antiguas(carpeta: Path, prefijo: str, conservar: int, salvo: tuple[str, ...] = (),
+                      con_mas_de: float = 0) -> list[str]:
+    """Borra las copias con ese prefijo más antiguas y deja las `conservar` últimas (mínimo 1), sin contar `salvo` ni
+    las hechas hace menos de `con_mas_de` segundos."""
     # El nombre lleva la fecha: ordena como el tiempo aunque el fichero se haya copiado o tocado.
     copias = sorted(c for c in carpeta.glob(f"{prefijo}*.tar.gz") if c.name not in salvo)
     retiradas = []
     for vieja in copias[:max(0, len(copias) - max(1, conservar))]:
+        if con_mas_de and time.time() - vieja.stat().st_mtime < con_mas_de:
+            continue
         vieja.unlink(missing_ok=True)
         retiradas.append(vieja.name)
     return retiradas
 
 
+def _se_podria_restaurar(copia: Path) -> bool:
+    """Whether a restore would take this copy, whatever the free disk: its size and its symlinks."""
+    try:
+        with _abrir_copia(copia) as tar:
+            if _motivo_por_tamano(tar, None):
+                return False
+            for miembro in tar.getmembers():
+                tarfile.data_filter(miembro, str(_get_config_dir()))
+            return True
+    except (*_TAR_ILEGIBLE, tarfile.FilterError):
+        return False
+
+
 def retirar_copias_automaticas(conservar: int, directorio: Path | None = None) -> list[str]:
-    """Borra las copias automáticas más antiguas y deja las `conservar` últimas (mínimo 1).
-    Las manuales, las subidas, las de antes de restaurar y las pre-migracion-*.db no se tocan."""
-    return _retirar_antiguas(directorio if directorio is not None else get_backup_dir(), PREFIJO_AUTOMATICA, conservar)
+    """Borra las copias automáticas más antiguas y deja las `conservar` últimas (mínimo 1), y la última que se pueda
+    restaurar si ninguna de ellas se puede. Las manuales, las subidas, las de antes de restaurar y las
+    pre-migracion-*.db no se tocan."""
+    carpeta = directorio if directorio is not None else get_backup_dir()
+    copias = sorted(carpeta.glob(f"{PREFIJO_AUTOMATICA}*.tar.gz"), reverse=True)
+    if len(copias) <= max(1, conservar):
+        return []
+    buena = next((c.name for c in copias if _se_podria_restaurar(c)), None)
+    fuera = buena is not None and buena not in {c.name for c in copias[:max(1, conservar)]}
+    return _retirar_antiguas(carpeta, PREFIJO_AUTOMATICA, conservar, salvo=(buena,) if fuera else ())
 
 
 def crear_copia_automatica(*, conservar: int, incluir_claves: bool = False, output_dir: Path | None = None) -> dict:
@@ -1076,8 +1102,12 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                      n=len(conservadas))
     message += donde_esta_lo_de_antes()
     if guardada:
-        # Only now: until an undo completes, the oldest one may be the only copy of what there was.
-        _retirar_antiguas(guardada.parent, PREFIJO_NO_RESTAURABLE, _COPIAS_NO_RESTAURABLES)
+        # Only now, and only old ones: after some failed undos, the first may be the only copy of what there was.
+        try:
+            _retirar_antiguas(guardada.parent, PREFIJO_NO_RESTAURABLE, _COPIAS_NO_RESTAURABLES,
+                              con_mas_de=_DIAS_NO_RESTAURABLES * 86400)
+        except OSError as exc:  # the restore is done all the same
+            logger.warning("No se pudieron borrar las copias antiguas: %s", texto_de_error(exc))
     if sesiones_cerradas:
         message += t(". Se han cerrado todas las sesiones: vuelve a iniciar sesión")
     return {

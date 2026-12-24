@@ -7,9 +7,12 @@ from __future__ import annotations
 import contextlib
 import gzip
 import io
+import os
 import shutil
 import sqlite3
 import tarfile
+import time
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -1007,7 +1010,8 @@ def _marca_guardada(copia, tmp_path) -> str:
         return conn.execute("SELECT value FROM app_state WHERE key = 'marca'").fetchone()[0]
 
 
-def test_repetir_un_deshacer_que_fallo_no_pierde_lo_que_habia(cfg, tmp_path, monkeypatch):
+@pytest.mark.parametrize("fallos", [1, 4])
+def test_repetir_un_deshacer_que_fallo_no_pierde_lo_que_habia(cfg, tmp_path, monkeypatch, fallos):
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     carpeta = backup_service.get_backup_dir()
     previa = str(carpeta / _aplicar(archivo)["copia_previa"])
@@ -1018,12 +1022,55 @@ def test_repetir_un_deshacer_que_fallo_no_pierde_lo_que_habia(cfg, tmp_path, mon
     monkeypatch.setattr(backup_service, "LIMITE_ARCHIVOS", 3)
     with monkeypatch.context() as m:
         m.setattr(tarfile.TarFile, "extractall", Mock(side_effect=OSError(28, "No space left on device")))
-        fallida = _aplicar(previa)
-    assert not fallida["ok"] and "emuwarez_no_restaurable_" in fallida["error"]
+        fallidas = [_aplicar(previa) for _ in range(fallos)]
+    assert all(not f["ok"] and "emuwarez_no_restaurable_" in f["error"] for f in fallidas)
 
     assert _aplicar(previa)["ok"]
 
     assert "despues" in [_marca_guardada(c, tmp_path) for c in carpeta.glob("emuwarez_no_restaurable_*")]
+
+
+def test_las_copias_no_restaurables_antiguas_se_borran_y_un_fallo_al_borrarlas_no_oculta_el_resultado(
+        cfg, tmp_path, monkeypatch):
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    carpeta = backup_service.get_backup_dir()
+    previa = str(carpeta / _aplicar(archivo)["copia_previa"])
+    hace_un_mes = time.time() - 30 * 86400
+    for n in range(5):
+        vieja = carpeta / f"emuwarez_no_restaurable_2020010{n + 1}_000000.tar.gz"
+        vieja.write_bytes(b"x")
+        os.utime(vieja, (hace_un_mes, hace_un_mes))
+    with monkeypatch.context() as m:
+        m.setattr(backup_service, "_retirar_antiguas", lambda _carpeta, prefijo, *a, **kw: _no_se_puede(prefijo))
+        assert _aplicar(previa)["sesiones_cerradas"] is True
+
+    assert _aplicar(previa)["ok"]
+
+    assert len(list(carpeta.glob("emuwarez_no_restaurable_2020*"))) == 3
+
+
+def _no_se_puede(prefijo):
+    if prefijo == backup_service.PREFIJO_NO_RESTAURABLE:
+        raise PermissionError(13, "Permission denied")
+    return []
+
+
+def test_la_retencion_guarda_la_ultima_copia_automatica_que_se_puede_restaurar(cfg, tmp_path):
+    """A symlink to another place is stored as it is, and a restore refuses it."""
+    buenas = [backup_service.crear_copia_automatica(conservar=9)["archive_name"]]
+    carpeta = backup_service.get_backup_dir()
+    (carpeta / buenas[0]).rename(carpeta / "emuwarez_config_auto_20200101_000000.tar.gz")
+    fuera = tmp_path / "fuera.yaml"
+    fuera.write_text("x")
+    (cfg / "enlace.yaml").symlink_to(fuera)
+    mala = Path(backup_service.crear_copia_automatica(conservar=9)["archive_path"])
+    for n in (2, 3):
+        shutil.copy(mala, carpeta / f"emuwarez_config_auto_2020010{n}_000000.tar.gz")
+
+    backup_service.retirar_copias_automaticas(1)
+
+    assert sorted(c.name for c in carpeta.glob("emuwarez_config_auto_*")) == [
+        "emuwarez_config_auto_20200101_000000.tar.gz", mala.name]
 
 
 def test_una_copia_automatica_que_no_se_podria_restaurar_no_retira_las_buenas(cfg, monkeypatch):
