@@ -23,15 +23,6 @@ def _biblioteca_en_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
 
 
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    yield conn
-    conn.close()
-
-
 def _peli(conn, tmp_path, titulo: str = "Peli", audio: str | None = "spa") -> int:
     f = tmp_path / f"{titulo}.mkv"
     f.write_bytes(b"x" * 10)
@@ -519,6 +510,7 @@ def test_two_simultaneous_retries_do_not_leave_two_heads(db_conn, tmp_path):
     assert segundo["status"] == "blocked"
     assert f"#{primero}" in segundo["errors"][0]
     assert batches.count_by_batch(db_conn, [LOTE]) == {LOTE: 1}
+
 
 # ---------------------------------------------------------------------------
 # PR 3: POST /uploads/lote (enqueue_batch)

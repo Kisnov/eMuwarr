@@ -1,22 +1,10 @@
 """Tests for upload preflight service (Phase 6A)."""
 from __future__ import annotations
 
-import pytest
-from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services.upload_preflight import (
     validate_upload_preconditions,
     build_uploadrr_command_preview,
 )
-
-
-@pytest.fixture
-def db_conn(tmp_path, monkeypatch):
-    monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
-    db_file = tmp_path / "test.db"
-    conn = connect(db_file)
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def test_validate_preconditions_empty_item():

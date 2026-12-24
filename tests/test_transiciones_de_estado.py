@@ -12,17 +12,8 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
 
 ESTADOS = ["queued", "staging", "preparing", "running", "completed", "failed", "cancelled"]
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _job(conn, status: str) -> int:

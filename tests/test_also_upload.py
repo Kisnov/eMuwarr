@@ -17,12 +17,8 @@ from emuwarez_uploadrr.services import seeding_qbit, also_upload as st
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
 from tests.test_subida_por_tracker import (  # noqa: F401 (fixtures)
-    _biblioteca_en_tmp, _clave, _fila, _logs, _peli, _subida_a_emu_hecha, _trabajo, db_conn, pipeline,
+    _biblioteca_en_tmp, _clave, _fila, _logs, _peli, _subida_a_emu_hecha, _trabajo,
 )
-
-# pytest busca las fixtures por nombre en este módulo; nombrarlas aquí las da por usadas (sin esto, cada test que las
-# recibe es un F811 de ruff).
-_FIXTURES_COMPARTIDAS = (db_conn, pipeline)
 
 
 @pytest.fixture(autouse=True)

@@ -10,21 +10,13 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db, set_state
+from emuwarez_uploadrr.database import init_db, set_state
 from emuwarez_uploadrr.services import upload_queue as uq
 
 pytestmark = pytest.mark.usefixtures("emu_key")
 
 TITULO = "Dune: Parte Dos"
 ENLACE = "https://emu-warez.com/requests/77"
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _peli(conn, tmp_path) -> int:

@@ -11,20 +11,11 @@ import sys
 import psutil
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.upload_states import ACTIVE_JOB_STATUSES
 
 # Estado activo -> fase en que estaba (las que usa el pipeline).
 FASES = {"queued": "queued", "staging": "nomenclature", "preparing": "remux", "running": "running"}
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 @pytest.fixture

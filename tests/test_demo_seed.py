@@ -5,14 +5,6 @@ import pytest
 from pathlib import Path
 
 
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
-
-
 # ---------------------------------------------------------------------------
 # seed_demo_data — confirmation guard
 # ---------------------------------------------------------------------------

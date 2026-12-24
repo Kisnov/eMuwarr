@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
+from emuwarez_uploadrr.database import connect
 from emuwarez_uploadrr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     DELETE_CONFIRMATION_TOKEN,
@@ -26,16 +26,6 @@ from emuwarez_uploadrr.services.upload_execution import (
     update_phase_progress,
     validate_upload_job_start,
 )
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    """Use the same DB file that the service's _get_db_conn() would use."""
-    from emuwarez_uploadrr.database import db_path
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _insert_job(conn, *, status="ready", source_path="/fake/movie.mkv", prepared_path=None):

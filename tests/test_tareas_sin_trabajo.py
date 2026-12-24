@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db, set_state
+from emuwarez_uploadrr.database import set_state
 from emuwarez_uploadrr.services import intake_folder, scheduler
 from emuwarez_uploadrr.services import events as events_mod
 from emuwarez_uploadrr.services import instance_watch as vig
@@ -25,14 +25,6 @@ def _con_comprobaciones(monkeypatch):
     monkeypatch.setattr(vig, "_pending_recovery", set())
     monkeypatch.setattr(vig, "_last_look", {})
     intake_folder._OBSERVED.clear()
-
-
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(db_path())
-    init_db(c)
-    yield c
-    c.close()
 
 
 @pytest.fixture

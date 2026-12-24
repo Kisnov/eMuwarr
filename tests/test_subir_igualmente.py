@@ -10,12 +10,12 @@ from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command, get_upload_job
 from emuwarez_uploadrr.services.uploadrr_events import duplicate_candidates
 from tests.test_uploadrr_events import INICIO_G, _crear_job, _lanzar, _mensajes, _poner_ajustes, _terminal, ev, fase
-from tests.test_subida_por_tracker import _fila, _peli, _trabajo, db_conn  # noqa: F401 (fixture)
+from tests.test_subida_por_tracker import _fila, _peli, _trabajo
 from tests.test_also_upload import sin_hilos  # noqa: F401 (fixture)
 
 pytestmark = pytest.mark.usefixtures("emu_key")
 
-_FIXTURES_COMPARTIDAS = (db_conn, sin_hilos)
+_FIXTURES_COMPARTIDAS = (sin_hilos,)
 
 CANDIDATO = {"nombre": "Peli 2024 1080p WEB-DL-GRP", "tamaño": 4096, "enlace": "https://fake-emu.invalid.test/torrents/7"}
 DUPLICADO = {"ok": False, "codigo": "duplicado", "detalle": "Potential duplicate on EMU"}

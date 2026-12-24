@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db, db_path, init_db
+from emuwarez_uploadrr.database import db
 from emuwarez_uploadrr.services import seeding_qbit as sq
 from emuwarez_uploadrr.services.trailer_check import TRAILER_INCLUIDO, check_trailer_for_job, find_emu_description_file
 from emuwarez_uploadrr.services.upload_execution import _check_trailer_and_log, _notify_upload_completed
@@ -16,14 +16,6 @@ from tests.test_seeding_qbit import RAIZ, _config, _salud, _servidor, torrent
 
 NOMBRE = "101.dalmatas.1961.720p.BluRay.x264.MULTI.DD.Mono.SUBS-DCINE"
 FICHERO = f"{NOMBRE}.mkv"
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _job(conn, tracker="emu", *, ruta=None, result_url=None, status="completed"):

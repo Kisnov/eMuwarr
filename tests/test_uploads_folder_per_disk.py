@@ -283,15 +283,6 @@ def test_diagnostics_reports_every_problem_at_once(disks, monkeypatch):
     assert r["details"]["invalid"] == ["~/up"] and r["details"]["ignored"] == [str(disks["uploads_b"])]
 
 
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect()
-    init_db(conn)
-    yield conn
-    conn.close()
-
-
 # --- editing the original in place ---------------------------------------------------------------------------------
 
 def test_an_old_symlink_in_the_main_folder_still_stops_an_edit(disks, db_conn):

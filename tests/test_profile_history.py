@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from emuwarez_uploadrr.database import SCHEMA_VERSION, connect, db_path, get_state, init_db, set_state
+from emuwarez_uploadrr.database import SCHEMA_VERSION, get_state, init_db, set_state
 from emuwarez_uploadrr.integrations.base import IntegrationError
 from emuwarez_uploadrr.services import emu_profile
 from emuwarez_uploadrr.services.emu_profile import get_profile
@@ -22,14 +22,6 @@ USUARIO = {
     "hit_and_runs": 2,
 }
 AHORA = datetime(2026, 11, 2, 10, 30)
-
-
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(db_path())
-    init_db(c)
-    yield c
-    c.close()
 
 
 def _filas(conn):

@@ -15,18 +15,9 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.integrations import radarr
 from emuwarez_uploadrr.services import tmdb_titles
 from emuwarez_uploadrr.services.settings import set_setting_canonical
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 @pytest.fixture

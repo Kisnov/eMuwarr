@@ -4,20 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, get_setting_canonical, init_db
+from emuwarez_uploadrr.database import connect, get_setting_canonical
 from emuwarez_uploadrr.services import (
     auto_requests, emu_profile, intake_folder, my_torrents, requests, trackers,
 )
 from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.web.runtime import _db_path
-
-
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(c)
-    yield c
-    c.close()
 
 
 def _key(conn, tracker_id, value="clave"):

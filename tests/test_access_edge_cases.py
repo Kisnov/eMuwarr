@@ -6,20 +6,11 @@ import hashlib
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services import backup_service, mcp_tokens
 from emuwarez_uploadrr.web import security
 from emuwarez_uploadrr.web.services import auth_service
 
 PASSWORD = "TestPass1!secret"
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _weak_hash(password: str) -> str:

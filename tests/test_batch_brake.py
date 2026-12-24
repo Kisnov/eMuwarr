@@ -26,16 +26,6 @@ PARADO = f"Lote parado: 5 fallos seguidos por «{MOTIVO}»"
 
 
 @pytest.fixture
-def db_conn(isolated_db):
-    """La misma base que abren los servicios (connect() sin ruta)."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
-
-
-@pytest.fixture
 def retiradas(monkeypatch):
     """Lo que se saca de la puerta de «Subidas en paralelo», con el estado de cada una en ese momento."""
     from emuwarez_uploadrr.database import connect

@@ -19,7 +19,7 @@ import pytest
 
 from tests.hilos_de_subida import esperar_hilo_de_subida
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
+from emuwarez_uploadrr.database import connect, db_path
 from emuwarez_uploadrr.services import upload_execution as ue
 from emuwarez_uploadrr.services.upload_execution import concurrencia, config as cfg, ejecucion, estado
 from emuwarez_uploadrr.services.upload_execution import (
@@ -28,14 +28,6 @@ from emuwarez_uploadrr.services.upload_execution import (
     get_upload_job,
     start_upload_job,
 )
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _settings(conn, uploadrr_dir, python_path, *, timeout=None):

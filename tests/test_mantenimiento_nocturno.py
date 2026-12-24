@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
+from emuwarez_uploadrr.database import connect, db_path
 from emuwarez_uploadrr.services import maintenance_service as mant
 from emuwarez_uploadrr.services.scheduler import (
     DEFAULT_TASKS,
@@ -25,14 +25,6 @@ AHORA = datetime(2026, 11, 1, 4, 0, tzinfo=timezone.utc)
 
 def _hace(dias: int, formato: str = "%Y-%m-%d %H:%M:%S") -> str:
     return (AHORA - timedelta(days=dias)).strftime(formato)
-
-
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(db_path())
-    init_db(c)
-    yield c
-    c.close()
 
 
 def _tarea(conn, nombre, estado, dias):

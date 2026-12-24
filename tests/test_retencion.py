@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db, set_state
+from emuwarez_uploadrr.database import db_path, set_state
 from emuwarez_uploadrr.services import maintenance_service as mant
 from emuwarez_uploadrr.services import uploadrr_contract
 from emuwarez_uploadrr.services import uploadrr_events
@@ -22,14 +22,6 @@ AHORA = datetime(2026, 11, 1, 4, 0, tzinfo=timezone.utc)
 
 def _hace(dias: int) -> str:
     return (AHORA - timedelta(days=dias)).strftime("%Y-%m-%d %H:%M:%S")
-
-
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(db_path())
-    init_db(c)
-    yield c
-    c.close()
 
 
 @pytest.fixture

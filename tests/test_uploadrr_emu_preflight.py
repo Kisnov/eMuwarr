@@ -9,20 +9,8 @@ from __future__ import annotations
 
 import sys
 
-import pytest
-
-from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN
 from emuwarez_uploadrr.services.upload_preflight import build_uploadrr_command_preview
-
-
-@pytest.fixture
-def db_conn(tmp_path, monkeypatch):
-    monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
-    conn = connect(tmp_path / "test.db")
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _set(conn, key, value):

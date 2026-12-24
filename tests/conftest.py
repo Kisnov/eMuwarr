@@ -254,6 +254,23 @@ def isolated_db(tmp_path, monkeypatch):
     yield tmp_path
 
 
+@pytest.fixture
+def db_conn(isolated_db):
+    """The database the services open (connect() with no path), empty and with its schema."""
+    from emuwarez_uploadrr.database import connect, init_db
+
+    conn = connect()
+    init_db(conn)
+    yield conn
+    conn.close()
+
+
+@pytest.fixture
+def conn(db_conn):
+    """`db_conn` by its short name."""
+    return db_conn
+
+
 @pytest.fixture(autouse=True)
 def _hilos_de_subida_terminados(isolated_db):
     """An upload's thread still restores its config and writes logs after the job is terminal. Join it before this
@@ -378,3 +395,53 @@ def no_english_title(monkeypatch):
     """TMDb gives no English title, so a generated file name takes the library's own (services/shared_file_name.py)."""
     from emuwarez_uploadrr.services import tmdb_titles
     monkeypatch.setattr(tmdb_titles, "resolve_english_title", lambda _conn, _kind, _id, fallback: fallback)
+
+
+@pytest.fixture
+def config_dir(tmp_path, monkeypatch):
+    """A CONFIG_DIR with a placeholder database and settings.json, for the backup tests."""
+    d = tmp_path / "config"
+    d.mkdir()
+    (d / "emuwarez_uploadrr.db").write_text("fake db")
+    (d / "settings.json").write_text("{}")
+    monkeypatch.setenv("CONFIG_DIR", str(d))
+    return d
+
+
+@pytest.fixture
+def pipeline(db_conn, tmp_path, monkeypatch, ficheros_de_mentira):
+    """Runs a queued movie job up to the launch of Uploadrr, which never starts.
+    Returns the original, the destination and the files that were really prepared."""
+    import os
+
+    from emuwarez_uploadrr.services import nomenclature, shared_file_name, upload_execution, upload_folder
+    from emuwarez_uploadrr.services import upload_queue as uq
+
+    subidas = tmp_path / "subidas"
+    subidas.mkdir()
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(subidas))
+    monkeypatch.setattr(uq, "_check_generic_upload_preconditions", lambda *a, **k: True)
+    monkeypatch.setattr(uq, "_populate_ready", lambda *a, **k: True)
+    monkeypatch.setattr(uq, "_renombrar_si_esta_en_subidas", lambda _j, _i, origen, *a, **k: origen)
+
+    def arrancar(*_a, **_k):
+        # In production Uploadrr's thread inherits the parallel uploads slot and frees it when it ends.
+        upload_execution._upload_concurrency_gate.release()
+        return {}
+
+    monkeypatch.setattr(upload_execution, "start_upload_job", arrancar)
+    origen = tmp_path / "Peli.mkv"
+    origen.write_bytes(b"x" * 100)
+    monkeypatch.setattr(nomenclature, "build_nomenclature_apply_plan", lambda *a, **k: {
+        "status": "ready", "source_path": str(origen), "nombre": "Peli.2024.mkv", "proposal": None,
+        "raw_destination_path": None})
+    monkeypatch.setattr(shared_file_name, "file_name", lambda *a: ("Peli.2024", shared_file_name.RELEASE))
+    preparados = []
+
+    def preparar(job_id, item_id, org, destino, modo, conn, **kw):
+        preparados.append(destino)
+        os.link(org, destino)
+        return {"metodo": "enlace duro", "original_editado": False, "pistas": None, "omitida": "Ninguno"}
+
+    monkeypatch.setattr(uq, "_preparar_fichero", preparar)
+    return type("P", (), {"origen": origen, "destino": subidas / "Peli.2024.mkv", "preparados": preparados})

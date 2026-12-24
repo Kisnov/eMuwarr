@@ -29,15 +29,6 @@ def _biblioteca_en_tmp(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    yield conn
-    conn.close()
-
-
-@pytest.fixture
 def puerta(monkeypatch):
     """Una puerta de "Subidas en paralelo" propia del test, con límite 1."""
     g = ue._UploadConcurrencyGate()

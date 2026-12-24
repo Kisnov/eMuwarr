@@ -28,14 +28,6 @@ from emuwarez_uploadrr.services.scheduler import (
 )
 
 
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
-
-
 # ---------------------------------------------------------------------------
 # Defaults
 # ---------------------------------------------------------------------------

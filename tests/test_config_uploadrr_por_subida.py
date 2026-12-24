@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
+from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services.image_hosts import set_config
 from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command, get_upload_job
@@ -86,9 +86,6 @@ def _completo(uploadrr: Path) -> None:
     )
 
 
-
-
-
 def _qui_y_almacen(uploadrr: Path) -> None:
     # Solo el proxy de qui, una carpeta de torrents que sí existe (relativa a Uploadrr) y todas las capturas.
     (uploadrr / "torrents").mkdir()
@@ -117,9 +114,6 @@ def sin_registro(monkeypatch):
 
 def _bytes_de(uploadrr: Path) -> dict[str, bytes]:
     return {f.name: f.read_bytes() for f in sorted((uploadrr / "data").iterdir()) if f.is_file()}
-
-
-
 
 
 @pytest.mark.parametrize("escenario", ESCENARIOS)
@@ -279,13 +273,6 @@ def test_al_arrancar_se_barren_los_que_quedaron(tmp_path):
 # ---------------------------------------------------------------------------
 # El comando y el subproceso de verdad (tests/fixtures/fake_uploadrr_emu.py)
 # ---------------------------------------------------------------------------
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _contrato_sin_config(carpeta: Path) -> None:
@@ -677,5 +664,3 @@ def test_al_arrancar_se_migra_el_bak_y_se_barren_los_config(tmp_path):
     assert (data / "config.yaml").read_bytes() == b"DEFAULT:\n  tmdb: ''\n"
     assert (data / "config.yaml.migrado").exists() and not (data / "config.yaml.bak").exists()
     assert list(carpeta.iterdir()) == []
-
-

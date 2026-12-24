@@ -15,9 +15,7 @@ import pytest
 from emuwarez_uploadrr.services import trackers
 from emuwarez_uploadrr.services.upload_execution import capturas_alojadas as ca
 from emuwarez_uploadrr.services.upload_execution import ejecucion, get_upload_job
-from tests.test_subida_por_tracker import _biblioteca_en_tmp, _logs, _peli, _trabajo, db_conn  # noqa: F401
-
-_FIXTURES_COMPARTIDAS = (db_conn,)
+from tests.test_subida_por_tracker import _biblioteca_en_tmp, _logs, _peli, _trabajo  # noqa: F401
 
 
 def _img(nombre, host="i.ibb.co"):

@@ -3,21 +3,11 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services.nomenclature import build_nomenclature_proposal
 
 from .mkv_sinteticos import hacer_mkv, requiere_herramientas
 
 pytestmark = requiere_herramientas
-
-
-@pytest.fixture
-def conn(tmp_path, monkeypatch):
-    monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
-    c = connect(tmp_path / "test.db")
-    init_db(c)
-    yield c
-    c.close()
 
 
 def _fila(conn, **kw) -> dict:

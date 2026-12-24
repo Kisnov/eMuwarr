@@ -11,9 +11,7 @@ from emuwarez_uploadrr.services.emu_catalog import (
     get_item_comparison,
     recompute_emu_catalog_status,
 )
-from tests.test_emu_comparison import _catalogo_con, _movie, db_conn  # noqa: F401 (fixture)
-
-_FIXTURES_COMPARTIDAS = (db_conn,)
+from tests.test_emu_comparison import _catalogo_con, _movie
 
 
 @pytest.mark.parametrize("nombre,esperado", [

@@ -11,7 +11,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     get_upload_job,
@@ -23,15 +22,6 @@ from emuwarez_uploadrr.services.upload_execution import (
 )
 
 CONTRATO = Path(__file__).parent / "fixtures" / "contrato_eventos.json"
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import db_path
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _insert_job(conn, *, status="ready", source_path="/fake/movie.mkv", prepared_path=None, exit_code=None):

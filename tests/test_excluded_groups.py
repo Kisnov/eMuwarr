@@ -3,17 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services.library import TOP_LEVEL_PARENT_FILTER, count_library, list_library, list_library_agrupada
 from emuwarez_uploadrr.services.library.panel import get_dashboard_recommendations, get_dashboard_summary
 from emuwarez_uploadrr.services.settings import escribir_ajuste
-
-
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(c)
-    return c
 
 
 def _put(conn, title, item_type="movie", *, parent_id=None, status="Disponible", group=None, season=None,

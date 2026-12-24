@@ -16,9 +16,7 @@ from emuwarez_uploadrr.services.upload_execution import get_upload_job
 from emuwarez_uploadrr.services.upload_execution.consultas import (
     base_desde_para, paths_with_same_content, tmp_es_del_fichero, uploads_with_same_file,
 )
-from tests.test_subida_por_tracker import (  # noqa: F401 (fixtures)
-    _fila, _logs, _peli, _subida_a_emu_hecha, _trabajo, db_conn, pipeline,
-)
+from tests.test_subida_por_tracker import _fila, _logs, _peli, _subida_a_emu_hecha, _trabajo
 
 
 @pytest.fixture(autouse=True)
@@ -141,19 +139,19 @@ def test_a_symlink_inside_a_trackers_pack_is_seen_before_editing(uploads, tmp_pa
 
 # --- The queue ------------------------------------------------------------------------------------------------------------
 
-def _run(conn, iid, tracker, **extra):  # noqa: F811
+def _run(conn, iid, tracker, **extra):
     job = _trabajo(conn, iid, tracker=tracker, **extra)
     uq._run_queued_job(job)
     return _fila(conn, job)
 
 
-def _completed(conn, row):  # noqa: F811
+def _completed(conn, row):
     conn.execute("UPDATE upload_jobs SET status = 'completed', stage = 'completed', torrent_subido = 1, "
                  "result_torrent_id = '7' WHERE id = ?", (row["id"],))
     conn.commit()
 
 
-def test_what_seeds_from_the_uploads_folder_itself_is_left_there(db_conn, pipeline):  # noqa: F811
+def test_what_seeds_from_the_uploads_folder_itself_is_left_there(db_conn, pipeline):
     iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
     before = os.stat(pipeline.destino)
 
@@ -166,7 +164,7 @@ def test_what_seeds_from_the_uploads_folder_itself_is_left_there(db_conn, pipeli
 
 
 @pytest.mark.parametrize("copy", [True, False])
-def test_the_same_tracker_does_not_get_it_twice_through_its_new_folder(db_conn, pipeline, copy):  # noqa: F811
+def test_the_same_tracker_does_not_get_it_twice_through_its_new_folder(db_conn, pipeline, copy):
     """N.O.B.S already has it, from the uploads folder itself, and eMuwarez's copy could be linked in NOBS/."""
     iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
     theirs = _link(pipeline.destino, pipeline.destino.parent / "EMU" / pipeline.destino.name)
@@ -183,7 +181,7 @@ def test_the_same_tracker_does_not_get_it_twice_through_its_new_folder(db_conn, 
 
 @pytest.mark.parametrize("orphan", [True, False])
 @pytest.mark.parametrize("copy", [True, False])
-def test_the_same_tracker_does_not_get_it_twice_after_sharing_anothers_path(db_conn, pipeline, orphan, copy):  # noqa: F811
+def test_the_same_tracker_does_not_get_it_twice_after_sharing_anothers_path(db_conn, pipeline, orphan, copy):
     """N.O.B.S seeds from eMuwarez's path and Milnueve has a link of its own: that one isn't a way in."""
     iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
     nobs = _file(pipeline.destino.parent / "NOBS" / pipeline.destino.name, b"seeding")
@@ -199,7 +197,7 @@ def test_the_same_tracker_does_not_get_it_twice_after_sharing_anothers_path(db_c
     assert row["status"] == "failed" and f"subida #{shared['id']}" in row["error_message"], _logs(db_conn, row["id"])
 
 
-def test_a_library_file_in_the_trackers_folder_is_never_replaced(db_conn, pipeline):  # noqa: F811
+def test_a_library_file_in_the_trackers_folder_is_never_replaced(db_conn, pipeline):
     """A manual library inside the uploads folder: a failed attempt that went up in place points at the original."""
     iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
     original = _file(pipeline.destino.parent / "NOBS" / pipeline.destino.name, b"original")
@@ -213,7 +211,7 @@ def test_a_library_file_in_the_trackers_folder_is_never_replaced(db_conn, pipeli
         assert original.read_bytes() == b"original" and t.destino_uploadrr == str(pipeline.destino)
 
 
-def test_a_retry_keeps_its_own_file_over_another_trackers(db_conn, pipeline):  # noqa: F811
+def test_a_retry_keeps_its_own_file_over_another_trackers(db_conn, pipeline):
     iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
     mine = _file(pipeline.destino.parent / "NOBS" / "Own.mkv", b"edited")
     before = _trabajo(db_conn, iid, tracker="nobs", status="failed", stage="failed", etapa_parada="preflight",
@@ -228,7 +226,7 @@ def test_a_retry_keeps_its_own_file_over_another_trackers(db_conn, pipeline):  #
 
 @pytest.mark.parametrize("marked", [True, False])
 def test_another_trackers_file_is_not_shared_from_a_disk_that_may_be_unmounted(
-        db_conn, pipeline, tmp_path, monkeypatch, marked):  # noqa: F811
+        db_conn, pipeline, tmp_path, monkeypatch, marked):
     """Its own failed attempt links to the same content: that one is not taken from there either."""
     iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
     extra = tmp_path / "uploads_b"
@@ -251,7 +249,7 @@ def test_another_trackers_file_is_not_shared_from_a_disk_that_may_be_unmounted(
     assert (path, donor and donor["tracker"]) == ((str(there), "emu") if marked else (str(mine), None))
 
 
-def test_a_failed_link_shares_the_other_uploads_file(db_conn, pipeline, monkeypatch):  # noqa: F811
+def test_a_failed_link_shares_the_other_uploads_file(db_conn, pipeline, monkeypatch):
     iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
     monkeypatch.setattr(upload_folder, "link_tree", lambda _s, _t: False)
 
@@ -263,7 +261,7 @@ def test_a_failed_link_shares_the_other_uploads_file(db_conn, pipeline, monkeypa
 
 
 @pytest.mark.parametrize("others", [True, False])
-def test_only_the_links_of_a_failed_pack_are_removed(db_conn, uploads, tmp_path, others):  # noqa: F811
+def test_only_the_links_of_a_failed_pack_are_removed(db_conn, uploads, tmp_path, others):
     """Whatever else its folder holds may be the only copy."""
     originals = [_file(tmp_path / "media" / f"E0{n}.mkv") for n in (1, 2)]
     pack = uploads / "EMU" / "Pack"
@@ -281,7 +279,7 @@ def test_only_the_links_of_a_failed_pack_are_removed(db_conn, uploads, tmp_path,
 
 @pytest.mark.parametrize("name", ["DARK", "Store", "Store/dark"])
 def test_a_pack_from_before_named_like_a_tracker_is_not_deleted_once_it_holds_uploads(
-        db_conn, uploads, name):  # noqa: F811
+        db_conn, uploads, name):
     """Its deletion was left pending; since then that folder is the one of that tracker's uploads."""
     from emuwarez_uploadrr.database import get_json_state, set_json_state
     from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
@@ -299,7 +297,7 @@ def test_a_pack_from_before_named_like_a_tracker_is_not_deleted_once_it_holds_up
 
 @pytest.mark.parametrize("where", ["alias", "alias with another name", "symlink", "deeper", "mapped", "mapped by name", "windows"])
 def test_deleting_an_upload_leaves_the_librarys_files_however_they_are_written(
-        db_conn, uploads, tmp_path, monkeypatch, where):  # noqa: F811
+        db_conn, uploads, tmp_path, monkeypatch, where):
     from emuwarez_uploadrr.database import set_json_state
     from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
     (tmp_path / "alias").symlink_to(uploads)
@@ -332,7 +330,7 @@ def test_deleting_an_upload_leaves_the_librarys_files_however_they_are_written(
 
 
 @pytest.mark.parametrize("sent", [True, False])
-def test_deleting_a_failed_upload_leaves_the_file_of_one_that_may_be_on_its_tracker(db_conn, uploads, sent):  # noqa: F811
+def test_deleting_a_failed_upload_leaves_the_file_of_one_that_may_be_on_its_tracker(db_conn, uploads, sent):
     from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
     shared = _file(uploads / "Movie.mkv")
     item = _peli(db_conn, "/elsewhere/Movie.mkv")
@@ -345,7 +343,7 @@ def test_deleting_a_failed_upload_leaves_the_file_of_one_that_may_be_on_its_trac
 
 @pytest.mark.parametrize("cut_one", ["its own", "another item's", "to another tracker", "removed"])
 def test_preparing_an_upload_never_redoes_another_that_may_be_on_the_tracker(
-        db_conn, pipeline, cut_one):  # noqa: F811
+        db_conn, pipeline, cut_one):
     same_item, own = cut_one not in ("another item's", "removed"), cut_one in ("its own", "removed")
     item = _peli(db_conn, str(pipeline.origen))
     other = item if same_item else _peli(db_conn, "/elsewhere/Other.mkv")
@@ -361,7 +359,7 @@ def test_preparing_an_upload_never_redoes_another_that_may_be_on_the_tracker(
 
 
 def test_an_item_that_is_in_the_uploads_folder_goes_to_another_tracker_after_a_cut_one(
-        db_conn, pipeline, monkeypatch):  # noqa: F811
+        db_conn, pipeline, monkeypatch):
     """Its file is the same for every tracker, and nothing replaces it."""
     from emuwarez_uploadrr.services import nomenclature
     pipeline.destino.write_bytes(b"the library's")
@@ -379,7 +377,7 @@ def test_an_item_that_is_in_the_uploads_folder_goes_to_another_tracker_after_a_c
 
 @pytest.mark.parametrize("folder", ["DARK", "EMU/DARK", "Store", "Extra"])
 def test_a_pack_named_like_a_shared_folder_leaves_its_uploads_alone(
-        db_conn, uploads, tmp_path, monkeypatch, folder):  # noqa: F811
+        db_conn, uploads, tmp_path, monkeypatch, folder):
     pack = uploads / folder
     if folder == "EMU/DARK":  # EMU's folder is the uploads folder itself
         (uploads / "EMU").symlink_to(uploads)
@@ -398,7 +396,7 @@ def test_a_pack_named_like_a_shared_folder_leaves_its_uploads_alone(
     assert link.exists()
 
 
-def test_a_link_seen_through_two_folders_that_are_one_counts_once(db_conn, uploads, tmp_path):  # noqa: F811
+def test_a_link_seen_through_two_folders_that_are_one_counts_once(db_conn, uploads, tmp_path):
     original = _file(tmp_path / "media" / "Movie.mkv")
     _link(original, uploads / "EMU" / "Movie.mkv")
     (uploads / "DARK").symlink_to(uploads / "EMU")
@@ -455,7 +453,7 @@ def test_a_first_upload_does_not_go_to_a_trackers_folder_that_leads_elsewhere(up
 
 
 @pytest.mark.parametrize("alias", ["the library", "a tracker's folder"])
-def test_clearing_a_failed_pack_through_an_alias_never_deletes_an_original(db_conn, uploads, tmp_path, alias):  # noqa: F811
+def test_clearing_a_failed_pack_through_an_alias_never_deletes_an_original(db_conn, uploads, tmp_path, alias):
     pack = uploads / "EMU" / "Pack"
     if alias == "the library":  # the originals are what the failed row points at
         originals = [_file(pack / "E01.mkv")]
@@ -479,7 +477,7 @@ def test_clearing_a_failed_pack_through_an_alias_never_deletes_an_original(db_co
     ("uncertain", False), ("uncertain, by an alias", False), ("failed", True), ("library", False),
     ("library, by an alias", False), ("everyone", False)])
 def test_the_link_never_replaces_what_may_be_on_the_tracker_or_is_the_librarys(
-        db_conn, pipeline, tmp_path, held_by, taken):  # noqa: F811
+        db_conn, pipeline, tmp_path, held_by, taken):
     """Another item's failed attempt left another content by the same name in the tracker's folder."""
     iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
     there = _file(pipeline.destino.parent / "NOBS" / pipeline.destino.name, b"other content")
@@ -510,7 +508,7 @@ def test_the_link_never_replaces_what_may_be_on_the_tracker_or_is_the_librarys(
     assert taken or there.read_bytes() == b"other content"
 
 
-def test_what_a_deleted_upload_may_seed_in_the_trackers_folder_is_not_taken(db_conn, pipeline):  # noqa: F811
+def test_what_a_deleted_upload_may_seed_in_the_trackers_folder_is_not_taken(db_conn, pipeline):
     iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
     orphan = _file(pipeline.destino.parent / "NOBS" / pipeline.destino.name, b"seeding")
 
@@ -520,7 +518,7 @@ def test_what_a_deleted_upload_may_seed_in_the_trackers_folder_is_not_taken(db_c
     assert orphan.read_bytes() == b"seeding"
 
 
-def test_deleting_one_upload_leaves_the_other_trackers_file(db_conn, pipeline):  # noqa: F811
+def test_deleting_one_upload_leaves_the_other_trackers_file(db_conn, pipeline):
     from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
     iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
     row = _run(db_conn, iid, "nobs")
@@ -533,7 +531,7 @@ def test_deleting_one_upload_leaves_the_other_trackers_file(db_conn, pipeline): 
     assert _fila(db_conn, emu)["prepared_path"] == str(pipeline.destino)
 
 
-def test_a_retry_links_it_again_instead_of_preparing_another(db_conn, pipeline):  # noqa: F811
+def test_a_retry_links_it_again_instead_of_preparing_another(db_conn, pipeline):
     iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
     first = _run(db_conn, iid, "nobs")
     db_conn.execute("UPDATE upload_jobs SET status = 'failed', etapa_parada = 'preflight' WHERE id = ?", (first["id"],))
@@ -547,7 +545,7 @@ def test_a_retry_links_it_again_instead_of_preparing_another(db_conn, pipeline):
     assert os.path.samefile(row["prepared_path"], pipeline.destino)
 
 
-def test_a_copy_of_a_copy_goes_to_its_own_folder(db_conn, pipeline):  # noqa: F811
+def test_a_copy_of_a_copy_goes_to_its_own_folder(db_conn, pipeline):
     iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
     nobs = _run(db_conn, iid, "nobs", copia_de_job_id=emu)
     _completed(db_conn, nobs)
@@ -561,7 +559,7 @@ def test_a_copy_of_a_copy_goes_to_its_own_folder(db_conn, pipeline):  # noqa: F8
 # --- What the other tracker's upload left: BASE.torrent, screenshots, pieces ----------------------------------------------
 
 @pytest.fixture
-def linked(db_conn, tmp_path):  # noqa: F811
+def linked(db_conn, tmp_path):
     """An upload to eMuwarez and one to N.O.B.S that resumes it, each with its own link; and a third file of that name."""
     theirs = _file(tmp_path / "EMU" / "Movie.mkv")
     mine = _link(theirs, tmp_path / "NOBS" / "Movie.mkv")
@@ -574,7 +572,7 @@ def linked(db_conn, tmp_path):  # noqa: F811
     return {"emu": emu, "job": get_upload_job(nobs, conn=db_conn), "theirs": theirs, "mine": mine, "tmp": tmp_path}
 
 
-def test_the_pieces_come_from_the_other_links_of_the_same_content(db_conn, linked, monkeypatch):  # noqa: F811
+def test_the_pieces_come_from_the_other_links_of_the_same_content(db_conn, linked, monkeypatch):
     asked = []
 
     def hashes(_conn, paths):
@@ -587,7 +585,7 @@ def test_the_pieces_come_from_the_other_links_of_the_same_content(db_conn, linke
     assert asked == [str(linked["mine"]), str(linked["theirs"])]
 
 
-def test_the_source_still_counts_once_its_own_link_is_gone(db_conn, linked):  # noqa: F811
+def test_the_source_still_counts_once_its_own_link_is_gone(db_conn, linked):
     os.unlink(linked["theirs"])
     assert paths_with_same_content(linked["job"], db_conn) == [str(linked["mine"]), str(linked["theirs"])]
 
@@ -597,7 +595,7 @@ def test_the_temporary_folder_of_the_other_link_is_reused(linked):
     assert not tmp_es_del_fichero({"path": str(linked["tmp"] / "MNV" / "Movie.mkv")}, str(linked["mine"]))
 
 
-def test_hosted_screenshots_pass_to_the_other_link(db_conn, linked):  # noqa: F811
+def test_hosted_screenshots_pass_to_the_other_link(db_conn, linked):
     uploadrr = linked["tmp"] / "uploadrr"
     meta = _file(uploadrr / "tmp" / "Movie.mkv" / "meta.json")
     image = {"img_url": "https://i.ibb.co/a/1.png", "raw_url": "https://i.ibb.co/a/1.png", "web_url": "https://ibb.co/a",

@@ -18,9 +18,7 @@ from emuwarez_uploadrr.services import seeding_qbit
 from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.upload_execution import capturas_alojadas as ca
 from emuwarez_uploadrr.services.upload_execution.consultas import base_reutilizable, base_torrent_de, nombre_en_tmp
-from tests.test_subida_por_tracker import _peli, _trabajo, db_conn  # noqa: F401
-
-_FIXTURES_COMPARTIDAS = (db_conn,)
+from tests.test_subida_por_tracker import _peli, _trabajo
 
 HASH = "a" * 40
 

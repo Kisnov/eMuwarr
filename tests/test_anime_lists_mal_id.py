@@ -7,20 +7,10 @@ from __future__ import annotations
 
 import time
 
-import pytest
-
 from emuwarez_uploadrr.database import set_state
 from emuwarez_uploadrr.services.anime_lists import get_mal_id
 from emuwarez_uploadrr.services.library import upsert_library_item
 from emuwarez_uploadrr.models import LibraryItem
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
 
 
 def _seed(conn, *, tvdb_id=None, season_number=None, tmdb_movie_id=None, mal_id="12345"):

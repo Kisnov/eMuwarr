@@ -157,13 +157,6 @@ def test_normalize_requests_empty():
 # sync_emu_requests
 # ---------------------------------------------------------------------------
 
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
-
 
 def _con_clave(conn, clave="configured-key-123"):
     from emuwarez_uploadrr.services.settings import set_setting

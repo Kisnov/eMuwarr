@@ -13,9 +13,9 @@ from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess, get_upload_job
 from tests.test_audio_sin_idioma import _check, _pelicula, pistas  # noqa: F401 (fixture)
 from tests.test_spam_signatures import FINDINGS
-from tests.test_upload_execution import _insert_job, _make_mock_proc, db_conn  # noqa: F401 (fixture)
+from tests.test_upload_execution import _insert_job, _make_mock_proc
 
-_SHARED_FIXTURES = (db_conn, pistas)
+_SHARED_FIXTURES = (pistas,)
 
 
 @pytest.fixture(autouse=True)

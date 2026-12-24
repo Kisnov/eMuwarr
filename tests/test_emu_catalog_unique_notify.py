@@ -7,18 +7,8 @@ upload, with fewer) doesn't spam.
 """
 from __future__ import annotations
 
-import pytest
-
 from emuwarez_uploadrr.services.emu_catalog import _notify_if_unique_content_changed
 from emuwarez_uploadrr.services.notification_center import list_notifications
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
 
 
 # has_spanish_ok=1 by default: "contenido único" only counts what could

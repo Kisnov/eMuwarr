@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, get_json_state, init_db, set_json_state
+from emuwarez_uploadrr.database import connect, db_path, get_json_state, set_json_state
 from emuwarez_uploadrr.services import account_alerts, emu_profile
 from emuwarez_uploadrr.services.account_alerts import notify_changes
 from emuwarez_uploadrr.services.emu_profile import get_profile
@@ -16,14 +16,6 @@ PERFIL = {
     "username": "Kisnov", "group": "PowerUser", "uploaded": "1.2 TiB", "downloaded": "300 GiB", "ratio": "4.1",
     "buffer": "900 GiB", "seeding": 800, "leeching": 0, "seedbonus": "12345.50", "hit_and_runs": 1,
 }
-
-
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(db_path())
-    init_db(c)
-    yield c
-    c.close()
 
 
 def _avisos(conn):

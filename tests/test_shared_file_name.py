@@ -20,15 +20,6 @@ from tests.test_subida_sin_tocar_semillas import (  # noqa: F401 (fixtures)
 RELEASE = "Movie.2024.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO"
 
 
-@pytest.fixture
-def conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    c = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(c)
-    yield c
-    c.close()
-
-
 @pytest.mark.parametrize("name, expected", [
     (RELEASE, RELEASE),
     (f"{RELEASE}.mkv", RELEASE),

@@ -3,16 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services.library.panel import get_dashboard_recommendations
 from emuwarez_uploadrr.web.api.dashboard import DashboardRecommendationItem
-
-
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(c)
-    return c
 
 
 def _put(conn, title, item_type="movie", *, parent_id=None, status="Disponible", group=None, season=None,

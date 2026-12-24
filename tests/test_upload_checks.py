@@ -6,24 +6,6 @@ import pytest
 from emuwarez_uploadrr.services import upload_checks as uc
 
 
-@pytest.fixture(autouse=True)
-def _carpeta_de_subidas_aislada(tmp_path, monkeypatch):
-    """La comprobación "carpeta_subida" enlaza de verdad en /config/Uploadrr/
-    uploads, que solo existe dentro del contenedor. Se apunta a un temporal
-    para que los tests no dependan de eso — y sigan probando lo que importa,
-    que es que el enlace se pueda hacer."""
-    from emuwarez_uploadrr.services import upload_folder
-    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
-
-
 # Defaults to Castilian audio: the checks now require Castilian one way or the
 # other (upload_checks' "spanish" check), so a film without it isn't a normal
 # uploadable film any more. The Castilian tests pass their own values.

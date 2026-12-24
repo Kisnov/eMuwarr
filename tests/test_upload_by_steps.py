@@ -24,14 +24,6 @@ def _biblioteca_en_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
 
 
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
-
-
 def _estados(status, stage=None, parada=None):
     return {p["clave"]: p["estado"] for p in sp.steps_for_upload(status, stage, parada)}
 
@@ -357,42 +349,6 @@ def test_in_a_pack_one_changed_episode_is_enough(db_conn, tmp_path):
 # ---------------------------------------------------------------------------
 # El pipeline: reutiliza o prepara de nuevo
 # ---------------------------------------------------------------------------
-
-@pytest.fixture
-def pipeline(db_conn, tmp_path, monkeypatch, ficheros_de_mentira):
-    """_run_queued_job de una película hasta el arranque de Uploadrr, que no se lanza.
-    Devuelve las veces que se preparó un fichero de verdad."""
-    from emuwarez_uploadrr.services import upload_folder, nomenclature, shared_file_name, upload_execution
-
-    subidas = tmp_path / "subidas"
-    subidas.mkdir()
-    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(subidas))
-    monkeypatch.setattr(uq, "_check_generic_upload_preconditions", lambda *a, **k: True)
-    monkeypatch.setattr(uq, "_populate_ready", lambda *a, **k: True)
-    monkeypatch.setattr(uq, "_renombrar_si_esta_en_subidas", lambda _j, _i, origen, *a, **k: origen)
-
-    def arrancar(*_a, **_k):
-        # En producción el hilo de Uploadrr hereda la plaza de "Subidas en paralelo" y la suelta al acabar.
-        upload_execution._upload_concurrency_gate.release()
-        return {}
-
-    monkeypatch.setattr(upload_execution, "start_upload_job", arrancar)
-    origen = tmp_path / "Peli.mkv"
-    origen.write_bytes(b"x" * 100)
-    monkeypatch.setattr(nomenclature, "build_nomenclature_apply_plan", lambda *a, **k: {
-        "status": "ready", "source_path": str(origen), "nombre": "Peli.2024.mkv", "proposal": None,
-        "raw_destination_path": None})
-    monkeypatch.setattr(shared_file_name, "file_name", lambda *a: ("Peli.2024", shared_file_name.RELEASE))
-    preparados = []
-
-    def preparar(job_id, item_id, org, destino, modo, conn, **kw):
-        preparados.append(destino)
-        os.link(org, destino)
-        return {"metodo": "enlace duro", "original_editado": False, "pistas": None, "omitida": "Ninguno"}
-
-    monkeypatch.setattr(uq, "_preparar_fichero", preparar)
-    return type("P", (), {"origen": origen, "destino": subidas / "Peli.2024.mkv", "preparados": preparados})
-
 
 def _logs(conn, job_id):
     return [f["message"] for f in conn.execute(

@@ -1,17 +1,7 @@
 """Esquema 59: las tablas y columnas que nadie escribía ni leía se quitan al migrar, y una base nueva no las crea."""
 from __future__ import annotations
 
-import pytest
-
-from emuwarez_uploadrr.database import _COLUMNAS_SIN_USO, _TABLAS_SIN_USO, connect, db_path, init_db, set_state
-
-
-@pytest.fixture
-def conn(isolated_db):
-    c = connect(db_path())
-    init_db(c)
-    yield c
-    c.close()
+from emuwarez_uploadrr.database import _COLUMNAS_SIN_USO, _TABLAS_SIN_USO, init_db, set_state
 
 
 def _tablas(conn) -> set[str]:
@@ -71,4 +61,3 @@ def test_repetir_la_cascada_no_hace_nada(conn):
     init_db(conn)
 
     assert sorted(f[0] or "" for f in conn.execute("SELECT sql FROM sqlite_master")) == antes
-

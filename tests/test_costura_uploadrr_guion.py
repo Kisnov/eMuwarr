@@ -13,7 +13,6 @@ import pytest
 
 from tests.hilos_de_subida import esperar_hilo_de_subida
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
 from emuwarez_uploadrr.services import upload_steps as sp
 from emuwarez_uploadrr.services.upload_execution import (
     CONFIRMATION_TOKEN,
@@ -34,14 +33,6 @@ URL = "Torrent URL: https://fake-emu.invalid.test/torrents/4242"
 EXITO = "Torrent uploaded successfully!"
 
 HASTA_EL_POST = [{"out": ln} for ln in (BUSCA, SIN_DUPES, CAPTURAS, TORRENT, SUBIENDO)]
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    conn = connect(db_path())
-    init_db(conn)
-    yield conn
-    conn.close()
 
 
 def _lanzar(db_conn, tmp_path, fake_dir, python_path):

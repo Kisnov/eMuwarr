@@ -4,16 +4,6 @@ nomenclature/origin/instance_id, so `total` went out of sync with the
 actual filtered `items` list as soon as any of those filters were used."""
 from __future__ import annotations
 
-import pytest
-
-
-@pytest.fixture
-def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    conn = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(conn)
-    return conn
-
 
 def _insert(conn, title, **kwargs):
     defaults = {
