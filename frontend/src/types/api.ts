@@ -4,11 +4,13 @@ export interface SetupStatusResponse {
   initialized: boolean
   admin_configured: boolean
   tmdb_configured: boolean
-  emu_configured: boolean
+  tracker_configured: boolean
   radarr_instances: number
   sonarr_instances: number
   next_step: string | null
   language?: string
+  // The trackers the wizard's step offers, eMuwarez first.
+  trackers?: { id: string; name: string; url: string }[]
 }
 
 export interface LoginResponse {

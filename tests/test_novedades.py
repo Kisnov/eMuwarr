@@ -69,7 +69,7 @@ def test_setup_complete_marks_a_new_install_but_not_a_repeat(conn, monkeypatch):
     from emuwarez_uploadrr.database import set_state
     from emuwarez_uploadrr.web.services import setup_service
     monkeypatch.setattr(setup_service, "get_setup_state",
-                        lambda _c: {"admin_configured": True, "emu_configured": True, "tmdb_configured": True})
+                        lambda _c: {"admin_configured": True, "tracker_configured": True, "tmdb_configured": True})
     setup_service.setup_complete(conn)               # first completion: a new install has nothing new to read
     assert novedades.estado(conn)["pendiente"] is False
     conn.execute("DELETE FROM app_state WHERE key = ?", (novedades.CLAVE,))

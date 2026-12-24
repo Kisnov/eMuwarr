@@ -155,7 +155,7 @@ def test_subir_tambien_ve_entero_en_qbittorrent_el_fichero_de_la_biblioteca_de_u
     _qbit(monkeypatch, db_conn, [{"content_path": str(original.resolve())}])
 
     assert seeding_qbit.completo_en_qbit(db_conn, {str(ruta): "eMuwarez"}) == {str(ruta): None}
-    assert seeding_qbit.content_infohashes(db_conn, str(ruta)) == [HASH]
+    assert seeding_qbit.content_infohashes_by_path(db_conn, [str(ruta)])[str(ruta)] == [HASH]
 
 
 def test_sin_enlace_simbolico_el_fichero_de_la_biblioteca_no_cuenta(db_conn, monkeypatch, enlace, tmp_path):
@@ -166,7 +166,7 @@ def test_sin_enlace_simbolico_el_fichero_de_la_biblioteca_no_cuenta(db_conn, mon
     _qbit(monkeypatch, db_conn, [{"content_path": str(original.resolve())}])
 
     assert "no tiene ningún torrent" in seeding_qbit.completo_en_qbit(db_conn, {str(copia): "eMuwarez"})[str(copia)]
-    assert seeding_qbit.content_infohashes(db_conn, str(copia)) == []
+    assert seeding_qbit.content_infohashes_by_path(db_conn, [str(copia)])[str(copia)] == []
 
 
 def test_un_fichero_normal_no_reutiliza_el_base_torrent_de_otro_con_el_mismo_nombre(tmp_path):

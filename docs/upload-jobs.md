@@ -76,7 +76,7 @@ uploads-folder file and `tmp/<name>`), then reuses a completed other-tracker job
 The nightly maintenance deletes a `tmp/<name>` nobody touched for `mantenimiento.dias_tmp` days (7) unless its job is
 running; `--resume` and `--solo-cliente` then start from nothing and regenerate it, except that a job reusing another
 tracker's preparation whose `BASE.torrent` is gone or not reusable (no `torrent` step in its meta.json) launches with `--base-desde` (`consultas.base_desde_para`): one `QBIT:<hash>` per torrent qBittorrent seeds whole
-with that file (`seeding_qbit.content_infohashes`), then `<TK>:<id>` for every completed upload of it to another tracker;
+with that content (`seeding_qbit.content_infohashes_by_path`), then `<TK>:<id>` for every completed upload of it to another tracker;
 Uploadrr builds it from the first that works (same pieces; `base_no_coincide` / `base_sin_torrent` otherwise), so a tracker that is down doesn't block it.
 The screenshots survive that too: at the end of every job the app stores the hosted URLs of its `image_list` and the
 file's fingerprint as `upload_artifacts` (`captura`, `huella_capturas`; `upload_execution/capturas_alojadas.py`), and
@@ -84,8 +84,18 @@ such a job whose `tmp/<name>` is gone gets them back in a fresh `meta.json` befo
 that already have a URL), only for the same fingerprint and hosts in the target's `Tracker.hosts_imagen` (a copy of
 its `allowed_imghosts`, empty = any); otherwise Uploadrr makes them again.
 
+Each upload lives in its tracker's folder, `<uploads folder>/<TRACKER>/<name>` (`upload_folder.tracker_folder`; the folder is
+the Uploadrr code). Content another tracker already seeds is hard linked there, not prepared again
+(`upload_queue._enlazar_en_su_carpeta`, `upload_folder.link_tree`), so each upload is deleted on its own. The paths differ but the
+content is one: `upload_folder.same_content` (same name and same inodes) decides whose `tmp/<name>`, screenshots and pieces
+it is, and Uploadrr's `mismo_contenido` (`uploadrr/src/utils/meta.py`) must agree. Both uploads share one path, as before, when it can't
+be linked, when the target name in that folder has no owner, and in the copies of an upload made outside eMuwarr. What a failed
+try to another tracker left under the same name is removed before preparing (`_left_in_other_folders`), so it doesn't count as
+sharing the original; not if that upload may be on its tracker. Uploads
+from before this seed from the uploads folder itself and are never moved; one to the same tracker still counts as taken there.
+
 «Subir también a…» (`services/also_upload.py`) creates those jobs for a completed upload to any tracker, to any other
-with a key, never its own (`copia_de_job_id`: same file and name or fail, no fingerprints needed for old uploads; a copy
+with a key, never its own (`copia_de_job_id`: same content and name or fail, no fingerprints needed for old uploads; a copy
 to eMuwarez gets its language rule at enqueue, since it skips the wizard) after checking qBittorrent has that torrent
 at 100 % with the uploads-folder file as `content_path` (`seeding_qbit.completo_en_qbit`). An upload made outside eMuwarr
 enters it from the «Subidas hechas fuera» view (`external_uploads.also_upload`) as a completed row with

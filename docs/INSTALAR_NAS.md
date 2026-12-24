@@ -88,7 +88,7 @@ limita el acceso con el cortafuegos de la red. El Compose general tiene
 
 ## Primer arranque
 
-El asistente web pide, por este orden: el usuario administrador, tu clave de eMuwarez, las instancias de Radarr y
+El asistente web pide, por este orden: el usuario administrador, la clave de un tracker (eMuwarez u otro), las instancias de Radarr y
 Sonarr (la URL tiene que ser alcanzable desde el contenedor: la IP del NAS, no `localhost`), la clave de TMDb y
 qBittorrent (opcional). Las claves **no** van en la plantilla ni en el compose. Al acabar, pulsa ↻ *Sincronizar todo*
 en el Panel. Más detalle en [DEPLOYMENT_DOCKER.md](DEPLOYMENT_DOCKER.md#5-primer-arranque).

@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-# Opt-in: `git config core.hooksPath .githooks`. Runs the fast checks before every push, so fewer pushes fail in CI
-# (each failed push to an open PR also spends a CodeRabbit review). Skip once with `git push --no-verify`.
+# Opt-in: `git config core.hooksPath .githooks`. Runs the fast checks before every push, so fewer pushes fail in CI.
+# Skip once with `git push --no-verify`.
 exec "$(git rev-parse --show-toplevel)/scripts/verificar.sh" --rapid

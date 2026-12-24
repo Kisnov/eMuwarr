@@ -32,7 +32,7 @@ export type SetupStep = (typeof SETUP_STEPS)[number]
 export const SETUP_STEP_LABELS: Record<SetupStep, string> = {
   welcome: t('Bienvenida'),
   admin: t('Crear admin'),
-  emu: 'eMuwarez',
+  emu: t('Tu tracker'),
   instances: t('Instancias'),
   tmdb: 'TMDb',
   qbit: 'qBittorrent',

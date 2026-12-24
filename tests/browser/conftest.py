@@ -34,11 +34,8 @@ def pytest_runtest_makereport(item, call):
     """A failed journey says what was on the page."""
     report = yield
     live = getattr(item, "live_app", None)  # kept by the `live` fixture: `installed` can fail before the test has it
-    if report.failed and report.when in ("setup", "call") and live:
-        try:
-            report.sections.append(("Page", f"{live.page.url}\n{live.page.locator('body').aria_snapshot()}"))
-        except Exception as exc:  # a closed or broken page must not hide the failure itself
-            report.sections.append(("Page", f"unreadable: {exc}"))
+    if report.failed and live:
+        report.sections.append(("Page", live.last_seen or live.look()))  # by the teardown's report the page is closed
     return report
 
 
@@ -70,6 +67,13 @@ def movie_file(tmp_path_factory):
 class Live:
     def __init__(self, url: str, world: World, page, tmp_path: Path):
         self.url, self.world, self.page, self.tmp_path = url, world, page, tmp_path
+        self.last_seen = ""
+
+    def look(self) -> str:
+        try:
+            return f"{self.page.url}\n{self.page.locator('body').aria_snapshot()}"
+        except Exception as exc:  # a closed or broken page must not hide the failure itself
+            return f"unreadable: {exc}"
 
     def sign_in(self, password: str = PASSWORD) -> None:
         self.page.goto(self.url)
@@ -95,7 +99,20 @@ def live(request, tmp_path, monkeypatch, http_falso, browser, fake_uploadrr_emu_
     server = uvicorn.Server(uvicorn.Config(create_app(), host="127.0.0.1", port=0, log_level="warning",
                                            timeout_graceful_shutdown=1))
     thread = threading.Thread(target=server.run, daemon=True)
+    errors: list[str] = []
+
+    def stop():
+        server.should_exit = True
+        thread.join(20)
+        preparing = [t for t in threading.enumerate() if t.name.startswith("subida-")]
+        for upload in preparing:  # one that outlives its journey would ask Radarr during the next test
+            upload.join(20)
+        assert not any(t.is_alive() for t in [thread, *preparing]), "the app did not stop"
+        assert not errors, f"the page threw: {errors}"
+        assert not world.unknown, f"requests nobody answers for in tests/browser/world.py: {sorted(set(world.unknown))}"
+
     thread.start()
+    request.addfinalizer(stop)  # runs last, and also when the browser fails before the `yield`
     limit = time.monotonic() + 30
     while not server.started:
         assert thread.is_alive() and time.monotonic() < limit, "the app did not start"
@@ -103,27 +120,17 @@ def live(request, tmp_path, monkeypatch, http_falso, browser, fake_uploadrr_emu_
     url = "http://127.0.0.1:%d" % server.servers[0].sockets[0].getsockname()[1]
 
     context = browser.new_context(locale="es-ES", viewport={"width": 1440, "height": 900})
+    request.addfinalizer(context.close)
     context.add_init_script("localStorage.setItem('emuwarez_uploadrr_tour_seen', '1')")  # the guided tour covers the page
     context.route(lambda address: not address.startswith(url), lambda route: route.abort())
     page = context.new_page()
     page.set_default_timeout(15_000)
-    errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     # The app catches what a component throws while it draws, and only says so in the console (LimiteDeErrores.tsx).
     page.on("console", lambda m: errors.append(m.text) if m.text.startswith("Error de render:") else None)
     request.node.live_app = Live(url, world, page, tmp_path)
     yield request.node.live_app
-    try:
-        context.close()
-    finally:
-        server.should_exit = True
-        thread.join(20)
-        preparing = [t for t in threading.enumerate() if t.name.startswith("subida-")]
-        for upload in preparing:  # one that outlives its journey would ask Radarr during the next test
-            upload.join(20)
-    assert not any(t.is_alive() for t in [thread, *preparing]), "the app did not stop"
-    assert not errors, f"the page threw: {errors}"
-    assert not world.unknown, f"requests nobody answers for in tests/browser/world.py: {sorted(set(world.unknown))}"
+    request.node.live_app.last_seen = request.node.live_app.look()
 
 
 @pytest.fixture

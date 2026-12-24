@@ -124,6 +124,8 @@ queue: dict[str, str] = {
         "name.",
     "Se conserva el nombre que ya tiene en la carpeta de subidas: «{name}».":
         "The name it already has in the uploads folder is kept: “{name}”.",
+    "No se pudo enlazar «{file}» en la carpeta de {tracker}: se siembra desde la de la otra subida.":
+        "“{file}” could not be linked in {tracker}'s folder: it seeds from the other upload's.",
     "Nombre en la carpeta de subidas: «{name}», el de la release.":
         "Name in the uploads folder: “{name}”, the release's own.",
     "Nombre en la carpeta de subidas: «{name}», generado en inglés: el encode es tuyo o el nombre de la release no se "

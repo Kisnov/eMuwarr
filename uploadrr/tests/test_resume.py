@@ -1158,6 +1158,24 @@ def test_un_meta_json_sin_ruta_no_se_juzga_de_otro_fichero(tmp_path, contenido):
     assert not tmp_de_otro_fichero(tmp_path, str(tmp_path / "media" / "Peli"))
 
 
+def test_el_estado_del_mismo_fichero_en_la_carpeta_de_otro_tracker_vale(tmp_path):
+    """eMuwarr hard links the same file in each tracker's folder: its tmp/ is that content's, whichever link made it."""
+    from src.utils.meta import tmp_de_otro_fichero
+    emu, nobs, mnv = (tmp_path / t / "Peli.mkv" for t in ("EMU", "NOBS", "MNV"))
+    for carpeta in (emu, nobs, mnv):
+        carpeta.parent.mkdir()
+    emu.write_bytes(b"x")
+    os.link(emu, nobs)
+    mnv.write_bytes(b"x")
+    estado = tmp_path / "tmp" / "Peli.mkv"
+    estado.mkdir(parents=True)
+    (estado / "meta.json").write_text(json.dumps({"path": str(emu)}))
+    assert not tmp_de_otro_fichero(tmp_path, str(nobs))
+    assert tmp_de_otro_fichero(tmp_path, str(mnv))
+    emu.unlink()  # not known any more
+    assert tmp_de_otro_fichero(tmp_path, str(nobs))
+
+
 def test_una_ruta_guardada_con_nul_no_rompe_la_cola(tmp_path):
     from src.utils.meta import tmp_de_otro_fichero
     estado = tmp_path / "tmp" / "Peli"

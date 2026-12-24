@@ -23,9 +23,14 @@ from typing import Any, Optional
 from ..i18n import t
 
 
-def find_top_block(lines: list[str], key: str) -> tuple[int, int]:
+def _key_pattern(key: str) -> str:
+    """The key as YAML allows it, quoted too: a missed one would be written twice, and the last one wins."""
     literal = re.escape(key)
-    header = re.compile(rf"""^(?:{literal}|'{literal}'|"{literal}")\s*:\s*(?:#.*)?$""")
+    return rf"""(?:{literal}|'{literal}'|"{literal}")"""
+
+
+def find_top_block(lines: list[str], key: str) -> tuple[int, int]:
+    header = re.compile(rf"^{_key_pattern(key)}\s*:\s*(?:#.*)?$")
     start = -1
     for i, line in enumerate(lines):
         if header.match(line):
@@ -45,7 +50,7 @@ def get_block_key(lines: list[str], block: str, key: str, indent: int = 2) -> Op
     start, end = find_top_block(lines, block)
     if start < 0:
         return None
-    pattern = re.compile(rf"^\s{{{indent}}}{re.escape(key)}\s*:\s*(.*?)\s*(?:#.*)?$")
+    pattern = re.compile(rf"^\s{{{indent}}}{_key_pattern(key)}\s*:\s*(.*?)\s*(?:#.*)?$")
     for line in lines[start + 1 : end]:
         m = pattern.match(line)
         if m:
@@ -62,7 +67,7 @@ def set_block_key(lines: list[str], block: str, key: str, value: str, indent: in
         lines.extend([f"{block}:", entry])
         return f"{block}.{key} creado"
 
-    pattern = re.compile(rf"^\s{{{indent}}}{re.escape(key)}\s*:")
+    pattern = re.compile(rf"^\s{{{indent}}}{_key_pattern(key)}\s*:")
     for i in range(start + 1, end):
         if pattern.match(lines[i]):
             lines[i] = entry
@@ -198,7 +203,7 @@ def find_child_block(lines: list[str], top_block: str, child: str, indent: int =
     start, end = find_top_block(lines, top_block)
     if start < 0:
         return -1, -1
-    pattern = re.compile(rf"^\s{{{indent}}}{re.escape(child)}\s*:")
+    pattern = re.compile(rf"^\s{{{indent}}}{_key_pattern(child)}\s*:")
     child_start = -1
     for i in range(start + 1, end):
         if pattern.match(lines[i]):
@@ -218,22 +223,53 @@ def find_child_block(lines: list[str], top_block: str, child: str, indent: int =
     return child_start, child_end
 
 
+_BLOCK_KEY = re.compile(r"\s+(" + _SIMPLES + "|" + _DOBLES + r"|[^\s'\"#:-][^:]*?)\s*:(?:\s+(.*))?$")
+_COMMENT_AFTER = re.compile(r"^(" + _SIMPLES + "|" + _DOBLES + "|" + _LISTA + r"|[^'\"\[#].*?|)(?:(?:^|\s+)#.*)?$")
+
+
+def _block_value(text: str) -> Any:
+    m = _COMMENT_AFTER.match(text.strip())
+    return _leer_escalar(m.group(1) if m else text)
+
+
+def _read_block_mapping(lines: list[str]) -> Optional[dict[str, Any]]:
+    """A child written with one key per line, lists too. None if anything else is in it, such as a nested mapping."""
+    result: dict[str, Any] = {}
+    key, indent = "", None
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        item = re.match(r"\s+-\s+(.*)$", line)
+        if item:
+            if not key or not (result[key] is None or isinstance(result[key], list)):
+                return None
+            result[key] = [*(result[key] or []), _block_value(item.group(1))]
+            continue
+        pair, spaces = _BLOCK_KEY.match(line), len(line) - len(line.lstrip())
+        if not pair or spaces != (indent or spaces):
+            return None
+        indent, key = spaces, pair.group(1)
+        quoted = _sin_comillas(key)
+        key = key if quoted is None else quoted
+        result[key] = _block_value(pair.group(2) or "")
+    # An empty option takes Uploadrr's default: some of them fail there with a null.
+    return {k: v for k, v in result.items() if v is not None}
+
+
 def get_child_inline_mapping(lines: list[str], top_block: str, child: str, indent: int = 2) -> dict[str, Any]:
-    """Parse an existing `child: {...}` inline mapping (YAML flow mapping, as
-    written by render_inline_mapping) back into a dict. Returns {}
-    if the child is absent or its value isn't a parseable inline mapping —
-    callers that only want to ADD/OVERRIDE specific keys without wiping out
-    unrelated ones (e.g. torrent_storage_dir, content_layout) read this
-    first, update() their own keys, then pass the merged dict to
-    set_child_inline_mapping()."""
+    """The options of an existing child, written inline (`child: {...}`) or one per line; {} if there are none or they
+    can't be read. Whoever only changes some of them reads it first and gives the merged dict to
+    set_child_inline_mapping(), which writes the child whole."""
     start, end = find_child_block(lines, top_block, child, indent=indent)
     if start < 0:
         return {}
     text = " ".join(lines[start:end])
-    m = re.match(rf"^\s*{re.escape(child)}\s*:\s*(\{{.*\}})\s*(?:#.*)?$", text)
-    if not m:
-        return {}
-    return _leer_mapa_en_linea(m.group(1)[1:-1]) or {}
+    m = re.match(rf"^\s*{_key_pattern(child)}\s*:\s*(\{{.*\}})\s*(?:#.*)?$", text)
+    if m:
+        return _leer_mapa_en_linea(m.group(1)[1:-1]) or {}
+    if re.match(rf"^\s*{_key_pattern(child)}\s*:\s*(?:#.*)?$", lines[start]):
+        return _read_block_mapping(lines[start + 1:end]) or {}
+    return {}
 
 
 def set_child_inline_mapping(lines: list[str], top_block: str, child: str, mapping: dict[str, Any], indent: int = 2) -> str:
@@ -278,11 +314,11 @@ def set_tracker_config(
         trackers_start = len(lines) - 1
 
     emu_start, emu_end = find_child_block(lines, "TRACKERS", tracker, indent=2)
-    if emu_start >= 0 and re.match(rf"^\s{{2}}{re.escape(tracker)}\s*:\s*[^\s#]", lines[emu_start]):
+    if emu_start >= 0 and re.match(rf"^\s{{2}}{_key_pattern(tracker)}\s*:\s*[^\s#]", lines[emu_start]):
         raise no_se_entiende
-    if emu_start < 0 and any(re.match(rf"""^\s+["']?{re.escape(tracker)}["']?\s*:""", line)
+    if emu_start < 0 and any(re.match(rf"^\s+{_key_pattern(tracker)}\s*:", line)
                              for line in lines[trackers_start + 1:trackers_end]):
-        raise no_se_entiende  # con otra sangría o entre comillas: insertar otro bloque lo dejaría repetido
+        raise no_se_entiende  # con otra sangría: insertar otro bloque lo dejaría repetido
     if emu_start >= 0:
         claves = [line for line in lines[emu_start + 1:emu_end] if line.strip() and not line.lstrip().startswith("#")]
         if claves and len(claves[0]) - len(claves[0].lstrip()) != 4:

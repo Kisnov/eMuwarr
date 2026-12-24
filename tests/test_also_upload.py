@@ -744,14 +744,19 @@ def test_upload_from_before_fingerprints_is_reused(db_conn, pipeline):
     fila = _fila(db_conn, nobs)
     assert fila["status"] != "failed", _logs(db_conn, nobs)
     assert pipeline.preparados == [] and fila["reanuda_uploadrr"] == 1
-    assert fila["prepared_path"] == str(pipeline.destino)
+    copia = pipeline.destino.parent / "NOBS" / "Peli.2024.mkv"
+    assert fila["prepared_path"] == str(copia) and os.path.samefile(copia, pipeline.destino)
 
 
-def test_without_fingerprints_a_normal_nobs_upload_still_fails(db_conn, pipeline):
+def test_without_fingerprints_a_normal_nobs_upload_prepares_its_own_file(db_conn, pipeline):
+    """Nothing says what eMuwarez's file was made from: it is left alone and this one starts from the library."""
     iid, _emu = _subida_a_emu_hecha(db_conn, pipeline, huellas_preparacion_json=None)
     nobs = _trabajo(db_conn, iid, tracker="nobs")
     uq._run_queued_job(nobs)
-    assert _fila(db_conn, nobs)["status"] == "failed"
+    fila = _fila(db_conn, nobs)
+    assert fila["status"] != "failed", _logs(db_conn, nobs)
+    assert fila["prepared_path"] == str(pipeline.destino.parent / "NOBS" / "Peli.2024.mkv")
+    assert pipeline.preparados == [fila["prepared_path"]] and not fila["reanuda_uploadrr"]
 
 
 def test_with_a_different_current_name_it_uploads_with_the_sources(db_conn, pipeline, tmp_path):
@@ -770,7 +775,8 @@ def test_with_a_different_current_name_it_uploads_with_the_sources(db_conn, pipe
 
     fila = _fila(db_conn, nobs)
     assert fila["status"] != "failed", _logs(db_conn, nobs)
-    assert fila["prepared_path"] == str(viejo) and pipeline.preparados == []
+    copia = viejo.parent / "NOBS" / viejo.name
+    assert fila["prepared_path"] == str(copia) and os.path.samefile(copia, viejo) and pipeline.preparados == []
     assert json.loads(fila["nomenclature_snapshot_json"]) == {"proposed_title": "Peli 2022"}
 
 

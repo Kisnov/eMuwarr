@@ -359,7 +359,7 @@ def test_the_queue_hands_uploadrr_the_disc_folder(isolated_db, tmp_path, monkeyp
     failure = db_conn.execute("SELECT error_message FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()[0]
     db_conn.close()
 
-    target = tmp_path / "uploads" / "Dune.2021.1080p.COMPLETE.BLURAY"
+    target = tmp_path / "uploads" / "EMU" / "Dune.2021.1080p.COMPLETE.BLURAY"
     if folder == "uploads":
         # Not linked next to itself, and nothing asks to delete it.
         assert failure.startswith("El disco ya está en la carpeta de subidas") and "bórralo" not in failure
