@@ -343,17 +343,36 @@ def test_deleting_a_failed_upload_leaves_the_file_of_one_that_may_be_on_its_trac
     assert shared.exists() is sent
 
 
-@pytest.mark.parametrize("same_item", [True, False])
-def test_preparing_an_upload_never_redoes_another_items_that_may_be_on_the_tracker(
-        db_conn, pipeline, same_item):  # noqa: F811
+@pytest.mark.parametrize("cut_one", ["its own", "another item's", "to another tracker"])
+def test_preparing_an_upload_never_redoes_another_that_may_be_on_the_tracker(
+        db_conn, pipeline, cut_one):  # noqa: F811
+    same_item, own = cut_one != "another item's", cut_one == "its own"
     item = _peli(db_conn, str(pipeline.origen))
     other = item if same_item else _peli(db_conn, "/elsewhere/Other.mkv")
     there = _file(pipeline.destino.parent / "EMU" / pipeline.destino.name, b"already sent")
-    cut = _trabajo(db_conn, other, status="failed", prepared_path=str(there), post_iniciado_at="2026-01-01 00:00:00")
+    cut = _trabajo(db_conn, other, tracker="nobs" if cut_one == "to another tracker" else "emu", status="failed",
+                   prepared_path=str(there), post_iniciado_at="2026-01-01 00:00:00")
     row = _run(db_conn, item, "emu")
     logs = _logs(db_conn, row["id"])
-    assert (row["status"] == "failed", pipeline.preparados == []) == (not same_item, not same_item), logs
-    assert any(f"«{there.name}» es de la subida #{cut}" in m for m in logs) is not same_item
+    assert (row["status"] == "failed", pipeline.preparados == []) == (not own, not own), logs
+    assert any(f"«{there.name}» es de la subida #{cut}" in m for m in logs) is not own
+
+
+def test_an_item_that_is_in_the_uploads_folder_goes_to_another_tracker_after_a_cut_one(
+        db_conn, pipeline, monkeypatch):  # noqa: F811
+    """Its file is the same for every tracker, and nothing replaces it."""
+    from emuwarez_uploadrr.services import nomenclature
+    pipeline.destino.write_bytes(b"the library's")
+    monkeypatch.setattr(nomenclature, "build_nomenclature_apply_plan", lambda *a, **k: {
+        "status": "ready", "source_path": str(pipeline.destino), "nombre": pipeline.destino.name, "proposal": None,
+        "raw_destination_path": None})
+    monkeypatch.setattr(uq, "_preparar_fichero", lambda *a, **k: {
+        "metodo": "original", "original_editado": False, "pistas": None, "omitida": "Ninguno"})
+    item = _peli(db_conn, str(pipeline.destino))
+    _trabajo(db_conn, item, status="failed", prepared_path=str(pipeline.destino), post_iniciado_at="2026-01-01 00:00:00")
+    row = _run(db_conn, item, "nobs")
+    assert row["status"] != "failed" and row["prepared_path"] == str(pipeline.destino), _logs(db_conn, row["id"])
+    assert pipeline.destino.read_bytes() == b"the library's"
 
 
 @pytest.mark.parametrize("folder", ["DARK", "EMU/DARK", "Store", "Extra"])
