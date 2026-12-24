@@ -17,7 +17,7 @@ from .auth_service import admin_exists, create_user
 from ...services import novedades
 from ...integrations.qbittorrent import misma_webui
 from ...services.settings import get_configured, get_setting_canonical, set_setting
-from ...services.trackers import EMU
+from ...services.trackers import EMU, TRACKERS, para_subir
 
 
 class SetupError(Exception):
@@ -47,19 +47,26 @@ def get_setup_state(conn: sqlite3.Connection) -> dict:
         "initialized": get_state(conn, "initialized") == "true",
         "admin_configured": admin_exists(conn),
         "tmdb_configured": get_configured(conn, "tmdb.api_key"),
-        "emu_configured": get_configured(conn, EMU.clave("api_key")),
+        # Any tracker it can upload to will do: none is required on its own.
+        "tracker_configured": bool(para_subir(conn)),
         "radarr_instances": radarr,
         "sonarr_instances": sonarr,
         "wizard_step": get_state(conn, "wizard_step"),
     }
 
 
+def tracker_options() -> list[dict[str, str]]:
+    """The trackers the wizard's step offers: those it can upload to once they have a key, eMuwarez first. Fixed data
+    of the app's own files, so it can be public like the rest of the status."""
+    return [{"id": t.id, "name": t.nombre, "url": t.url} for t in TRACKERS.values() if t.ids_checked]
+
+
 def next_step(state: dict) -> Optional[str]:
-    """Resume order: admin -> emu -> instances -> tmdb -> (qbit -> providers ->
+    """Resume order: admin -> emu (the tracker step) -> instances -> tmdb -> (qbit -> providers ->
     imagehosts) -> complete.
     'welcome' is frontend-only (shown once before an admin exists).
-    eMuwarez and TMDb are mandatory — both setup_emu()/setup_tmdb() and
-    setup_complete() require a live-tested, working key, so neither can be
+    One tracker (any) and TMDb are mandatory — both setup_emu()/setup_tmdb()
+    and setup_complete() require a live-tested, working key, so neither can be
     skipped or bypassed. Instances and Uploadrr (no dedicated wizard step;
     configurable later from Settings) remain optional/skippable. This
     resume order only decides which unconfigured step to land on if the
@@ -69,15 +76,14 @@ def next_step(state: dict) -> Optional[str]:
 
     `initialized` is checked right after `admin_configured` (not last) —
     once setup has actually been completed, it must never route back into
-    the wizard just because some skippable step (e.g. eMuwarez) was never
-    configured; otherwise a skipped step would forever short-circuit this
+    the wizard just because some step's key was removed since; otherwise it would forever short-circuit this
     chain and make next_step() claim the wizard isn't done.
     """
     if not state["admin_configured"]:
         return "admin"
     if state["initialized"]:
         return None
-    if not state["emu_configured"]:
+    if not state["tracker_configured"]:
         return "emu"
     # Antes que las instancias: se pueden saltar, y el paso ya apuntado vale
     # más que volver a pedirlas. TMDb sigue siendo lo primero.
@@ -180,15 +186,19 @@ def setup_imghosts(
     _advance_step(conn, "complete")
 
 
-def setup_emu(conn: sqlite3.Connection, api_key: str) -> None:
+def setup_emu(conn: sqlite3.Connection, api_key: str, tracker: str = EMU.id) -> None:
+    """Stores the first tracker's key (`tracker`, eMuwarez unless told another), once it works."""
+    chosen = TRACKERS.get(tracker)
+    if chosen is None or not chosen.ids_checked:
+        raise SetupError(t("Tracker desconocido: {tracker}.", tracker=repr(tracker)))
     if not api_key.strip():
-        raise SetupError(t("La API key de eMuwarez no puede estar vacía"))
+        raise SetupError(t("La API key no puede estar vacía"))
     api_key = api_key.strip()
     from emuwarez_uploadrr.services.integration_tests import test_emuwarez_connection
-    result = test_emuwarez_connection(api_key=api_key, conn=conn, enforce_rate_limit=False)
+    result = test_emuwarez_connection(api_key=api_key, conn=conn, enforce_rate_limit=False, tracker=chosen.id)
     if not result.get("ok"):
-        raise SetupError(result.get("message") or t("API key de eMuwarez inválida"))
-    set_setting(conn, EMU.clave("api_key"), api_key)
+        raise SetupError(result.get("message") or t("API key de {nombre} inválida", nombre=chosen.nombre))
+    set_setting(conn, chosen.clave("api_key"), api_key)
 
 
 def setup_add_instance(
@@ -217,7 +227,7 @@ def setup_add_instance(
 
 
 def setup_complete(conn: sqlite3.Connection) -> None:
-    """Mark setup as complete. admin/eMuwarez/TMDb are hard requirements —
+    """Mark setup as complete. admin/a tracker/TMDb are hard requirements —
     setup_tmdb()/setup_emu() already live-test the key before it's ever
     marked configured, so this is a second, server-side guarantee that
     can't be bypassed by calling this endpoint directly without going
@@ -227,7 +237,7 @@ def setup_complete(conn: sqlite3.Connection) -> None:
     missing = [
         name for name, ok in (
             ("admin", state["admin_configured"]),
-            ("emu", state["emu_configured"]),
+            ("tracker", state["tracker_configured"]),
             ("tmdb", state["tmdb_configured"]),
         ) if not ok
     ]

@@ -41,16 +41,24 @@ class RuntimeDiagnosticsResponse(BaseModel):
 # Setup status
 # ---------------------------------------------------------------------------
 
+class SetupTracker(BaseModel):
+    id: str
+    name: str
+    url: str
+
+
 class SetupStatusResponse(BaseModel):
     initialized: bool
     admin_configured: bool
     tmdb_configured: bool
-    emu_configured: bool
+    tracker_configured: bool
     radarr_instances: int
     sonarr_instances: int
     next_step: Optional[str] = None
     # Public so the login and setup screens already use it.
     language: str = "es"
+    # The trackers the wizard offers (setup_service.tracker_options).
+    trackers: list[SetupTracker] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -238,12 +246,13 @@ class SetupImghostsRequest(BaseModel):
 
 class SetupEmuRequest(BaseModel):
     api_key: str
+    tracker: str = "emu"
 
     @field_validator("api_key")
     @classmethod
     def not_empty(cls, v: str) -> str:
         if not v.strip():
-            raise ValueError(t("La API key de eMuwarez no puede estar vacía"))
+            raise ValueError(t("La API key no puede estar vacía"))
         return v.strip()
 
 

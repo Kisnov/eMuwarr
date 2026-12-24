@@ -9,8 +9,8 @@ Cómo desplegar eMuwarr con Docker Compose en un servidor o NAS, y qué mirar cu
 - Un host Linux con la media de Radarr/Sonarr. El contenedor la lee y la enlaza, así que tiene que verla; si puede escribir
   en ella, también edita las pistas de un MKV que no comparte ningún torrent.
 - qBittorrent para sembrar lo que subes. Es opcional: sin él, los torrents se añaden a mano.
-- Las claves: API key y usuario de eMuwarez, API key de TMDb y las de Radarr/Sonarr. Se introducen en el asistente
-  web o en Configuración, nunca en el compose ni en el `.env`. Para subir también a N.O.B.S y a Milnueve, sus claves
+- Las claves: la API key de al menos un tracker (con eMuwarez, también tu usuario), la de TMDb y las de Radarr/Sonarr.
+  Se introducen en el asistente web o en Configuración, nunca en el compose ni en el `.env`. Las de los demás trackers
   van en Configuración → Otros trackers.
 
 ## 2. Las rutas
@@ -207,8 +207,9 @@ Abre la dirección de [Acceso web](#acceso-web) que corresponda a tu despliegue.
 1. **Bienvenida.**
 2. **Crear admin**: usuario y contraseña de al menos 12 caracteres, con mayúsculas, minúsculas, un número y un
    símbolo.
-3. **eMuwarez**: API key, tu usuario y el tag del grupo de subida. Para continuar hay que pulsar «Probar conexión» y
-   que funcione.
+3. **Tu tracker**: el primero al que subirás (eMuwarez viene elegido), su API key y el tag del grupo de subida; con
+   eMuwarez, también tu usuario. Para continuar hay que pulsar «Probar conexión» y que funcione. Los demás trackers se
+   añaden después en Configuración.
 4. **Instancias**: Radarr y/o Sonarr con nombre, URL y API key. La URL es la que alcanza este contenedor: dentro de
    él, `localhost` es el propio contenedor, no el host. «Probar conexión» también avisa si las carpetas raíz de la
    instancia no se ven desde aquí (sección 2).
@@ -449,7 +450,7 @@ docker exec emuwarr python3 emuwarez_uploader.py web setup-status
 ```
 
 `web doctor` revisa que `/config` sea escribible, la base de datos, el frontend, Uploadrr, las rutas permitidas,
-las claves de TMDb y eMuwarez, las instancias de Radarr/Sonarr y las herramientas (versión de ffmpeg, mediainfo,
+las claves de TMDb y de algún tracker, las instancias de Radarr/Sonarr y las herramientas (versión de ffmpeg, mediainfo,
 mkvmerge y mkbrr, y si las capturas de Dolby Vision perfil 5 funcionan con libplacebo y Vulkan). En la web,
 Configuración → Diagnóstico muestra la versión, esas mismas comprobaciones, la base de datos y el inventario de
 `/config`, y Logs, los registros de la app y de cada subida. La CLI

@@ -67,7 +67,7 @@ def test_from_an_empty_install_to_the_library(live):
 
     # The tracker's key: a rejected one doesn't let you go on.
     world.rejected_keys.add("clave-mala")
-    key = page.get_by_label("API key eMuwarez")
+    key = page.get_by_label("API key de eMuwarez")
     key.fill("clave-mala")
     page.get_by_label("Mi usuario de eMuwarez").fill("usuario")
     page.get_by_role("button", name="Probar conexión").click()
