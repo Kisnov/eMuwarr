@@ -433,6 +433,19 @@ def tracker_folder(root: str, tracker_id: Optional[str]) -> str:
     return os.path.join(root, trackers.obtener(trackers.id_of({"tracker": tracker_id})).uploadrr)
 
 
+def holds_library_files(conn, path: str) -> bool:
+    """Whether a library item is `path` or is in it, whatever spelling the library has."""
+    name = os.path.basename(os.path.normpath(path))
+    return any(is_within(same_place(r["path"]), same_place(path)) for r in conn.execute(
+        "SELECT path FROM library_items WHERE instr(path || '/', ?) > 0", (f"/{name}/",)))
+
+
+def is_tracker_folder(path: str) -> bool:
+    """Whether `path` is the folder of a tracker, also if a pack from before had that very name."""
+    from . import trackers
+    return same_place(path) in {same_place(tracker_folder(r, tk)) for r in uploads_roots() for tk in trackers.TRACKERS}
+
+
 def folder_of(path: str) -> Optional[tuple[str, str]]:
     """(uploads folder, folder holding `path`), both spelled as configured, when `path` sits right in an uploads folder
     (uploads from before each tracker had its own) or in one of its tracker folders. None anywhere else."""
@@ -446,9 +459,13 @@ def folder_of(path: str) -> Optional[tuple[str, str]]:
     return (root, os.path.join(root, inside)) if inside in {tr.uploadrr for tr in trackers.TRACKERS.values()} else None
 
 
+def _fail(error: OSError) -> None:
+    raise error  # os.walk skips by itself a folder it can't list, and two trees could then look the same
+
+
 def _tree(folder: str) -> set[str]:
     """Its files, and the symlinks to folders, which os.walk doesn't enter: what they lead to counts too."""
-    return {os.path.relpath(os.path.join(d, f), folder) for d, dirs, files in os.walk(folder)
+    return {os.path.relpath(os.path.join(d, f), folder) for d, dirs, files in os.walk(folder, onerror=_fail)
             for f in [*files, *(s for s in dirs if os.path.islink(os.path.join(d, s)))]}
 
 

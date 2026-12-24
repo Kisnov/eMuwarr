@@ -79,9 +79,13 @@ def limpiar_tmp_item(base_dir: Path, path: str) -> bool:
     return True
 
 
+def _falla(error: OSError) -> None:
+    raise error  # os.walk se salta sin avisar la carpeta que no puede leer, y dos árboles parecerían iguales
+
+
 def _ficheros(carpeta: str) -> set:
     """Sus ficheros y los enlaces simbólicos a carpetas, en los que os.walk no entra: también cuentan qué hay."""
-    return {os.path.relpath(os.path.join(d, f), carpeta) for d, dirs, fs in os.walk(carpeta)
+    return {os.path.relpath(os.path.join(d, f), carpeta) for d, dirs, fs in os.walk(carpeta, onerror=_falla)
             for f in [*fs, *(s for s in dirs if os.path.islink(os.path.join(d, s)))]}
 
 

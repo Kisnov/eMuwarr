@@ -1882,16 +1882,29 @@ def _links_in(entry: str, origen: str) -> list[str]:
     return found
 
 
+def _may_be_on_the_tracker(conn, path: str, job_id: int = 0) -> bool:
+    """Whether an upload that was cut while being sent prepared `path`, whatever spelling it recorded: it could still be
+    sent to qBittorrent from there."""
+    from .upload_execution.comun import resultado_incierto
+    name = os.path.basename(os.path.normpath(path))
+    return any(os.path.basename(os.path.normpath(r["prepared_path"])) == name and resultado_incierto(r)
+               and _same_entry(r["prepared_path"], path) for r in rows_to_dicts(conn.execute(
+                   "SELECT status, post_iniciado_at, torrent_subido, prepared_path FROM upload_jobs "
+                   "WHERE status IN ('cancelled', 'failed') AND prepared_path IS NOT NULL AND id != ?", (job_id,)).fetchall()))
+
+
 def _links_to_replace(origen: str, conn, destino: str) -> int:
     """How many hard links of `origen` preparing `destino` (its file, or its pack's folder) would remove first: what
     failed tries left there or in the other trackers' folders, as _paso_preparar does."""
+    from .upload_folder import same_place
     try:
         if os.stat(origen).st_nlink == 1:
             return 0
         entries = _left_in_other_folders(conn, destino, [origen])
         if _subida_que_lo_usa(conn, destino, 0) is None and not _destino_sin_dueno(conn, destino, 0, [origen]):
             entries.append(destino)
-        return sum(len(_links_in(e, origen)) for e in entries)
+        # Each one once: a tracker's folder may be an alias of another.
+        return len({same_place(link) for e in entries for link in _links_in(e, origen)})
     except OSError:
         return 0
 
@@ -1900,24 +1913,21 @@ def _left_in_other_folders(conn, destino: str, origenes: list[str]) -> list[str]
     """What failed tries to other trackers left under the name of `destino` in the other folders: hard links of
     `origenes` that no torrent seeds, but that would keep the originals from being edited. One by one in a pack:
     whatever else its folder holds may be the only copy."""
-    from .upload_execution.comun import resultado_incierto
-    from .upload_folder import tracker_folder, uploads_roots
+    from .upload_folder import holds_library_files, tracker_folder, uploads_roots
     name = os.path.basename(os.path.normpath(destino))
     folders = [f for r in uploads_roots() for f in (r, *(tracker_folder(r, tk) for tk in trackers.TRACKERS))]
     found = []
     for path in (os.path.join(f, name) for f in folders):
         if not os.path.lexists(path) or os.path.islink(path) or _same_entry(path, destino):
             continue
+        if path in folders:  # a pack named like a tracker, from before: what its folder holds now is everyone's
+            continue
         if _subida_que_lo_usa(conn, path, 0) is not None or _destino_sin_dueno(conn, path, 0, origenes):
             continue
-        # One that may be on its tracker after all could still be sent to qBittorrent from there.
-        if any(resultado_incierto(r) for r in rows_to_dicts(conn.execute(
-                "SELECT * FROM upload_jobs WHERE prepared_path = ?", (path,)).fetchall())):
+        if _may_be_on_the_tracker(conn, path):
             continue
         # A failed upload that went up in place points at the library's own file.
-        if any(_same_entry(o, path) for o in origenes) or conn.execute(
-                "SELECT 1 FROM library_items WHERE path = ? OR substr(path, 1, ?) = ? LIMIT 1",
-                (path, len(path) + 1, path + "/")).fetchone():
+        if any(_same_entry(o, path) for o in origenes) or holds_library_files(conn, path):
             continue
         found += [link for o in origenes for link in _links_in(path, o)]
     return found
@@ -2508,8 +2518,7 @@ def _enlazar_en_su_carpeta(t: "_Trabajo") -> int | None:
     path as this job's when it can't. Returns the upload that already uses the name there, with nothing done.
     Called with LINKS_LOCK held."""
     from .upload_execution import append_upload_log
-    from .upload_execution.comun import resultado_incierto
-    from .upload_folder import folder_of, link_tree, same_content, tracker_folder
+    from .upload_folder import folder_of, holds_library_files, link_tree, same_content, tracker_folder
     origen, copia_de = t.destino_uploadrr, t.job.get("copia_de_job_id")
     donde = folder_of(origen)
     # Copies of an upload made outside eMuwarr go up from where qBittorrent has it.
@@ -2530,11 +2539,8 @@ def _enlazar_en_su_carpeta(t: "_Trabajo") -> int | None:
     # up in place left its row pointing at it) or was being sent when it was cut: it may be on the tracker.
     if any(_same_entry(f, destino) or os.path.dirname(os.path.abspath(f)) == os.path.abspath(destino)
            for _i, f, _n in t.ficheros if f) \
-            or t.conn.execute("SELECT 1 FROM library_items WHERE path = ? OR substr(path, 1, ?) = ? LIMIT 1",
-                              (destino, len(destino) + 1, destino + "/")).fetchone() \
-            or _destino_sin_dueno(t.conn, destino, t.job_id, []) \
-            or (not same_content(origen, destino) and any(resultado_incierto(r) for r in rows_to_dicts(t.conn.execute(
-                "SELECT * FROM upload_jobs WHERE prepared_path = ? AND id != ?", (destino, t.job_id)).fetchall()))):
+            or holds_library_files(t.conn, destino) or _destino_sin_dueno(t.conn, destino, t.job_id, []) \
+            or (not same_content(origen, destino) and _may_be_on_the_tracker(t.conn, destino, t.job_id)):
         return None
     apuntar(destino)  # before it exists, like any other path
     if not link_tree(origen, destino):

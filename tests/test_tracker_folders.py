@@ -41,7 +41,7 @@ def _uploadrr_same_content():
     import ast
     source = Path(__file__).parents[1] / "uploadrr" / "src" / "utils" / "meta.py"
     tree = ast.parse(source.read_text(encoding="utf-8"))
-    tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("_ficheros", "mismo_contenido")]
+    tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("_falla", "_ficheros", "mismo_contenido")]
     space: dict = {"os": os}
     exec(compile(tree, str(source), "exec"), space)
     return space["mismo_contenido"]
@@ -279,6 +279,78 @@ def test_only_the_links_of_a_failed_pack_are_removed(db_conn, uploads, tmp_path,
     assert (uploads / "EMU").is_dir() and all(f.exists() for f in originals)
 
 
+def test_a_pack_from_before_named_like_a_tracker_is_not_deleted_once_it_holds_uploads(db_conn, uploads):  # noqa: F811
+    """Its deletion was left pending; since then that folder is the one of that tracker's uploads."""
+    from emuwarez_uploadrr.database import get_json_state, set_json_state
+    from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
+    pack, free = uploads / "DARK", uploads / "Free"
+    seeded = _file(pack / "Movie.mkv")
+    _file(free / "E01.mkv")
+    # Whether or not the upload that seeds in it is still on the list.
+    set_json_state(db_conn, ciclo_de_vida.ENLACES_POR_QUITAR, {"quitar": [str(pack), str(free)], "siembra": []})
+    ciclo_de_vida.quitar_enlaces_pendientes(db_conn)
+    assert seeded.exists() and not free.exists()
+    assert get_json_state(db_conn, ciclo_de_vida.ENLACES_POR_QUITAR) is None
+
+
+@pytest.mark.parametrize("where", ["alias", "deeper"])
+def test_deleting_an_upload_leaves_the_librarys_files_however_they_are_written(db_conn, uploads, tmp_path, where):  # noqa: F811
+    from emuwarez_uploadrr.database import set_json_state
+    from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
+    (tmp_path / "alias").symlink_to(uploads)
+    if where == "alias":
+        prepared = original = _file(uploads / "Movie.mkv")
+        _peli(db_conn, str(tmp_path / "alias" / "Movie.mkv"))
+    else:
+        prepared = uploads / "Disc"
+        original = _file(prepared / "BDMV" / "00001.m2ts")
+        _peli(db_conn, str(original))
+    set_json_state(db_conn, ciclo_de_vida.ENLACES_POR_QUITAR, {"quitar": [str(prepared)], "siembra": []})
+    ciclo_de_vida.quitar_enlaces_pendientes(db_conn, frozenset({str(prepared)}))
+    assert original.exists()
+
+
+def test_a_pack_named_like_a_tracker_leaves_that_trackers_uploads_alone(db_conn, uploads, tmp_path):  # noqa: F811
+    original = _file(tmp_path / "media" / "E01.mkv")
+    link = _link(original, uploads / "DARK" / "E01.mkv")
+    db_conn.execute("""INSERT INTO upload_jobs (tracker, status, stage, title, path, source_path, prepared_path,
+                                                created_at, updated_at)
+                       VALUES ('emu', 'failed', 'x', 'X', '', '', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""",
+                    (str(uploads / "DARK"),))
+    uq._clear_other_folders(db_conn, str(uploads / "NOBS" / "DARK"), [str(original)])
+    assert link.exists()
+
+
+def test_a_link_seen_through_two_folders_that_are_one_counts_once(db_conn, uploads, tmp_path):  # noqa: F811
+    original = _file(tmp_path / "media" / "Movie.mkv")
+    _link(original, uploads / "EMU" / "Movie.mkv")
+    (uploads / "DARK").symlink_to(uploads / "EMU")
+    for folder in ("EMU", "DARK"):
+        db_conn.execute("""INSERT INTO upload_jobs (tracker, status, stage, title, path, source_path, prepared_path,
+                                                    created_at, updated_at)
+                           VALUES (?, 'failed', 'x', 'X', '', '', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""",
+                        (folder.lower(), str(uploads / folder / "Movie.mkv")))
+    assert uq._links_to_replace(str(original), db_conn, str(uploads / "NOBS" / "Movie.mkv")) == 1
+
+
+def test_a_folder_that_cannot_be_listed_is_not_the_same_content(tmp_path, monkeypatch):
+    one, other = (tmp_path / d / "Disc" for d in ("EMU", "NOBS"))
+    readme = _file(one / "README")
+    _link(readme, other / "README")
+    for disc in (one, other):
+        _file(disc / "BDMV" / "00001.m2ts")
+    real = os.scandir
+
+    def scandir(path="."):
+        if str(path).endswith("BDMV"):
+            raise PermissionError(errno.EACCES, "denied", str(path))
+        return real(path)
+    monkeypatch.setattr(os, "scandir", scandir)
+    assert upload_folder.same_content(str(one), str(other)) is False
+    with pytest.raises(PermissionError):  # tmp_de_otro_fichero takes it as another content
+        _uploadrr_same_content()(str(one), str(other))
+
+
 def test_a_link_that_vanishes_while_looking_does_not_stop_the_rest(uploads, tmp_path, monkeypatch):
     original = _file(tmp_path / "media" / "E01.mkv")
     link = _link(original, uploads / "EMU" / "Pack" / "E01.mkv")
@@ -326,20 +398,28 @@ def test_clearing_a_failed_pack_through_an_alias_never_deletes_an_original(db_co
     assert originals[0].exists() and pack.exists() is (alias == "the library")
 
 
-@pytest.mark.parametrize("held_by, taken", [("uncertain", False), ("failed", True), ("library", False)])
+@pytest.mark.parametrize("held_by, taken", [
+    ("uncertain", False), ("uncertain, by an alias", False), ("failed", True), ("library", False),
+    ("library, by an alias", False)])
 def test_the_link_never_replaces_what_may_be_on_the_tracker_or_is_the_librarys(
-        db_conn, pipeline, held_by, taken):  # noqa: F811
+        db_conn, pipeline, tmp_path, held_by, taken):  # noqa: F811
     """Another item's failed attempt left another content by the same name in the tracker's folder."""
     iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
     there = _file(pipeline.destino.parent / "NOBS" / pipeline.destino.name, b"other content")
-    if held_by == "library":  # a disc whose folder holds an original of the library, deeper
+    alias = tmp_path / "alias"
+    alias.symlink_to(pipeline.destino.parent)
+    if held_by.startswith("library"):  # a disc whose folder holds an original of the library, deeper
         there.unlink()
         there = _file(there / "BDMV" / "00001.m2ts", b"other content")
-    other = _peli(db_conn, str(there))
+    spelled = alias if held_by.endswith("alias") else pipeline.destino.parent
+    other = _peli(db_conn, str(spelled / there.relative_to(pipeline.destino.parent)))
     _trabajo(db_conn, other, tracker="nobs", status="failed", stage="failed",
              prepared_path=str(pipeline.destino.parent / "NOBS" / pipeline.destino.name),
              post_iniciado_at="2026-01-01 00:00:00" if held_by == "uncertain" else None)
-    if held_by != "library":
+    if held_by == "uncertain, by an alias":  # next to a plain failure that recorded the usual path
+        _trabajo(db_conn, other, tracker="nobs", status="failed", stage="failed",
+                 prepared_path=str(alias / "NOBS" / pipeline.destino.name), post_iniciado_at="2026-01-01 00:00:00")
+    if not held_by.startswith("library"):
         db_conn.execute("UPDATE library_items SET path = '/elsewhere/Other.mkv' WHERE id = ?", (other,))
 
     row = _run(db_conn, iid, "nobs")
