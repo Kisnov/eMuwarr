@@ -279,6 +279,14 @@ def test_only_the_links_of_a_failed_pack_are_removed(db_conn, uploads, tmp_path,
     assert (uploads / "EMU").is_dir() and all(f.exists() for f in originals)
 
 
+def test_a_link_that_vanishes_while_looking_does_not_stop_the_rest(uploads, tmp_path, monkeypatch):
+    original = _file(tmp_path / "media" / "E01.mkv")
+    link = _link(original, uploads / "EMU" / "Pack" / "E01.mkv")
+    real = os.listdir
+    monkeypatch.setattr(uq.os, "listdir", lambda folder: ["Gone.mkv", *real(folder)])
+    assert uq._links_in(str(link.parent), str(original)) == [str(link)]
+
+
 def test_nothing_is_linked_through_a_trackers_folder_that_leads_elsewhere(uploads, tmp_path):
     source = _file(uploads / "EMU" / "Movie.mkv")
     elsewhere = tmp_path / "elsewhere"

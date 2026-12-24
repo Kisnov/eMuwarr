@@ -1873,9 +1873,13 @@ def _links_in(entry: str, origen: str) -> list[str]:
     original = os.stat(origen)
     links = ([os.path.join(entry, n) for n in os.listdir(entry)] if os.path.isdir(entry) else
              [entry] if os.path.lexists(entry) else [])
-    # By place and not by text: the original itself, reached through an alias, isn't a link of it.
-    return [link for link in links if original.st_nlink > 1 and os.path.samestat(os.lstat(link), original)
-            and not _same_entry(link, origen)]
+    found = []
+    for link in links if original.st_nlink > 1 else []:
+        with suppress(FileNotFoundError):  # someone removed it meanwhile
+            # By place and not by text: the original itself, reached through an alias, isn't a link of it.
+            if os.path.samestat(os.lstat(link), original) and not _same_entry(link, origen):
+                found.append(link)
+    return found
 
 
 def _links_to_replace(origen: str, conn, destino: str) -> int:
