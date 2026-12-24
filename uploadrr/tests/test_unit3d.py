@@ -1499,9 +1499,19 @@ def test_destination_signature_in_upload_form(tracker, upload_meta, signed_torre
 
 
 @pytest.mark.parametrize("status, body", [
-    (200, "<html>" + "x" * 300_000), (200, {"success": False, "message": "m" * 300_000, "data": {"name": ["d" * 300_000]}}),
-    (404, "<h1 class='error__heading'>" + "h" * 300_000 + "</h1>"), (404, "x" * 300_000), (422, "x" * 300_000)])
-def test_a_huge_answer_to_the_upload_is_cut_in_the_log(tracker, emu, upload_meta, capsys, caplog, status, body):
+    (200, b"<html>" + b"x" * 30_000),
+    (200, {"success": False, "message": "m" * 30_000, "data": {"name": ["d" * 30_000]}}),
+    (404, b"<h1 class='error__heading'>" + b"h" * 30_000 + b"</h1>"),
+    (404, b"x" * 30_000),
+    (422, b"x" * 30_000)])
+def test_a_huge_answer_to_the_upload_is_cut_in_the_log(tracker, emu, upload_meta, capsys, status, body):
     tracker.routes[("POST", UPLOAD)] = lambda q: (status, body)
     assert run(emu.upload(upload_meta)) is False
-    assert 0 < len(capsys.readouterr().out) + len(caplog.text) < 30_000
+    out = capsys.readouterr().out
+    assert "caracteres)" in " ".join(out.split()) and len(out) < 15_000
+
+
+def test_a_key_where_an_answer_is_cut_is_not_printed_in_part(monkeypatch):
+    key = "s3cretKEYabcdefghijklmnopqrstuvwxyz0123"
+    monkeypatch.setattr(unit3d.redactor, "redact", lambda text: text.replace(key, "***"))
+    assert "s3cret" not in unit3d._recortado("x" * 1990 + key + "y" * 5000)

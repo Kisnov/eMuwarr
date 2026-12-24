@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import deque
 from typing import Iterator, TextIO
 
-from ..upload_result_parser import es_motivo, extract_torrent_url, season_pack_warning
+from ..upload_result_parser import extract_torrent_url, season_pack_warning, tipo_de_motivo
 
 MAX_LINEA = 8000  # characters
 _LECTURA = 64 * 1024
@@ -32,7 +32,8 @@ class Salida:
     def __init__(self) -> None:
         self._primeras: list[str] = []
         self._de_resultado: list[str] = []
-        self._motivos: deque[str] = deque(maxlen=_MOTIVOS)
+        # Apart, as a verdict wins over any number of errors.
+        self._motivos: dict[str, deque[str]] = {tipo: deque(maxlen=_MOTIVOS) for tipo in ("veredicto", "error")}
         self._ultimas: deque[str] = deque()
         self._caracteres = 0
         self._tras_las_primeras = 0
@@ -49,13 +50,15 @@ class Salida:
             return True
         self._tras_las_primeras += 1
         self._ultimas.append(linea)
-        if len(self._ultimas) > ULTIMAS and es_motivo(omitida := self._ultimas.popleft()):
-            self._motivos.append(omitida)
+        if len(self._ultimas) > ULTIMAS:
+            omitida = self._ultimas.popleft()
+            if tipo := tipo_de_motivo(omitida):
+                self._motivos[tipo].append(omitida)
         return False
 
     def ultimas(self) -> tuple[int, list[str]]:
         """(how many lines were left out, the reasons and the last ones, not logged yet)."""
-        ultimas = [*self._motivos.copy(), *self._ultimas.copy()]
+        ultimas = [*self._motivos["error"].copy(), *self._motivos["veredicto"].copy(), *self._ultimas.copy()]
         return self._tras_las_primeras - len(ultimas), ultimas
 
     def todas(self) -> list[str]:

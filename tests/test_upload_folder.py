@@ -10,6 +10,7 @@ ficheros originales, y no borrar nada que no haya creado.
 """
 from __future__ import annotations
 
+import builtins
 import errno
 import functools
 import os
@@ -726,3 +727,14 @@ def test_a_disc_folder_swapped_after_the_check_is_not_prepared(swapped, tmp_path
                                  link=functools.partial(plain_link, roots=swapped["roots"]))
     assert result["status"] == "blocked" and "allowed_roots" in result["errors"][0]
     assert not (tmp_path / "uploads" / "Disc.2024").exists()
+
+
+@pytest.mark.parametrize("put, patched", [(plain_link, (os, "link")), (clone, (builtins, "open"))])
+def test_an_error_names_the_library_file(biblioteca, tmp_path, monkeypatch, put, patched):
+    def fails(path, *_a, **_kw):
+        raise OSError(errno.ENOSPC, "No space left on device", path)
+    source = biblioteca["ficheros"][0]
+    monkeypatch.setattr(*patched, fails)
+    with pytest.raises(OSError) as error:
+        put(source, str(tmp_path / "up.mkv"), roots=[str(tmp_path)])
+    assert error.value.filename == source

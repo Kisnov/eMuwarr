@@ -59,9 +59,8 @@ def _es_relleno(linea: str) -> bool:
     )
 
 
-def _motivos(lineas: list[str]) -> list[str]:
-    """Las líneas que dicen por qué falló: el veredicto (rechazo del tracker, título de cada panel de «no subido»)
-    manda y, sin él, valen las demás marcas de error."""
+def _veredicto_y_errores(lineas: list[str]) -> tuple[list[str], list[str]]:
+    """El veredicto (rechazo del tracker, título de cada panel de «no subido») y las demás marcas de error."""
     veredicto: list[str] = []
     errores: list[str] = []
     for bruta in lineas:
@@ -82,14 +81,21 @@ def _motivos(lineas: list[str]) -> list[str]:
             errores.append(nivel.group(1))
         elif linea.startswith(_MARCAS_SUELTAS):
             errores.append(linea)
+    return veredicto, errores
+
+
+def _motivos(lineas: list[str]) -> list[str]:
+    """Las líneas que dicen por qué falló: el veredicto manda y, sin él, valen las demás marcas de error."""
+    veredicto, errores = _veredicto_y_errores(lineas)
     elegidos = veredicto or errores
     sin_repetir = list(dict.fromkeys(elegidos))
     return sin_repetir[-_MAX_MOTIVOS:]
 
 
-def es_motivo(linea: str) -> bool:
-    """Whether build_error_summary would take this line as a reason. No reason is longer than what is looked at."""
-    return bool(_motivos([linea[:500]]))
+def tipo_de_motivo(linea: str) -> str | None:
+    """How build_error_summary would take this line: as a verdict, as an error or as nothing. Its start tells."""
+    veredicto, errores = _veredicto_y_errores([linea[:500]])
+    return "veredicto" if veredicto else "error" if errores else None
 
 
 def build_error_summary(stderr: str, stdout: str, exit_code: int | None) -> str | None:

@@ -115,6 +115,10 @@ def _pinned(source: str, roots: list[str] | None) -> Iterator[tuple[str, int | N
         if not path_within_allowed_roots(os.readlink(opened), roots):
             raise CouldNotPrepare(t("El archivo está fuera de los allowed_roots configurados: {path}", path=source))
         yield opened, fd
+    except OSError as e:
+        if e.filename == f"/proc/self/fd/{fd}":
+            e.filename = source  # the path the user knows
+        raise
     finally:
         os.close(fd)
 

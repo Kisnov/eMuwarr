@@ -723,6 +723,7 @@ def test_the_reason_of_a_failure_in_the_middle_of_a_long_output_is_kept(db_conn,
     code, _, out, err = _run_python(jid, """
 for i in range(50): print(f"line {i}")
 print("Upload failed: The name has already been taken.")
+for i in range(80): print(f"ERROR    boom {i}")
 for i in range(50): print(f"line {i}")
 raise SystemExit(1)
 """)

@@ -13,7 +13,7 @@ import torf
 from rich.pretty import Pretty
 
 from src.utils import cliente_unit3d, eventos, limitador
-from src.utils.console import console, log
+from src.utils.console import console, log, redactor
 from src.utils.descgen import DescGenerator
 from src.utils.meta import save_meta
 from src.utils.torrentman import edit_torrent, extract_size_from_torrent
@@ -34,7 +34,7 @@ COMENTARIO_TORRENT = "Torrent descargado de la comunidad eMuwarez."
 
 def _recortado(texto: Any, maximo: int = 2000) -> str:
     """What a tracker answered, short enough for the log: it can be a whole page."""
-    texto = str(texto)
+    texto = redactor.redact(str(texto))  # before cutting: half a key would not be recognized later
     return texto if len(texto) <= maximo else f"{texto[:maximo]}… ({len(texto)} caracteres)"
 
 
