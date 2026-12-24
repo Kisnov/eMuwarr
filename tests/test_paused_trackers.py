@@ -253,6 +253,16 @@ def test_a_pause_left_without_a_key_asks_for_the_key(conn):
     assert "Falta la clave" in trackers.motivo_para_no_subir(conn, "nobs")
 
 
+def test_a_pause_left_without_a_key_does_not_hold_the_requests_to_make(conn):
+    from emuwarez_uploadrr.services import auto_requests
+    auto_requests.save_config(conn, {"tracker": "nobs"})
+    set_paused(conn, NOBS, True)
+    set_setting(conn, NOBS.clave("api_key"), "")
+    conn.commit()
+    assert auto_requests.read_config(conn)["tracker"] == "emu"
+    assert [o["id"] for o in auto_requests.options(conn)] == ["emu"]
+
+
 def test_the_digest_keeps_a_paused_trackers_requests_for_later(conn, monkeypatch):
     from emuwarez_uploadrr.services import notification_center, request_digest
     sent = []

@@ -26,8 +26,8 @@ from ..database import get_state
 from .emu_catalog import _clave, catalogo_cubre, catalogo_leido
 from .requests import FILLED_STATUSES, SYNC_COMPLETA_KEY, trackers_to_read
 from .library.panel import _rec_content_name
-from .settings import get_setting_canonical, is_paused, leer_ajuste, set_setting_canonical
-from .trackers import EMU, TRACKERS, Tracker, default_among
+from .settings import get_setting_canonical, leer_ajuste, set_setting_canonical
+from .trackers import EMU, TRACKERS, Tracker, default_among, pause_reason
 from ..integrations import emu
 
 SETTING_KEY = "requests.auto"
@@ -87,7 +87,7 @@ def read_config(conn: sqlite3.Connection) -> dict[str, Any]:
 
 def _paused(conn: sqlite3.Connection, tracker_id: str) -> bool:
     tracker = TRACKERS.get(tracker_id)
-    return tracker is not None and is_paused(conn, tracker)
+    return tracker is not None and pause_reason(conn, tracker) is not None
 
 
 def _usable(conn: sqlite3.Connection) -> list[Tracker]:
@@ -248,7 +248,7 @@ def options(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     resolutions their form offers."""
     result = []
     chosen = TRACKERS[read_config(conn)["tracker"]]
-    for tracker in _usable(conn) + ([chosen] if is_paused(conn, chosen) else []):
+    for tracker in _usable(conn) + ([chosen] if _paused(conn, chosen.id) else []):
         table = emu.tabla_de_peticiones(tracker.uploadrr)
         result.append({"id": tracker.id, "name": tracker.nombre, "types": table["types"],
                        "resolutions": table["resolutions"], "series": table["tv"] is not None
@@ -314,7 +314,7 @@ def find_candidates(conn: sqlite3.Connection, config: Optional[dict] = None, *,
     tracker = TRACKERS[config["tracker"]]
     result: dict[str, Any] = {"tracker": tracker.id, "tracker_name": tracker.nombre, "candidates": [],
                               "waiting": [], "blocked": None}
-    if is_paused(conn, tracker):
+    if _paused(conn, tracker.id):
         result["blocked"] = "paused"
         return result
     if catalogo_leido(conn, tracker) is None:
