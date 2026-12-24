@@ -27,8 +27,8 @@ from .request_readiness import _biblioteca, evaluate_request_readiness, refresh_
 from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .tasks import start_task, finish_task
 from .tmdb_titles import tmdb_configured
-from .trackers import EMU, TRACKERS, Tracker
-from .settings import ajuste_de_tracker, get_setting_raw
+from .trackers import EMU, TRACKERS, Tracker, no_key_reason
+from .settings import ajuste_de_tracker, get_setting_raw, is_paused, saved_tracker_key
 from .compatibility import (
     match_request_to_library,
     classify_request_match,
@@ -169,8 +169,8 @@ def _resolve_emu_api_key(conn: sqlite3.Connection) -> Optional[str]:
     key = ajuste_de_tracker(conn, "api_key")
     if key:
         return key
-    if get_setting_raw(conn, EMU.clave("api_key")) is not None:
-        return None  # removed in Configuración: the old CLI's must not bring it back
+    if get_setting_raw(conn, EMU.clave("api_key")) is not None or is_paused(conn, EMU):
+        return None  # removed or paused in Configuración: the old CLI's must not bring it back
     return cli_config.emu_api_key()
 
 
@@ -184,7 +184,11 @@ def trackers_to_read(conn: sqlite3.Connection) -> list[tuple[Tracker, str]]:
 
 def reason_nothing_to_read(conn: sqlite3.Connection) -> Optional[str]:
     """Why there are no requests to read, or None if some tracker has them."""
-    return None if trackers_to_read(conn) else t("Ningún tracker con peticiones tiene su API key en Configuración")
+    if trackers_to_read(conn):
+        return None
+    if any(is_paused(conn, tr) for tr in TRACKERS.values() if tr.has_requests_api):
+        return no_key_reason(conn)
+    return t("Ningún tracker con peticiones tiene su API key en Configuración")
 
 
 _SYNC_EN_CURSO = threading.Lock()
@@ -351,7 +355,9 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
     try:
         # Las de un tracker cuya clave se ha quitado ya no se pueden refrescar: se borran.
         con_clave = {tracker.id for tracker, _ in a_leer}
-        sin_clave = [tr for tr in TRACKERS.values() if tr.id not in con_clave]
+        # Those of a paused one (or just resumed) stay as they were last read.
+        sin_clave = [tr for tr in TRACKERS.values() if tr.id not in con_clave and not is_paused(conn, tr)
+                     and not saved_tracker_key(conn, tr)]
         imported, removed = 0, sum(borrar_peticiones(conn, "tracker = ?", (tr.id,)) for tr in sin_clave)
         for quitado in sin_clave:
             # Sin base: al volver a poner la clave, sus peticiones no son nuevas y no se avisa de todas.
@@ -361,6 +367,8 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
         # Los trackers con clave, por orden y de uno en uno: el fallo de uno no frena a los demás ni borra sus peticiones.
         fallos: list[str] = []
         for tracker, api_key in a_leer:
+            if is_paused(conn, tracker):  # paused while the ones before it were read
+                continue
             try:
                 n, r = _leer_peticiones_de(conn, tracker, api_key)
                 imported, removed = imported + n, removed + r
@@ -383,7 +391,7 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
             # La preparación no se calcula sola: sin esto el detalle de cada petición nueva daba 404.
             _set_progress(phase=t("Calculando qué está listo para subir…"))
             sin_preparar = _preparar_peticiones(conn)
-            compatibles_nuevas = _compatible_request_ids(conn) - antes
+            compatibles_nuevas = _compatible_request_ids(conn, with_paused=True) - antes
         _notify_new_compatible_matches(conn, compatibles_nuevas)
         if sin_preparar is not None:
             _avisar_peticiones_nuevas_listas(conn)
@@ -484,15 +492,17 @@ def _avisar_peticiones_nuevas_listas(conn: sqlite3.Connection) -> None:
     """Un solo aviso con las peticiones que esta sincronización vio por primera vez y que ya se pueden rellenar
     (preparación «ready_to_upload», el mismo criterio que enseña la lista). Cada petición se mira una vez: se
     apaga su marca esté lista o no. Solo se deja encendida la que no tiene preparación calculada, que se mira
-    en la siguiente. Best-effort: un fallo aquí no tumba la sincronización."""
+    en la siguiente, and that of a paused tracker's, once it is resumed. Best-effort: un fallo aquí no tumba la sincronización."""
     try:
+        paused = _paused_ids(conn)
         filas = conn.execute(
             "SELECT id, title, tracker, readiness_status FROM request_items WHERE aviso_pendiente = 1 "
-            "ORDER BY created_at, id"
+            "AND tracker NOT IN (SELECT value FROM json_each(?)) ORDER BY created_at, id", (paused,)
         ).fetchall()
         # Apagadas antes de avisar: si el aviso falla a medias, mejor ninguno que el mismo cada día.
         conn.execute("UPDATE request_items SET aviso_pendiente = 0 "
-                     "WHERE aviso_pendiente = 1 AND readiness_status IS NOT NULL")
+                     "WHERE aviso_pendiente = 1 AND readiness_status IS NOT NULL "
+                     "AND tracker NOT IN (SELECT value FROM json_each(?))", (paused,))
         conn.commit()
         listas = [r for r in filas if r["readiness_status"] == "ready_to_upload"]
         titulos = [(r["title"], _otro_tracker(r["tracker"])) for r in listas]
@@ -931,7 +941,7 @@ def _cruzar_todas(conn: sqlite3.Connection) -> tuple[int, set[int]]:
     """El cruce de todas las peticiones, sin avisar: cuántas casan y las que se podían rellenar antes
     (`_compatible_request_ids`), para avisar de las nuevas cuando la preparación esté calculada. Los avisos van aparte
     para mandarlos con `_CRUZANDO` ya suelto: Discord y Telegram pueden tardar."""
-    antes = _compatible_request_ids(conn)
+    antes = _compatible_request_ids(conn, with_paused=True)
     requests = [dict(r) for r in conn.execute("SELECT * FROM request_items").fetchall()]
     library = _biblioteca(conn)
     usuario = mis_usuarios(conn)
@@ -949,7 +959,7 @@ def match_all_requests(conn: sqlite3.Connection) -> int:
         count, before = _cruzar_todas(conn)
         # The notice looks at the readiness: refreshed first, or it would judge the new matches by the old one.
         _preparar_peticiones(conn)
-        new_ids = _compatible_request_ids(conn) - before
+        new_ids = _compatible_request_ids(conn, with_paused=True) - before
     _notify_new_compatible_matches(conn, new_ids)
     return count
 
@@ -962,7 +972,7 @@ def volver_a_cruzar_tras_la_biblioteca(conn: sqlite3.Connection) -> None:
     with _CRUZANDO:
         _, antes = _cruzar_todas(conn)
         _preparar_peticiones(conn)
-        compatibles_nuevas = _compatible_request_ids(conn) - antes
+        compatibles_nuevas = _compatible_request_ids(conn, with_paused=True) - antes
     _notify_new_compatible_matches(conn, compatibles_nuevas)
 
 
@@ -997,24 +1007,56 @@ def rematch_in_background(done_key: Optional[str] = None) -> threading.Thread:
 _MAX_AVISOS_SUELTOS = 5
 
 
-def _compatible_request_ids(conn: sqlite3.Connection) -> set[int]:
+def _paused_ids(conn: sqlite3.Connection) -> str:
+    return json.dumps([tracker.id for tracker in TRACKERS.values() if is_paused(conn, tracker)])
+
+
+def _compatible_request_ids(conn: sqlite3.Connection, *, with_paused: bool = False) -> set[int]:
     """request_item_ids you can fill now: a 'Compatible' match and a readiness Requests lists under «Lista para
     subir» (or none computed yet). A Compatible match alone also covers a season with episodes missing, a copy
-    without Castilian or one the tracker already has, which the notice would announce for nothing."""
+    without Castilian or one the tracker already has, which the notice would announce for nothing. Nor one of a paused
+    tracker, which can't be uploaded to now, unless `with_paused`."""
     from .request_readiness import READY_STATUSES
     rows = conn.execute(
         "SELECT DISTINCT rm.request_item_id FROM request_matches rm JOIN request_items ri ON ri.id = rm.request_item_id "
         "WHERE rm.status = 'Compatible' AND (ri.readiness_status IS NULL "
-        "OR ri.readiness_status IN (SELECT value FROM json_each(?)))",
-        (json.dumps(sorted(READY_STATUSES)),),
+        "OR ri.readiness_status IN (SELECT value FROM json_each(?))) "
+        "AND ri.tracker NOT IN (SELECT value FROM json_each(?))",
+        (json.dumps(sorted(READY_STATUSES)), "[]" if with_paused else _paused_ids(conn)),
     ).fetchall()
     return {int(r[0]) for r in rows}
+
+
+MATCHES_ON_HOLD_KEY = "requests.matches_on_hold"
+# The requests sync and a library sync can both get here at once: without it both would announce the same matches.
+_HOLD_LOCK = threading.Lock()
+
+
+def _release_matches(conn: sqlite3.Connection, new_ids: set[int]) -> set[int]:
+    """Which matches to announce now: the new ones and those kept during a pause, but not a paused tracker's, which
+    are kept until it is resumed."""
+    kept = set(get_json_state(conn, MATCHES_ON_HOLD_KEY) or [])
+    if not new_ids and not kept:
+        return set()
+    now = _compatible_request_ids(conn)
+    on_hold = (new_ids | kept) & (_compatible_request_ids(conn, with_paused=True) - now)
+    if on_hold != kept:
+        try:
+            set_json_state(conn, MATCHES_ON_HOLD_KEY, sorted(on_hold))
+            conn.commit()
+        except sqlite3.OperationalError:   # busy: the kept ones wait for the next run, the new ones still go out
+            conn.rollback()
+            logger.exception("No se pudieron guardar los avisos de peticiones de un tracker en pausa")
+            return new_ids & now
+    return (new_ids | kept) & now
 
 
 def _notify_new_compatible_matches(conn: sqlite3.Connection, new_ids: set[int]) -> None:
     """Emit one notification per request that became satisfiable this run.
     Best-effort: never lets a notification failure break matching."""
     try:
+        with _HOLD_LOCK:
+            new_ids = _release_matches(conn, new_ids)
         if not new_ids:
             return
         from .notification_center import app_link, emit

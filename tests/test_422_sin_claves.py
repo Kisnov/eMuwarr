@@ -46,7 +46,6 @@ def test_put_settings_tipo_incorrecto_no_se_repite(client, auth_headers, caplog)
 @pytest.mark.parametrize("ruta, cuerpo", [
     ("/api/setup/qbit", {"url": URL_CON_CLAVE, "password": SECRETO}),
     ("/api/setup/tmdb", {"api_key": {"k": SECRETO}}),
-    ("/api/setup/emu", {"api_key": [SECRETO]}),
     ("/api/setup/tracker", {"api_key": [SECRETO]}),
     ("/api/setup/instances", {"type": "lidarr", "name": "x", "url": URL_CON_CLAVE, "api_key": SECRETO}),
     ("/api/instances", {"type": "radarr", "name": "x", "url": URL_CON_CLAVE, "api_key": SECRETO}),

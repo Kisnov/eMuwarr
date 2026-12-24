@@ -16,7 +16,7 @@ from emuwarez_uploadrr.services.instances import list_instances
 from .auth_service import admin_exists, create_user
 from ...services import novedades
 from ...integrations.qbittorrent import misma_webui
-from ...services.settings import get_configured, get_setting_canonical, set_setting
+from ...services.settings import get_configured, get_setting_canonical, is_paused, saved_tracker_key, set_paused, set_setting
 from ...services.trackers import EMU, TRACKERS, para_subir
 
 
@@ -198,7 +198,10 @@ def setup_emu(conn: sqlite3.Connection, api_key: str, tracker: str = EMU.id) -> 
     result = test_emuwarez_connection(api_key=api_key, conn=conn, enforce_rate_limit=False, tracker=chosen.id)
     if not result.get("ok"):
         raise SetupError(result.get("message") or t("API key de {nombre} inválida", nombre=chosen.nombre))
+    had_key = saved_tracker_key(conn, chosen)
     set_setting(conn, chosen.clave("api_key"), api_key)
+    if not had_key and is_paused(conn, chosen):  # left by a restored backup, which keeps the switch but not the key
+        set_paused(conn, chosen, False)
 
 
 def setup_add_instance(

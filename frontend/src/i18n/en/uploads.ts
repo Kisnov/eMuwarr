@@ -153,7 +153,7 @@ export const uploads: Record<string, string> = {
   'el tracker donde ya está': 'the tracker where it already is',
   'Elige las subidas: se suben de pocas en pocas, según «Subidas en paralelo».': 'Choose the uploads: they go a few at a time, according to “Parallel uploads”.',
   'Cargando…': 'Loading…',
-  'Pon la clave de otro tracker en Configuración → Otros trackers para subir también a él.': 'Set another tracker’s key in Settings → Other trackers to also upload there.',
+  'Pon la clave de otro tracker en Configuración, o reanuda el que tengas en pausa, para subir también a él.': 'Set another tracker’s key in Settings, or resume a paused one, to also upload there.',
   'No hay subidas completadas que falten en otro tracker.': 'There are no completed uploads missing from another tracker.',
   'Subir a': 'Upload to',
   'Buscar por título': 'Search by title',

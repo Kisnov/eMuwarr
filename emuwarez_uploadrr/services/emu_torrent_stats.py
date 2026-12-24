@@ -23,7 +23,7 @@ from ..i18n import N_, t
 from ..integrations.emu import emu_get_torrent
 from . import my_torrents, upload_followup
 from .settings import ajuste_de_tracker
-from .trackers import obtener
+from .trackers import obtener, pause_reason
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +82,8 @@ def estadisticas_de_la_subida(conn: sqlite3.Connection, job_id: int, *, refresca
     tracker = obtener(fila["tracker"])
     clave = (ajuste_de_tracker(conn, "api_key", tracker.id) or "").strip()
     if not clave:
-        return {**base, "mensaje": t("Falta la API key de {nombre} en Configuración.", nombre=tracker.nombre)}
+        return {**base, "mensaje": pause_reason(conn, tracker)
+                or t("Falta la API key de {nombre} en Configuración.", nombre=tracker.nombre)}
     base["configurado"] = True
     huella = hashlib.sha256(clave.encode()).hexdigest()
     llave = (tracker.id, huella, torrent_id)  # la misma clave puede valer en dos trackers

@@ -167,6 +167,33 @@ def test_no_se_reenvia_sin_lo_necesario(db_conn, tmp_path, uploadrr, cambios, er
     assert puede_reenviar_qbit(get_upload_job(jid)) is False
 
 
+def test_a_paused_tracker_is_not_asked_for_the_torrent(db_conn, tmp_path, uploadrr):
+    """The resend downloads the .torrent from the tracker, which is paused: it says so and works once resumed."""
+    from emuwarez_uploadrr.services.settings import set_paused
+    jid = _job(db_conn, tmp_path)
+    set_paused(db_conn, trackers.EMU, True)
+    db_conn.commit()
+    with patch(POPEN) as popen:
+        resultado = reenviar_a_qbittorrent(jid, wait=True)
+    assert (resultado["ok"], resultado["error"]) == (False, "en_pausa") and "está en pausa" in resultado["message"]
+    assert not popen.called and _fila(db_conn, jid)["reenvio_qbit_estado"] is None
+    set_paused(db_conn, trackers.EMU, False)
+    db_conn.commit()
+    with patch(POPEN, return_value=_proc()):
+        assert reenviar_a_qbittorrent(jid, wait=True)["ok"] is True
+
+
+def test_a_tracker_whose_key_was_removed_is_not_asked_for_the_torrent(db_conn, tmp_path, uploadrr):
+    from emuwarez_uploadrr.services.settings import clear_setting
+    jid = _job(db_conn, tmp_path)
+    clear_setting(db_conn, "emu.api_key")
+    db_conn.commit()
+    with patch(POPEN) as popen:
+        resultado = reenviar_a_qbittorrent(jid, wait=True)
+    assert (resultado["ok"], resultado["error"]) == (False, "sin_clave") and "Falta la clave" in resultado["message"]
+    assert not popen.called and _fila(db_conn, jid)["reenvio_qbit_estado"] is None
+
+
 def test_una_subida_que_no_existe(db_conn):
     assert reenviar_a_qbittorrent(999)["error"] == "not_found"
 

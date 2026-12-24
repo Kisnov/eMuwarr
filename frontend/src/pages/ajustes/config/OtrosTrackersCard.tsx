@@ -3,18 +3,20 @@ import { testTrackerConnection } from '../../../api/integrationTests'
 import { usePrueba } from '../../../hooks/usePrueba'
 import { Campo, EstadoSecreto, QuitarClave, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
-import { alternar, type ConfigForm } from './useConfigForm'
+import { PausarTracker } from './PausarTracker'
+import { alternar, isPaused, type ConfigForm } from './useConfigForm'
 import { LogoTracker } from '../../../components/LogoTracker'
 import { IconoDesplegar, IconoEnchufe } from '../../../components/Iconos'
 import { t } from '../../../i18n'
 
 // Las claves de los otros trackers (fase B del plan multitracker). Opcionales: sin clave no se sube a ese tracker.
 // No se prueban al guardar; «Probar conexión» prueba la escrita sin guardarla (o la guardada, si no hay otra).
-function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, quitar, setQuitar }: {
+function ClaveTracker({ id, nombre, configurado, enmascarado, paused, valor, setValor, quitar, setQuitar }: {
   id: string
   nombre: string
   configurado?: boolean
   enmascarado?: string | null
+  paused: boolean
   valor: string
   setValor: (v: string) => void
   quitar: boolean
@@ -28,7 +30,7 @@ function ClaveTracker({ id, nombre, configurado, enmascarado, valor, setValor, q
       <Campo
         etiqueta={t('API key de {name}', { name: nombre })}
         nota={configurado ? t('dejar vacío para mantener la actual') : undefined}
-        ayuda={<EstadoSecreto configurado={configurado} enmascarado={enmascarado} optional />}
+        ayuda={<EstadoSecreto configurado={configurado} enmascarado={enmascarado} optional paused={paused} />}
       >
         {c => (
           <>
@@ -113,23 +115,25 @@ export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
       <ul className="aj-trackers">
         {others.map(({ id, nombre, configured, masked }) => {
           const isOpen = !!expanded[id]
+          const paused = configured && isPaused(settings, id)
           return (
             <li key={id} className={`aj-tracker${isOpen ? ' aj-tracker--open' : ''}`} data-name={nombre}>
               <button type="button" className="aj-tracker__cabecera" aria-expanded={isOpen} aria-controls={`aj-tracker-${id}`}
                 onClick={() => setExpanded(a => ({ ...a, [id]: !a[id] }))}>
                 <LogoTracker tracker={id} nombre={nombre} size={18} conNombre />
                 {/* Optional: a tracker without a key is just not offered, so its state is neutral, not an error. */}
-                <span className={`aj-estado aj-estado--${configured ? 'ok' : 'neutro'} aj-tracker__estado`}>
-                  {configured && <span className="aj-estado__punto" aria-hidden />}
-                  {configured ? t('Configurada') : t('Sin clave')}
+                <span className={`aj-estado aj-estado--${configured && !paused ? 'ok' : 'neutro'} aj-tracker__estado`}>
+                  {configured && !paused && <span className="aj-estado__punto" aria-hidden />}
+                  {paused ? t('En pausa') : configured ? t('Configurada') : t('Sin clave')}
                 </span>
                 <span className="aj-tracker__flecha"><IconoDesplegar abierto={isOpen} size={12} /></span>
               </button>
               {/* Stays mounted when collapsed: what was typed is kept and the settings search finds it. */}
               <div id={`aj-tracker-${id}`} className="aj-tracker__cuerpo" hidden={!isOpen}>
-                <ClaveTracker id={id} nombre={nombre} configurado={configured} enmascarado={masked}
+                <ClaveTracker id={id} nombre={nombre} configurado={configured} enmascarado={masked} paused={paused}
                   valor={trackerKeys[id] ?? ''} setValor={v => setTrackerKeys(k => ({ ...k, [id]: v }))}
                   quitar={!!clearTrackerKeys[id]} setQuitar={q => setClearTrackerKeys(prev => ({ ...prev, [id]: q }))} />
+                {configured && !clearTrackerKeys[id] && <PausarTracker id={id} nombre={nombre} form={form} />}
                 <MarcasTracker id={id} nombre={nombre} form={form} />
               </div>
             </li>

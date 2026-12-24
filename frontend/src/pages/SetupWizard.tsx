@@ -424,7 +424,8 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
     await updateSettings({
       // The other trackers' user is read with their key.
       emu_username: (isEmu && emuUsername.trim()) || undefined,
-      default_release_tag: nomTag.trim() || undefined,
+      // Emptied for eMuwarez it is its own group, which the field shows, not one saved before.
+      default_release_tag: nomTag.trim() || (isEmu ? 'EMUWAREZ' : undefined),
       // Elsewhere an empty group means none: the setting's default is eMuwarez's own.
       upload_sin_grupo: !isEmu && !nomTag.trim(),
     })

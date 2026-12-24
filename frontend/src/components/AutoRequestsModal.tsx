@@ -184,7 +184,9 @@ export function AutoRequestsModal({ onClose, onChanged, refreshKey }: {
 
         {error && <div className="alert alert-error" role="alert">{error}</div>}
 
-        {result?.blocked === 'catalog_not_read' ? (
+        {result?.blocked === 'paused' ? (
+          <p className="autopet-vacio">{t('{tracker} está en pausa: reanúdalo en Configuración o elige otro.', { tracker: trackerName })}</p>
+        ) : result?.blocked === 'catalog_not_read' ? (
           <p className="autopet-vacio">{t('Aún no se ha leído el catálogo de {tracker}: sincronízalo para saber qué tiene ya.', { tracker: trackerName })}</p>
         ) : result?.blocked === 'requests_not_read' ? (
           <p className="autopet-vacio">{t('Aún no se han leído enteras las peticiones de {tracker}: sincronízalas para no pedir algo que ya está pedido.', { tracker: trackerName })}</p>

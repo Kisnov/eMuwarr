@@ -146,7 +146,7 @@ export const uploads: Record<string, string> = {
   'el tracker donde ya está': 'el tracker on ja és',
   'Elige las subidas: se suben de pocas en pocas, según «Subidas en paralelo».': 'Tria les pujades: es pugen de poques en poques, segons «Màxim de pujades en paral·lel».',
   'Cargando…': "S'està carregant…",
-  'Pon la clave de otro tracker en Configuración → Otros trackers para subir también a él.': "Posa la clau d'un altre tracker a Configuració → Altres trackers per pujar-hi també.",
+  'Pon la clave de otro tracker en Configuración, o reanuda el que tengas en pausa, para subir también a él.': "Posa la clau d'un altre tracker a Configuració, o reprèn el que tinguis en pausa, per pujar-hi també.",
   'No hay subidas completadas que falten en otro tracker.': 'No hi ha pujades completades que faltin en un altre tracker.',
   'Subir a': 'Puja a',
   'Buscar por título': 'Cerca per títol',

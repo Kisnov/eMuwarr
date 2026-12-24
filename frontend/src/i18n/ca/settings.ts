@@ -243,4 +243,7 @@ export const settings: Record<string, string> = {
   'Geométrico': 'Geomètric',
   'Constelaciones': 'Constel·lacions',
   'Hiperespacio': 'Hiperespai',
+  'En pausa': "En pausa",
+  'Pausar {name}': "Posa en pausa {name}",
+  'No se lee nada de él ni se le sube hasta que lo reanudes. Su clave y sus datos se guardan.': "No se'n llegeix res ni s'hi puja fins que el reprenguis. La clau i les dades es guarden.",
 }

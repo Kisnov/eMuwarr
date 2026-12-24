@@ -418,7 +418,7 @@ def test_setup_emu_success(client, auth_headers, monkeypatch):
         lambda *a, **k: _ok_test_result("emuwarez"),
     )
     resp = client.post(
-        "/api/setup/emu",
+        "/api/setup/tracker",
         json={"api_key": "abc123emu"},
         headers=auth_headers,
     )
@@ -437,7 +437,7 @@ def test_setup_emu_no_guarda_una_url_propia(client, auth_headers, monkeypatch):
         "emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection",
         lambda *a, **k: urls.append(k.get("base_url")) or _ok_test_result("emuwarez"),
     )
-    resp = client.post("/api/setup/emu", json={"api_key": "abc123emu", "endpoint_url": "https://emu.example.com/api"},
+    resp = client.post("/api/setup/tracker", json={"api_key": "abc123emu", "endpoint_url": "https://emu.example.com/api"},
                        headers=auth_headers)
     assert resp.status_code == 200
     assert urls == [None]
@@ -450,7 +450,7 @@ def test_setup_emu_rejects_invalid_key(client, auth_headers, monkeypatch):
         "emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection",
         lambda *a, **k: _fail_test_result("emuwarez"),
     )
-    resp = client.post("/api/setup/emu", json={"api_key": "bad"}, headers=auth_headers)
+    resp = client.post("/api/setup/tracker", json={"api_key": "bad"}, headers=auth_headers)
     assert resp.status_code == 400
 
     status_resp = client.get("/api/setup/status")
@@ -531,7 +531,7 @@ def test_full_setup_flow(client, auth_headers, monkeypatch):
     )
     client.post("/api/setup/tmdb",
                 json={"api_key": "tmdb_key_e2e"}, headers=auth_headers)
-    client.post("/api/setup/emu",
+    client.post("/api/setup/tracker",
                 json={"api_key": "emu_key_e2e"}, headers=auth_headers)
     client.post("/api/setup/instances",
                 json={"type": "radarr", "name": "Radarr E2E", "url": "http://radarr:7878", "api_key": "r"},

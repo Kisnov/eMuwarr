@@ -110,6 +110,12 @@ def _redactor(conn: sqlite3.Connection, job: Optional[dict], hide: bool,
     return redact
 
 
+def _key_state(conn: sqlite3.Connection, tracker: trackers.Tracker) -> str:
+    if trackers.pause_reason(conn, tracker):
+        return "en pausa"
+    return "con clave" if trackers.tiene_clave(conn, tracker) else "sin clave"
+
+
 def _version() -> str:
     v = version_local()
     return f"eMuwarr {v['version']} (commit {v['commit_corto'] or 'sin sellar'})"
@@ -194,7 +200,7 @@ def diagnostics(conn: sqlite3.Connection, *, job_id: Optional[int] = None, hide:
     lines = [
         _version(),
         "Uploadrr: " + uploadrr_contract(uploadrr),
-        "Trackers: " + ", ".join(f"{t.nombre} ({'con clave' if trackers.tiene_clave(conn, t) else 'sin clave'})"
+        "Trackers: " + ", ".join(f"{t.nombre} ({_key_state(conn, t)})"
                                  for t in trackers.TRACKERS.values()),
         "",
         "Comprobaciones:",

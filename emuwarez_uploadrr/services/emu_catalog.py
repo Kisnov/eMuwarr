@@ -32,7 +32,7 @@ from ..integrations.base import IntegrationError, texto_de_error
 from .tasks import start_task, finish_task
 from .upload_states import ACTIVE_JOB_STATUSES
 from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
-from .trackers import EMU, EMU_RULES, SPANISH_RULES, TRACKERS, Tracker, tiene_clave
+from .trackers import EMU, EMU_RULES, SPANISH_RULES, TRACKERS, Tracker, no_key_reason, pause_reason, tiene_clave
 from .settings import ajuste_de_tracker
 from .compatibility import compare_resolution, compare_source
 from .emu_format import format_hdr, has_castellano
@@ -1174,7 +1174,7 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
             if not leidos:
                 error = ("; ".join(failure_text(*f) for f in fallidos) if len(fallidos) > 1
                          else texto_de_error(fallidos[0][1]) if fallidos
-                         else t("Sin ninguna API key de tracker en Configuración"))
+                         else no_key_reason(c))
                 restaurar = all(getattr(exc, "status", None) != 429 for _, exc in fallidos)
             _refresh_requests_readiness(c)
         except Exception as exc:  # noqa: BLE001 — surface the error to the card
@@ -1290,7 +1290,8 @@ def sync_emu_catalog(conn: sqlite3.Connection, *, force: bool = False, mode: str
     try:
         api_key = ajuste_de_tracker(conn, "api_key", tracker.id)
         if not api_key:
-            raise IntegrationError(t("No hay API key de {nombre} configurada", nombre=nombre))
+            raise IntegrationError(pause_reason(conn, tracker)
+                                   or t("No hay API key de {nombre} configurada", nombre=nombre))
 
         # Fail fast (and clearly) if the tracker itself is unreachable, instead of only
         # discovering it mid-download — this is a single cheap request (perPage=1)

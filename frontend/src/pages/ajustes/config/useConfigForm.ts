@@ -17,7 +17,7 @@ function configSignature(v: {
   tags: string[]; gruposPR: string[]; gruposAnon: string[]; providerOrder: string[]; region: string
   emuUsername: string; ignoreSpecials: boolean; addLogo: boolean; sinGrupo: boolean; excludeGroups: boolean; excludedGroups: string; capturasPorCapitulo: boolean; templateSignature: boolean; plantillaDescripcion: string; modoDePistas: ModoPistas; sinCopiasReflink: boolean; sincronizarAlVolver: boolean
   recentLimit: number; uiLanguage: Language; uploadMaxConcurrent: number; qbitUrl: string; qbitPublicUrl: string; qbitTag: string; qbitUser: string
-  imgEnabled: string[]; allowedRoots: string; marcasTrackers: Record<string, MarcasTracker>
+  imgEnabled: string[]; allowedRoots: string; marcasTrackers: Record<string, MarcasTracker>; pausedTrackers: string[]
   newKey?: string; newEmuKey?: string; trackerKeys?: Record<string, string>; clearTrackerKeys?: Record<string, boolean>; qbitPass?: string; qbitQui?: string; quitarQui?: boolean; quitarQbitPass?: boolean
 }): Record<string, string> {
   const campos: Record<string, unknown> = {
@@ -27,6 +27,7 @@ function configSignature(v: {
     // One field per tracker key and per removal, so two keys typed count as two changes.
     ...Object.fromEntries(Object.entries(onlySet(v.trackerKeys)).map(([id, k]) => [`trackerKey:${id}`, k])),
     ...Object.fromEntries(Object.entries(onlySet(v.clearTrackerKeys)).map(([id, q]) => [`clearTrackerKey:${id}`, q])),
+    ...Object.fromEntries(v.pausedTrackers.map(id => [`pausedTracker:${id}`, true])),
   }
   return Object.fromEntries(Object.entries(campos).map(([k, x]) => [k, JSON.stringify(x)]))
 }
@@ -60,14 +61,22 @@ function marcasTrackersDe(s: SettingsData, tags: string[]): Record<string, Marca
   }))
 }
 
-// eMuwarez's key is required only while no other tracker that can be uploaded to has one: an upload asks for its own tracker's.
+// eMuwarez's key is required only while no other tracker that can be uploaded to has one, paused or not: an upload
+// asks for its own tracker's.
 export function otherTrackerHasKey(s: SettingsData | null | undefined): boolean {
   return (s?.other_trackers ?? []).some(o => o.configured && o.ids_checked)
 }
 
+// Paused in the saved settings (the form's own switch may be ahead of them).
+export const isPaused = (s: SettingsData | null | undefined, id: string) => !!s?.paused_trackers?.includes(id)
+
+// A key on one side only counts too: a paused tracker that is resumed is no longer in the form's signature.
+const changedKeys = (base: Record<string, string>, actual: Record<string, string>) =>
+  [...new Set([...Object.keys(base), ...Object.keys(actual)])].filter(k => actual[k] !== base[k])
+
 // Cuántos campos difieren de lo cargado.
 function contarCambios(base: Record<string, string>, actual: Record<string, string>): number {
-  return Object.keys(actual).filter(k => actual[k] !== base[k]).length
+  return changedKeys(base, actual).length
 }
 
 export function useConfigForm() {
@@ -96,6 +105,8 @@ export function useConfigForm() {
   // The other trackers' keys, by id: like the rest they are not loaded; removing one (eMuwarez's too) is asked apart.
   const [trackerKeys, setTrackerKeys] = useState<Record<string, string>>({})
   const [clearTrackerKeys, setClearTrackerKeys] = useState<Record<string, boolean>>({})
+  // The paused trackers' ids («Pausar»), eMuwarez too.
+  const [pausedTrackers, setPausedTrackers] = useState<string[]>([])
   const [emuUsername, setEmuUsername] = useState('')
   const [ignoreSpecials, setIgnoreSpecials] = useState(true)
   // El logo del contenido en la descripción: se sube por defecto.
@@ -150,12 +161,12 @@ export function useConfigForm() {
   }]))
   const currentSig = configSignature({
     tags: tagsAGuardar, gruposPR: prAGuardar, gruposAnon: anonAGuardar, providerOrder, region, emuUsername,
-    ignoreSpecials, addLogo, sinGrupo, excludeGroups, excludedGroups, capturasPorCapitulo, templateSignature, plantillaDescripcion, modoDePistas, sinCopiasReflink, sincronizarAlVolver, recentLimit, uiLanguage, uploadMaxConcurrent, qbitUrl, qbitPublicUrl, qbitTag, qbitUser, imgEnabled, allowedRoots, marcasTrackers: marcasAGuardar,
+    ignoreSpecials, addLogo, sinGrupo, excludeGroups, excludedGroups, capturasPorCapitulo, templateSignature, plantillaDescripcion, modoDePistas, sinCopiasReflink, sincronizarAlVolver, recentLimit, uiLanguage, uploadMaxConcurrent, qbitUrl, qbitPublicUrl, qbitTag, qbitUser, imgEnabled, allowedRoots, marcasTrackers: marcasAGuardar, pausedTrackers,
     newKey, newEmuKey, trackerKeys, clearTrackerKeys, qbitPass, qbitQui, quitarQui, quitarQbitPass,
   })
   const cambios = baseline ? contarCambios(baseline, currentSig) : 0
   // The fields that differ, by their signature key: the overview marks the areas that hold them.
-  const changedFields = baseline ? Object.keys(currentSig).filter(k => currentSig[k] !== baseline[k]) : []
+  const changedFields = baseline ? changedKeys(baseline, currentSig) : []
   // Validación en el sitio: un campo con una URL mal escrita lo dice al salir de él o al intentar guardar.
   const [tocados, setTocados] = useState<ReadonlySet<'qbitUrl' | 'qbitQui' | 'qbitPublicUrl'>>(new Set())
   const marcarTocado = (campo: 'qbitUrl' | 'qbitQui' | 'qbitPublicUrl') => setTocados(prev => (prev.has(campo) ? prev : new Set(prev).add(campo)))
@@ -199,6 +210,7 @@ export function useConfigForm() {
         setQbitUser(s.qbit_username ?? '')
         setImgEnabled(s.image_hosts_enabled ?? [])
         setAllowedRoots((s.uploadrr_allowed_roots ?? []).join(', '))
+        setPausedTrackers(s.paused_trackers ?? [])
         setMarcasTrackers(marcasTrackersDe(s, s.upload_tags?.length ? s.upload_tags : [s.default_release_tag]))
         setBaseline(configSignature({
           tags: s.upload_tags?.length ? s.upload_tags : [s.default_release_tag],
@@ -213,6 +225,7 @@ export function useConfigForm() {
           imgEnabled: s.image_hosts_enabled ?? [],
           allowedRoots: (s.uploadrr_allowed_roots ?? []).join(', '),
           marcasTrackers: marcasTrackersDe(s, s.upload_tags?.length ? s.upload_tags : [s.default_release_tag]),
+          pausedTrackers: s.paused_trackers ?? [],
         }))
       })
       .catch((e: unknown) => {
@@ -307,6 +320,9 @@ export function useConfigForm() {
         uploadrr_allowed_roots: allowedRoots,
         marcas_por_tracker: marcasAGuardar,
       }
+      // Only the switches changed here: a tab opened before another one's pause must not resume that tracker.
+      const switched = changedFields.filter(k => k.startsWith('pausedTracker:')).map(k => k.slice('pausedTracker:'.length))
+      if (switched.length) payload.tracker_paused = Object.fromEntries(switched.map(id => [id, pausedTrackers.includes(id)]))
       if (newKey.trim()) payload.tmdb_api_key = newKey.trim()
       if (newEmuKey.trim()) payload.emu_api_key = newEmuKey.trim()
       const keys = Object.fromEntries(Object.entries(trackerKeys).map(([id, k]) => [id, k.trim()]).filter(([, k]) => k))
@@ -321,9 +337,10 @@ export function useConfigForm() {
       // Las API keys de imágenes ya NO viajan aquí: cada una se guarda desde
       // su propia tarjeta, en el momento, sin depender del Guardar global.
       const updated = await updateSettings(payload)
-      // Con otra clave (o sin la de otro tracker), el servidor descarta el perfil guardado y lo pide ya: el
+      // Con otra clave (o sin la de otro tracker, or with one paused or resumed), el servidor descarta el perfil guardado y lo pide ya: el
       // Panel no espera a la hora.
-      if (payload.emu_api_key || payload.tracker_api_keys || quitar.some(k => k.endsWith('_api_key'))) {
+      if (payload.emu_api_key || payload.tracker_api_keys || quitar.some(k => k.endsWith('_api_key'))
+        || switched.length) {
         actualizarPerfilEmu().catch(() => { /* lo intenta la próxima lectura */ })
       }
       setSettings(updated)
@@ -368,6 +385,7 @@ export function useConfigForm() {
       setAllowedRoots((updated.uploadrr_allowed_roots ?? []).join(', '))
       // An emptied list comes back as the default one; an edit made while saving stays.
       setExcludedGroups(now => (now.trim() === excludedGroups.trim() ? updated.requests_excluded_groups ?? '' : now))
+      setPausedTrackers(adopt(pausedTrackers, updated.paused_trackers ?? []))
       setMarcasTrackers(marcasTrackersDe(updated, updated.upload_tags?.length ? updated.upload_tags : [updated.default_release_tag]))
       setBaseline(configSignature({
         tags: updated.upload_tags?.length ? updated.upload_tags : [updated.default_release_tag],
@@ -382,6 +400,7 @@ export function useConfigForm() {
         imgEnabled: updated.image_hosts_enabled ?? [],
         allowedRoots: (updated.uploadrr_allowed_roots ?? []).join(', '),
         marcasTrackers: marcasTrackersDe(updated, updated.upload_tags?.length ? updated.upload_tags : [updated.default_release_tag]),
+        pausedTrackers: updated.paused_trackers ?? [],
       }))
       // A new language needs a reload: module-level texts were built in the old one.
       if (adoptLanguage(updated.ui_language)) window.location.reload()
@@ -401,7 +420,7 @@ export function useConfigForm() {
     tags, setTags, nuevoTag, setNuevoTag, borrador, gruposPR, setGruposPR, gruposAnon, setGruposAnon,
     providerOrder, setProviderOrder, region, setRegion,
     newKey, setNewKey, newEmuKey, setNewEmuKey, emuUsername, setEmuUsername,
-    trackerKeys, setTrackerKeys, clearTrackerKeys, setClearTrackerKeys,
+    trackerKeys, setTrackerKeys, clearTrackerKeys, setClearTrackerKeys, pausedTrackers, setPausedTrackers,
     ignoreSpecials, setIgnoreSpecials, addLogo, setAddLogo, sinGrupo, setSinGrupo,
     excludeGroups, setExcludeGroups, excludedGroups, setExcludedGroups,
     capturasPorCapitulo, setCapturasPorCapitulo, plantillaDescripcion, setPlantillaDescripcion, templateSignature, setTemplateSignature, modoDePistas, setModoDePistas,

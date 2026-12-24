@@ -326,6 +326,29 @@ def test_retry_with_confirmation_creates_job_with_metadata(db_conn, tmp_path):
     assert new_job["retry_count"] == 1
 
 
+@pytest.mark.parametrize("resumes", [0, 1])
+def test_retry_resumes_like_the_upload_it_repeats(db_conn, tmp_path, resumes):
+    """One that reuses another tracker's file must keep taking the torrent of the same upload, not hash it again."""
+    src = tmp_path / "movie.mkv"
+    src.write_bytes(b"x")
+    uploadrr_path = tmp_path / "Uploadrr"
+    uploadrr_path.mkdir()
+    (uploadrr_path / "upload.py").write_text("# stub")
+    shutil.copy(CONTRATO, uploadrr_path / "contrato_eventos.json")
+    _insert_settings(db_conn, uploadrr_path=str(uploadrr_path))
+    jid = _insert_job(db_conn, status="failed", source_path=str(src))
+    db_conn.execute("UPDATE upload_jobs SET reanuda_uploadrr = ?, pasos_uploadrr_json = '[\"screens\"]', "
+                    "copia_de_job_id = ? WHERE id = ?", (resumes, 77, jid))
+    db_conn.commit()
+
+    with patch("emuwarez_uploadrr.services.upload_execution.ciclo_de_vida.start_upload_job", return_value={"ok": True}):
+        retry_upload_job(jid, dry_run=False, start=True, confirmation=CONFIRMATION_TOKEN)
+
+    row = db_conn.execute("SELECT reanuda_uploadrr, pasos_uploadrr_json, copia_de_job_id FROM upload_jobs "
+                          "WHERE retry_of_job_id = ?", (jid,)).fetchone()
+    assert tuple(row) == (resumes, '["screens"]', 77)
+
+
 def test_retry_not_found(db_conn):
     result = retry_upload_job(9999)
     assert result.get("error") == "not_found"

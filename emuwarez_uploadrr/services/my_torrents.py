@@ -27,7 +27,7 @@ from ..i18n import N_, t
 from ..integrations.base import IntegrationError, error_inesperado, texto_de_error
 from ..integrations.emu import emu_fetch_all_torrents
 from . import upload_followup
-from .trackers import EMU, Tracker, with_key
+from .trackers import EMU, Tracker, no_key_reason, with_key
 from .settings import ajuste_de_tracker
 
 logger = logging.getLogger(__name__)
@@ -81,7 +81,7 @@ def sync(conn: sqlite3.Connection, now: Optional[datetime] = None) -> tuple[str,
     finally:
         _READING.release()
     if not readings:
-        return "skipped", t("Sin ninguna API key de tracker en Configuración")
+        return "skipped", no_key_reason(conn)
     if len(readings) == 1:
         return readings[0][1:]
     states = {state for _, state, _ in readings}

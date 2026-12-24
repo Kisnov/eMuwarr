@@ -9,7 +9,8 @@ from pathlib import Path
 from ..i18n import N_, t
 from ..integrations.base import texto_de_error
 from . import external_tools as proc
-from .trackers import para_subir
+from .settings import saved_tracker_key
+from .trackers import TRACKERS
 
 
 def _check(name: str, status: str, message: str, details: dict | None = None) -> dict:
@@ -187,7 +188,8 @@ def check_required_secrets() -> dict:
         conn = _connect(db_path)
         try:
             tmdb_ok = bool((get_setting_canonical(conn, "tmdb.api_key") or "").strip())
-            tracker_ok = bool(para_subir(conn))
+            # A paused one counts: its key is there, and pausing it was the user's choice.
+            tracker_ok = any(tr.ids_checked and saved_tracker_key(conn, tr) for tr in TRACKERS.values())
         finally:
             conn.close()
         if tmdb_ok and tracker_ok:

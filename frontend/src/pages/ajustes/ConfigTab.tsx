@@ -3,7 +3,7 @@ import type { MaintenanceStatus } from '../../api/maintenance'
 import type { SettingsData } from '../../api/settings'
 import { ErrorDeCarga } from './ErrorDeCarga'
 import { FieldLayoutContext, Pill, type StatusTone } from './Campo'
-import { otherTrackerHasKey, useConfigForm, type ConfigForm } from './config/useConfigForm'
+import { isPaused, otherTrackerHasKey, useConfigForm, type ConfigForm } from './config/useConfigForm'
 import { BarraGuardado } from './config/BarraGuardado'
 import { AccountCard } from './config/AccountCard'
 import { SessionsCard } from './config/SessionsCard'
@@ -123,7 +123,7 @@ export function validArea(id: string | null | undefined): string | null {
 // The form's fields (its signature keys) by the area that shows them: an area with one of them changed says so.
 const FIELD_AREAS: Record<string, string> = {
   tags: 'emuwarez', gruposPR: 'emuwarez', gruposAnon: 'emuwarez', emuUsername: 'emuwarez', sinGrupo: 'emuwarez', newEmuKey: 'emuwarez',
-  'clearTrackerKey:emu': 'emuwarez',
+  'clearTrackerKey:emu': 'emuwarez', 'pausedTracker:emu': 'emuwarez',
   marcasTrackers: 'otros-trackers',
   newKey: 'tmdb', region: 'tmdb',
   qbitUrl: 'qbittorrent', qbitPublicUrl: 'qbittorrent', qbitTag: 'qbittorrent', qbitUser: 'qbittorrent', qbitPass: 'qbittorrent',
@@ -136,7 +136,7 @@ const FIELD_AREAS: Record<string, string> = {
   uiLanguage: 'interfaz',
 }
 const areaOfField = (k: string) => FIELD_AREAS[k]
-  ?? (k.startsWith('trackerKey:') || k.startsWith('clearTrackerKey:') ? 'otros-trackers' : undefined)
+  ?? (/^(trackerKey|clearTrackerKey|pausedTracker):/.test(k) ? 'otros-trackers' : undefined)
 
 // Areas mounted the first time they open: they ask the server for things (checks, the backup list) that nobody needs
 // before looking. Once open they stay mounted, hidden, like every other area, so their unsaved edits (Diagnóstico's
@@ -241,14 +241,14 @@ function Fact({ k, children }: { k: string; children: ReactNode }) {
 }
 
 /** What stops every upload today, by the saved settings and the checks the backend runs before one
- *  (`upload_checks.py`, `upload_preflight.errores_de_claves`): a tracker key, the TMDb key, at least one image host it
- *  can use (one that needs an API key counts only with its key: `test_image_host` fails it without one) and the allowed
+ *  (`upload_checks.py`, `upload_preflight.errores_de_claves`): a tracker key (a paused tracker's counts: pausing it was
+ *  the user's choice), the TMDb key, at least one image host it can use (one that needs an API key counts only with its key: `test_image_host` fails it without one) and the allowed
  *  roots. The eMuwarez key is only on it while no tracker has a key: the backend asks each upload for its
  *  own tracker's key, so with N.O.B.S's an upload there goes ahead without eMuwarez's (its own pill still says so).
  *  qBittorrent is not on it: without it the backend skips that check and the upload goes ahead, only without seeding. */
 export function missingForUpload(s: SettingsData | null): string[] {
   if (!s) return []
-  const anyTracker = !!s.emu_api_key_configured || otherTrackerHasKey(s)
+  const anyTracker = !!s.emu_api_key_configured || (s.other_trackers ?? []).some(o => o.configured && o.ids_checked)
   return [
     !anyTracker && 'emuwarez',
     !s.tmdb_api_key_configured && 'tmdb',
@@ -288,7 +288,8 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
     case 'emuwarez': {
       const user = form.emuUsername.trim()
       return {
-        status: s?.emu_api_key_configured ? { tone: 'ok', text: t('Configurada') }
+        status: s?.emu_api_key_configured
+          ? isPaused(s, 'emu') ? { tone: 'neutro', text: t('En pausa') } : { tone: 'ok', text: t('Configurada') }
           : { tone: otherTrackerHasKey(s) ? 'neutro' : 'falta', text: t('Sin clave') },
         facts: <>
           {user ? <Fact k={t('Usuario')}>{user}</Fact> : <span>{t('Sin tu usuario de eMuwarez')}</span>}
