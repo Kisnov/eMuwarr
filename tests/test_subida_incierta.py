@@ -161,6 +161,18 @@ def test_subir_de_nuevo_tras_una_incierta_pide_confirmacion(db_conn, tmp_path, s
     assert _nuevas(db_conn, iid) == 1
 
 
+def test_an_old_cli_preflight_does_not_hide_the_uncertain_upload(db_conn, tmp_path, sin_hilos):
+    """An old version's `upload preflight` left a 'ready' row after the uncertain one: failed at startup, it would be
+    the item's latest upload and «Subir» would send it again without asking."""
+    iid = _fila(db_conn, incierta := _incierta(db_conn, tmp_path))["library_item_id"]
+    _trabajo(db_conn, iid, status="ready", stage="preflight", preflight_json="{}")
+
+    reconcile_interrupted_jobs(conn=db_conn)
+
+    r = uq.queue_upload_for_item(iid, conn=db_conn)
+    assert r["status"] == "incierta" and r["incierta_job_id"] == incierta
+
+
 def test_una_incierta_en_emuwarez_no_frena_otro_tracker(db_conn, tmp_path, sin_hilos):
     from tests.test_subida_por_tracker import _clave
     _clave(db_conn, "nobs")
