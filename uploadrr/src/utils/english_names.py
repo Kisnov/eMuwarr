@@ -3,6 +3,8 @@ file, read on 23/12/2026: docs/trackers-ids.md):
 
     Name AKA Original Year S##E## LANGUAGE Cut Ratio Hybrid REPACK Resolution Edition Region 3D SOURCE TYPE Dub Audio HDR Video
 
+A disc or a remux ends in `HDR Video Dub Audio` instead, as in Uploadrr's own templates.
+
 It differs from Uploadrr's own (src/name.py) in the order, in the audio codec (`DD+`) and, above all, in the language tag:
 theirs is about the English dub (`Dual-Audio`, `Dubbed`), not about how many languages there are. Each guide has its own
 idea of the rest (`naming.dub`), so the tag is worked out here from the audio tracks.

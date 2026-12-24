@@ -203,7 +203,7 @@ def find_child_block(lines: list[str], top_block: str, child: str, indent: int =
     start, end = find_top_block(lines, top_block)
     if start < 0:
         return -1, -1
-    pattern = re.compile(rf"^\s{{{indent}}}{re.escape(child)}\s*:")
+    pattern = re.compile(rf"^\s{{{indent}}}{_key_pattern(child)}\s*:")
     child_start = -1
     for i in range(start + 1, end):
         if pattern.match(lines[i]):
@@ -235,7 +235,7 @@ def get_child_inline_mapping(lines: list[str], top_block: str, child: str, inden
     if start < 0:
         return {}
     text = " ".join(lines[start:end])
-    m = re.match(rf"^\s*{re.escape(child)}\s*:\s*(\{{.*\}})\s*(?:#.*)?$", text)
+    m = re.match(rf"^\s*{_key_pattern(child)}\s*:\s*(\{{.*\}})\s*(?:#.*)?$", text)
     if not m:
         return {}
     return _leer_mapa_en_linea(m.group(1)[1:-1]) or {}
@@ -283,11 +283,11 @@ def set_tracker_config(
         trackers_start = len(lines) - 1
 
     emu_start, emu_end = find_child_block(lines, "TRACKERS", tracker, indent=2)
-    if emu_start >= 0 and re.match(rf"^\s{{2}}{re.escape(tracker)}\s*:\s*[^\s#]", lines[emu_start]):
+    if emu_start >= 0 and re.match(rf"^\s{{2}}{_key_pattern(tracker)}\s*:\s*[^\s#]", lines[emu_start]):
         raise no_se_entiende
-    if emu_start < 0 and any(re.match(rf"""^\s+["']?{re.escape(tracker)}["']?\s*:""", line)
+    if emu_start < 0 and any(re.match(rf"^\s+{_key_pattern(tracker)}\s*:", line)
                              for line in lines[trackers_start + 1:trackers_end]):
-        raise no_se_entiende  # con otra sangría o entre comillas: insertar otro bloque lo dejaría repetido
+        raise no_se_entiende  # con otra sangría: insertar otro bloque lo dejaría repetido
     if emu_start >= 0:
         claves = [line for line in lines[emu_start + 1:emu_end] if line.strip() and not line.lstrip().startswith("#")]
         if claves and len(claves[0]) - len(claves[0].lstrip()) != 4:

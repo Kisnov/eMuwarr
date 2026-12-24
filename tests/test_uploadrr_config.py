@@ -9,7 +9,7 @@ import pathlib
 import pytest
 import yaml
 
-from emuwarez_uploadrr.services.uploadrr_yaml import get_block_key, get_child_inline_mapping, set_block_key
+from emuwarez_uploadrr.services.uploadrr_yaml import get_block_key, get_child_inline_mapping, set_block_key, set_child_inline_mapping
 from emuwarez_uploadrr.services.uploadrr_config import (
     FIRMA_ACTUAL,
     FIRMA_ANONIMA,
@@ -45,6 +45,15 @@ def test_a_quoted_key_is_read_and_replaced(written):
     assert get_block_key(lines, "DEFAULT", "img_size") == "500"
     set_block_key(lines, "DEFAULT", "img_size", "350")
     assert yaml.safe_load("\n".join(lines)) == {"DEFAULT": {"img_size": 350, "img_size_other": 1}}
+    assert len(lines) == 3
+
+
+@pytest.mark.parametrize("written", ["client", "'client'", '"client"'])
+def test_a_quoted_child_is_read_and_replaced(written):
+    lines = ["TORRENT_CLIENTS:", "  other: {a: 1}", f"  {written}: {{url: old}}"]
+    assert get_child_inline_mapping(lines, "TORRENT_CLIENTS", "client") == {"url": "old"}
+    set_child_inline_mapping(lines, "TORRENT_CLIENTS", "client", {"url": "new"})
+    assert yaml.safe_load("\n".join(lines)) == {"TORRENT_CLIENTS": {"other": {"a": 1}, "client": {"url": "new"}}}
     assert len(lines) == 3
 
 
@@ -670,15 +679,25 @@ def test_un_comentario_dentro_del_bloque_del_tracker_no_lo_corta():
     ("TRACKERS: {EMU: {api_key: old}, BLU: {useAPI: true}}\n", "EMU"),
     ("TRACKERS:\n  EMU:\n    api_key: old\n  NOBS: {api_key: old, anon: true}\n", "NOBS"),
     ("TRACKERS:\n  EMU:\n      api_key: old\n      anon: true\n", "EMU"),
-    ('TRACKERS:\n  "EMU":\n    api_key: old\n    anon: true\n', "EMU"),
+    ('TRACKERS:\n  "EMU": {api_key: old, anon: true}\n', "EMU"),
+    ('TRACKERS:\n    "EMU":\n        api_key: old\n', "EMU"),
 ], ids=["sangria-de-4", "trackers-en-una-linea", "tracker-en-una-linea", "claves-con-sangria-de-6",
-        "tracker-entre-comillas"])
+        "entre-comillas-en-una-linea", "entre-comillas-con-sangria-de-4"])
 def test_un_bloque_de_tracker_con_otra_forma_falla_en_vez_de_escribir(texto, tracker):
     from emuwarez_uploadrr.services.uploadrr_yaml import set_tracker_config
     lines = texto.splitlines()
     with pytest.raises(ValueError, match=f"TRACKERS.{tracker} del config.yaml"):
         set_tracker_config(lines, tracker, api_key="nueva", anon=False)
     assert lines == texto.splitlines()
+
+
+def test_a_quoted_tracker_is_written_in_its_own_block():
+    from emuwarez_uploadrr.services.uploadrr_yaml import set_tracker_config
+    lines = ["TRACKERS:", '  "EMU":', "    api_key: old", "    anon: true", "  BLU:", "    useAPI: true"]
+    set_tracker_config(lines, "EMU", api_key="nueva", anon=False)
+    assert yaml.safe_load("\n".join(lines))["TRACKERS"] == {
+        "EMU": {"api_key": "nueva", "anon": False}, "BLU": {"useAPI": True}}
+    assert len(lines) == 6
 
 
 def test_una_clave_entre_comillas_se_sustituye_en_vez_de_repetirse():
