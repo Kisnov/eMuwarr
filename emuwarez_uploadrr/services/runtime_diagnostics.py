@@ -189,7 +189,7 @@ def check_required_secrets() -> dict:
         try:
             tmdb_ok = bool((get_setting_canonical(conn, "tmdb.api_key") or "").strip())
             # A paused one counts: its key is there, and pausing it was the user's choice.
-            tracker_ok = any(tr.ids_checked and saved_tracker_key(conn, tr) for tr in TRACKERS.values())
+            tracker_ok = any(tr.ids_checked and not tr.closed and saved_tracker_key(conn, tr) for tr in TRACKERS.values())
         finally:
             conn.close()
         if tmdb_ok and tracker_ok:

@@ -107,6 +107,39 @@ def test_the_first_boot_re_matches_requests_saved_before_the_filter(conn, monkey
     assert app._rematch_for_excluded_groups() is None
 
 
+def test_a_restore_waits_for_the_re_match(conn, monkeypatch, isolated_db):
+    from emuwarez_uploadrr.services import backup_service, requests
+    monkeypatch.setenv("CONFIG_DIR", str(isolated_db))
+    _stale_compatible_request(conn)
+    archive = backup_service.create_config_backup()["archive_path"]
+    during = []
+
+    def restore(_conn):
+        during.append(backup_service.restore_config_backup(
+            archive, dry_run=False, apply=True, confirmation=backup_service.RESTORE_CONFIRMATION))
+
+    monkeypatch.setattr(requests, "_cruzar_todas", restore)
+    requests.rematch_in_background().join()
+    assert during[0]["ok"] is False and during[0]["en_marcha"] is True
+    assert backup_service._rechazo_por_trabajo_en_marcha(isolated_db) is None
+
+
+def test_a_restore_sees_the_re_match_before_its_thread_runs(conn, monkeypatch, isolated_db):
+    import threading
+
+    from emuwarez_uploadrr.services import backup_service, requests
+    before = []
+
+    def start(_thread):
+        before.append(backup_service._background_writers)
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(threading.Thread, "start", start)
+    with pytest.raises(RuntimeError):
+        requests.rematch_in_background()
+    assert before == [1] and backup_service._background_writers == 0
+
+
 def test_a_failed_boot_re_match_is_retried_on_the_next_boot(conn, monkeypatch, isolated_db):
     from emuwarez_uploadrr.database import get_state
     from emuwarez_uploadrr.services import requests

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../api/estadisticas', () => ({
   getEstadisticasCuenta: vi.fn(),
   // Los objetivos (ObjetivosCuenta) tienen su propia prueba: aquí, ninguno.
+  getStatsTrackers: vi.fn(),
   getObjetivos: vi.fn(() => Promise.resolve({ fecha_alta: null, objetivos: [] })),
   guardarObjetivos: vi.fn(),
   // Tus subidas en eMuwarez (MisSubidasEmu) tienen su propia prueba: aquí, sin leer todavía.
@@ -18,12 +19,9 @@ vi.mock('../../api/estadisticas', () => ({
   })),
 }))
 vi.mock('../../api/dashboard', () => ({ getDashboardSummary: vi.fn() }))
-// Los trackers con clave: solo eMuwarez, salvo donde se dice.
-vi.mock('../../api/uploads', () => ({ fetchTrackersParaSubir: vi.fn() }))
 
 import { getDashboardSummary } from '../../api/dashboard'
-import { getEstadisticasCuenta, getMisSubidas, getObjetivos } from '../../api/estadisticas'
-import { fetchTrackersParaSubir } from '../../api/uploads'
+import { getEstadisticasCuenta, getStatsTrackers, getMisSubidas, getObjetivos } from '../../api/estadisticas'
 import { SeccionVisible } from '../../context/SeccionVisible'
 import { SyncContext } from '../../context/SyncContext'
 import type { DashboardSummaryResponse, EstadisticasCuenta, PuntoCuenta, RitmosCuenta } from '../../types/api'
@@ -33,7 +31,7 @@ import { EstadisticasPage } from '../EstadisticasPage'
 
 const pedir = vi.mocked(getEstadisticasCuenta)
 const pedirResumen = vi.mocked(getDashboardSummary)
-const pedirTrackers = vi.mocked(fetchTrackersParaSubir)
+const pedirTrackers = vi.mocked(getStatsTrackers)
 
 const resumen = (extra: Partial<DashboardSummaryResponse> = {}): DashboardSummaryResponse => ({
   library_total: 51372, available: 15861, missing: 57, uploading: 0, completed: 0, unique_content: 283,
@@ -57,13 +55,29 @@ beforeEach(() => {
   pedirResumen.mockReset()
   pedirResumen.mockResolvedValue(resumen())
   pedirTrackers.mockReset()
-  pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }])
+  pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez', status: 'active' }])
 })
 afterEach(desmontar)
 
+// The page inside a section that can be left and come back to without unmounting it.
+async function mountSection() {
+  let show: (visible: boolean) => void = () => {}
+  const Section = () => {
+    const [visible, setVisible] = useState(true)
+    show = setVisible
+    return (
+      <SyncContext.Provider value={{ lastInvalidatedAt: 0 } as never}>
+        <SeccionVisible visible={visible}><EstadisticasPage /></SeccionVisible>
+      </SyncContext.Provider>
+    )
+  }
+  await montar(<Section />)
+  return (visible: boolean) => show(visible)
+}
+
 describe('EstadisticasPage', () => {
   it('con otro tracker con clave, se elige de cuál es la evolución y hay unas «Tus subidas» por tracker', async () => {
-    pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez', status: 'active' }, { id: 'nobs', nombre: 'N.O.B.S', status: 'active' }])
     pedir.mockResolvedValue({ dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01', { hit_and_runs: 1 })] })
     await montar(<EstadisticasPage />)
     await esperar(() => document.querySelector('[aria-label="Tracker de la evolución"]'))
@@ -76,7 +90,7 @@ describe('EstadisticasPage', () => {
   })
 
   it('without the eMuwarez key, shows the first tracker that has one', async () => {
-    pedirTrackers.mockResolvedValue([{ id: 'nobs', nombre: 'N.O.B.S' }])
+    pedirTrackers.mockResolvedValue([{ id: 'nobs', nombre: 'N.O.B.S', status: 'active' }])
     pedir.mockResolvedValue({ dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01', { hit_and_runs: 1 })] })
     await montar(<EstadisticasPage />)
     await esperar(() => texto().includes('H&R en N.O.B.S'))
@@ -84,22 +98,36 @@ describe('EstadisticasPage', () => {
     expect(document.querySelector('#est-grupo-mis-subidas')).toBeNull()
   })
 
+  it('a closed eMuwarez can still be looked at, but the page opens on the tracker in use', async () => {
+    pedirTrackers.mockResolvedValue([{ id: 'nobs', nombre: 'N.O.B.S', status: 'active' }, { id: 'emu', nombre: 'eMuwarez', status: 'closed' }])
+    pedir.mockResolvedValue({ dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01', { hit_and_runs: 1 })] })
+    await montar(<EstadisticasPage />)
+    await esperar(() => texto().includes('H&R en N.O.B.S'))
+    await pulsar(boton('eMuwarez (cerrado)'))
+    await esperar(() => texto().includes('Ya no se lee: la última instantánea es del'))
+    expect(texto()).not.toContain('H&R en')
+    expect(texto()).toContain('No se llegaron a leer antes de que eMuwarez cerrara.')
+    expect(boton('eMuwarez (cerrado)')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('a tracker resumed in Configuración is no longer said to be unread when coming back', async () => {
+    pedirTrackers.mockResolvedValueOnce([{ id: 'emu', nombre: 'eMuwarez', status: 'paused' }])
+      .mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez', status: 'active' }])
+    pedir.mockResolvedValue({ dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01', { hit_and_runs: 1 })] })
+    const show = await mountSection()
+    await esperar(() => texto().includes('Ya no se lee: la última instantánea es del'))
+    await act(async () => { show(false) })
+    await act(async () => { show(true) })
+    await esperar(() => !texto().includes('Ya no se lee: la última instantánea es del'))
+    expect(texto()).toContain('H&R en eMuwarez')
+  })
+
   it('while the next tracker loads, the figures keep the name of the one whose key was removed', async () => {
-    pedirTrackers.mockResolvedValueOnce([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
-      .mockResolvedValue([{ id: 'nobs', nombre: 'N.O.B.S' }])
+    pedirTrackers.mockResolvedValueOnce([{ id: 'emu', nombre: 'eMuwarez', status: 'active' }, { id: 'nobs', nombre: 'N.O.B.S', status: 'active' }])
+      .mockResolvedValue([{ id: 'nobs', nombre: 'N.O.B.S', status: 'active' }])
     pedir.mockImplementation((_dias, id) => id === 'nobs' ? new Promise(() => {})
       : Promise.resolve({ dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01', { hit_and_runs: 1 })] }))
-    let show: (visible: boolean) => void = () => {}
-    const Section = () => {
-      const [visible, setVisible] = useState(true)
-      show = setVisible
-      return (
-        <SyncContext.Provider value={{ lastInvalidatedAt: 0 } as never}>
-          <SeccionVisible visible={visible}><EstadisticasPage /></SeccionVisible>
-        </SyncContext.Provider>
-      )
-    }
-    await montar(<Section />)
+    const show = await mountSection()
     await esperar(() => texto().includes('H&R en eMuwarez'))
     await act(async () => { show(false) })
     await act(async () => { show(true) })
@@ -435,7 +463,7 @@ describe('EstadisticasPage', () => {
   })
 
   it('the heading names the tracker and the toolbar stays while loading, with no snapshots and after an error', async () => {
-    pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez', status: 'active' }, { id: 'nobs', nombre: 'N.O.B.S', status: 'active' }])
     const cabecera = () => document.querySelector('#est-account-heading')?.textContent
     const barra = () => document.querySelector('[aria-label="Tracker de la evolución"]') && document.querySelector('[aria-label="Rango de días"]')
 
@@ -463,7 +491,7 @@ describe('EstadisticasPage', () => {
   })
 
   it('the tracker and the range are the shared segmented control, one option pressed in each', async () => {
-    pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez', status: 'active' }, { id: 'nobs', nombre: 'N.O.B.S', status: 'active' }])
     pedir.mockResolvedValue({ dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01')] })
     await montar(<EstadisticasPage />)
     await esperar(() => document.querySelector('[aria-label="Tracker de la evolución"]'))
@@ -492,7 +520,7 @@ describe('EstadisticasPage', () => {
     }
   })
   it.each(['with history', 'with no snapshots', 'that fails'] as const)('goals being edited keep their draft while another tracker %s is shown', async other => {
-    pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez', status: 'active' }, { id: 'nobs', nombre: 'N.O.B.S', status: 'active' }])
     const history = { dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01'), punto('2026-10-02')] }
     pedir.mockImplementation(async (_dias: number, id?: string) => {
       if (id !== 'nobs' || other === 'with history') return history
@@ -518,7 +546,7 @@ describe('EstadisticasPage', () => {
   })
 
   it('switching tracker keeps the goals\' slot (a note as tall as the goals on another tracker), and the goals come back with eMuwarez\'s figures', async () => {
-    pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
+    pedirTrackers.mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez', status: 'active' }, { id: 'nobs', nombre: 'N.O.B.S', status: 'active' }])
     const datos = { dias: 90, ritmos: SIN_RITMOS, puntos: [punto('2026-10-01'), punto('2026-10-02')] }
     pedir.mockResolvedValue(datos)
     // jsdom lays nothing out: the goals' slot measures 125 px here.

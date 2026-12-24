@@ -39,7 +39,8 @@ KNOWN_VERSIONS = (1,)
 # refuses a file that has them.
 # 8: accepts the description keys (`upload.logo`, `episode_screens` and `thumbnail_width`), which the app applies.
 # 9: names an upload with `naming.format` `english` (`dub`, `language`).
-TRACKER_FILES_READER = 9
+# 10: `site.status` `closed` loads no class for that tracker, not even to take a .torrent; accepts `site.old_domains`.
+TRACKER_FILES_READER = 10
 
 
 def _contract(uploadrr_dir: str | os.PathLike | None) -> dict:

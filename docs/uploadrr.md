@@ -19,8 +19,8 @@ its ids and what its upload does differently). The app's `services/trackers.py` 
 `src/trackers/unit3d_tabla.py` the tracker's class (`class_for("OE")`, which `load_trackers` asks for by the `-tk` name):
 one generic `Unit3dConTabla`, no code per tracker. To upload to it, `load_trackers` leaves out a tracker whose file
 says `ids_checked` false (ids never read from its upload form): nothing is uploaded there, by the app or by hand, though
-`--solo-cliente` and a `--base-desde` source still take a .torrent that is already there. `"tracker_files"` in
-`contrato_eventos.json` is the number of this reading of the files: raise it, and the app's
+`--solo-cliente` and a `--base-desde` source still take a .torrent that is already there. One whose file says `status` `closed` is loaded for nothing, not even
+that. `"tracker_files"` in `contrato_eventos.json` is the number of this reading of the files: raise it, and the app's
 `uploadrr_events.TRACKER_FILES_READER` with it, when Uploadrr reads something else from a file or acts on it another
 way (the app launches no checkout with another number). With `--tracker-files DIR` (global, read in `main()` before
 anything else, like `--config`) every tracker's file comes from that folder and none from `data/trackers`

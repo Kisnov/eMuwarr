@@ -205,7 +205,7 @@ def validate_upload_job_start(job_id: int, conn=None) -> dict:
 
         destino = tracker_del_trabajo(job)
         if not trackers.tiene_clave(conn, destino):
-            errors.append(trackers.pause_reason(conn, destino)
+            errors.append(trackers.hold_reason(conn, destino)
                           or t("API key de {tracker} no configurada.", tracker=destino.nombre))
         elif base_reason := base_only_in_withheld(job, conn, uploadrr_path):
             errors.append(base_reason)
@@ -424,6 +424,8 @@ def _base_sources(job: dict, conn, uploadrr_path: str) -> tuple[list[str] | None
         if not torrent_id.isdecimal():
             continue
         tracker = tracker_del_trabajo(otra)
+        if tracker.closed:  # nobody can resume it: without its torrent in qBittorrent the file is hashed again
+            continue
         if key_withheld(conn, tracker):
             withheld.append(tracker.nombre)
         else:

@@ -297,6 +297,29 @@ def test_the_sources_are_those_of_the_launch_not_of_the_wait(db_conn, tmp_path, 
         assert not launched and job["status"] == "failed" and "en pausa" in job["error_message"]
 
 
+def test_a_closed_tracker_is_not_a_source_and_does_not_stop_the_upload(db_conn, tmp_path, monkeypatch):
+    """Nobody can resume it: the file is hashed again, unless qBittorrent still has that torrent."""
+    from emuwarez_uploadrr.services import trackers
+    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarez_uploadrr.services.upload_execution.consultas import base_only_in_withheld
+    uploadrr = _uploadrr_con_varias_fuentes(db_conn, tmp_path)
+    iid, _emu, ruta = _emu_completada(db_conn, tmp_path)
+    nobs = _trabajo(db_conn, iid, tracker="nobs", status="ready", prepared_path=str(ruta), reanuda_uploadrr=1)
+    for tracker in ("emu", "nobs"):
+        set_setting(db_conn, f"{tracker}.api_key", f"clave-{tracker}")
+    db_conn.commit()
+    assert _fuentes(_comando(db_conn, nobs)) == ["EMU:42"]
+    object.__setattr__(trackers.EMU, "closed", True)
+    try:
+        assert _fuentes(_comando(db_conn, nobs)) == []
+        assert base_only_in_withheld(get_upload_job(nobs, conn=db_conn), db_conn, str(uploadrr)) is None
+        _qbit(monkeypatch, db_conn, [{**_entero(ruta), "hash": HASH_EMU}])
+        assert _fuentes(_comando(db_conn, nobs)) == [f"QBIT:{HASH_EMU}"]
+    finally:
+        object.__setattr__(trackers.EMU, "closed", False)
+
+
 def test_old_uploadrr_gets_a_single_tracker_source(db_conn, tmp_path, monkeypatch):
     """A checkout without `base_desde_varias` takes one TRACKER:ID (a second one, or QBIT:, would fail its argv)."""
     from emuwarez_uploadrr.services.settings import set_setting

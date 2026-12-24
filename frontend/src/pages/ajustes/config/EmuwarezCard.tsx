@@ -6,7 +6,8 @@ import { InfoIcon } from '../../../components/InfoIcon'
 import { Campo, EstadoSecreto, Interruptor, QuitarClave, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { PausarTracker } from './PausarTracker'
-import { alternar, isPaused, otherTrackerHasKey, type ConfigForm } from './useConfigForm'
+import { TrackerCerrado } from './TrackerCerrado'
+import { alternar, isClosed, isPaused, otherTrackerHasKey, type ConfigForm } from './useConfigForm'
 import { t } from '../../../i18n'
 
 export function EmuwarezCard({ form }: { form: ConfigForm }) {
@@ -18,6 +19,7 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
   const quitar = !!clearTrackerKeys.emu
   const setQuitar = (q: boolean) => setClearTrackerKeys(prev => ({ ...prev, emu: q }))
   const configurada = settings?.emu_api_key_configured
+  const closed = isClosed(settings, 'emu')
   const prueba = usePrueba(JSON.stringify([clave, quitar]), 'emuwarez')
 
   function anadirTag() {
@@ -32,41 +34,47 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
         icono={<ServiceIcon type="emu" size={18} />}
         titulo="eMuwarez"
         lateral={<EstadoSecreto configurado={configurada} enmascarado={settings?.emu_api_key_masked} optional={otherTrackerHasKey(settings)}
-          paused={isPaused(settings, 'emu')} />}
+          paused={isPaused(settings, 'emu')} closed={closed} />}
         descripcion={t('El tracker principal: su clave para subir y leer peticiones, tu usuario y los grupos con los que subes.')}
       />
-      <Campo
-        etiqueta={configurada ? t('Nueva API key') : 'API key'}
-        nota={configurada ? t('dejar vacío para mantener la actual') : undefined}
-        ayuda={t('Usada para leer el catálogo y las peticiones de eMuwarez.')}
-      >
-        {c => (
-          <>
-            <input
-              {...c}
-              type="password"
-              className="form-input"
-              value={newEmuKey}
-              onChange={e => { setNewEmuKey(e.target.value); if (quitar) setQuitar(false) }}
-              placeholder={quitar ? t('Se quitará al guardar') : t('API key de eMuwarez')}
-              autoComplete="new-password"
-            />
-            {configurada && !newEmuKey && <QuitarClave quitar={quitar} onCambio={setQuitar} />}
-            <div className="aj-acciones aj-acciones--en-control">
-              <button
-                className="btn btn-secondary btn-sm"
-                onClick={() => prueba.probar(() => testEmuwarezConnection(clave ? { api_key: clave } : {}))}
-                disabled={prueba.probando}
-                type="button"
-              >
-                {prueba.probando ? t('Probando…') : t('Probar conexión')}
-              </button>
-              <ResultadoPrueba resultado={prueba.resultado} />
-            </div>
-          </>
-        )}
-      </Campo>
-      {configurada && !quitar && <PausarTracker id="emu" nombre="eMuwarez" form={form} />}
+      {closed ? (
+        <TrackerCerrado nombre="eMuwarez" configurado={configurada} enmascarado={settings?.emu_api_key_masked} quitar={quitar} setQuitar={setQuitar} />
+      ) : (
+        <>
+          <Campo
+            etiqueta={configurada ? t('Nueva API key') : 'API key'}
+            nota={configurada ? t('dejar vacío para mantener la actual') : undefined}
+            ayuda={t('Usada para leer el catálogo y las peticiones de eMuwarez.')}
+          >
+            {c => (
+              <>
+                <input
+                  {...c}
+                  type="password"
+                  className="form-input"
+                  value={newEmuKey}
+                  onChange={e => { setNewEmuKey(e.target.value); if (quitar) setQuitar(false) }}
+                  placeholder={quitar ? t('Se quitará al guardar') : t('API key de eMuwarez')}
+                  autoComplete="new-password"
+                />
+                {configurada && !newEmuKey && <QuitarClave quitar={quitar} onCambio={setQuitar} />}
+                <div className="aj-acciones aj-acciones--en-control">
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => prueba.probar(() => testEmuwarezConnection(clave ? { api_key: clave } : {}))}
+                    disabled={prueba.probando}
+                    type="button"
+                  >
+                    {prueba.probando ? t('Probando…') : t('Probar conexión')}
+                  </button>
+                  <ResultadoPrueba resultado={prueba.resultado} />
+                </div>
+              </>
+            )}
+          </Campo>
+          {configurada && !quitar && <PausarTracker id="emu" nombre="eMuwarez" form={form} />}
+        </>
+      )}
       <Campo
         etiqueta={t('Mi usuario de eMuwarez')}
         ayuda={t('Para reconocer tus peticiones en «Mis peticiones».')}

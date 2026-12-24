@@ -48,7 +48,7 @@ from ..integrations.qbittorrent import ErrorQbit, qbit_listar_torrents
 from .ajustes_registro import error_de_url_publica
 from . import upload_folder
 from .settings import get_setting_canonical
-from .trackers import EMU, POR_DEFECTO, TRACKERS
+from .trackers import POR_DEFECTO, TRACKERS
 
 logger = logging.getLogger(__name__)
 
@@ -116,8 +116,6 @@ def _numero(valor: Any, por_defecto: Optional[float] = None) -> Optional[float]:
 
 
 _URL_RE = re.compile(r"https?://\S+", re.I)
-# Los dominios de cada tracker; el de antes de eMuwarez (esquema 39) sigue en los comentarios de sus torrents viejos.
-_DOMINIOS_VIEJOS = {EMU.id: ("emuwarez.com",)}
 
 
 def _host(url: Any) -> str:
@@ -145,8 +143,8 @@ def _es_de(hosts: list[str], dominios: set[str]) -> bool:
 
 def _dominios(tracker_id: str, result_url: Optional[str] = None) -> set[str]:
     tracker = TRACKERS.get(tracker_id)
-    dominios = {_host(tracker.url)} if tracker else set()
-    dominios |= set(_DOMINIOS_VIEJOS.get(tracker_id, ()))
+    # The ones it had before (`site.old_domains`) are still in the comments of its old torrents.
+    dominios = {_host(tracker.url), *tracker.old_domains} if tracker else set()
     if result_url:
         dominios.add(_host(result_url))  # el origen que usó de verdad, aunque se haya cambiado en sus ajustes
     return {d for d in dominios if d}

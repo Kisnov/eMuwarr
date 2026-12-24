@@ -14,7 +14,9 @@ from datetime import datetime, timedelta
 from statistics import median
 from typing import Any, Optional
 
-from .trackers import EMU, Tracker
+from . import my_torrents
+from .settings import is_paused
+from .trackers import EMU, TRACKERS, Tracker, hold_reason, para_subir
 
 logger = logging.getLogger(__name__)
 
@@ -87,12 +89,33 @@ def save_snapshot(conn: sqlite3.Connection, data: dict[str, Any], now: Optional[
 
 def account_series(conn: sqlite3.Connection, days: int, now: Optional[datetime] = None, *,
                    tracker: Tracker = EMU) -> list[dict[str, Any]]:
-    """Las instantáneas de `tracker` de los últimos `dias` días (hoy incluido), de la más antigua a la más reciente."""
-    since = ((now or datetime.now()) - timedelta(days=days - 1)).strftime("%Y-%m-%d")
+    """Las instantáneas de `tracker` de los últimos `dias` días (hoy incluido), de la más antigua a la más reciente.
+    Those of a paused or closed tracker count back from its last one: from today they would run out."""
+    last = now or datetime.now()
+    if tracker.closed or is_paused(conn, tracker):
+        day = conn.execute("SELECT MAX(dia) FROM perfil_historial WHERE tracker = ?", (tracker.id,)).fetchone()[0]
+        last = datetime.strptime(day, "%Y-%m-%d") if day else last
+    since = (last - timedelta(days=days - 1)).strftime("%Y-%m-%d")
     rows = conn.execute(
         f"SELECT dia, {', '.join(_COLUMNS)} FROM perfil_historial WHERE tracker = ? AND dia >= ? ORDER BY dia",
         (tracker.id, since))
     return [dict(f) for f in rows]
+
+
+def trackers_with_figures(conn: sqlite3.Connection) -> list[dict[str, str]]:
+    """The trackers whose account there is something to say about: those you can upload to and, after them, the paused
+    or closed ones that left snapshots or a reading of your uploads. With none of those, eMuwarez if it is on hold: the
+    page shows it by default, and must not say it is about to be read."""
+    active = para_subir(conn)
+    rows = [{"id": tr.id, "nombre": tr.nombre, "status": "active"} for tr in active]
+    for tr in TRACKERS.values():
+        if hold_reason(conn, tr):
+            if my_torrents.reading_of(conn, tr) or conn.execute(
+                    "SELECT 1 FROM perfil_historial WHERE tracker = ? LIMIT 1", (tr.id,)).fetchone():
+                rows.append({"id": tr.id, "nombre": tr.nombre, "status": "closed" if tr.closed else "paused"})
+    if not rows and hold_reason(conn, EMU):
+        rows.append({"id": EMU.id, "nombre": EMU.nombre, "status": "closed" if EMU.closed else "paused"})
+    return rows
 
 
 def account_rates(conn: sqlite3.Connection, now: Optional[datetime] = None, *,

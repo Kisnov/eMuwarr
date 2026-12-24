@@ -25,9 +25,9 @@ def test_each_tracker_is_a_class_made_from_its_file(tracker):
     assert issubclass(cls, Unit3dConTabla) and cls.tracker == cls.__name__ == tracker
     assert cls is class_for(tracker)  # made once: what a test patches is what load_trackers hands out
     definition = tracker_definition.load(unit3d_tabla.definition_path(tracker))
-    loaded = {tracker: {"class": cls, "type": "unit3d"}} if definition["site"]["ids_checked"] else {}
-    assert load_trackers([tracker.lower()], CONFIG) == loaded
-    assert load_trackers([tracker], CONFIG, for_upload=False) == {tracker: {"class": cls, "type": "unit3d"}}
+    loaded = {tracker: {"class": cls, "type": "unit3d"}} if definition["site"]["status"] == "open" else {}
+    assert load_trackers([tracker], CONFIG, for_upload=False) == loaded
+    assert load_trackers([tracker.lower()], CONFIG) == (loaded if definition["site"]["ids_checked"] else {})
     assert cls.domain == definition["site"]["url"] and cls.allowed_imghosts == list(definition["image_hosts"])
 
 
@@ -67,6 +67,14 @@ def test_a_tracker_whose_ids_are_unchecked_is_not_loaded_to_upload_to_it(carpeta
     (carpeta / "EMU.json").write_text(json.dumps(raw), encoding="utf-8")
     unit3d_tabla._CLASSES.clear()
     assert load_trackers(["EMU"], CONFIG) == {}
+
+
+def test_a_closed_tracker_is_loaded_for_nothing(carpeta):
+    """`site.status` closed: not to upload, nor to take a .torrent that was there (`--solo-cliente`, `--base-desde`)."""
+    raw = json.loads((Path(__file__).resolve().parents[1] / "data" / "trackers" / "EMU.json").read_text(encoding="utf-8"))
+    raw["site"]["status"] = "closed"
+    (carpeta / "EMU.json").write_text(json.dumps(raw), encoding="utf-8")
+    assert load_trackers(["EMU"], CONFIG) == {} == load_trackers(["EMU"], CONFIG, for_upload=False)
 
 
 @pytest.mark.parametrize("break_it", [

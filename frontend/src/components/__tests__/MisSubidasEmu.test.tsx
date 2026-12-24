@@ -49,7 +49,7 @@ describe('MisSubidasEmu', () => {
 
   it('con otro tracker, lo pide a ese, lo nombra y enlaza a su ficha', async () => {
     pedir.mockResolvedValue(respuesta([torrent(1)], { url: 'https://nobs.rawsmoke.net' }))
-    await montar(<MisSubidasEmu visible tracker={{ id: 'nobs', nombre: 'N.O.B.S' }} />)
+    await montar(<MisSubidasEmu visible tracker={{ id: 'nobs', nombre: 'N.O.B.S', status: 'active' }} />)
     await esperar(() => document.querySelector('tbody'))
     expect(pedir).toHaveBeenCalledWith('nobs')
     expect(document.querySelector('h2')!.textContent).toBe('Tus subidas en N.O.B.S')

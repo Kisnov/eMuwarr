@@ -4,7 +4,8 @@ import { usePrueba } from '../../../hooks/usePrueba'
 import { Campo, EstadoSecreto, QuitarClave, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
 import { PausarTracker } from './PausarTracker'
-import { alternar, isPaused, type ConfigForm } from './useConfigForm'
+import { TrackerCerrado } from './TrackerCerrado'
+import { alternar, isClosed, isPaused, type ConfigForm } from './useConfigForm'
 import { LogoTracker } from '../../../components/LogoTracker'
 import { IconoDesplegar, IconoEnchufe } from '../../../components/Iconos'
 import { t } from '../../../i18n'
@@ -103,7 +104,7 @@ export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
   const { settings, trackerKeys, setTrackerKeys, clearTrackerKeys, setClearTrackerKeys } = form
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const others = settings?.other_trackers ?? []
-  const names = others.map(o => o.nombre)
+  const names = others.filter(o => !isClosed(settings, o.id)).map(o => o.nombre)
   const list = names.length > 1 ? t('{list} y {last}', { list: names.slice(0, -1).join(', '), last: names[names.length - 1] }) : names[0] ?? t('otros trackers')
   return (
     <div className="placeholder-card">
@@ -116,25 +117,35 @@ export function OtrosTrackersCard({ form }: { form: ConfigForm }) {
         {others.map(({ id, nombre, configured, masked }) => {
           const isOpen = !!expanded[id]
           const paused = configured && isPaused(settings, id)
+          const closed = isClosed(settings, id)
+          const inUse = configured && !paused && !closed
+          const quitar = !!clearTrackerKeys[id]
+          const setQuitar = (q: boolean) => setClearTrackerKeys(prev => ({ ...prev, [id]: q }))
           return (
             <li key={id} className={`aj-tracker${isOpen ? ' aj-tracker--open' : ''}`} data-name={nombre}>
               <button type="button" className="aj-tracker__cabecera" aria-expanded={isOpen} aria-controls={`aj-tracker-${id}`}
                 onClick={() => setExpanded(a => ({ ...a, [id]: !a[id] }))}>
                 <LogoTracker tracker={id} nombre={nombre} size={18} conNombre />
                 {/* Optional: a tracker without a key is just not offered, so its state is neutral, not an error. */}
-                <span className={`aj-estado aj-estado--${configured && !paused ? 'ok' : 'neutro'} aj-tracker__estado`}>
-                  {configured && !paused && <span className="aj-estado__punto" aria-hidden />}
-                  {paused ? t('En pausa') : configured ? t('Configurada') : t('Sin clave')}
+                <span className={`aj-estado aj-estado--${inUse ? 'ok' : 'neutro'} aj-tracker__estado`}>
+                  {inUse && <span className="aj-estado__punto" aria-hidden />}
+                  {closed ? t('Cerrado') : paused ? t('En pausa') : configured ? t('Configurada') : t('Sin clave')}
                 </span>
                 <span className="aj-tracker__flecha"><IconoDesplegar abierto={isOpen} size={12} /></span>
               </button>
               {/* Stays mounted when collapsed: what was typed is kept and the settings search finds it. */}
               <div id={`aj-tracker-${id}`} className="aj-tracker__cuerpo" hidden={!isOpen}>
-                <ClaveTracker id={id} nombre={nombre} configurado={configured} enmascarado={masked} paused={paused}
-                  valor={trackerKeys[id] ?? ''} setValor={v => setTrackerKeys(k => ({ ...k, [id]: v }))}
-                  quitar={!!clearTrackerKeys[id]} setQuitar={q => setClearTrackerKeys(prev => ({ ...prev, [id]: q }))} />
-                {configured && !clearTrackerKeys[id] && <PausarTracker id={id} nombre={nombre} form={form} />}
-                <MarcasTracker id={id} nombre={nombre} form={form} />
+                {closed ? (
+                  <TrackerCerrado nombre={nombre} configurado={configured} enmascarado={masked} quitar={quitar} setQuitar={setQuitar} />
+                ) : (
+                  <>
+                    <ClaveTracker id={id} nombre={nombre} configurado={configured} enmascarado={masked} paused={paused}
+                      valor={trackerKeys[id] ?? ''} setValor={v => setTrackerKeys(k => ({ ...k, [id]: v }))}
+                      quitar={quitar} setQuitar={setQuitar} />
+                    {configured && !quitar && <PausarTracker id={id} nombre={nombre} form={form} />}
+                    <MarcasTracker id={id} nombre={nombre} form={form} />
+                  </>
+                )}
               </div>
             </li>
           )

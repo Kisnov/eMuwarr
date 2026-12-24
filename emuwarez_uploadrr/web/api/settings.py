@@ -54,7 +54,7 @@ OUTSIDE_REGISTRY: frozenset[str] = frozenset({
     # The other trackers' API keys (ajustes_registro, `tracker`): a list in the GET, a dict in the PUT.
     "other_trackers", "tracker_api_keys",
     # The trackers paused in Configuración, eMuwarez too: their ids in the GET, only the switches changed in the PUT.
-    "paused_trackers", "tracker_paused",
+    "paused_trackers", "tracker_paused", "closed_trackers",
     "notify_event_types", "notify_ui_events", "notify_discord_events", "notify_telegram_events",
     # Calculado: hay host de qBittorrent o proxy de qui.
     "qbit_configured",
@@ -95,6 +95,8 @@ class SettingsResponse(BaseModel):
     other_trackers: list[dict] = []
     # The trackers paused («Pausar»), eMuwarez too: with their key kept, but neither read nor uploaded to.
     paused_trackers: list[str] = []
+    # The trackers whose site is gone (`site.status` in their file): their saved key can only be removed.
+    closed_trackers: list[str] = []
     # Las marcas de los grupos en cada otro tracker ({id: {personal_release, anonimos}}); None: las de eMuwarez.
     marcas_por_tracker: dict[str, Optional[TrackerTags]] = {}
     # qBittorrent (torrent client used by Uploadrr)
@@ -356,6 +358,7 @@ def _build_response(conn) -> SettingsResponse:
         **plain,
         other_trackers=other_trackers,
         paused_trackers=[tr.id for tr in TRACKERS.values() if is_paused(conn, tr)],
+        closed_trackers=[tr.id for tr in TRACKERS.values() if tr.closed],
         upload_tags=_read_upload_tags(conn),
         upload_tags_personal_release=personal_release_groups(conn),
         upload_tags_anonimos=anonymous_groups(conn),
@@ -444,6 +447,11 @@ def update_settings(
     if without_key:
         errors.append(i18n.t("tracker_api_keys: trackers desconocidos: {trackers}",
                              trackers=", ".join(sorted(without_key))))
+
+    # eMuwarez's own is refused below, when it is tested.
+    for tr in TRACKERS.values():
+        if tr.closed and ((body.tracker_api_keys or {}).get(tr.id) or "").strip():
+            errors.append(i18n.t("{nombre} ha cerrado: no se guarda ninguna clave suya.", nombre=tr.nombre))
 
     not_trackers = set(body.tracker_paused or ()) - set(TRACKERS)
     if not_trackers:
