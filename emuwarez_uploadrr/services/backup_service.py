@@ -11,6 +11,7 @@ import re
 import secrets
 import shutil
 import sqlite3
+import sys
 import tarfile
 import tempfile
 import threading
@@ -375,6 +376,16 @@ class _GzipAcotado(gzip.GzipFile):
         return super().read(size)
 
 
+class _SinDispersos(tarfile.TarInfo):
+    """Refuses sparse files: a small one can list millions of pieces or unpack to far more than the size it declares.
+    The app's backups never have any."""
+
+    def _rechazar(self, *_args: object) -> tarfile.TarInfo:
+        raise tarfile.ReadError("sparse files are not allowed")
+
+    _proc_sparse = _proc_gnusparse_00 = _proc_gnusparse_01 = _proc_gnusparse_10 = _rechazar
+
+
 @contextmanager
 def _sin_recursion() -> Iterator[None]:
     """tarfile calls itself for each extended header in a row: too many of them are one more unreadable backup."""
@@ -388,15 +399,21 @@ def _sin_recursion() -> Iterator[None]:
 def _abrir_copia(ruta: Path) -> Iterator[tarfile.TarFile]:
     with _GzipAcotado(ruta, "rb") as gz:
         with _sin_recursion():  # opening it already reads the first header
-            tar = tarfile.open(fileobj=gz, mode="r:")
+            tar = tarfile.open(fileobj=gz, mode="r:", tarinfo=_SinDispersos)
         with tar:
             yield tar
 
 
 def _miembros(tar: tarfile.TarFile) -> Iterator[tarfile.TarInfo]:
     """The files of a backup opened with `_abrir_copia`, header by header. Go through it before reading any file."""
+    retenido = 0
     with _sin_recursion():
-        yield from tar
+        for miembro in tar:
+            # Each file keeps its own copy of the global headers.
+            retenido += sys.getsizeof(miembro.pax_headers)
+            if retenido > _LIMITE_CABECERAS:
+                raise tarfile.ReadError("too many headers")
+            yield miembro
     tar.fileobj.listando = False
 
 
@@ -411,25 +428,38 @@ def _ocupa(config_dir: Path, nombre: str) -> int:
         return 0
 
 
-def _motivo_por_tamano(tar: tarfile.TarFile, config_dir: Path) -> str | None:
+def _motivo_por_tamano(tar: tarfile.TarFile, config_dir: Path | None) -> str | None:
     """Why the backup is too big to unpack here, or None. It goes header by header and stops at the first one over a
-    limit, before decompressing that file, so call it before anything that lists the whole archive."""
+    limit, before decompressing that file, so call it before anything that lists the whole archive. Without
+    `config_dir` the free disk doesn't count."""
     # The database is unpacked in the temporary folder too, to look at it.
     libre_temporal = shutil.disk_usage(tempfile.gettempdir()).free
-    libre = shutil.disk_usage(config_dir).free if config_dir.is_dir() else libre_temporal
+    libre = shutil.disk_usage(config_dir).free if config_dir and config_dir.is_dir() else libre_temporal
     total = nuevo = 0
     for n, miembro in enumerate(_miembros(tar), 1):
         tamano = max(0, miembro.size)
         total += tamano
-        nuevo += tamano if miembro.name == _DB_NAME else max(0, tamano - _ocupa(config_dir, miembro.name))
         if n > LIMITE_ARCHIVOS:
             return t("La copia no es válida: tiene demasiados archivos")
         if total > LIMITE_DESCOMPRIMIDO_BYTES:
             return t("La copia no es válida: descomprimida es demasiado grande")
+        if config_dir is None:
+            continue
+        nuevo += tamano if miembro.name == _DB_NAME else max(0, tamano - _ocupa(config_dir, miembro.name))
         if nuevo > libre or (miembro.name == _DB_NAME and miembro.size > libre_temporal):
             return t("La copia no cabe en el disco: descomprimida ocupa más que los {mb} MB libres",
                      mb=(libre if nuevo > libre else libre_temporal) // 1024 ** 2)
     return None
+
+
+def _motivo_para_no_deshacer(previa: Path) -> str | None:
+    """Why the copy just made of the current configuration couldn't be restored later, or None. The free disk doesn't
+    count: undoing the restore frees what it took."""
+    try:
+        with _abrir_copia(previa) as tar:
+            return _motivo_por_tamano(tar, None)
+    except _TAR_ILEGIBLE as exc:
+        return texto_de_error(exc)
 
 
 def _motivo_de_rechazo(tar: tarfile.TarFile, config_dir: Path) -> str | None:
@@ -888,6 +918,11 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
             return {"ok": False, "dry_run": False,
                     "error": t("No se ha restaurado nada: no se pudo guardar antes la configuración actual "
                                "({motivo})", motivo=texto_de_error(exc))}
+        if motivo := _motivo_para_no_deshacer(Path(previa["archive_path"])):
+            Path(previa["archive_path"]).unlink(missing_ok=True)
+            return {"ok": False, "dry_run": False,
+                    "error": t("No se ha restaurado nada: no se pudo guardar antes la configuración actual "
+                               "({motivo})", motivo=motivo)}
         _retirar_antiguas(Path(previa["archive_path"]).parent, PREFIJO_ANTES_DE_RESTAURAR,
                           _COPIAS_ANTES_DE_RESTAURAR, salvo=(path.name, previa["archive_name"]))
 

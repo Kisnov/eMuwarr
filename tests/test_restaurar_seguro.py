@@ -848,3 +848,61 @@ def test_el_tamano_de_un_fichero_de_fuera_no_se_mira(cfg, tmp_path):
     (tmp_path / "fuera.txt").write_bytes(bytes(100))
     assert backup_service._ocupa(cfg, "../fuera.txt") == 0
     assert backup_service._ocupa(cfg, str(tmp_path / "fuera.txt")) == 0
+
+
+def test_las_cabeceras_globales_cuentan_por_cada_fichero_que_las_guarda(cfg, tmp_path, monkeypatch):
+    monkeypatch.setattr(backup_service, "_LIMITE_CABECERAS", 500_000)
+    ruta = tmp_path / "x.tar.gz"
+    with gzip.open(ruta, "wb") as gz:
+        gz.write(tarfile.TarInfo.create_pax_global_header({f"c{n}": "x" for n in range(500)}))
+        for n in range(200):
+            gz.write(tarfile.TarInfo(f"nota{n}.txt").tobuf())
+        gz.write(bytes(1024))
+    assert "no es un backup" in _aplicar(str(ruta))["error"]
+
+
+def _disperso_antiguo() -> bytes:
+    info = tarfile.TarInfo("nota.txt")
+    info.type, info.size = tarfile.GNUTYPE_SPARSE, 512
+    cabecera = bytearray(info.tobuf(tarfile.GNU_FORMAT))
+    cabecera[483:495] = b"00000000000\0"  # the size it declares once unpacked
+    cabecera[148:156] = b" " * 8
+    cabecera[148:156] = b"%06o\0 " % sum(cabecera)
+    return bytes(cabecera) + bytes(512)
+
+
+def _disperso_pax(campos: dict[str, str], datos: bytes = b"") -> bytes:
+    info = tarfile.TarInfo("nota.txt")
+    info.size, info.pax_headers = len(datos), campos
+    return info.tobuf(tarfile.PAX_FORMAT) + datos
+
+
+@pytest.mark.parametrize("miembro", [
+    _disperso_antiguo(),
+    _disperso_pax({"GNU.sparse.map": "0,1,2,1", "GNU.sparse.size": "3"}),
+    _disperso_pax({"GNU.sparse.size": "3", "GNU.sparse.numblocks": "1"}),
+    _disperso_pax({"GNU.sparse.major": "1", "GNU.sparse.minor": "0", "GNU.sparse.realsize": "3"},
+                  b"1\n0\n0\n".ljust(512, b"\0")),
+], ids=["antiguo", "0.1", "0.0", "1.0"])
+def test_una_copia_con_un_fichero_disperso_se_rechaza(cfg, tmp_path, miembro):
+    ruta = tmp_path / "x.tar.gz"
+    with gzip.open(ruta, "wb") as gz:
+        gz.write(miembro + bytes(1024))
+    with tarfile.open(ruta) as tar:
+        assert tar.getmembers()[0].issparse()
+    assert "no es un backup" in _aplicar(str(ruta))["error"]
+
+
+def test_no_se_restaura_si_la_copia_para_deshacerlo_no_se_podria_restaurar(cfg, tmp_path, monkeypatch):
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    with db() as conn:
+        set_state(conn, "marca", "despues")
+    for n in range(5):
+        (cfg / f"nota{n}.txt").write_text("x")
+    monkeypatch.setattr(backup_service, "LIMITE_ARCHIVOS", 3)
+
+    resultado = _aplicar(archivo)
+
+    assert not resultado["ok"] and "demasiados archivos" in resultado["error"]
+    assert _marca(cfg) == "despues"
+    assert not list(backup_service.get_backup_dir().glob("*antes_de_restaurar*"))

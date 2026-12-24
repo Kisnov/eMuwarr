@@ -34,7 +34,7 @@ import threading
 import time
 import urllib.parse
 import zlib
-from typing import Any, Callable, Optional, TypeVar
+from typing import Any, Callable, Iterator, Optional, TypeVar
 
 import httpx
 
@@ -46,6 +46,9 @@ _MAX_REDIRECCIONES = 10  # el max_redirections de urllib
 # films, and still an end for one that never stops. An error's body only needs its message.
 _MAX_BYTES_RESPUESTA = 512 * 1024 ** 2
 _MAX_BYTES_ERROR = 1024 ** 2
+_TROZO = 64 * 1024
+# What zlib needs to know to read each Content-Encoding.
+_VENTANAS = {"gzip": 16 + zlib.MAX_WBITS, "x-gzip": 16 + zlib.MAX_WBITS, "deflate": zlib.MAX_WBITS}
 
 # httpx apunta cada petición en INFO con la URL entera, y la de eMuwarez y TMDb lleva la clave: que no llegue a
 # app.log ni a la consola, aunque nadie haya llamado a setup_app_logging (la CLI). Sus avisos sí pasan.
@@ -169,6 +172,41 @@ def _fuera_de_plazo() -> bool:
     return hasta is not None and time.monotonic() > hasta
 
 
+def _trozos(recibida: httpx.Response, descomprimir: bool) -> Iterator[bytes]:
+    """The body in pieces of a bounded size, decompressed here rather than by httpx: it would inflate a whole chunk at
+    once, and says nothing of one that inflates to nothing. An encoding that wasn't asked for is left as it came."""
+    partes = [p.strip().lower() for p in recibida.headers.get("content-encoding", "").split(",")]
+    codificacion = ",".join(p for p in partes if p and p != "identity")
+    ventana = _VENTANAS.get(codificacion) if descomprimir else None
+    zip_ = zlib.decompressobj(ventana) if ventana is not None else None
+    primero = True
+    recibido = 0
+    for crudo in recibida.iter_raw():
+        # httpx's read timeout is per chunk: a server dripping bytes would never reach it.
+        if _fuera_de_plazo():
+            raise httpx.ReadTimeout("out of time")
+        recibido += len(crudo)  # what decompresses to nothing, or comes after the end, has to stop too
+        if recibido > _MAX_BYTES_RESPUESTA:
+            raise ErrorConexion(t("la respuesta es demasiado grande"), legible=True)
+        if zip_ is None:
+            yield crudo
+            continue
+        while not zip_.eof:
+            try:
+                trozo = zip_.decompress(crudo, _TROZO)
+            except zlib.error as exc:
+                if not (primero and codificacion == "deflate"):
+                    raise httpx.DecodingError(str(exc)) from exc
+                zip_, primero = zlib.decompressobj(-zlib.MAX_WBITS), False  # deflate may come raw
+                continue
+            primero = False
+            crudo = zip_.unconsumed_tail
+            if trozo:
+                yield trozo
+            if not crudo and len(trozo) < _TROZO:
+                break
+
+
 def _leer(recibida: httpx.Response, limite: Optional[int]) -> httpx.Response:
     """The response with its body read, and its connection released.
 
@@ -176,13 +214,13 @@ def _leer(recibida: httpx.Response, limite: Optional[int]) -> httpx.Response:
     asked not to can't inflate the memory with a small gzip. Without it the body is decompressed and has to fit in
     `_MAX_BYTES_RESPUESTA`; an error's body is cut at `_MAX_BYTES_ERROR`. The response returned has no
     Content-Encoding or Content-Length: its body is already what was read."""
-    cortar = limite is not None or recibida.status_code >= 400
-    tope = limite if limite is not None else _MAX_BYTES_ERROR if cortar else _MAX_BYTES_RESPUESTA
+    es_error = recibida.status_code >= 400
+    cortar = limite is not None or es_error
+    tope = _MAX_BYTES_RESPUESTA if limite is None else limite
+    if es_error:
+        tope = min(tope, _MAX_BYTES_ERROR)
     cuerpo = bytearray()
-    for trozo in recibida.iter_bytes() if limite is None else recibida.iter_raw():
-        # httpx's read timeout is per chunk: a server dripping bytes would never reach it.
-        if _fuera_de_plazo():
-            raise httpx.ReadTimeout("out of time")
+    for trozo in _trozos(recibida, descomprimir=limite is None):
         if not cortar and len(cuerpo) + len(trozo) > tope:
             raise ErrorConexion(t("la respuesta es demasiado grande"), legible=True)
         cuerpo.extend(trozo[: tope - len(cuerpo)])
@@ -322,8 +360,9 @@ def pedir(
     cabeceras = dict(cabeceras or {})
     if contenido is not None and not any(k.lower() == "content-type" for k in cabeceras):
         cabeceras["Content-Type"] = "application/x-www-form-urlencoded"
-    if limite is not None and not any(k.lower() == "accept-encoding" for k in cabeceras):
-        cabeceras["Accept-Encoding"] = "identity"  # como hacía urllib: `_leer` no descomprime con `limite`
+    if not any(k.lower() == "accept-encoding" for k in cabeceras):
+        # `_leer` no descomprime con `limite`, y sin él solo sabe estos dos.
+        cabeceras["Accept-Encoding"] = "gzip, deflate" if limite is None else "identity"
     usar = en_sesion if en_sesion is not None else cliente(verify)
     try:
         if sin_redirecciones:
@@ -409,7 +448,7 @@ def _descomprimir(cuerpo: bytes, codificacion: str, limite: int) -> bytes:
     """The start of a gzip or deflate body, decoded to at most `limite` bytes (a host may compress even when asked
     not to); any other encoding, or one that doesn't decode, is left as it came."""
     codificacion = codificacion.strip().lower()
-    bits = {"gzip": 16 + zlib.MAX_WBITS, "x-gzip": 16 + zlib.MAX_WBITS, "deflate": zlib.MAX_WBITS}.get(codificacion)
+    bits = _VENTANAS.get(codificacion)
     if bits is None:
         return cuerpo
     for intento in (bits, -zlib.MAX_WBITS) if codificacion == "deflate" else (bits,):  # deflate may come raw
