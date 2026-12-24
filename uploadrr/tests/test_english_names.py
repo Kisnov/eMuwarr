@@ -132,6 +132,13 @@ def test_every_kind_of_upload(slots, expected):
     assert _name("DARK", {**meta, "series_name_shared": False}) == f"Movie S01 {expected}-GRUPO"
 
 
+def test_another_series_answer_does_not_take_the_year_out():
+    """A resume with a corrected TMDb id, when TMDb doesn't answer for the new one."""
+    meta = _meta("en", category="TV", season="S01", series_name_shared=False, series_name_shared_id=7)
+    assert _name("DARK", {**meta, "tmdb": 7}).startswith("Movie S01 ")
+    assert _name("DARK", {**meta, "tmdb": 8}).startswith("Movie 2024 S01 ")
+
+
 def test_no_group_no_dub_no_aka_and_the_length():
     meta = _meta("en", tmdb_original_language="ja", aka="AKA Eiga", no_tag=True, no_dub=True, no_aka=True)
     assert _name("DARK", meta) == "Movie 2024 1080p NF WEB-DL DD+ 5.1 H.264"

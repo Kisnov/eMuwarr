@@ -223,22 +223,53 @@ def find_child_block(lines: list[str], top_block: str, child: str, indent: int =
     return child_start, child_end
 
 
+_BLOCK_KEY = re.compile(r"\s+(" + _SIMPLES + "|" + _DOBLES + r"|[^\s'\"#:-][^:]*?)\s*:(?:\s+(.*))?$")
+_COMMENT_AFTER = re.compile(r"^(" + _SIMPLES + "|" + _DOBLES + "|" + _LISTA + r"|[^'\"\[#].*?|)(?:(?:^|\s+)#.*)?$")
+
+
+def _block_value(text: str) -> Any:
+    m = _COMMENT_AFTER.match(text.strip())
+    return _leer_escalar(m.group(1) if m else text)
+
+
+def _read_block_mapping(lines: list[str]) -> Optional[dict[str, Any]]:
+    """A child written with one key per line, lists too. None if anything else is in it, such as a nested mapping."""
+    result: dict[str, Any] = {}
+    key, indent = "", None
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        item = re.match(r"\s+-\s+(.*)$", line)
+        if item:
+            if not key or not (result[key] is None or isinstance(result[key], list)):
+                return None
+            result[key] = [*(result[key] or []), _block_value(item.group(1))]
+            continue
+        pair, spaces = _BLOCK_KEY.match(line), len(line) - len(line.lstrip())
+        if not pair or spaces != (indent or spaces):
+            return None
+        indent, key = spaces, pair.group(1)
+        quoted = _sin_comillas(key)
+        key = key if quoted is None else quoted
+        result[key] = _block_value(pair.group(2) or "")
+    # An empty option takes Uploadrr's default: some of them fail there with a null.
+    return {k: v for k, v in result.items() if v is not None}
+
+
 def get_child_inline_mapping(lines: list[str], top_block: str, child: str, indent: int = 2) -> dict[str, Any]:
-    """Parse an existing `child: {...}` inline mapping (YAML flow mapping, as
-    written by render_inline_mapping) back into a dict. Returns {}
-    if the child is absent or its value isn't a parseable inline mapping —
-    callers that only want to ADD/OVERRIDE specific keys without wiping out
-    unrelated ones (e.g. torrent_storage_dir, content_layout) read this
-    first, update() their own keys, then pass the merged dict to
-    set_child_inline_mapping()."""
+    """The options of an existing child, written inline (`child: {...}`) or one per line; {} if there are none or they
+    can't be read. Whoever only changes some of them reads it first and gives the merged dict to
+    set_child_inline_mapping(), which writes the child whole."""
     start, end = find_child_block(lines, top_block, child, indent=indent)
     if start < 0:
         return {}
     text = " ".join(lines[start:end])
     m = re.match(rf"^\s*{_key_pattern(child)}\s*:\s*(\{{.*\}})\s*(?:#.*)?$", text)
-    if not m:
-        return {}
-    return _leer_mapa_en_linea(m.group(1)[1:-1]) or {}
+    if m:
+        return _leer_mapa_en_linea(m.group(1)[1:-1]) or {}
+    if re.match(rf"^\s*{_key_pattern(child)}\s*:\s*(?:#.*)?$", lines[start]):
+        return _read_block_mapping(lines[start + 1:end]) or {}
+    return {}
 
 
 def set_child_inline_mapping(lines: list[str], top_block: str, child: str, mapping: dict[str, Any], indent: int = 2) -> str:
