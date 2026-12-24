@@ -123,7 +123,7 @@ library: dict[str, str] = {
     'Cancelada: la carpeta de entrada cambió de ruta o se borró antes de que empezara.': "Cancel·lada: la carpeta d'entrada ha canviat de ruta o s'ha esborrat abans que comencés.",
     'la subida leería otro archivo (una copia preparada o una ruta asignada): súbelo tú': "la pujada llegiria un altre fitxer (una còpia preparada o una ruta assignada): puja'l tu",
     'es de antes de activar la carpeta de entrada: súbelo tú': "és d'abans d'activar la carpeta d'entrada: puja'l tu",
-    'no se pudo leer la carpeta al activarla y no hay forma de saber si ya estaba: súbelo tú': "no s'ha pogut llegir la carpeta en activar-la i no hi ha manera de saber si ja hi era: puja'l tu",
+    'no hay forma de saber si ya estaba al activar la carpeta (vacía, ilegible o en otro disco): súbelo tú': "no hi ha manera de saber si ja hi era en activar la carpeta (buida, il·legible o en un altre disc): puja'l tu",
     'ya se subió (o se está subiendo) a ese tracker': "ja s'ha pujat (o s'està pujant) a aquest tracker",
     'Subir sola no pudo preparar una copia independiente para editar las pistas o el título. Revisa los ajustes de reflink o súbelo tú.': "«Puja sola» no ha pogut preparar una còpia independent per editar les pistes o el títol. Revisa les opcions de reflink o puja'l tu.",
     'No se pudo verificar el archivo aprobado en la carpeta de entrada. Revisa el archivo y súbelo tú.': "No s'ha pogut verificar el fitxer aprovat a la carpeta d'entrada. Revisa el fitxer i puja'l tu.",

@@ -1,6 +1,7 @@
 """Tests for backup_service."""
 from __future__ import annotations
 
+import os
 import sqlite3
 import tarfile
 from pathlib import Path
@@ -73,6 +74,17 @@ def test_list_config_backups(config_dir):
         assert "name" in b
         assert "size_bytes" in b
         assert "created_at" in b
+
+
+def test_backups_are_listed_newest_first_whatever_their_name(config_dir):
+    folder = config_dir / "backups"
+    folder.mkdir(exist_ok=True)
+    names = ["emuwarez_config_20260103_000000.tar.gz", "emuwarez_config_auto_20260102_000000.tar.gz",
+             "emuwarez_config_20260101_000000.tar.gz"]
+    for age, name in enumerate(names):
+        (folder / name).write_bytes(b"x")
+        os.utime(folder / name, (1_800_000_000 - age, 1_800_000_000 - age))
+    assert [b["name"] for b in list_config_backups()] == names
 
 
 def test_restore_config_backup_dry_run(config_dir):
