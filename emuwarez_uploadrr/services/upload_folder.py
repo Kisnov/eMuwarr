@@ -445,10 +445,12 @@ def holds_library_files(conn, path: str) -> bool:
         r"SELECT path FROM library_items WHERE instr(replace(path, '\', '/') || '/', ?) > 0", (wanted,)))
 
 
-def is_tracker_folder(path: str) -> bool:
-    """Whether `path` is the folder of a tracker, also if a pack from before had that very name."""
+def is_shared_folder(path: str) -> bool:
+    """Whether `path` is an uploads folder or a tracker's, by any path, also if a pack from before had that very name:
+    what it holds is everyone's."""
     from . import trackers
-    return same_place(path) in {same_place(tracker_folder(r, tk)) for r in uploads_roots() for tk in trackers.TRACKERS}
+    shared = (f for r in uploads_roots() for f in (r, *(tracker_folder(r, tk) for tk in trackers.TRACKERS)))
+    return os.path.realpath(path) in {os.path.realpath(f) for f in shared}
 
 
 def folder_of(path: str) -> Optional[tuple[str, str]]:

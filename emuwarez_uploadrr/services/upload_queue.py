@@ -1915,14 +1915,14 @@ def _left_in_other_folders(conn, destino: str, origenes: list[str]) -> list[str]
     """What failed tries to other trackers left under the name of `destino` in the other folders: hard links of
     `origenes` that no torrent seeds, but that would keep the originals from being edited. One by one in a pack:
     whatever else its folder holds may be the only copy."""
-    from .upload_folder import holds_library_files, tracker_folder, uploads_roots
+    from .upload_folder import holds_library_files, is_shared_folder, tracker_folder, uploads_roots
     name = os.path.basename(os.path.normpath(destino))
     folders = [f for r in uploads_roots() for f in (r, *(tracker_folder(r, tk) for tk in trackers.TRACKERS))]
     found = []
     for path in (os.path.join(f, name) for f in folders):
         if not os.path.lexists(path) or os.path.islink(path) or _same_entry(path, destino):
             continue
-        if path in folders:  # a pack named like a tracker, from before: what its folder holds now is everyone's
+        if is_shared_folder(path):  # a pack from before with the name of one of these folders
             continue
         if _subida_que_lo_usa(conn, path, 0) is not None or _destino_sin_dueno(conn, path, 0, origenes):
             continue

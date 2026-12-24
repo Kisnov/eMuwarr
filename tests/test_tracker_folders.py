@@ -279,12 +279,16 @@ def test_only_the_links_of_a_failed_pack_are_removed(db_conn, uploads, tmp_path,
     assert (uploads / "EMU").is_dir() and all(f.exists() for f in originals)
 
 
-def test_a_pack_from_before_named_like_a_tracker_is_not_deleted_once_it_holds_uploads(db_conn, uploads):  # noqa: F811
+@pytest.mark.parametrize("name", ["DARK", "Store"])
+def test_a_pack_from_before_named_like_a_tracker_is_not_deleted_once_it_holds_uploads(
+        db_conn, uploads, name):  # noqa: F811
     """Its deletion was left pending; since then that folder is the one of that tracker's uploads."""
     from emuwarez_uploadrr.database import get_json_state, set_json_state
     from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
-    pack, free = uploads / "DARK", uploads / "Free"
+    pack, free = uploads / name, uploads / "Free"
     seeded = _file(pack / "Movie.mkv")
+    if name == "Store":  # where DARK's folder leads
+        (uploads / "DARK").symlink_to(pack)
     _file(free / "E01.mkv")
     # Whether or not the upload that seeds in it is still on the list.
     set_json_state(db_conn, ciclo_de_vida.ENLACES_POR_QUITAR, {"quitar": [str(pack), str(free)], "siembra": []})
@@ -343,14 +347,24 @@ def test_preparing_an_upload_never_redoes_another_items_that_may_be_on_the_track
     assert any(f"«{there.name}» es de la subida #{cut}" in m for m in logs) is not same_item
 
 
-def test_a_pack_named_like_a_tracker_leaves_that_trackers_uploads_alone(db_conn, uploads, tmp_path):  # noqa: F811
+@pytest.mark.parametrize("folder", ["DARK", "EMU/DARK", "Store", "Extra"])
+def test_a_pack_named_like_a_shared_folder_leaves_its_uploads_alone(
+        db_conn, uploads, tmp_path, monkeypatch, folder):  # noqa: F811
+    pack = uploads / folder
+    if folder == "EMU/DARK":  # EMU's folder is the uploads folder itself
+        (uploads / "EMU").symlink_to(uploads)
+    elif folder == "Store":  # where DARK's folder leads
+        pack.mkdir()
+        (uploads / "DARK").symlink_to(pack)
+    elif folder == "Extra":  # another uploads folder, inside the first
+        monkeypatch.setattr(upload_folder, "uploads_roots", lambda: [str(uploads), str(pack)])
     original = _file(tmp_path / "media" / "E01.mkv")
-    link = _link(original, uploads / "DARK" / "E01.mkv")
+    link = _link(original, uploads / "DARK" / "E01.mkv" if "DARK" in folder else pack / "E01.mkv")
     db_conn.execute("""INSERT INTO upload_jobs (tracker, status, stage, title, path, source_path, prepared_path,
                                                 created_at, updated_at)
                        VALUES ('emu', 'failed', 'x', 'X', '', '', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""",
-                    (str(uploads / "DARK"),))
-    uq._clear_other_folders(db_conn, str(uploads / "NOBS" / "DARK"), [str(original)])
+                    (str(pack),))
+    uq._clear_other_folders(db_conn, str(uploads / "NOBS" / pack.name), [str(original)])
     assert link.exists()
 
 

@@ -537,7 +537,7 @@ def quitar_enlaces_pendientes(conn, recien: frozenset[str] = frozenset()) -> Non
             "SELECT 1 FROM library_items WHERE prepared_path = ? LIMIT 1", (ruta,)).fetchone() \
             or upload_folder.holds_library_files(conn, ruta)
         # Nor is a tracker's folder, though a pack from before had its name: other uploads seed from it, on record or not.
-        propio = propio or upload_folder.is_tracker_folder(ruta)
+        propio = propio or upload_folder.is_shared_folder(ruta)
         if upload_folder.same_place(ruta) not in (en_uso_aqui if ruta in recien else apuntados | en_uso_aqui) \
                 and not propio and not upload_folder.delete_from_uploads(ruta) \
                 and upload_folder.in_uploads_folder(ruta) and not _ya_no_esta(ruta):
