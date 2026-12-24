@@ -8,8 +8,9 @@ _ENCODE = {"from_name": "BDRemux", "from_radarr": "BluRay", "encoder": "x264"}
 
 
 def test_spanish_stays_the_default():
-    assert aviso_source_encode(_ENCODE, "BDRemux").startswith(
-        "El nombre del archivo dice BDRemux, pero el vídeo lleva los parámetros de x264: ")
+    assert aviso_source_encode(_ENCODE, "BDRemux") == (
+        "El nombre del archivo dice BDRemux, pero el vídeo lleva los parámetros de x264: es un encode, no una copia "
+        "sin tocar. Cámbialo en Source (BluRay, o MHD si es un MicroHD). No bloquea la subida.")
 
 
 def test_the_source_assistant_warnings_in_english(isolated_db):

@@ -116,6 +116,16 @@ const READINESS_STATUS_LABELS: Record<string, string> = {
   uploaded: t('Subida|estado'),
 }
 
+// Stored by an older version until the next sync recalculates them: the group's own text instead of the raw code.
+const OLD_READINESS_LABELS: Record<string, string> = {
+  downloading: t('Parcialmente disponible'),
+  pending_import: t('Parcialmente disponible'),
+  import_error: t('Parcialmente disponible'),
+  file_missing: t('Sin copia en la biblioteca'),
+  wait_download: t('Revisar en Radarr/Sonarr'),
+  verify_file: t('Revisar en Radarr/Sonarr'),
+}
+
 const READINESS_ACTION_LABELS: Record<string, string> = {
   upload: t('Subir'),
   run_preflight: t('Hacer la comprobación previa'),
@@ -140,11 +150,11 @@ export function getReclamadaInfo(reclamada: string | null | undefined): { label:
 export function getReadinessLabel(status: string, tracker = 'eMuwarez'): string {
   // Los otros trackers admiten también latino o catalán: lo que falla es el idioma, no solo el castellano.
   if (status === 'no_castellano' && tracker !== 'eMuwarez') return t('Idioma no admitido')
-  return (READINESS_STATUS_LABELS[status] ?? status).replace('eMuwarez', tracker)
+  return (READINESS_STATUS_LABELS[status] ?? OLD_READINESS_LABELS[status] ?? status).replace('eMuwarez', tracker)
 }
 
 export function getReadinessActionLabel(action: string): string {
-  return READINESS_ACTION_LABELS[action] ?? action
+  return READINESS_ACTION_LABELS[action] ?? OLD_READINESS_LABELS[action] ?? action
 }
 
 export function getLocalStatusInfo(status: string): StatusInfo {

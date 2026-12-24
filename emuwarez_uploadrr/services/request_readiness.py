@@ -196,7 +196,7 @@ def _evaluate_readiness(
 
     # Not locally available
     if local_status != "Disponible":
-        return {"status": "no_local_match", "action": "review_arr", "blockers": [f"local_status={local_status}"], "reasons": reasons}
+        return {"status": "no_local_match", "action": "review_arr", "blockers": [t("sin candidato local")], "reasons": reasons}
 
     # La copia tiene que cumplir lo pedido (igual o mejor): una de 1080p WEB-DL no atiende un 2160p Remux.
     if cls and (cls["resolution_match"] is False or cls["source_match"] is False):

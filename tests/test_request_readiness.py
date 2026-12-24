@@ -154,6 +154,15 @@ def test_no_library_match_returns_no_local_match(db_conn):
     assert result["recommended_action"] == "review_arr"
 
 
+def test_a_title_without_a_file_explains_it_in_words(db_conn):
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    _insert_library(db_conn, title="Missing Film", tmdb_id="7001", local_status="Faltante")
+    req_id = _insert_request(db_conn, emu_id="emu-missing", title="Missing Film", tmdb_id="7001")
+    result = evaluate_request_readiness(req_id, db_conn)
+    assert result["status"] == "no_local_match"
+    assert result["blockers"] == ["sin candidato local"]
+
+
 def test_partial_series_not_treated_as_no_local_match(db_conn):
     """A Parcial (some but not all episodes available) series row must be
     distinguished from a true no-match — it has a real local candidate,
