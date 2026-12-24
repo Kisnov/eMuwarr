@@ -24,7 +24,7 @@ from ..integrations.error_messages import (
     connection_failure_message, http_error_message, is_public, one_line, site_of,
 )
 from .settings import ajuste_de_tracker
-from .trackers import EMU, TRACKERS, obtener, pause_reason
+from .trackers import EMU, TRACKERS, hold_reason, obtener
 
 logger = logging.getLogger(__name__)
 
@@ -245,9 +245,11 @@ def test_emuwarez_connection(
 
     if conn is not None and not _key:
         _key = ajuste_de_tracker(conn, "api_key", t.id)
+    if t.closed:  # a typed key neither
+        return _fail(servicio, "not_configured", hold_reason(conn, t))
 
     if not _key or not _key.strip():
-        return _fail(servicio, "not_configured", (conn is not None and pause_reason(conn, t))
+        return _fail(servicio, "not_configured", (conn is not None and hold_reason(conn, t))
                      or i18n.t("API key de {nombre} no configurada", nombre=nombre))
 
     _key = _key.strip()

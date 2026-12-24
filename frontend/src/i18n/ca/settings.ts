@@ -245,5 +245,8 @@ export const settings: Record<string, string> = {
   'Hiperespacio': 'Hiperespai',
   'En pausa': "En pausa",
   'Pausar {name}': "Posa en pausa {name}",
+  'Cerrado': "Tancat",
+  '{name} ha cerrado: eMuwarr ya no lee nada de él ni le sube. Tus subidas, estadísticas e historial de allí se conservan.':
+    "{name} ha tancat: eMuwarr ja no en llegeix res ni hi puja. Les teves pujades, estadístiques i historial d'allà es conserven.",
   'No se lee nada de él ni se le sube hasta que lo reanudes. Su clave y sus datos se guardan.': "No se'n llegeix res ni s'hi puja fins que el reprenguis. La clau i les dades es guarden.",
 }

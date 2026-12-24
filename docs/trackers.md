@@ -6,7 +6,7 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
 
 - Define the tracker in `uploadrr/data/trackers/<X>.json` (version 2, checked whole by
   `services/tracker_definition.py`, which refuses a key it doesn't know): `site` (id, name, url, `order`, `ids_checked`:
-  true only once the ids were read from the upload form, left out it is false),
+  true only once the ids were read from the upload form, left out it is false; `status`, `old_domains`),
   `rules` (`language` emu/spanish/english/latin plus `accepts_catalan`/`latino_category`, and for `english`
   `accepts_nordic`/`english_subtitles`/`original_audio`, read by `services/tracker_rules.py`; `banned_groups`,
   `movies_only` and `min_resolution`, checked first by `rules_for_upload`;
@@ -34,7 +34,12 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   Removing a key goes through `settings.clear_setting`, which empties the old-name row too: otherwise it would come back.
   «Pausar» (`settings.is_paused`, `<prefix>.paused`) makes `settings.ajuste_de_tracker(..., "api_key")` read as missing,
   so a paused tracker is neither read nor offered anywhere; its key and data stay. Read a tracker's key only through that
-  function (`saved_tracker_key` only says whether there is one), and say why with `trackers.pause_reason`.
+  function (`saved_tracker_key` only says whether there is one), and say why with `trackers.hold_reason`.
+- When a tracker closes, set `site.status` to `closed` in its file and never delete the file: old uploads need its name. Its key
+  then reads as missing too, `emu.cliente` refuses to build a client for it and Uploadrr loads it for nothing, since its
+  address may belong to someone else by then. Its uploads, statistics and history stay (`profile_history.trackers_with_figures`);
+  its requests are deleted at startup (`requests.forget_closed_trackers`). When one changes domain, put the new one in `site.url`
+  and the old host in `site.old_domains`: its old torrents are recognised by it (`seeding_qbit._dominios`).
   `tests/test_tracker_special_cases.py` counts the places that name eMuwarez apart: that number never goes up.
 
 ## Client and rate limits

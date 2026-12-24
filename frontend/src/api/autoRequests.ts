@@ -36,7 +36,7 @@ export interface AutoRequestCandidate {
 export interface AutoRequestCandidates {
   tracker: string
   tracker_name: string
-  blocked: 'paused' | 'catalog_not_read' | 'requests_not_read' | null
+  blocked: 'paused' | 'closed' | 'catalog_not_read' | 'requests_not_read' | null
   candidates: AutoRequestCandidate[]
   waiting: AutoRequestCandidate[]
 }

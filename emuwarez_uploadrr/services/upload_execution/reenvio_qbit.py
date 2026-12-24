@@ -20,7 +20,7 @@ from .. import seeding_qbit
 from ..events import EVENT_UPLOAD_STATUS, publish
 from ..upload_states import RETRYABLE_STATUSES
 from ..settings import key_withheld
-from ..trackers import EMU, motivo_para_no_subir, pause_reason
+from ..trackers import EMU, hold_reason, motivo_para_no_subir
 from ..uploadrr_events import (
     EventState, EventFollower, delete_file, failure_message, prepare_file, without_events,
 )
@@ -128,8 +128,8 @@ def reenviar_a_qbittorrent(job_id: int, *, conn=None, wait: bool = False) -> dic
         motivo = _motivo_para_no_reenviar(job)
         if motivo is None:  # Uploadrr downloads the .torrent from the tracker
             tracker = tracker_del_trabajo(job)
-            if paused := pause_reason(conn, tracker):
-                motivo = "en_pausa", paused
+            if on_hold := hold_reason(conn, tracker):
+                motivo = "cerrado" if tracker.closed else "en_pausa", on_hold
             elif key_withheld(conn, tracker):
                 motivo = "sin_clave", motivo_para_no_subir(conn, tracker.id)
         if motivo is None:

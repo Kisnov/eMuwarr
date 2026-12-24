@@ -23,6 +23,7 @@ the default.
 - `site`: `id` (stored forever, short, also the prefix of its settings), `name`, `url` (its https origin, nothing
   else), `platform` (`unit3d`), `order` (where it goes in every list), `ids_checked` (`true` only once its ids are read
   from the form; left out, it is false), `requests_api` (false if `/api/requests/filter` answers 404).
+  A tracker that closes gets `status: closed` and keeps its file; one that moves keeps its old host in `old_domains`.
 - `rules` (every key `_RULES` knows): `requests_per_minute` (its rate limit; left out, `DEFAULT_CAPACITY`),
   `language` (emu/spanish/english/latin), `accepts_catalan`, `latino_category`, `accepts_vose`, `prefers_1080` /
   `prefers_1080_series` (read by the duplicate rule), `movies_only`, `min_resolution`, `banned_groups`,

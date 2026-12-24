@@ -416,3 +416,8 @@ comes with no warranty of any kind.
 
 eMuwarr grew out of eMuwarez Uploadrr, the original project by Alvaro (Rovaal-code). He created the app everything
 else was built on and gave permission to publish it as free software. Thanks for your work, Alvaro.
+
+The upload program (`uploadrr/`, [GPL-3.0](uploadrr/LICENSE)) builds on L4G's
+[Upload-Assistant](https://github.com/L4GSP1KE/Upload-Assistant), CvT's
+[Uploadrr](https://codeberg.org/CvT/Uploadrr) and ccx94's
+[Uploadrr-EMU](https://codeberg.org/ccx94/Uploadrr-EMU).

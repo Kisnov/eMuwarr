@@ -120,4 +120,4 @@ Abre una [incidencia](https://github.com/Kisnov/eMuwarr/issues/new/choose) para 
 
 ## Licencia y agradecimientos
 
-[GNU General Public License v3.0 o posterior](LICENSE). Gracias a Álvaro (Rovaal-code), autor de la aplicación original eMuwarez Uploadrr.
+[GNU General Public License v3.0 o posterior](LICENSE). Gracias a Álvaro (Rovaal-code), autor de la aplicación original eMuwarez Uploadrr. El programa de subida (`uploadrr/`, [GPL-3.0](uploadrr/LICENSE)) parte de [Upload-Assistant](https://github.com/L4GSP1KE/Upload-Assistant) de L4G, [Uploadrr](https://codeberg.org/CvT/Uploadrr) de CvT y [Uploadrr-EMU](https://codeberg.org/ccx94/Uploadrr-EMU) de ccx94.

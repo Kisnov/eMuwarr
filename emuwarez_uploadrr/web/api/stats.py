@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from ...i18n import t
 from ...services.trackers import TRACKERS, Tracker
 from ..dependencies import get_db, require_auth
-from ..schemas import AccountStatsResponse, MyTorrentsResponse, AccountGoals
+from ..schemas import AccountStatsResponse, MyTorrentsResponse, AccountGoals, StatsTracker
 
 router = APIRouter(prefix="/estadisticas", tags=["estadisticas"])
 
@@ -18,6 +18,16 @@ def _tracker(tracker: str = "emu") -> Tracker:
     if tracker not in TRACKERS:
         raise HTTPException(status_code=422, detail=t("Tracker desconocido: {tracker}.", tracker=tracker))
     return TRACKERS[tracker]
+
+
+@router.get("/trackers", response_model=list[StatsTracker])
+def stats_trackers(
+    current_user: dict = Depends(require_auth),
+    conn: sqlite3.Connection = Depends(get_db),
+) -> list[StatsTracker]:
+    """The trackers with an account to show: those you can upload to, then the paused or closed ones with saved figures."""
+    from emuwarez_uploadrr.services.profile_history import trackers_with_figures
+    return [StatsTracker(**row) for row in trackers_with_figures(conn)]
 
 
 @router.get("/cuenta", response_model=AccountStatsResponse)

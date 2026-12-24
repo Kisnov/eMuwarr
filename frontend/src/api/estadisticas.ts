@@ -6,6 +6,17 @@ export async function getEstadisticasCuenta(dias: number, tracker = 'emu'): Prom
   return api.get<EstadisticasCuenta>(`/estadisticas/cuenta?dias=${dias}&tracker=${tracker}`)
 }
 
+export interface StatsTracker {
+  id: string
+  nombre: string
+  // Of a paused or closed one, what was last read is what there is.
+  status: 'active' | 'paused' | 'closed'
+}
+
+export async function getStatsTrackers(): Promise<StatsTracker[]> {
+  return api.get<StatsTracker[]>('/estadisticas/trackers')
+}
+
 export async function getObjetivos(): Promise<ObjetivosCuenta> {
   return api.get<ObjetivosCuenta>('/estadisticas/objetivos')
 }

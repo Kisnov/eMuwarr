@@ -127,22 +127,23 @@ export function Interruptor({ etiqueta, info, ayuda, marcado, onCambio, classNam
 // Says whether a secret is saved without showing it, in the overview's words: «Configurada»/«Sin clave» for a key,
 // «Configurado»/«Sin configurar» for the rest. Red only when it is missing and something needs it: the TMDb key, or
 // eMuwarez's while no other tracker has one. `optional`: nothing needs it, so its absence is neutral.
-export function EstadoSecreto({ configurado, enmascarado, genero = 'f', optional = false, paused = false }: {
+export function EstadoSecreto({ configurado, enmascarado, genero = 'f', optional = false, paused = false, closed = false }: {
   configurado: boolean | undefined
   enmascarado?: string | null
   genero?: 'f' | 'm'
   optional?: boolean
   paused?: boolean
+  closed?: boolean
 }) {
   const si = genero === 'f' ? t('Configurada') : t('Configurado')
   const no = genero === 'f' ? t('Sin clave') : t('Sin configurar')
-  const onHold = !!configurado && paused
+  const onHold = closed || (!!configurado && paused)
   const tone = onHold ? 'neutro' : configurado ? 'ok' : optional ? 'neutro' : 'falta'
   return (
     <span className="aj-estado-secreto">
       <span className={`aj-estado aj-estado--${tone}`}>
         {tone !== 'neutro' && <span className="aj-estado__punto" aria-hidden />}
-        {onHold ? t('En pausa') : configurado ? si : no}
+        {closed ? t('Cerrado') : onHold ? t('En pausa') : configurado ? si : no}
       </span>
       {configurado && enmascarado && <code className="aj-code-mascara">{enmascarado}</code>}
     </span>

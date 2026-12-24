@@ -23,7 +23,8 @@ def load_trackers(tracker_names: List[str], config: Dict, for_upload: bool = Tru
     (`for_upload`), is one whose file says its ids were never checked against the tracker's upload form
     (`site.ids_checked` false): a file is enough to have a tracker here, so the file also says when nothing may be
     uploaded there yet, as it does in the app. Taking a .torrent that is already there (`--solo-cliente`, a
-    `--base-desde` source) sends none of those ids, so it is loaded for that."""
+    `--base-desde` source) sends none of those ids, so it is loaded for that. A closed tracker (`site.status`) is loaded
+    for nothing: its address may belong to someone else now."""
     tracker_registry = {}
     for tracker in set(t.strip().upper() for t in tracker_names if t.strip()):
         if not unit3d_tabla.definition_path(tracker).is_file():
@@ -31,6 +32,9 @@ def load_trackers(tracker_names: List[str], config: Dict, for_upload: bool = Tru
             continue
         try:
             tracker_class = unit3d_tabla.class_for(tracker)
+            if tracker_class.definition["site"]["status"] == "closed":
+                log.error(f"[bold]{tracker}: the tracker has closed; nothing is requested from it or uploaded to it[/bold]")
+                continue
             if for_upload and not tracker_class.definition["site"]["ids_checked"]:
                 log.error(f"[bold]{tracker}: sus ids aún no están comprobados con el formulario de subida del tracker "
                           f"(site.ids_checked en {unit3d_tabla.definition_path(tracker).name}); no se sube nada "

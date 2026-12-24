@@ -307,15 +307,15 @@ def find_candidates(conn: sqlite3.Connection, config: Optional[dict] = None, *,
     """What the automatic requests would ask for now, and what each one is waiting on.
 
     `candidates` are due (wanted for at least `days`); `waiting` are the rest of the eligible ones, with the date
-    they become due. `blocked` says why nothing can be decided yet (the tracker is paused, or its catalog
+    they become due. `blocked` says why nothing can be decided yet (the tracker is paused or closed, or its catalog
     was never read)."""
     config = config or read_config(conn)
     now = now or dt.datetime.now(dt.timezone.utc)
     tracker = TRACKERS[config["tracker"]]
     result: dict[str, Any] = {"tracker": tracker.id, "tracker_name": tracker.nombre, "candidates": [],
                               "waiting": [], "blocked": None}
-    if _paused(conn, tracker.id):
-        result["blocked"] = "paused"
+    if tracker.closed or _paused(conn, tracker.id):
+        result["blocked"] = "closed" if tracker.closed else "paused"
         return result
     if catalogo_leido(conn, tracker) is None:
         result["blocked"] = "catalog_not_read"

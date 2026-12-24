@@ -11,6 +11,7 @@ import sqlite3
 import threading
 import unicodedata
 import urllib.parse
+from contextlib import ExitStack
 from typing import Optional, Sequence
 
 from ..database import borrar_peticiones, get_json_state, get_state, set_json_state, set_state
@@ -27,7 +28,7 @@ from .request_readiness import _biblioteca, evaluate_request_readiness, refresh_
 from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .tasks import start_task, finish_task
 from .tmdb_titles import tmdb_configured
-from .trackers import EMU, TRACKERS, Tracker, no_key_reason
+from .trackers import EMU, TRACKERS, Tracker, no_key_reason, with_key
 from .settings import ajuste_de_tracker, is_paused, saved_tracker_key
 from .compatibility import (
     match_request_to_library,
@@ -165,11 +166,33 @@ def trackers_to_read(conn: sqlite3.Connection) -> list[tuple[Tracker, str]]:
     return [(tr, key) for tr, key in keys if (key or "").strip()]
 
 
+# Set once every request has been re-matched; without it, the next startup does it again.
+REMATCHED_KEY = "excluded_groups_rematched"
+
+
+def forget_closed_trackers(conn: sqlite3.Connection) -> int:
+    """Deletes the requests of the trackers that have closed (nobody can fill them), at startup and after a restore:
+    with no other tracker's key no sync would do it. If any went, REMATCHED_KEY is cleared and the caller re-matches:
+    a title that matched one of them may match one of another tracker."""
+    removed = 0
+    for tracker in TRACKERS.values():
+        if tracker.closed:
+            removed += borrar_peticiones(conn, "tracker = ?", (tracker.id,))
+            if get_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, tracker)) == "1":
+                set_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, tracker), "")
+    if removed:
+        set_state(conn, REMATCHED_KEY, "")  # with the deletion, so stopping the app now doesn't lose the re-match
+    conn.commit()
+    if removed:
+        logger.info("Borradas %d peticiones de trackers que han cerrado", removed)
+    return removed
+
+
 def reason_nothing_to_read(conn: sqlite3.Connection) -> Optional[str]:
     """Why there are no requests to read, or None if some tracker has them."""
     if trackers_to_read(conn):
         return None
-    if any(is_paused(conn, tr) for tr in TRACKERS.values() if tr.has_requests_api):
+    if any(is_paused(conn, tr) or (tr.closed and not with_key(conn)) for tr in TRACKERS.values() if tr.has_requests_api):
         return no_key_reason(conn)
     return t("Ningún tracker con peticiones tiene su API key en Configuración")
 
@@ -340,12 +363,14 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
         con_clave = {tracker.id for tracker, _ in a_leer}
         # Those of a paused one (or just resumed) stay as they were last read.
         sin_clave = [tr for tr in TRACKERS.values() if tr.id not in con_clave and not is_paused(conn, tr)
-                     and not saved_tracker_key(conn, tr)]
+                     and (tr.closed or not saved_tracker_key(conn, tr))]
         imported, removed = 0, sum(borrar_peticiones(conn, "tracker = ?", (tr.id,)) for tr in sin_clave)
         for quitado in sin_clave:
             # Sin base: al volver a poner la clave, sus peticiones no son nuevas y no se avisa de todas.
             if get_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, quitado)) == "1":
                 set_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, quitado), "")
+        if removed:
+            set_state(conn, REMATCHED_KEY, "")  # until the match below: if the run fails, the next startup does it
         conn.commit()  # el fallo de un tracker que sí tiene clave no la deshace
         # Los trackers con clave, por orden y de uno en uno: el fallo de uno no frena a los demás ni borra sus peticiones.
         fallos: list[str] = []
@@ -375,6 +400,9 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
             _set_progress(phase=t("Calculando qué está listo para subir…"))
             sin_preparar = _preparar_peticiones(conn)
             compatibles_nuevas = _compatible_request_ids(conn, with_paused=True) - antes
+        if sin_preparar == 0:
+            set_state(conn, REMATCHED_KEY, "1")
+            conn.commit()
         _notify_new_compatible_matches(conn, compatibles_nuevas)
         if sin_preparar is not None:
             _avisar_peticiones_nuevas_listas(conn)
@@ -959,27 +987,37 @@ def rematch_in_background(done_key: Optional[str] = None) -> threading.Thread:
     """Re-match every request in a thread: after a setting that changes what is compatible. Without notifying:
     nothing new arrived. `done_key`: an app_state key set only once the re-match has finished."""
     from ..database import connect, db_path
+    from .backup_service import background_db_writer
+
+    # Held from here, not from the thread: a restore that checks before the thread runs has to see it.
+    writing = ExitStack()
+    writing.enter_context(background_db_writer())
 
     def _run() -> None:
-        c = connect(db_path())
-        try:
-            if c.execute("SELECT 1 FROM request_items LIMIT 1").fetchone():
-                with _CRUZANDO:
-                    _cruzar_todas(c)
-                    errors = _preparar_peticiones(c)
-                publish(EVENT_SYNC_FINISHED, {"que": "peticiones"})
-                if errors != 0:
-                    return
-            if done_key:
-                set_state(c, done_key, "1")
-                c.commit()
-        except Exception:
-            logger.exception("No se pudieron volver a cruzar las peticiones tras cambiar los ajustes")
-        finally:
-            c.close()
+        with writing:
+            c = connect(db_path())
+            try:
+                if c.execute("SELECT 1 FROM request_items LIMIT 1").fetchone():
+                    with _CRUZANDO:
+                        _cruzar_todas(c)
+                        errors = _preparar_peticiones(c)
+                    publish(EVENT_SYNC_FINISHED, {"que": "peticiones"})
+                    if errors != 0:
+                        return
+                if done_key:
+                    set_state(c, done_key, "1")
+                    c.commit()
+            except Exception:
+                logger.exception("No se pudieron volver a cruzar las peticiones tras cambiar los ajustes")
+            finally:
+                c.close()
 
     hilo = threading.Thread(target=_run, daemon=True)
-    hilo.start()
+    try:
+        hilo.start()
+    except Exception:
+        writing.close()
+        raise
     return hilo
 
 

@@ -8,7 +8,9 @@ What a file holds (version 2):
 - `site`: who it is. `id` (stored in every `tracker` column and the prefix of its settings, so short and for ever),
   `name`, `url` (its fixed origin, the only place its key is sent to), `platform` and, optionally, `order` (where it
   goes in every list), `ids_checked` (true once its ids were read from its upload form; left out or false, nothing is
-  uploaded there) and `requests_api`.
+  uploaded there), `requests_api`, `status` (`open`, or `closed`: the site is gone, so nothing calls its address again,
+  key or not; the file stays, since old rows need its name) and `old_domains` (hosts it had before, still written in
+  old torrents).
 - `rules`: what it accepts. `language` picks the family of language rules (services/tracker_rules.py) and the rest
   adjusts it or refuses a copy outright (banned groups, films only, a minimum resolution, types that need a group).
   `prefers_1080` (or `prefers_1080_series`, for series only): it takes a copy below 1080 only while it has no 1080p,
@@ -53,6 +55,7 @@ PLATFORMS = ("unit3d",)
 LANGUAGE_RULES = ("emu", "spanish", "english", "latin")
 ENGLISH_SUBTITLES = ("or_audio", "required", "advisory")
 ORIGINAL_AUDIO = ("required", "advisory", "none")
+STATUSES = ("open", "closed")
 NAMING_STYLES = ("emu", "uploadrr")
 NAMING_FORMATS = ("standard", "latino", "english")
 NAMING_DUBS = ("english", "multi", "matrix")
@@ -70,6 +73,8 @@ _SITE_ID = re.compile(r"[a-z][a-z0-9]{1,15}")
 _UPLOADRR_NAME = re.compile(r"[A-Z][A-Z0-9]{1,15}")
 # An origin and nothing else: no path, port, credentials or query to send the key along with.
 _ORIGIN = re.compile(r"https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
+# A host as `site.old_domains` has it: what an origin has after `https://`.
+_HOST = re.compile(_ORIGIN.pattern[len("https://"):])
 # A word `naming.replace` can find whole: it starts and ends with a letter or a digit.
 _WORD = re.compile(r"[A-Za-z0-9]+(?:[-.][A-Za-z0-9]+)*")
 _ENTRY_KEYS = frozenset({"id", "label", "note", "tokens"})
@@ -183,6 +188,25 @@ def _group_types(value: Any, where: str) -> Dict[str, Tuple[str, ...]]:
     return result
 
 
+def _same_site(one: str, other: str) -> bool:
+    """Whether a torrent of one host would pass for one of the other: the same, or a part of it."""
+    return one == other or one.endswith("." + other) or other.endswith("." + one)
+
+
+def _hosts(site: Dict[str, Any]) -> List[str]:
+    """Without `www.`, as the app compares them with a torrent's."""
+    host = site["url"][len("https://"):]
+    return [host[len("www."):] if host.startswith("www.") else host, *site["old_domains"]]
+
+
+def _old_domains(value: Any, where: str) -> Tuple[str, ...]:
+    hosts = _texts(value, where)
+    for host in hosts:
+        if not _HOST.fullmatch(host) or host.startswith("www."):
+            raise DefinitionError(f"{where} must be hosts in lowercase, with no https://, www. or path")
+    return hosts
+
+
 _SITE = {
     "id": (_site_id, _REQUIRED),
     "name": (_text, _REQUIRED),
@@ -191,6 +215,8 @@ _SITE = {
     "order": (_count, LAST),
     "ids_checked": (_flag, False),  # fail closed: a file must say its ids were checked before anything goes there
     "requests_api": (_flag, True),
+    "status": (_one_of(STATUSES), "open"),
+    "old_domains": (_old_domains, ()),
 }
 _RULES = {
     "requests_per_minute": (_capacity, None),
@@ -444,9 +470,16 @@ def load_all(directory: Path, raw: Optional[Dict[str, bytes]] = None) -> List[Di
     repeated = sorted({i for i in ids if ids.count(i) > 1})
     if repeated:
         raise DefinitionError(f"Tracker files in {directory}: two of them have the id {', '.join(repeated)}")
+    # A host of two trackers would give one the torrents of the other.
+    hosts = [(host, d["site"]["id"]) for d in definitions for host in _hosts(d["site"])]
+    for i, (host, owner) in enumerate(hosts):
+        for other, its_owner in hosts[i + 1:]:
+            if owner != its_owner and _same_site(host, other):
+                raise DefinitionError(f"Tracker files in {directory}: {owner} and {its_owner} share a host in "
+                                      "site.url or site.old_domains")
     return definitions
 
 
-__all__ = ["VERSION", "PLATFORMS", "LANGUAGE_RULES", "ENGLISH_SUBTITLES", "ORIGINAL_AUDIO", "NAMING_STYLES",
+__all__ = ["VERSION", "PLATFORMS", "LANGUAGE_RULES", "ENGLISH_SUBTITLES", "ORIGINAL_AUDIO", "STATUSES", "NAMING_STYLES",
            "NAMING_FORMATS", "NAMING_DUBS", "ANY_CODEC", "ID_SECTIONS", "RESERVED_IDS", "DefinitionError", "token_key", "validate",
            "load", "load_all"]
