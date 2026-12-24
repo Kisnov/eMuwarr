@@ -188,8 +188,8 @@ file and a logo), not revived from git history.
 - Screenshots of an interlaced source (resolution `1080i`, `576i`, `480i`; 25 fps WEB/HDTV count as progressive) go
   through `SCREENS.deinterlace_method` (`yadif`), as DVDs always do. A capture that is almost black or flat (its
   brightest 0.5% at most luma 40, or luma spread under 4) is retaken once at another time; it is used only when the
-  retake is no better, rather than uploading one capture fewer. One with no picture at all (a single colour, or a file
-  under the minimum size) is never used, and is retaken at other times up to 5 rounds.
+  retake is no better, rather than uploading one capture fewer. One with no picture at all (no frame at that second, a
+  single colour, or a file under the minimum size) is never used, and is retaken at other times up to 5 rounds.
 
 ## Verify
 

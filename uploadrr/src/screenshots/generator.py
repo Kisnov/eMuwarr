@@ -25,6 +25,8 @@ FFMPEG_TIMEOUT = 300
 NEAR_BLACK_LUMA = 40
 # A capture whose luma spread is below this is a flat card with no picture, even with grain or a faint gradient.
 FLAT_LUMA_SPREAD = 4
+# A frame whose channels vary no more than this (0-255) is a single colour: x264 leaves a few pixels at 1-2 in a black gap.
+SINGLE_COLOR_SPREAD = 4
 # Rounds of retakes at other times while captures are missing.
 MAX_RETAKES = 5
 if not OXIPNG:
@@ -473,14 +475,15 @@ class ScreenshotGenerator:
 
                 if process.returncode != 0:
                     log.error(f"FFmpeg failed for {output} with returncode {process.returncode}: {stderr.decode()}")
+                    Path(output).unlink(missing_ok=True)
                     continue
 
-                if Path(output).exists():
-                    if not self._is_usable_capture((output, ss_time)):
-                        log.debug(f"Descartada {output}: de un solo color o demasiado pequeña")
-                        Path(output).unlink()
-                    # Without its file too: this second would give the same frame, so _validate_and_retry asks for others.
-                    return (output, ss_time)
+                # With no usable picture (no frame there, a single colour, too small) this second would give the same
+                # again: it goes back without its file and _validate_and_retry asks for other seconds.
+                if not self._is_usable_capture((output, ss_time)):
+                    log.debug(f"Discarding {output}: no usable picture at {ss_time}")
+                    Path(output).unlink(missing_ok=True)
+                return (output, ss_time)
 
             except Exception as e:
                 log.error(f"FFmpeg failed for {output}: {e}")
@@ -491,7 +494,8 @@ class ScreenshotGenerator:
 
     def _next_index(self, filename):
         """El primer número libre tras las capturas que ya hay de `filename`."""
-        indices = [int(m.group(1)) for p in self.tmp_dir.glob(f"{glob.escape(filename)}-*.png") if (m := re.search(r"-(\d+)\.png$", p.name))]
+        taken = self.tmp_dir.glob(f"{glob.escape(filename)}-*.png")
+        indices = [int(m.group(1)) for p in taken if (m := re.search(r"-(\d+)\.png$", p.name))]
         return max(indices, default=-1) + 1
 
     def _is_usable_capture(self, r):
@@ -578,8 +582,8 @@ class ScreenshotGenerator:
         return str(meta.get("resolution") or "").lower().endswith("i")
 
     def is_low_content(self, image_path) -> bool:
-        """Almost black (a fade or a gap between scenes) or flat with no picture: the random sample of
-        is_monochromatic lets these through, since grain and compression noise make every pixel a little different."""
+        """Almost black (a fade or a gap between scenes) or flat with no picture: is_monochromatic lets
+        these through, since grain and compression noise make every pixel a little different."""
         try:
             with Image.open(image_path) as img:
                 # Downsized first: converting a 4K capture at full size is wasted work.
@@ -598,17 +602,11 @@ class ScreenshotGenerator:
             log.error(f"No se pudo comprobar si {image_path} tiene imagen: {e}")
             return False
 
-    def is_monochromatic(self, image_path, sample_size=100):
+    def is_monochromatic(self, image_path):
+        """Every pixel the same colour, but for what the video's compression leaves."""
         try:
             with Image.open(image_path) as img:
-                img = img.convert("RGB")
-                width, height = img.size
-                if width * height < sample_size:
-                    pixels = list(img.getdata())
-                else:
-                    pixels = [img.getpixel((random.randint(0, width - 1), random.randint(0, height - 1))) for _ in range(sample_size)]
-                first_pixel = pixels[0]
-                return all(pixel == first_pixel for pixel in pixels)
+                return all(high - low <= SINGLE_COLOR_SPREAD for low, high in img.convert("RGB").getextrema())
         except Exception as e:
             log.error(f"Error checking if {image_path} is monochromatic: {e}")
             return False

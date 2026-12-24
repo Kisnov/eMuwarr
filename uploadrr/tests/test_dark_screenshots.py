@@ -69,7 +69,7 @@ def test_detects_near_black_or_flat_captures(generator, tmp_path, pixel, low_con
 
 
 def test_grainy_black_passes_the_old_monochromatic_check(generator, tmp_path):
-    # The reason for the new check: grain makes the random sample of is_monochromatic see different pixels.
+    # The reason for the new check: grain gives is_monochromatic different pixels.
     path = _image(tmp_path / "c.png", _grainy_black)
     assert not generator.is_monochromatic(path)
     assert generator.is_low_content(path)
@@ -150,7 +150,6 @@ def _frames(*pixels):
 
 
 def test_blank_captures_are_retaken_until_there_are_enough(generator, tmp_path, monkeypatch):
-    monkeypatch.setattr(generator, "is_monochromatic", lambda path: gen.Image.open(path).getextrema() == ((0, 0),) * 3)
     takes = _film(generator, monkeypatch, _frames(_black, _black, _scene, _black, _scene))
     first = [(_image(tmp_path / f"f-{i}.png", _black), t) for i, t in enumerate([100, 200])]
 
@@ -168,13 +167,31 @@ def test_blank_captures_are_retaken_until_there_are_enough(generator, tmp_path, 
     ((None, _black), 2 + gen.MAX_RETAKES - 1, 0),  # the failed one isn't retaken along with the blank one
 ])
 def test_the_rounds_of_retakes_are_bounded(generator, tmp_path, monkeypatch, frames, takes, kept):
-    monkeypatch.setattr(generator, "is_monochromatic", lambda path: gen.Image.open(path).getextrema() == ((0, 0),) * 3)
     seconds = _film(generator, monkeypatch, _frames(*frames))
 
     valid = asyncio.run(generator._validate_and_retry({}, [None, None], "v.mkv", "f", 1200, "none", 2))
 
     assert (len(seconds), len(valid)) == (takes, kept)
     assert len(list(tmp_path.glob("f-*.png"))) == kept
+
+
+def test_a_dark_capture_counts_when_only_blank_ones_are_retaken(generator, tmp_path, monkeypatch):
+    seconds = _film(generator, monkeypatch, _frames(_grainy_black, _black))
+    first = [(_image(tmp_path / f"f-{i}.png", pixel), t) for i, (pixel, t) in enumerate([(_grainy_black, 100), (_black, 200)])]
+
+    assert len(asyncio.run(generator._validate_and_retry({}, first, "v.mkv", "f", 1200, "none", 2))) == 2
+    assert len(seconds) == 2
+
+
+def test_a_retake_looks_anywhere_and_never_writes_over_a_capture(generator, tmp_path, monkeypatch):
+    monkeypatch.setattr(random, "uniform", lambda a, b: b)
+    seconds = _film(generator, monkeypatch, _frames(_scene))
+    first = [(_image(tmp_path / "f [1]-0.png", _scene), 100), None]
+
+    valid = asyncio.run(generator._validate_and_retry({}, first, "v.mkv", "f [1]", 1000, "none", 2))
+
+    assert seconds == [900]
+    assert [gen.Path(p).name for p, _ in valid] == ["f [1]-0.png", "f [1]-1.png"]
 
 
 def test_a_single_retake_looks_anywhere_in_the_film(generator, monkeypatch):
@@ -184,25 +201,36 @@ def test_a_single_retake_looks_anywhere_in_the_film(generator, monkeypatch):
     assert generator._generate_valid_ss_times(1000, 1) == [300]
 
 
-def test_a_blank_frame_is_not_taken_again_at_the_same_second(generator, tmp_path, monkeypatch):
-    runs = []
+@pytest.mark.parametrize(("frame", "min_size", "returncode", "runs", "file"), [
+    (_scene, 0, 0, 1, True),
+    (_black, 0, 0, 1, False),
+    (lambda x, y, rnd: _gray(2 if x == 5 else 0), 0, 0, 1, False),  # x264's black: a few pixels are not quite 0
+    (lambda x, y, rnd: _gray(255 if x == y == 0 else 0), 0, 0, 1, True),  # one lit pixel: dark, but a picture
+    (_scene, 10**6, 0, 1, False),  # too small
+    (None, 0, 0, 1, False),  # no frame at that second: ffmpeg writes nothing and says nothing
+    (_scene, 0, 1, 3, False),  # it failed: tried again, and what it left is deleted
+])
+def test_a_second_with_no_picture_is_taken_once(generator, tmp_path, monkeypatch, frame, min_size, returncode, runs, file):
+    commands = []
 
     class Ffmpeg:
-        returncode = 0
-
         async def communicate(self):
             return b"", b""
 
     async def run(*args, **_kwargs):
-        runs.append(args)
-        _image(args[-1], _black)
+        commands.append(args)
+        if frame:
+            _image(args[-1], frame)
+        Ffmpeg.returncode = returncode
         return Ffmpeg()
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", run)
+    generator.min_image_size = min_size
     output = str(tmp_path / "f-0.png")
 
-    assert asyncio.run(generator._take_screenshot("v.mkv", output, 60, "none", False)) == (output, 60)
-    assert len(runs) == 1 and not gen.Path(output).exists()
+    taken = asyncio.run(generator._take_screenshot("v.mkv", output, 60, "none", False))
+    assert taken == (None if returncode else (output, 60))
+    assert (len(commands), gen.Path(output).exists()) == (runs, file)
 
 
 def test_good_retakes_go_before_dark_captures(generator, tmp_path, monkeypatch):
