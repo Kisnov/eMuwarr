@@ -80,7 +80,9 @@ def limpiar_tmp_item(base_dir: Path, path: str) -> bool:
 
 
 def _ficheros(carpeta: str) -> set:
-    return {os.path.relpath(os.path.join(d, f), carpeta) for d, _dirs, fs in os.walk(carpeta) for f in fs}
+    """Sus ficheros y los enlaces simbólicos a carpetas, en los que os.walk no entra: también cuentan qué hay."""
+    return {os.path.relpath(os.path.join(d, f), carpeta) for d, dirs, fs in os.walk(carpeta)
+            for f in [*fs, *(s for s in dirs if os.path.islink(os.path.join(d, s)))]}
 
 
 def mismo_contenido(a: str, b: str) -> bool:

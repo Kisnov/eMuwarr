@@ -22,7 +22,7 @@ import re
 import threading
 import time
 from collections.abc import Callable
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -1868,13 +1868,14 @@ def _probe_folder(destino: str | None) -> str | None:
     return where[1] if where else root_of(destino)
 
 
-def _links_in(entry: str, origen: str) -> int:
-    """How many hard links of `origen`, itself aside, `entry` (a file, or a pack's folder) is or holds."""
+def _links_in(entry: str, origen: str) -> list[str]:
+    """The hard links of `origen`, itself aside, that `entry` (a file, or a pack's folder) is or holds."""
     original = os.stat(origen)
     links = ([os.path.join(entry, n) for n in os.listdir(entry)] if os.path.isdir(entry) else
              [entry] if os.path.lexists(entry) else [])
-    return sum(os.path.samestat(os.lstat(link), original) for link in links
-               if os.path.abspath(link) != os.path.abspath(origen))
+    # By place and not by text: the original itself, reached through an alias, isn't a link of it.
+    return [link for link in links if original.st_nlink > 1 and os.path.samestat(os.lstat(link), original)
+            and not _same_entry(link, origen)]
 
 
 def _links_to_replace(origen: str, conn, destino: str) -> int:
@@ -1886,14 +1887,15 @@ def _links_to_replace(origen: str, conn, destino: str) -> int:
         entries = _left_in_other_folders(conn, destino, [origen])
         if _subida_que_lo_usa(conn, destino, 0) is None and not _destino_sin_dueno(conn, destino, 0, [origen]):
             entries.append(destino)
-        return sum(_links_in(e, origen) for e in entries)
+        return sum(len(_links_in(e, origen)) for e in entries)
     except OSError:
         return 0
 
 
 def _left_in_other_folders(conn, destino: str, origenes: list[str]) -> list[str]:
     """What failed tries to other trackers left under the name of `destino` in the other folders: hard links of
-    `origenes` that no torrent seeds, but that would keep the originals from being edited."""
+    `origenes` that no torrent seeds, but that would keep the originals from being edited. One by one in a pack:
+    whatever else its folder holds may be the only copy."""
     from .upload_execution.comun import resultado_incierto
     from .upload_folder import tracker_folder, uploads_roots
     name = os.path.basename(os.path.normpath(destino))
@@ -1913,9 +1915,20 @@ def _left_in_other_folders(conn, destino: str, origenes: list[str]) -> list[str]
                 "SELECT 1 FROM library_items WHERE path = ? OR substr(path, 1, ?) = ? LIMIT 1",
                 (path, len(path) + 1, path + "/")).fetchone():
             continue
-        if any(_links_in(path, o) for o in origenes):
-            found.append(path)
+        found += [link for o in origenes for link in _links_in(path, o)]
     return found
+
+
+def _clear_other_folders(conn, destino: str, origenes: list[str]) -> None:
+    """Removes what _left_in_other_folders finds, and the folder of a pack once empty. With LINKS_LOCK held."""
+    from .upload_folder import delete_from_uploads
+    name = os.path.basename(os.path.normpath(destino))
+    for left in dict.fromkeys(_left_in_other_folders(conn, destino, origenes)):
+        delete_from_uploads(left)
+        folder = os.path.dirname(left)
+        if os.path.basename(folder) == name:
+            with suppress(OSError):  # something else is in it, or it is already gone
+                os.rmdir(folder)
 
 
 def _motivo_para_no_tocar(origen: str, conn, destino: str | None = None, *, replaced: int = 0) -> str | None:
@@ -2491,7 +2504,8 @@ def _enlazar_en_su_carpeta(t: "_Trabajo") -> int | None:
     path as this job's when it can't. Returns the upload that already uses the name there, with nothing done.
     Called with LINKS_LOCK held."""
     from .upload_execution import append_upload_log
-    from .upload_folder import folder_of, link_tree, tracker_folder
+    from .upload_execution.comun import resultado_incierto
+    from .upload_folder import folder_of, link_tree, same_content, tracker_folder
     origen, copia_de = t.destino_uploadrr, t.job.get("copia_de_job_id")
     donde = folder_of(origen)
     # Copies of an upload made outside eMuwarr go up from where qBittorrent has it.
@@ -2508,12 +2522,15 @@ def _enlazar_en_su_carpeta(t: "_Trabajo") -> int | None:
                        (ruta, _now_iso(), t.job_id))
         t.conn.commit()
         t.destino_uploadrr = ruta
-    # Never over what has no owner (a deleted upload may still seed it) or is the library's (a failed attempt that
-    # went up in place left its row pointing at it).
+    # Never over what has no owner (a deleted upload may still seed it), is the library's (a failed attempt that went
+    # up in place left its row pointing at it) or was being sent when it was cut: it may be on the tracker.
     if any(_same_entry(f, destino) or os.path.dirname(os.path.abspath(f)) == os.path.abspath(destino)
            for _i, f, _n in t.ficheros if f) \
-            or t.conn.execute("SELECT 1 FROM library_items WHERE path = ? LIMIT 1", (destino,)).fetchone() \
-            or _destino_sin_dueno(t.conn, destino, t.job_id, []):
+            or t.conn.execute("SELECT 1 FROM library_items WHERE path = ? OR substr(path, 1, ?) = ? LIMIT 1",
+                              (destino, len(destino) + 1, destino + "/")).fetchone() \
+            or _destino_sin_dueno(t.conn, destino, t.job_id, []) \
+            or (not same_content(origen, destino) and any(resultado_incierto(r) for r in rows_to_dicts(t.conn.execute(
+                "SELECT * FROM upload_jobs WHERE prepared_path = ? AND id != ?", (destino, t.job_id)).fetchall()))):
         return None
     apuntar(destino)  # before it exists, like any other path
     if not link_tree(origen, destino):
@@ -2892,6 +2909,11 @@ def _names_in_use(t: _Trabajo, files: list[tuple[int, str, str]]
     def lacks_mine(row: dict) -> bool:
         return any(asked and not same for asked, same in zip((mine, my_languages), alike(row)))
 
+    def usable_folder(path: str) -> tuple[str, str] | None:
+        """Only in an uploads folder whose disk is there: this job may have to redo it in that same place."""
+        where = folder_of(os.path.normpath(path))
+        return where if where and (where[0] == UPLOADS_ROOT or disk_marked(where[0])) else None
+
     rows = rows_to_dicts(t.conn.execute(
         "SELECT * FROM upload_jobs WHERE library_item_id = ? AND id != ? AND prepared_path IS NOT NULL "
         "AND adoptada_qbit_hash IS NULL AND (id = ? OR status NOT IN ('cancelled', 'failed') OR torrent_subido = 1) "
@@ -2900,21 +2922,19 @@ def _names_in_use(t: _Trabajo, files: list[tuple[int, str, str]]
     if any(r["id"] == t.job.get("retry_of_job_id") and not r["torrent_subido"]
            and _title_changed(t.conn, r["id"], t.job_id, t.titulo_previsto) for r in rows):
         return None
-    # Only in an uploads folder whose disk is there: this job may have to redo it in that same place.
     donors = {r["id"]: _preparada_para_otro_tracker(t.conn, os.path.normpath(r["prepared_path"]), t) for r in rows}
     for row in sorted(rows, key=lambda r: not all(alike(r))):
         path = os.path.normpath(row["prepared_path"])
-        where = folder_of(path)
-        if where is None or not (where[0] == UPLOADS_ROOT or disk_marked(where[0])) \
-                or lacks_mine(row):
+        where = usable_folder(path)
+        if where is None or lacks_mine(row):
             continue
         named = _con_nombres_de_la_fuente(path, files, t.is_season)
         if _motivo_preparacion_cambiada(row, path, named, t.is_season) is None:
             donor = donors[row["id"]]
             if donor is None:  # this tracker's own attempt: perhaps a link to what another one seeds
-                donor = next((d for d in donors.values() if d and folder_of(d["prepared_path"]) and not lacks_mine(d)
+                donor = next((d for d in donors.values() if d and usable_folder(d["prepared_path"]) and not lacks_mine(d)
                               and same_content(d["prepared_path"], path)), None)
-                where = folder_of(os.path.normpath(donor["prepared_path"])) if donor else where
+                where = usable_folder(donor["prepared_path"]) if donor else where
             return os.path.join(where[1], os.path.basename(path)), donor, named
     return None
 
@@ -2949,11 +2969,13 @@ def _already_sent_with_another_title(t: _Trabajo, name: str) -> bool:
 
 def _own_folder(t: _Trabajo, root: str, sources: list[str]) -> str:
     """Where in the uploads folder `root` this job's files go: its tracker's folder. Or `root` itself for a library item
-    that lives right in it: it goes up from where it is."""
-    from .upload_folder import tracker_folder
+    that lives right in it: it goes up from where it is. Nor in a folder that is a symlink to elsewhere, where nothing
+    could be deleted later."""
+    from .upload_folder import is_within, tracker_folder
     if any(os.path.realpath(os.path.dirname(os.path.abspath(s))) == os.path.realpath(root) for s in sources if s):
         return root
-    return tracker_folder(root, t.job.get("tracker"))
+    folder = tracker_folder(root, t.job.get("tracker"))
+    return folder if is_within(os.path.realpath(folder), os.path.realpath(root)) else root
 
 
 def _folder_for(t: _Trabajo, name: str, files: list[tuple[int, str, str]]) -> str:
@@ -3117,7 +3139,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
     un pack, además, torf nombra el torrent con la carpeta."""
     from .upload_execution import append_upload_log, update_phase_progress
     from .mkv_remux import modo_pistas, toca_el_fichero
-    from .upload_folder import (LINKS_LOCK, delete_from_uploads, in_uploads_folder, prepare_disc_folder,
+    from .upload_folder import (LINKS_LOCK, in_uploads_folder, prepare_disc_folder,
                                 prepare_pack_folder, prepare_single_file)
     from .nomenclature import marcar_nombre_aplicado
 
@@ -3253,8 +3275,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
 
     if toca_el_fichero(modo_de_pistas) and not automatic and not disc_root:
         with LINKS_LOCK:
-            for left in _left_in_other_folders(conn, t.destino_uploadrr, [f for _i, f, _n in ficheros]):
-                delete_from_uploads(left)
+            _clear_other_folders(conn, t.destino_uploadrr, [f for _i, f, _n in ficheros])
 
     por_nombre = {n: i for i, _f, n in ficheros}
     resultados = t.resultados

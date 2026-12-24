@@ -71,7 +71,15 @@ def test_both_sides_agree_on_what_the_same_content_is(tmp_path):
     same = _link(pack / "E01.mkv", tmp_path / "NOBS" / "Pack" / "E01.mkv").parent
     _link(pack / "E02.mkv", same / "E02.mkv")
     short = _link(pack / "E01.mkv", tmp_path / "DARK" / "Pack" / "E01.mkv").parent
-    pairs = [(a, linked, True), (a, a, True), (a, renamed, False), (a, copied, False), (pack, same, True),
+    # Folders that are symlinks: to one disc, or to two different ones next to a file they do share.
+    for disc in ("disc1", "disc2"):
+        _file(tmp_path / disc / "00001.m2ts")
+    discs = {}
+    for tracker, disc in (("EMU", "disc1"), ("NOBS", "disc1"), ("DARK", "disc2")):
+        discs[tracker] = tmp_path / tracker / "Disc"
+        _link(a, discs[tracker] / "README")
+        os.symlink(tmp_path / disc, discs[tracker] / "BDMV")
+    pairs = [(discs["EMU"], discs["NOBS"], True), (discs["EMU"], discs["DARK"], False), (a, linked, True), (a, a, True), (a, renamed, False), (a, copied, False), (pack, same, True),
              (pack, short, False), (short, pack, False), (a, tmp_path / "gone" / "Movie.mkv", False), (a, pack, False)]
     theirs = _uploadrr_same_content()
     for one, other, expected in pairs:
@@ -218,6 +226,31 @@ def test_a_retry_keeps_its_own_file_over_another_trackers(db_conn, pipeline):  #
     assert pipeline.preparados == []
 
 
+@pytest.mark.parametrize("marked", [True, False])
+def test_another_trackers_file_is_not_shared_from_a_disk_that_may_be_unmounted(
+        db_conn, pipeline, tmp_path, monkeypatch, marked):  # noqa: F811
+    """Its own failed attempt links to the same content: that one is not taken from there either."""
+    iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
+    extra = tmp_path / "uploads_b"
+    there = _link(pipeline.destino, extra / "EMU" / pipeline.destino.name)
+    mine = _link(pipeline.destino, pipeline.destino.parent / "NOBS" / pipeline.destino.name)
+    db_conn.execute("UPDATE upload_jobs SET prepared_path = ? WHERE tracker = 'emu'", (str(there),))
+    monkeypatch.setattr(upload_folder, "EXTRA_UPLOADS_ROOTS", [str(extra)])
+    monkeypatch.setattr(upload_folder, "ignored_extra_root", lambda _r: None)
+    monkeypatch.setattr(upload_folder, "_used_before", lambda _r: True)
+    if marked:
+        (extra / upload_folder.DISK_MARKER).touch()
+    print_of = json.dumps({mine.name: uq._huella_de(str(pipeline.origen))})
+    before = _trabajo(db_conn, iid, tracker="nobs", status="failed", stage="failed", prepared_path=str(mine),
+                      remux_snapshot_json="{}", huellas_preparacion_json=print_of)
+    job = _trabajo(db_conn, iid, tracker="nobs", retry_of_job_id=before)
+    t = uq._Trabajo(job, db_conn, get_upload_job(job, conn=db_conn), {}, iid, False, None, {})
+
+    path, donor, _files = uq._names_in_use(t, [(iid, str(pipeline.origen), mine.name)])
+
+    assert (path, donor and donor["tracker"]) == ((str(there), "emu") if marked else (str(mine), None))
+
+
 def test_a_failed_link_shares_the_other_uploads_file(db_conn, pipeline, monkeypatch):  # noqa: F811
     iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
     monkeypatch.setattr(upload_folder, "link_tree", lambda _s, _t: False)
@@ -225,7 +258,87 @@ def test_a_failed_link_shares_the_other_uploads_file(db_conn, pipeline, monkeypa
     row = _run(db_conn, iid, "nobs")
 
     assert row["status"] != "failed" and row["prepared_path"] == str(pipeline.destino)
-    assert any("No se pudo enlazar" in m for m in _logs(db_conn, row["id"]))
+    assert (f"No se pudo enlazar «{pipeline.destino.name}» en la carpeta de N.O.B.S: se siembra desde la de la "
+            "otra subida.") in _logs(db_conn, row["id"])
+
+
+@pytest.mark.parametrize("others", [True, False])
+def test_only_the_links_of_a_failed_pack_are_removed(db_conn, uploads, tmp_path, others):  # noqa: F811
+    """Whatever else its folder holds may be the only copy."""
+    originals = [_file(tmp_path / "media" / f"E0{n}.mkv") for n in (1, 2)]
+    pack = uploads / "EMU" / "Pack"
+    for original in originals:
+        _link(original, pack / original.name)
+    kept = [_file(pack / "Extra.mkv", b"only copy")] if others else []
+    db_conn.execute("""INSERT INTO upload_jobs (tracker, status, stage, title, path, source_path, prepared_path,
+                                                created_at, updated_at)
+                       VALUES ('emu', 'failed', 'x', 'X', '', '', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""",
+                    (str(pack),))
+    uq._clear_other_folders(db_conn, str(uploads / "NOBS" / "Pack"), [str(f) for f in originals])
+    assert (sorted(pack.iterdir()) if pack.exists() else []) == kept
+    assert (uploads / "EMU").is_dir() and all(f.exists() for f in originals)
+
+
+def test_nothing_is_linked_through_a_trackers_folder_that_leads_elsewhere(uploads, tmp_path):
+    source = _file(uploads / "EMU" / "Movie.mkv")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (uploads / "DARK").symlink_to(elsewhere)
+    assert not upload_folder.link_tree(str(source), str(uploads / "DARK" / "Movie.mkv"))
+    _link(source, elsewhere / "Movie.mkv")  # not even what is already there
+    assert not upload_folder.link_tree(str(source), str(uploads / "DARK" / "Movie.mkv"))
+
+
+def test_a_first_upload_does_not_go_to_a_trackers_folder_that_leads_elsewhere(uploads, tmp_path):
+    (tmp_path / "elsewhere").mkdir()
+    (uploads / "DARK").symlink_to(tmp_path / "elsewhere")
+    folders = {tracker: uq._own_folder(uq._Trabajo(1, None, {"tracker": tracker}, {}, 1, False, None, {}), str(uploads), [])
+               for tracker in ("dark", "nobs")}
+    assert folders == {"dark": str(uploads), "nobs": str(uploads / "NOBS")}
+
+
+@pytest.mark.parametrize("alias", ["the library", "a tracker's folder"])
+def test_clearing_a_failed_pack_through_an_alias_never_deletes_an_original(db_conn, uploads, tmp_path, alias):  # noqa: F811
+    pack = uploads / "EMU" / "Pack"
+    if alias == "the library":  # the originals are what the failed row points at
+        originals = [_file(pack / "E01.mkv")]
+        (tmp_path / "library").symlink_to(uploads / "EMU")
+        sources = [str(tmp_path / "library" / "Pack" / "E01.mkv")]
+    else:  # two folders that are one: the second pass finds nothing
+        originals = [_file(tmp_path / "media" / "E01.mkv")]
+        _link(originals[0], pack / "E01.mkv")
+        (uploads / "DARK").symlink_to(uploads / "EMU")
+        sources = [str(originals[0])]
+    for tracker in ("EMU", "DARK"):
+        db_conn.execute("""INSERT INTO upload_jobs (tracker, status, stage, title, path, source_path, prepared_path,
+                                                    created_at, updated_at)
+                           VALUES (?, 'failed', 'x', 'X', '', '', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""",
+                        (tracker.lower(), str(uploads / tracker / "Pack")))
+    uq._clear_other_folders(db_conn, str(uploads / "NOBS" / "Pack"), sources)
+    assert originals[0].exists() and pack.exists() is (alias == "the library")
+
+
+@pytest.mark.parametrize("held_by, taken", [("uncertain", False), ("failed", True), ("library", False)])
+def test_the_link_never_replaces_what_may_be_on_the_tracker_or_is_the_librarys(
+        db_conn, pipeline, held_by, taken):  # noqa: F811
+    """Another item's failed attempt left another content by the same name in the tracker's folder."""
+    iid, _emu = _subida_a_emu_hecha(db_conn, pipeline)
+    there = _file(pipeline.destino.parent / "NOBS" / pipeline.destino.name, b"other content")
+    if held_by == "library":  # a disc whose folder holds an original of the library, deeper
+        there.unlink()
+        there = _file(there / "BDMV" / "00001.m2ts", b"other content")
+    other = _peli(db_conn, str(there))
+    _trabajo(db_conn, other, tracker="nobs", status="failed", stage="failed",
+             prepared_path=str(pipeline.destino.parent / "NOBS" / pipeline.destino.name),
+             post_iniciado_at="2026-01-01 00:00:00" if held_by == "uncertain" else None)
+    if held_by != "library":
+        db_conn.execute("UPDATE library_items SET path = '/elsewhere/Other.mkv' WHERE id = ?", (other,))
+
+    row = _run(db_conn, iid, "nobs")
+
+    mine = pipeline.destino.parent / "NOBS" / pipeline.destino.name
+    assert row["prepared_path"] == str(mine if taken else pipeline.destino), _logs(db_conn, row["id"])
+    assert taken or there.read_bytes() == b"other content"
 
 
 def test_what_a_deleted_upload_may_seed_in_the_trackers_folder_is_not_taken(db_conn, pipeline):  # noqa: F811

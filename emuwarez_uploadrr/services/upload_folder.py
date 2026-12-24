@@ -447,7 +447,9 @@ def folder_of(path: str) -> Optional[tuple[str, str]]:
 
 
 def _tree(folder: str) -> set[str]:
-    return {os.path.relpath(os.path.join(d, f), folder) for d, _dirs, files in os.walk(folder) for f in files}
+    """Its files, and the symlinks to folders, which os.walk doesn't enter: what they lead to counts too."""
+    return {os.path.relpath(os.path.join(d, f), folder) for d, dirs, files in os.walk(folder)
+            for f in [*files, *(s for s in dirs if os.path.islink(os.path.join(d, s)))]}
 
 
 def same_content(a: Optional[str], b: Optional[str]) -> bool:
@@ -484,6 +486,8 @@ def link_tree(source: str, target: str) -> bool:
                 put(os.path.join(origin, name), os.path.join(destination, name))
         else:
             os.link(origin, destination)
+    if not in_uploads_folder(target):  # its folder is a symlink to elsewhere: nothing there could be deleted later
+        return False
     if os.path.lexists(target):
         if same_content(source, target):
             return True

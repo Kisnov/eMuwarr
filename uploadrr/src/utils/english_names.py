@@ -162,7 +162,7 @@ def english_name(meta: Dict[str, Any], naming: Dict[str, Any]) -> str:
         "audio": re.sub(r"\bDDP(?=\s|$)", "DD+", str(meta.get("audio") or "")),
     }
     # A resume with a corrected TMDb id can still carry the previous series' answer.
-    ours = meta.get("series_name_shared_id", meta.get("tmdb")) == meta.get("tmdb")
+    ours = str(meta.get("series_name_shared_id", meta.get("tmdb"))) == str(meta.get("tmdb"))
     if meta["category"] == "TV" and ours and meta.get("series_name_shared") is False:
         overrides["year"] = ""  # only to tell apart several series with one name; not known, it stays
     return NameGenerator().build(meta, _TEMPLATES, overrides)

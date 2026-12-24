@@ -136,6 +136,7 @@ def test_another_series_answer_does_not_take_the_year_out():
     """A resume with a corrected TMDb id, when TMDb doesn't answer for the new one."""
     meta = _meta("en", category="TV", season="S01", series_name_shared=False, series_name_shared_id=7)
     assert _name("DARK", {**meta, "tmdb": 7}).startswith("Movie S01 ")
+    assert _name("DARK", {**meta, "tmdb": "7"}).startswith("Movie S01 ")
     assert _name("DARK", {**meta, "tmdb": 8}).startswith("Movie 2024 S01 ")
 
 

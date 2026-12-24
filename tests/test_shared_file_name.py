@@ -328,13 +328,16 @@ def test_a_corrected_track_does_not_reuse_the_file_without_it(entorno, mkv_base,
     set_setting(entorno["conn"], "nobs.api_key", "c")
     _modo(entorno, "ninguno")
     movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
-    _done(entorno, _subir(entorno, movie["id"], movie["proposal_id"]))
+    first = _subir(entorno, movie["id"], movie["proposal_id"])
+    _done(entorno, first)
     extra = {"remux_overrides_json": '{"1": {"language": "cat"}}'} if corrected else {}
 
     r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs", **extra)
 
     assert r["visto"] == {"prepared_path": str(entorno["uploads"] / "NOBS" / f"{FICHERO}.mkv"), "status": "ready"}, r["logs"]
-    assert any(m.startswith("Se reutiliza la preparación") for m in r["logs"]) is not corrected
+    reused = (f"Se reutiliza la preparación de la subida #{first['id']} (eMuwarez): «{FICHERO}.mkv» es el mismo fichero, "
+              "así que el torrent tendrá las mismas piezas. Uploadrr reutilizará sus capturas y su torrent si siguen ahí.")
+    assert (reused in r["logs"]) is not corrected
 
 
 def test_a_retitled_retry_leaves_the_file_another_tracker_seeds(entorno, mkv_base):  # noqa: F811
