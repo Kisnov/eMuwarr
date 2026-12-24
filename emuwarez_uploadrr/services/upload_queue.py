@@ -403,13 +403,14 @@ def _insert_and_start_queued_job(
         del_pack = season_overrides or {}
         # A retry checks the proposal it pins, which _paso_nombre will apply.
         fijada = nomenclature_snapshot if nomenclature_proposal_id else None
+        fuente = _copy_source(conn, copia_de_job_id)
+        fijada = copied_name(conn, fuente, item, tracker) or fijada
         rules_item, read_file = item, True
         if copia_de_job_id and item.get("item_type") != "season":
             # A copy uploads its source's prepared file: its languages, as the offer (also_upload._rule_input) and
             # the launch (_populate_ready) judge them, not the library file's.
             from .media_info_service import with_prepared_file_languages
-            fuente = conn.execute("SELECT prepared_path FROM upload_jobs WHERE id = ?", (copia_de_job_id,)).fetchone()
-            rules_item = with_prepared_file_languages(item, fuente[0] if fuente else None)
+            rules_item = with_prepared_file_languages(item, fuente["prepared_path"] if fuente else None)
             read_file = False
         reglas = rules_for_upload(conn, rules_item, tracker, overrides=remux_overrides,
                                   languages=del_pack.get("idiomas"), tag=del_pack.get("tag"),
@@ -1598,17 +1599,38 @@ def adopted_ancestor_id(conn, job_id: int) -> int | None:
     return fila[0] if fila else None
 
 
+def _takes_its_own_name(conn, source_id: int, tracker: str) -> bool:
+    """Whether a copy of `source_id` to `tracker` takes the current nomenclature: to eMuwarez, one that is or comes from
+    an upload made outside eMuwarr, whose name follows another tracker's rules."""
+    return tracker == trackers.EMU.id and adopted_ancestor_id(conn, source_id) is not None
+
+
+def copied_name(conn, source: dict | None, item: dict, tracker: str) -> dict | None:
+    """The proposal a «Subir también a…» copy of a single file goes out with: the one its source upload was named with,
+    whatever was saved since. None when it takes the current one: no snapshot, or _takes_its_own_name."""
+    if not source or item.get("item_type") == "season":
+        return None
+    try:
+        name = json.loads(source["nomenclature_snapshot_json"] or "null")
+    except ValueError:
+        return None
+    return None if not name or _takes_its_own_name(conn, source["id"], tracker) else name
+
+
+def _copy_source(conn, source_id: int | None) -> dict | None:
+    """What copied_name and the language rules need of a copy's source upload."""
+    return row_to_dict(conn.execute("SELECT id, prepared_path, nomenclature_snapshot_json FROM upload_jobs "
+                                    "WHERE id = ?", (source_id,)).fetchone()) if source_id else None
+
+
 def _titulo_de_la_copia(job_id: int, conn) -> str | None:
     """«Subir también a…»: el nombre con que se publicó la subida de origen (su `-mt`), aunque la nomenclatura haya
-    cambiado luego. None si no es una copia, or for eMuwarez when the source is or comes from an upload made outside
-    eMuwarr (adopted_ancestor_id): its name there follows another tracker's rules, and eMuwarez takes its own
-    nomenclature."""
+    cambiado luego. None si no es una copia o si lleva la suya (_takes_its_own_name)."""
     fila = conn.execute(
         "SELECT f.uploadrr_command_json, f.nomenclature_snapshot_json, f.prepared_path, f.id, "
         "j.tracker FROM upload_jobs j JOIN upload_jobs f ON f.id = j.copia_de_job_id WHERE j.id = ?",
         (job_id,)).fetchone()
-    if not fila or ((fila[4] or trackers.POR_DEFECTO) == trackers.EMU.id
-                    and adopted_ancestor_id(conn, fila[3]) is not None):
+    if not fila or _takes_its_own_name(conn, fila[3], fila[4] or trackers.POR_DEFECTO):
         return None
     for crudo, clave in ((fila[0], "title"), (fila[1], "proposed_torrent_name")):
         try:
@@ -2038,7 +2060,7 @@ def _preparar_fichero(job_id: int, item_id: int, origen: str, destino: str, modo
 
 def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, modo: str, conn, *,
                         soltar: Callable[[], None], overrides: dict | None = None, on_progress=None,
-                        de_pack: bool = False, titulo_de_pack: str | None = None,
+                        de_pack: bool = False, nombre_del_titulo: str | None = None,
                         approved: list[int] | None = None,
                         on_edit: Callable[[], None] = lambda: None) -> dict:
     """Pone `origen` en `destino` (carpeta de subidas, ya libre) sin romper nunca
@@ -2052,6 +2074,9 @@ def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, mo
 
     `soltar` cede el turno del original en cuanto hay copia: la copia es solo de
     esta subida, y editarla sin él evita tener dos ficheros cogidos a la vez.
+
+    `nombre_del_titulo`: the name the internal title comes from (the one this job named the file with, or the pack gave
+    the episode); None, the item's latest proposal.
 
     `on_edit` se llama en cuanto se ha escrito en el original: enlazarlo después aún puede fallar.
 
@@ -2067,8 +2092,6 @@ def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, mo
     from .upload_execution import append_upload_log
 
     nombre = os.path.basename(destino)
-    # En un pack el título interno sale del nombre que le da el pack, no de la propuesta propia del capítulo.
-    nombre_del_titulo = titulo_de_pack
     # Un archivo de la carpeta de subidas que ya está donde va: no se enlaza a sí mismo.
     en_su_sitio = os.path.abspath(origen) == os.path.abspath(destino)
 
@@ -2854,19 +2877,21 @@ def _paso_nombre(t: _Trabajo) -> bool:
         reason = "; ".join(plan_nombre.get("errors") or []) or i18n.t("estado desconocido")
         _fail(job_id, i18n.t("No se pudo aplicar la nomenclatura: {reason}", reason=reason))
         return False
+    applied = (copied_name(conn, _copy_source(conn, t.job.get("copia_de_job_id")), t.item, trackers.id_of(t.job))
+               or plan_nombre.get("proposal"))
     from .nomenclature import sin_mediainfo
-    if sin_mediainfo(plan_nombre.get("proposal")):
+    if sin_mediainfo(applied):
         # Its audio and subtitles would come from Radarr/Sonarr's single codec string, which can name the wrong track.
         _fail(job_id, i18n.t("No se pudo leer el MediaInfo del archivo y el nombre sacaría el audio y los subtítulos "
                              "de Radarr/Sonarr: reintenta la subida cuando el archivo responda, o edita el nombre "
                              "a mano."))
         return False
     from .upload_preflight import formato_de_subida
-    if _sin_tipo_en_su_tracker(t, formato_de_subida(t.item, plan_nombre.get("proposal"))):
+    if _sin_tipo_en_su_tracker(t, formato_de_subida(t.item, applied)):
         return False
-    t.plan_nombre = plan_nombre
-    if plan_nombre.get("proposal"):
-        _write_snapshot(job_id, "nomenclature_snapshot_json", plan_nombre["proposal"], conn=conn)
+    t.plan_nombre = {**plan_nombre, "proposal": applied}
+    if applied:
+        _write_snapshot(job_id, "nomenclature_snapshot_json", applied, conn=conn)
     _verify_intake(t, source=plan_nombre["source_path"])
     [(_i, _f, nombre)] = _uploads_folder_names(t, [(t.item_id, plan_nombre["source_path"], plan_nombre["nombre"])])
     if t.job["intake_approval"] != "manual":
@@ -3199,7 +3224,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
             return False
         t.destino_uploadrr = t.compartida = fuente["prepared_path"]
         t.ficheros = ficheros = _con_nombres_de_la_fuente(t.destino_uploadrr, ficheros, is_season)
-        if fuente.get("nomenclature_snapshot_json"):  # el tráiler se busca en el tmp de Uploadrr por este nombre
+        # The name it goes out with: its group and the rules of a later copy are read from here.
+        if fuente.get("nomenclature_snapshot_json") and not _takes_its_own_name(conn, copia_de, trackers.id_of(t.job)):
             conn.execute("UPDATE upload_jobs SET nomenclature_snapshot_json = ? WHERE id = ?",
                          (fuente["nomenclature_snapshot_json"], job_id))
             conn.commit()
@@ -3303,6 +3329,9 @@ def _paso_preparar(t: _Trabajo) -> bool:
             _clear_other_folders(conn, t.destino_uploadrr, [f for _i, f, _n in ficheros])
 
     por_nombre = {n: i for i, _f, n in ficheros}
+    # The proposal the file was named with: another one saved since doesn't name its internal title either.
+    applied = (t.plan_nombre or {}).get("proposal") or {}
+    nombre_aplicado = applied.get("proposed_torrent_name") or applied.get("proposed_filename")
     resultados = t.resultados
     total = len(ficheros)
     cancelada = False
@@ -3324,7 +3353,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
             r = _preparar_fichero(job_id, fid, origen, destino, modo_de_pistas, conn,
                                   overrides=_overrides_de_pack(origen, t.season_overrides) if is_season
                                   else t.overrides, on_progress=progreso, de_pack=is_season, on_edit=escrito,
-                                  titulo_de_pack=t.titulos.get(fid) if is_season else None,
+                                  nombre_del_titulo=t.titulos.get(fid) if is_season else nombre_aplicado,
                                   approved=json.loads(t.job["intake_approval"])["file"] if automatic else None)
         except PreparationCancelled:
             cancelada = True

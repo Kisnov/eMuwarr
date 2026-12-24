@@ -145,11 +145,12 @@ def _rule_input(conn: sqlite3.Connection, job: dict, item: dict | None, *,
     }
 
 
-def _rule_result(conn: sqlite3.Connection, source: tuple[dict, dict] | None, tracker_id: str) -> str | None:
+def _rule_result(conn: sqlite3.Connection, job: dict, source: tuple[dict, dict] | None, tracker_id: str) -> str | None:
     if source is None:
         return None  # not verifiable without reading media; the enqueue check still runs
+    from .upload_queue import copied_name
     item, options = source
-    rules = rules_for_upload(conn, item, tracker_id, **options)
+    rules = rules_for_upload(conn, item, tracker_id, proposal=copied_name(conn, job, item, tracker_id), **options)
     return None if rules.permitido else rules.motivo
 
 
@@ -193,7 +194,7 @@ def _split(conn: sqlite3.Connection, job: dict, possible: list[trackers.Tracker]
         if not rules_prepared:
             rule_source = _rule_input(conn, job, local.item, unread=unread)
             rules_prepared = True
-        reason = _rule_result(conn, rule_source, t.id)
+        reason = _rule_result(conn, job, rule_source, t.id)
         if reason:
             notes.append({"tracker": t.id, "tipo": "no_admite", "texto": i18n.t("No va a {tracker}: {motivo}", tracker=t.nombre,
                                                                                 motivo=reason)})
