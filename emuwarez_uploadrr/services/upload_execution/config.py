@@ -26,6 +26,7 @@ from ..uploadrr_config import (
     stage_keep_quiet_off,
     stage_oxipng_on,
     stage_per_episode_screens,
+    stage_thumbnail_width,
     stage_qbittorrent_config,
     stage_tmdb_key,
     stage_tracker_config,
@@ -104,8 +105,12 @@ def _lineas_preparadas(job_id: int, cwd: str, *, solo_cliente: bool = False) -> 
             changed = True
         for tracker, clave in claves_otros.items():
             lines, _msg = stage_tracker_config(lines, tracker, api_key=clave)
-        lines, _msg = stage_add_logo(lines, add_logo)
-        lines, _msg = stage_per_episode_screens(lines, per_episode_screens)
+        # A tracker's own rules win over the user's settings.
+        lines, _msg = stage_add_logo(lines, add_logo and (destination is None or destination.logo))
+        lines, _msg = stage_per_episode_screens(
+            lines, per_episode_screens and (destination is None or destination.episode_screens))
+        if destination and destination.thumbnail_width:
+            lines, _msg = stage_thumbnail_width(lines, destination.thumbnail_width)
         lines, _msg = stage_keep_quiet_off(lines)
         lines, _msg = stage_oxipng_on(lines)
         lines, _msg = stage_anon_off(lines)

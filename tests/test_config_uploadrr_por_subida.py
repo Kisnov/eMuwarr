@@ -440,7 +440,7 @@ _ANOTHER_VERSION = ("El Uploadrr de {path} no es de esta versión de eMuwarr: no
                     "(data/trackers) como ella. No se lanza: actualízalo o deja la ruta de Uploadrr que trae la imagen.")
 
 
-@pytest.mark.parametrize("reader", [None, 0, 1, 2, 3, 4, 5, 6, 8, "7", True, 7.0], ids=repr)
+@pytest.mark.parametrize("reader", [None, 0, 1, 2, 3, 4, 5, 6, 7, 9, "8", True, 8.0], ids=repr)
 def test_an_uploadrr_that_reads_tracker_files_another_way_gets_no_folder_and_is_not_launched(
         db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, reader):
     """The files mean nothing to an Uploadrr that does something else with them: one from before each tracker's class
@@ -456,7 +456,7 @@ def test_an_uploadrr_that_reads_tracker_files_another_way_gets_no_folder_and_is_
     assert cmd["args"][-2:] == ["--tracker-files", cmd["tracker_files"]]
 
     contract = json.loads(CONTRATO.read_text(encoding="utf-8"))
-    assert contract.pop("tracker_files") == uploadrr_events.TRACKER_FILES_READER == 7
+    assert contract.pop("tracker_files") == uploadrr_events.TRACKER_FILES_READER == 8
     if reader is not None:
         contract["tracker_files"] = reader
     (fake_uploadrr_emu_dir / "contrato_eventos.json").write_text(json.dumps(contract), encoding="utf-8")
@@ -476,7 +476,7 @@ def test_an_uploadrr_of_another_version_fails_the_upload_without_launching_it(
         db_conn, tmp_path, monkeypatch, fake_uploadrr_emu_dir, fake_uploadrr_python_path):
     copy, got = _copia_de_lo_leido(tmp_path, monkeypatch), _what_uploadrr_got(tmp_path, monkeypatch)
     older = tmp_path / "contrato_eventos.json"  # --config and events, but it reads its own data/trackers
-    older.write_text(CONTRATO.read_text(encoding="utf-8").replace('  "tracker_files": 7,\n', '  "tracker_files": 1,\n'),
+    older.write_text(CONTRATO.read_text(encoding="utf-8").replace('  "tracker_files": 8,\n', '  "tracker_files": 1,\n'),
                      encoding="utf-8")
     assert json.loads(older.read_text(encoding="utf-8"))["tracker_files"] == 1
     monkeypatch.setattr("tests.test_uploadrr_events.CONTRATO", older)
