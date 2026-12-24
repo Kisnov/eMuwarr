@@ -249,8 +249,10 @@ function Fact({ k, children }: { k: string; children: ReactNode }) {
 export function missingForUpload(s: SettingsData | null): string[] {
   if (!s) return []
   const anyTracker = (!!s.emu_api_key_configured && !isClosed(s, 'emu')) || otherTrackerHasKey(s)
+  // A closed eMuwarez takes no key: it goes in one of the others, if any can be uploaded to.
+  const elsewhere = isClosed(s, 'emu') && (s.other_trackers ?? []).some(o => o.ids_checked && !isClosed(s, o.id))
   return [
-    !anyTracker && 'emuwarez',
+    !anyTracker && (elsewhere ? 'otros-trackers' : 'emuwarez'),
     !s.tmdb_api_key_configured && 'tmdb',
     !usableImageHosts(s).length && 'proveedores-imagenes',
     !(s.uploadrr_allowed_roots ?? []).length && 'biblioteca',
@@ -268,8 +270,9 @@ export function usableImageHosts(s: SettingsData): string[] {
 
 // The button of each missing piece in the strip: what to set, not only where.
 const WHAT_IS_MISSING: Record<string, () => string> = {
-  // Any tracker's key clears it (see faltanParaSubir); eMuwarez's area is where the main one goes.
+  // Any tracker's key clears it (see missingForUpload); eMuwarez's area is where the main one goes.
   emuwarez: () => t('API key de un tracker'),
+  'otros-trackers': () => t('API key de un tracker'),
   tmdb: () => t('API key de TMDb'),
   'proveedores-imagenes': () => t('Un proveedor de imágenes'),
   biblioteca: () => t('Rutas permitidas'),
@@ -301,7 +304,7 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
       const others = (s?.other_trackers ?? []).filter(o => !isClosed(s, o.id))
       const withKey = others.filter(o => o.configured)
       return {
-        status: { tone: 'neutro', text: t('{n} de {total} con clave', { n: withKey.length, total: others.length }) },
+        status: { tone: missingForUpload(s).includes('otros-trackers') ? 'falta' : 'neutro', text: t('{n} de {total} con clave', { n: withKey.length, total: others.length }) },
         facts: withKey.length
           ? <span className="aj-logos">{withKey.map(o => <LogoTracker key={o.id} tracker={o.id} nombre={o.nombre} size={14} conNombre />)}</span>
           : t('Opcionales: sin clave no se sube a ese tracker.'),

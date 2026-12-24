@@ -25,9 +25,9 @@ def test_each_tracker_is_a_class_made_from_its_file(tracker):
     assert issubclass(cls, Unit3dConTabla) and cls.tracker == cls.__name__ == tracker
     assert cls is class_for(tracker)  # made once: what a test patches is what load_trackers hands out
     definition = tracker_definition.load(unit3d_tabla.definition_path(tracker))
-    loaded = {tracker: {"class": cls, "type": "unit3d"}} if definition["site"]["ids_checked"] else {}
-    assert load_trackers([tracker.lower()], CONFIG) == loaded
-    assert load_trackers([tracker], CONFIG, for_upload=False) == {tracker: {"class": cls, "type": "unit3d"}}
+    loaded = {tracker: {"class": cls, "type": "unit3d"}} if definition["site"]["status"] == "open" else {}
+    assert load_trackers([tracker], CONFIG, for_upload=False) == loaded
+    assert load_trackers([tracker.lower()], CONFIG) == (loaded if definition["site"]["ids_checked"] else {})
     assert cls.domain == definition["site"]["url"] and cls.allowed_imghosts == list(definition["image_hosts"])
 
 

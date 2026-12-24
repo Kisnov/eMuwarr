@@ -165,19 +165,25 @@ def trackers_to_read(conn: sqlite3.Connection) -> list[tuple[Tracker, str]]:
     return [(tr, key) for tr, key in keys if (key or "").strip()]
 
 
+# Set once every request has been re-matched; without it, the next startup does it again.
+REMATCHED_KEY = "excluded_groups_rematched"
+
+
 def forget_closed_trackers(conn: sqlite3.Connection) -> int:
-    """Deletes the requests of the trackers that have closed (nobody can fill them), at startup: a tracker only closes
-    with a new version of the app, and with no other tracker's key no sync would run to do it."""
+    """Deletes the requests of the trackers that have closed (nobody can fill them), at startup and after a restore:
+    with no other tracker's key no sync would do it. If any went, the caller re-matches with REMATCHED_KEY: a title
+    that matched one of them may match one of another tracker."""
     removed = 0
     for tracker in TRACKERS.values():
         if tracker.closed:
             removed += borrar_peticiones(conn, "tracker = ?", (tracker.id,))
             if get_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, tracker)) == "1":
                 set_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, tracker), "")
+    if removed:
+        set_state(conn, REMATCHED_KEY, "")  # with the deletion, so stopping the app now doesn't lose the re-match
     conn.commit()
     if removed:
         logger.info("Borradas %d peticiones de trackers que han cerrado", removed)
-        rematch_in_background()  # a title that matched one of these may match one of another tracker
     return removed
 
 

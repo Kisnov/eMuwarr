@@ -104,7 +104,8 @@ def account_series(conn: sqlite3.Connection, days: int, now: Optional[datetime] 
 
 def trackers_with_figures(conn: sqlite3.Connection) -> list[dict[str, str]]:
     """The trackers whose account there is something to say about: those you can upload to and, after them, the paused
-    or closed ones that left snapshots or a reading of your uploads."""
+    or closed ones that left snapshots or a reading of your uploads. With none of those, eMuwarez if it is on hold: the
+    page shows it by default, and must not say it is about to be read."""
     active = para_subir(conn)
     rows = [{"id": tr.id, "nombre": tr.nombre, "status": "active"} for tr in active]
     for tr in TRACKERS.values():
@@ -112,6 +113,8 @@ def trackers_with_figures(conn: sqlite3.Connection) -> list[dict[str, str]]:
             if my_torrents.reading_of(conn, tr) or conn.execute(
                     "SELECT 1 FROM perfil_historial WHERE tracker = ? LIMIT 1", (tr.id,)).fetchone():
                 rows.append({"id": tr.id, "nombre": tr.nombre, "status": "closed" if tr.closed else "paused"})
+    if not rows and hold_reason(conn, EMU):
+        rows.append({"id": EMU.id, "nombre": EMU.nombre, "status": "closed" if EMU.closed else "paused"})
     return rows
 
 

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..database import (
-    CANONICAL_SETTING_ALIASES, SCHEMA_VERSION, _version_guardada, connect, delete_state, get_state, init_db,
+    CANONICAL_SETTING_ALIASES, SCHEMA_VERSION, _version_guardada, connect, db, delete_state, get_state, init_db,
     olvidar_esquema, preparar_base,
 )
 from ..integrations.base import texto_de_error
@@ -692,6 +692,18 @@ def _cerrar_subidas_de_la_copia() -> None:
         logger.warning("No se pudieron cerrar las subidas en marcha de la copia restaurada", exc_info=True)
 
 
+def _forget_closed_trackers() -> None:
+    """The requests the copy brings back of a tracker that has closed since: startup won't run again. Never raises."""
+    try:
+        from .requests import REMATCHED_KEY, forget_closed_trackers, rematch_in_background
+        with db() as conn:
+            removed = forget_closed_trackers(conn)
+        if removed:
+            rematch_in_background(done_key=REMATCHED_KEY)
+    except Exception:
+        logger.warning("No se pudieron borrar las peticiones de un tracker que ha cerrado", exc_info=True)
+
+
 def _secuencia_mcp(conn: sqlite3.Connection) -> int:
     """The last MCP token id handed out in this database (0 without the table)."""
     try:
@@ -871,6 +883,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
             preparar_base(config_dir / _DB_NAME)
             _cerrar_subidas_de_la_copia()
             _revocar_tokens_mcp(config_dir / _DB_NAME, ultimo_id_mcp)
+            _forget_closed_trackers()
     except _UsuariosCambiaron:
         return {"ok": False, "dry_run": False, "error": t(
             "No se ha restaurado nada: un usuario cambió durante la restauración (por ejemplo, su contraseña). "

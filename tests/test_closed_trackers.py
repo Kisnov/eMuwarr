@@ -6,12 +6,15 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from emuwarez_uploadrr.database import connect, init_db, set_json_state
+from emuwarez_uploadrr.database import connect, init_db, set_json_state, set_state
 from emuwarez_uploadrr.integrations import emu
 from emuwarez_uploadrr.integrations.base import IntegrationError
 from emuwarez_uploadrr.services import (
     auto_requests, emu_profile, integration_tests, my_torrents, requests, scheduler, seeding_qbit, trackers,
     upload_preflight,
+)
+from emuwarez_uploadrr.services.backup_service import (
+    RESTORE_CONFIRMATION, create_config_backup, restore_config_backup,
 )
 from emuwarez_uploadrr.services.profile_history import account_series, trackers_with_figures
 from emuwarez_uploadrr.services.runtime_diagnostics import check_required_secrets
@@ -107,7 +110,8 @@ def test_the_diagnosis_asks_for_another_key_when_its_tracker_closed(conn, close)
 def test_the_requests_of_a_closed_tracker_go_at_startup(conn, close, no_network, monkeypatch):
     monkeypatch.setenv("EMUWAREZ_DISABLE_SCHEDULER", "1")
     rematched = []
-    monkeypatch.setattr(requests, "rematch_in_background", lambda: rematched.append(True))
+    set_state(conn, requests.REMATCHED_KEY, "1")
+    monkeypatch.setattr(requests, "rematch_in_background", lambda **kwargs: rematched.append(kwargs))
     for tracker in ("emu", "nobs"):
         conn.execute("INSERT INTO request_items (emu_id, title, tracker) VALUES ('7', 'X', ?)", (tracker,))
     conn.commit()
@@ -116,8 +120,28 @@ def test_the_requests_of_a_closed_tracker_go_at_startup(conn, close, no_network,
     close(NOBS)
     with TestClient(app.create_app()):
         pass
-    assert rematched == [True]
+    assert rematched == [{"done_key": requests.REMATCHED_KEY}]
     assert [r[0] for r in conn.execute("SELECT tracker FROM request_items")] == ["emu"]
+    # Until the re-match ends (here it never does) the next startup tries again, with nothing left to delete.
+    with TestClient(app.create_app()):
+        pass
+    assert len(rematched) == 2
+
+
+def test_restoring_a_backup_deletes_the_requests_of_a_tracker_closed_since(conn, close, no_network, monkeypatch):
+    rematched = []
+    monkeypatch.setattr(requests, "rematch_in_background", lambda **kwargs: rematched.append(kwargs))
+    for tracker in ("emu", "nobs"):
+        conn.execute("INSERT INTO request_items (emu_id, title, tracker) VALUES ('7', 'X', ?)", (tracker,))
+    set_setting(conn, "emu.api_key", "")   # no other tracker's key: no sync would delete them
+    conn.commit()
+    archive = create_config_backup()["archive_path"]
+    close(NOBS)
+    restored = restore_config_backup(archive, dry_run=False, apply=True, confirmation=RESTORE_CONFIRMATION)
+    assert restored["ok"], restored
+    with connect(_db_path()) as now:
+        assert [r[0] for r in now.execute("SELECT tracker FROM request_items")] == ["emu"]
+    assert rematched == [{"done_key": requests.REMATCHED_KEY}]
 
 
 def test_a_sync_deletes_the_requests_a_restored_backup_brought_back(conn, close, monkeypatch):
@@ -156,6 +180,14 @@ def test_its_figures_stay_in_the_statistics_after_the_ones_in_use(conn, close, c
     assert client.get("/api/estadisticas/trackers", headers=auth_headers).json() == [
         {"id": "nobs", "nombre": NOBS.nombre, "status": "active"},
         {"id": "emu", "nombre": EMU.nombre, "status": "closed"}]
+
+
+def test_with_nothing_to_show_the_statistics_still_say_emuwarez_is_on_hold(conn, close):
+    set_setting(conn, "nobs.api_key", "")
+    set_paused(conn, EMU, True)
+    assert trackers_with_figures(conn) == [{"id": "emu", "nombre": EMU.nombre, "status": "paused"}]
+    close(EMU)
+    assert trackers_with_figures(conn) == [{"id": "emu", "nombre": EMU.nombre, "status": "closed"}]
 
 
 def test_its_history_is_still_there_years_later(conn, close):

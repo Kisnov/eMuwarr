@@ -231,6 +231,18 @@ def test_two_trackers_cannot_share_a_host(tmp_path, old):
         td.load_all(tmp_path)
 
 
+def test_www_does_not_hide_a_shared_host(tmp_path):
+    """A torrent's host is compared without it (seeding_qbit._host)."""
+    raw = _raw("EMU")
+    raw["site"]["url"] = "https://www.parent.example"
+    _write(tmp_path, raw)
+    other = _minimal()
+    other["site"]["old_domains"] = ["seed.parent.example"]
+    _write(tmp_path, other)
+    with pytest.raises(td.DefinitionError, match="share a host"):
+        td.load_all(tmp_path)
+
+
 def test_a_folder_that_cannot_be_listed_is_an_error_not_a_folder_with_no_files(tmp_path, monkeypatch):
     assert td.load_all(tmp_path / "missing") == []  # no folder, no files
 

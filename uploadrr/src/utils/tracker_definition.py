@@ -194,7 +194,9 @@ def _same_site(one: str, other: str) -> bool:
 
 
 def _hosts(site: Dict[str, Any]) -> List[str]:
-    return [site["url"][len("https://"):], *site["old_domains"]]
+    """Without `www.`, as the app compares them with a torrent's."""
+    host = site["url"][len("https://"):]
+    return [host[len("www."):] if host.startswith("www.") else host, *site["old_domains"]]
 
 
 def _old_domains(value: Any, where: str) -> Tuple[str, ...]:

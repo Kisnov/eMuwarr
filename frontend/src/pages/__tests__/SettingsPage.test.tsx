@@ -779,6 +779,16 @@ describe('Configuración: overview, areas and address', () => {
     expect(document.querySelector('a.aj-lateral__enlace[href="/settings/emuwarez"] .aj-lateral__marca')).toBeNull()
   })
 
+  it('with eMuwarez closed and no other key, the strip leads to the other trackers, where one can be typed', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => ({
+      ...structuredClone(AJUSTES), closed_trackers: ['emu'],
+      other_trackers: AJUSTES.other_trackers.map(o => ({ ...o, configured: false })),
+    }))
+    await montar()
+    expect([...franja()!.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual(['/settings/otros-trackers'])
+    expect(state('otros-trackers')?.className).toContain('aj-estado--falta')
+  })
+
   it('a key of a tracker that can\'t be uploaded to yet does not replace the eMuwarez one', async () => {
     vi.mocked(fetchSettings).mockImplementation(async () => ({
       ...structuredClone(AJUSTES), emu_api_key_configured: false, emu_api_key_masked: null,
