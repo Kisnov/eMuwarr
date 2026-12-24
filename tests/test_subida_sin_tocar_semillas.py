@@ -227,6 +227,27 @@ def test_compartido_con_reflink_edita_solo_la_copia(entorno, mkv_base, monkeypat
     assert snapshot["ordered_tracks"] and "omitida" not in snapshot
 
 
+def test_the_internal_title_is_the_name_the_file_was_given(entorno, mkv_base, monkeypatch):
+    """Another name saved after the one the job pins gives neither its file name nor its internal title."""
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    _modo(entorno, "solo_renombrar")
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    conn = entorno["conn"]
+    conn.execute("UPDATE nomenclature_proposals SET fields_json = '{}' WHERE id = ?", (movie["proposal_id"],))
+    conn.execute(
+        """INSERT INTO nomenclature_proposals (library_item_id, status, proposed_title, proposed_torrent_name,
+                                               proposed_filename, raw_json, created_at, updated_at)
+           SELECT library_item_id, status, 'Otra', 'Otra 2024', 'Otra.2024', raw_json, '9999', '9999'
+           FROM nomenclature_proposals WHERE id = ?""", (movie["proposal_id"],))
+    conn.commit()
+
+    r = _subir(entorno, movie["id"], movie["proposal_id"])
+
+    assert r["visto"]["status"] == "ready", r["logs"]
+    assert _mkv_info(r["visto"]["prepared_path"])["titulo"] == PROPUESTO
+
+
 def test_compartido_sin_reflink_se_enlaza_tal_cual_y_lo_dice(entorno, mkv_base, monkeypatch):
     from emuwarez_uploadrr.services import upload_folder
     monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
@@ -1460,6 +1481,31 @@ def test_what_already_went_to_this_tracker_is_not_shared_with_it(entorno, mkv_ba
         assert uq.shared_preparation(entorno["conn"], target, movie["id"], tracker, named) == (shared, None)
 
 
+def test_a_batch_judges_the_file_by_the_tracker_that_will_get_it(entorno, untagged_mkv, monkeypatch):
+    """With the real checks: eMuwarez already has the torrent of a failed upload, so it gets nothing, and by its rules
+    the untagged original would be refused; the other tracker shares the tagged copy that upload prepared."""
+    from emuwarez_uploadrr.services import batches, upload_folder
+    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    _modo(entorno, "solo_renombrar")
+    movie = _pelicula(entorno, untagged_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    first = _subir(entorno, movie["id"], movie["proposal_id"])
+    conn = entorno["conn"]
+    conn.execute("UPDATE library_items SET audio_languages = 'eng / spa' WHERE id = ?", (movie["id"],))
+    conn.execute("UPDATE nomenclature_proposals SET source = 'WEB-DL' WHERE id = ?", (movie["proposal_id"],))
+    conn.execute("UPDATE upload_jobs SET status = 'failed', stage = 'failed', torrent_subido = 1 WHERE id = ?",
+                 (first["id"],))
+    conn.commit()
+    _sin_copias_reflink(entorno, True)
+    ready = {t: run_upload_checks(conn, movie["id"], scope="content", tracker=t)["ready"] for t in ("emu", "nobs")}
+    assert ready == {"emu": False, "nobs": True}
+
+    r = batches.enqueue_batch(conn, [{"item_id": movie["id"], "checks": {"ready": True, "checks": []}}],
+                              ["emu", "nobs"])
+
+    assert [(x["tracker"], x["status"]) for x in r["resultados"]] == [("emu", "blocked"), ("nobs", "queued")], r
+
+
 def _language_check(entorno, item_id: int, **kw) -> dict:
     from emuwarez_uploadrr.services.upload_checks import run_upload_checks
     return next(c for c in run_upload_checks(entorno["conn"], item_id, scope="content", **kw)["checks"]
@@ -1821,7 +1867,7 @@ def test_la_subida_que_espera_no_edita_lo_que_la_otra_ya_enlazo(entorno, mkv_bas
             return r
         return tarea
 
-    primera, segunda = _a_la_vez(entorno, preparar(0), preparar(1, de_pack=True, titulo_de_pack="b"))
+    primera, segunda = _a_la_vez(entorno, preparar(0), preparar(1, de_pack=True, nombre_del_titulo="b"))
 
     assert primera["original_editado"] is True, primera
     assert (segunda["original_editado"], segunda["metodo"]) == (False, "reflink"), segunda

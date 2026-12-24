@@ -855,6 +855,85 @@ def test_with_a_different_current_name_it_uploads_with_the_sources(db_conn, pipe
     assert json.loads(fila["nomenclature_snapshot_json"]) == {"proposed_title": "Peli 2022"}
 
 
+def _banned_group(conn, monkeypatch, item_id: int, *, uploaded: str, now: str) -> str:
+    """N.O.B.S refuses GRUPOMALO. Returns the snapshot of an upload named with the group `uploaded`; `now` is the one of
+    the proposal saved since."""
+    from dataclasses import replace
+    from emuwarez_uploadrr.services import trackers
+    monkeypatch.setitem(trackers.TRACKERS, "nobs", replace(trackers.obtener("nobs"), banned_groups=("GRUPOMALO",)))
+    conn.execute("INSERT INTO nomenclature_proposals (library_item_id, status, release_tag, created_at) "
+                 "VALUES (?, 'valid', ?, '9999')", (item_id, now))
+    conn.commit()
+    return json.dumps({"release_tag": uploaded, "proposed_torrent_name": "Peli 2022"})
+
+
+@pytest.mark.parametrize("uploaded, now, accepted", [("GRUPO", "GRUPOMALO", True), ("GRUPOMALO", "GRUPO", False)])
+def test_a_copy_is_judged_by_the_name_it_goes_out_with(db_conn, monkeypatch, tmp_path, sin_hilos, uploaded, now,
+                                                       accepted):
+    """It carries its source's name, so a group saved in the proposal later neither blocks it nor lets it through."""
+    _clave(db_conn, "nobs")
+    iid, emu, _ruta = _emu_completada(db_conn, tmp_path)
+    db_conn.execute("UPDATE upload_jobs SET nomenclature_snapshot_json = ? WHERE id = ?",
+                    (_banned_group(db_conn, monkeypatch, iid, uploaded=uploaded, now=now), emu))
+    db_conn.commit()
+
+    assert [t.id for t in st.offered(db_conn, _fila(db_conn, emu))[0]] == (["nobs"] if accepted else [])
+    r = uq.queue_copia_a_otro_tracker(db_conn, _fila(db_conn, emu), "nobs")
+
+    assert r["status"] == ("queued" if accepted else "blocked"), r
+    if not accepted:
+        assert r["errors"] == ["N.O.B.S no admite releases del grupo GRUPOMALO."]
+
+
+def test_the_launch_judges_a_copy_by_its_sources_name(db_conn, pipeline, monkeypatch):
+    seen = []
+    monkeypatch.setattr(uq, "_populate_ready", lambda *a, applied=None, **k: seen.append(applied) or True)
+    name = {"release_tag": "GRUPO", "proposed_torrent_name": "Peli 2022"}
+    iid, emu = _subida_a_emu_hecha(db_conn, pipeline, nomenclature_snapshot_json=json.dumps(name))
+    nobs = _trabajo(db_conn, iid, tracker="nobs", copia_de_job_id=emu)
+
+    uq._run_queued_job(nobs)
+
+    assert seen == [name], _logs(db_conn, nobs)
+
+
+def test_the_name_a_copy_of_an_outside_upload_is_judged_by(db_conn, tmp_path):
+    """A (outside, no data of its name) → B (another tracker) → C (eMuwarez, with its own name)."""
+    iid, a, _ruta = _emu_completada(db_conn, tmp_path, tracker="nobs", adoptada_qbit_hash="h")
+    b = _trabajo(db_conn, iid, tracker="oe", copia_de_job_id=a, nomenclature_snapshot_json='{"release_tag": "B"}')
+    c = _trabajo(db_conn, iid, tracker="emu", copia_de_job_id=b, nomenclature_snapshot_json='{"release_tag": "C"}')
+
+    def name(source, tracker, kind="movie"):
+        return uq.copied_name(db_conn, _fila(db_conn, source), {"item_type": kind}, tracker)
+
+    # B's group is the one sent to a tracker that names the upload itself.
+    assert [name(source, "dark") for source in (a, b, c)] == [None, {"release_tag": "B"}, {"release_tag": "C"}]
+    assert [name(source, "emu") for source in (a, b)] == [None, None]
+    assert name(c, "dark", "season") is None
+
+
+@pytest.mark.parametrize("outside", [False, True])
+def test_a_copy_keeps_the_snapshot_of_the_name_it_goes_out_with(db_conn, pipeline, monkeypatch, outside):
+    """A copy to eMuwarez of an outside upload keeps its own name's, which a later copy of it is judged by."""
+    from emuwarez_uploadrr.services import nomenclature
+    own, sources = {"proposed_torrent_name": "Peli 2024"}, {"proposed_torrent_name": "Peli 2022"}
+    monkeypatch.setattr(nomenclature, "build_nomenclature_apply_plan", lambda *a, **k: {
+        "status": "ready", "source_path": str(pipeline.origen), "nombre": "Peli.2024.mkv", "proposal": own,
+        "raw_destination_path": None})
+    iid, source = _subida_a_emu_hecha(db_conn, pipeline, tracker="nobs", nomenclature_snapshot_json=json.dumps(sources))
+    if outside:  # the source is itself a copy of one
+        adopted = _trabajo(db_conn, iid, tracker="dark", status="completed", stage="completed", adoptada_qbit_hash="h")
+        db_conn.execute("UPDATE upload_jobs SET copia_de_job_id = ? WHERE id = ?", (adopted, source))
+        db_conn.commit()
+    copy = _trabajo(db_conn, iid, tracker="emu", copia_de_job_id=source)
+
+    uq._run_queued_job(copy)
+
+    row = _fila(db_conn, copy)
+    assert row["status"] != "failed", _logs(db_conn, copy)
+    assert json.loads(row["nomenclature_snapshot_json"]) == (own if outside else sources)
+
+
 def test_copy_publishes_with_the_sources_title(db_conn, tmp_path):
     """El `-mt` (el nombre en el tracker) es el de la subida de origen, no el de la nomenclatura de ahora."""
     from emuwarez_uploadrr.services.uploadrr_contract import RUNTIME_EMU
