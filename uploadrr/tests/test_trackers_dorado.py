@@ -101,6 +101,22 @@ NAMES.update({
     "long_only_after_replacing": {"name": f"{'A' * 207} 2024 1080p WEB-DL DUAL DD+ 5.1 H.264-GRUPO", "title": "A" * 207,
                                   "aka": "", "original_title": "A" * 207, "original_language": "en", "tag": "-GRUPO"},
 })
+# meta with every slot of the templates, as videoprocessor leaves it: the English trackers build their own name from it.
+_SLOTS = {"category": "MOVIE", "type": "WEBDL", "title": "Movie", "aka": "AKA Eiga", "year": "2024", "resolution": "1080p",
+          "service": "NF", "source": "WEB", "audio": "DDP 5.1", "video_encode": "H.264", "video_codec": "AVC",
+          "lang": "DUAL", "edition": "Remastered", "tag": "-GRUPO", "original_title": "Eiga", "original_language": "ja",
+          "name": "Movie AKA Eiga 2024 Remastered 1080p NF WEB-DL DUAL DDP 5.1 H.264-GRUPO",
+          **dict.fromkeys(("cut", "ratio", "repack", "region", "uhd", "hdr", "season", "episode", "episode_title", "part",
+                           "3D", "dvd_size", "is_disc"), "")}
+NAMES.update({
+    "full_original_and_english": {**_SLOTS, "mediainfo": _mi([{"Language": "ja"}, {"Language": "en"}])},
+    "full_original_only": {**_SLOTS, "mediainfo": _mi([{"Language": "ja"}])},
+    "full_english_and_spanish": {**_SLOTS, "aka": "", "original_language": "en",
+                                 "mediainfo": _mi([{"Language": "en"}, {"Language": "es-ES"}])},
+    "full_series": {**_SLOTS, "category": "TV", "season": "S01", "series_name_shared": False,
+                    "name": "Movie 2024 AKA Eiga S01 Remastered 1080p NF WEB-DL DUAL DDP 5.1 H.264-GRUPO",
+                    "mediainfo": _mi([{"Language": "ja"}, {"Language": "de"}])},
+})
 ADULT: Dict[str, Dict[str, Any]] = {
     "nothing": {},
     "drama": {"keywords": "drama, war"},
