@@ -49,11 +49,11 @@ _NOMBRE_COPIA = re.compile(r"^emuwarez_config_[A-Za-z0-9_]+\.tar\.gz$")
 LIMITE_SUBIDA_BYTES = 1024 ** 3
 # What a backup may hold once decompressed: far above any real one (a database and small files).
 LIMITE_DESCOMPRIMIDO_BYTES = 10 * 1024 ** 3
-LIMITE_ARCHIVOS = 200_000
+LIMITE_ARCHIVOS = 100_000
 # Headers are read whole; the files go in smaller pieces.
 _MAX_LECTURA_DE_UNA_VEZ = 4 * 1024 ** 2
-# The names and extended headers of all its files, which stay in memory while the backup is open.
-_LIMITE_CABECERAS = 32 * 1024 ** 2
+# All its headers together, about 1.5 KB a file: tarfile keeps what they say in memory while the backup is open.
+_LIMITE_CABECERAS = 192 * 1024 ** 2
 # Un .tar.gz truncado (disco lleno, contenedor parado a medias) no da TarError sino estos.
 _TAR_ILEGIBLE = (tarfile.TarError, OSError, EOFError, zlib.error)
 # Lo que no va en la copia: las copias anteriores, los enlaces de subida y los
@@ -361,16 +361,43 @@ def resolver_copia(nombre: str) -> Path | None:
 
 
 class _GzipAcotado(gzip.GzipFile):
+    """Bounds what tarfile reads at once and, while `listando`, when all it reads is headers, what it reads in total."""
+    listando = True
+    cabeceras = 0
+
     def read(self, size: int | None = -1) -> bytes:
         if size is None or not 0 <= size <= _MAX_LECTURA_DE_UNA_VEZ:
             raise tarfile.ReadError("header too large")
+        if self.listando:
+            self.cabeceras += size
+            if self.cabeceras > _LIMITE_CABECERAS:
+                raise tarfile.ReadError("too many headers")
         return super().read(size)
 
 
 @contextmanager
+def _sin_recursion() -> Iterator[None]:
+    """tarfile calls itself for each extended header in a row: too many of them are one more unreadable backup."""
+    try:
+        yield
+    except RecursionError:
+        raise tarfile.ReadError("too many headers in a row") from None
+
+
+@contextmanager
 def _abrir_copia(ruta: Path) -> Iterator[tarfile.TarFile]:
-    with _GzipAcotado(ruta, "rb") as gz, tarfile.open(fileobj=gz, mode="r:") as tar:
-        yield tar
+    with _GzipAcotado(ruta, "rb") as gz:
+        with _sin_recursion():  # opening it already reads the first header
+            tar = tarfile.open(fileobj=gz, mode="r:")
+        with tar:
+            yield tar
+
+
+def _miembros(tar: tarfile.TarFile) -> Iterator[tarfile.TarInfo]:
+    """The files of a backup opened with `_abrir_copia`, header by header. Go through it before reading any file."""
+    with _sin_recursion():
+        yield from tar
+    tar.fileobj.listando = False
 
 
 def _ocupa(config_dir: Path, nombre: str) -> int:
@@ -390,15 +417,11 @@ def _motivo_por_tamano(tar: tarfile.TarFile, config_dir: Path) -> str | None:
     # The database is unpacked in the temporary folder too, to look at it.
     libre_temporal = shutil.disk_usage(tempfile.gettempdir()).free
     libre = shutil.disk_usage(config_dir).free if config_dir.is_dir() else libre_temporal
-    total = nuevo = cabeceras = 0
-    for n, miembro in enumerate(tar, 1):
+    total = nuevo = 0
+    for n, miembro in enumerate(_miembros(tar), 1):
         tamano = max(0, miembro.size)
         total += tamano
         nuevo += tamano if miembro.name == _DB_NAME else max(0, tamano - _ocupa(config_dir, miembro.name))
-        cabeceras += len(miembro.name) + len(miembro.linkname) + sum(
-            len(k) + len(v) for k, v in miembro.pax_headers.items())
-        if cabeceras > _LIMITE_CABECERAS:
-            return t("La copia no es válida: descomprimida es demasiado grande")
         if n > LIMITE_ARCHIVOS:
             return t("La copia no es válida: tiene demasiados archivos")
         if total > LIMITE_DESCOMPRIMIDO_BYTES:
@@ -882,7 +905,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
         conservadas: list[str] = []
         with _abrir_copia(path) as tar:
             resto = []
-            for member in tar.getmembers():
+            for member in list(_miembros(tar)):
                 if member.name != _DB_NAME or not member.isfile():
                     resto.append(member)
                     continue
