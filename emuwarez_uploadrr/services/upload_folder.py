@@ -472,9 +472,9 @@ def same_content(a: Optional[str], b: Optional[str]) -> bool:
 
 
 def link_tree(source: str, target: str) -> bool:
-    """Puts in `target` (another tracker's folder) what an upload already has prepared in `source`: a hard link, or a
-    folder of them; a symlink is made again to the same file. Never a symlink to `source`: deleting that upload would
-    break it. What a failed attempt left in `target` is redone. False, with nothing left there, if it can't."""
+    """Hard links in `target` what an upload has prepared in `source`; a symlink is made again to the same file, never
+    to `source`, which can be deleted. What a failed attempt left in `target` is redone. False, with nothing left
+    there, if it can't."""
     def put(origin: str, destination: str) -> None:
         if os.path.islink(origin):
             os.symlink(os.path.join(os.path.dirname(origin), os.readlink(origin)), destination)
@@ -672,27 +672,6 @@ def delete_from_uploads(path: Optional[str], *, root: Optional[str] = None) -> b
         return False
 
 
-def delete_pack_folder(folder: Optional[str], *, root: Optional[str] = None) -> bool:
-    """Borra la carpeta de enlaces. Solo borra enlaces: los ficheros de verdad
-    siguen donde estaban, que es la gracia de todo esto.
-
-    Devuelve True si borró algo. No lanza: se llama al limpiar una subida y un
-    fallo aquí no puede tumbar esa limpieza. Sin `root`, vale cualquiera de las carpetas de subidas.
-    """
-    if not folder or not os.path.isdir(folder):
-        return False
-    # Nunca fuera de lo nuestro, por si esta ruta llegara de un sitio raro.
-    if not in_uploads_folder(folder, root=root):
-        logger.warning("No se borra %s: está fuera de %s", folder, root or ", ".join(uploads_roots()))
-        return False
-    try:
-        shutil.rmtree(folder)
-        return True
-    except OSError:
-        logger.warning("No se pudo borrar la carpeta de subida %s", folder, exc_info=True)
-        return False
-
-
 def ensure_root(root: Optional[str] = None) -> bool:
     """Deja la carpeta de subidas creada y lista. Se llama al arrancar, para
     que exista antes de la primera subida en vez de aparecer a mitad. Sin `root`, todas (uploads_roots)."""
@@ -739,14 +718,15 @@ def _seeded_through_symlink(file: str, conn) -> Optional[str]:
     return doubtful
 
 
-def reason_not_to_edit(file: str, conn, *, root: Optional[str] = None) -> Optional[str]:
+def reason_not_to_edit(file: str, conn, *, root: Optional[str] = None, replaced: int = 0) -> Optional[str]:
     """Por qué no se edita `fichero` en su sitio (un torrent puede sembrarlo), o None.
 
     Un enlace simbólico de la carpeta de subidas no suma a `st_nlink`: con la carpeta en otro disco, el original
     parece no compartido aunque otra subida lo siembre a través de él. Sin poder probar el enlace no se sabe, y no se
-    edita; y un simbólico de una subida de cuando la carpeta estaba en otro disco tampoco lo dice la prueba de hoy."""
+    edita; y un simbólico de una subida de cuando la carpeta estaba en otro disco tampoco lo dice la prueba de hoy.
+    `replaced`: hard links that will be gone by the time it is edited."""
     with _PROBING:  # another thread's probe link doesn't count as a hard link
-        links = os.stat(file).st_nlink
+        links = os.stat(file).st_nlink - replaced
         if links > 1:
             return t("lo comparten {n} enlaces duros (un torrent que siembra o una subida anterior)", n=links)
         probe = check_link(file, root=root)
@@ -760,9 +740,8 @@ def reason_not_to_edit(file: str, conn, *, root: Optional[str] = None) -> Option
 
 def _symlinked_from_another_folder(file: str) -> Optional[str]:
     """With extra uploads folders, a file that now gets a hard link may still be seeded through a symlink in another
-    uploads folder, made before its disk had one, and that row may be gone. So each folder is looked at (loose files,
-    pack folders and those of each tracker's folder), only then: with a single folder a hard-linkable file never went out as a symlink. None if no
-    symlink points at it; a folder that can't be read counts as one that might."""
+    one, made before its disk had its own, and that row may be gone: so each is looked at, down to a pack inside a
+    tracker's folder. None if no symlink points at it; a folder that can't be read counts as one that might."""
     roots = uploads_roots()
     if len(roots) == 1:
         return None
@@ -828,6 +807,23 @@ def check_link(file: str, *, root: Optional[str] = None) -> dict:
                     os.unlink(probe)
             except OSError:
                 pass
+
+
+def can_clone(file: str, *, root: Optional[str] = None) -> bool:
+    """Whether `file` gets a reflink copy (`clone`) in the uploads folder `root` (without it, the one it would go to):
+    tried for real and undone, like check_link."""
+    root = root or root_for(file)
+    probe = os.path.join(root, f".prueba-enlace-{os.getpid()}")
+    with _PROBING:
+        try:
+            os.makedirs(root, exist_ok=True)
+            if os.path.lexists(probe):
+                os.unlink(probe)
+            clone(file, probe)
+            os.unlink(probe)
+            return True
+        except OSError:
+            return False
 
 
 _VISIBILITY_PROBE = ".prueba-qbit-"

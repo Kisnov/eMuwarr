@@ -5,6 +5,8 @@ import pytest
 
 from emuwarez_uploadrr.database import connect, db_path, init_db
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 
 @pytest.fixture
 def db_conn(client):

@@ -172,6 +172,63 @@ def _edits_apply(conn: sqlite3.Connection, path: str, link: dict) -> bool:
     return not shared and os.access(path, os.W_OK) and os.access(os.path.dirname(path) or ".", os.W_OK)
 
 
+def _unwritable_tags(conn: sqlite3.Connection, path: str, tracks: list[int],
+                     target: str | None = None) -> tuple[str, str] | None:
+    """(message, `fix`) when the language of those untagged audio tracks could not be written in `path`, whether it is
+    chosen or read from their names: the job would only find out after preparing it. None if it can. `target`: where it
+    would be prepared (upload_queue.upload_target), if known."""
+    from .upload_queue import why_tags_stay_unwritten
+    why = why_tags_stay_unwritten(path, conn, target) if tracks else None
+    return why and (t("La pista de audio {tracks} no tiene idioma (und) y no se puede escribir en el archivo: {reason}",
+                      tracks=", ".join(map(str, tracks)), reason=why["reason"]), why["fix"])
+
+
+def _single_file_target(conn: sqlite3.Connection, item_id: int, path: str, tracker: str,
+                        chosen: dict | None) -> str | None:
+    """Where preparing this movie or episode would leave it, by its current proposal; None without one."""
+    from .nomenclature import get_latest_nomenclature_proposal
+    from .upload_queue import planned_preparation
+    proposal = get_latest_nomenclature_proposal(item_id, conn=conn) or {}
+    if not (name := proposal.get("proposed_filename")):
+        return None
+    return planned_preparation(conn, item_id, tracker, [(item_id, path, name + os.path.splitext(path)[1])],
+                               proposal=proposal, idiomas=chosen)[0]
+
+
+def _pack_unwritable_tags(conn: sqlite3.Connection, plan: dict, item_id: int, tracker: str,
+                          chosen: dict | None) -> tuple[str, str | None] | None:
+    """_unwritable_tags for a pack's plan: each message once, with its episodes. If the pack another tracker's upload
+    prepared is the one that would go, it is that one's tags that count. `chosen`: the languages picked, by position."""
+    from .media_info_service import build_mediainfo_report
+    from .season_pack import _numeros
+    from .upload_queue import planned_preparation, shared_preparation
+    episodes = [(ep, ep["source_path"]) for ep in plan.get("episodes") or [] if ep.get("source_path")]
+    untagged = []
+    for ep, path in episodes:
+        if not path.lower().endswith(".mkv") or not _se_puede_leer(path):
+            continue
+        # The stored path: build_mediainfo_report applies the mappings itself.
+        tracks = build_mediainfo_report(ep.get("raw_source_path") or path, conn=conn).get("untagged_audio") or []
+        if tracks:
+            untagged.append((ep.get("episode_number"), path, tracks))
+    if not untagged:
+        return None
+    target, files = planned_preparation(conn, item_id, tracker,
+                                        [(ep["episode_id"], path, ep.get("nombre")) for ep, path in episodes],
+                                        pack=plan, idiomas=chosen)
+    shared, reason = shared_preparation(conn, target, item_id, tracker, files, idiomas=chosen, is_season=True)
+    if shared:
+        return (reason, None) if reason else None
+    found: dict[tuple[str, str], list] = {}
+    for number, path, tracks in untagged:
+        if why := _unwritable_tags(conn, path, tracks, target):
+            found.setdefault(why, []).append(number)
+    if not found:
+        return None
+    return (" ".join(t("Capítulo(s) {n}: {aviso}", n=_numeros(eps), aviso=message)
+                     for (message, _fix), eps in found.items()), next(iter(found))[1])
+
+
 def _track_notices(path: str, add_skip, conn: sqlite3.Connection, *, own_group: str | None = None,
                    edits_apply: bool = True) -> None:
     """Yellow checks for what MediaInfo shows in the file (services/track_notices.py, services/spam_signatures.py):
@@ -413,9 +470,10 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         if not add("season_pack", t("Se puede preparar el pack de temporada"),
                    t("No se puede preparar el pack de temporada"), ok, msg, fix=plan.get("fix")):
             return done()
+        bloqueo = _pack_unwritable_tags(conn, plan, item_id, tracker, aj.get("idiomas")) if escribe else None
+        motivo, arreglo = bloqueo or (audio or "", None if escribe else "tracks_mode_none")
         if not add("idioma_audio", t("Todas las pistas de audio tienen idioma"), t("Hay pistas de audio sin idioma"),
-                   not sin_idioma, (audio + ("" if escribe else t(_EN_NINGUNO))) if audio else "",
-                   fix=None if escribe else "tracks_mode_none"):
+                   not motivo, motivo, fix=arreglo if motivo else None):
             return done()
 
         # Y TODOS sus capítulos, uno a uno. Un pack se nombra leyendo cada
@@ -505,18 +563,34 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
         item = with_file_languages(item)
 
         # 1b. Cada pista de audio con su idioma, contando los elegidos en «Ver pistas». Sin leer las pistas de un MKV,
-        # lo que diga la biblioteca. Fuera de un MKV la app no puede etiquetarlas: no bloquea (tracker_rules.non_mkv_notice).
+        # lo que diga la biblioteca. A chosen language, or one the track's name says, is written when preparing: with the
+        # tracks in «Ninguno», or in a file that can't be edited, it isn't, so there it is missing. Fuera de un MKV la
+        # app no puede etiquetarlas: no bloquea (tracker_rules.non_mkv_notice).
         from .emu_format import audio_sin_idioma
-        from .mkv_remux import idiomas_de_las_pistas
+        from .mkv_remux import idiomas_de_las_pistas, read_tracks_json
         from .tracker_rules import non_mkv_notice, untagged_audio_reason
         elegidos = (ajustes or {}).get("idiomas") if escribe else None
-        pistas = idiomas_de_las_pistas(local_path, idiomas=elegidos)
+        leido = read_tracks_json(local_path) if (local_path or "").lower().endswith(".mkv") else None
+        pistas = idiomas_de_las_pistas(local_path, idiomas=elegidos, only_tags=not escribe, read=leido)
+        tags = idiomas_de_las_pistas(local_path, only_tags=True, read=leido) if escribe else None
+        untagged = [i for i, c in enumerate(tags or [], 1) if c == "UND"]
+        target = _single_file_target(conn, item_id, local_path, tracker, elegidos) if untagged else None
+        shared, motivo = False, None
+        if target:
+            from .upload_queue import shared_preparation
+            shared, motivo = shared_preparation(conn, target, item_id, tracker,
+                                                [(item_id, local_path, os.path.basename(target))], idiomas=elegidos)
+        # Another tracker's prepared file goes as it is: its own tags count, not whether the original can be written.
+        bloqueo = ((motivo, None) if motivo else None) if shared else _unwritable_tags(conn, local_path, untagged, target)
         sin_lengua = [i for i, c in enumerate(pistas or [], 1) if c == "UND"]
         falta = bool(sin_lengua) or (pistas is None and audio_sin_idioma(item.get("audio_languages")))
         if falta and not (local_path or "").lower().endswith(".mkv"):
             aviso = non_mkv_notice(local_path)
             if aviso:
                 add_skip("idioma_audio", t("Hay pistas de audio sin idioma (no es MKV)"), aviso)
+        elif bloqueo:
+            add("idioma_audio", "", t("Hay pistas de audio sin idioma"), False, bloqueo[0], fix=bloqueo[1])
+            return done()
         elif not add("idioma_audio", t("Todas las pistas de audio tienen idioma"), t("Hay pistas de audio sin idioma"),
                      not falta, (untagged_audio_reason(sin_lengua) + ("" if escribe else t(_EN_NINGUNO)))
                      if falta else "", fix="tracks_mode_none" if falta and not escribe else None):

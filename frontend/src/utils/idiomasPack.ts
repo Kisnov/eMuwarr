@@ -1,7 +1,7 @@
 // El idioma elegido para las pistas de audio sin idioma de un pack de
 // temporada, por posición de la pista entre las de audio (desde 1), la misma
 // que usa el servidor (season_pack.py / mkv_remux.idiomas_por_posicion). Una
-// elección por posición vale para todos los capítulos del pack.
+// elección por posición vale para los capítulos donde esa pista no dice su idioma.
 import { t } from '../i18n'
 
 export type IdiomasPorPosicion = Readonly<Record<number, string>>

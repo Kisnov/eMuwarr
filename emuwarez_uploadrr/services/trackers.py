@@ -154,6 +154,11 @@ def obtener(tracker_id: str) -> Tracker:
         raise ValueError(f"Tracker desconocido: {tracker_id!r}") from None
 
 
+def id_of(row: dict) -> str:
+    """The id of the tracker of a job or request: a row from before there were several is eMuwarez's."""
+    return row.get("tracker") or POR_DEFECTO
+
+
 def nombre_de(uploadrr: str) -> str:
     """El nombre que ve el usuario del tracker con ese nombre en Uploadrr (EMU, NOBS…); si no se conoce, el
     mismo código."""
@@ -167,15 +172,21 @@ def tiene_clave(conn, tracker: Tracker) -> bool:
 
 
 def with_key(conn) -> list[Tracker]:
-    """The trackers whose account the app can read: eMuwarez always, the others with their key set. Unlike para_subir,
-    a tracker whose ids are not checked yet is here, so its existing uploads keep being read."""
-    return [t for t in TRACKERS.values() if t is EMU or tiene_clave(conn, t)]
+    """The trackers whose account the app can read: those with their key set, whichever they are. Unlike para_subir, a
+    tracker whose ids are not checked yet is here, so its existing uploads keep being read."""
+    return [t for t in TRACKERS.values() if tiene_clave(conn, t)]
 
 
 def para_subir(conn) -> list[Tracker]:
-    """Los trackers a los que se puede subir ahora: eMuwarez siempre (sin su clave, la subida lo dice como siempre) y
-    los demás solo con su clave puesta y sus ids comprobados (`ids_checked`)."""
+    """Los trackers a los que se puede subir ahora: los que tienen su clave puesta y sus ids comprobados
+    (`ids_checked`)."""
     return [t for t in with_key(conn) if t.ids_checked]
+
+
+def default_among(options: list[Tracker]) -> Tracker:
+    """The one of `options` a choice starts with: eMuwarez if it is there, else the first; eMuwarez too when there is
+    none, so what follows says whose key is missing."""
+    return EMU if EMU in options or not options else options[0]
 
 
 def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
@@ -186,12 +197,14 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     if not tracker.ids_checked:
         return t("Todavía no se sube a {nombre}: faltan por comprobar los ids de su formulario de subida.",
                  nombre=tracker.nombre)
-    if tracker is not EMU and not tiene_clave(conn, tracker):
+    if not tiene_clave(conn, tracker):
+        if tracker is EMU:  # its key has its own area in Configuración
+            return t("Falta la clave de API de {nombre}: ponla en Configuración.", nombre=tracker.nombre)
         return t("Falta la clave de API de {nombre}: ponla en Configuración → Otros trackers.", nombre=tracker.nombre)
     return None
 
 
 __all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR",
            "definitions_dir", "from_definition", "load_trackers", "file_as_read", "files_as_read", "EMU",
-           "TRACKERS", "POR_DEFECTO", "obtener",
-           "tiene_clave", "with_key", "para_subir", "motivo_para_no_subir"]
+           "TRACKERS", "POR_DEFECTO", "obtener", "id_of",
+           "tiene_clave", "with_key", "para_subir", "default_among", "motivo_para_no_subir"]

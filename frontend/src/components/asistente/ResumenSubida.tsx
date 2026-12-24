@@ -33,7 +33,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
     preview, seasonDisplayTitle, seasonPlan, fields, remuxPreview, remuxEdits, modoPistasAjuste,
     checks, batchContentChecks, nombresTanda, requestId, preselect,
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker, uploading,
-    sources, elegirTipo, trackersParaSubir, trackersElegidos, elegirTracker, destinos, reglas, reglasDe, batchChecksLoading, batchEnCurso, batchProgreso, batchChecksError,
+    sources, elegirTipo, trackersParaSubir, hayOtros, trackersElegidos, elegirTracker, destinos, reglas, reglasDe, batchChecksLoading, batchEnCurso, batchProgreso, batchChecksError,
     batchViewId, setBatchViewId,
     descripcion, escribirDescripcion, descripcionPorTracker, descripcionPropia, editarDescripcionDe,
     trailer, editTrailer, trailerInvalid,
@@ -177,7 +177,7 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
         </>
       )}
       {/* Solo con otro tracker con clave. Cambiar el primero rehace las comprobaciones de la tanda: no mientras se hacen. */}
-      {trackersParaSubir.length > 1 && (
+      {hayOtros && (
         <>
           <dt>{t('Trackers')}</dt>
           <dd>

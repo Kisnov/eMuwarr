@@ -438,11 +438,9 @@ _INFO_HASH = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
 def content_infohashes_by_path(conn: sqlite3.Connection, rutas: Iterable[str]) -> dict[str, list[str]]:
-    """For each of `rutas`, a file or folder of the uploads folder, the info-hashes of the torrents qBittorrent has whole
-    (100 %, no error) with it as content (`content_path`: the same match as `completo_en_qbit`), of any tracker: each one
-    has that content's pieces, so Uploadrr can build another upload's BASE.torrent from it (`--base-desde QBIT:<hash>`)
-    without asking any tracker. Empty without qBittorrent or without an answer; the short cache is fine (Uploadrr checks
-    the files)."""
+    """For each of `rutas`, the info-hashes of the torrents of any tracker qBittorrent has whole with it as content:
+    each has its pieces, so Uploadrr can build a BASE.torrent from it (`--base-desde QBIT:<hash>`). Empty without
+    qBittorrent or an answer; the short cache is fine (Uploadrr checks the files)."""
     rutas = [r for r in rutas if r]
     url, usuario, clave, _etiqueta = _configuracion(conn)
     if not url or not rutas:

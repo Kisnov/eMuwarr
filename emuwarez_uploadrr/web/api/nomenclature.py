@@ -1,4 +1,4 @@
-"""API endpoints for the editable nomenclature fields, MKV title and track remux (Phase 10A)."""
+"""API endpoints for the editable nomenclature fields and track remux (Phase 10A)."""
 from __future__ import annotations
 
 import json
@@ -7,7 +7,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..dependencies import open_db, require_auth
 from ..schemas import (
-    MkvTitleApplyBody,
     NomenclatureFieldsPreviewBody,
     NomenclatureFieldsSaveBody,
     TrackRemuxApplyBody,
@@ -17,7 +16,7 @@ router = APIRouter(tags=["nomenclature"])
 
 
 # ---------------------------------------------------------------------------
-# Phase 10A — Editable nomenclature fields, source assistant, MKV title
+# Phase 10A — Editable nomenclature fields, source assistant
 # ---------------------------------------------------------------------------
 
 from ...services.source_assistant import (  # noqa: E402
@@ -27,10 +26,6 @@ from ...services.source_assistant import (  # noqa: E402
     update_nomenclature_fields_preview,
     get_tmdb_available_providers,
     PROVIDER_SOURCES,
-)
-from ...services.mkv_title import (  # noqa: E402
-    preview_internal_title_update,
-    apply_internal_title_update,
 )
 
 
@@ -130,30 +125,6 @@ def save_nomenclature_fields(
         "internal_mkv_title": internal_mkv_title,
         "fields": body.fields,
     }
-
-
-@router.get("/library/{item_id}/mkv-title/preview")
-def preview_mkv_title(item_id: int, current_user: dict = Depends(require_auth)):
-    with open_db() as conn:
-        result = preview_internal_title_update(item_id, conn=conn)
-    return result
-
-
-@router.post("/library/{item_id}/mkv-title/apply")
-def apply_mkv_title(
-    item_id: int,
-    body: MkvTitleApplyBody,
-    current_user: dict = Depends(require_auth),
-):
-    with open_db() as conn:
-        result = apply_internal_title_update(
-            item_id,
-            dry_run=body.dry_run,
-            apply=body.apply,
-            confirmation=body.confirmation,
-            conn=conn,
-        )
-    return result
 
 
 @router.get("/library/{item_id}/track-remux/preview")

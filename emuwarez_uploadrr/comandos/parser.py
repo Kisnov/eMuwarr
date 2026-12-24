@@ -178,8 +178,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_tasks_list = tasks_sub.add_parser("list", help="Listar últimas tareas")
     p_tasks_list.add_argument("--limit", type=int, default=20)
 
-    p_logs = sub.add_parser("logs", help="Logs del uploader heredado")
-    p_logs.add_argument("--tail", type=int, default=80)
+    p_logs = sub.add_parser("logs", help="Últimas líneas del registro del servidor web")
+    p_logs.add_argument("--tail", type=int, default=80, help="Número de líneas (default: 80)")
 
     p_web = sub.add_parser("web", help="Servidor web backend FastAPI")
     web_sub = p_web.add_subparsers(dest="web_command", required=True)

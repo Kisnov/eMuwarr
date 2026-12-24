@@ -3,19 +3,21 @@ import { usePrueba } from '../../../hooks/usePrueba'
 import { ServiceIcon } from '../../../components/ServiceIcon'
 import { IconoCerrar } from '../../../components/Iconos'
 import { InfoIcon } from '../../../components/InfoIcon'
-import { Campo, EstadoSecreto, Interruptor, ResultadoPrueba } from '../Campo'
+import { Campo, EstadoSecreto, Interruptor, QuitarClave, ResultadoPrueba } from '../Campo'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
-import { alternar, type ConfigForm } from './useConfigForm'
+import { alternar, otherTrackerHasKey, type ConfigForm } from './useConfigForm'
 import { t } from '../../../i18n'
 
 export function EmuwarezCard({ form }: { form: ConfigForm }) {
   const {
     settings, newEmuKey, setNewEmuKey, emuUsername, setEmuUsername, tags, setTags, sinGrupo, setSinGrupo, nuevoTag, setNuevoTag, borrador,
-    gruposPR, setGruposPR, gruposAnon, setGruposAnon,
+    gruposPR, setGruposPR, gruposAnon, setGruposAnon, clearTrackerKeys, setClearTrackerKeys,
   } = form
   const clave = newEmuKey.trim()
-  const prueba = usePrueba(clave, 'emuwarez')
-
+  const quitar = !!clearTrackerKeys.emu
+  const setQuitar = (q: boolean) => setClearTrackerKeys(prev => ({ ...prev, emu: q }))
+  const configurada = settings?.emu_api_key_configured
+  const prueba = usePrueba(JSON.stringify([clave, quitar]), 'emuwarez')
 
   function anadirTag() {
     const tag = nuevoTag.trim()
@@ -28,12 +30,12 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
       <CabeceraTarjeta
         icono={<ServiceIcon type="emu" size={18} />}
         titulo="eMuwarez"
-        lateral={<EstadoSecreto configurado={settings?.emu_api_key_configured} enmascarado={settings?.emu_api_key_masked} />}
+        lateral={<EstadoSecreto configurado={configurada} enmascarado={settings?.emu_api_key_masked} optional={otherTrackerHasKey(settings)} />}
         descripcion={t('El tracker principal: su clave para subir y leer peticiones, tu usuario y los grupos con los que subes.')}
       />
       <Campo
-        etiqueta={settings?.emu_api_key_configured ? t('Nueva API key') : 'API key'}
-        nota={settings?.emu_api_key_configured ? t('dejar vacío para mantener la actual') : undefined}
+        etiqueta={configurada ? t('Nueva API key') : 'API key'}
+        nota={configurada ? t('dejar vacío para mantener la actual') : undefined}
         ayuda={t('Usada para leer el catálogo y las peticiones de eMuwarez.')}
       >
         {c => (
@@ -43,10 +45,11 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
               type="password"
               className="form-input"
               value={newEmuKey}
-              onChange={e => setNewEmuKey(e.target.value)}
-              placeholder={t('API key de eMuwarez')}
+              onChange={e => { setNewEmuKey(e.target.value); if (quitar) setQuitar(false) }}
+              placeholder={quitar ? t('Se quitará al guardar') : t('API key de eMuwarez')}
               autoComplete="new-password"
             />
+            {configurada && !newEmuKey && <QuitarClave quitar={quitar} onCambio={setQuitar} />}
             <div className="aj-acciones aj-acciones--en-control">
               <button
                 className="btn btn-secondary btn-sm"

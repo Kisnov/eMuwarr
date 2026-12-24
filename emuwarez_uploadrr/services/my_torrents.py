@@ -66,7 +66,7 @@ def _row(torrent: dict[str, Any]) -> Optional[tuple]:
 
 
 def sync(conn: sqlite3.Connection, now: Optional[datetime] = None) -> tuple[str, str]:
-    """Lee tus subidas en eMuwarez y luego en cada otro tracker con clave, y guarda la foto de hoy de cada uno. Devuelve
+    """Lee tus subidas en cada tracker con clave, y guarda la foto de hoy de cada uno. Devuelve
     (estado, resumen) para la tarea programada; `busy` con una subida en marcha o con otra lectura en curso, para
     reintentarlo en el siguiente minuto. Un tracker que falla no para a los demás ni borra lo suyo."""
     from .emu_catalog import motivo_subida_en_marcha
@@ -80,6 +80,8 @@ def sync(conn: sqlite3.Connection, now: Optional[datetime] = None) -> tuple[str,
         readings = [(t, *_read(conn, now, t)) for t in with_key(conn)]
     finally:
         _READING.release()
+    if not readings:
+        return "skipped", t("Sin ninguna API key de tracker en Configuración")
     if len(readings) == 1:
         return readings[0][1:]
     states = {state for _, state, _ in readings}

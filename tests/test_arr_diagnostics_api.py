@@ -159,10 +159,3 @@ def test_library_list_response_has_phase8a_fields(client, auth_headers):
     assert "items" in data
     # Fields should be present in schema (even if null)
     # Verify by checking the list endpoint works with 200
-
-
-def test_missing_list_response_has_phase8a_fields(client, auth_headers):
-    resp = client.get("/api/missing", headers=auth_headers)
-    assert resp.status_code == 200
-    data = resp.json()
-    assert "items" in data

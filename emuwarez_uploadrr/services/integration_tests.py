@@ -6,9 +6,6 @@ Safety rules:
 - No writes to TMDb, eMuwarez, Radarr or Sonarr.
 - No eMuwarez request creation.
 - No torrent uploads.
-- test_uploadrr_connection() (Phase 10F) only checks filesystem paths — it
-  never executes Uploadrr, never reads config.yaml secrets, and never
-  spawns a subprocess.
 """
 from __future__ import annotations
 
@@ -16,8 +13,8 @@ import json
 import logging
 import os
 import threading
+import time
 import urllib.parse
-from pathlib import Path
 from typing import Any, Optional
 
 from .. import i18n
@@ -32,6 +29,11 @@ from .trackers import EMU, TRACKERS, obtener
 logger = logging.getLogger(__name__)
 
 _TIMEOUT = 10  # seconds — short timeout for connection probes
+# The wall-clock limit of a whole probe's network part, DNS included: httpx's timeout only bounds each phase once a
+# socket exists, and a stuck resolver would otherwise hold the probe (and whoever waits for it) for minutes. A tracker
+# probe may send twice (Bearer, then ?api_token=): both share this limit, counted only while a send is in flight, so
+# the limiter's wait before either send (rate_limited when too long) never shows as a timeout.
+PLAZO_PRUEBA = _TIMEOUT + 5
 _CABECERAS_PRUEBA = {"Accept": "application/json", "User-Agent": "emuwarr/3"}
 
 # «Probar conexión»: una prueba a la vez por tracker. Al tracker ya lo protege el limitador compartido.
@@ -45,6 +47,18 @@ def _ok(service: str, status: str = "connected", message: Optional[str] = None, 
 
 def _fail(service: str, status: str, message: str, details: Optional[dict] = None) -> dict:
     return {"ok": False, "service": service, "status": status, "message": message, "details": details or {}}
+
+
+def _con_plazo_de_prueba(limite: float, llamada):
+    """`llamada` (one HTTP send) bounded by the probe's deadline `limite` (a `time.monotonic()` value), DNS included.
+    Past it, an `http_cliente.ErrorConexion` marked as a timeout, which each probe already turns into its message."""
+    restante = limite - time.monotonic()
+    if restante <= 0:
+        raise http_cliente.ErrorConexion("plazo de la prueba agotado", tiempo_agotado=True)
+    try:
+        return http_cliente.con_plazo(llamada, restante)
+    except http_cliente.PlazoAgotado:
+        raise http_cliente.ErrorConexion("plazo de la prueba agotado", tiempo_agotado=True) from None
 
 
 # ---------------------------------------------------------------------------
@@ -186,7 +200,8 @@ def test_tmdb_connection(
     _key = _key.strip()
     url = f"https://api.themoviedb.org/3/configuration?api_key={urllib.parse.quote(_key)}&language={urllib.parse.quote(language)}"
     try:
-        resp = http_cliente.pedir("GET", url, cabeceras=_CABECERAS_PRUEBA, timeout=_TIMEOUT, solo_seguras=True)
+        resp = _con_plazo_de_prueba(time.monotonic() + PLAZO_PRUEBA, lambda: http_cliente.pedir(
+            "GET", url, cabeceras=_CABECERAS_PRUEBA, timeout=_TIMEOUT, solo_seguras=True))
         return _ok("tmdb", details={"http_status": resp.status_code})
     except http_cliente.ErrorHTTP as exc:
         if exc.status in (401, 403):
@@ -241,9 +256,18 @@ def test_emuwarez_connection(
     from ..integrations import cliente_unit3d, emu
     from ..integrations.base import IntegrationError
 
+    # Network time already spent by earlier sends. The client takes a limiter turn before each send (the api_token
+    # retry too), and that wait must not eat into the network's limit.
+    gastado = [0.0]
+
     def enviar(metodo, url, cabeceras):
-        return http_cliente.pedir(metodo, url, cabeceras={"Accept": "application/json", **cabeceras},
-                                  timeout=_TIMEOUT, solo_seguras=True)
+        inicio = time.monotonic()
+        try:
+            return _con_plazo_de_prueba(inicio + PLAZO_PRUEBA - gastado[0], lambda: http_cliente.pedir(
+                metodo, url, cabeceras={"Accept": "application/json", **cabeceras}, timeout=_TIMEOUT,
+                solo_seguras=True))
+        finally:
+            gastado[0] += time.monotonic() - inicio
 
     en_curso = _PRUEBA_EN_CURSO[t.id] if enforce_rate_limit else None
     if en_curso is not None and not en_curso.acquire(blocking=False):
@@ -385,73 +409,3 @@ def test_arr_connection(
         return _fail(kind, "connection_error", texto_de_error(exc, api_key))
     except Exception as exc:
         return _fail(kind, "unexpected_error", i18n.t("Error inesperado: {tipo}", tipo=type(exc).__name__))
-
-
-# ---------------------------------------------------------------------------
-# Uploadrr runtime (Phase 10F)
-# ---------------------------------------------------------------------------
-
-def test_uploadrr_connection(
-    *,
-    path: Optional[str] = None,
-    python_path: Optional[str] = None,
-    conn=None,
-) -> dict:
-    """Check that the configured Uploadrr runtime paths look usable.
-
-    Read-only filesystem checks only: never executes upload.py, never
-    reads Uploadrr's own config.yaml or its secrets, never spawns a
-    subprocess. If path/python_path are None, reads the stored settings
-    (uploadrr.path / uploadrr.python_path) from conn.
-    """
-    from .uploadrr_config import default_uploadrr_config_path
-
-    _path = path
-    _python = python_path
-
-    if conn is not None:
-        from ..database import get_setting_canonical
-        if not _path:
-            _path = get_setting_canonical(conn, "uploadrr.path")
-        if not _python:
-            _python = get_setting_canonical(conn, "uploadrr.python_path")
-
-    if not _path or not _path.strip():
-        return _fail("uploadrr", "not_configured", i18n.t("Ruta de Uploadrr (uploadrr.path) no configurada"))
-
-    uploadrr_dir = Path(_path.strip())
-    if not uploadrr_dir.exists() or not uploadrr_dir.is_dir():
-        return _fail("uploadrr", "not_found",
-                     i18n.t("Ruta de Uploadrr no existe o no es un directorio: {ruta}", ruta=uploadrr_dir))
-
-    script = uploadrr_dir / "upload.py"
-    if not script.exists():
-        return _fail("uploadrr", "script_missing",
-                     i18n.t("Script upload.py no encontrado en {ruta}", ruta=uploadrr_dir))
-
-    details: dict[str, Any] = {"uploadrr_path": str(uploadrr_dir), "script_found": True}
-
-    config_path = default_uploadrr_config_path(str(uploadrr_dir))
-    details["config_yaml_found"] = config_path.exists()
-
-    if _python and _python.strip():
-        python_ok = Path(_python.strip()).exists()
-        details["python_path"] = _python.strip()
-        details["python_path_found"] = python_ok
-        if not python_ok:
-            return _fail(
-                "uploadrr", "python_missing",
-                i18n.t("uploadrr.python_path no existe: {ruta}", ruta=_python.strip()),
-                details=details,
-            )
-    else:
-        details["python_path_found"] = None
-
-    if not details["config_yaml_found"]:
-        return _ok(
-            "uploadrr", status="connected_no_config",
-            message=i18n.t("Ruta y script de Uploadrr encontrados, pero config.yaml no existe todavía"),
-            details=details,
-        )
-
-    return _ok("uploadrr", message=i18n.t("Ruta, script y config.yaml de Uploadrr encontrados"), details=details)

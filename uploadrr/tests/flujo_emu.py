@@ -282,9 +282,10 @@ class Flujo:
         lineas = [{**evento, "ts": "1970-01-01T00:00:00.000Z"} for evento in self.eventos()]
         return "".join(json.dumps(limpiar(e), ensure_ascii=False) + "\n" for e in lineas)
 
-    def crear_video(self, nombre: str) -> Path:
-        """Un «mkv» (los bytes no importan: mediainfo y ffmpeg están sustituidos) y su salida real de mediainfo."""
-        ruta = self.contenido / f"{nombre}.mkv"
+    def crear_video(self, nombre: str, fichero: str = "") -> Path:
+        """Un «mkv» (los bytes no importan: mediainfo y ffmpeg están sustituidos) y su salida real de mediainfo.
+        `fichero` es su nombre en disco cuando no es el de la entrada de mediainfo."""
+        ruta = self.contenido / f"{fichero or nombre}.mkv"
         ruta.write_bytes(random.Random(1).randbytes(4096))
         self.mediainfo = {
             "JSON": (ENTRADAS / f"{nombre}.mediainfo.json").read_text(encoding="utf-8"),

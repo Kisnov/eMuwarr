@@ -365,10 +365,6 @@ td.cuenta-emu-cifra.es-aviso,
   color: var(--text-primary);
 }
 
-.section-body {
-  padding: 16px 20px;
-}
-
 /* Upload activity panel */
 .upload-panel {
   background: var(--bg-card);
@@ -423,13 +419,6 @@ td.cuenta-emu-cifra.es-aviso,
   font-weight: 600;
   color: var(--text-muted);
   border-bottom: 1px solid var(--border);
-}
-
-/* Tasks/events panels */
-.panels-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
 }
 
 /* Empty state */
@@ -672,11 +661,6 @@ td.cuenta-emu-cifra.es-aviso,
 }
 
 /* Placeholder page */
-.placeholder-page {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
 
 .placeholder-card {
   background: var(--bg-card);
@@ -693,9 +677,6 @@ td.cuenta-emu-cifra.es-aviso,
 }
 
 /* Tarjeta «Sesiones abiertas» de Configuración. */
-.sesiones-nota {
-  margin: 0 0 12px;
-}
 .sesiones-lista {
   display: flex;
   flex-direction: column;
@@ -773,15 +754,4 @@ td.cuenta-emu-cifra.es-aviso,
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.8;
-}
-
-.placeholder-tag {
-  display: inline-block;
-  padding: 3px 10px;
-  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
-  color: var(--color-warning);
-  border-radius: 100px;
-  font-size: 11px;
-  font-weight: 600;
-  margin-bottom: 14px;
 }

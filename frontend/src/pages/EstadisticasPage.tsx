@@ -73,7 +73,7 @@ function TarjetasDeRitmo({ puntos, ritmos, nombre }: { puntos: PuntoCuenta[]; ri
 }
 
 type Resultado = {
-  dias: number; tracker: string; puntos: PuntoCuenta[] | null; ritmos: RitmosCuenta | null; error: string | null
+  dias: number; tracker: TrackerParaSubir; puntos: PuntoCuenta[] | null; ritmos: RitmosCuenta | null; error: string | null
 }
 
 const EMU: TrackerParaSubir = { id: 'emu', nombre: 'eMuwarez' }
@@ -90,7 +90,7 @@ export function EstadisticasPage() {
   const [intentoResumen, setIntentoResumen] = useState(0)
   const [resumenFallo, setResumenFallo] = useState(false)
   const [resultado, setResultado] = useState<Resultado | null>(null)
-  // eMuwarez y los demás trackers con clave: con más de uno, se elige de cuál es la evolución.
+  // Los trackers con clave: con más de uno, se elige de cuál es la evolución.
   const [trackers, setTrackers] = useState<TrackerParaSubir[]>([EMU])
   const [tracker, setTracker] = useState(EMU)
 
@@ -111,9 +111,12 @@ export function EstadisticasPage() {
     let vigente = true
     fetchTrackersParaSubir().then(lista => {
       if (!vigente) return
-      setTrackers(lista)
-      // El elegido ya no tiene clave: vuelve a eMuwarez (sin selector no se podría cambiar).
-      setTracker(actual => (lista.some(x => x.id === actual.id) ? actual : EMU))
+      // Ninguno tiene clave: eMuwarez, como sin lista.
+      const hay = lista.length ? lista : [EMU]
+      setTrackers(hay)
+      // El elegido no tiene clave (la de eMuwarez tampoco es obligatoria): el primero de la lista, que es eMuwarez si
+      // está. Sin selector no se podría cambiar.
+      setTracker(actual => (hay.some(x => x.id === actual.id) ? actual : hay[0]))
     }, () => { /* sin lista: solo eMuwarez */ })
     return () => { vigente = false }
   }, [seVe])
@@ -121,24 +124,24 @@ export function EstadisticasPage() {
   useEffect(() => {
     if (!seVe) return
     let vigente = true
-    const idTracker = tracker.id
-    getEstadisticasCuenta(dias, idTracker).then(
-      r => { if (vigente) setResultado({ dias, tracker: idTracker, puntos: r.puntos, ritmos: r.ritmos, error: null }) },
-      () => { if (vigente) setResultado({ dias, tracker: idTracker, puntos: null, ritmos: null, error: t('No se pudo cargar la evolución de tu cuenta.') }) },
+    getEstadisticasCuenta(dias, tracker.id).then(
+      r => { if (vigente) setResultado({ dias, tracker, puntos: r.puntos, ritmos: r.ritmos, error: null }) },
+      () => { if (vigente) setResultado({ dias, tracker, puntos: null, ritmos: null, error: t('No se pudo cargar la evolución de tu cuenta.') }) },
     )
     return () => { vigente = false }
-  }, [seVe, dias, intento, tracker.id])
+  }, [seVe, dias, intento, tracker])
 
   // Al cambiar de rango se queda lo que había (atenuado) hasta que llegan los datos nuevos: si no, los gráficos
   // desaparecen, la página se acorta y el contenido salta. Tras un error o la primera carga no hay nada que conservar.
-  const enCurso = resultado !== null && (resultado.dias !== dias || resultado.tracker !== tracker.id)
+  const enCurso = resultado !== null && (resultado.dias !== dias || resultado.tracker.id !== tracker.id)
   const sinMostrar = resultado === null || (enCurso && resultado.error !== null)
   // Figures to draw: pace, charts and table (otherwise the error or the empty state goes under the goals).
   const conHistoria = resultado !== null && !sinMostrar && !resultado.error && (resultado.puntos?.length ?? 0) > 0
   const puntos = resultado?.puntos ?? []
   const diasMostrados = resultado?.dias ?? dias
   // Lo que se ve es del tracker de las cifras que hay, no del recién elegido mientras llegan las suyas.
-  const mostrado = trackers.find(x => x.id === resultado?.tracker) ?? tracker
+  // Its name comes with them: it may be gone from the list (its key was removed).
+  const mostrado = resultado?.tracker ?? tracker
   // The account heading: the tracker being loaded while nothing is shown, otherwise the one of the figures shown.
   const headingTracker = sinMostrar ? tracker : mostrado
   // Sin hover (una pantalla táctil) el gráfico se lee con el dedo, no con el ratón.

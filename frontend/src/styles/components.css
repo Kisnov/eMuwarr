@@ -31,10 +31,6 @@
   box-shadow: var(--shadow-card);
 }
 
-.card-sm {
-  padding: 14px 16px;
-}
-
 /* Buttons */
 .btn {
   display: inline-flex;
@@ -136,13 +132,6 @@
   /* Subtle outline in the badge's own color so it stays legible even over a
      very light title/background (the fill alone was too translucent). */
   border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
-}
-
-.badge-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
 }
 
 /* Status badges. El texto de rojo, azul, índigo, lila y verde oscuro va en su tono claro: con el del fondo no llega a 4,5:1. */
@@ -271,15 +260,6 @@ optgroup {
 .form-error {
   font-size: 12px;
   color: var(--color-error);
-}
-
-.form-warning {
-  font-size: 12px;
-  color: var(--color-warning);
-  padding: 8px 12px;
-  background: color-mix(in srgb, var(--color-warning) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-warning) 20%, transparent);
-  border-radius: 6px;
 }
 
 /* Divider */
@@ -513,24 +493,7 @@ optgroup {
   min-width: 0;
 }
 
-/* Instance card */
-.instance-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  padding: 16px 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  transition: border-color 0.15s;
-}
-
-.instance-card:hover {
-  border-color: var(--border-hover);
-}
-
-/* La misma fila dentro del asistente, que ya es una tarjeta: sin caja propia,
+/* Una instancia dentro del asistente, que ya es una tarjeta: sin caja propia,
    separada por una línea fina. */
 .wizard-instance {
   display: flex;
@@ -573,18 +536,6 @@ optgroup {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.instance-card-badges {
-  display: flex;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.instance-card-actions {
-  display: flex;
-  gap: 8px;
-  flex-shrink: 0;
 }
 
 /* Checkbox */
@@ -677,23 +628,6 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   font-size: 12px;
   color: var(--color-warning);
 }
-
-.detail-panel__subtitle {
-  font-size: 11px;
-  color: var(--text-muted);
-  margin-top: 2px;
-}
-.detail-panel__section {
-  border-top: 1px solid var(--border-subtle);
-  padding-top: 12px;
-  margin-top: 12px;
-}
-.detail-panel__section-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-  margin-bottom: 8px;
-}
 .detail-row {
   display: flex;
   justify-content: space-between;
@@ -711,16 +645,6 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   color: var(--text-secondary);
   text-align: right;
   word-break: break-all;
-}
-.detail-panel__reasons ul {
-  margin: 6px 0 0;
-  padding-left: 16px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-.detail-panel__reasons li {
-  margin-bottom: 3px;
-  line-height: 1.5;
 }
 .detail-panel__actions {
   margin-top: 14px;
@@ -909,62 +833,7 @@ dl.detail-card-rows dd { margin: 0; }
   margin-top: 14px;
 }
 
-/* Request card — key facts shown to the right of the poster */
-.req-facts .detail-row {
-  padding: 3px 0;
-  font-size: 12.5px;
-}
-
 /* Request card — Petición vs. tu biblioteca comparison */
-.cmp-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-  margin-bottom: 10px;
-}
-.cmp-table th,
-.cmp-table td {
-  padding: 7px 10px;
-  text-align: left;
-  border-bottom: 1px solid var(--border);
-  vertical-align: top;
-}
-.cmp-table thead th {
-  font-size: 12px;
-  color: var(--text-muted);
-  font-weight: 600;
-}
-.cmp-table tbody th {
-  font-weight: 600;
-  color: var(--text-secondary);
-  width: 96px;
-  white-space: nowrap;
-}
-.cmp-table tbody td {
-  color: var(--text-primary);
-  word-break: break-word;
-}
-.cmp-table thead th:last-child,
-.cmp-table tbody td:last-child {
-  text-align: center;
-  width: 30px;
-}
-.cmp-table tbody tr:last-child th,
-.cmp-table tbody tr:last-child td {
-  border-bottom: none;
-}
-.cmp-confidence {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin-bottom: 6px;
-}
-.cmp-reasons {
-  margin: 6px 0 0;
-  padding-left: 18px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-.cmp-reasons li { margin: 2px 0; }
 .cmp-readiness summary {
   cursor: pointer;
   font-size: 12px;
@@ -977,33 +846,10 @@ dl.detail-card-rows dd { margin: 0; }
 .text-error  { color: var(--color-error-soft); }
 .text-warning { color: var(--color-warning-soft); }
 
-.badge-tmdb {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 600;
-  background: color-mix(in srgb, var(--color-available) 15%, transparent);
-  color: var(--color-available-soft);
-  border: 1px solid color-mix(in srgb, var(--color-available) 30%, transparent);
-  margin-left: 4px;
-}
-
 
 /* Los avisos que parpadean lo hacen unas pocas veces (menos de 5 s, como pide
    WCAG 2.2.2) y se quedan fijos en su estado de aviso, que es su estilo en
    reposo: el parpadeo llama la atención y el color la mantiene. */
-
-/* Blinking "save" button when a form has unsaved changes. */
-@keyframes btn-unsaved-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--text-accent) 55%, transparent); opacity: 1; }
-  50%      { box-shadow: 0 0 0 5px transparent; opacity: 0.72; }
-}
-.btn-unsaved {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--text-accent) 55%, transparent);
-  animation: btn-unsaved-pulse 1.1s ease-in-out 4;
-}
 
 /* "En cola" badge (Subidas) — a smooth breathing pulse (opacity ramps up and
  * down progressively, not a hard flash) so a queued job visibly stands out
@@ -1086,7 +932,6 @@ dl.detail-card-rows dd { margin: 0; }
    en su estilo de reposo. El indicador de carga gira despacio. */
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 2.4s; }
-  .btn-unsaved,
   .badge-blink,
   .source-bitrate-link,
   .value-chip.chip-blink-new,

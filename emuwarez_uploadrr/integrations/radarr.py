@@ -61,7 +61,8 @@ def get_command_status(url: str, api_key: str, command_id: int) -> dict[str, Any
 
 
 def get_movies(url: str, api_key: str) -> list[dict[str, Any]]:
-    data = request_json("GET", build_url(url, "/api/v3/movie"), api_key=api_key)
+    # The whole library in one answer: a long read (on a big library it can pass the usual limit).
+    data = request_json("GET", build_url(url, "/api/v3/movie"), api_key=api_key, lectura_larga=True)
     if not es_lista_de_fichas(data):
         raise IntegrationError(t("Radarr no ha devuelto la lista de películas"))
     return data
@@ -85,7 +86,7 @@ def get_queue(url: str, api_key: str) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 def _get(instance: dict, path: str, params: Optional[dict] = None, *, larga: bool = False) -> Any:
-    """`larga`: a read that can be big (the whole library, a queue or history page) gets a longer clock limit."""
+    """`larga`: a read that can be big (a queue or history page) gets a longer clock limit."""
     return arr_request("GET", join_api_path(instance["url"], path, params), instance["api_key"], lectura_larga=larga)
 
 
@@ -111,11 +112,6 @@ def radarr_get_system_status(instance: dict) -> dict:
     return _get(instance, "system/status")
 
 
-def radarr_get_movies(instance: dict) -> list[dict]:
-    data = _get(instance, "movie", larga=True)
-    return data if isinstance(data, list) else []
-
-
 def radarr_get_queue(instance: dict) -> list[dict]:
     return todas_las_paginas(
         lambda pagina, tamano: _get(instance, "queue", {"page": pagina, "pageSize": tamano, "includeMovie": "false"},
@@ -126,11 +122,6 @@ def radarr_get_queue(instance: dict) -> list[dict]:
 
 def radarr_get_history(instance: dict, page_size: int = 50) -> list[dict]:
     return registros_de(_get(instance, "history", {"pageSize": page_size}, larga=True), t("El historial de Radarr"))
-
-
-def radarr_get_quality_profiles(instance: dict) -> list[dict]:
-    data = _get(instance, "qualityprofile")
-    return data if isinstance(data, list) else []
 
 
 # ---------------------------------------------------------------------------

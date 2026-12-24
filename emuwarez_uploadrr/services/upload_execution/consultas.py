@@ -47,8 +47,8 @@ def get_upload_job(job_id: int, conn=None) -> dict | None:
 
 
 # Una fila es la punta de su cadena de reintentos si ninguna otra la reintenta (la misma regla que
-# upload_queue._find_latest_job_for_item). Siempre sobre toda la tabla: un intento posterior de otro lote o suelto
-# también la deja atrás.
+# upload_queue._find_latest_job_for_item, which also skips preparatory rows that retry nothing). Siempre sobre toda
+# la tabla: un intento posterior de otro lote o suelto también la deja atrás.
 CONDICION_PUNTA = "id NOT IN (SELECT retry_of_job_id FROM upload_jobs WHERE retry_of_job_id IS NOT NULL)"
 
 
@@ -227,9 +227,9 @@ def tracker_del_trabajo(job: dict) -> trackers.Tracker:
 
 
 def paths_with_same_content(job: dict, conn) -> list[str]:
-    """`job`'s prepared path, first, and those of the other uploads of its item that hold the same files: each tracker
-    has its own folder, with hard links to one content (upload_folder.same_content). Also the one it was copied from
-    («Subir también a…»), even if its link is gone by now: it was made from it."""
+    """`job`'s prepared path, first, and those of its item's other uploads that hold the same files, each in its
+    tracker's folder (upload_folder.same_content). Also the one it was copied from («Subir también a…»), even if its
+    link is gone by now: it was made from it."""
     from ..upload_folder import same_content
     mine = job.get("prepared_path")
     if not mine:
@@ -316,10 +316,9 @@ def nombre_en_tmp(prepared_path: str) -> str:
 
 
 def tmp_es_del_fichero(meta: object, prepared_path: str) -> bool:
-    """Whether a `tmp/<nombre>/meta.json` Uploadrr left belongs to `prepared_path`. Two files of the same name share
-    `tmp/<nombre>` (a symlink's is keyed by the library file's name), so when it records a `path` (the resolved path
-    Uploadrr was given) that path must be this file's, or that of the same content in another tracker's folder; a `--resume` wipes it otherwise (`tmp_de_otro_fichero` in
-    uploadrr/src/utils/meta.py). One without `path` counts only for a path that isn't a symlink, as before."""
+    """Whether a `tmp/<nombre>/meta.json` Uploadrr left belongs to `prepared_path`: files of the same name share it, so
+    the `path` it records must hold the same content (as `tmp_de_otro_fichero` in uploadrr/src/utils/meta.py, whose
+    `--resume` wipes it otherwise). One without `path` counts only for a path that isn't a symlink."""
     from ..upload_folder import same_content
     guardada = meta.get("path") if isinstance(meta, dict) else None
     try:

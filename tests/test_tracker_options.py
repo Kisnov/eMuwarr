@@ -10,6 +10,8 @@ from emuwarez_uploadrr.services import tracker_options as ot
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 
 @pytest.fixture
 def db_conn(isolated_db):

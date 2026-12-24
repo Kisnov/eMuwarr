@@ -16,6 +16,8 @@ from emuwarez_uploadrr.services import trackers
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
 
+pytestmark = pytest.mark.usefixtures("emu_key")
+
 
 @pytest.fixture(autouse=True)
 def _biblioteca_en_tmp(tmp_path, monkeypatch):

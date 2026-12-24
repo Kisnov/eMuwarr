@@ -14,6 +14,8 @@ export interface OtherTracker {
   url: string
   configured: boolean
   masked: string | null
+  // False while the app can't upload there yet: its key only reads its catalog and requests.
+  ids_checked: boolean
 }
 
 export interface SettingsData {

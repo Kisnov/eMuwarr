@@ -146,6 +146,6 @@ def recompute_spanish_flags(conn: sqlite3.Connection, ignore_specials: Optional[
 
 # Sentinel status value the Biblioteca filter uses for "todos los no
 # disponibles" — expands to the same LocalStatus.not_available() set that
-# list_missing()/the dashboard's `missing` count already use, so removing
+# the dashboard's `missing` count already uses, so removing
 # the standalone Faltantes tab doesn't lose the ability to see this
 # combined view from Biblioteca's own status filter.

@@ -110,10 +110,10 @@ _REGISTRO: tuple[Ajuste, ...] = (
     Ajuste("descripcion_plantilla", "subida.descripcion_plantilla", STR),
     Ajuste("upload_max_concurrent", UPLOAD_MAX_CONCURRENT_SETTING_KEY, INT, UPLOAD_MAX_CONCURRENT_DEFAULT,
            opciones=UPLOAD_MAX_CONCURRENT_CHOICES),
-    # Integraciones obligatorias. Sus PUT validan la clave contra el servicio
-    # antes de guardar, y eso lo sigue haciendo el endpoint.
+    # Los PUT de estas dos validan la clave contra el servicio antes de guardar, y eso lo sigue haciendo el endpoint.
+    # La de TMDb es obligatoria; la de eMuwarez se puede quitar, como la de cualquier tracker.
     Ajuste("tmdb_api_key", "tmdb.api_key", SECRET, campo_estado="tmdb_api_key"),
-    Ajuste("emu_api_key", "emu.api_key", SECRET, campo_estado="emu_api_key"),
+    Ajuste("emu_api_key", "emu.api_key", SECRET, campo_estado="emu_api_key", borrable=True),
     # Otros trackers (fase B): opcionales, se pueden quitar y no se validan al guardar. One per tracker in
     # services/trackers.py.
     *(Ajuste(f"{t.id}_api_key", t.clave("api_key"), SECRET, campo_estado=f"{t.id}_api_key", borrable=True,

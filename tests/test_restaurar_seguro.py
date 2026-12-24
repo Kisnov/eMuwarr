@@ -326,6 +326,27 @@ def test_en_una_instalacion_sin_admin_la_copia_trae_sus_usuarios(cfg, tmp_path):
         assert authenticate(conn, "ana", "Clave1!claveclave")["username"] == "ana"
 
 
+def test_restaurar_no_repite_la_limpieza_de_enlaces_que_traia_la_copia(cfg, tmp_path, monkeypatch):
+    """A link the copy still had to remove may be seeded again since, by an upload the copy does not know."""
+    from emuwarez_uploadrr.database import get_json_state, set_json_state
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_POR_QUITAR
+    subidas = tmp_path / "subidas"
+    subidas.mkdir()
+    enlace = subidas / "Peli.mkv"
+    enlace.write_bytes(b"x")
+    monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(subidas))
+    with db() as conn:
+        set_json_state(conn, ENLACES_POR_QUITAR, {"quitar": [str(enlace)], "siembra": []})
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+
+    assert _aplicar(archivo)["ok"] is True
+
+    assert enlace.exists()
+    with db() as conn:
+        assert get_json_state(conn, ENLACES_POR_QUITAR) is None
+
+
 def test_una_clave_cambiada_mientras_se_restaura_no_se_pierde(cfg, tmp_path, monkeypatch):
     """The live users are read before the database is published: a password changed in between aborts the restore."""
     from emuwarez_uploadrr.services import backup_service as bs

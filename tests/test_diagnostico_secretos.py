@@ -52,7 +52,7 @@ def test_avisa_de_verdad_cuando_falta_una(db_conn):
 
     r = check_required_secrets()
     assert r["status"] == "warning"
-    assert "eMuwarez" in r["message"] and "TMDb" not in r["message"], r["message"]
+    assert "un tracker" in r["message"] and "TMDb" not in r["message"], r["message"]
 
 
 def test_una_clave_vacia_no_cuenta_como_configurada(db_conn):
@@ -62,4 +62,24 @@ def test_una_clave_vacia_no_cuenta_como_configurada(db_conn):
 
     r = check_required_secrets()
     assert r["status"] == "warning"
-    assert "TMDb" in r["message"] and "eMuwarez" in r["message"]
+    assert "TMDb" in r["message"] and "un tracker" in r["message"]
+
+
+def test_the_key_of_any_tracker_is_enough(db_conn):
+    set_setting_canonical(db_conn, "tmdb.api_key", "clave-tmdb")
+    set_setting_canonical(db_conn, "nobs.api_key", "clave-nobs")
+    db_conn.commit()
+
+    r = check_required_secrets()
+    assert r["status"] == "ok", r["message"]
+
+
+def test_a_key_that_can_not_upload_yet_is_not_enough(db_conn):
+    from emuwarez_uploadrr.services.trackers import TRACKERS
+
+    unchecked = next(t for t in TRACKERS.values() if not t.ids_checked)
+    set_setting_canonical(db_conn, "tmdb.api_key", "clave-tmdb")
+    set_setting_canonical(db_conn, f"{unchecked.id}.api_key", "clave")
+    db_conn.commit()
+
+    assert check_required_secrets()["status"] == "warning"

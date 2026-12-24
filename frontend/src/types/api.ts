@@ -577,6 +577,7 @@ export interface PistaSinIdiomaPack {
   posicion: number
   // Códec y canales ("DD 5.1"), para reconocerla.
   pista?: string | null
+  // Those the choice applies to: neither the track's tag nor its name says the language there.
   capitulos: (number | null)[]
   // El idioma elegido para ella, si hay.
   idioma?: string | null

@@ -681,6 +681,16 @@ describe('a varios trackers', () => {
     expect(subidas.fetchElegibilidad).not.toHaveBeenCalled()
   })
 
+  it('without the eMuwarez key, the only tracker with one is chosen and the batch is sent to it', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'nobs', nombre: 'N.O.B.S' }])
+    await abrir([DUNE])
+    await alResumen(1)
+    expect(casillaTracker('N.O.B.S').checked).toBe(true)
+    await pulsar(boton('Subir (1) a N.O.B.S'))
+    await esperar(() => texto().includes('1 de 1 encolada'))
+    expect(m(subidas.queueLote).mock.calls[0][1]).toEqual(['nobs'])
+  })
+
   it('eMuwarez de entrada; con otro marcado, dice lo que ese no admite y manda los dos en orden', async () => {
     await abrir([DUNE, ALIEN])
     await alResumen(2)

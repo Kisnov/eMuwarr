@@ -630,11 +630,6 @@
   color: var(--text-primary);
 }
 
-.topbar-role {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
 .topbar-eye {
   background: var(--bg-card);
   border: 1px solid var(--border-hover);

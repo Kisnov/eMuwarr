@@ -115,7 +115,11 @@ def watch_instances(conn: sqlite3.Connection) -> tuple[str, str]:
             sync_instance_con_candado(conn, inst.id)
         except SyncAlreadyRunning:
             continue
-        except SincronizacionParcial:
+        except SincronizacionParcial as exc:
+            if exc.cut_short:  # hung again halfway: it stays pending, for after the cooldown
+                failures.append(f"{inst.name}: {texto_de_error(exc, inst.api_key)}")
+                _synced_at[inst.id] = _now()
+                continue
             synced.append(inst.name)  # the rest did sync
         except Exception as exc:  # noqa: BLE001 — se cuenta en el resumen; la tarea periódica lo reintenta
             failures.append(f"{inst.name}: {texto_de_error(exc, inst.api_key)}")

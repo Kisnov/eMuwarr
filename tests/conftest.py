@@ -208,6 +208,15 @@ def _procesos_sin_apagado():
 
 
 @pytest.fixture
+def emu_key(monkeypatch):
+    """eMuwarez with its API key, for tests that queue uploads there and are not about keys: no tracker is a
+    destination without its own (`trackers.motivo_para_no_subir`)."""
+    from emuwarez_uploadrr.services import trackers
+    has_key = trackers.tiene_clave
+    monkeypatch.setattr(trackers, "tiene_clave", lambda conn, tracker: tracker is trackers.EMU or has_key(conn, tracker))
+
+
+@pytest.fixture
 def subidas_reales():
     """Pídelo para que encolar una subida arranque de verdad su hilo."""
 
@@ -227,6 +236,7 @@ def _subidas_sin_hilo(request, monkeypatch):
 def _login_sin_memoria():
     """El bloqueo del login y el apunte de uso de las sesiones viven en memoria: que no pasen de un test a otro."""
     from emuwarez_uploadrr.web.services import auth_service
+    auth_service._attempts_in_flight.clear()
     auth_service._failures.clear()
     auth_service._password_check_failures.clear()
     auth_service._recorded.clear()
