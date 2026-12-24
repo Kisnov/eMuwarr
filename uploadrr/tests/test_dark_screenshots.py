@@ -75,6 +75,20 @@ def test_grainy_black_passes_the_old_monochromatic_check(generator, tmp_path):
     assert generator.is_low_content(path)
 
 
+def test_the_frame_stats_text_does_not_count_as_picture(generator, tmp_path):
+    img = Image.new("RGB", (720, 480))
+    img.paste((255, 255, 255), (10, 10, 160, 94))  # where the text goes
+    img.save(tmp_path / "blank.png")
+    img.paste((200, 180, 90), (300, 200, 600, 400))
+    img.save(tmp_path / "scene.png")
+    blank, scene = str(tmp_path / "blank.png"), str(tmp_path / "scene.png")
+
+    assert not generator.is_monochromatic(blank)
+    generator.screens = {"frame_stats": True}
+    assert generator.is_monochromatic(blank) and generator.is_low_content(blank)
+    assert not generator.is_monochromatic(scene) and not generator.is_low_content(scene)
+
+
 def test_unreadable_image_is_not_low_content(generator, tmp_path):
     path = tmp_path / "broken.png"
     path.write_bytes(b"not a png")

@@ -27,6 +27,8 @@ NEAR_BLACK_LUMA = 40
 FLAT_LUMA_SPREAD = 4
 # A frame whose channels vary no more than this (0-255) is a single colour: x264 leaves a few pixels at 1-2 in a black gap.
 SINGLE_COLOR_SPREAD = 4
+# Rows at the top of a capture that the text of `frame_stats` can take (it ends at 94 at any resolution).
+STATS_ROWS = 110
 # Rounds of retakes at other times while captures are missing.
 MAX_RETAKES = 5
 if not OXIPNG:
@@ -581,11 +583,18 @@ class ScreenshotGenerator:
         marks many of them interlaced by mistake, and deinterlacing a progressive frame only blurs it."""
         return str(meta.get("resolution") or "").lower().endswith("i")
 
+    def _without_stats(self, img):
+        """The capture without the rows of the `frame_stats` text, which would make a blank frame look like a picture."""
+        if self.screens.get("frame_stats", False) and img.height > STATS_ROWS:
+            return img.crop((0, STATS_ROWS, *img.size))
+        return img
+
     def is_low_content(self, image_path) -> bool:
         """Almost black (a fade or a gap between scenes) or flat with no picture: is_monochromatic lets
         these through, since grain and compression noise make every pixel a little different."""
         try:
-            with Image.open(image_path) as img:
+            with Image.open(image_path) as capture:
+                img = self._without_stats(capture)
                 # Downsized first: converting a 4K capture at full size is wasted work.
                 img.thumbnail((320, 320))
                 gray = img.convert("L")
@@ -606,7 +615,7 @@ class ScreenshotGenerator:
         """Every pixel the same colour, but for what the video's compression leaves."""
         try:
             with Image.open(image_path) as img:
-                return all(high - low <= SINGLE_COLOR_SPREAD for low, high in img.convert("RGB").getextrema())
+                return all(high - low <= SINGLE_COLOR_SPREAD for low, high in self._without_stats(img).convert("RGB").getextrema())
         except Exception as e:
             log.error(f"Error checking if {image_path} is monochromatic: {e}")
             return False
