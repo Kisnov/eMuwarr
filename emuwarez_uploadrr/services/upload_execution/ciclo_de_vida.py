@@ -421,7 +421,7 @@ def _cancelar(job_id: int, conn=None, *, en_traspaso: bool = False) -> dict:
                 conn=conn,
             )
         elif pid:
-            # Lo lanzó otro proceso (el CLI): solo se conoce su PID, que es el de su grupo.
+            # No lo lanzó este proceso: solo se conoce su PID, que es el de su grupo.
             try:
                 os.killpg(pid, signal.SIGTERM)
                 cancelled = True
@@ -588,7 +588,7 @@ def _cadena_a_borrar(conn, job_id: int) -> tuple[list[int], list[int], list[int]
 def _motivo_para_no_borrar(conn, job_id: int, cadena: list[int], chain: list[int]) -> dict | None:
     """The refusal when something in the chain is still live, or None.
 
-    A preparatory row (PREPARATORY_STATUSES: a 'ready' one nothing will start, a CLI preflight) does not block:
+    A preparatory row (PREPARATORY_STATUSES: a 'ready' one nothing will start) does not block:
     the interface hides them, so it could never be cancelled or deleted, and it kept the visible chain from going.
     A direct start waiting for its slot ('ready' at ETAPA_ESPERANDO_TURNO) does, and so does one a worker of
     this process still owns (_condicion_activa)."""

@@ -20,13 +20,16 @@ def _insert_item(isolated_db, local_status="Disponible", path="/fake/movie.mkv",
     return item_id
 
 
-def _preflight(isolated_db, item_id) -> dict:
-    """El trabajo que deja el preflight (lo que hace `upload` de la CLI)."""
+def _job(isolated_db, item_id, status="failed") -> int:
     from emuwarez_uploadrr.database import connect
-    from emuwarez_uploadrr.services.upload_preflight import build_upload_preflight
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     try:
-        return build_upload_preflight(item_id, conn=conn)
+        job_id = conn.execute(
+            "INSERT INTO upload_jobs (library_item_id, status, stage, title, path, tracker, created_at, updated_at) "
+            "VALUES (?, ?, 'failed', 'Test', '/fake/movie.mkv', 'emu', '2026-01-01', '2026-01-01')",
+            (item_id, status)).lastrowid
+        conn.commit()
+        return job_id
     finally:
         conn.close()
 
@@ -46,9 +49,9 @@ def test_get_uploads_empty(client, auth_headers):
     assert isinstance(r.json(), list)
 
 
-def test_get_uploads_after_preflight(client, auth_headers, isolated_db):
+def test_get_uploads_lists_a_job(client, auth_headers, isolated_db):
     item_id = _insert_item(isolated_db)
-    _preflight(isolated_db, item_id)
+    _job(isolated_db, item_id)
     r = client.get("/api/uploads", headers=auth_headers)
     assert r.status_code == 200
     jobs = r.json()
@@ -66,7 +69,7 @@ def test_get_upload_job_not_found(client, auth_headers):
 
 def test_get_upload_job_exists(client, auth_headers, isolated_db):
     item_id = _insert_item(isolated_db)
-    job_id = _preflight(isolated_db, item_id)["job"]["id"]
+    job_id = _job(isolated_db, item_id)
     r = client.get(f"/api/uploads/{job_id}", headers=auth_headers)
     assert r.status_code == 200
     data = r.json()
@@ -104,9 +107,10 @@ def test_no_filesystem_modification(isolated_db, monkeypatch):
     item_id = cursor.lastrowid
 
     from emuwarez_uploadrr.services.nomenclature import build_nomenclature_proposal
-    from emuwarez_uploadrr.services.upload_preflight import build_upload_preflight
+    from emuwarez_uploadrr.services.upload_preflight import build_uploadrr_command_preview
     build_nomenclature_proposal(item_id, conn=conn)
-    build_upload_preflight(item_id, conn=conn)
+    item = dict(conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone())
+    build_uploadrr_command_preview(item, conn=conn)
     conn.close()
 
     assert len(calls) == 0, f"Filesystem was modified: {calls}"

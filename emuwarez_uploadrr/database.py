@@ -38,7 +38,6 @@ TRACKER_POR_DEFECTO = "emu"
 CANONICAL_SETTING_ALIASES: dict[str, str] = {
     "uploadrr.path": "uploadrr_path",
     "uploadrr.python_path": "uploadrr_python_path",
-    "uploadrr.runtime_type": "uploadrr_runtime_type",
     "uploadrr.timeout": "uploadrr_timeout",
     "uploadrr.allowed_roots": "uploadrr_allowed_roots",
     "tmdb.api_key": "tmdb_api_key",

@@ -3,7 +3,6 @@ import type { ModoPistas } from '../utils/modoPistas'
 import type { ModoAvisoLote } from '../utils/lote'
 import type { ModoAvisoPeticiones } from '../utils/avisoPeticiones'
 
-export type UploadrrRuntimeType = 'uploadrr_emu' | 'uploadrr_generic'
 
 // Las marcas de los grupos en otro tracker; null: las de eMuwarez.
 export type MarcasTracker = { personal_release: string[]; anonimos: string[] } | null
@@ -56,9 +55,6 @@ export interface SettingsData {
   paused_trackers?: string[]
   marcas_por_tracker?: Record<string, MarcasTracker>
   emu_username: string | null
-  uploadrr_path: string | null
-  uploadrr_runtime_type: UploadrrRuntimeType
-  uploadrr_python_path: string | null
   uploadrr_timeout: number
   uploadrr_allowed_roots: string[]
   notify_discord_enabled: boolean
@@ -121,9 +117,6 @@ export interface SettingsUpdatePayload {
   tracker_api_keys?: Record<string, string>
   marcas_por_tracker?: Record<string, MarcasTracker>
   emu_username?: string
-  uploadrr_path?: string
-  uploadrr_runtime_type?: UploadrrRuntimeType
-  uploadrr_python_path?: string
   uploadrr_timeout?: number
   uploadrr_allowed_roots?: string[] | string
   notify_discord_enabled?: boolean

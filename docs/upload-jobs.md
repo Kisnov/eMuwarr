@@ -30,7 +30,7 @@ Paths are relative to the repository root. App module paths start in `emuwarez_u
   supply global attribution, and existing tracker-specific footers remain available. A client-only
   resend skips only signature staging because it never renders a description.
   The checkout must have
-  `"config": true` in its `contrato_eventos.json`; an older `uploadrr.path` fails the job with a clear error (`sin_config_por_subida`),
+  `"config": true` in its `contrato_eventos.json`; an older Uploadrr at `UPLOADRR_PATH` fails the job with a clear error (`sin_config_por_subida`),
   and so does one that doesn't say it reads tracker files the way this app expects (`"tracker_files"` in that contract equal to
   `uploadrr_events.TRACKER_FILES_READER`, raised on both sides whenever Uploadrr does something else with a file). Each launch also
   gets every tracker file as the app read it at start, in a folder of its own beside the config (`config_uploadrr/<job>-trackers/`,

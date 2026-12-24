@@ -5,7 +5,7 @@ import pytest
 
 from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services import (
-    cli_config, emu_profile, integration_tests, my_torrents, requests, scheduler, trackers, upload_preflight,
+    emu_profile, integration_tests, my_torrents, requests, scheduler, trackers, upload_preflight,
 )
 from emuwarez_uploadrr.services.request_readiness import READY_STATUSES
 from emuwarez_uploadrr.services.runtime_diagnostics import check_required_secrets
@@ -57,8 +57,7 @@ def test_an_upload_already_queued_to_it_says_why_it_stops(conn):
     assert errors[0] == "eMuwarez está en pausa: reanúdalo en Configuración."
 
 
-def test_with_every_tracker_paused_nothing_is_called(conn, no_network, monkeypatch):
-    monkeypatch.setattr(cli_config, "emu_api_key", lambda: "la-del-cli")
+def test_with_every_tracker_paused_nothing_is_called(conn, no_network):
     for tracker in (trackers.EMU, NOBS):
         set_paused(conn, tracker, True)
     conn.commit()
@@ -70,16 +69,6 @@ def test_with_every_tracker_paused_nothing_is_called(conn, no_network, monkeypat
     assert profile["username"] is None and profile["otros"] == []
     test = integration_tests.test_emuwarez_connection(conn=conn, tracker="nobs")
     assert test["ok"] is False and "está en pausa" in test["message"]
-
-
-def test_the_old_cli_key_does_not_read_a_paused_eMuwarez(isolated_db, monkeypatch):
-    monkeypatch.setattr(cli_config, "emu_api_key", lambda: "la-del-cli")
-    connection = connect(isolated_db / "emuwarez_uploadrr.db")
-    init_db(connection)
-    assert requests._resolve_emu_api_key(connection) == "la-del-cli"
-    set_paused(connection, trackers.EMU, True)
-    assert requests._resolve_emu_api_key(connection) is None
-    connection.close()
 
 
 def test_the_diagnosis_does_not_ask_for_the_key_of_a_paused_tracker(conn):

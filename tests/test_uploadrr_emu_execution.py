@@ -30,7 +30,7 @@ def db_conn(isolated_db):
     conn.close()
 
 
-def _insert_settings(conn, uploadrr_dir, python_path, *, timeout=None, runtime_type=None):
+def _insert_settings(conn, uploadrr_dir, python_path, *, timeout=None):
     settings = {
         "uploadrr.path": str(uploadrr_dir),
         "uploadrr.python_path": python_path,
@@ -39,8 +39,6 @@ def _insert_settings(conn, uploadrr_dir, python_path, *, timeout=None, runtime_t
     }
     if timeout is not None:
         settings["uploadrr.timeout"] = str(timeout)
-    if runtime_type is not None:
-        settings["uploadrr.runtime_type"] = runtime_type
     for key, val in settings.items():
         conn.execute("INSERT OR REPLACE INTO settings (key, value, is_secret) VALUES (?, ?, 0)", (key, val))
     conn.commit()
@@ -250,22 +248,6 @@ def test_dry_run_never_executes_subprocess(db_conn, tmp_path, fake_uploadrr_emu_
 
     result = start_upload_job(jid, dry_run=True, start=False, confirmation=None, conn=db_conn)
     assert result["action"] == "dry_run"
-    mock_popen.assert_not_called()
-
-
-def test_generic_runtime_blocks_real_start(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
-    from unittest.mock import MagicMock
-    prepared = tmp_path / "prepared.mkv"
-    prepared.write_bytes(b"\x00")
-    _insert_settings(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path, runtime_type="uploadrr_generic")
-    jid = _insert_job(db_conn, prepared_path=str(prepared))
-
-    mock_popen = MagicMock()
-    monkeypatch.setattr("subprocess.Popen", mock_popen)
-
-    result = start_upload_job(jid, dry_run=False, start=True, confirmation=CONFIRMATION_TOKEN, conn=db_conn)
-    assert result["action"] == "blocked"
-    assert result["error"] == "unsupported_runtime"
     mock_popen.assert_not_called()
 
 

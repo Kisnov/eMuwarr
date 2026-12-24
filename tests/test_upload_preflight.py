@@ -4,7 +4,6 @@ from __future__ import annotations
 import pytest
 from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services.upload_preflight import (
-    build_upload_preflight,
     validate_upload_preconditions,
     build_uploadrr_command_preview,
 )
@@ -18,16 +17,6 @@ def db_conn(tmp_path, monkeypatch):
     init_db(conn)
     yield conn
     conn.close()
-
-
-def _insert_item(conn, *, title="Test Movie", local_status="Disponible", path="/fake/movie.mkv"):
-    cursor = conn.execute(
-        """INSERT INTO library_items (item_type, title, local_status, request_status, path, tmdb_id)
-           VALUES ('movie', ?, ?, 'Sin petición', ?, '12345')""",
-        (title, local_status, path),
-    )
-    conn.commit()
-    return cursor.lastrowid
 
 
 def test_validate_preconditions_empty_item():
@@ -87,20 +76,6 @@ def test_build_command_preview_tv(db_conn):
     item = {"title": "Test Series", "local_status": "Disponible", "path": "/media/show.mkv", "item_type": "series", "tmdb_id": "999"}
     result = build_uploadrr_command_preview(item, conn=db_conn)
     assert result["category"] == "tv"
-
-
-def test_build_preflight_item_not_found(db_conn):
-    result = build_upload_preflight(99999, conn=db_conn)
-    assert result["status"] == "blocked"
-    assert result["errors"]
-
-
-def test_build_preflight_creates_job(db_conn):
-    item_id = _insert_item(db_conn)
-    result = build_upload_preflight(item_id, conn=db_conn)
-    assert result["status"] in ("ready", "blocked")
-    assert result.get("job") is not None
-    assert result["job"].get("id") is not None
 
 
 def test_no_subprocess_execution(monkeypatch):

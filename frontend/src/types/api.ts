@@ -424,7 +424,6 @@ export interface RequestItemResponse {
   local_status: string | null
   poster_url: string | null
   backdrop_url: string | null
-  reviewed_at: string | null
   updated_at: string | null
   // Phase 8B
   readiness_status: string | null

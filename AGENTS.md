@@ -52,7 +52,7 @@ the subprocess boundary, also read [Uploadrr instructions](uploadrr/AGENTS.md).
 - Use `cliente_unit3d` for every UNIT3D request. Send credentials only to the tracker's own origin.
   Bearer first, one api_token retry on 401/403 except anti-bot pages. Never log or return raw URLs,
   headers or secrets. Use `integrations.base.url_sin_claves` even for TMDb.
-- Take a slot per attempt. Share each tracker's per-user budget across server, CLI and subprocesses
+- Take a slot per attempt. Share each tracker's per-user budget across server and subprocesses
   via `LIMITADOR_DIR` (EMU 30/min, long walks 15/min). Honor response limits and full 429 pauses.
   Batch or use the catalog. Keep app and Uploadrr copies of `cliente_unit3d.py`, `tracker_definition.py`
   and `limitador_compartido.py` (Uploadrr `limitador.py`) byte-identical.

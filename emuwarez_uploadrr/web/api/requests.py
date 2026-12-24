@@ -64,7 +64,6 @@ def _row_to_item(r: dict, my_username: dict[str, str] | None = None) -> RequestI
         local_status=r.get("local_status"),
         poster_url=r.get("poster_url"),
         backdrop_url=r.get("backdrop_url"),
-        reviewed_at=r.get("reviewed_at"),
         updated_at=r.get("updated_at"),
         # Phase 8B readiness fields
         readiness_status=r.get("readiness_status"),

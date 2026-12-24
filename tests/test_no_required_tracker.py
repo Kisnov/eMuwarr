@@ -6,7 +6,7 @@ import pytest
 
 from emuwarez_uploadrr.database import connect, get_setting_canonical, init_db
 from emuwarez_uploadrr.services import (
-    auto_requests, cli_config, emu_profile, intake_folder, my_torrents, requests, trackers,
+    auto_requests, emu_profile, intake_folder, my_torrents, requests, trackers,
 )
 from emuwarez_uploadrr.services.settings import set_setting
 from emuwarez_uploadrr.web.runtime import _db_path
@@ -65,15 +65,6 @@ def test_automatic_requests_leave_out_a_tracker_without_a_requests_api(conn):
         auto_requests.save_config(conn, {"tracker": "oe"})
 
 
-def test_automatic_requests_still_go_to_eMuwarez_with_only_the_old_cli_key(conn, monkeypatch):
-    """Its requests are read with that key, so it can be chosen and the other settings saved."""
-    monkeypatch.setattr(cli_config, "emu_api_key", lambda: "clave-del-cli")
-    assert [o["id"] for o in auto_requests.options(conn)] == ["emu"]
-    assert auto_requests.save_config(conn, {"days": 3})["days"] == 3
-    set_setting(conn, "emu.api_key", "")  # removed in Configuración: no longer
-    assert auto_requests.options(conn) == []
-
-
 def test_automatic_requests_go_back_to_the_chosen_tracker_when_its_key_returns(conn):
     _key(conn, "emu")
     _key(conn, "nobs")
@@ -118,12 +109,9 @@ def test_with_only_another_tracker_its_account_and_uploads_are_read(conn, monkey
     assert asked == [("cuenta", "NOBS"), ("subidas", "NOBS")]
 
 
-def test_the_eMuwarez_key_can_be_removed(client, auth_headers, monkeypatch):
-    """«Quitar la clave» leaves nothing behind: neither the old underscore setting nor the old CLI's config may bring
-    the key back, and its account is no longer shown."""
-    monkeypatch.setattr(cli_config, "emu_api_key", lambda: "clave-del-cli")
+def test_the_eMuwarez_key_can_be_removed(client, auth_headers):
+    """«Quitar la clave» leaves nothing behind: the old underscore setting can't bring the key back, and its account is no longer shown."""
     with connect(_db_path()) as conn:
-        assert requests._resolve_emu_api_key(conn) == "clave-del-cli"  # never set in the app: the CLI's still counts
         set_setting(conn, "emu_api_key", "clave-vieja")
         set_setting(conn, "emu.api_key", "clave")
         set_setting(conn, "emu.username", "yo")
@@ -135,7 +123,7 @@ def test_the_eMuwarez_key_can_be_removed(client, auth_headers, monkeypatch):
     assert (r.json()["emu_api_key_configured"], r.json()["emu_username"]) == (False, "yo")
     with connect(_db_path()) as conn:
         assert not get_setting_canonical(conn, "emu.api_key")
-        assert requests._resolve_emu_api_key(conn) is None
+        assert requests.trackers_to_read(conn) == []
         assert trackers.with_key(conn) == []
         assert emu_profile.profiles(conn, cached_only=True)["username"] is None
 

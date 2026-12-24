@@ -45,13 +45,12 @@ def test_la_tarea_existe_y_corre_cada_hora(db_conn):
 
 
 def test_aparece_en_ultimas_tareas_ejecutadas(db_conn, monkeypatch):
-    from emuwarez_uploadrr.services.tasks import list_tasks
+    from emuwarez_uploadrr.services.tasks import list_tasks_by_name
 
     _version(monkeypatch, "al_dia")
     scheduler.run_scheduled_task(db_conn, scheduler.TASK_CHECK_VERSION, manual=True)
 
-    ejecuciones = [t for t in list_tasks(db_conn, limit=10)
-                   if t["name"] == scheduler.TASK_CHECK_VERSION]
+    ejecuciones = list_tasks_by_name(db_conn, scheduler.TASK_CHECK_VERSION)
     assert ejecuciones, "la tarea no ha dejado constancia en task_runs"
     assert ejecuciones[0]["status"] == "completed"
     assert "Al día" in (ejecuciones[0]["summary"] or "")

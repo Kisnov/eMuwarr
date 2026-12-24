@@ -7,36 +7,36 @@ def test_get_settings_returns_uploadrr_defaults(client, auth_headers):
     resp = client.get("/api/settings", headers=auth_headers)
     assert resp.status_code == 200
     data = resp.json()
-    assert data["uploadrr_runtime_type"] == "uploadrr_emu"
     assert data["uploadrr_timeout"] == 7200
     assert data["uploadrr_allowed_roots"] == ["/data"]
-    assert data["uploadrr_path"] is None
+    assert not {"uploadrr_path", "uploadrr_python_path"} & set(data)
 
 
-def test_put_settings_saves_uploadrr_path(client, auth_headers):
-    resp = client.put("/api/settings", json={"uploadrr_path": "/opt/Uploadrr"}, headers=auth_headers)
-    assert resp.status_code == 200
-    assert resp.json()["uploadrr_path"] == "/opt/Uploadrr"
-
-    resp2 = client.get("/api/settings", headers=auth_headers)
-    assert resp2.json()["uploadrr_path"] == "/opt/Uploadrr"
-
-
-def test_put_settings_saves_runtime_type(client, auth_headers):
-    resp = client.put("/api/settings", json={"uploadrr_runtime_type": "uploadrr_generic"}, headers=auth_headers)
-    assert resp.status_code == 200
-    assert resp.json()["uploadrr_runtime_type"] == "uploadrr_generic"
+def test_the_api_cannot_choose_which_program_is_run(client, auth_headers):
+    """The path and the Python of Uploadrr come from the environment: a stolen session can't point them elsewhere."""
+    from emuwarez_uploadrr.database import db
+    from emuwarez_uploadrr.services.uploadrr_contract import get_runtime_settings
+    with db() as conn:
+        before = get_runtime_settings(conn)
+    client.put("/api/settings", json={"uploadrr_path": "/tmp/x", "uploadrr_python_path": "/tmp/y"}, headers=auth_headers)
+    with db() as conn:
+        assert get_runtime_settings(conn) == before
 
 
-def test_put_settings_invalid_runtime_type_returns_422(client, auth_headers):
-    resp = client.put("/api/settings", json={"uploadrr_runtime_type": "not_a_real_runtime"}, headers=auth_headers)
-    assert resp.status_code == 422
-
-
-def test_put_settings_saves_python_path(client, auth_headers):
-    resp = client.put("/api/settings", json={"uploadrr_python_path": "/usr/local/bin/python"}, headers=auth_headers)
-    assert resp.status_code == 200
-    assert resp.json()["uploadrr_python_path"] == "/usr/local/bin/python"
+def test_the_environment_wins_over_a_stored_path(isolated_db, monkeypatch):
+    from emuwarez_uploadrr.database import db
+    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarez_uploadrr.services.uploadrr_contract import get_runtime_settings
+    monkeypatch.delenv("UPLOADRR_PATH", raising=False)
+    monkeypatch.delenv("UPLOADRR_PYTHON", raising=False)
+    with db() as conn:
+        set_setting(conn, "uploadrr.path", "/srv/old")
+        runtime = get_runtime_settings(conn)
+        assert (runtime["uploadrr_path"], runtime["python_path"]) == ("/srv/old", "/usr/local/bin/python")
+        monkeypatch.setenv("UPLOADRR_PATH", "/srv/uploadrr")
+        monkeypatch.setenv("UPLOADRR_PYTHON", "/srv/venv/bin/python")
+        runtime = get_runtime_settings(conn)
+        assert (runtime["uploadrr_path"], runtime["python_path"]) == ("/srv/uploadrr", "/srv/venv/bin/python")
 
 
 def test_put_settings_saves_timeout(client, auth_headers):

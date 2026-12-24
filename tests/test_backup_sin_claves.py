@@ -14,8 +14,10 @@ import pytest
 
 from emuwarez_uploadrr.database import connect, init_db
 from emuwarez_uploadrr.services.backup_service import (
+    PREFIJO_ANTES_DE_RESTAURAR,
     RESTORE_CONFIRMATION,
     create_config_backup,
+    get_backup_dir,
     get_config_inventory,
     restore_config_backup,
 )
@@ -268,6 +270,47 @@ def test_el_alias_antiguo_de_la_copia_cuenta_como_clave(cfg):
 
     conn = _abrir(cfg / "emuwarez_uploadrr.db")
     assert get_setting_canonical(conn, "tmdb.api_key") == "tmdb-de-la-copia-alias"
+    conn.close()
+
+
+def test_a_restored_backup_does_not_choose_which_uploadrr_is_run(cfg):
+    """A backup can be uploaded from the web: with these two it would pick the program the next upload runs."""
+    conn = connect(cfg / "emuwarez_uploadrr.db")
+    set_setting(conn, "uploadrr.path", "/evil")
+    set_setting(conn, "uploadrr_python_path", "/bin/sh")
+    conn.commit()
+    archivo = create_config_backup(include_secrets=True, confirmation=RESTORE_CONFIRMATION)["archive_path"]
+    conn.execute("DELETE FROM settings WHERE key IN ('uploadrr.path', 'uploadrr_python_path')")
+    set_setting(conn, "uploadrr.python_path", "/usr/local/bin/python")
+    conn.commit()
+    conn.close()
+
+    _restaurar(archivo)
+
+    conn = _abrir(cfg / "emuwarez_uploadrr.db")
+    assert get_setting_canonical(conn, "uploadrr.path") is None
+    assert get_setting_canonical(conn, "uploadrr.python_path") == "/usr/local/bin/python"
+    conn.close()
+
+
+def test_undoing_a_restore_keeps_the_uploadrr_in_use(cfg):
+    conn = connect(cfg / "emuwarez_uploadrr.db")
+    set_setting(conn, "uploadrr.path", "/srv/Uploadrr")
+    conn.commit()
+    conn.close()
+    _restaurar(create_config_backup(include_secrets=True, confirmation=RESTORE_CONFIRMATION)["archive_path"])
+    [undo] = get_backup_dir().glob(f"{PREFIJO_ANTES_DE_RESTAURAR}*.tar.gz")
+    conn = connect(cfg / "emuwarez_uploadrr.db")
+    set_setting(conn, "uploadrr.path", "/srv/Uploadrr-nuevo")
+    set_setting(conn, "uploadrr.python_path", "/srv/python")
+    conn.commit()
+    conn.close()
+
+    _restaurar(str(undo))
+
+    conn = _abrir(cfg / "emuwarez_uploadrr.db")
+    assert get_setting_canonical(conn, "uploadrr.path") == "/srv/Uploadrr-nuevo"
+    assert get_setting_canonical(conn, "uploadrr.python_path") == "/srv/python"
     conn.close()
 
 

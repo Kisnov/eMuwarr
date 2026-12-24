@@ -3,12 +3,10 @@
 Todas gastan las mismas 30 llamadas por minuto de la clave, y a la subida un 429 le para el trabajo."""
 from __future__ import annotations
 
-import argparse
 import threading
 
 import pytest
 
-from emuwarez_uploadrr import cli
 from emuwarez_uploadrr.database import connect, db_path, get_state, init_db
 from emuwarez_uploadrr.integrations.base import IntegrationError
 from emuwarez_uploadrr.services import emu_catalog
@@ -141,15 +139,6 @@ def test_el_endpoint_responde_ocupado_sin_error(client, auth_headers, catalogo_a
     assert resp.json() == {
         "ok": False, "status": "busy", "imported": 0, "matched": 0, "wait_seconds": 0, "message": CATALOGO,
     }
-
-
-def test_el_cli_cuenta_que_esta_ocupado(isolated_db, monkeypatch, capsys):
-    monkeypatch.setattr(
-        reqs, "sync_emu_requests", lambda conn, force=False: {"status": "busy", "message": SUBIDA})
-    args = argparse.Namespace(db=str(isolated_db / "emuwarez_uploadrr.db"), requests_command="sync", force=True)
-
-    assert cli.cmd_requests(args) == 0
-    assert SUBIDA in capsys.readouterr().out
 
 
 def test_el_boton_del_catalogo_responde_ocupado_con_una_subida_en_curso(db_conn):

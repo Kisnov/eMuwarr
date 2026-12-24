@@ -105,11 +105,8 @@ def test_settings_validation_in_english(client, auth_headers):
     assert resp.json()["detail"] == ("uploadrr_timeout must be a positive integer; "
                                      "The TMDb API key is required: it cannot be saved empty")
 
-    resp = client.put("/api/settings", json={"uploadrr_runtime_type": "x", "default_release_tag": "a/b"},
-                      headers=auth_headers)
-    assert resp.json()["detail"] == (
-        "default_release_tag cannot contain / or \\; "
-        "Invalid uploadrr_runtime_type: 'x'. It must be one of: uploadrr_emu, uploadrr_generic")
+    resp = client.put("/api/settings", json={"default_release_tag": "a/b"}, headers=auth_headers)
+    assert resp.json()["detail"] == "default_release_tag cannot contain / or \\"
 
     resp = client.put("/api/settings", json={"qbit_public_url": "ftp://x"}, headers=auth_headers)
     assert resp.json()["detail"].startswith("The public qBittorrent URL must start with http://")

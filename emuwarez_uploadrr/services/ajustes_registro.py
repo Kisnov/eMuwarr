@@ -27,7 +27,7 @@ from .. import i18n
 from ..i18n import N_
 from .mkv_remux import MODO_PISTAS_POR_DEFECTO, MODOS_PISTAS
 from .trackers import EMU, TRACKERS
-from .uploadrr_contract import DEFAULT_TIMEOUT_SECONDS, RUNTIME_EMU, RUNTIME_GENERIC
+from .uploadrr_contract import DEFAULT_TIMEOUT_SECONDS
 
 BOOL = "bool"
 INT = "int"
@@ -131,13 +131,6 @@ _REGISTRO: tuple[Ajuste, ...] = (
     # quita con qbit_qui_proxy_clear, no con `clear`.
     Ajuste("qbit_qui_proxy_url", "qbit.qui_proxy_url", SECRET, campo_estado="qbit_qui", enmascara=False),
     # Uploadrr
-    Ajuste("uploadrr_path", "uploadrr.path", STR),
-    Ajuste("uploadrr_runtime_type", "uploadrr.runtime_type", CHOICE, RUNTIME_EMU,
-           opciones=(RUNTIME_EMU, RUNTIME_GENERIC),
-           # uploadrr_contract y upload_preflight lo leen tal cual.
-           filtra_al_leer=False,
-           mensaje=N_("uploadrr_runtime_type inválido: '{valor}'. Debe ser uno de: {opciones}")),
-    Ajuste("uploadrr_python_path", "uploadrr.python_path", STR),
     # uploadrr_contract lo lee sin mirar el mínimo; el mínimo es para el PUT.
     Ajuste("uploadrr_timeout", "uploadrr.timeout", INT, DEFAULT_TIMEOUT_SECONDS, minimo=1),
     # Notificaciones

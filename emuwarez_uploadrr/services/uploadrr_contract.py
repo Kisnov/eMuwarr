@@ -37,10 +37,8 @@ from .full_disc import (DISC_IMAGE, disc_folder_root, dvd_lower_case_names, dvd_
 from ..database import get_setting_canonical
 from .filesystem_apply import ensure_path_under_base
 
-RUNTIME_GENERIC = "uploadrr_generic"
 RUNTIME_EMU = "uploadrr_emu"
 
-DEFAULT_RUNTIME_TYPE = RUNTIME_EMU
 DEFAULT_TIMEOUT_SECONDS = 7200
 
 VALID_CATEGORIES = ("movie", "tv")
@@ -55,9 +53,12 @@ def get_runtime_settings(conn: sqlite3.Connection) -> dict:
         timeout = DEFAULT_TIMEOUT_SECONDS
 
     return {
-        "uploadrr_path": get_setting_canonical(conn, "uploadrr.path") or DEFAULT_UPLOADRR_PATH,
-        "python_path": get_setting_canonical(conn, "uploadrr.python_path") or DEFAULT_UPLOADRR_PYTHON,
-        "runtime_type": get_setting_canonical(conn, "uploadrr.runtime_type") or DEFAULT_RUNTIME_TYPE,
+        # The environment decides, never the API: these two say which program is run. A value an older version stored
+        # still counts without them (migration 13 stored the image's Python in every install).
+        "uploadrr_path": (os.environ.get("UPLOADRR_PATH") or get_setting_canonical(conn, "uploadrr.path")
+                          or DEFAULT_UPLOADRR_PATH),
+        "python_path": (os.environ.get("UPLOADRR_PYTHON") or get_setting_canonical(conn, "uploadrr.python_path")
+                        or DEFAULT_UPLOADRR_PYTHON),
         "timeout": timeout,
         "allowed_roots": get_allowed_roots(conn),
     }
@@ -460,9 +461,7 @@ def validate_uploadrr_emu_contract(
 
 
 __all__ = [
-    "RUNTIME_GENERIC",
     "RUNTIME_EMU",
-    "DEFAULT_RUNTIME_TYPE",
     "DEFAULT_TIMEOUT_SECONDS",
     "VALID_CATEGORIES",
     "get_runtime_settings",

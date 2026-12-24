@@ -6,18 +6,14 @@ It only builds previews of what WOULD happen.
 """
 from __future__ import annotations
 
-import json
 import os
-from datetime import datetime, timezone
 from pathlib import Path
 
 from ..i18n import t
-from ..database import connect, row_to_dict, get_setting_canonical
+from ..database import connect, get_setting_canonical
 from .filesystem_safety import safe_stat
 from .uploadrr_contract import (
-    DEFAULT_UPLOADRR_PATH,
     RUNTIME_EMU,
-    RUNTIME_GENERIC,
     build_uploadrr_emu_command,
     get_runtime_settings,
     render_command_preview,
@@ -27,10 +23,6 @@ from .uploadrr_config import default_uploadrr_config_path
 from . import trackers
 from .upload_execution import CONFIRMATION_TOKEN
 
-JOB_STATUS_DRAFT = "draft"
-JOB_STATUS_PREFLIGHT = "preflight"
-JOB_STATUS_READY = "ready"
-JOB_STATUS_BLOCKED = "blocked"
 
 
 def validate_upload_preconditions(library_item: dict, proposal: dict | None = None, conn=None, *,
@@ -68,18 +60,16 @@ def validate_upload_preconditions(library_item: dict, proposal: dict | None = No
         # Same fallback as the runtime layer: when the setting is unset, use the
         # bundled path (/opt/Uploadrr in the Docker image). Only fail when it's
         # genuinely absent, not merely "not explicitly configured".
-        uploadrr_path = get_setting_canonical(conn, "uploadrr.path") or DEFAULT_UPLOADRR_PATH
+        uploadrr_path = get_runtime_settings(conn)["uploadrr_path"]
         if not uploadrr_path:
             errors.append(t("Ruta de Uploadrr no configurada (uploadrr.path)."))
         elif not os.path.exists(uploadrr_path):
             errors.append(t("Ruta de Uploadrr no existe: {path}", path=uploadrr_path))
         else:
-            runtime_type = get_setting_canonical(conn, "uploadrr.runtime_type") or RUNTIME_EMU
-            if runtime_type == RUNTIME_EMU:
-                config_path = default_uploadrr_config_path(uploadrr_path)
-                if not config_path.exists():
-                    warnings.append(t("config.yaml de Uploadrr no encontrado en {path}; Uploadrr no podrá arrancar.",
-                                      path=config_path))
+            config_path = default_uploadrr_config_path(uploadrr_path)
+            if not config_path.exists():
+                warnings.append(t("config.yaml de Uploadrr no encontrado en {path}; Uploadrr no podrá arrancar.",
+                                  path=config_path))
 
         errors += errores_de_claves(conn, tracker)
 
@@ -125,7 +115,7 @@ def build_uploadrr_command_preview(
     `variante`: la categoría que le toca en ese tracker (services/tracker_rules.py, la calcula quien llama), el
     `--variante`. Nunca para eMuwarez. Se guarda con el comando, que es lo que lee la ejecución.
 
-    For runtime_type=uploadrr_emu (the default), builds the real Uploadrr
+    Builds the real Uploadrr
     argv (-tk/-mt/-tmdb/-ua/-c/-res) via uploadrr_contract.py and validates it
     against the contract (allowed_roots, python_path, script path). The
     result always has can_execute=False / safe_to_execute=False in this
@@ -135,7 +125,6 @@ def build_uploadrr_command_preview(
     conn = conn or connect()
     try:
         runtime = get_runtime_settings(conn)
-        runtime_type = runtime["runtime_type"]
 
         # Uploadrr's -mt/--manual-title is NOT just a display label — its
         # own argparse help says "Override generated name", and UNIT3D.py
@@ -183,97 +172,58 @@ def build_uploadrr_command_preview(
         if trackers.obtener(tracker).id == trackers.EMU.id:
             variante = None
 
-        if runtime_type == RUNTIME_EMU:
-            uploadrr_path = runtime["uploadrr_path"] or "/path/to/Uploadrr"
-            script_path = str(Path(uploadrr_path) / "upload.py")
-            python_path = runtime["python_path"] or "python"
-
-            contract = validate_uploadrr_emu_contract(
-                prepared_path=active_path,
-                torrent_name=title,
-                tmdb_id=tmdb_id,
-                category=category,
-                resolution=resolution,
-                allowed_roots=runtime["allowed_roots"],
-                python_path=runtime["python_path"],
-                uploadrr_script_path=str(Path(runtime["uploadrr_path"]) / "upload.py") if runtime["uploadrr_path"] else "",
-            )
-
-            command_args = build_uploadrr_emu_command(
-                python_path=python_path,
-                uploadrr_script_path=script_path,
-                prepared_path=active_path,
-                torrent_name=title if trackers.obtener(tracker).naming == trackers.NAMING_EMU else None,
-                tmdb_id=tmdb_id,
-                category=category,
-                resolution=resolution,
-                season=season,
-                episode=episode,
-                release_format=release_format,
-                tracker=nombre_uploadrr,
-                variante=variante,
-            )
-            command_preview = render_command_preview(command_args)
-
-            # Lo que lee la ejecución (build_uploadrr_execution_command): lo que falte aquí no llega a Uploadrr.
-            # La variante solo si la hay: el comando de eMuwarez se guarda como siempre.
-            return {
-                **({"variante": variante} if variante else {}),
-                "runtime_type": RUNTIME_EMU,
-                "uploadrr_path": uploadrr_path,
-                "tracker": nombre_uploadrr,
-                "category": category,
-                "title": title,
-                "tmdb_id": tmdb_id,
-                "resolution": resolution,
-                "season": season,
-                "episode": episode,
-                "release_format": release_format,
-                "source_path": active_path,
-                "using_prepared_path": has_prepared,
-                "command_preview": command_preview,
-                "command_args": command_args,
-                "contract_valid": contract["valid"],
-                "contract_errors": contract["errors"],
-                "contract_warnings": contract["warnings"],
-                "can_execute": False,
-                "requires_confirmation": CONFIRMATION_TOKEN,
-                "safe_to_execute": False,
-                "note": t("Esta es una previsualización. El comando NO ha sido ejecutado."),
-            }
-
-        # runtime_type == uploadrr_generic: best-effort legacy preview for
-        # forks whose exact flag mapping is unknown. Not validated against a
-        # real contract — kept only for forward compatibility.
         uploadrr_path = runtime["uploadrr_path"] or "/path/to/Uploadrr"
-        args = [
-            f"python3 {uploadrr_path}/upload.py",
-            f"--tracker {nombre_uploadrr}",
-            f"--category {category}",
-        ]
-        if tmdb_id:
-            args.append(f"--tmdb {tmdb_id}")
-        if resolution:
-            args.append(f"--resolution {resolution}")
-        if active_path:
-            args.append(f'--source "{active_path}"')
-        if title:
-            args.append(f'--title "{title}"')
+        script_path = str(Path(uploadrr_path) / "upload.py")
+        python_path = runtime["python_path"] or "python"
 
-        command_str = " \\\n  ".join(args)
+        contract = validate_uploadrr_emu_contract(
+            prepared_path=active_path,
+            torrent_name=title,
+            tmdb_id=tmdb_id,
+            category=category,
+            resolution=resolution,
+            allowed_roots=runtime["allowed_roots"],
+            python_path=runtime["python_path"],
+            uploadrr_script_path=str(Path(runtime["uploadrr_path"]) / "upload.py") if runtime["uploadrr_path"] else "",
+        )
 
+        command_args = build_uploadrr_emu_command(
+            python_path=python_path,
+            uploadrr_script_path=script_path,
+            prepared_path=active_path,
+            torrent_name=title if trackers.obtener(tracker).naming == trackers.NAMING_EMU else None,
+            tmdb_id=tmdb_id,
+            category=category,
+            resolution=resolution,
+            season=season,
+            episode=episode,
+            release_format=release_format,
+            tracker=nombre_uploadrr,
+            variante=variante,
+        )
+        command_preview = render_command_preview(command_args)
+
+        # Lo que lee la ejecución (build_uploadrr_execution_command): lo que falte aquí no llega a Uploadrr.
+        # La variante solo si la hay: el comando de eMuwarez se guarda como siempre.
         return {
-            "runtime_type": RUNTIME_GENERIC,
+            **({"variante": variante} if variante else {}),
+            "runtime_type": RUNTIME_EMU,
             "uploadrr_path": uploadrr_path,
             "tracker": nombre_uploadrr,
             "category": category,
             "title": title,
             "tmdb_id": tmdb_id,
             "resolution": resolution,
+            "season": season,
+            "episode": episode,
+            "release_format": release_format,
             "source_path": active_path,
             "using_prepared_path": has_prepared,
-            "command_preview": command_str,
-            "command_args": args,
+            "command_preview": command_preview,
+            "command_args": command_args,
+            "contract_valid": contract["valid"],
+            "contract_errors": contract["errors"],
+            "contract_warnings": contract["warnings"],
             "can_execute": False,
             "requires_confirmation": CONFIRMATION_TOKEN,
             "safe_to_execute": False,
@@ -282,118 +232,3 @@ def build_uploadrr_command_preview(
     finally:
         if own:
             conn.close()
-
-
-def build_upload_preflight(item_id: int, *, request_id: int | None = None, conn=None) -> dict:
-    own = conn is None
-    conn = conn or connect()
-    try:
-        item = conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone()
-        library_item = row_to_dict(item)
-
-        if not library_item:
-            return {
-                "status": JOB_STATUS_BLOCKED,
-                "errors": [t("Item no encontrado.")],
-                "warnings": [],
-                "preflight": {},
-                "command_preview": {},
-                "job": None,
-            }
-
-        proposal_row = conn.execute(
-            "SELECT * FROM nomenclature_proposals "
-            "WHERE library_item_id = ? AND status != 'expired' "
-            "ORDER BY created_at DESC LIMIT 1",
-            (item_id,),
-        ).fetchone()
-        proposal = row_to_dict(proposal_row)
-
-        request_item = None
-        if request_id:
-            req_row = conn.execute("SELECT * FROM request_items WHERE id = ?", (request_id,)).fetchone()
-            request_item = row_to_dict(req_row)
-
-        preconditions = validate_upload_preconditions(library_item, proposal=proposal, conn=conn)
-        command_preview = build_uploadrr_command_preview(library_item, proposal, request_item, conn=conn)
-
-        status = JOB_STATUS_READY if preconditions["ok"] else JOB_STATUS_BLOCKED
-
-        preflight_data = {
-            "item_id": item_id,
-            "title": library_item.get("title"),
-            "local_status": library_item.get("local_status"),
-            "path": library_item.get("path"),
-            "tmdb_id": library_item.get("tmdb_id"),
-            "has_nomenclature_proposal": proposal is not None,
-            "nomenclature_status": proposal.get("status") if proposal else None,
-        }
-
-        job = save_upload_job_preflight(
-            {
-                "library_item_id": item_id,
-                "request_item_id": request_id,
-                "status": status,
-                "stage": "preflight",
-                "title": library_item.get("title") or "Sin título",
-                "source_path": library_item.get("path"),
-                "uploadrr_command_json": json.dumps(command_preview, ensure_ascii=False),
-                "preflight_json": json.dumps(preflight_data, ensure_ascii=False),
-                "error_message": "; ".join(preconditions["errors"]) if preconditions["errors"] else None,
-            },
-            conn=conn,
-        )
-
-        return {
-            "status": status,
-            "job": job,
-            "preflight": preflight_data,
-            "command_preview": command_preview,
-            "warnings": preconditions["warnings"],
-            "errors": preconditions["errors"],
-        }
-    finally:
-        if own:
-            conn.close()
-
-
-def save_upload_job_preflight(data: dict, conn=None) -> dict:
-    own = conn is None
-    conn = conn or connect()
-    try:
-        now = datetime.now(timezone.utc).isoformat()
-        # path is NOT NULL in original schema; use source_path or empty string
-        path_value = data.get("source_path") or data.get("path") or ""
-        cursor = conn.execute(
-            """
-            INSERT INTO upload_jobs (
-                library_item_id, request_item_id, status, stage, title,
-                path, source_path, uploadrr_command_json, preflight_json, error_message,
-                tracker, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                data.get("library_item_id"),
-                data.get("request_item_id"),
-                data.get("status", JOB_STATUS_PREFLIGHT),
-                data.get("stage", "preflight"),
-                data.get("title") or "Sin título",
-                path_value,
-                data.get("source_path"),
-                data.get("uploadrr_command_json"),
-                data.get("preflight_json"),
-                data.get("error_message"),
-                data.get("tracker") or trackers.POR_DEFECTO,
-                now, now,
-            ),
-        )
-        conn.commit()
-        data["id"] = cursor.lastrowid
-        data["created_at"] = now
-        data["updated_at"] = now
-        return data
-    finally:
-        if own:
-            conn.close()
-
-

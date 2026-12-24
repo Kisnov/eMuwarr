@@ -345,8 +345,8 @@ def test_without_library_item_the_prepared_file_identifies_the_content(db_conn, 
     assert uq.other_live_job_for_content(db_conn, lone) is None
 
 
-def test_cancelled_from_another_process_while_waiting_for_a_slot_leaves_the_queue(db_conn, tmp_path, monkeypatch):
-    """A cancel from the CLI only writes the row: its process can't withdraw the job from the server's gate."""
+def test_cancelled_only_in_the_database_while_waiting_for_a_slot_leaves_the_queue(db_conn, tmp_path, monkeypatch):
+    """The gate reads the row on each turn: a cancel that couldn't withdraw the job from it still counts."""
     from unittest.mock import patch
 
     from emuwarez_uploadrr.services import upload_execution
@@ -550,3 +550,16 @@ def test_la_moderacion_de_una_subida_sale_de_la_lectura_de_su_tracker():
     assert pending_moderation({**job, "tracker": "emu"}, {"emu": lectura}) is True
     assert pending_moderation({**job, "tracker": "nobs"}, {"emu": lectura}) is False
     assert pending_moderation({**job, "tracker": "nobs"}, {"nobs": lectura}) is True
+
+
+def test_retirar_si_espera_only_withdraws_a_waiting_job():
+    from unittest.mock import patch
+
+    from emuwarez_uploadrr.services.upload_execution import concurrencia
+
+    puerta = concurrencia._UploadConcurrencyGate()
+    puerta.retirar_si_espera(5)  # not at the gate yet: nothing is left recorded
+    assert 5 not in puerta._retirados
+    with patch.object(concurrencia, "get_upload_max_concurrent", return_value=1):
+        assert puerta.acquire(5) is True
+    puerta.release()

@@ -25,7 +25,7 @@ from ..database import (
 )
 from ..integrations.base import texto_de_error
 from ..i18n import set_language, t
-from .settings import all_settings, es_secreto, get_setting_canonical, leer_ajuste, set_setting
+from .settings import all_settings, delete_setting, es_secreto, get_setting_canonical, leer_ajuste, set_setting
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ _FUERA_DE_LA_COPIA = (
 # son sesiones abiertas. config.py, config.json y backup/old_config.py son
 # configuraciones antiguas de Uploadrr que aún reconoce (su .gitignore las
 # deja fuera por lo mismo). config.json y config.enc.json en la raíz son del
-# CLI antiguo (services/cli_config.py) y llevan la API key de eMuwarez.
+# CLI antiguo y llevan la API key de eMuwarez.
 _CON_CLAVES = (
     ("Uploadrr", "data", "config.yaml"),
     ("Uploadrr", "data", "config.yaml.bak"),
@@ -844,7 +844,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                             _cerrar_sesiones(copia)
                             copia.commit()
                     conservadas, en_crudo = _preparar_base_restaurada(
-                        restaurada, viva, es_sqlite, ajustes_previos if not exacta else None)
+                        restaurada, viva, es_sqlite, ajustes_previos, exacta=exacta)
                     # The staged migration can take time. Don't overwrite a job
                     # that started after the earlier check.
                     if rechazo := _rechazo_por_trabajo_en_marcha(config_dir):
@@ -994,19 +994,33 @@ def _conservar_claves(restaurada: Path, anteriores: _AjustesRestauracion) -> lis
     return conservadas
 
 
+def _conservar_uploadrr(copia: sqlite3.Connection, anteriores: _AjustesRestauracion | None) -> None:
+    """Which program runs an upload stays as it is here: an uploaded backup must not choose it."""
+    actuales = anteriores.ajustes if anteriores is not None else {}
+    for punto in ("uploadrr.path", "uploadrr.python_path"):
+        for key in (punto, CANONICAL_SETTING_ALIASES[punto]):
+            delete_setting(copia, key)
+            if actuales.get(key):
+                set_setting(copia, key, actuales[key])
+    copia.commit()
+
+
 def _preparar_base_restaurada(
-    restaurada: Path, viva: Path, es_sqlite: bool, ajustes_previos: _AjustesRestauracion | None,
+    restaurada: Path, viva: Path, es_sqlite: bool, ajustes_previos: _AjustesRestauracion | None, *, exacta: bool,
 ) -> tuple[list[str], bool]:
-    """Merge settings and migrate a SQLite copy before changing live files."""
+    """Merge settings and migrate a SQLite copy before changing live files. `exacta` (undoing a restore) keeps its keys
+    as they were, but not its Uploadrr: see _conservar_uploadrr."""
     # An empty live file still counts as a database for SQLite.
     viva_no_es_base = viva.exists() and viva.stat().st_size > 0 and not _es_sqlite(viva)
     en_crudo = viva_no_es_base or not es_sqlite
-    conservadas = _conservar_claves(restaurada, ajustes_previos) if not en_crudo and ajustes_previos is not None else []
+    fundir = not en_crudo and not exacta and ajustes_previos is not None
+    conservadas = _conservar_claves(restaurada, ajustes_previos) if fundir else []
     if es_sqlite:
         # Keep the migration gate on the staged copy. The input archive and the
         # undo archive survive cleanup of the scratch database and its snapshot.
         with closing(connect(restaurada)) as copia:
             init_db(copia)
+            _conservar_uploadrr(copia, ajustes_previos)
     return conservadas, en_crudo
 
 

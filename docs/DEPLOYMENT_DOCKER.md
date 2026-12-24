@@ -145,8 +145,8 @@ no compila nada. Lo que hay que mirar:
 | `UPLOADRR_UPLOADS_DIR` | `/data/uploads/emu` | Carpeta de subidas (sección 2). |
 | `UPLOADRR_EXTRA_UPLOADS_DIRS` | (vacía) | Una carpeta de subidas más por cada disco de media, separadas por `:` (sección 2). |
 | `EMUWARR_API_DOCS` | (no está) | Con `1`, la API publica su documentación interactiva en `/api/docs` y `/api/redoc` (y el esquema en `/api/openapi.json`). Apagada por defecto: cargan scripts de un CDN en el mismo origen que la sesión, así que actívala solo mientras la uses. |
-| `UPLOADRR_PATH` | (no está) | Carpeta de Uploadrr cuando el ajuste `uploadrr.path` está vacío; sin ella, `/opt/Uploadrr`, la que trae la imagen. Solo para instalaciones sin Docker o desarrollo. |
-| `UPLOADRR_PYTHON` | (no está) | Intérprete de Python con el que se lanza Uploadrr cuando el ajuste `uploadrr.python_path` está vacío; sin ella, el mismo de la app. Solo para instalaciones sin Docker o desarrollo. |
+| `UPLOADRR_PATH` | (no está) | Carpeta de Uploadrr; sin ella, `/opt/Uploadrr`, la que trae la imagen. Solo para instalaciones sin Docker o desarrollo. |
+| `UPLOADRR_PYTHON` | (no está) | Intérprete de Python con el que se lanza Uploadrr; sin ella, el de la imagen. Solo para instalaciones sin Docker o desarrollo. |
 | `EMUWAREZ_ADMIN_PASSWORD` | (no está) | No va en el compose. La leen `web create-admin` y `web reset-password` para no pedir la contraseña por teclado (ver [He olvidado la contraseña](#he-olvidado-la-contraseña)). |
 | `volumes` | `/srv/emuwarr/config:/config` y `/srv/data:/data` | Cambia la parte del host por tus rutas. |
 
@@ -248,7 +248,7 @@ Las versiones anteriores escribían las claves en `config.yaml` y guardaban el d
 primera vez que arranca esta versión, si hay un `.bak` distinto de `config.yaml`, el `.bak` pasa a ser `config.yaml`
 (así no se pierde lo que editaste en él) y después se aparta como `config.yaml.migrado`, que puedes borrar.
 
-Un Uploadrr anterior a esta versión (otra ruta en `uploadrr.path`) no admite el config por subida: la subida
+Un Uploadrr anterior a esta versión (otra ruta en `UPLOADRR_PATH`) no admite el config por subida: la subida
 falla con un aviso para que lo actualices, en vez de escribir en su `config.yaml`. Lo mismo si no es de la misma
 versión que eMuwarr: actualiza los dos a la vez, o deja la ruta que trae la imagen. Los ficheros de tracker
 (`data/trackers`) de ese Uploadrr no cuentan en una subida de eMuwarr: cada subida le pasa los que eMuwarr leyó al
@@ -307,7 +307,7 @@ de imágenes), la contraseña de qBittorrent, el webhook de Discord, el token de
 `/config/Uploadrr/data` no entran `config.yaml`, `config.yaml.bak`, `config.yaml.migrado` ni `cookies/`, que pueden llevar claves de
 cualquier tracker, ni las configuraciones antiguas de Uploadrr (`config.py`, `config.json`,
 `backup/old_config.py`). Los config de las subidas en curso (`/config/config_uploadrr/`) no van en ninguna copia, tampoco
-en la que lleva las claves, ni el estado de las subidas en marcha (`limitador/`, `plazas/`, `eventos_uploadrr/`).
+en la que lleva las claves, ni el estado de las subidas en marcha (`limitador/`, `eventos_uploadrr/`).
 La contraseña de acceso a la app sí va, como hash. Al restaurarlo, las claves que tengas
 puestas y esos ficheros se quedan como están; en una instalación nueva, vuelve a poner las claves en Configuración.
 Restaurar una copia no recupera usuarios ni contraseñas antiguos: se mantienen los de ahora (en una instalación sin

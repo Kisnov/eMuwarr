@@ -427,7 +427,7 @@ def _dune_reclamada(db_conn, claimed_by="__sin__", perfil="Gabriel"):
 
 
 def test_rematching_refreshes_the_readiness_of_a_claim_that_turns_out_to_be_yours(db_conn):
-    """`requests match` (match_all_requests) also refreshes the stored readiness: a request claimed by you, stored
+    """Matching again (match_all_requests) also refreshes the stored readiness: a request claimed by you, stored
     as claimed_unknown before your username was known, opens up (the Panel hides the closed ones); someone else's
     claim stays closed."""
     from emuwarez_uploadrr.services.requests import match_all_requests

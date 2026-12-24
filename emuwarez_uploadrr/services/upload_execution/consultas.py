@@ -450,8 +450,7 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
     Returns {"executable": str, "args": list[str], "cwd": str, "command_preview": str,
     "timeout": int, "runtime_type": str}. Does NOT include secrets in the returned dict.
 
-    For runtime_type=uploadrr_emu (the default), builds the real Uploadrr
-    argv (-tk/-mt/-tmdb/-ua/-c/-res) via uploadrr_contract.py, using only
+    Builds the real Uploadrr argv (-tk/-mt/-tmdb/-ua/-c/-res) via uploadrr_contract.py, using only
     prepared_path/applied_path — never the raw job "source_path" field name.
 
     `solo_cliente`: el id de eMuwarez para «Reenviar a qBittorrent» (ver uploadrr_contract).
@@ -489,66 +488,57 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
         if launch and solo_cliente:
             launch = f"{launch}-reenvio-{secrets.token_hex(16)}"
         eventos = None
-        if runtime["runtime_type"] == RUNTIME_EMU and launch and supports_events(uploadrr_path):
+        if launch and supports_events(uploadrr_path):
             eventos = str(events_path(launch))
         # Igual el config de esta subida: sin `--config` se prepara el config.yaml compartido (config.py).
         config = None
-        if runtime["runtime_type"] == RUNTIME_EMU and launch and supports_config(uploadrr_path):
+        if launch and supports_config(uploadrr_path):
             config = str(ruta_config(launch))
         # And this upload's copy of the tracker files the app read: without `--tracker-files` it is not launched.
         tracker_files = None
-        if runtime["runtime_type"] == RUNTIME_EMU and launch and reads_tracker_files(uploadrr_path):
+        if launch and reads_tracker_files(uploadrr_path):
             tracker_files = str(tracker_files_path(launch))
         # La descripción propia: el reenvío a qBittorrent no sube nada, no la necesita.
         descripcion_texto = None if solo_cliente else (job.get("descripcion") or "").strip() or None
         descripcion = None
-        if runtime["runtime_type"] == RUNTIME_EMU and job.get("id") and descripcion_texto:
+        if job.get("id") and descripcion_texto:
             descripcion = str(ruta_descripcion(job["id"]))
 
-        if runtime["runtime_type"] == RUNTIME_EMU:
-            python_path = runtime["python_path"] or sys.executable
-            full_argv = build_uploadrr_emu_command(
-                python_path=python_path,
-                uploadrr_script_path=script,
-                prepared_path=active_path,
-                torrent_name=title if tracker_del_trabajo(job).naming == trackers.NAMING_EMU else None,
-                tmdb_id=tmdb_id,
-                category=category,
-                resolution=resolution,
-                season=season,
-                episode=episode,
-                release_format=cmd_data.get("release_format"),
-                reanudar=bool(job.get("reanuda_uploadrr")),
-                # Los decidió el paso que dejó el trabajo en 'ready' (upload_queue._marcar_lista).
-                anonimo=bool(cmd_data.get("anon")),
-                personal_release=bool(cmd_data.get("personal_release")),
-                solo_cliente=solo_cliente,
-                base_desde=None if solo_cliente else base_desde_para(job, conn, uploadrr_path),
-                eventos=eventos,
-                config=config,
-                tracker_files=tracker_files,
-                tracker=tracker_del_trabajo(job).uploadrr,
-                # La guardó upload_queue._populate_ready con sus normas (tracker_rules); eMuwarez nunca la lleva.
-                variante=None if tracker_del_trabajo(job).id == trackers.EMU.id else cmd_data.get("variante"),
-                descripcion=descripcion,
-                # The trailer pasted in the Resumen; a resend to qBittorrent uploads nothing, so no description.
-                trailer=None if solo_cliente else job.get("trailer"),
-                sin_buscar_duplicados=bool(job.get("subir_igualmente")),
-                # Decided with the anonymity when the job got ready (upload_queue._marcar_lista); only on a tracker
-                # that names the upload itself. A job readied before it carries no `tag`: no flag, as before.
-                grupo=(_grupo_uploadrr(job, cmd_data, conn)
-                       if tracker_del_trabajo(job).naming == trackers.NAMING_UPLOADRR else None),
-            )
-            executable = full_argv[0]
-            args = full_argv[1:]
-        else:
-            tracker = tracker_del_trabajo(job).uploadrr
-            executable = sys.executable
-            args = [script, active_path, "--tracker", tracker, "--category", category]
-            if tmdb_id:
-                args += ["--tmdb", str(tmdb_id)]
-            if resolution:
-                args += ["--resolution", resolution]
+        python_path = runtime["python_path"] or sys.executable
+        full_argv = build_uploadrr_emu_command(
+            python_path=python_path,
+            uploadrr_script_path=script,
+            prepared_path=active_path,
+            torrent_name=title if tracker_del_trabajo(job).naming == trackers.NAMING_EMU else None,
+            tmdb_id=tmdb_id,
+            category=category,
+            resolution=resolution,
+            season=season,
+            episode=episode,
+            release_format=cmd_data.get("release_format"),
+            reanudar=bool(job.get("reanuda_uploadrr")),
+            # Los decidió el paso que dejó el trabajo en 'ready' (upload_queue._marcar_lista).
+            anonimo=bool(cmd_data.get("anon")),
+            personal_release=bool(cmd_data.get("personal_release")),
+            solo_cliente=solo_cliente,
+            base_desde=None if solo_cliente else base_desde_para(job, conn, uploadrr_path),
+            eventos=eventos,
+            config=config,
+            tracker_files=tracker_files,
+            tracker=tracker_del_trabajo(job).uploadrr,
+            # La guardó upload_queue._populate_ready con sus normas (tracker_rules); eMuwarez nunca la lleva.
+            variante=None if tracker_del_trabajo(job).id == trackers.EMU.id else cmd_data.get("variante"),
+            descripcion=descripcion,
+            # The trailer pasted in the Resumen; a resend to qBittorrent uploads nothing, so no description.
+            trailer=None if solo_cliente else job.get("trailer"),
+            sin_buscar_duplicados=bool(job.get("subir_igualmente")),
+            # Decided with the anonymity when the job got ready (upload_queue._marcar_lista); only on a tracker
+            # that names the upload itself. A job readied before it carries no `tag`: no flag, as before.
+            grupo=(_grupo_uploadrr(job, cmd_data, conn)
+                   if tracker_del_trabajo(job).naming == trackers.NAMING_UPLOADRR else None),
+        )
+        executable = full_argv[0]
+        args = full_argv[1:]
 
         preview = render_command_preview([executable] + args)
 
@@ -560,7 +550,7 @@ def build_uploadrr_execution_command(job: dict, conn=None, *, solo_cliente: str 
             "using_prepared_path": using_prepared,
             "source_path": active_path,
             "timeout": runtime["timeout"],
-            "runtime_type": runtime["runtime_type"],
+            "runtime_type": RUNTIME_EMU,
             "eventos": eventos,
             "config": config,
             "tracker_files": tracker_files,

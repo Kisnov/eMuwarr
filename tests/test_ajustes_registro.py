@@ -93,8 +93,9 @@ def test_los_secretos_son_los_de_siempre():
 def test_los_alias_antiguos_son_de_ajustes_conocidos():
     from emuwarez_uploadrr.database import CANONICAL_SETTING_ALIASES
     from emuwarez_uploadrr.services.ajustes_registro import POR_CLAVE
-    # La única que no es un tipo sencillo: una lista guardada como JSON.
-    assert set(CANONICAL_SETTING_ALIASES) - set(POR_CLAVE) == {"uploadrr.allowed_roots"}
+    # A list kept as JSON, and two that only an older version stored: the environment sets them now.
+    assert set(CANONICAL_SETTING_ALIASES) - set(POR_CLAVE) == {
+        "uploadrr.allowed_roots", "uploadrr.path", "uploadrr.python_path"}
 
 
 def test_la_concurrencia_de_subidas_es_la_del_registro():
@@ -114,8 +115,6 @@ def test_la_concurrencia_de_subidas_es_la_del_registro():
     ("recent_activity_limit", "50", 50), ("recent_activity_limit", "7", 100), ("recent_activity_limit", "x", 100),
     # Número sin lista: el mínimo solo cuenta en el PUT, como lo lee uploadrr_contract.
     ("uploadrr_timeout", "-5", -5), ("uploadrr_timeout", "nope", 7200), ("uploadrr_timeout", None, 7200),
-    # El runtime se lee tal cual, como lo usa la subida.
-    ("uploadrr_runtime_type", "raro", "raro"), ("uploadrr_runtime_type", None, "uploadrr_emu"),
     ("tmdb_watch_region", None, "ES"), ("emu_username", None, None),
 ])
 def test_conversion_desde_el_texto_guardado(campo, crudo, esperado):
@@ -127,7 +126,6 @@ def test_conversion_desde_el_texto_guardado(campo, crudo, esperado):
     ("upload_max_concurrent", 11, "upload_max_concurrent debe ser uno de (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)"),
     ("remux_track_mode", "pepe",
      "remux_track_mode debe ser uno de ['reordenar_y_renombrar', 'solo_renombrar', 'solo_reordenar', 'ninguno']"),
-    ("uploadrr_runtime_type", "x", "uploadrr_runtime_type inválido: 'x'. Debe ser uno de: uploadrr_emu, uploadrr_generic"),
     ("uploadrr_timeout", 0, "uploadrr_timeout debe ser un entero positivo"),
 ])
 def test_los_mensajes_de_error_son_los_de_antes(campo, valor, mensaje):
@@ -137,10 +135,6 @@ def test_los_mensajes_de_error_son_los_de_antes(campo, valor, mensaje):
 
 def test_el_get_de_fabrica_da_los_valores_por_defecto(client, auth_headers):
     datos = client.get("/api/settings", headers=auth_headers).json()
-    # init_db siembra la ruta de Python de la imagen; no es un valor por
-    # defecto del registro: si alguien la vacía, el GET da None, como antes.
-    assert datos.pop("uploadrr_python_path") == "/usr/local/bin/python"
-    assert AJUSTES["uploadrr_python_path"].defecto is None
     assert datos["other_trackers"] and not any(t["configured"] or t["masked"] for t in datos["other_trackers"])
     for campo, a in AJUSTES.items():
         if a.tracker:
@@ -151,7 +145,7 @@ def test_el_get_de_fabrica_da_los_valores_por_defecto(client, auth_headers):
                 assert datos[f"{a.campo_estado}_masked"] is None, campo
             else:
                 assert f"{a.campo_estado}_masked" not in datos
-        elif campo != "uploadrr_python_path":
+        else:
             assert datos[campo] == a.defecto, campo
 
 
