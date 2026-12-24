@@ -36,4 +36,18 @@ novedades: dict[str, str] = {
         "Before uploading you see what each tracker's rules are broken by, and you can review the name and description for each one.",
     "Nombres rehechos sin MediaInfo, capturas de archivos enlazados y una subida ya publicada no se reintenta.":
         "Names rebuilt without MediaInfo, screenshots of linked files, and an upload already published is not retried.",
+    "Pausar un tracker": "Pause a tracker",
+    "En Configuración, un tracker en pausa no se lee ni recibe subidas, y no hay que quitarlo ni volver a configurarlo.":
+        "In Settings, a paused tracker is not read and gets no uploads, with no need to remove it and set it up again.",
+    "Ningún tracker es obligatorio": "No tracker is mandatory",
+    "La aplicación funciona con cualquiera de ellos, también al instalarla.":
+        "The app works with any of them, from setup on.",
+    "Trackers en inglés": "English-language trackers",
+    "Cada uno recibe el nombre y la descripción que pide su guía, y sigue su propia norma de idioma.":
+        "Each one gets the name and description its guide asks for, and follows its own language rule.",
+    "Una carpeta por tracker": "One folder per tracker",
+    "En la carpeta de subidas cada tracker tiene la suya, con enlaces duros que no ocupan más disco.":
+        "Each tracker has its own in the uploads folder, with hard links that take no extra disk space.",
+    "Mejores capturas en vídeo entrelazado u oscuro, la Biblioteca filtra mejor y una subida completada ya no se da por fallida.":
+        "Better screenshots on interlaced or dark video, the Library filters better and a completed upload is no longer marked as failed.",
 }

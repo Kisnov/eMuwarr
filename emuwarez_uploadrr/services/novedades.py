@@ -21,6 +21,18 @@ MAX_VERSIONES = 4
 
 # Newest first. Each entry: (version, [(title, one-line detail), ...]).
 CATALOGO: list[tuple[str, list[tuple[str, str]]]] = [
+    ("2.12.0", [
+        (N_("Pausar un tracker"),
+         N_("En Configuración, un tracker en pausa no se lee ni recibe subidas, y no hay que quitarlo ni volver a configurarlo.")),
+        (N_("Ningún tracker es obligatorio"),
+         N_("La aplicación funciona con cualquiera de ellos, también al instalarla.")),
+        (N_("Trackers en inglés"),
+         N_("Cada uno recibe el nombre y la descripción que pide su guía, y sigue su propia norma de idioma.")),
+        (N_("Una carpeta por tracker"),
+         N_("En la carpeta de subidas cada tracker tiene la suya, con enlaces duros que no ocupan más disco.")),
+        (N_("Menos fallos"),
+         N_("Mejores capturas en vídeo entrelazado u oscuro, la Biblioteca filtra mejor y una subida completada ya no se da por fallida.")),
+    ]),
     ("2.11.0", [
         (N_("Interfaz en catalán"),
          N_("Elige el idioma en Ajustes: castellano, inglés o catalán.")),

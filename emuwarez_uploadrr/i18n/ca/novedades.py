@@ -26,4 +26,18 @@ novedades: dict[str, str] = {
     'Resumen más claro': 'Resum més clar',
     'Antes de subir ves qué incumple cada tracker y puedes revisar el nombre y la descripción de cada uno.': 'Abans de pujar veus què incompleix cada tracker i pots revisar el nom i la descripció de cadascun.',
     'Nombres rehechos sin MediaInfo, capturas de archivos enlazados y una subida ya publicada no se reintenta.': "Noms refets sense MediaInfo, captures d'arxius enllaçats i una pujada ja publicada no es reintenta.",
+    "Pausar un tracker": "Posa un tracker en pausa",
+    "En Configuración, un tracker en pausa no se lee ni recibe subidas, y no hay que quitarlo ni volver a configurarlo.":
+        "A Configuració, un tracker en pausa no es llegeix ni rep pujades, i no cal treure'l ni tornar-lo a configurar.",
+    "Ningún tracker es obligatorio": "Cap tracker no és obligatori",
+    "La aplicación funciona con cualquiera de ellos, también al instalarla.":
+        "L'aplicació funciona amb qualsevol d'ells, també en instal·lar-la.",
+    "Trackers en inglés": "Trackers en anglès",
+    "Cada uno recibe el nombre y la descripción que pide su guía, y sigue su propia norma de idioma.":
+        "Cadascun rep el nom i la descripció que demana la seva guia, i segueix la seva norma d'idioma.",
+    "Una carpeta por tracker": "Una carpeta per tracker",
+    "En la carpeta de subidas cada tracker tiene la suya, con enlaces duros que no ocupan más disco.":
+        "A la carpeta de pujades cada tracker té la seva, amb enllaços durs que no ocupen més disc.",
+    "Mejores capturas en vídeo entrelazado u oscuro, la Biblioteca filtra mejor y una subida completada ya no se da por fallida.":
+        "Millors captures en vídeo entrellaçat o fosc, la Biblioteca filtra millor i una pujada acabada ja no es dona per fallida.",
 }
