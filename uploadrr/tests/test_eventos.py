@@ -238,9 +238,12 @@ def test_una_excepcion_sin_controlar_es_el_resultado(flujo, monkeypatch):
     assert "clave-secreta" not in flujo.ruta_eventos.read_text(encoding="utf-8")
 
 
-def test_sin_video_da_su_resultado(flujo):
+@pytest.mark.parametrize("files", [(), ("01.flac", "02.flac")], ids=["empty", "only music"])
+def test_sin_video_da_su_resultado(flujo, files):
     ruta = flujo.contenido / "vacia"
     ruta.mkdir()
+    for name in files:
+        (ruta / name).write_bytes(b"x")
     flujo.tracker_que_acepta()
 
     codigo, _ = _correr(flujo, ruta, ARGV_PELICULA)

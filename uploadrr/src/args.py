@@ -42,13 +42,6 @@ GLOBAL_ARGS: Set[str] = {
 # =============================================================================
 # 🧰 Helper Validators (keep pure & testable)
 # =============================================================================
-def _validate_mbid(mbid: str) -> str:
-    uuid_pattern = r"^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"
-    if not re.match(uuid_pattern, mbid):
-        raise argparse.ArgumentTypeError("Invalid MBID format. Must be a valid UUID (e.g., 83d9...)")
-    return mbid
-
-
 def _tracker_e_id(value: str) -> str:
     """--base-desde TRACKER:ID → "TRACKER:ID" con el tracker en mayúsculas y el id un entero positivo; o QBIT:HASH →
     "QBIT:hash" (el info-hash en minúsculas, v1 de 40 o v2 de 64 cifras hex) de un torrent que ya está en qBittorrent."""
@@ -330,7 +323,7 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
     parser.add_argument("-ih", "--imghost", type=str, default=None, help="Image hosting service")
 
     # --- Choices ---
-    parser.add_argument("-c", "--category", choices=["movie", "tv", "fanres", "sports", "music"], help="Content category")
+    parser.add_argument("-c", "--category", choices=["movie", "tv", "fanres", "sports"], help="Content category")
     parser.add_argument(
         "--variante",
         dest="variante",
@@ -357,7 +350,7 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
     parser.add_argument(
         "-tc",
         "--torrent-creation",
-        choices=["torf", "torrenttools", "mktorrent", "mkbrr"],
+        choices=["torf", "mkbrr"],
         default=config.get("DEFAULT", {}).get("torrent_creation", "mkbrr"),
         help="Torrent creation tool",
     )
@@ -366,9 +359,6 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
     parser.add_argument("-tmdb", "--tmdb", nargs="*", help="TMDb ID (e.g., 123 or movie/123)")
     parser.add_argument("-imdb", "--imdb", nargs="*", help="IMDb ID")
     parser.add_argument("-mal", "--mal", nargs="*", help="MyAnimeList ID")
-    parser.add_argument("-mbid", "--mbid", type=_validate_mbid, dest="mbid_manual", help="MusicBrainz Release ID (UUID)")
-    parser.add_argument("-discogs", "--discogs", nargs="*", dest="discogs_id", help="Discogs Release ID")
-    parser.add_argument("-deezer", "--deezer", type=int, dest="deezer_manual", help="Deezer Album ID")
 
     # --- Metadata ---
     parser.add_argument("-g", "--tag", help="Group tag (e.g., RARBG)")
@@ -412,9 +402,6 @@ def build_parser(config: Dict[str, Any]) -> argparse.ArgumentParser:
     ]
     for short, long, dest, help_text in bool_flags:
         parser.add_argument(short, long, dest=dest, action="store_true", help=help_text)
-
-    # --- Paths & Media ---
-    parser.add_argument("-cv", "--cover", dest="user_cover", help="Cover image (path/URL)")
 
     # --- Descriptions ---
     parser.add_argument("-d", "--desc", nargs="*", help='Custom description (e.g., "[b]Hi![/b]")')

@@ -82,10 +82,6 @@ def resultado(ok: bool, codigo: str, detalle: Optional[str] = None, candidatos: 
            **({"candidatos": candidatos} if candidatos else {}))
 
 
-def hay_resultado() -> bool:
-    return _resultado
-
-
 def cliente(ok: bool, nombre: str, ruta: Optional[str] = None, motivo: Optional[str] = None,
             ya_estaba: bool = False) -> None:
     """`ruta`: donde quedó (o, con `faltan_ficheros`/`error_ficheros`, donde qBittorrent busca los ficheros)."""

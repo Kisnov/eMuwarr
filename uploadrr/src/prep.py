@@ -3,7 +3,6 @@ from pathlib import Path
 from typing import Dict
 
 from src.mediainfo import MediaInfoHandler
-from src.musicprocessor import MusicProcessor
 from src.name import NameGenerator
 from src.progress import ProgressManager
 from src.utils.console import console, log
@@ -31,11 +30,9 @@ class Prep:
         meta.update(
             mode=mode,
             is_dir=Path(meta["path"]).is_dir(),
-            is_music=False,
             is_video=False,
             filelist=[],
             user_images=[],
-            log_files=[],
             nfo_file="",
         )
 
@@ -49,17 +46,10 @@ class Prep:
         analyzer = FileAnalyzer()
         meta = await analyzer.analyze(meta, mode)
 
-        if meta["is_music"]:
-            # Process Music
-            music_prep = MusicProcessor(self.mihandle, self.base_dir)
-            meta = await music_prep.process_music(meta)
-            meta = await self.desc_generator.gen_desc(meta)
-        else:
-            # Process Video
-            console.print("[red]Processing as video")
-            video_prep = VideoProcessor(self.config, self.mihandle, self.base_dir)
-            meta = await video_prep.process_video(meta)
-            meta = await self.desc_generator.gen_desc(meta)
+        console.print("[red]Processing as video")
+        video_prep = VideoProcessor(self.config, self.mihandle, self.base_dir)
+        meta = await video_prep.process_video(meta)
+        meta = await self.desc_generator.gen_desc(meta)
 
         # Create Name
         if not meta.get("is_sports"):
@@ -71,14 +61,12 @@ class Prep:
 class FileAnalyzer:
     """
     Analyzes a file or directory path, categorizes contents, and updates metadata.
-    Handles both single files and directories recursively, with video priority.
+    Handles both single files and directories recursively.
     """
 
     # fmt: off
     VIDEO_EXTS = {'.mkv', '.mp4', '.ts', '.avi', '.wmv'}
-    MUSIC_EXTS = {'.aac', '.ac3', '.alac', '.eac3', '.flac', '.m4a', '.mp3', '.ogg', '.ogm', '.oga', '.ogv', '.ogx', '.opus', '.spx', '.wav'}
     IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.svg', '.ico', '.gif'}
-    LOG_EXT = '.log'
     NFO_EXT = '.nfo'
     # fmt:on
     def __init__(self):
@@ -89,11 +77,9 @@ class FileAnalyzer:
         path = Path(meta["path"])
         meta.update(
             is_dir=path.is_dir(),
-            is_music=False,
             is_video=False,
             filelist=[],
             user_images=[],
-            log_files=[],
             nfo_file="",
             content_size=0,
         )
@@ -134,26 +120,16 @@ class FileAnalyzer:
 
         # Categorize
         video_files = [f for f in all_files if Path(f).suffix.lower() in self.VIDEO_EXTS]
-        music_files = [f for f in all_files if Path(f).suffix.lower() in self.MUSIC_EXTS]
         meta["user_images"] = [f for f in all_files if Path(f).suffix.lower() in self.IMAGE_EXTS]
-        meta["log_files"] = [f for f in all_files if Path(f).suffix.lower() == self.LOG_EXT]
         nfo_files = [f for f in all_files if Path(f).suffix.lower() == self.NFO_EXT]
         base_name = path.name
         meta["nfo_file"] = next(
             (nfo for nfo in nfo_files if Path(nfo).name == f"{base_name}{self.NFO_EXT}"), nfo_files[0] if nfo_files else ""
         )
 
-        # Prioritize video
-        base_video = any(Path(f).parent == path for f in video_files)
-        video_count = len(video_files)
-        music_count = len(music_files)
-
-        if video_count > 0 and (base_video or video_count > music_count * 2 or not meta.get("is_music")):
+        if video_files:
             meta["is_video"] = True
             meta["video_files"] = video_files
-        elif music_count > 0:
-            meta["is_music"] = True
-            meta["music_files"] = music_files
 
         return meta
 
@@ -179,9 +155,6 @@ class FileAnalyzer:
             if not meta["nfo_file"] and meta.get("nfo"):
                 nfo_files = [str(f) for f in path.parent.iterdir() if f.suffix.lower() == self.NFO_EXT]
                 meta["nfo_file"] = nfo_files[0] if nfo_files else ""
-        elif ext in self.MUSIC_EXTS and meta.get("is_music"):
-            meta["is_music"] = True
-            meta["music_files"] = [str(path)]
 
         return meta
 

@@ -140,7 +140,7 @@ def test_solo_firma_quita_trailer_logo_y_capturas(tmp_path):
     assert _edit_desc(tmp_path, "# USE: signature-only\nNotas") == "Notas\n[FIRMA]"
 
 
-@pytest.mark.parametrize(("categoria", "con_trailer"), [("MOVIE", True), ("TV", True), ("MUSIC", False)])
+@pytest.mark.parametrize(("categoria", "con_trailer"), [("MOVIE", True), ("TV", True), ("FANRES", False)])
 def test_el_trailer_solo_va_en_pelis_y_series(tmp_path, categoria, con_trailer):
     assert ("[youtube]" in _edit_desc(tmp_path, "", category=categoria)) is con_trailer
 

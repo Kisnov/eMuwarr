@@ -12,8 +12,8 @@ Lo usa **[eMuwarr](../README.md)**, el servicio web autoalojado de este mismo re
 Radarr/Sonarr con eMuwarez y lanza este script sin intervención en cada subida. También se puede usar a mano desde la terminal.
 
 > [!NOTE]
-> Solo se mantienen los trackers a los que sube eMuwarr, los que tienen tabla en `data/trackers/`. La música viene
-> heredada del Uploadrr original y no se revisa ni se prueba.
+> Solo se mantienen los trackers a los que sube eMuwarr, los que tienen tabla en `data/trackers/`. Solo sube
+> películas y series: la música del Uploadrr original ya no está.
 
 ## Qué cambia respecto al Uploadrr original
 
@@ -38,7 +38,7 @@ Radarr/Sonarr con eMuwarez y lanza este script sin intervención en cada subida.
 - `ffmpeg` y `mediainfo`.
 - Para las capturas de un Dolby Vision perfil 5: `ffmpeg` 6.1 o posterior con libplacebo y un driver de Vulkan (en
   Debian, `mesa-vulkan-drivers`). Sin ellos, esas capturas no salen.
-- Opcional: `mktorrent` para crear el `.torrent` más rápido (`DEFAULT.torrent_creation: mktorrent`).
+- Opcional: [mkbrr](https://github.com/autobrr/mkbrr) para crear el `.torrent` más rápido (la imagen de la app lo trae).
 - Opcional: [oxipng](https://github.com/oxipng/oxipng) en el `PATH` para optimizar las capturas sin pérdida
   (`SCREENS.use_oxipng: true`; la imagen de la app lo trae). Sin él, las optimiza `ffmpeg`.
 - Solo para discos Blu-ray completos (carpeta `BDMV` o ISO): [go-bdinfo](https://github.com/autobrr/go-bdinfo) en el
@@ -91,7 +91,7 @@ Para series, `-c tv` y además `-season S01` (y `-episode E01` si es un episodio
 | `-mt` | Nombre del torrent, en lugar del que generaría Uploadrr |
 | `-tmdb` | ID de TMDb |
 | `-ua` | Sin preguntas. Ante un posible duplicado o un grupo vetado, no sube |
-| `-c` | Categoría: `movie` o `tv`. También acepta `fanres`, `sports` y `music`, heredadas de Uploadrr |
+| `-c` | Categoría: `movie` o `tv`. También acepta `fanres` y `sports`, heredadas de Uploadrr |
 | `-rs`, `--resume` | Reanuda: conserva y reutiliza lo que `tmp/<nombre>` tiene marcado como hecho (capturas, `.torrent`). Sin él, esa carpeta se borra entera antes de empezar cada ítem |
 | `-res` | Resolución: `2160p`, `1080p`, `1080i`, `720p`, `576p`, `576i`, `480p`, `480i`, `4320p`, `8640p` u `other` |
 

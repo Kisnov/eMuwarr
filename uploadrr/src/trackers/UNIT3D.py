@@ -102,7 +102,6 @@ class Unit3d:
         category_id = {
             "MOVIE": "1",
             "TV": "2",
-            'MUSIC': '3'
         }.get(category_name, "0")
         return category_id
 
@@ -194,8 +193,6 @@ class Unit3d:
         desc = open(tmp_dir / f"[{self.tracker}]DESCRIPTION.txt", "r", encoding="utf-8").read()
         torrent_path = tmp_dir / "BASE.torrent"
         nfo_file = meta.get("nfo_file")
-        # cover = meta.get('album_cover', '')
-        is_music = meta["is_music"]
 
         # Determine name: manual_name > edit_name (if method exists) > meta["name"]
         name = meta.get("manual_name")
@@ -209,7 +206,7 @@ class Unit3d:
 
         keywords = meta["keywords"]
 
-        if meta["category"] in ["TV", "MOVIE"]:  # safety for now due to music/sports issue
+        if meta["category"] in ["TV", "MOVIE"]:  # safety for now due to sports issue
             keywords = meta["keywords"].split(", ") if meta["keywords"] else []
             imdb_keywords = meta.get("imdb_info", {}).get("keywords", "").split(", ")
             keywords.extend(imdb_keywords)
@@ -239,10 +236,9 @@ class Unit3d:
             "doubleup": 0,
             "sticky": 0,
             "mod_queue_opt_in": modq,
+            "resolution_id": resolution_id,
+            "bdinfo": bd_dump,
         }
-
-        if not is_music:
-            data.update({"resolution_id": resolution_id, "bdinfo": bd_dump})
 
         data.update(await self.get_extra_data(meta))
 

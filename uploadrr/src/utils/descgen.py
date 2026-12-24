@@ -164,21 +164,6 @@ class DescGenerator:
         self.base_dir = base_dir
         self.pm = ProgressManager.get_instance()
 
-    async def read_log_file(self, log_file):
-        """Reads a log file, attempting different encodings."""
-        encodings = ["utf-16", "utf-8", "latin-1"]
-
-        for encoding in encodings:
-            try:
-                async with aiofiles.open(log_file, "r", encoding=encoding, errors="ignore" if encoding == "latin-1" else None) as log:
-                    return await log.read()
-            except (UnicodeDecodeError, UnicodeError):
-                continue
-            except Exception as e:
-                return f"Error reading log file: {str(e)}"
-
-        return "Error: Could not decode file with any supported encoding"
-
     async def gen_desc(self, meta: Dict) -> Dict:
         desclink = meta.get("desclink", None)
         auto_desc = meta.get("auto_desc", False) or self.config["AUTO"].get("always_aid", False)
@@ -314,9 +299,8 @@ class DescGenerator:
         output_description_path = Path(meta["base_dir"]) / "tmp" / meta["uuid"] / f"[{tracker}]DESCRIPTION.txt"
         async with aiofiles.open(output_description_path, "w", encoding="utf-8") as descfile:
             # Lo pide eMuwarr (-avbc) cuando el vídeo es de menos de 720p. Va siempre lo primero, también con
-            # «# USE: as-is»: eMuwarez solo acepta esa calidad con este aviso. La música no: create_music_description
-            # reabre este mismo fichero y lo que quedase aquí en el búfer pisaría el principio de lo suyo.
-            if tracker == "EMU" and meta.get("aviso_baja_calidad") and not meta.get("is_music"):
+            # «# USE: as-is»: eMuwarez solo acepta esa calidad con este aviso.
+            if tracker == "EMU" and meta.get("aviso_baja_calidad"):
                 await descfile.write(AVISO_BAJA_CALIDAD)
 
             if desc_header:
@@ -348,11 +332,6 @@ class DescGenerator:
                         for text, literal in _description_sections(desc)
                     )
             await descfile.write(desc)
-
-            # Handle music Description
-            if meta.get("is_music", False):
-                await self.create_music_description(meta, tracker)
-                return  # Music has its own flow, skip further processing
 
             # Write images
             screen_count, total = await self._write_images(
@@ -646,111 +625,3 @@ class DescGenerator:
 
         if signature:
             await descfile.write(f"\n{signature}")
-
-    async def create_music_description(self, meta: Dict, tracker: str):
-        """Helper method to create music-specific description."""
-        output_description_path = Path(meta["base_dir"]) / "tmp" / meta["uuid"] / f"[{tracker}]DESCRIPTION.txt"
-        async with aiofiles.open(output_description_path, "w", encoding="utf-8") as descfile:
-
-            def center_img(url, size=120, link=None):
-                img = f"[img={size}]{url}[/img]" if size else f"[img]{url}[/img]"
-                return f"[center]{f'[url={link}]{img}[/url]' if link else img}[/center]\n\n"
-
-            album_cover = meta.get("album_cover")
-            album_back = meta.get("album_back")
-            display_cover = self.config["DEFAULT"].get("album_covers", 2)
-
-            if display_cover >= 1:
-                if album_cover:
-                    img_line = f"[center][img]{album_cover}[/img]"
-                    if display_cover >= 2 and album_back:
-                        img_line += f" [img]{album_back}[/img]"
-                    await descfile.write(img_line + "[/center]\n\n")
-                elif album_back:
-                    await descfile.write(center_img(album_back, size=0))
-
-            proof = meta.get("proof_url")
-            if proof:
-                await descfile.write(f"[center][spoiler=Proof][center][img=500]{proof}[/img][/center][/spoiler][/center]\n\n")
-
-            # Logos with URLs
-            logos = {
-                "mbid": (
-                    "https://musicbrainz.org/release/{}",
-                    r"https://upload.wikimedia.org/wikipedia/commons/f/f2/MusicBrainz_Logo_Mini_%282016%29.svg",
-                ),
-                "discogs_id": (
-                    "https://www.discogs.com/release/{}",
-                    "https://upload.wikimedia.org/wikipedia/commons/thumb/c/ce/Discogs_logo_black.svg/2880px-Discogs_logo_black.svg.png",
-                ),
-                "discogs_master": (
-                    "https://www.discogs.com/master/{}",
-                    "https://upload.wikimedia.org/wikipedia/commons/thumb/c/ce/Discogs_logo_black.svg/2880px-Discogs_logo_black.svg.png",
-                ),
-                "discogs_url": (
-                    "{}",
-                    "https://upload.wikimedia.org/wikipedia/commons/thumb/c/ce/Discogs_logo_black.svg/2880px-Discogs_logo_black.svg.png",
-                ),
-                "allmusic": (
-                    "{}",
-                    "https://upload.wikimedia.org/wikipedia/commons/thumb/0/03/AllMusic_Text_Logo.svg/2880px-AllMusic_Text_Logo.svg.png",
-                ),
-                "wikidata": ("{}", "https://upload.wikimedia.org/wikipedia/commons/6/66/Wikidata-logo-en.svg"),
-                "genius": ("{}", "https://upload.wikimedia.org/wikipedia/commons/c/cd/Genius-Wordmark.svg"),
-                "deezer": ("{}", "https://upload.wikimedia.org/wikipedia/commons/7/75/Deezer_logo%2C_2023.svg"),
-                "apple_music": ("{}", "https://upload.wikimedia.org/wikipedia/commons/2/2a/Apple_Music_logo.svg"),
-            }
-
-            for key, (url_tpl, img_url) in logos.items():
-                if key == "deezer":
-                    val = meta.get("deezer_info", {}).get("link")
-                elif key == "apple_music":
-                    other_dbs = meta.get("mb_info", {}).get("relations", {}).get("other_databases", [])
-                    if other_dbs:
-                        if isinstance(other_dbs, list):
-                            urls = other_dbs
-                        else:
-                            urls = [u.strip() for u in other_dbs.split(",")]
-                        val = next((u for u in urls if "https://music.apple.com/" in u), None)
-                    else:
-                        val = None
-                else:
-                    val = meta.get(key)
-                if val:
-                    url = url_tpl.format(val)
-                    await descfile.write(center_img(img_url, link=url))
-
-            # Tracklist and logs # TODO add on foo_DR + auCDtect
-            tracks = meta.get("tracklist", {})
-            if tracks:
-                await descfile.write("\n[code][h5]TRACKLIST[/h5]\n")
-
-                if len(tracks) > 1:
-                    for idx, (disc, disc_tracks) in enumerate(tracks.items()):
-                        await descfile.write(f"[u]{disc}[/u]\n")
-                        max_len = max(len(track) for track in disc_tracks)
-                        for track, time in disc_tracks.items():
-                            await descfile.write(f"{track}{' ' * (max_len - len(track) + 2)}[{time}]\n")
-
-                        log_files = meta.get("log_files", [])
-                        if len(log_files) > idx:
-                            log = await self.read_log_file(log_files[idx])
-                            if log:
-                                await descfile.write(f"\n[spoiler=log][code]{log}[/code][/spoiler]\n")
-                        await descfile.write("\n")
-                else:
-                    disc_tracks = next(iter(tracks.values()))
-                    for track, time in disc_tracks.items():
-                        await descfile.write(f"{track}{' ' * (52 - len(track))}[{time}]\n")
-                    log_files = meta.get("log_files", [])
-                    if log_files:
-                        log = await self.read_log_file(log_files[0])
-                        if log:
-                            await descfile.write(f"\n[spoiler=log][code]{log}[/code][/spoiler]")
-
-                await descfile.write("[/code]\n")
-
-            if album_cover and tracker == "LDU":
-                await descfile.write(f"[url=torrent-cover={album_cover} ][/url]")
-
-            return

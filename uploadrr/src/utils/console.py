@@ -116,8 +116,3 @@ def set_log_level(debug=False, ddebug=False, quiet=False):
         root_logger.addHandler(
             RedactingRichHandler(rich_tracebacks=True, show_time=False, markup=True, console=console, redactor=redactor)
         )
-
-
-def force_print(*args, **kwargs):
-    """Print regardless of quiet mode."""
-    _original_print(*args, **kwargs)

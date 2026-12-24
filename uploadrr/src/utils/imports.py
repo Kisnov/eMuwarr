@@ -36,7 +36,6 @@ REQUIRED_MODULES = [
     "qbittorrentapi",
     "requests",
     "rich",
-    "tinytag",
     "torf",
     "yaml",
 ]

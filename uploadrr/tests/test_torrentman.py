@@ -231,6 +231,23 @@ def test_una_subcarpeta_con_nombre_de_video_no_es_el_video(monkeypatch, tmp_path
     assert TorrentMaker({})._prepare_path(meta, carpeta) == str(carpeta)
 
 
+@pytest.mark.parametrize("method, tool", [("mkbrr", "mkbrr"), ("mktorrent", "mkbrr"), ("torf", "torf"), (None, "torf")])
+def test_a_config_that_still_names_a_removed_tool_uses_mkbrr(monkeypatch, mensajes, tmp_path, method, tool):
+    used = []
+
+    async def mkbrr(self, *args):
+        used.append("mkbrr")
+
+    async def torf(self, *args):
+        used.append("torf")
+
+    monkeypatch.setattr(TorrentMaker, "_check_tool", lambda self, name: True)
+    monkeypatch.setattr(TorrentMaker, "_use_mkbrr", mkbrr)
+    monkeypatch.setattr(TorrentMaker, "use_torf", torf)
+    asyncio.run(TorrentMaker({"DEFAULT": {}})._generate(None, tmp_path, tmp_path / "BASE.torrent", 15, method))
+    assert used == [tool]
+
+
 def test_sin_mkbrr_instalado_se_usa_torf(monkeypatch, mensajes, tmp_path):
     peli = tmp_path / "Peli.mkv"
     peli.write_bytes(b"z" * 5000)
