@@ -1157,6 +1157,29 @@ def test_los_fallos_no_borran_la_copia_que_deshace_la_ultima_restauracion(cfg, t
     assert previa.exists()
 
 
+def test_varios_reintentos_muy_separados_no_pierden_lo_que_habia(cfg, tmp_path, monkeypatch):
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    carpeta = backup_service.get_backup_dir()
+    with db() as conn:
+        set_state(conn, "marca", "despues")
+    _restauraciones_que_fallan(archivo, monkeypatch, 7)
+    for _ in range(6):
+        _envejecer(carpeta, 8)
+        _restauraciones_que_fallan(archivo, monkeypatch, 1)
+
+    assert _aplicar(archivo)["ok"]
+
+    copias = carpeta.glob("emuwarez_config_antes_de_restaurar_*")
+    assert "despues" in [_marca_guardada(c, tmp_path) for c in copias]
+
+
+def test_el_apunte_de_las_series_no_crece_sin_limite(cfg, tmp_path):
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    assert all(_aplicar(archivo)["ok"] for _ in range(7))
+
+    assert len(backup_service._leer_series(backup_service.get_backup_dir())[0]) == 5
+
+
 def test_un_intento_abandonado_hace_tiempo_no_quita_su_sitio_a_lo_que_hay_ahora(cfg, tmp_path, monkeypatch):
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     carpeta = backup_service.get_backup_dir()

@@ -1043,7 +1043,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
             if guardada:
                 primeras, abierta = _leer_series(guardada.parent)
                 if not abierta:
-                    primeras = [*primeras, guardada.name][-_SERIES_GUARDADAS:]
+                    primeras = [*primeras, guardada.name]
                 _apuntar_serie(guardada.parent, primeras, abierta=True)
                 if previa["restaurable"]:
                     _retirar_las_de_antes(guardada.parent, PREFIJO_ANTES_DE_RESTAURAR, _COPIAS_ANTES_DE_RESTAURAR,
@@ -1132,7 +1132,8 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
     if guardada:
         # Only now: until an undo completes, the oldest one may be the only copy of what there was.
         try:
-            _apuntar_serie(guardada.parent, _leer_series(guardada.parent)[0], abierta=False)
+            primeras = _leer_series(guardada.parent)[0][-_SERIES_GUARDADAS:]  # until one completes, all are kept
+            _apuntar_serie(guardada.parent, primeras, abierta=False)
             _retirar_las_de_antes(guardada.parent, PREFIJO_NO_RESTAURABLE, _COPIAS_NO_RESTAURABLES)
         except OSError as exc:  # the restore is done all the same
             logger.warning("No se pudieron borrar las copias antiguas: %s", texto_de_error(exc))
