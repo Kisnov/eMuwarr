@@ -249,10 +249,9 @@ function Fact({ k, children }: { k: string; children: ReactNode }) {
 export function missingForUpload(s: SettingsData | null): string[] {
   if (!s) return []
   const anyTracker = (!!s.emu_api_key_configured && !isClosed(s, 'emu')) || otherTrackerHasKey(s)
-  // A closed eMuwarez takes no key: it goes in one of the others, if any can be uploaded to.
-  const elsewhere = isClosed(s, 'emu') && (s.other_trackers ?? []).some(o => o.ids_checked && !isClosed(s, o.id))
   return [
-    !anyTracker && (elsewhere ? 'otros-trackers' : 'emuwarez'),
+    // A closed eMuwarez takes no key: it goes in one of the others.
+    !anyTracker && (isClosed(s, 'emu') ? 'otros-trackers' : 'emuwarez'),
     !s.tmdb_api_key_configured && 'tmdb',
     !usableImageHosts(s).length && 'proveedores-imagenes',
     !(s.uploadrr_allowed_roots ?? []).length && 'biblioteca',

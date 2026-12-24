@@ -119,10 +119,17 @@ def test_a_restore_waits_for_the_re_match(conn, monkeypatch, isolated_db):
     from emuwarez_uploadrr.services import backup_service, requests
     monkeypatch.setenv("CONFIG_DIR", str(isolated_db))
     _stale_compatible_request(conn)
-    seen = []
-    monkeypatch.setattr(requests, "_cruzar_todas", lambda _conn: seen.append(backup_service._background_writers))
+    archive = backup_service.create_config_backup()["archive_path"]
+    during = []
+
+    def restore(_conn):
+        during.append(backup_service.restore_config_backup(
+            archive, dry_run=False, apply=True, confirmation=backup_service.RESTORE_CONFIRMATION))
+
+    monkeypatch.setattr(requests, "_cruzar_todas", restore)
     requests.rematch_in_background().join()
-    assert seen == [1] and backup_service._background_writers == 0
+    assert during[0]["ok"] is False and during[0]["en_marcha"] is True
+    assert backup_service._rechazo_por_trabajo_en_marcha(isolated_db) is None
 
 
 def test_a_failed_boot_re_match_is_retried_on_the_next_boot(conn, monkeypatch, isolated_db):
