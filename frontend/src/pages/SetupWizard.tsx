@@ -332,6 +332,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
   const [instPathAckSkip, setInstPathAckSkip] = useState(false)
 
   // Upload tag — set on the tracker step (see handleTracker). Until it is typed, eMuwarez's own, and none elsewhere.
+  // A group typed stays on changing tracker (it is the user's); an emptied one goes back to the default.
   const [typedTag, setTypedTag] = useState<string | null>(null)
   const nomTag = typedTag ?? (isEmu ? 'EMUWAREZ' : '')
   // Providers step state. Same default as the backend's provider_priority_order
@@ -652,7 +653,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
                   <div className="form-group">
                     <label htmlFor="setup-tracker" className="form-label">{t('Tracker')}</label>
                     <select id="setup-tracker" className="form-input form-select" value={tracker.id} disabled={trackerTesting || loading}
-                      onChange={e => { setTrackerId(e.target.value); setTrackerKey(''); setTrackerTestResult(null); setError(null) }}>
+                      onChange={e => { setTrackerId(e.target.value); setTrackerKey(''); setTrackerTestResult(null); setError(null); setTypedTag(v => v?.trim() || null) }}>
                       {trackers.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
                     </select>
                   </div>

@@ -143,6 +143,18 @@ describe('Asistente de primera configuración', () => {
       expect(titulo()).toContain('Instancias')
     })
 
+    it('changing tracker keeps a group typed, and an emptied one goes back to the default', async () => {
+      await montar({ ...ESTADO, trackers: TRACKERS })
+      const group = () => contenedor.querySelector<HTMLInputElement>('#setup-campo-6')!
+      await escribir(group(), '')
+      await elegir('nobs')
+      await elegir('emu')
+      expect(group().value).toBe('EMUWAREZ')
+      await escribir(group(), 'GRUPO')
+      await elegir('nobs')
+      expect(group().value).toBe('GRUPO')
+    })
+
     it("changing tracker forgets the other one's key and its test", async () => {
       vi.mocked(testEmuwarezConnection).mockResolvedValue({ ok: true, service: 'emuwarez', status: 'ok', message: '' })
       await montar({ ...ESTADO, trackers: TRACKERS })
