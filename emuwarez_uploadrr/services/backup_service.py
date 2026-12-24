@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime
 import errno
+import gzip
 import logging
 import os
 import posixpath
@@ -14,7 +15,7 @@ import tarfile
 import tempfile
 import threading
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,6 +47,11 @@ _background_writers = 0
 _background_writers_lock = threading.Lock()
 _NOMBRE_COPIA = re.compile(r"^emuwarez_config_[A-Za-z0-9_]+\.tar\.gz$")
 LIMITE_SUBIDA_BYTES = 1024 ** 3
+# What a backup may hold once decompressed: far above any real one (a database and small files).
+LIMITE_DESCOMPRIMIDO_BYTES = 10 * 1024 ** 3
+LIMITE_ARCHIVOS = 200_000
+# Headers are read whole; the files go in smaller pieces.
+_MAX_LECTURA_DE_UNA_VEZ = 4 * 1024 ** 2
 # Un .tar.gz truncado (disco lleno, contenedor parado a medias) no da TarError sino estos.
 _TAR_ILEGIBLE = (tarfile.TarError, OSError, EOFError, zlib.error)
 # Lo que no va en la copia: las copias anteriores, los enlaces de subida y los
@@ -352,11 +358,53 @@ def resolver_copia(nombre: str) -> Path | None:
     return ruta if ruta.is_file() and not ruta.is_symlink() else None
 
 
+class _GzipAcotado(gzip.GzipFile):
+    def read(self, size: int | None = -1) -> bytes:
+        if size is None or not 0 <= size <= _MAX_LECTURA_DE_UNA_VEZ:
+            raise tarfile.ReadError("header too large")
+        return super().read(size)
+
+
+@contextmanager
+def _abrir_copia(ruta: Path) -> Iterator[tarfile.TarFile]:
+    with _GzipAcotado(ruta, "rb") as gz, tarfile.open(fileobj=gz, mode="r:") as tar:
+        yield tar
+
+
+def _ocupa(ruta: Path) -> int:
+    """The size of the file a restore would replace, 0 if there is none (or its name can't be one here)."""
+    try:
+        return ruta.lstat().st_size if ruta.is_file() else 0
+    except (OSError, ValueError):
+        return 0
+
+
+def _motivo_por_tamano(tar: tarfile.TarFile, config_dir: Path) -> str | None:
+    """Why the backup is too big to unpack here, or None. It goes header by header and stops at the first one over a
+    limit, before decompressing that file, so call it before anything that lists the whole archive."""
+    # The database is unpacked in the temporary folder too, to look at it.
+    libre_temporal = shutil.disk_usage(tempfile.gettempdir()).free
+    libre = shutil.disk_usage(config_dir).free if config_dir.is_dir() else libre_temporal
+    total = nuevo = 0
+    for n, miembro in enumerate(tar, 1):
+        tamano = max(0, miembro.size)
+        total += tamano
+        nuevo += tamano if miembro.name == _DB_NAME else max(0, tamano - _ocupa(config_dir / miembro.name))
+        if n > LIMITE_ARCHIVOS or total > LIMITE_DESCOMPRIMIDO_BYTES:
+            return t("La copia no es válida: descomprimida es demasiado grande")
+        if nuevo > libre or (miembro.name == _DB_NAME and miembro.size > libre_temporal):
+            return t("La copia no cabe en el disco: descomprimida ocupa más que los {mb} MB libres",
+                     mb=(libre if nuevo > libre else libre_temporal) // 1024 ** 2)
+    return None
+
+
 def _motivo_de_rechazo(tar: tarfile.TarFile, config_dir: Path) -> str | None:
     """Por qué no se puede restaurar esta copia, o None si se puede: algún miembro se saldría de
     config_dir (el filtro "data" de tarfile) o su base es de un esquema más nuevo que este código.
     Se mira antes de tocar nada: la base se coloca primero y un rechazo a medias dejaría la
     instalación a medio restaurar."""
+    if motivo := _motivo_por_tamano(tar, config_dir):
+        return motivo
     miembros = tar.getmembers()
     for miembro in miembros:
         try:
@@ -508,7 +556,9 @@ def _motivo_de_copia_invalida(ruta: Path) -> str | None:
     (_motivo_de_rechazo: filtro "data", nombres canónicos, base de un esquema que este código abre),
     para no guardar en backups/ algo que luego no se podría restaurar."""
     try:
-        with tarfile.open(ruta, "r:gz") as tar:
+        with _abrir_copia(ruta) as tar:
+            if motivo := _motivo_por_tamano(tar, _get_config_dir()):
+                return motivo
             if _DB_NAME not in tar.getnames():
                 return t("El archivo no es un backup de esta aplicación: no lleva la base de datos")
             return _motivo_de_rechazo(tar, _get_config_dir())
@@ -601,9 +651,9 @@ def restore_config_backup(
     config_dir = _get_config_dir()
 
     try:
-        with tarfile.open(str(path), "r:gz") as tar:
-            members = tar.getnames()
+        with _abrir_copia(path) as tar:
             motivo = _motivo_de_rechazo(tar, config_dir)
+            members = [] if motivo else tar.getnames()
     except _TAR_ILEGIBLE:
         motivo = t("El archivo no es un backup (.tar.gz) válido: está incompleto o dañado")
     if motivo:
@@ -819,7 +869,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
         config_dir.mkdir(parents=True, exist_ok=True)
         ultimo_id_mcp = _secuencia_mcp_de(config_dir / _DB_NAME)
         conservadas: list[str] = []
-        with tarfile.open(str(path), "r:gz") as tar:
+        with _abrir_copia(path) as tar:
             resto = []
             for member in tar.getmembers():
                 if member.name != _DB_NAME or not member.isfile():

@@ -26,6 +26,7 @@ errors: dict[str, str] = {
     'redirección a una dirección sin https': 'redirecció a una adreça sense https',
     'redirección a otro servidor ({host})': 'redirecció a un altre servidor ({host})',
     'el servidor ha respondido con una redirección': 'el servidor ha respost amb una redirecció',
+    'la respuesta es demasiado grande': 'la resposta és massa gran',
     'demasiadas redirecciones': 'massa redireccions',
     'No se puede leer la tabla de ids de {tracker}: no se leen sus peticiones': "No es pot llegir la taula d'ids de {tracker}: no se'n llegeixen les peticions",
     '{nombre} ha devuelto el torrent en un formato que no se reconoce': '{nombre} ha retornat el torrent en un format que no es reconeix',

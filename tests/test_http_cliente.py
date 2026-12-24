@@ -1,7 +1,10 @@
 """integrations/http_cliente.py: la única puerta de las peticiones salientes, y lo que hereda de urllib."""
 from __future__ import annotations
 
+import gzip
 import ssl
+import threading
+import time
 
 import httpx
 import pytest
@@ -334,3 +337,53 @@ def test_solo_seguras_con_limite_se_niega_en_vez_de_fingir(http_falso):
     with pytest.raises(ValueError):
         http_cliente.pedir("GET", "https://a.example/x", timeout=5, solo_seguras=True, limite=100)
     assert http_falso.peticiones == []
+
+
+def test_una_respuesta_demasiado_grande_es_error_de_conexion(http_falso, monkeypatch):
+    monkeypatch.setattr(http_cliente, "_MAX_BYTES_RESPUESTA", 100)
+    comprimida = gzip.compress(bytes(101))
+    http_falso.responde(respuesta(200, cuerpo=bytes(100)), respuesta(200, cuerpo=bytes(101)),
+                        respuesta(200, cuerpo=comprimida, headers={"Content-Encoding": "gzip"}))
+    assert len(http_cliente.pedir("GET", "http://nas:7878/", timeout=5).content) == 100
+    for _ in range(2):
+        with pytest.raises(http_cliente.ErrorConexion) as error:
+            http_cliente.pedir("GET", "http://nas:7878/", timeout=5)
+        assert error.value.legible and "demasiado grande" in error.value.motivo
+
+
+def test_el_cuerpo_de_un_error_se_corta_y_conserva_el_codigo(http_falso, monkeypatch):
+    monkeypatch.setattr(http_cliente, "_MAX_BYTES_ERROR", 10)
+    http_falso.responde(respuesta(500, cuerpo=b"x" * 50))
+    with pytest.raises(http_cliente.ErrorHTTP) as error:
+        http_cliente.pedir("GET", "http://nas:7878/", timeout=5)
+    assert error.value.status == 500 and error.value.contenido == b"x" * 10
+
+
+def test_una_respuesta_comprimida_llega_descomprimida(http_falso):
+    http_falso.responde(respuesta(200, cuerpo=gzip.compress(b'{"a": 1}'), headers={"Content-Encoding": "gzip"}))
+    assert http_cliente.pedir("GET", "http://nas:7878/", timeout=5).json() == {"a": 1}
+
+
+def test_al_agotarse_el_plazo_se_deja_de_leer(http_falso, monkeypatch):
+    monkeypatch.setattr(http_cliente, "_MARGEN_DEL_PLAZO", 0.0)
+    cerrada = threading.Event()
+
+    class Goteo(httpx.SyncByteStream):
+        def __iter__(self):
+            while not cerrada.is_set():
+                time.sleep(0.01)
+                yield b" "
+
+        def close(self):
+            cerrada.set()
+
+    http_falso.responde(lambda peticion: httpx.Response(200, stream=Goteo(), request=peticion))
+    with pytest.raises((http_cliente.PlazoAgotado, http_cliente.ErrorConexion)):
+        http_cliente.con_plazo(lambda: http_cliente.pedir("GET", "http://nas:7878/", timeout=5), 0.1)
+    assert cerrada.wait(5)
+
+
+def test_sin_redirecciones_un_3xx_sin_destino_tambien_es_error(http_falso):
+    http_falso.responde(respuesta(302))
+    with pytest.raises(http_cliente.ErrorConexion):
+        http_cliente.pedir("GET", "http://nas:7878/", timeout=5, sin_redirecciones=True)

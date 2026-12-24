@@ -7,10 +7,12 @@ from __future__ import annotations
 import io
 import sqlite3
 import tarfile
+from types import SimpleNamespace
 
 import pytest
 
 from emuwarez_uploadrr.database import SCHEMA_VERSION, db, get_state, olvidar_esquema, set_state
+from emuwarez_uploadrr.services import backup_service
 from emuwarez_uploadrr.services.backup_service import (
     RESTORE_CONFIRMATION,
     create_config_backup,
@@ -765,3 +767,51 @@ def test_la_api_contesta_409_con_trabajo_en_marcha(client, auth_headers, monkeyp
     assert resp.status_code == 409, resp.text
     assert esperado in resp.json()["detail"]
     assert client.get("/api/auth/me", headers=auth_headers).status_code == 200  # nothing restored, sessions kept
+
+
+# ---------------------------------------------------------------------------
+# Límites de tamaño
+# ---------------------------------------------------------------------------
+
+def _tar_con(ruta, ficheros: dict[str, bytes]) -> str:
+    with tarfile.open(ruta, "w:gz") as tar:
+        for nombre, datos in ficheros.items():
+            info = tarfile.TarInfo(nombre)
+            info.size = len(datos)
+            tar.addfile(info, io.BytesIO(datos))
+    return str(ruta)
+
+
+@pytest.mark.parametrize("limite, valor", [("LIMITE_DESCOMPRIMIDO_BYTES", 1000), ("LIMITE_ARCHIVOS", 1)])
+def test_una_copia_demasiado_grande_se_rechaza_sin_descomprimir_la_base(cfg, tmp_path, monkeypatch, limite, valor):
+    monkeypatch.setattr(backup_service, limite, valor)
+    monkeypatch.setattr(tarfile.TarFile, "extractfile", lambda *a: pytest.fail("unpacked"))
+    archivo = _tar_con(tmp_path / "x.tar.gz", {"nota.txt": b"x", "emuwarez_uploadrr.db": bytes(2000)})
+    assert "demasiado grande" in _aplicar(archivo)["error"]
+    assert "demasiado grande" in backup_service._motivo_de_copia_invalida(tmp_path / "x.tar.gz")
+    assert _marca(cfg) == "antes"
+
+
+def test_una_copia_que_no_cabe_en_el_disco_se_rechaza(cfg, tmp_path, monkeypatch):
+    monkeypatch.setattr(backup_service.shutil, "disk_usage", lambda _c: SimpleNamespace(free=1024 ** 2))
+    archivo = _tar_con(tmp_path / "x.tar.gz", {"nota.txt": bytes(1024 ** 2 + 1)})
+    assert "no cabe en el disco" in _aplicar(archivo)["error"]
+    assert not (cfg / "nota.txt").exists()
+
+
+def test_una_cabecera_enorme_no_se_lee_entera(cfg, tmp_path, monkeypatch):
+    monkeypatch.setattr(backup_service, "_MAX_LECTURA_DE_UNA_VEZ", 64 * 1024)
+    ruta = tmp_path / "x.tar.gz"
+    with tarfile.open(ruta, "w:gz", format=tarfile.PAX_FORMAT) as tar:
+        info = tarfile.TarInfo("nota.txt")
+        info.pax_headers = {"comment": "x" * 200_000}
+        tar.addfile(info)
+    assert not _aplicar(str(ruta))["ok"]
+
+
+def test_un_fichero_que_sustituye_a_otro_igual_de_grande_no_cuenta_como_espacio_nuevo(cfg, tmp_path, monkeypatch):
+    (cfg / "nota.txt").write_bytes(bytes(2000))
+    ruta = tmp_path / "x.tar.gz"
+    _tar_con(ruta, {"nota.txt": b"n" * 2000})
+    monkeypatch.setattr(backup_service.shutil, "disk_usage", lambda _c: SimpleNamespace(free=1000))
+    assert restore_config_backup(str(ruta))["ok"]

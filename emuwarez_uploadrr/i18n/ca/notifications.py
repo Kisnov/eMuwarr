@@ -62,6 +62,9 @@ notifications: dict[str, str] = {
     'CONFIG_DIR no existe: {dir}': 'CONFIG_DIR no existeix: {dir}',
     'La copia no es segura ({name}): {motivo}': 'La còpia no és segura ({name}): {motivo}',
     'La copia no es válida: nombre no canónico «{name}»': 'La còpia no és vàlida: nom no canònic «{name}»',
+    'La copia no es válida: descomprimida es demasiado grande': 'La còpia no és vàlida: descomprimida és massa gran',
+    'La copia no cabe en el disco: descomprimida ocupa más que los {mb} MB libres':
+        'La còpia no cap al disc: descomprimida ocupa més que els {mb} MB lliures',
     'La copia no es válida: repite «{name}»': 'La còpia no és vàlida: repeteix «{name}»',
     'La copia no es válida: «{name}» es a la vez un fichero y una carpeta': 'La còpia no és vàlida: «{name}» és alhora un fitxer i una carpeta',
     'La copia no es válida: su base de datos no es un fichero normal': 'La còpia no és vàlida: la seva base de dades no és un fitxer normal',
