@@ -25,6 +25,12 @@ FFMPEG_TIMEOUT = 300
 NEAR_BLACK_LUMA = 40
 # A capture whose luma spread is below this is a flat card with no picture, even with grain or a faint gradient.
 FLAT_LUMA_SPREAD = 4
+# A frame whose channels vary no more than this (0-255) is a single colour: x264 leaves a few pixels at 1-2 in a black gap.
+SINGLE_COLOR_SPREAD = 4
+# Rows at the top of a capture that the text of `frame_stats` can take (it ends at 94 at any resolution).
+STATS_ROWS = 110
+# Rounds of retakes at other times while captures are missing.
+MAX_RETAKES = 5
 if not OXIPNG:
     log.warning("oxipng not found in PATH. PNG optimization will use ffmpeg only.")
 
@@ -251,37 +257,36 @@ class ScreenshotGenerator:
 
     async def _generate_dvd(self, meta, filename, num_screens):
         disc_info = meta["discs"][0]
-        vobs = [
-            {"file": vob, "duration": float(ffmpeg.probe(vob)["format"]["duration"])}
-            for vob in sorted(glob.glob(f"{glob.escape(disc_info['path'])}/VTS_*_*.VOB"))
-            if float(ffmpeg.probe(vob)["format"]["duration"]) >= 60
-        ]
+        found = sorted(glob.glob(f"{glob.escape(disc_info['path'])}/VTS_*_*.VOB"))
+        # Only the title set MediaInfo describes, without its menu (_0): the others are extras or more episodes.
+        main_set = {f"VTS_{name}" for name in disc_info.get("main_set") or [] if not name.endswith("_0.VOB")}
+        vobs = self._long_vobs([f for f in found if Path(f).name in main_set]) or self._long_vobs(found)
         if not vobs:
             raise ValueError("No valid VOBs found")
 
         total_length = sum(vob["duration"] for vob in vobs)
-        screens_per_vob = max(1, num_screens // len(vobs))
-        extra_screens = num_screens % len(vobs)
         start_idx = self._next_index(filename)
         tasks = []
-        for vob_idx, vob in enumerate(vobs):
-            num = screens_per_vob + (1 if vob_idx < extra_screens else 0)
-            ss_times = self._generate_valid_ss_times(vob["duration"], num)
-            for t in ss_times:
-                # One running number across the VOBs: with an extra capture on the first ones, a per-VOB offset gave
-                # two captures the same file.
-                tasks.append(
-                    self._take_screenshot(
-                        vob["file"],
-                        f"{filename}-{start_idx + len(tasks)}.png",
-                        t,
-                        "none",
-                        self.ffdebug,
-                        vobs=vobs,
-                    )
-                )
+        for i, t in enumerate(self._generate_valid_ss_times(total_length, num_screens)):
+            file, ss_time = self._vob_at(vobs, t)
+            tasks.append(self._take_screenshot(file, f"{filename}-{start_idx + i}.png", ss_time, "none", self.ffdebug, vobs=vobs))
         results = await asyncio.gather(*tasks)
-        return await self._validate_and_retry(meta, results, vobs[0]["file"], filename, total_length, "none", num_screens, vobs)
+        return await self._validate_and_retry(meta, results, None, filename, total_length, "none", num_screens, vobs)
+
+    @staticmethod
+    def _long_vobs(files):
+        """The VOBs of a minute or more, in order."""
+        vobs = [{"file": f, "duration": float(ffmpeg.probe(f)["format"]["duration"])} for f in files]
+        return [vob for vob in vobs if vob["duration"] >= 60]
+
+    @staticmethod
+    def _vob_at(vobs, t):
+        """The VOB that holds second `t` of all of them in a row, and the second inside it."""
+        for vob in vobs[:-1]:
+            if t < vob["duration"]:
+                return vob["file"], t
+            t -= vob["duration"]
+        return vobs[-1]["file"], t
 
     async def _generate_file(self, meta, filename, uuid, num_screens, file_path):
         if not Path(file_path).is_file():
@@ -472,14 +477,15 @@ class ScreenshotGenerator:
 
                 if process.returncode != 0:
                     log.error(f"FFmpeg failed for {output} with returncode {process.returncode}: {stderr.decode()}")
+                    Path(output).unlink(missing_ok=True)
                     continue
 
-                if process.returncode == 0 and Path(output).exists():
-                    size = Path(output).stat().st_size
-                    if self.min_image_size <= size and not self.is_monochromatic(output):
-                        return (output, ss_time)
-                    log.debug(f"Discarding {output}: {'monochromatic' if self.is_monochromatic(output) else 'invalid size'}")
-                    Path(output).unlink()
+                # With no usable picture (no frame there, a single colour, too small) this second would give the same
+                # again: it goes back without its file and _validate_and_retry asks for other seconds.
+                if not self._is_usable_capture((output, ss_time)):
+                    log.debug(f"Discarding {output}: no usable picture at {ss_time}")
+                    Path(output).unlink(missing_ok=True)
+                return (output, ss_time)
 
             except Exception as e:
                 log.error(f"FFmpeg failed for {output}: {e}")
@@ -490,34 +496,37 @@ class ScreenshotGenerator:
 
     def _next_index(self, filename):
         """El primer número libre tras las capturas que ya hay de `filename`."""
-        indices = [int(m.group(1)) for p in self.tmp_dir.glob(f"{filename}-*.png") if (m := re.search(r"-(\d+)\.png$", p.name))]
+        taken = self.tmp_dir.glob(f"{glob.escape(filename)}-*.png")
+        indices = [int(m.group(1)) for p in taken if (m := re.search(r"-(\d+)\.png$", p.name))]
         return max(indices, default=-1) + 1
 
     def _is_usable_capture(self, r):
         return bool(r) and Path(r[0]).exists() and self.min_image_size <= Path(r[0]).stat().st_size and not self.is_monochromatic(r[0])
 
     async def _validate_and_retry(self, meta, results, file, filename, length, keyframe, num_screens, vobs=None):
-        """Validate screenshots and retry missing ones, also those that came out almost black or flat."""
-
-        taken = [(r[0], r[1]) for r in results if self._is_usable_capture(r)]
-        valid = [r for r in taken if not self.is_low_content(r[0])]
-        dark = [r for r in taken if r not in valid]
-
-        missing = num_screens - len(valid)
-        if missing > 0:
-            used_times = {t for _, t in taken}
-            new_times = self._generate_valid_ss_times(length, missing, avoid_times=used_times)
+        """Validate screenshots and retake missing ones at other times, also those that came out almost black or flat. With
+        `vobs` (a DVD), `length` is that of all of them and each retake goes to the one its time falls in."""
+        valid, dark = [], []
+        blank = self._sort_captures(results, valid, dark)
+        used_times = {r[1] for r in results if r}
+        for retake in range(MAX_RETAKES):
+            missing = num_screens - len(valid)
+            if retake:
+                # Only the frames with nothing in them: a dark capture will do, and a failing ffmpeg would fail again.
+                missing = min(missing - len(dark), blank)
+            if missing <= 0:
+                break
+            new_times = self._generate_valid_ss_times(length, missing, avoid_times=used_times, spread=True)
             start_idx = self._next_index(filename)
+            places = [self._vob_at(vobs, t) if vobs else (file, t) for t in new_times]
             tasks = [
                 self._take_screenshot(
-                    file, f"{filename}-{start_idx + i}.png", t, keyframe, self.ffdebug, vobs=vobs, hdr=meta.get("hdr")
+                    source, f"{filename}-{start_idx + i}.png", t, keyframe, self.ffdebug, vobs=vobs, hdr=meta.get("hdr")
                 )
-                for i, t in enumerate(new_times)
+                for i, (source, t) in enumerate(places)
             ]
-            retry_results = await asyncio.gather(*tasks)
-            for r in retry_results:
-                if self._is_usable_capture(r):
-                    (dark if self.is_low_content(r[0]) else valid).append(r)
+            blank = self._sort_captures(await asyncio.gather(*tasks), valid, dark)
+            used_times.update(new_times)
 
         # Still short after the retry (a very dark film): a dark capture is better than one capture fewer.
         shortfall = max(num_screens - len(valid), 0)
@@ -529,7 +538,20 @@ class ScreenshotGenerator:
             Path(path).unlink(missing_ok=True)
         return valid
 
-    def _generate_valid_ss_times(self, length, num_screens, avoid_times=None):
+    def _sort_captures(self, results, valid, dark) -> int:
+        """Adds each capture to `valid` or `dark`. How many were blank: taken, but with no usable picture (deleted)."""
+        blank = 0
+        for r in results:
+            if self._is_usable_capture(r):
+                (dark if self.is_low_content(r[0]) else valid).append(r)
+            elif r:
+                Path(r[0]).unlink(missing_ok=True)
+                blank += 1
+        return blank
+
+    def _generate_valid_ss_times(self, length, num_screens, avoid_times=None, spread=False):
+        """One time in each of `num_screens` equal stretches of the video, near its start or, with `spread`, anywhere in
+        it: a single retake must not always look at the beginning."""
         avoid_times = avoid_times or set()
         try:
             # NaN or infinity from ffprobe would make every time fail the range check: no captures, no error.
@@ -548,7 +570,8 @@ class ScreenshotGenerator:
         for i in range(num_screens):
             # Bounded: a time that keeps landing on one already used gives one capture fewer, never a hang.
             for _ in range(100):
-                t = start_buffer + i * interval + random.uniform(-interval / 4, interval / 4)
+                offset = random.uniform(0, interval) if spread else random.uniform(-interval / 4, interval / 4)
+                t = start_buffer + i * interval + offset
                 if t not in avoid_times and start_buffer <= t <= end_buffer:
                     times.add(t)
                     break
@@ -560,11 +583,18 @@ class ScreenshotGenerator:
         marks many of them interlaced by mistake, and deinterlacing a progressive frame only blurs it."""
         return str(meta.get("resolution") or "").lower().endswith("i")
 
+    def _without_stats(self, img):
+        """The capture without the rows of the `frame_stats` text, which would make a blank frame look like a picture."""
+        if self.screens.get("frame_stats", False) and img.height > STATS_ROWS:
+            return img.crop((0, STATS_ROWS, *img.size))
+        return img
+
     def is_low_content(self, image_path) -> bool:
-        """Almost black (a fade or a gap between scenes) or flat with no picture: the random sample of
-        is_monochromatic lets these through, since grain and compression noise make every pixel a little different."""
+        """Almost black (a fade or a gap between scenes) or flat with no picture: is_monochromatic lets
+        these through, since grain and compression noise make every pixel a little different."""
         try:
-            with Image.open(image_path) as img:
+            with Image.open(image_path) as capture:
+                img = self._without_stats(capture)
                 # Downsized first: converting a 4K capture at full size is wasted work.
                 img.thumbnail((320, 320))
                 gray = img.convert("L")
@@ -581,17 +611,11 @@ class ScreenshotGenerator:
             log.error(f"No se pudo comprobar si {image_path} tiene imagen: {e}")
             return False
 
-    def is_monochromatic(self, image_path, sample_size=100):
+    def is_monochromatic(self, image_path):
+        """Every pixel the same colour, but for what the video's compression leaves."""
         try:
             with Image.open(image_path) as img:
-                img = img.convert("RGB")
-                width, height = img.size
-                if width * height < sample_size:
-                    pixels = list(img.getdata())
-                else:
-                    pixels = [img.getpixel((random.randint(0, width - 1), random.randint(0, height - 1))) for _ in range(sample_size)]
-                first_pixel = pixels[0]
-                return all(pixel == first_pixel for pixel in pixels)
+                return all(high - low <= SINGLE_COLOR_SPREAD for low, high in self._without_stats(img).convert("RGB").getextrema())
         except Exception as e:
             log.error(f"Error checking if {image_path} is monochromatic: {e}")
             return False

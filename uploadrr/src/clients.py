@@ -146,12 +146,12 @@ class Clients:
         return valid, torrent_path
 
     def _normalize_torrent_path(self, torrent: dict, local_path: str, remote_path: str) -> Path:
-        """Normalize torrent path using client remote mapping."""
-        raw_path = torrent.get("content_path", f"{torrent.get('save_path', '')}{torrent.get('name', '')}")
-        normalized = Path(raw_path)
-        if local_path.lower() in normalized.as_posix().lower() and local_path != remote_path:
-            normalized = Path(str(normalized).replace(remote_path, local_path))
-        return normalized
+        """The torrent's path as seen from here: what the client has under `remote_path` is under `local_path`."""
+        path = Path(torrent.get("content_path", f"{torrent.get('save_path', '')}{torrent.get('name', '')}"))
+        remote = Path(remote_path).parts
+        if [p.lower() for p in path.parts[: len(remote)]] == [p.lower() for p in remote]:
+            return Path(local_path, *path.parts[len(remote) :])
+        return path
 
     async def _search_torrents(
         self, torrents: list, meta: dict, torrent_storage_dir: Path, local_path: str, remote_path: str, exact: bool, client_type: str
@@ -242,13 +242,14 @@ class Clients:
             torrents_info = await self.transmission_rpc_call(
                 http_client, "torrent-get", {"fields": ["id", "name", "hashString", "downloadDir"]}
             )
-            if not torrents_info or "torrents" not in torrents_info["arguments"]:
+            found = torrents_info["arguments"].get("torrents") if torrents_info else None
+            if not isinstance(found, list) or not found:
                 log.debug("No torrents found in Transmission")
                 return None
 
             torrents = [{"hash": t.get("hashString"), "name": t.get("name"),
                          "content_path": f"{t.get('downloadDir', '')}/{t.get('name', '')}"}
-                        for t in torrents_info["arguments"]["torrents"]]
+                        for t in found if isinstance(t, dict)]
             local_path, remote_path = await self.remote_path_map(meta)
             # Exact match
             match = await self._search_torrents(

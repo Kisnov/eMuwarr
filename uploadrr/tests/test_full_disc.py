@@ -239,24 +239,60 @@ def test_without_mediainfo_the_audio_languages_of_an_iso_come_from_bdinfo(tmp_pa
     assert (lang, chan, commentary, silent) == ("DUAL", "7.1", False, False)  # BDInfo's own notation
 
 
-def test_each_dvd_capture_gets_its_own_file(tmp_path, monkeypatch):
-    # Three captures over two VOBs: the first VOB takes the extra one, and every capture still has its own number.
+@pytest.fixture
+def dvd(tmp_path, monkeypatch):
+    """A DVD with VOBs of the durations given, whose captures are written as (file, name, second) without ffmpeg."""
     from src.screenshots import generator
-    vobs = {str(tmp_path / f"VTS_01_{n}.VOB"): 600.0 for n in (1, 2)}
-    monkeypatch.setattr(generator.ffmpeg, "probe", lambda path: {"format": {"duration": vobs[path]}})
-    monkeypatch.setattr(generator.glob, "glob", lambda pattern: list(vobs))
-    gen = ScreenshotGenerator({"SCREENS": {}}, str(tmp_path))
-    gen.tmp_dir = tmp_path
-    names = []
 
-    async def take(file, name, *args, **kwargs):
-        names.append(name)
-        return name
+    def make(durations, main_set, unusable=lambda file, second: False):
+        for name in durations:
+            (tmp_path / name).touch()
+        monkeypatch.setattr(generator.ffmpeg, "probe", lambda path: {"format": {"duration": durations[Path(path).name]}})
+        gen = ScreenshotGenerator({"SCREENS": {}}, str(tmp_path))
+        gen.tmp_dir, takes = tmp_path, []
 
-    async def validate(meta, results, *args):
-        return results
+        async def take(file, name, second, *args, **kwargs):
+            takes.append((Path(file).name, name, second))
+            return None if unusable(Path(file).name, second) else (name, second)
 
-    monkeypatch.setattr(gen, "_take_screenshot", take)
-    monkeypatch.setattr(gen, "_validate_and_retry", validate)
-    asyncio.run(gen._generate_dvd({"discs": [{"path": str(tmp_path)}]}, "Amelie", 3))
-    assert sorted(names) == ["Amelie-0.png", "Amelie-1.png", "Amelie-2.png"]
+        monkeypatch.setattr(gen, "_take_screenshot", take)
+        monkeypatch.setattr(gen, "_is_usable_capture", bool)
+        monkeypatch.setattr(gen, "is_low_content", lambda path: False)
+        monkeypatch.setattr(gen, "_next_index", lambda filename: len(takes))
+        meta = {"discs": [{"path": str(tmp_path), "main_set": main_set}]}
+        return (lambda n: asyncio.run(gen._generate_dvd(meta, "Amelie", n))), takes
+
+    return make
+
+
+def test_each_dvd_capture_gets_its_own_file_and_falls_inside_its_vob(dvd):
+    durations = {"VTS_01_1.VOB": 600.0, "VTS_01_2.VOB": 600.0, "VTS_01_3.VOB": 90.0}
+    generate, takes = dvd(durations, ["01_1.VOB", "01_2.VOB", "01_3.VOB"])
+
+    assert len(generate(4)) == 4
+    assert sorted(name for _, name, _ in takes) == [f"Amelie-{i}.png" for i in range(4)]
+    assert {file for file, _, _ in takes} >= {"VTS_01_1.VOB", "VTS_01_2.VOB"}
+    assert all(0 <= second <= durations[file] for file, _, second in takes)
+
+
+def test_a_dvd_capture_is_retaken_in_the_vob_its_time_falls_in(dvd):
+    # Every capture fails: the retries used to ask the first VOB for seconds that only the whole film has.
+    durations = {"VTS_01_1.VOB": 600.0, "VTS_01_2.VOB": 600.0}
+    generate, takes = dvd(durations, ["01_1.VOB", "01_2.VOB"], unusable=lambda file, second: True)
+
+    generate(4)
+    assert len(takes) == 8
+    assert {file for file, _, _ in takes[4:]} == set(durations)
+    assert all(0 <= second <= durations[file] for file, _, second in takes)
+
+
+@pytest.mark.parametrize(("main_set", "expected"), [
+    (["02_0.VOB", "02_1.VOB"], {"VTS_02_1.VOB"}),
+    (["03_1.VOB"], {"VTS_01_1.VOB", "VTS_02_0.VOB", "VTS_02_1.VOB"}),  # under a minute: any other will do
+    ([], {"VTS_01_1.VOB", "VTS_02_0.VOB", "VTS_02_1.VOB"}),
+])
+def test_dvd_captures_come_from_the_main_title_set(dvd, main_set, expected):
+    generate, takes = dvd({"VTS_01_1.VOB": 600.0, "VTS_02_0.VOB": 600.0, "VTS_02_1.VOB": 600.0, "VTS_03_1.VOB": 5.0}, main_set)
+
+    assert len(generate(6)) == 6
+    assert {file for file, _, _ in takes} == expected

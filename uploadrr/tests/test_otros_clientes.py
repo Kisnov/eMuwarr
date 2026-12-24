@@ -94,16 +94,19 @@ def test_sin_transmission_se_sigue_sin_reutilizar_torrent(transmission, tmp_path
     assert "ConnectError" in capsys.readouterr().out
 
 
-def test_transmission_sin_datos_no_encuentra_nada(transmission, tmp_path, subida):
-    transmission.final = lambda: httpx.Response(200, json={"result": "error", "arguments": None})
+@pytest.mark.parametrize("arguments", [None, {"torrents": None}, {"torrents": "x"}, {"torrents": ["x", None]}])
+def test_transmission_sin_datos_no_encuentra_nada(transmission, tmp_path, subida, arguments):
+    transmission.final = lambda: httpx.Response(200, json={"result": "error", "arguments": arguments})
     cliente = {"torrent_client": "transmission", "transmission_url": f"{URL}/prefijo", "torrent_storage_dir": str(tmp_path)}
-    c = clients.Clients(config={"TORRENT_CLIENTS": {}})
+    c = clients.Clients(config={"DEFAULT": {"default_torrent_client": "mio"}, "TORRENT_CLIENTS": {"mio": cliente}})
+    c.index_dir = tmp_path
     assert asyncio.run(c.search_transmission_for_torrent(subida.meta, cliente)) is None
     assert str(transmission.peticiones[-1].url) == f"{URL}/prefijo/transmission/rpc"
 
 
+@pytest.mark.parametrize("remota", [None, "/datos"], ids=["misma_ruta", "otra_ruta"])
 @pytest.mark.parametrize("carpeta", [False, True], ids=["fichero", "carpeta"])
-def test_transmission_encuentra_el_torrent_que_ya_tiene(transmission, tmp_path, monkeypatch, carpeta):
+def test_transmission_encuentra_el_torrent_que_ya_tiene(transmission, tmp_path, monkeypatch, carpeta, remota):
     contenido = tmp_path / "descargas" / ("Pack" if carpeta else "x.mkv")
     fichero = contenido / "a.mkv" if carpeta else contenido
     fichero.parent.mkdir(parents=True)
@@ -115,12 +118,25 @@ def test_transmission_encuentra_el_torrent_que_ya_tiene(transmission, tmp_path, 
     torrent.write(tmp_path / f"{torrent.infohash.lower()}.torrent")
     monkeypatch.setattr(clients.Clients, "_validate_torrent_properties", lambda *_a: (True, ""))
     transmission.final = lambda: httpx.Response(200, json={"result": "success", "arguments": {"torrents": [
-        {"id": 1, "name": contenido.name, "hashString": torrent.infohash, "downloadDir": str(contenido.parent)}]}})
+        {"id": 1, "name": contenido.name, "hashString": torrent.infohash, "downloadDir": f"{remota or tmp_path}/descargas"}]}})
     cliente = {"torrent_client": "transmission", "transmission_url": URL, "torrent_storage_dir": str(tmp_path)}
+    if remota:
+        cliente |= {"local_path": str(tmp_path), "remote_path": remota}
     c = clients.Clients(config={"DEFAULT": {"default_torrent_client": "mio"}, "TORRENT_CLIENTS": {"mio": cliente}})
     c.index_dir = tmp_path
     meta = {"path": str(contenido), "filelist": [str(f) for f in ficheros]}
     assert asyncio.run(c.search_transmission_for_torrent(meta, cliente)) == torrent.infohash
+
+
+@pytest.mark.parametrize(("path", "expected"), [
+    ("/datos/pelis/x.mkv", "/mnt/nas/pelis/x.mkv"),
+    ("/Datos/pelis/x.mkv", "/mnt/nas/pelis/x.mkv"),
+    ("/datos2/pelis/x.mkv", "/datos2/pelis/x.mkv"),
+    ("/otra/datos/x.mkv", "/otra/datos/x.mkv"),
+])
+def test_only_what_is_under_the_remote_folder_is_mapped(path, expected):
+    c = clients.Clients(config={"TORRENT_CLIENTS": {}})
+    assert c._normalize_torrent_path({"content_path": path}, "/mnt/nas", "/datos").as_posix() == expected
 
 
 def test_transmission_pone_la_carpeta_del_torrent_en_la_de_encima(transmission, subida, tmp_path):
