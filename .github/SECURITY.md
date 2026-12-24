@@ -17,11 +17,18 @@ aviso: su código vive en este repositorio.
 ## Qué cuenta
 
 - Entrar o usar la API sin haber iniciado sesión, o con una sesión que ya no debería valer.
-- Que una clave salga donde no debe: las de eMuwarez, TMDb, qBittorrent, Radarr/Sonarr o la del widget, en un registro,
-  o en una respuesta de la API.
-- Leer o escribir ficheros fuera de las carpetas que la aplicación gestiona (biblioteca y carpeta de subidas).
+- Que una clave salga donde no debe: las de eMuwarez u otro tracker, TMDb, qBittorrent,
+  Radarr/Sonarr o la del widget, en un registro, en la salida o un fichero temporal de una subida, o en una respuesta
+  de la API.
+- Leer o escribir ficheros fuera de las carpetas que la aplicación gestiona (biblioteca, carpeta de subidas y los
+  temporales de `uploadrr/`).
+- Subir algo distinto de lo que se pidió (por ejemplo, un `.torrent` o unas capturas de otro fichero).
 - Ejecutar comandos o acciones no previstas a través de un dato que llega de fuera (un nombre de fichero, un título,
   una respuesta de otro servicio).
+
+En `uploadrr/` solo se mantienen los trackers con tabla en `data/trackers/`; lo demás heredado del Uploadrr original no se
+revisa salvo que el fallo afecte a una subida. Los fallos exclusivos de otros programas (qBittorrent, el
+propio tracker, ffmpeg…) repórtalos a sus responsables; los de la integración con ellos, aquí.
 
 ## Claves y datos personales
 
