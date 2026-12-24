@@ -11,7 +11,6 @@ import re
 import secrets
 import shutil
 import sqlite3
-import sys
 import tarfile
 import tempfile
 import threading
@@ -40,6 +39,8 @@ _CABECERA_SQLITE = b"SQLite format 3\x00"
 PREFIJO_AUTOMATICA = "emuwarez_config_auto_"
 PREFIJO_ANTES_DE_RESTAURAR = "emuwarez_config_antes_de_restaurar_"
 PREFIJO_SUBIDA = "emuwarez_config_subida_"
+# What an undo replaced when it is over the limits of a restore: only the last one, and not listed with the copies.
+NOMBRE_NO_RESTAURABLE = "emuwarez_no_restaurable.tar.gz"
 _COPIAS_ANTES_DE_RESTAURAR = 5
 # Una restauración a la vez: dos se pisarían los ficheros, y la base de una podía quedar dada por migrada sin estarlo.
 _restaurando = threading.Lock()
@@ -51,8 +52,9 @@ LIMITE_SUBIDA_BYTES = 1024 ** 3
 # What a backup may hold once decompressed: far above any real one (a database and small files).
 LIMITE_DESCOMPRIMIDO_BYTES = 10 * 1024 ** 3
 LIMITE_ARCHIVOS = 100_000
-# Headers are read whole; the files go in smaller pieces.
 _MAX_LECTURA_DE_UNA_VEZ = 4 * 1024 ** 2
+# A header is read whole and what it says takes many times its size in memory; the app's take about 1 KB.
+_MAX_CABECERA = 64 * 1024
 # All its headers together, about 1.5 KB a file: tarfile keeps what they say in memory while the backup is open.
 _LIMITE_CABECERAS = 192 * 1024 ** 2
 # Un .tar.gz truncado (disco lleno, contenedor parado a medias) no da TarError sino estos.
@@ -248,8 +250,10 @@ def create_config_backup(
     confirmation: str | None = None,
     prefijo: str = "emuwarez_config_",
     _capturar_base: Callable[[Path], None] | None = None,
+    _aunque_no_se_pueda_restaurar: bool = False,
 ) -> dict:
-    """Creates a .tar.gz backup of CONFIG_DIR in output_dir (or default backups/).
+    """Creates a .tar.gz backup of CONFIG_DIR in output_dir (or default backups/). One over the limits of a restore
+    is an error, not a backup.
     prefijo: PREFIJO_AUTOMATICA o PREFIJO_ANTES_DE_RESTAURAR, que es lo que reconoce la retención de cada una.
     El archivo nace 0600: puede llevar todas las claves.
 
@@ -313,6 +317,10 @@ def create_config_backup(
                 except FileNotFoundError:
                     # Un temporal que desaparece entre listarlo y copiarlo.
                     continue
+        # Before it counts as a copy: the retention would remove older ones that can be restored.
+        motivo = _motivo_para_no_restaurarla(parcial)
+        if motivo and not _aunque_no_se_pueda_restaurar:
+            return {"ok": False, "error": motivo}
         os.replace(parcial, archive_path)
     finally:
         parcial.unlink(missing_ok=True)
@@ -325,6 +333,7 @@ def create_config_backup(
         "size_bytes": size,
         "include_secrets": include_secrets,
         "config_dir": str(config_dir),
+        "restaurable": motivo is None,
     }
 
 
@@ -367,7 +376,7 @@ class _GzipAcotado(gzip.GzipFile):
     cabeceras = 0
 
     def read(self, size: int | None = -1) -> bytes:
-        if size is None or not 0 <= size <= _MAX_LECTURA_DE_UNA_VEZ:
+        if size is None or not 0 <= size <= (_MAX_CABECERA if self.listando else _MAX_LECTURA_DE_UNA_VEZ):
             raise tarfile.ReadError("header too large")
         if self.listando:
             self.cabeceras += size
@@ -376,14 +385,17 @@ class _GzipAcotado(gzip.GzipFile):
         return super().read(size)
 
 
-class _SinDispersos(tarfile.TarInfo):
-    """Refuses sparse files: a small one can list millions of pieces or unpack to far more than the size it declares.
-    The app's backups never have any."""
+class _MiembroSencillo(tarfile.TarInfo):
+    """Refuses what a small backup can use to fill the memory or the disk, and the app never writes: sparse files, and
+    global headers, which tarfile copies into every file after them."""
 
     def _rechazar(self, *_args: object) -> tarfile.TarInfo:
-        raise tarfile.ReadError("sparse files are not allowed")
+        raise tarfile.ReadError("sparse files and global headers are not allowed")
 
     _proc_sparse = _proc_gnusparse_00 = _proc_gnusparse_01 = _proc_gnusparse_10 = _rechazar
+
+    def _proc_pax(self, tar: tarfile.TarFile) -> tarfile.TarInfo:
+        return self._rechazar() if self.type == tarfile.XGLTYPE else super()._proc_pax(tar)
 
 
 @contextmanager
@@ -399,21 +411,15 @@ def _sin_recursion() -> Iterator[None]:
 def _abrir_copia(ruta: Path) -> Iterator[tarfile.TarFile]:
     with _GzipAcotado(ruta, "rb") as gz:
         with _sin_recursion():  # opening it already reads the first header
-            tar = tarfile.open(fileobj=gz, mode="r:", tarinfo=_SinDispersos)
+            tar = tarfile.open(fileobj=gz, mode="r:", tarinfo=_MiembroSencillo)
         with tar:
             yield tar
 
 
 def _miembros(tar: tarfile.TarFile) -> Iterator[tarfile.TarInfo]:
     """The files of a backup opened with `_abrir_copia`, header by header. Go through it before reading any file."""
-    retenido = 0
     with _sin_recursion():
-        for miembro in tar:
-            # Each file keeps its own copy of the global headers.
-            retenido += sys.getsizeof(miembro.pax_headers)
-            if retenido > _LIMITE_CABECERAS:
-                raise tarfile.ReadError("too many headers")
-            yield miembro
+        yield from tar
     tar.fileobj.listando = False
 
 
@@ -452,11 +458,10 @@ def _motivo_por_tamano(tar: tarfile.TarFile, config_dir: Path | None) -> str | N
     return None
 
 
-def _motivo_para_no_deshacer(previa: Path) -> str | None:
-    """Why the copy just made of the current configuration couldn't be restored later, or None. The free disk doesn't
-    count: undoing the restore frees what it took."""
+def _motivo_para_no_restaurarla(copia: Path) -> str | None:
+    """Why a copy the app has just made couldn't be restored later, whatever the free disk, or None."""
     try:
-        with _abrir_copia(previa) as tar:
+        with _abrir_copia(copia) as tar:
             return _motivo_por_tamano(tar, None)
     except _TAR_ILEGIBLE as exc:
         return texto_de_error(exc)
@@ -901,6 +906,8 @@ def _conservar_usuarios(copia: sqlite3.Connection, viva: Path) -> tuple | None:
 
 def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> dict:
     """La parte de restore_config_backup que escribe: la copia de lo que hay, la base, los ficheros y la migración."""
+    # La de antes de restaurar va tal cual: también las claves vacías y los ficheros con claves que no estaban.
+    exacta = path.name.startswith(PREFIJO_ANTES_DE_RESTAURAR)
     previa = None
     ajustes_previos: _AjustesRestauracion | None = None
 
@@ -913,25 +920,29 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
         try:
             previa = create_config_backup(
                 include_secrets=True, confirmation=RESTORE_CONFIRMATION, prefijo=PREFIJO_ANTES_DE_RESTAURAR,
-                _capturar_base=capturar_ajustes)
+                _capturar_base=capturar_ajustes, _aunque_no_se_pueda_restaurar=exacta)
         except (OSError, sqlite3.Error) as exc:
             return {"ok": False, "dry_run": False,
                     "error": t("No se ha restaurado nada: no se pudo guardar antes la configuración actual "
                                "({motivo})", motivo=texto_de_error(exc))}
-        if motivo := _motivo_para_no_deshacer(Path(previa["archive_path"])):
-            Path(previa["archive_path"]).unlink(missing_ok=True)
+        if not previa["ok"]:
             return {"ok": False, "dry_run": False,
                     "error": t("No se ha restaurado nada: no se pudo guardar antes la configuración actual "
-                               "({motivo})", motivo=motivo)}
-        _retirar_antiguas(Path(previa["archive_path"]).parent, PREFIJO_ANTES_DE_RESTAURAR,
-                          _COPIAS_ANTES_DE_RESTAURAR, salvo=(path.name, previa["archive_name"]))
+                               "({motivo})", motivo=previa["error"])}
+        if previa["restaurable"]:
+            _retirar_antiguas(Path(previa["archive_path"]).parent, PREFIJO_ANTES_DE_RESTAURAR,
+                              _COPIAS_ANTES_DE_RESTAURAR, salvo=(path.name, previa["archive_name"]))
+        else:
+            # Undoing a restore always goes ahead.
+            guardada = Path(previa["archive_path"])
+            guardada.replace(guardada.with_name(NOMBRE_NO_RESTAURABLE))
+            logger.warning("La copia %s no se podrá restaurar desde la aplicación", NOMBRE_NO_RESTAURABLE)
+            previa = None
 
         # Otra vez, ya con la copia hecha (tarda): una subida encolada mientras tanto no se pisa.
         if rechazo := _rechazo_por_trabajo_en_marcha(config_dir):
             return rechazo
 
-    # La de antes de restaurar va tal cual: también las claves vacías y los ficheros con claves que no estaban.
-    exacta = path.name.startswith(PREFIJO_ANTES_DE_RESTAURAR)
     base_colocada = sesiones_cerradas = False
     usuarios_previos = None
     try:
@@ -939,8 +950,13 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
         ultimo_id_mcp = _secuencia_mcp_de(config_dir / _DB_NAME)
         conservadas: list[str] = []
         with _abrir_copia(path) as tar:
+            # Again: the copy of what there was has just taken its part of the disk.
+            if motivo := _motivo_por_tamano(tar, config_dir):
+                if previa:
+                    Path(previa["archive_path"]).unlink(missing_ok=True)
+                return {"ok": False, "dry_run": False, "error": motivo}
             resto = []
-            for member in list(_miembros(tar)):
+            for member in tar.getmembers():
                 if member.name != _DB_NAME or not member.isfile():
                     resto.append(member)
                     continue

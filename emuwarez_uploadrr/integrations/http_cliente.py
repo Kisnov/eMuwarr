@@ -34,7 +34,7 @@ import threading
 import time
 import urllib.parse
 import zlib
-from typing import Any, Callable, Iterator, Optional, TypeVar
+from typing import Any, Callable, Iterable, Iterator, Optional, TypeVar
 
 import httpx
 
@@ -47,6 +47,7 @@ _MAX_REDIRECCIONES = 10  # el max_redirections de urllib
 _MAX_BYTES_RESPUESTA = 512 * 1024 ** 2
 _MAX_BYTES_ERROR = 1024 ** 2
 _TROZO = 64 * 1024
+_MAX_CODIFICACIONES = 3  # one is the norm
 # What zlib needs to know to read each Content-Encoding.
 _VENTANAS = {"gzip": 16 + zlib.MAX_WBITS, "x-gzip": 16 + zlib.MAX_WBITS, "deflate": zlib.MAX_WBITS}
 
@@ -172,39 +173,57 @@ def _fuera_de_plazo() -> bool:
     return hasta is not None and time.monotonic() > hasta
 
 
-def _trozos(recibida: httpx.Response, descomprimir: bool) -> Iterator[bytes]:
-    """The body in pieces of a bounded size, decompressed here rather than by httpx: it would inflate a whole chunk at
-    once, and says nothing of one that inflates to nothing. An encoding that wasn't asked for is left as it came."""
-    partes = [p.strip().lower() for p in recibida.headers.get("content-encoding", "").split(",")]
-    codificacion = ",".join(p for p in partes if p and p != "identity")
-    ventana = _VENTANAS.get(codificacion) if descomprimir else None
-    zip_ = zlib.decompressobj(ventana) if ventana is not None else None
-    primero = True
-    recibido = 0
-    for crudo in recibida.iter_raw():
+def _vigilados(trozos: Iterable[bytes]) -> Iterator[bytes]:
+    """The same pieces, stopping when the call is out of time or they add up to more than any response may have."""
+    total = 0
+    for trozo in trozos:
         # httpx's read timeout is per chunk: a server dripping bytes would never reach it.
         if _fuera_de_plazo():
             raise httpx.ReadTimeout("out of time")
-        recibido += len(crudo)  # what decompresses to nothing, or comes after the end, has to stop too
-        if recibido > _MAX_BYTES_RESPUESTA:
+        total += len(trozo)
+        if total > _MAX_BYTES_RESPUESTA:
             raise ErrorConexion(t("la respuesta es demasiado grande"), legible=True)
+        yield trozo
+
+
+def _descomprimidos(trozos: Iterable[bytes], codificacion: str) -> Iterator[bytes]:
+    """Undoes one Content-Encoding, in pieces of at most `_TROZO` bytes. What comes after its end is read, not used."""
+    ventana = _VENTANAS[codificacion]
+    zip_ = None
+    inicio = b""
+    for crudo in trozos:
         if zip_ is None:
-            yield crudo
-            continue
+            inicio += crudo
+            if len(inicio) < 2:
+                continue
+            crudo = inicio
+            if codificacion == "deflate" and (crudo[0] & 15 != 8 or int.from_bytes(crudo[:2]) % 31):
+                ventana = -zlib.MAX_WBITS  # deflate may come raw, without zlib's header
+            zip_ = zlib.decompressobj(ventana)
         while not zip_.eof:
             try:
                 trozo = zip_.decompress(crudo, _TROZO)
             except zlib.error as exc:
-                if not (primero and codificacion == "deflate"):
-                    raise httpx.DecodingError(str(exc)) from exc
-                zip_, primero = zlib.decompressobj(-zlib.MAX_WBITS), False  # deflate may come raw
-                continue
-            primero = False
+                raise httpx.DecodingError(str(exc)) from exc
             crudo = zip_.unconsumed_tail
             if trozo:
                 yield trozo
             if not crudo and len(trozo) < _TROZO:
                 break
+
+
+def _trozos(recibida: httpx.Response, descomprimir: bool) -> Iterator[bytes]:
+    """The body in pieces, decompressed here rather than by httpx: it would inflate a whole chunk at once, and says
+    nothing of one that inflates to nothing. An encoding that wasn't asked for is left as it came, as httpx does."""
+    trozos = _vigilados(recibida.iter_raw())
+    if descomprimir:
+        partes = [p.strip().lower() for p in recibida.headers.get("content-encoding", "").split(",")]
+        codificaciones = [p for p in partes if p in _VENTANAS]
+        if len(codificaciones) > _MAX_CODIFICACIONES:
+            raise httpx.DecodingError("too many content encodings")
+        for codificacion in reversed(codificaciones):
+            trozos = _vigilados(_descomprimidos(trozos, codificacion))
+    return trozos
 
 
 def _leer(recibida: httpx.Response, limite: Optional[int]) -> httpx.Response:
@@ -360,9 +379,9 @@ def pedir(
     cabeceras = dict(cabeceras or {})
     if contenido is not None and not any(k.lower() == "content-type" for k in cabeceras):
         cabeceras["Content-Type"] = "application/x-www-form-urlencoded"
-    if not any(k.lower() == "accept-encoding" for k in cabeceras):
-        # `_leer` no descomprime con `limite`, y sin él solo sabe estos dos.
-        cabeceras["Accept-Encoding"] = "gzip, deflate" if limite is None else "identity"
+    # `_leer` no descomprime con `limite`, y sin él solo sabe estos dos.
+    cabeceras = {k: v for k, v in cabeceras.items() if k.lower() != "accept-encoding"}
+    cabeceras["Accept-Encoding"] = "gzip, deflate" if limite is None else "identity"
     usar = en_sesion if en_sesion is not None else cliente(verify)
     try:
         if sin_redirecciones:

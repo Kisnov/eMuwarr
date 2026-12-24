@@ -802,13 +802,24 @@ def test_una_copia_que_no_cabe_en_el_disco_se_rechaza(cfg, tmp_path, monkeypatch
 
 
 def test_una_cabecera_enorme_no_se_lee_entera(cfg, tmp_path, monkeypatch):
-    monkeypatch.setattr(backup_service, "_MAX_LECTURA_DE_UNA_VEZ", 64 * 1024)
     ruta = tmp_path / "x.tar.gz"
     with tarfile.open(ruta, "w:gz", format=tarfile.PAX_FORMAT) as tar:
         info = tarfile.TarInfo("nota.txt")
         info.pax_headers = {"comment": "x" * 200_000}
         tar.addfile(info)
-    assert not _aplicar(str(ruta))["ok"]
+    assert "no es un backup" in _aplicar(str(ruta))["error"]
+
+
+def test_se_vuelve_a_mirar_el_disco_tras_guardar_lo_que_habia(cfg, tmp_path, monkeypatch):
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    with db() as conn:
+        set_state(conn, "marca", "despues")
+    carpeta = backup_service.get_backup_dir()
+    monkeypatch.setattr(backup_service.shutil, "disk_usage", lambda _c: SimpleNamespace(
+        free=0 if list(carpeta.glob("*antes_de_restaurar*")) else 1024 ** 3))
+
+    assert "no cabe en el disco" in _aplicar(archivo)["error"]
+    assert _marca(cfg) == "despues" and not list(carpeta.glob("*antes_de_restaurar*"))
 
 
 def test_un_fichero_que_sustituye_a_otro_igual_de_grande_no_cuenta_como_espacio_nuevo(cfg, tmp_path, monkeypatch):
@@ -850,14 +861,12 @@ def test_el_tamano_de_un_fichero_de_fuera_no_se_mira(cfg, tmp_path):
     assert backup_service._ocupa(cfg, str(tmp_path / "fuera.txt")) == 0
 
 
-def test_las_cabeceras_globales_cuentan_por_cada_fichero_que_las_guarda(cfg, tmp_path, monkeypatch):
-    monkeypatch.setattr(backup_service, "_LIMITE_CABECERAS", 500_000)
+@pytest.mark.parametrize("campos", [{"comment": "x"}, {"path": "carpeta/"}])
+def test_una_copia_con_cabeceras_globales_se_rechaza(cfg, tmp_path, campos):
+    """tarfile copies them into every file after them, also as a new name when it ends in a slash."""
     ruta = tmp_path / "x.tar.gz"
     with gzip.open(ruta, "wb") as gz:
-        gz.write(tarfile.TarInfo.create_pax_global_header({f"c{n}": "x" for n in range(500)}))
-        for n in range(200):
-            gz.write(tarfile.TarInfo(f"nota{n}.txt").tobuf())
-        gz.write(bytes(1024))
+        gz.write(tarfile.TarInfo.create_pax_global_header(campos) + tarfile.TarInfo("nota.txt").tobuf() + bytes(1024))
     assert "no es un backup" in _aplicar(str(ruta))["error"]
 
 
@@ -906,3 +915,33 @@ def test_no_se_restaura_si_la_copia_para_deshacerlo_no_se_podria_restaurar(cfg, 
     assert not resultado["ok"] and "demasiados archivos" in resultado["error"]
     assert _marca(cfg) == "despues"
     assert not list(backup_service.get_backup_dir().glob("*antes_de_restaurar*"))
+
+
+def test_deshacer_una_restauracion_sigue_aunque_lo_de_ahora_no_se_pudiera_restaurar(cfg, tmp_path, monkeypatch):
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    previa = _aplicar(archivo)["copia_previa"]
+    for n in range(5):
+        (cfg / f"nota{n}.txt").write_text("x")
+    with db() as conn:
+        set_state(conn, "marca", "despues")
+    monkeypatch.setattr(backup_service, "LIMITE_ARCHIVOS", 3)
+
+    resultado = _aplicar(str(backup_service.get_backup_dir() / previa))
+
+    assert resultado["ok"] and resultado["copia_previa"] is None
+    assert "restáurala para deshacerlo" not in resultado["message"]
+    assert _marca(cfg) == "antes"
+    assert (backup_service.get_backup_dir() / backup_service.NOMBRE_NO_RESTAURABLE).is_file()
+    assert [c["name"] for c in backup_service.list_config_backups()] == [previa]
+
+
+def test_una_copia_automatica_que_no_se_podria_restaurar_no_retira_las_buenas(cfg, monkeypatch):
+    buena = backup_service.crear_copia_automatica(conservar=1)["archive_name"]
+    for n in range(5):
+        (cfg / f"nota{n}.txt").write_text("x")
+    monkeypatch.setattr(backup_service, "LIMITE_ARCHIVOS", 3)
+
+    resultado = backup_service.crear_copia_automatica(conservar=1)
+
+    assert not resultado["ok"] and "demasiados archivos" in resultado["error"]
+    assert [f.name for f in backup_service.get_backup_dir().iterdir()] == [buena]

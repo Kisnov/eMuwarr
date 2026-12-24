@@ -451,3 +451,33 @@ def test_lo_que_llega_detras_de_un_cuerpo_comprimido_tambien_tiene_limite(http_f
 def test_identity_junto_a_gzip_no_cambia_nada(http_falso):
     http_falso.responde(respuesta(200, cuerpo=gzip.compress(b"[]"), headers={"Content-Encoding": "identity, gzip"}))
     assert http_cliente.pedir("GET", "http://nas:7878/", timeout=5).json() == []
+
+
+@pytest.mark.parametrize("ventana", [15, -15])
+def test_deflate_se_reconoce_aunque_el_primer_byte_llegue_solo(ventana):
+    compresor = zlib.compressobj(wbits=ventana)
+    cuerpo = compresor.compress(b"hola") + compresor.flush()
+    assert b"".join(http_cliente._descomprimidos([cuerpo[:1], cuerpo[1:]], "deflate")) == b"hola"
+
+
+def test_dos_codificaciones_seguidas_se_deshacen_en_orden(http_falso):
+    cuerpo = zlib.compress(gzip.compress(b"[]"))
+    http_falso.responde(respuesta(200, cuerpo=cuerpo, headers={"Content-Encoding": "gzip, deflate"}),
+                        respuesta(200, cuerpo=cuerpo, headers={"Content-Encoding": ", ".join(["gzip"] * 50)}))
+    assert http_cliente.pedir("GET", "http://nas:7878/", timeout=5).json() == []
+    with pytest.raises(http_cliente.ErrorConexion):
+        http_cliente.pedir("GET", "http://nas:7878/", timeout=5)
+
+
+def test_una_codificacion_intermedia_enorme_tambien_tiene_limite(http_falso, monkeypatch):
+    monkeypatch.setattr(http_cliente, "_MAX_BYTES_RESPUESTA", 100_000)
+    cuerpo = gzip.compress(gzip.compress(b"[]") + bytes(200_000))
+    http_falso.responde(respuesta(200, cuerpo=cuerpo, headers={"Content-Encoding": "gzip, gzip"}))
+    with pytest.raises(http_cliente.ErrorConexion, match="demasiado grande"):
+        http_cliente.pedir("GET", "http://nas:7878/", timeout=5)
+
+
+def test_con_limite_se_pide_sin_comprimir_aunque_se_pida_otra_cosa(http_falso):
+    http_falso.responde(respuesta(200, cuerpo=b"abc"))
+    http_cliente.pedir("GET", "http://nas:7878/", timeout=5, limite=3, cabeceras={"accept-encoding": "gzip"})
+    assert http_falso.ultima.headers.get_list("Accept-Encoding") == ["identity"]
