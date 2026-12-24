@@ -143,6 +143,19 @@ describe('Asistente de primera configuración', () => {
       expect(titulo()).toContain('Instancias')
     })
 
+    it('the key cannot change while it is being tested', async () => {
+      let answer = (_: Awaited<ReturnType<typeof testTrackerConnection>>) => {}
+      vi.mocked(testTrackerConnection).mockReturnValue(new Promise(resolve => { answer = resolve }))
+      await montar({ ...ESTADO, trackers: TRACKERS })
+      await elegir('nobs')
+      const key = () => contenedor.querySelector<HTMLInputElement>('#setup-campo-4')!
+      await escribir(key(), 'clave-nobs')
+      await pulsar(boton('Probar conexión')!)
+      expect(key().readOnly).toBe(true)
+      await act(async () => answer({ ok: true, service: 'nobs', status: 'ok', message: '' }))
+      expect(key().readOnly).toBe(false)
+    })
+
     it('changing tracker keeps a group typed, and an emptied one goes back to the default', async () => {
       await montar({ ...ESTADO, trackers: TRACKERS })
       const group = () => contenedor.querySelector<HTMLInputElement>('#setup-campo-6')!

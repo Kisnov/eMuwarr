@@ -55,17 +55,18 @@ function PasswordChecklist({ password }: { password: string }) {
 
 // Una API key: oculta como en Configuración, con un botón para verla antes de probarla (se pega a menudo con un
 // espacio de más). Lo que se escribe y lo que se envía no cambian.
-function CampoClave({ id, value, onChange, placeholder }: {
+function CampoClave({ id, value, onChange, placeholder, readOnly }: {
   id: string
   value: string
   onChange: (v: string) => void
   placeholder: string
+  readOnly?: boolean
 }) {
   const [visible, setVisible] = useState(false)
   return (
     <div className="setup-con-ojo">
       <input id={id} className="form-input setup-pr-ojo" type={visible ? 'text' : 'password'} value={value}
-        onChange={e => onChange(e.target.value)} placeholder={placeholder} autoComplete="off" spellCheck={false} />
+        onChange={e => onChange(e.target.value)} placeholder={placeholder} readOnly={readOnly} autoComplete="off" spellCheck={false} />
       <button type="button" className="setup-ojo" onClick={() => setVisible(v => !v)}
         aria-label={visible ? t('Ocultar la key') : t('Mostrar la key')} aria-pressed={visible}>
         <IconoOjo tachado={visible} size={16} />
@@ -669,7 +670,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
                       <ExternalLinkButtonIcon />
                     </a>
                   </label>
-                  <CampoClave id="setup-campo-4" value={trackerKey} onChange={v => { setTrackerKey(v); setTrackerTestResult(null) }} placeholder={t('API key de {name}', { name: tracker.name })} />
+                  <CampoClave id="setup-campo-4" value={trackerKey} onChange={v => { setTrackerKey(v); setTrackerTestResult(null) }} placeholder={t('API key de {name}', { name: tracker.name })} readOnly={trackerTesting} />
                 </div>
                 {isEmu && (
                   <div className="form-group">
