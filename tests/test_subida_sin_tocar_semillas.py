@@ -1363,6 +1363,103 @@ def test_the_checks_count_the_tagged_copy_another_tracker_prepared(entorno, unta
             change is None)
 
 
+@pytest.mark.parametrize("left_in, uncertain", [("EMU", False), ("", False), ("EMU", True)])
+def test_what_a_failed_try_left_for_another_tracker_does_not_block_the_tags(
+        entorno, untagged_mkv, monkeypatch, left_in, uncertain):
+    """Its hard link, in that tracker's folder or in the uploads folder itself, is removed first, and the checks know.
+    Not when that upload may be on its tracker: it could still be sent to qBittorrent."""
+    from emuwarez_uploadrr.services import upload_folder
+    from emuwarez_uploadrr.services.upload_execution import comun
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
+    monkeypatch.setattr(comun, "resultado_incierto", lambda _job: uncertain)
+    _modo(entorno, "solo_renombrar")
+    movie = _pelicula(entorno, untagged_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    old = entorno["uploads"] / left_in / f"{FICHERO}.mkv"
+    old.parent.mkdir(parents=True, exist_ok=True)
+    os.link(movie["f"], old)
+    entorno["conn"].execute(
+        """INSERT INTO upload_jobs (library_item_id, tracker, status, stage, title, path, source_path, prepared_path,
+                                     created_at, updated_at)
+            VALUES (?, 'emu', 'failed', 'x', 'X', '', '', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""",
+        (movie["id"], str(old)))
+    entorno["conn"].commit()
+
+    assert _language_check(entorno, movie["id"], tracker="nobs")["status"] == ("fail" if uncertain else "ok")
+    assert old.exists()  # asking changes nothing
+    r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")
+    assert r["job"]["status"] == ("failed" if uncertain else "ready"), r["logs"]
+    assert old.exists() == uncertain
+    if not uncertain:
+        assert _mkv_info(r["visto"]["prepared_path"])["pistas"][2][1] == "spa"
+
+
+def _with_stat(real, stat, monkeypatch):
+    """`real` with os.stat replaced only while it runs: everything else sees the true one."""
+    def run(*args):
+        with monkeypatch.context() as m:
+            m.setattr(os, "stat", stat)
+            return real(*args)
+    return run
+
+
+def test_a_symlink_a_deleted_upload_left_in_another_trackers_folder_is_seen(entorno, mkv_base, monkeypatch):
+    """That folder is a mount of its own, so it got a symlink; this one gets hard links and no row says who seeds."""
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("no"))
+    _modo(entorno, "solo_renombrar")
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    before = _sha(movie["f"])
+    (entorno["uploads"] / "EMU").mkdir(parents=True)
+    real_stat = os.stat
+
+    def mounted(path, *a, **k):
+        seen = real_stat(path, *a, **k)
+        return os.stat_result((*seen[:2], seen.st_dev + 1, *seen[3:]), {}) if str(path).endswith("/uploads/EMU") else seen
+    monkeypatch.setattr(upload_folder, "_several_disks", _with_stat(upload_folder._several_disks, mounted, monkeypatch))
+    os.symlink(movie["f"], entorno["uploads"] / "EMU" / "Otro.mkv")
+
+    r = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs")
+    assert r["job"]["status"] == "ready", r["logs"]
+    assert _sha(movie["f"]) == before
+
+
+def test_a_retry_with_its_own_corrections_does_not_take_another_trackers_file(entorno, untagged_mkv, monkeypatch):
+    """Its first try could not write them and linked the original, the very file the other upload seeds."""
+    from emuwarez_uploadrr.services import upload_folder
+    monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
+    _modo(entorno, "solo_renombrar")
+    movie = _pelicula(entorno, untagged_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
+    first = _subir(entorno, movie["id"], movie["proposal_id"])
+    _sent(entorno, first)
+    prepared = Path(first["visto"]["prepared_path"])
+    corrections = _picked(entorno, movie, "spa")
+    second = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs", remux_overrides_json=corrections)
+    own = Path(second["visto"]["prepared_path"])
+    own.unlink()
+    os.link(prepared, own)
+    entorno["conn"].execute("UPDATE upload_jobs SET status = 'failed', huellas_preparacion_json = "
+                            "(SELECT huellas_preparacion_json FROM upload_jobs WHERE id = ?) WHERE id = ?",
+                            (first["id"], second["id"]))
+    entorno["conn"].commit()
+
+    again = _subir(entorno, movie["id"], movie["proposal_id"], tracker="nobs", remux_overrides_json=corrections,
+                   retry_of_job_id=second["id"])
+    assert again["job"]["status"] == "ready", (again["job"]["error_message"], again["logs"])
+    assert not upload_folder.same_content(again["visto"]["prepared_path"], str(prepared))
+    assert "A mano" in _mkv_info(again["visto"]["prepared_path"])["pistas"][2]
+
+
+def test_what_already_went_to_this_tracker_is_not_shared_with_it(entorno, mkv_base):
+    _modo(entorno, "solo_renombrar")
+    movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
+    for tracker in ("emu", "nobs"):
+        _sent(entorno, _subir(entorno, movie["id"], movie["proposal_id"], tracker=tracker))
+    files = [(movie["id"], str(movie["f"]), f"{FICHERO}.mkv")]
+    for tracker, shared in (("nobs", False), ("dark", True)):
+        target, named = uq.planned_preparation(entorno["conn"], movie["id"], tracker, files)
+        assert uq.shared_preparation(entorno["conn"], target, movie["id"], tracker, named) == (shared, None)
+
+
 def _language_check(entorno, item_id: int, **kw) -> dict:
     from emuwarez_uploadrr.services.upload_checks import run_upload_checks
     return next(c for c in run_upload_checks(entorno["conn"], item_id, scope="content", **kw)["checks"]

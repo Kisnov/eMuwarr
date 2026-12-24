@@ -430,7 +430,7 @@ def same_place(path: str) -> str:
 def tracker_folder(root: str, tracker_id: Optional[str]) -> str:
     """The folder of `root` (an uploads folder) that holds the uploads to that tracker, named by its Uploadrr code."""
     from . import trackers
-    return os.path.join(root, trackers.obtener(tracker_id or trackers.POR_DEFECTO).uploadrr)
+    return os.path.join(root, trackers.obtener(trackers.id_of({"tracker": tracker_id})).uploadrr)
 
 
 def folder_of(path: str) -> Optional[tuple[str, str]]:
@@ -738,12 +738,25 @@ def reason_not_to_edit(file: str, conn, *, root: Optional[str] = None, replaced:
     return _symlinked_from_another_folder(file) or _seeded_through_symlink(file, conn)
 
 
+def _several_disks(roots: list[str]) -> bool:
+    """Whether uploads may live on more than one disk: several uploads folders, or a tracker's folder mounted apart."""
+    from . import trackers
+
+    def device(path: str) -> Optional[int]:
+        try:
+            return os.stat(path).st_dev
+        except OSError:  # not there yet: nothing in it
+            return None
+    return len(roots) > 1 or any(
+        device(tracker_folder(root, tk)) not in (None, device(root)) for root in roots for tk in trackers.TRACKERS)
+
+
 def _symlinked_from_another_folder(file: str) -> Optional[str]:
-    """With extra uploads folders, a file that now gets a hard link may still be seeded through a symlink in another
-    one, made before its disk had its own, and that row may be gone: so each is looked at, down to a pack inside a
-    tracker's folder. None if no symlink points at it; a folder that can't be read counts as one that might."""
+    """With several disks for the uploads (_several_disks), a file that now gets a hard link may still be seeded through
+    a symlink in another folder, whose row may be gone: so all are looked at, down to a pack inside a tracker's. None if
+    no symlink points at it; a folder that can't be read counts as one that might."""
     roots = uploads_roots()
-    if len(roots) == 1:
+    if not _several_disks(roots):
         return None
     real = os.path.realpath(file)
     for root in roots:

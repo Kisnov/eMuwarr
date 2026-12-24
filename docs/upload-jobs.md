@@ -89,7 +89,9 @@ the Uploadrr code). Content another tracker already seeds is hard linked there, 
 (`upload_queue._enlazar_en_su_carpeta`, `upload_folder.link_tree`), so each upload is deleted on its own. The paths differ but the
 content is one: `upload_folder.same_content` (same name and same inodes) decides whose `tmp/<name>`, screenshots and pieces
 it is, and Uploadrr's `mismo_contenido` (`uploadrr/src/utils/meta.py`) must agree. Both uploads share one path, as before, when it can't
-be linked, when the target name in that folder has no owner, and in the copies of an upload made outside eMuwarr. Uploads
+be linked, when the target name in that folder has no owner, and in the copies of an upload made outside eMuwarr. What a failed
+try to another tracker left under the same name is removed before preparing (`_left_in_other_folders`), so it doesn't count as
+sharing the original; not if that upload may be on its tracker. Uploads
 from before this seed from the uploads folder itself and are never moved; one to the same tracker still counts as taken there.
 
 «Subir también a…» (`services/also_upload.py`) creates those jobs for a completed upload to any tracker, to any other
