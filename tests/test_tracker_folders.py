@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.services import seeding_qbit, upload_folder
+from emuwarez_uploadrr.services import path_mapping, seeding_qbit, upload_folder
 from emuwarez_uploadrr.services import upload_queue as uq
 from emuwarez_uploadrr.services.upload_execution import capturas_alojadas as ca
 from emuwarez_uploadrr.services.upload_execution import get_upload_job
@@ -293,14 +293,22 @@ def test_a_pack_from_before_named_like_a_tracker_is_not_deleted_once_it_holds_up
     assert get_json_state(db_conn, ciclo_de_vida.ENLACES_POR_QUITAR) is None
 
 
-@pytest.mark.parametrize("where", ["alias", "deeper"])
-def test_deleting_an_upload_leaves_the_librarys_files_however_they_are_written(db_conn, uploads, tmp_path, where):  # noqa: F811
+@pytest.mark.parametrize("where", ["alias", "deeper", "mapped", "mapped by name", "windows"])
+def test_deleting_an_upload_leaves_the_librarys_files_however_they_are_written(
+        db_conn, uploads, tmp_path, monkeypatch, where):  # noqa: F811
     from emuwarez_uploadrr.database import set_json_state
     from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
     (tmp_path / "alias").symlink_to(uploads)
     if where == "alias":
         prepared = original = _file(uploads / "Movie.mkv")
         _peli(db_conn, str(tmp_path / "alias" / "Movie.mkv"))
+    elif where != "deeper":  # as Radarr or Sonarr sees it
+        prepared = original = _file(uploads / "Movie.mkv")
+        source, target, seen = {
+            "mapped": ("/data/up", uploads, "/data/up/Movie.mkv"), "windows": ("D:\\up", uploads, "D:\\up\\Movie.mkv"),
+            "mapped by name": ("/data/one.mkv", prepared, "/data/one.mkv")}[where]
+        monkeypatch.setattr(path_mapping, "get_path_mappings", lambda _c=None: [{"from": source, "to": str(target)}])
+        _peli(db_conn, seen)
     else:
         prepared = uploads / "Disc"
         original = _file(prepared / "BDMV" / "00001.m2ts")
@@ -308,6 +316,31 @@ def test_deleting_an_upload_leaves_the_librarys_files_however_they_are_written(d
     set_json_state(db_conn, ciclo_de_vida.ENLACES_POR_QUITAR, {"quitar": [str(prepared)], "siembra": []})
     ciclo_de_vida.quitar_enlaces_pendientes(db_conn, frozenset({str(prepared)}))
     assert original.exists()
+
+
+@pytest.mark.parametrize("sent", [True, False])
+def test_deleting_a_failed_upload_leaves_the_file_of_one_that_may_be_on_its_tracker(db_conn, uploads, sent):  # noqa: F811
+    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    shared = _file(uploads / "Movie.mkv")
+    item = _peli(db_conn, "/elsewhere/Movie.mkv")
+    failed = _trabajo(db_conn, item, status="failed", prepared_path=str(shared))
+    _trabajo(db_conn, item, tracker="nobs", status="failed", prepared_path=str(shared),
+             post_iniciado_at="2026-01-01 00:00:00" if sent else None)
+    assert delete_upload_job(failed, confirmation=DELETE_CONFIRMATION_TOKEN, conn=db_conn)["ok"]
+    assert shared.exists() is sent
+
+
+@pytest.mark.parametrize("same_item", [True, False])
+def test_preparing_an_upload_never_redoes_another_items_that_may_be_on_the_tracker(
+        db_conn, pipeline, same_item):  # noqa: F811
+    item = _peli(db_conn, str(pipeline.origen))
+    other = item if same_item else _peli(db_conn, "/elsewhere/Other.mkv")
+    there = _file(pipeline.destino.parent / "EMU" / pipeline.destino.name, b"already sent")
+    cut = _trabajo(db_conn, other, status="failed", prepared_path=str(there), post_iniciado_at="2026-01-01 00:00:00")
+    row = _run(db_conn, item, "emu")
+    logs = _logs(db_conn, row["id"])
+    assert (row["status"] == "failed", pipeline.preparados == []) == (not same_item, not same_item), logs
+    assert any(f"«{there.name}» es de la subida #{cut}" in m for m in logs) is not same_item
 
 
 def test_a_pack_named_like_a_tracker_leaves_that_trackers_uploads_alone(db_conn, uploads, tmp_path):  # noqa: F811

@@ -522,8 +522,9 @@ def quitar_enlaces_pendientes(conn, recien: frozenset[str] = frozenset()) -> Non
     pendientes = get_json_state(conn, ENLACES_POR_QUITAR)
     if not pendientes:
         return
-    filas = conn.execute("SELECT prepared_path, status NOT IN ('cancelled', 'failed') OR torrent_subido = 1 AS usa "
-                         "FROM upload_jobs WHERE prepared_path IS NOT NULL").fetchall()
+    # One that was cut while being sent counts as using it: it may be on its tracker.
+    filas = conn.execute("SELECT prepared_path, status NOT IN ('cancelled', 'failed') OR torrent_subido = 1 "
+                         "OR post_iniciado_at IS NOT NULL AS usa FROM upload_jobs WHERE prepared_path IS NOT NULL").fetchall()
     en_uso = set(get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) or []) | set(pendientes["siembra"]) | {
         f["prepared_path"] for f in filas if f["usa"]}
     # By where it is, not how it is spelled: the same uploads folder may be configured through an alias.

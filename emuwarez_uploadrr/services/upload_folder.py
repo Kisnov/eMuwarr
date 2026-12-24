@@ -434,10 +434,15 @@ def tracker_folder(root: str, tracker_id: Optional[str]) -> str:
 
 
 def holds_library_files(conn, path: str) -> bool:
-    """Whether a library item is `path` or is in it, whatever spelling the library has."""
-    name = os.path.basename(os.path.normpath(path))
-    return any(is_within(same_place(r["path"]), same_place(path)) for r in conn.execute(
-        "SELECT path FROM library_items WHERE instr(path || '/', ?) > 0", (f"/{name}/",)))
+    """Whether a library item is `path` or is in it, whatever spelling the library has: an alias, or the path Radarr or
+    Sonarr sees, with its mapping."""
+    from .path_mapping import get_path_mappings, resolve_local_path
+    name, mappings = os.path.basename(os.path.normpath(path)), get_path_mappings(conn)
+    # Only the ones with that name in their path, unless a mapping adds it.
+    wanted = "/" if any(name in m["to"].split("/") for m in mappings) else f"/{name}/"
+    here = same_place(path)
+    return any(is_within(same_place(resolve_local_path(r["path"], mappings=mappings)), here) for r in conn.execute(
+        r"SELECT path FROM library_items WHERE instr(replace(path, '\', '/') || '/', ?) > 0", (wanted,)))
 
 
 def is_tracker_folder(path: str) -> bool:

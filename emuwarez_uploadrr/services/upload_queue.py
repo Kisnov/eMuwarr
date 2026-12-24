@@ -1882,15 +1882,17 @@ def _links_in(entry: str, origen: str) -> list[str]:
     return found
 
 
-def _may_be_on_the_tracker(conn, path: str, job_id: int = 0) -> bool:
-    """Whether an upload that was cut while being sent prepared `path`, whatever spelling it recorded: it could still be
-    sent to qBittorrent from there."""
+def _uncertain_upload_at(conn, path: str, job_id: int = 0, *, not_of: int | None = None) -> int | None:
+    """The upload (of an item other than `not_of`) that was cut while being sent and prepared `path`, whatever spelling
+    it recorded: it may be on its tracker, and could still be sent to qBittorrent from there."""
     from .upload_execution.comun import resultado_incierto
     name = os.path.basename(os.path.normpath(path))
-    return any(os.path.basename(os.path.normpath(r["prepared_path"])) == name and resultado_incierto(r)
-               and _same_entry(r["prepared_path"], path) for r in rows_to_dicts(conn.execute(
-                   "SELECT status, post_iniciado_at, torrent_subido, prepared_path FROM upload_jobs "
-                   "WHERE status IN ('cancelled', 'failed') AND prepared_path IS NOT NULL AND id != ?", (job_id,)).fetchall()))
+    rows = rows_to_dicts(conn.execute(
+        "SELECT id, library_item_id, status, post_iniciado_at, torrent_subido, prepared_path FROM upload_jobs "
+        "WHERE status IN ('cancelled', 'failed') AND prepared_path IS NOT NULL AND id != ?", (job_id,)).fetchall())
+    return next((r["id"] for r in rows if os.path.basename(os.path.normpath(r["prepared_path"])) == name
+                 and (not_of is None or r["library_item_id"] != not_of) and resultado_incierto(r)
+                 and _same_entry(r["prepared_path"], path)), None)
 
 
 def _links_to_replace(origen: str, conn, destino: str) -> int:
@@ -1924,7 +1926,7 @@ def _left_in_other_folders(conn, destino: str, origenes: list[str]) -> list[str]
             continue
         if _subida_que_lo_usa(conn, path, 0) is not None or _destino_sin_dueno(conn, path, 0, origenes):
             continue
-        if _may_be_on_the_tracker(conn, path):
+        if _uncertain_upload_at(conn, path) is not None:
             continue
         # A failed upload that went up in place points at the library's own file.
         if any(_same_entry(o, path) for o in origenes) or holds_library_files(conn, path):
@@ -2540,7 +2542,7 @@ def _enlazar_en_su_carpeta(t: "_Trabajo") -> int | None:
     if any(_same_entry(f, destino) or os.path.dirname(os.path.abspath(f)) == os.path.abspath(destino)
            for _i, f, _n in t.ficheros if f) \
             or holds_library_files(t.conn, destino) or _destino_sin_dueno(t.conn, destino, t.job_id, []) \
-            or (not same_content(origen, destino) and _may_be_on_the_tracker(t.conn, destino, t.job_id)):
+            or (not same_content(origen, destino) and _uncertain_upload_at(t.conn, destino, t.job_id) is not None):
         return None
     apuntar(destino)  # before it exists, like any other path
     if not link_tree(origen, destino):
@@ -3038,7 +3040,8 @@ def _name_is_taken(t: _Trabajo, name: str, sources: list[str]) -> bool:
             return True
         if any(os.path.abspath(s) == os.path.abspath(path) for s in sources):
             continue
-        if _subida_que_lo_usa(t.conn, path, t.job_id) is not None or _destino_sin_dueno(t.conn, path, t.job_id, sources):
+        if _subida_que_lo_usa(t.conn, path, t.job_id) is not None or _destino_sin_dueno(t.conn, path, t.job_id, sources) \
+                or _uncertain_upload_at(t.conn, path, t.job_id, not_of=t.item_id) is not None:
             return True
     return False
 
@@ -3197,6 +3200,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
         otra = _subida_que_lo_usa(conn, t.destino_uploadrr, job_id)
         if otra is None and not t.compartida:
             otra = _used_elsewhere(t, raiz, nombre_destino)
+        if otra is None and not t.compartida:  # a retry of this item was confirmed by the user, another item's wasn't
+            otra = _uncertain_upload_at(conn, t.destino_uploadrr, job_id, not_of=t.item_id)
         # La misma subida a otro tracker: se comparte su fichero en vez de rehacerlo.
         de_otro_tracker = _preparada_para_otro_tracker(conn, t.destino_uploadrr, t) if otra is not None else None
         # Lo que ya hay en el destino y no explica ninguna subida no se rehace ni se apunta como propio: puede ser lo
