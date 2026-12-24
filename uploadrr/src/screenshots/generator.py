@@ -251,37 +251,36 @@ class ScreenshotGenerator:
 
     async def _generate_dvd(self, meta, filename, num_screens):
         disc_info = meta["discs"][0]
-        vobs = [
-            {"file": vob, "duration": float(ffmpeg.probe(vob)["format"]["duration"])}
-            for vob in sorted(glob.glob(f"{glob.escape(disc_info['path'])}/VTS_*_*.VOB"))
-            if float(ffmpeg.probe(vob)["format"]["duration"]) >= 60
-        ]
+        found = sorted(glob.glob(f"{glob.escape(disc_info['path'])}/VTS_*_*.VOB"))
+        # Only the title set MediaInfo describes, without its menu (_0): the others are extras or more episodes.
+        main_set = {f"VTS_{name}" for name in disc_info.get("main_set") or [] if not name.endswith("_0.VOB")}
+        vobs = self._long_vobs([f for f in found if Path(f).name in main_set]) or self._long_vobs(found)
         if not vobs:
             raise ValueError("No valid VOBs found")
 
         total_length = sum(vob["duration"] for vob in vobs)
-        screens_per_vob = max(1, num_screens // len(vobs))
-        extra_screens = num_screens % len(vobs)
         start_idx = self._next_index(filename)
         tasks = []
-        for vob_idx, vob in enumerate(vobs):
-            num = screens_per_vob + (1 if vob_idx < extra_screens else 0)
-            ss_times = self._generate_valid_ss_times(vob["duration"], num)
-            for t in ss_times:
-                # One running number across the VOBs: with an extra capture on the first ones, a per-VOB offset gave
-                # two captures the same file.
-                tasks.append(
-                    self._take_screenshot(
-                        vob["file"],
-                        f"{filename}-{start_idx + len(tasks)}.png",
-                        t,
-                        "none",
-                        self.ffdebug,
-                        vobs=vobs,
-                    )
-                )
+        for i, t in enumerate(self._generate_valid_ss_times(total_length, num_screens)):
+            file, ss_time = self._vob_at(vobs, t)
+            tasks.append(self._take_screenshot(file, f"{filename}-{start_idx + i}.png", ss_time, "none", self.ffdebug, vobs=vobs))
         results = await asyncio.gather(*tasks)
-        return await self._validate_and_retry(meta, results, vobs[0]["file"], filename, total_length, "none", num_screens, vobs)
+        return await self._validate_and_retry(meta, results, None, filename, total_length, "none", num_screens, vobs)
+
+    @staticmethod
+    def _long_vobs(files):
+        """The VOBs of a minute or more, in order."""
+        vobs = [{"file": f, "duration": float(ffmpeg.probe(f)["format"]["duration"])} for f in files]
+        return [vob for vob in vobs if vob["duration"] >= 60]
+
+    @staticmethod
+    def _vob_at(vobs, t):
+        """The VOB that holds second `t` of all of them in a row, and the second inside it."""
+        for vob in vobs[:-1]:
+            if t < vob["duration"]:
+                return vob["file"], t
+            t -= vob["duration"]
+        return vobs[-1]["file"], t
 
     async def _generate_file(self, meta, filename, uuid, num_screens, file_path):
         if not Path(file_path).is_file():
@@ -497,7 +496,8 @@ class ScreenshotGenerator:
         return bool(r) and Path(r[0]).exists() and self.min_image_size <= Path(r[0]).stat().st_size and not self.is_monochromatic(r[0])
 
     async def _validate_and_retry(self, meta, results, file, filename, length, keyframe, num_screens, vobs=None):
-        """Validate screenshots and retry missing ones, also those that came out almost black or flat."""
+        """Validate screenshots and retry missing ones, also those that came out almost black or flat. With `vobs` (a
+        DVD), `length` is that of all of them and each retry goes to the one its time falls in."""
 
         taken = [(r[0], r[1]) for r in results if self._is_usable_capture(r)]
         valid = [r for r in taken if not self.is_low_content(r[0])]
@@ -508,11 +508,12 @@ class ScreenshotGenerator:
             used_times = {t for _, t in taken}
             new_times = self._generate_valid_ss_times(length, missing, avoid_times=used_times)
             start_idx = self._next_index(filename)
+            places = [self._vob_at(vobs, t) if vobs else (file, t) for t in new_times]
             tasks = [
                 self._take_screenshot(
-                    file, f"{filename}-{start_idx + i}.png", t, keyframe, self.ffdebug, vobs=vobs, hdr=meta.get("hdr")
+                    source, f"{filename}-{start_idx + i}.png", t, keyframe, self.ffdebug, vobs=vobs, hdr=meta.get("hdr")
                 )
-                for i, t in enumerate(new_times)
+                for i, (source, t) in enumerate(places)
             ]
             retry_results = await asyncio.gather(*tasks)
             for r in retry_results:
