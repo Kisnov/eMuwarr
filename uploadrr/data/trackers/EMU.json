@@ -11,7 +11,7 @@
   "categories": [
     {"id": 1, "label": "Películas", "tokens": ["movie"]},
     {"id": 2, "label": "Series", "tokens": ["tv"]},
-    {"id": 3, "tokens": ["music"], "note": "Heredado de la tabla genérica de UNIT3D; la app nunca pasa -c music."},
+    {"id": 3, "tokens": ["music"], "note": "Heredado de la tabla genérica de UNIT3D; Uploadrr ya no sube música."},
     {"id": 4, "label": "Documentales", "tokens": []}
   ],
   "types": [

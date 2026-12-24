@@ -173,13 +173,13 @@ async def load_existing_meta(base_dir: Path, path: str, new_meta: Dict) -> Dict:
     meta_file = base_dir / "tmp" / Path(path).name / "meta.json"
     # fmt: off
     overwrite_keys = [
-        "anon", "aviso_baja_calidad", "base_desde", "base_dir", "category", "client", "debug","deezer_manual", "desc",
+        "anon", "aviso_baja_calidad", "base_desde", "base_dir", "category", "client", "debug", "desc",
         "descfile", "desclink", "draft", "dupe", "episode", "ffdebug", "freeleech", "full_dir",
         "hardcoded-subs", "imdb", "imghost", "mal", "manual_edition", "manual_episode", "manual_name",
-        "manual_season", "manual_source", "manual_type", "mbid_manual", "no_aka", "no_dub", "no_seed", "no_season", "no_tag",  "no_year",
+        "manual_season", "manual_source", "manual_type", "no_aka", "no_dub", "no_seed", "no_season", "no_tag",  "no_year",
         "nohash", "path", "personalrelease", "qbit_cat", "qbit_tag", "randomized", "rehash",
         "region", "resolution", "resume", "screens", "season", "skip_dupe_check", "skip_imghost_upload", "solo_cliente", "tag", "torrent_creation",
-        "trackers", "tmdb_manual", "unattended", "user_cover", "variante", "webdv", "youtube_manual",
+        "trackers", "tmdb_manual", "unattended", "variante", "webdv", "youtube_manual",
     ]
     # fmt: on
     my_meta = {
@@ -265,7 +265,7 @@ async def edit_meta(
         if edit_meta_dict.get("youtube_manual"):  # a corrected trailer goes straight to the description
             new_meta["youtube"], new_meta["youtube_tipo"] = new_meta["youtube_manual"], "Trailer"
 
-        reprocess_keys = ["tmdb_manual", "imdb", "mbid", "discogs"]
+        reprocess_keys = ["tmdb_manual", "imdb"]
         if any(key in edit_meta_dict for key in reprocess_keys):
             new_meta = await prep.gather_prep(meta=new_meta, mode="cli")
 

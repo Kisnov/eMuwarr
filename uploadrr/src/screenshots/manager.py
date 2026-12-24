@@ -27,11 +27,6 @@ class ScreenshotManager:
         # Un host caído se aparta solo durante este contenido: el siguiente vuelve a probarlo primero.
         self.uploader.failed_hosts.clear()
         try:
-            # Handle Music
-            if meta.get("is_music"):
-                return await self._handle_music(meta, tracker_whitelists)
-
-            # Handle Videos
             return await self._handle_video_content(meta, tracker_whitelists, task_widget)
 
         except AllHostsFailedError:
@@ -48,59 +43,6 @@ class ScreenshotManager:
         finally:
             await self._cleanup(meta)
             self._reset_terminal()
-
-    async def _handle_music(self, meta: Dict, tracker_whitelists: Dict[str, List[str]]) -> Dict:
-        """Handle music-specific cover and proof uploads"""
-        log.debug("Handling music content")
-        meta.setdefault("image_list", {"main": [], "episodes": {}})
-        image_list = meta["image_list"]
-        needs_upload = False
-
-        # Check if covers/proofs exist and need upload
-        if meta.get("user_cover") and not self._is_valid_url(meta.get("album_cover")):
-            needs_upload = True
-
-        if meta.get("back_cover") and not self._is_valid_url(meta.get("album_back")):
-            needs_upload = True
-
-        if meta.get("user_proof") and not self._is_valid_url(meta.get("user_proof")):
-            needs_upload = True
-
-        if needs_upload and not meta.get("skip_imghost_upload", False):
-            log.debug(">>> MUSIC UPLOAD PROCESS")
-
-            music_images = await self._prepare_music_images(meta)
-
-            if music_images:
-                meta["image_list"] = await self.uploader.upload_screenshots(
-                    meta, music_images, RehostManager._get_viable_hosts(self.config, meta, tracker_whitelists), tracker_whitelists
-                )
-
-                for img in meta["image_list"]["main"]:
-                    if img.get("local_file", "") == meta.get("user_cover"):
-                        meta["album_cover"] = img.get("raw_url")
-                    elif img.get("local_file", "") == meta.get("back_cover"):
-                        meta["album_back"] = img.get("raw_url")
-                    elif img.get("local_file", "") == meta.get("user_proof"):
-                        if "proof_url" not in meta:
-                            meta["proof_url"] = img.get("raw_url")
-
-        # Handle rehosting
-        if tracker_whitelists and needs_upload:
-            whitelist_hosts = set.union(*[set(wl) for wl in tracker_whitelists.values()])
-
-            def non_compliant(section):
-                return any(
-                    not RehostManager._en_hosts(img, whitelist_hosts)
-                    for img in section
-                    if isinstance(img, dict) and img.get("img_url")
-                )
-
-            if non_compliant(image_list["main"]):
-                log.debug(">>> REHOSTER CALLED FOR MUSIC")
-                await self.rehoster.ensure_compliance(meta, tracker_whitelists)
-
-        return meta
 
     async def _handle_video_content(self, meta: Dict, tracker_whitelists: Dict[str, List[str]], task_widget=None) -> Dict:
         """Handle existing movie/TV functionality"""
@@ -255,32 +197,6 @@ class ScreenshotManager:
                 log.debug(">>> REHOSTER CALLED")
                 await self.rehoster.ensure_compliance(meta, tracker_whitelists)
         return meta
-
-    async def _prepare_music_images(self, meta: Dict) -> Dict:
-        """Prepare music images (covers and proofs) for upload"""
-        music_images = {"main": [], "episodes": {}}
-
-        # Add front cover if needed
-        if meta.get("user_cover") and Path(meta["user_cover"]).exists() and not self._is_valid_url(meta.get("album_cover")):
-            music_images["main"].append({"local_file": meta["user_cover"], "type": "front_cover"})
-
-        # Add back cover if needed
-        if meta.get("back_cover") and Path(meta["back_cover"]).exists() and not self._is_valid_url(meta.get("album_back")):
-            music_images["main"].append({"local_file": meta["back_cover"], "type": "back_cover"})
-
-        # Add proof if needed
-        if meta.get("user_proof") and Path(meta["user_proof"]).exists():
-            proof_already_uploaded = any(
-                isinstance(img, dict)
-                and img.get("local_file", "").startswith("proof")
-                and {"img_url", "raw_url", "web_url"}.intersection(img.keys())
-                for img in meta.get("image_list", {}).get("main", [])
-            )
-
-            if not proof_already_uploaded:
-                music_images["main"].append({"local_file": meta["user_proof"], "type": "proof"})
-
-        return music_images
 
     def _is_valid_url(self, url):
         """Check if a URL is valid (not empty, not None, and looks like a URL)"""

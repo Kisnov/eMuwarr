@@ -1,4 +1,3 @@
-import os
 import platform
 import sys
 from pathlib import Path
@@ -7,17 +6,6 @@ import yaml
 
 from src.utils import eventos
 from src.utils.console import console, log
-
-
-def get_backup_name(path: str, suffix: str = "_bu") -> str:
-    """Generate a unique backup filename."""
-    base, ext = os.path.splitext(path)
-    counter = 1
-    new_path = f"{base}{suffix}{counter}{ext}"
-    while os.path.exists(new_path):
-        counter += 1
-        new_path = f"{base}{suffix}{counter}{ext}"
-    return new_path
 
 
 def load_yaml_config(path: Path) -> dict:

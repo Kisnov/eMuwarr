@@ -246,39 +246,6 @@ class MediaInfoHandler:
         if not mi and not bdinfo:
             raise ValueError(f"No MediaInfo for {uuid}: its audio is unknown")
 
-        # === Music mode === # TODO MAY NOT NEED ANYMORE? SCRAP or return
-        if meta.get("is_music", False):
-            tracks = mi.get("media", {}).get("track", []) if mi else []
-            audio_tracks = [t for t in tracks if t.get("@type") == "Audio"]
-
-            if not audio_tracks:
-                return "No Audio", "Unknown", False, False
-
-            track = audio_tracks[0]
-            fmt = track.get("Format", "Unknown")
-            channels = track.get("Channels", "Unknown")
-
-            if str(channels).isdigit():
-                channels = f"{int(channels)}.0"
-
-            if track.get("Language", "").lower() == "zxx":
-                meta["instrumental"] = True
-
-            CODEC_MAP = {
-                "DTS": "DTS",
-                "AAC": "AAC",
-                "AC-3": "DD",
-                "E-AC-3": "DDP",
-                "MLP FBA": "TrueHD",
-                "FLAC": "FLAC",
-                "Opus": "Opus",
-                "Vorbis": "Vorbis",
-                "PCM": "LPCM",
-            }
-            codec = CODEC_MAP.get(fmt, fmt)
-            return f"{codec} {channels}", channels, False, False
-
-        # === Video mode ===
         AUDIO_MAP = {
             "DTS": "DTS",
             "AAC": "AAC",

@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Dict, Tuple
 
 import ffmpeg
-import psutil
 from PIL import Image, ImageStat
 from pymediainfo import MediaInfo
 
@@ -656,18 +655,6 @@ class ScreenshotGenerator:
 
         return len(existing.get("main", [])) >= screens and files_exist(existing.get("main", []))
 
-    def _find_largest_m2ts(self, bdinfo):
-        stream_dir = Path(bdinfo["path"]) / "BDMV" / "STREAM"
-        if not stream_dir.exists():
-            raise FileNotFoundError(f"STREAM folder not found: {stream_dir}")
-
-        m2ts_files = list(stream_dir.glob("*.m2ts"))
-        if not m2ts_files:
-            raise FileNotFoundError(f"No .m2ts files found in: {stream_dir}")
-
-        largest_file = max(m2ts_files, key=lambda f: f.stat().st_size)
-        return str(largest_file)
-
     @staticmethod
     def _checked_duration(duration, source) -> float:
         if duration is None or duration <= 0:
@@ -794,12 +781,3 @@ class ScreenshotGenerator:
         finally:
             if os.path.exists(optimized):
                 os.remove(optimized)
-
-    @staticmethod
-    def kill_orphaned_ffmpeg() -> None:
-        for proc in psutil.process_iter(["pid", "name"]):
-            if "ffmpeg" in proc.info["name"]:
-                try:
-                    proc.terminate()
-                except Exception:
-                    pass

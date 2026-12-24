@@ -145,8 +145,8 @@ no compila nada. Lo que hay que mirar:
 | `UPLOADRR_UPLOADS_DIR` | `/data/uploads/emu` | Carpeta de subidas (sección 2). |
 | `UPLOADRR_EXTRA_UPLOADS_DIRS` | (vacía) | Una carpeta de subidas más por cada disco de media, separadas por `:` (sección 2). |
 | `EMUWARR_API_DOCS` | (no está) | Con `1`, la API publica su documentación interactiva en `/api/docs` y `/api/redoc` (y el esquema en `/api/openapi.json`). Apagada por defecto: cargan scripts de un CDN en el mismo origen que la sesión, así que actívala solo mientras la uses. |
-| `UPLOADRR_PATH` | (no está) | Carpeta de Uploadrr; sin ella, `/opt/Uploadrr`, la que trae la imagen. Solo para instalaciones sin Docker o desarrollo. |
-| `UPLOADRR_PYTHON` | (no está) | Intérprete de Python con el que se lanza Uploadrr; sin ella, el de la imagen. Solo para instalaciones sin Docker o desarrollo. |
+| `UPLOADRR_PATH` | (no está) | Carpeta de Uploadrr. Sin ella vale la que guardó una versión anterior y, si no hay ninguna, `/opt/Uploadrr`, la que trae la imagen. Solo para instalaciones sin Docker o desarrollo. |
+| `UPLOADRR_PYTHON` | (no está) | Intérprete de Python con el que se lanza Uploadrr. Sin ella vale el que guardó una versión anterior y, si no hay ninguno, el de la imagen. Solo para instalaciones sin Docker o desarrollo. |
 | `EMUWAREZ_ADMIN_PASSWORD` | (no está) | No va en el compose. La leen `web create-admin` y `web reset-password` para no pedir la contraseña por teclado (ver [He olvidado la contraseña](#he-olvidado-la-contraseña)). |
 | `volumes` | `/srv/emuwarr/config:/config` y `/srv/data:/data` | Cambia la parte del host por tus rutas. |
 

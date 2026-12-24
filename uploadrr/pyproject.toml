@@ -18,17 +18,6 @@ dev = [
 testpaths = ["tests"]
 pythonpath = ["."]
 
-# Lo heredado de Uploadrr que no se mantiene (README: «Solo se mantienen los trackers a los que sube eMuwarr») no
-# cuenta en la cobertura: la música.
-# El informe que va a Codecov ya sale sin ellos, y el mínimo del CI (--cov-fail-under) se mide sobre el mismo conjunto.
-[tool.coverage.run]
-omit = [
-    "src/musicprocessor.py",
-    "src/databases/musicbrainz.py",
-    "src/databases/discogs.py",
-    "src/databases/deezer.py",
-]
-
 [tool.ruff]
 line-length = 135
 select = ["E", "W", "F", "I"]

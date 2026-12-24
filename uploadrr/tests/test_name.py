@@ -67,12 +67,6 @@ def test_plantilla_personalizada_plana_y_de_disco():
     assert NameGenerator.get_template("MOVIE", "DISC", is_disc="BDMV", custom_templates=propia) == "{title} BD"
 
 
-def test_nombre_para_un_tracker_con_overrides():
-    meta = _meta(category="MOVIE", type="HDTV", title="X", year="2020", tag="-GRP")
-    nombre = asyncio.run(NameGenerator().generate_tracker_name(meta, "EMU", overrides={"title": "Y"}))
-    assert nombre == "Y 2020 -GRP".replace(" -", "-")
-
-
 def test_limpiar_el_nombre_de_fichero():
     assert NameGenerator.clean_filename('A: B/C  "D"?') == "A- B-C -D--"
 

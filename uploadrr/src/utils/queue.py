@@ -44,11 +44,6 @@ def expand_auto_queue(argv: List[str]) -> List[str]:
     return expanded
 
 
-def list_directory(directory: str) -> List[str]:
-    """List non-hidden files in directory."""
-    return [str(file.resolve()) for file in Path(directory).iterdir() if not file.name.startswith(".")]
-
-
 async def apply_delay(meta: Dict, config: Dict) -> None:
     """Apply delay between uploads if specified."""
     delay = meta.get("delay") or config.get("AUTO", {}).get("delay", 0)

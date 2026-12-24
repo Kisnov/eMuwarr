@@ -42,7 +42,7 @@ LABEL org.opencontainers.image.title="eMuwarr"
 LABEL org.opencontainers.image.description="Upload manager for eMuwarez with Radarr/Sonarr integration"
 LABEL org.opencontainers.image.source="https://github.com/Kisnov/eMuwarr"
 
-# System dependencies. mediainfo/ffmpeg/mktorrent are needed by the bundled
+# System dependencies. mediainfo/ffmpeg are needed by the bundled
 # Uploadrr (mediainfo also by our own nomenclature); mkvtoolnix (mkvmerge)
 # is what our own nomenclature uses to reorder/rename tracks.
 # mesa-vulkan-drivers: Vulkan por CPU para el libplacebo de ffmpeg, con el que Uploadrr saca las capturas de
@@ -53,7 +53,7 @@ LABEL org.opencontainers.image.source="https://github.com/Kisnov/eMuwarr"
 # APT_UPGRADE_DATE cambia cada día: sin él, la caché de buildx reutiliza esta capa y el upgrade no vuelve a correr.
 ARG APT_UPGRADE_DATE=unknown
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
-    mediainfo ffmpeg mktorrent mkvtoolnix mesa-vulkan-drivers libbluray2 \
+    mediainfo ffmpeg mkvtoolnix mesa-vulkan-drivers libbluray2 \
     && rm -rf /var/lib/apt/lists/*
 
 # mkbrr and go-bdinfo come from the go-tools stage; running them here (and loading libbluray) fails the build on a

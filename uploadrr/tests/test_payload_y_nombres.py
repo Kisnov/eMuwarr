@@ -1,11 +1,8 @@
 """What reaches the tracker in the upload form, and the names of remuxes and discs."""
 
-import asyncio
-
 import pytest
 
 from src.name import NameGenerator
-from test_name import _meta
 from test_unit3d import (  # noqa: F401 (fixtures)
     UPLOAD,
     _envio,
@@ -50,9 +47,3 @@ def test_custom_remux_templates_follow_the_source(source, name):
 def test_custom_remux_templates_without_a_source_use_the_first():
     custom = {"MOVIE": {"REMUX": {"DVD": "dvd", "BluRay": "bluray"}}}
     assert NameGenerator.get_template("MOVIE", "REMUX", "", custom_templates=custom) == "dvd"
-
-
-@pytest.mark.parametrize("no_tag, name", [(False, "X 2020-GRP"), (True, "X 2020")])
-def test_a_tracker_name_leaves_the_group_out_when_asked(no_tag, name):
-    data = _meta(category="MOVIE", type="HDTV", title="X", year="2020", tag="-GRP", no_tag=no_tag)
-    assert asyncio.run(NameGenerator().generate_tracker_name(data, "EMU")) == name

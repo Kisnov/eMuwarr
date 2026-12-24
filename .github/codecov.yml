@@ -13,7 +13,6 @@ coverage:
         informational: true
         paths: ["uploadrr/"]
 # El job uploadrr mide desde su carpeta: src/... es uploadrr/src/...
-# Lo heredado que no se mide se omite en uploadrr/pyproject.toml ([tool.coverage.run]), no aquí.
 fixes:
   - "^src/::uploadrr/src/"
 # El backend tarda ~4 min y uploadrr ~1: sin carryforward, mientras falta un informe el total cuenta solo el

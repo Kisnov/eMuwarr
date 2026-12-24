@@ -63,7 +63,7 @@ class ScreenshotUploader:
 
             for section, images in screens.items():
                 if section == "main":
-                    max_images = len(screens) if meta.get("is_music", False) else meta.get("screens", 3)
+                    max_images = meta.get("screens", 3)
                     uploaded = await self._upload_batch(meta, images, viable_hosts, meta["name"], max_images)
                     result["main"] = uploaded
 
@@ -87,21 +87,12 @@ class ScreenshotUploader:
             return []
 
         # Cada captura con su ruta: el resultado de cada una vuelve a su sitio aunque falle otra.
-        if meta.get("is_music", False):
-            pending = []
-            for img in images:
-                if "local_file" in img:
-                    resolved_path = Path(img["local_file"]).resolve()
-                    pending.append((img, str(resolved_path)))
-                    if not resolved_path.exists():
-                        log.warning(f"Music image file does not exist: {img['local_file']}")
-        else:
-            tmp_dir = self.base_dir / "tmp" / meta["uuid"]
-            pending = [
-                (img, (tmp_dir / img["local_file"]).as_posix())
-                for img in images[:max_images]
-                if "local_file" in img and Path(tmp_dir / img["local_file"]).exists()
-            ]
+        tmp_dir = self.base_dir / "tmp" / meta["uuid"]
+        pending = [
+            (img, (tmp_dir / img["local_file"]).as_posix())
+            for img in images[:max_images]
+            if "local_file" in img and Path(tmp_dir / img["local_file"]).exists()
+        ]
 
         if not pending:
             log.warning(f"No valid image paths found for {label}")

@@ -63,8 +63,7 @@ async def pre_upload_checks(
                 skipped_details.append((path, f"Dupe search failed on {tracker}"))
                 tracker_upload_ok[tracker] = False
                 continue
-            if not meta.get("is_music", False):
-                dupes = await common.filter_dupes(dupes, meta)
+            dupes = await common.filter_dupes(dupes, meta)
             meta, skipped = await dupe_check(dupes, meta, config, skipped_details, path, getattr(tracker_instance, "enlaces", None))
             if skipped:
                 skipped_details.append((path, f"Potential duplicate on {tracker}"))

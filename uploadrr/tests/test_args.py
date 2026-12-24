@@ -233,7 +233,7 @@ def test_una_fecha_manual_en_texto_se_convierte_o_se_descarta(fecha, esperada):
     assert apply_special_logic({"manual_date": fecha}).get("manual_date") == esperada
 
 
-@pytest.mark.parametrize("argv", [["-mbid", "no-es-un-uuid"], ["-res", "1081p"]])
+@pytest.mark.parametrize("argv", [["-c", "music"], ["-res", "1081p"]])
 def test_un_valor_invalido_aborta(argv):
     with pytest.raises(SystemExit):
         build_parser({}).parse_args(argv)

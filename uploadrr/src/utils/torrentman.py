@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import fnmatch
 import os
 import random
 import re
@@ -120,8 +119,6 @@ class TorrentMaker:
 
     async def _generate(self, torrent: Torrent, path: Path, output_path: Path, piece_size: int, method: Optional[str]):
         """Generate torrent file with consistent content rules."""
-        exclude_globs = torrent.exclude_globs
-        include_globs = torrent.include_globs
         threads = self.config["DEFAULT"].get("threads")
         if threads == "max":
             threads = os.cpu_count()
@@ -129,130 +126,12 @@ class TorrentMaker:
         output_path = output_path.resolve()
         progress = ProgressManager.get_instance()
 
-        if method == "torrenttools":
-            if self._check_tool("torrenttools"):
-                args = [
-                    "torrenttools",
-                    "create",
-                    "-a",
-                    self.tracker,
-                    "--private",
-                    "on",
-                    "--piece-size",
-                    str(2**piece_size),
-                    "--created-by",
-                    CREADO_POR,
-                    "--no-cross-seed",
-                    "-o",
-                    str(output_path),
-                ]
-                if threads:
-                    args.extend(["--threads", str(threads)])
-                for pattern in exclude_globs:
-                    if pattern != "._*":
-                        args.extend(["--exclude", pattern])
-                for pattern in include_globs:
-                    args.extend(["--include", pattern])
-                args.append(str(path))
-                await self._hash_spinner(args, "torrenttools")
-
-                # Validate output torrent
-                if not output_path.exists() or output_path.stat().st_size == 0:
-                    log.warning(f"Empty or missing torrent file at {output_path}. Falling back to torf...")
-                    await self.use_torf(torrent, path, output_path, piece_size)
-                    return
-            else:
-                progress.update("torrenttools not found in PATH, falling back to torf...")
-                await self.use_torf(torrent, path, output_path, piece_size)
-
-        elif method == "mktorrent":
-            if self._check_tool("mktorrent"):
-                if output_path.exists():
-                    try:
-                        output_path.unlink()
-                    except OSError as e:
-                        log.error(f"Failed to remove {output_path} ({e}), falling back to torf...")
-                        await self.use_torf(torrent, path, output_path, piece_size)
-                        return
-
-                if Path(path).is_dir() and exclude_globs:
-                    try:
-                        with tempfile.TemporaryDirectory() as temp_dir:
-                            temp_path = Path(temp_dir)
-                            original_name = Path(path).name
-                            target_dir = temp_path / original_name
-                            target_dir.mkdir()
-                            self._filter_directory_with_symlinks(path, target_dir, exclude_globs, include_globs)
-
-                            # Validate temporary directory contents
-                            temp_files = list(target_dir.rglob("*"))
-                            if not temp_files:
-                                log.warning(f"No files in temporary directory {target_dir} after filtering. Falling back to torf...")
-                                await self.use_torf(torrent, path, output_path, piece_size)
-                                return
-
-                            args = [
-                                "mktorrent",
-                                "-a",
-                                self.tracker,
-                                "-p",
-                                "-l",
-                                str(piece_size),
-                                "-s",
-                                "Uploadrr",
-                                "-o",
-                                str(output_path),
-                                target_dir,
-                            ]
-                            await self._hash_spinner(args, "mktorrent")
-
-                            # Validate output torrent
-                            if not output_path.exists() or output_path.stat().st_size == 0:
-                                log.warning(f"Empty or missing torrent file at {output_path}. Falling back to torf...")
-                                await self.use_torf(torrent, path, output_path, piece_size)
-                                return
-
-                    except (OSError, subprocess.CalledProcessError) as e:
-                        log.error(f"mktorrent failed ({e}), falling back to torf...")
-                        await self.use_torf(torrent, path, output_path, piece_size)
-                else:
-                    args = [
-                        "mktorrent",
-                        "-a",
-                        self.tracker,
-                        "-p",
-                        "-l",
-                        str(piece_size),
-                        "-s",
-                        "Uploadrr",
-                        "-o",
-                        str(output_path),
-                        str(path),
-                    ]
-                    try:
-                        await self._hash_spinner(args, "mktorrent")
-
-                        # Validate output torrent
-                        if not output_path.exists() or output_path.stat().st_size == 0:
-                            log.warning(f"Empty or missing torrent file at {output_path}. Falling back to torf...")
-                            await self.use_torf(torrent, path, output_path, piece_size)
-                            return
-
-                    except subprocess.CalledProcessError as e:
-                        log.error(f"mktorrent failed ({e}), falling back to torf...")
-                        await self.use_torf(torrent, path, output_path, piece_size)
-            else:
-                progress.update("mktorrent not found in PATH, falling back to torf...")
-                await self.use_torf(torrent, path, output_path, piece_size)
-
-        elif method == "mkbrr":
-            if self._check_tool("mkbrr"):
-                await self._use_mkbrr(torrent, path, output_path, piece_size, threads)
-            else:
-                progress.update("mkbrr not found in PATH, falling back to torf...")
-                await self.use_torf(torrent, path, output_path, piece_size)
-
-        else:  # Default to torf
+        if method in (None, "torf"):
+            await self.use_torf(torrent, path, output_path, piece_size)
+        elif self._check_tool("mkbrr"):  # also for a config.yaml that still asks for mktorrent or torrenttools
+            await self._use_mkbrr(torrent, path, output_path, piece_size, threads)
+        else:
+            progress.update("mkbrr not found in PATH, falling back to torf...")
             await self.use_torf(torrent, path, output_path, piece_size)
 
     async def _use_mkbrr(self, torrent: Torrent, path: Path, output_path: Path, piece_size: int, threads) -> None:
@@ -382,103 +261,6 @@ class TorrentMaker:
         torrent.verify_filesize(path)
         progress.update("Torf hashing complete")
 
-    def _filter_directory_with_symlinks(self, source_path: Path, dest_path: Path, exclude_globs: list, include_globs: list) -> None:
-        """Filter directory contents using symlinks to match exclusion rules for mktorrent, preserving directory structure."""
-        source_path = Path(source_path)
-        dest_path = Path(dest_path)
-
-        # Collect all files, including hidden ones
-        all_files = list(source_path.rglob("*")) + list(source_path.rglob(".*"))
-        log.debug(f"Found {len(all_files)} items in {source_path}: {[str(f) for f in all_files]}")
-
-        included_files = []
-        for item in all_files:
-            if not item.is_file():
-                log.debug(f"Skipping {item.name} (not a file, likely a directory)")
-                continue
-
-            relative_path = item.relative_to(source_path)
-            item_name = item.name
-
-            # Check exclusion
-            matching_exclude_patterns = [pat for pat in exclude_globs if fnmatch.fnmatch(item_name, pat)]
-            if matching_exclude_patterns:
-                log.debug(f"Excluding {relative_path} (matches exclude pattern(s): {', '.join(matching_exclude_patterns)})")
-                continue
-
-            if include_globs and not any(fnmatch.fnmatch(item_name, pat) for pat in include_globs):
-                log.debug(f"Excluding {relative_path} (does not match include pattern)")
-                continue
-
-            dest_item = dest_path / relative_path
-            dest_item.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                os.symlink(item, dest_item)
-                included_files.append(str(relative_path))
-            except OSError as e:
-                log.warning(f"Failed to create symlink for {relative_path}: {e}")
-                continue
-
-        log.debug(f"Included {len(included_files)} files in temporary directory {dest_path}: {included_files}")
-        if not included_files:
-            log.warning(
-                f"No files included in temporary directory {dest_path}. Check exclude/include patterns or source directory contents."
-            )
-
-    async def _hash_spinner(self, args, tool_name):
-        """Execute subprocess with feedback via ProgressManager."""
-        progress = ProgressManager.get_instance()
-        if not progress:
-            log.error("ProgressManager not initialized")
-            return
-        log.ddebug(f"Starting {tool_name} with args: {args}")
-        process = None
-        try:
-            progress.update(f"Hashing with {tool_name}...")
-            process = await asyncio.create_subprocess_exec(*args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            running_subprocesses.add(process)  # Add to global set for cleanup
-            log.ddebug(f"{tool_name} process started with PID: {process.pid}")
-            start_time = time.time()
-            stdout, stderr = await process.communicate()
-            end_time = time.time()
-            elapsed_time = end_time - start_time
-            log.ddebug(f"{tool_name} stdout: {stdout.decode().strip()}")
-            log.ddebug(f"{tool_name} stderr: {stderr.decode().strip()}")
-            log.debug(f"Hashed in {elapsed_time:.2f} seconds")
-            if process.returncode != 0:
-                safe_args = args.copy()
-                safe_args[2] = "OMITTED"
-                log.error(f"[bold red]{tool_name} failed with code {process.returncode}: {stderr.decode()}")
-                raise subprocess.CalledProcessError(process.returncode, args, stderr=stderr)
-        except FileNotFoundError:
-            log.error(f"[bold red]{tool_name} not found in system PATH")
-            raise
-        except asyncio.CancelledError:
-            log.debug(f"{tool_name} cancelled by SIGINT")
-            if process and process.returncode is None:
-                process.terminate()
-                try:
-                    await asyncio.wait_for(process.wait(), timeout=2)
-                except asyncio.TimeoutError:
-                    process.kill()
-                    await process.wait()
-            raise
-        except Exception as e:
-            log.error(f"Unexpected error in {tool_name}: {e}")
-            raise
-        finally:
-            if process:
-                if process.returncode is None:
-                    process.terminate()
-                    try:
-                        await asyncio.wait_for(process.wait(), timeout=2)
-                    except asyncio.TimeoutError:
-                        process.kill()
-                        await process.wait()
-                    log.debug(f"{tool_name} process forcefully terminated")
-                running_subprocesses.discard(process)
-            progress.update("Hashing complete")
-
     def _check_tool(self, tool_name: str) -> bool:
         return shutil.which(tool_name) is not None
 
@@ -603,7 +385,7 @@ async def edit_torrent(
 
 def _filtros(meta: dict) -> Tuple[list, list]:
     """Determine include/exclude filters based on metadata."""
-    if any(meta.get(k) for k in ["full_dir", "is_disc", "is_music"]):
+    if any(meta.get(k) for k in ["full_dir", "is_disc"]):
         desc = meta["uuid"] if meta.get("is_dir", False) else Path(meta["uuid"]).stem
         return ["._*", "description.txt", f"{desc}.txt"], []
     return ["*.*", "*sample.mkv", "!sample*.*", "._*"], ["*.mkv", "*.mp4", "*.ts"]

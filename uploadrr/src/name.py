@@ -70,12 +70,6 @@ class NameGenerator:
             "WEBRIP": "{title} {year} {aka} {season}{episode} {episode_title} {part} {cut} {ratio} {edition} {repack} {resolution} {uhd} {service} WEBRip {lang} {audio} {hdr} {video_encode}",
             "HDTV": "{title} {year} {aka} {season}{episode} {episode_title} {part} {cut} {ratio} {edition} {repack} {resolution} {source} {lang} {audio} {video_encode}",
         },
-        "MUSIC": {
-            "ALAC": "{artist} - {album} ({year}) {edition} [{service} {source} {type} {bit_depth}bit]",
-            "FLAC": "{artist} - {album} ({year}) {edition} [{service} {source} {type} {bit_depth}bit]",
-            "WAV": "{artist} - {album} ({year}) {edition} [{service} {source} {type} {bit_depth}bit]",
-            "default": "{artist} - {album} ({year}) {edition} [{service} {source} {type} {bitrate}]",
-        },
     }
     # fmt: on
 
@@ -86,7 +80,6 @@ class NameGenerator:
         source: str = None,
         is_disc: str = None,
         custom_templates: Optional[Dict] = None,
-        tracker: str = None,
     ) -> str:
         """Retrieve the appropriate naming template."""
         # Try custom templates first - handle flat structure
@@ -121,8 +114,6 @@ class NameGenerator:
 
         # Fall back to built-in templates (original logic)
         templates = NameGenerator.NAMING_TEMPLATES.get(category, {})
-        if category == "MUSIC":
-            return templates.get(media_type, templates["default"])
         if media_type == "DISC":
             return templates[media_type].get(is_disc, "")
         if media_type == "REMUX":
@@ -166,10 +157,6 @@ class NameGenerator:
             processed["aka"] = ""
         if processed.get("no_dub"):
             processed["lang"] = processed.get("lang", "").replace("DUBBED", "")
-
-        # Override source to WEB for MUSIC with service
-        if processed.get("category") == "MUSIC" and processed.get("service"):
-            processed["source"] = "WEB"
 
         return processed
 
@@ -216,39 +203,3 @@ class NameGenerator:
             return ""
         tag = "" if meta.get("no_tag") else meta.get("tag") or ""
         return name + tag if name and not name.endswith(tag or " ") else name
-
-    async def generate_tracker_name(
-        self, meta: Dict, tracker: str, custom_templates: Optional[Dict] = None, overrides: Optional[Dict] = None
-    ) -> str:
-        """Generate tracker-specific name with tracker-specific overrides."""
-        processed_meta = self._preprocess_meta_for_context(meta)
-        context = TemplateContext(processed_meta)
-
-        # Set tracker-specific overrides
-        if overrides:
-            context.set_overrides(overrides)
-
-        category, media_type = meta.get("category", ""), meta.get("type", "")
-        source, is_disc = meta.get("source", ""), meta.get("is_disc", "")
-
-        template = self.get_template(category, media_type, source, is_disc, custom_templates, tracker)
-
-        if not template:
-            tracker_name_notag = "NO_TEMPLATE_FOUND"
-        else:
-            try:
-                formatted_dict = context.to_dict()
-                tracker_name_notag = template.format(**formatted_dict)
-                tracker_name_notag = " ".join(tracker_name_notag.split())
-            except (KeyError, ValueError) as e:
-                log.warning(f"Tracker {tracker} template formatting error: {e}")
-                tracker_name_notag = "TEMPLATE_ERROR"
-
-        # Handle tag inclusion
-        tag = "" if meta.get("no_tag") or not meta.get("tag") else meta["tag"]
-        if "{tag}" in template:
-            tracker_name = tracker_name_notag  # Tag already included
-        else:
-            tracker_name = tracker_name_notag + tag
-
-        return tracker_name

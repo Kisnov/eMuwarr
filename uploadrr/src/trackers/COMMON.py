@@ -15,22 +15,6 @@ class COMMON:
     def __init__(self, config):
         self.config = config
 
-    async def unit3d_edit_desc(self, meta, tracker, comparison=False, desc_header="", whitelist=None):
-        raise NotImplementedError("This method should be called on DescGenerator instance.")
-
-    async def parseCookieFile(self, cookiefile):
-        """Parse a cookies.txt file and return a dictionary of key value pairs
-        compatible with requests."""
-
-        cookies = {}
-        with open(cookiefile, "r") as fp:
-            for line in fp:
-                if not re.match(r"^#", line) and not re.match(r"^\s*$", line):  # Simplified regex check
-                    lineFields = re.split(r"\s+", line.strip())  # Use regex for splitting on whitespace
-                    if len(lineFields) >= 7:  # Ensure enough fields exist
-                        cookies[lineFields[5]] = lineFields[6]
-        return cookies
-
     async def filter_dupes(self, dupes, meta):
         if meta["debug"]:
             console.log("[cyan]Pre-filtered dupes")

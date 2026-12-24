@@ -320,7 +320,6 @@ def upload_meta(tmp_path, monkeypatch, meta, tracker, signed_torrent):
         "imdb_info": {},
         "stream": 0,
         "sd": 0,
-        "is_music": False,
     }
 
 

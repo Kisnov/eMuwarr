@@ -42,12 +42,10 @@ CODIGOS_CHECKS = (
     ("No such tracker", "tracker_invalido"),
     ("Unknown type", "tipo_desconocido"),
 )
-python_cmd = sys.executable
 base_dir = Path(__file__).resolve().parent
 data_dir = base_dir / "data"
 config_path = data_dir / "config.yaml"
 legacy_config = data_dir / "config.py"
-old_config_path = data_dir / "backup" / "old_config.py"
 
 
 class Uploadrr:

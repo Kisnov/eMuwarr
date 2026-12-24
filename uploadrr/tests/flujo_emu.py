@@ -283,7 +283,7 @@ class Flujo:
         return "".join(json.dumps(limpiar(e), ensure_ascii=False) + "\n" for e in lineas)
 
     def crear_video(self, nombre: str, fichero: str = "") -> Path:
-        """An «mkv» (its bytes don't matter: mediainfo and ffmpeg are replaced) and its real mediainfo output.
+        """An «mkv» (its bytes don't matter: mediainfo and ffmpeg are replaced) with its real mediainfo output.
         `fichero` is its name on disk when it isn't the mediainfo entry's."""
         ruta = self.contenido / f"{fichero or nombre}.mkv"
         ruta.write_bytes(random.Random(1).randbytes(4096))
