@@ -897,16 +897,19 @@ def test_the_launch_judges_a_copy_by_its_sources_name(db_conn, pipeline, monkeyp
     assert seen == [name], _logs(db_conn, nobs)
 
 
-def test_a_copy_to_emuwarez_of_an_outside_upload_takes_its_own_name(db_conn, tmp_path):
-    """Its name on the other tracker follows other rules (_titulo_de_la_copia)."""
-    name = {"release_tag": "GRUPO"}
-    _iid, job_id, _ruta = _emu_completada(db_conn, tmp_path, tracker="nobs", nomenclature_snapshot_json=json.dumps(name))
-    source, item = _fila(db_conn, job_id), {"item_type": "movie"}
-    assert uq.copied_name(db_conn, source, item, "emu") == name
-    assert uq.copied_name(db_conn, source, {"item_type": "season"}, "emu") is None
-    db_conn.execute("UPDATE upload_jobs SET adoptada_qbit_hash = 'h' WHERE id = ?", (job_id,))
-    assert uq.copied_name(db_conn, source, item, "emu") is None
-    assert uq.copied_name(db_conn, source, item, "nobs") == name
+def test_the_name_a_copy_of_an_outside_upload_is_judged_by(db_conn, tmp_path):
+    """A (outside, no data of its name) → B (another tracker) → C (eMuwarez, with its own name)."""
+    iid, a, _ruta = _emu_completada(db_conn, tmp_path, tracker="nobs", adoptada_qbit_hash="h")
+    b = _trabajo(db_conn, iid, tracker="oe", copia_de_job_id=a, nomenclature_snapshot_json='{"release_tag": "B"}')
+    c = _trabajo(db_conn, iid, tracker="emu", copia_de_job_id=b, nomenclature_snapshot_json='{"release_tag": "C"}')
+
+    def name(source, tracker, kind="movie"):
+        return uq.copied_name(db_conn, _fila(db_conn, source), {"item_type": kind}, tracker)
+
+    # B's group is the one sent to a tracker that names the upload itself.
+    assert [name(source, "dark") for source in (a, b, c)] == [None, {"release_tag": "B"}, {"release_tag": "C"}]
+    assert [name(source, "emu") for source in (a, b)] == [None, None]
+    assert name(c, "dark", "season") is None
 
 
 @pytest.mark.parametrize("outside", [False, True])
@@ -917,8 +920,11 @@ def test_a_copy_keeps_the_snapshot_of_the_name_it_goes_out_with(db_conn, pipelin
     monkeypatch.setattr(nomenclature, "build_nomenclature_apply_plan", lambda *a, **k: {
         "status": "ready", "source_path": str(pipeline.origen), "nombre": "Peli.2024.mkv", "proposal": own,
         "raw_destination_path": None})
-    iid, source = _subida_a_emu_hecha(db_conn, pipeline, tracker="nobs", nomenclature_snapshot_json=json.dumps(sources),
-                                      adoptada_qbit_hash="h" if outside else None)
+    iid, source = _subida_a_emu_hecha(db_conn, pipeline, tracker="nobs", nomenclature_snapshot_json=json.dumps(sources))
+    if outside:  # the source is itself a copy of one
+        adopted = _trabajo(db_conn, iid, tracker="dark", status="completed", stage="completed", adoptada_qbit_hash="h")
+        db_conn.execute("UPDATE upload_jobs SET copia_de_job_id = ? WHERE id = ?", (adopted, source))
+        db_conn.commit()
     copy = _trabajo(db_conn, iid, tracker="emu", copia_de_job_id=source)
 
     uq._run_queued_job(copy)

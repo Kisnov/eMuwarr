@@ -1482,8 +1482,8 @@ def test_what_already_went_to_this_tracker_is_not_shared_with_it(entorno, mkv_ba
 
 
 def test_a_batch_judges_the_file_by_the_tracker_that_will_get_it(entorno, untagged_mkv, monkeypatch):
-    """With the real checks: eMuwarez's last upload is uncertain, so it gets nothing, and by its rules the untagged
-    original would be refused; the other tracker shares the tagged copy that upload prepared."""
+    """With the real checks: eMuwarez already has the torrent of a failed upload, so it gets nothing, and by its rules
+    the untagged original would be refused; the other tracker shares the tagged copy that upload prepared."""
     from emuwarez_uploadrr.services import batches, upload_folder
     from emuwarez_uploadrr.services.upload_checks import run_upload_checks
     monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
