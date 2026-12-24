@@ -5,6 +5,7 @@ import datetime
 import errno
 import gzip
 import io
+import json
 import logging
 import os
 import posixpath
@@ -46,9 +47,10 @@ PREFIJO_NO_RESTAURABLE = "emuwarez_no_restaurable_"
 _COPIAS_NO_RESTAURABLES = 3
 _COPIAS_ANTES_DE_RESTAURAR = 5
 _DIAS_REINTENTOS = 7
-# The dates of these two are those of the last restores that completed.
-_ULTIMA_RESTAURACION = ".ultima_restauracion"
-_PENULTIMA_RESTAURACION = ".penultima_restauracion"
+# After a failed restore, the copies its retries make hold what it left half done: only the first one has the original.
+# This file names the first copy of each of the last series, and says if the last series is still to complete.
+_SERIES = ".restauraciones.json"
+_SERIES_GUARDADAS = 5
 # Una restauración a la vez: dos se pisarían los ficheros, y la base de una podía quedar dada por migrada sin estarlo.
 _restaurando = threading.Lock()
 # Background threads of this process writing into the database right now (background_db_writer).
@@ -628,20 +630,26 @@ def _retirar_antiguas(carpeta: Path, prefijo: str, conservar: int, salvo: tuple[
     return retiradas
 
 
-def _se_puede_borrar_lo_anterior_a(carpeta: Path) -> float:
-    """After failed restores, the first of their copies is the only one of what there was, also once one completes:
-    none made since the last but one that completed is deleted, nor any of the last days."""
+def _leer_series(carpeta: Path) -> tuple[list[str], bool]:
+    """A series left for days is over: what there is now may be other than what its first copy has."""
     try:
-        penultima = (carpeta / _PENULTIMA_RESTAURACION).stat().st_mtime
-    except FileNotFoundError:
-        return 0
-    return min(penultima, time.time() - _DIAS_REINTENTOS * 86400)
+        datos = json.loads((carpeta / _SERIES).read_text(encoding="utf-8"))
+        reciente = time.time() - (carpeta / _SERIES).stat().st_mtime < _DIAS_REINTENTOS * 86400
+        return [str(n) for n in datos["primeras"]], bool(datos["abierta"]) and reciente
+    except (FileNotFoundError, ValueError, KeyError, TypeError):
+        return [], False
 
 
-def _apuntar_restauracion(carpeta: Path) -> None:
-    with suppress(FileNotFoundError):
-        (carpeta / _ULTIMA_RESTAURACION).replace(carpeta / _PENULTIMA_RESTAURACION)
-    (carpeta / _ULTIMA_RESTAURACION).touch()
+def _apuntar_serie(carpeta: Path, primeras: list[str], *, abierta: bool) -> None:
+    parcial = carpeta / f"{_SERIES}.part"
+    parcial.write_text(json.dumps({"primeras": primeras, "abierta": abierta}), encoding="utf-8")
+    parcial.replace(carpeta / _SERIES)
+
+
+def _retirar_las_de_antes(carpeta: Path, prefijo: str, conservar: int, *salvo: str) -> None:
+    """Without the originals of the last series nor the copies of the last days."""
+    _retirar_antiguas(carpeta, prefijo, conservar, salvo=(*salvo, *_leer_series(carpeta)[0]),
+                      hechas_antes_de=time.time() - _DIAS_REINTENTOS * 86400)
 
 
 def _se_podria_restaurar(copia: Path) -> bool:
@@ -1032,10 +1040,14 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                 if guardada:
                     guardada.unlink(missing_ok=True)
                 return {"ok": False, "dry_run": False, "error": motivo}
-            if guardada and previa["restaurable"]:
-                _retirar_antiguas(guardada.parent, PREFIJO_ANTES_DE_RESTAURAR, _COPIAS_ANTES_DE_RESTAURAR,
-                                  salvo=(path.name, guardada.name),
-                                  hechas_antes_de=_se_puede_borrar_lo_anterior_a(guardada.parent))
+            if guardada:
+                primeras, abierta = _leer_series(guardada.parent)
+                if not abierta:
+                    primeras = [*primeras, guardada.name][-_SERIES_GUARDADAS:]
+                _apuntar_serie(guardada.parent, primeras, abierta=True)
+                if previa["restaurable"]:
+                    _retirar_las_de_antes(guardada.parent, PREFIJO_ANTES_DE_RESTAURAR, _COPIAS_ANTES_DE_RESTAURAR,
+                                          path.name, guardada.name)
             resto = []
             for member in tar.getmembers():
                 if member.name != _DB_NAME or not member.isfile():
@@ -1120,10 +1132,8 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
     if guardada:
         # Only now: until an undo completes, the oldest one may be the only copy of what there was.
         try:
-            borrables = _se_puede_borrar_lo_anterior_a(guardada.parent)
-            _apuntar_restauracion(guardada.parent)
-            _retirar_antiguas(guardada.parent, PREFIJO_NO_RESTAURABLE, _COPIAS_NO_RESTAURABLES,
-                              hechas_antes_de=borrables)
+            _apuntar_serie(guardada.parent, _leer_series(guardada.parent)[0], abierta=False)
+            _retirar_las_de_antes(guardada.parent, PREFIJO_NO_RESTAURABLE, _COPIAS_NO_RESTAURABLES)
         except OSError as exc:  # the restore is done all the same
             logger.warning("No se pudieron borrar las copias antiguas: %s", texto_de_error(exc))
     if sesiones_cerradas:
