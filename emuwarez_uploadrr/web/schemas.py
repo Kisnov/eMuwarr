@@ -718,6 +718,12 @@ class MyTorrentsResponse(BaseModel):
     totales: MyTorrentsTotalsResponse
 
 
+class StatsTracker(BaseModel):
+    id: str
+    nombre: str
+    status: str = "active"  # "active" | "paused" | "closed": of the last two, what was last read is what there is
+
+
 class AccountStatsResponse(BaseModel):
     dias: int
     puntos: list[AccountPointResponse]

@@ -111,8 +111,8 @@ def _redactor(conn: sqlite3.Connection, job: Optional[dict], hide: bool,
 
 
 def _key_state(conn: sqlite3.Connection, tracker: trackers.Tracker) -> str:
-    if trackers.pause_reason(conn, tracker):
-        return "en pausa"
+    if trackers.hold_reason(conn, tracker):
+        return "cerrado" if tracker.closed else "en pausa"
     return "con clave" if trackers.tiene_clave(conn, tracker) else "sin clave"
 
 

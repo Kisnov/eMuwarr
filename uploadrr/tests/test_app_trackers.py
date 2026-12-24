@@ -69,6 +69,14 @@ def test_a_tracker_whose_ids_are_unchecked_is_not_loaded_to_upload_to_it(carpeta
     assert load_trackers(["EMU"], CONFIG) == {}
 
 
+def test_a_closed_tracker_is_loaded_for_nothing(carpeta):
+    """`site.status` closed: not to upload, nor to take a .torrent that was there (`--solo-cliente`, `--base-desde`)."""
+    raw = json.loads((Path(__file__).resolve().parents[1] / "data" / "trackers" / "EMU.json").read_text(encoding="utf-8"))
+    raw["site"]["status"] = "closed"
+    (carpeta / "EMU.json").write_text(json.dumps(raw), encoding="utf-8")
+    assert load_trackers(["EMU"], CONFIG) == {} == load_trackers(["EMU"], CONFIG, for_upload=False)
+
+
 @pytest.mark.parametrize("break_it", [
     lambda raw: "{not json",
     lambda raw: json.dumps({**raw, "version": 1}),

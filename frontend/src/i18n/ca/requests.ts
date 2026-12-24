@@ -191,6 +191,7 @@ export const requests: Record<string, string> = {
   'Temporadas': 'Temporades',
   'Aún no se ha leído el catálogo de {tracker}: sincronízalo para saber qué tiene ya.': "Encara no s'ha llegit el catàleg de {tracker}: sincronitza'l per saber què té ja.",
   '{tracker} está en pausa: reanúdalo en Configuración o elige otro.': "{tracker} està en pausa: reprèn-lo a Configuració o tria'n un altre.",
+  '{tracker} ha cerrado: ya no se le puede pedir nada.': "{tracker} ha tancat: ja no s'hi pot demanar res.",
   'Aún no se han leído enteras las peticiones de {tracker}: sincronízalas para no pedir algo que ya está pedido.': "Encara no s'han llegit senceres les peticions de {tracker}: sincronitza-les per no demanar una cosa que ja està demanada.",
   'Nada para pedir ahora.': 'Ara no hi ha res per demanar.',
   'En el formulario pon: {lista}.': 'Al formulari posa: {lista}.',

@@ -67,6 +67,9 @@ class Tracker:
     ids_checked: bool = False
     # Its UNIT3D serves /api/requests/filter. False (OnlyEncodes+ answers 404 «route not found»): the requests sync skips it.
     has_requests_api: bool = True
+    # The site is gone (`site.status` closed): nothing calls it, whatever key is saved, and it is never offered.
+    closed: bool = False
+    old_domains: tuple[str, ...] = ()  # hosts it had before: its old torrents still name them (seeding_qbit)
     requests_per_minute: int | None = None
     validation: TrackerValidation = TrackerValidation()
     # Its description (`upload` in its file): False, never the title logo nor a pack's other episodes' screenshots,
@@ -113,6 +116,7 @@ def from_definition(definition: dict) -> Tracker:
         group_required_types=rules["group_required_types"], group_only_types=tuple(rules["group_only_types"].items()),
         ids_checked=site["ids_checked"],
         has_requests_api=site["requests_api"], requests_per_minute=rules["requests_per_minute"],
+        closed=site["status"] == "closed", old_domains=site["old_domains"],
         logo=definition["upload"]["logo"], episode_screens=definition["upload"]["episode_screens"],
         thumbnail_width=definition["upload"]["thumbnail_width"])
 
@@ -173,7 +177,7 @@ def nombre_de(uploadrr: str) -> str:
 
 
 def tiene_clave(conn, tracker: Tracker) -> bool:
-    """Si su clave de API está puesta en Configuración (`<prefijo>.api_key`) and the tracker is not paused."""
+    """Si su clave de API está puesta en Configuración (`<prefijo>.api_key`) and the tracker is neither paused nor closed."""
     from .settings import ajuste_de_tracker  # settings importa este módulo: aquí, no arriba
     return bool((ajuste_de_tracker(conn, "api_key", tracker.id) or "").strip())
 
@@ -186,15 +190,26 @@ def pause_reason(conn, tracker: Tracker) -> str | None:
     return t("{nombre} está en pausa: reanúdalo en Configuración.", nombre=tracker.nombre)
 
 
+def hold_reason(conn, tracker: Tracker) -> str | None:
+    """What to say instead of «falta su clave» when the tracker can't be used with one either: closed or paused."""
+    if tracker.closed:
+        return t("{nombre} ha cerrado: ya no se lee ni se le sube nada. Lo que tenías allí se conserva.",
+                 nombre=tracker.nombre)
+    return pause_reason(conn, tracker)
+
+
 def no_key_reason(conn) -> str:
-    """Why no tracker is read: none has a key, or the ones that have it are paused."""
+    """Why no tracker is read: none has a key, or the ones that have it are paused or closed."""
+    from .settings import saved_tracker_key
     if any(pause_reason(conn, tracker) for tracker in TRACKERS.values()):
         return t("Los trackers con clave están en pausa en Configuración")
+    if any(tracker.closed and saved_tracker_key(conn, tracker) for tracker in TRACKERS.values()):
+        return t("El tracker de la clave guardada ha cerrado: pon la de otro en Configuración")
     return t("Sin ninguna API key de tracker en Configuración")
 
 
 def with_key(conn) -> list[Tracker]:
-    """The trackers whose account the app can read: those with their key set and not paused, whichever they are. Unlike para_subir, a
+    """The trackers whose account the app can read: those with their key set, not paused nor closed. Unlike para_subir, a
     tracker whose ids are not checked yet is here, so its existing uploads keep being read."""
     return [t for t in TRACKERS.values() if tiene_clave(conn, t)]
 
@@ -216,6 +231,8 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     tracker = TRACKERS.get(tracker_id)
     if tracker is None:
         return t("Tracker desconocido: {tracker}.", tracker=repr(tracker_id))
+    if tracker.closed:
+        return hold_reason(conn, tracker)
     if not tracker.ids_checked:
         return t("Todavía no se sube a {nombre}: faltan por comprobar los ids de su formulario de subida.",
                  nombre=tracker.nombre)
@@ -231,5 +248,5 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
 __all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR",
            "definitions_dir", "from_definition", "load_trackers", "file_as_read", "files_as_read", "EMU",
            "TRACKERS", "POR_DEFECTO", "obtener", "id_of",
-           "tiene_clave", "with_key", "para_subir", "default_among", "motivo_para_no_subir", "pause_reason",
+           "tiene_clave", "with_key", "para_subir", "default_among", "motivo_para_no_subir", "pause_reason", "hold_reason",
            "no_key_reason"]

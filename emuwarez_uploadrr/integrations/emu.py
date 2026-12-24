@@ -20,7 +20,7 @@ from .limitador_compartido import segundos_retry_after
 from .. import __version__, i18n
 from ..constants import EMU_BASE_URL
 from ..models import RequestItem
-from ..services.trackers import files_as_read
+from ..services.trackers import TRACKERS, files_as_read
 
 logger = logging.getLogger("emuwarez.emu")
 
@@ -200,6 +200,11 @@ def cliente(api_key: str, base_url: str | None = None, enviar=None, *, tracker: 
     conexión, que quiere los errores de http_cliente. Otro UNIT3D va con su `base_url` y su `tracker` (NOBS, MNV).
     The `X-RateLimit-*` headers of every answer go to the limiter, so it counts what other apps spend too. A long walk
     with a key the tracker rejected fails before asking (`clave_rechazada`)."""
+    if closed := next((tr for tr in TRACKERS.values() if tr.uploadrr == tracker and tr.closed), None):
+        # Last barrier, whoever asks: the address may belong to someone else now, and the key would go to them.
+        raise IntegrationError(i18n.t("{nombre} ha cerrado: ya no se lee ni se le sube nada. Lo que tenías allí se conserva.",
+                                      nombre=closed.nombre))
+
     def cuota(cabeceras: Any) -> None:
         emu_limitador.sincronizar(api_key, cabeceras, tracker)
 

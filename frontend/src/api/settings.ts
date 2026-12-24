@@ -53,6 +53,8 @@ export interface SettingsData {
   other_trackers: OtherTracker[]
   // The trackers paused, eMuwarez too: they keep their key, but are neither read nor uploaded to.
   paused_trackers?: string[]
+  // The ones whose site is gone (`site.status` in their file).
+  closed_trackers?: string[]
   marcas_por_tracker?: Record<string, MarcasTracker>
   emu_username: string | null
   uploadrr_timeout: number

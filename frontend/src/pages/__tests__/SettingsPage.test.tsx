@@ -437,6 +437,23 @@ describe('Configuración: the shared form', () => {
     expect(vi.mocked(updateSettings).mock.calls[1][0]).not.toHaveProperty('tracker_paused')
   })
 
+  it('a closed tracker says so and only lets its saved key be removed', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), closed_trackers: ['emu', 'nobs'] }))
+    await montar()
+    const nobs = document.querySelector('.aj-tracker[data-name="N.O.B.S"]')!
+    expect(nobs.querySelector('.aj-tracker__estado')?.textContent).toBe('Cerrado')
+    expect(document.querySelector('[data-area="emuwarez"] .aj-cab .aj-estado')?.textContent).toBe('Cerrado')
+    expect(nobs.querySelector('input')).toBeNull()
+    expect(nobs.textContent).toContain('N.O.B.S ha cerrado')
+    // eMuwarez's area keeps what is not its account: the groups you upload with.
+    expect(document.querySelector('[data-area="emuwarez"] input[type="password"]')).toBeNull()
+    expect(document.querySelector('[data-area="emuwarez"] .aj-grupos')).not.toBeNull()
+
+    await pulsar([...nobs.querySelectorAll('button')].find(b => b.textContent === 'Quitar la clave')!)
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[0][0].clear).toEqual(['nobs_api_key'])
+  })
+
   it('una URL de qBittorrent inválida no se guarda', async () => {
     await montar()
     await escribir(campo('URL del WebUI'), 'qbit.local')

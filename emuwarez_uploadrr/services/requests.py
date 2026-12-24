@@ -27,7 +27,7 @@ from .request_readiness import _biblioteca, evaluate_request_readiness, refresh_
 from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .tasks import start_task, finish_task
 from .tmdb_titles import tmdb_configured
-from .trackers import EMU, TRACKERS, Tracker, no_key_reason
+from .trackers import EMU, TRACKERS, Tracker, no_key_reason, with_key
 from .settings import ajuste_de_tracker, is_paused, saved_tracker_key
 from .compatibility import (
     match_request_to_library,
@@ -165,11 +165,27 @@ def trackers_to_read(conn: sqlite3.Connection) -> list[tuple[Tracker, str]]:
     return [(tr, key) for tr, key in keys if (key or "").strip()]
 
 
+def forget_closed_trackers(conn: sqlite3.Connection) -> int:
+    """Deletes the requests of the trackers that have closed (nobody can fill them), at startup: a tracker only closes
+    with a new version of the app, and with no other tracker's key no sync would run to do it."""
+    removed = 0
+    for tracker in TRACKERS.values():
+        if tracker.closed:
+            removed += borrar_peticiones(conn, "tracker = ?", (tracker.id,))
+            if get_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, tracker)) == "1":
+                set_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, tracker), "")
+    conn.commit()
+    if removed:
+        logger.info("Borradas %d peticiones de trackers que han cerrado", removed)
+        rematch_in_background()  # a title that matched one of these may match one of another tracker
+    return removed
+
+
 def reason_nothing_to_read(conn: sqlite3.Connection) -> Optional[str]:
     """Why there are no requests to read, or None if some tracker has them."""
     if trackers_to_read(conn):
         return None
-    if any(is_paused(conn, tr) for tr in TRACKERS.values() if tr.has_requests_api):
+    if any(is_paused(conn, tr) or (tr.closed and not with_key(conn)) for tr in TRACKERS.values() if tr.has_requests_api):
         return no_key_reason(conn)
     return t("Ningún tracker con peticiones tiene su API key en Configuración")
 
@@ -340,7 +356,7 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
         con_clave = {tracker.id for tracker, _ in a_leer}
         # Those of a paused one (or just resumed) stay as they were last read.
         sin_clave = [tr for tr in TRACKERS.values() if tr.id not in con_clave and not is_paused(conn, tr)
-                     and not saved_tracker_key(conn, tr)]
+                     and (tr.closed or not saved_tracker_key(conn, tr))]
         imported, removed = 0, sum(borrar_peticiones(conn, "tracker = ?", (tr.id,)) for tr in sin_clave)
         for quitado in sin_clave:
             # Sin base: al volver a poner la clave, sus peticiones no son nuevas y no se avisa de todas.

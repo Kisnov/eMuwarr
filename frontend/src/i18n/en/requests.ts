@@ -201,6 +201,7 @@ export const requests: Record<string, string> = {
   'Temporadas': 'Seasons',
   'Aún no se ha leído el catálogo de {tracker}: sincronízalo para saber qué tiene ya.': '{tracker}\'s catalog hasn\'t been read yet: sync it to know what it already has.',
   '{tracker} está en pausa: reanúdalo en Configuración o elige otro.': "{tracker} is paused: resume it in Settings or choose another.",
+  '{tracker} ha cerrado: ya no se le puede pedir nada.': "{tracker} has closed: nothing can be requested there any more.",
   'Aún no se han leído enteras las peticiones de {tracker}: sincronízalas para no pedir algo que ya está pedido.': '{tracker}\'s requests haven\'t been fully read yet: sync them so you don\'t request something already requested.',
   'Nada para pedir ahora.': 'Nothing to request right now.',
   'En el formulario pon: {lista}.': 'In the form, set: {lista}.',

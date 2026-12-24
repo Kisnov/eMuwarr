@@ -64,11 +64,14 @@ function marcasTrackersDe(s: SettingsData, tags: string[]): Record<string, Marca
 // eMuwarez's key is required only while no other tracker that can be uploaded to has one, paused or not: an upload
 // asks for its own tracker's.
 export function otherTrackerHasKey(s: SettingsData | null | undefined): boolean {
-  return (s?.other_trackers ?? []).some(o => o.configured && o.ids_checked)
+  return (s?.other_trackers ?? []).some(o => o.configured && o.ids_checked && !isClosed(s, o.id))
 }
 
 // Paused in the saved settings (the form's own switch may be ahead of them).
 export const isPaused = (s: SettingsData | null | undefined, id: string) => !!s?.paused_trackers?.includes(id)
+
+// Its site is gone: nothing calls it, and its saved key can only be removed.
+export const isClosed = (s: SettingsData | null | undefined, id: string) => !!s?.closed_trackers?.includes(id)
 
 // A key on one side only counts too: a paused tracker that is resumed is no longer in the form's signature.
 const changedKeys = (base: Record<string, string>, actual: Record<string, string>) =>

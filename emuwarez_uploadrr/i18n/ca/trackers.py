@@ -5,6 +5,11 @@ trackers: dict[str, str] = {
         "El .torrent de la pujada anterior només és a {trackers}, en pausa o sense la seva clau: mira-ho a Configuració.",
     '{nombre} está en pausa: reanúdalo en Configuración.': "{nombre} està en pausa: reprèn-lo a Configuració.",
     'Los trackers con clave están en pausa en Configuración': 'Els trackers amb clau estan en pausa a Configuració',
+    '{nombre} ha cerrado: ya no se lee ni se le sube nada. Lo que tenías allí se conserva.':
+        "{nombre} ha tancat: ja no se'n llegeix res ni s'hi puja. El que hi tenies es conserva.",
+    'El tracker de la clave guardada ha cerrado: pon la de otro en Configuración':
+        'El tracker de la clau desada ha tancat: posa la d\'un altre a Configuració',
+    '{nombre} ha cerrado: no se guarda ninguna clave suya.': "{nombre} ha tancat: no se'n desa cap clau.",
     'Tracker desconocido: {tracker}.': 'Tracker desconegut: {tracker}.',
     'Todavía no se sube a {nombre}: faltan por comprobar los ids de su formulario de subida.': 'Encara no es puja a {nombre}: falta comprovar els ids del seu formulari de pujada.',
     'Falta la clave de API de {nombre}: ponla en Configuración → Otros trackers.': "Falta la clau d'API de {nombre}: posa-la a Configuració → Altres trackers.",

@@ -13,7 +13,7 @@ Only import Codeberg changes deliberately, by hand, with credit in the commit. T
   Keep per-item flags in `overwrite_keys`. Only `-a` makes an upload anonymous.
 - For [tracker changes](../docs/trackers.md#adding-a-unit3d-tracker) use one JSON file and a logo,
   never revive inherited classes. Use generic `Unit3dConTabla`. Refuse unchecked IDs even by hand
-  (existing torrents may be retrieved). Raise `tracker_files` and app `TRACKER_FILES_READER` together
+  (existing torrents may be retrieved) and load nothing for a closed tracker. Raise `tracker_files` and app `TRACKER_FILES_READER` together
   for any reader behavior change. Keep the three shared modules byte-identical with the app.
 - A failed duplicate search raises `DupeSearchError`. Exit 0 only for an actual upload, except in
   client-only mode. Failures, duplicates, missing media, TMDb misses and exceptions exit 1.

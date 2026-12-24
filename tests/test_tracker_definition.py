@@ -197,6 +197,40 @@ def test_each_file_is_kept_as_it_was_read():
     assert trackers.file_as_read(dataclasses.replace(trackers.EMU, uploadrr="NEW")) is None
 
 
+@pytest.mark.parametrize("site, closed, old", [
+    ({}, False, ()), ({"status": "open"}, False, ()),
+    ({"status": "closed", "old_domains": ["old.example"]}, True, ("old.example",)),
+])
+def test_a_file_says_whether_its_tracker_closed_and_its_old_domains(tmp_path, site, closed, old):
+    raw = _minimal()
+    raw["site"].update(site)
+    row = trackers.from_definition(td.load(_write(tmp_path, raw)))
+    assert (row.closed, row.old_domains) == (closed, old)
+
+
+@pytest.mark.parametrize("site", [
+    {"status": "shut"}, {"status": True}, {"old_domains": "old.example"}, {"old_domains": ["https://old.example"]},
+    {"old_domains": ["www.old.example"]}, {"old_domains": ["Old.example"]}, {"old_domains": ["old.example/x"]},
+    {"old_domains": ["example"]}, {"old_domains": ["old.example", "old.example"]},
+], ids=repr)
+def test_a_wrong_status_or_old_domain_is_an_error(site):
+    raw = _minimal()
+    raw["site"].update(site)
+    with pytest.raises(td.DefinitionError, match="status|old_domains"):
+        td.validate(raw)
+
+
+@pytest.mark.parametrize("old", ["emu-warez.com", "emuwarez.com", "tracker.emuwarez.com"])
+def test_two_trackers_cannot_share_a_host(tmp_path, old):
+    """The torrents of one would pass for the other's."""
+    _write(tmp_path, _raw("EMU"))
+    raw = _minimal()
+    raw["site"]["old_domains"] = [old]
+    _write(tmp_path, raw)
+    with pytest.raises(td.DefinitionError, match="share a host"):
+        td.load_all(tmp_path)
+
+
 def test_a_folder_that_cannot_be_listed_is_an_error_not_a_folder_with_no_files(tmp_path, monkeypatch):
     assert td.load_all(tmp_path / "missing") == []  # no folder, no files
 
@@ -278,7 +312,7 @@ def test_a_file_that_says_nothing_about_the_upload_gets_the_plain_one():
 
 def test_trackers_without_an_order_go_last_by_id(tmp_path):
     for name, site_id in (("ZZZ", "zzz"), ("AAA", "aaa")):
-        _write(tmp_path, {**_minimal(), "tracker": name, "site": {**_minimal()["site"], "id": site_id}})
+        _write(tmp_path, {**_minimal(), "tracker": name, "site": {**_minimal()["site"], "id": site_id, "url": f"https://{site_id}.example"}})
     _write(tmp_path, _raw("EMU"))
     assert list(trackers.load_trackers(tmp_path)) == ["emu", "aaa", "zzz"]
 
