@@ -206,6 +206,7 @@ def test_a_single_retake_looks_anywhere_in_the_film(generator, monkeypatch):
     (_black, 0, 0, 1, False),
     (lambda x, y, rnd: _gray(2 if x == 5 else 0), 0, 0, 1, False),  # x264's black: a few pixels are not quite 0
     (lambda x, y, rnd: _gray(255 if x == y == 0 else 0), 0, 0, 1, True),  # one lit pixel: dark, but a picture
+    (lambda x, y, rnd: _gray(6 if x == 5 else 0), 0, 0, 1, True),  # a faint title: more than compression leaves
     (_scene, 10**6, 0, 1, False),  # too small
     (None, 0, 0, 1, False),  # no frame at that second: ffmpeg writes nothing and says nothing
     (_scene, 0, 1, 3, False),  # it failed: tried again, and what it left is deleted
