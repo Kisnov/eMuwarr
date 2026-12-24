@@ -410,8 +410,8 @@ def config_dir(tmp_path, monkeypatch):
 
 @pytest.fixture
 def pipeline(db_conn, tmp_path, monkeypatch, ficheros_de_mentira):
-    """_run_queued_job de una película hasta el arranque de Uploadrr, que no se lanza.
-    Devuelve el original, el destino y los ficheros que se han preparado de verdad."""
+    """Runs a queued movie job up to the launch of Uploadrr, which never starts.
+    Returns the original, the destination and the files that were really prepared."""
     import os
 
     from emuwarez_uploadrr.services import nomenclature, shared_file_name, upload_execution, upload_folder
@@ -425,7 +425,7 @@ def pipeline(db_conn, tmp_path, monkeypatch, ficheros_de_mentira):
     monkeypatch.setattr(uq, "_renombrar_si_esta_en_subidas", lambda _j, _i, origen, *a, **k: origen)
 
     def arrancar(*_a, **_k):
-        # En producción el hilo de Uploadrr hereda la plaza de "Subidas en paralelo" y la suelta al acabar.
+        # In production Uploadrr's thread inherits the parallel uploads slot and frees it when it ends.
         upload_execution._upload_concurrency_gate.release()
         return {}
 
