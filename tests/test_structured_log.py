@@ -1,6 +1,7 @@
 """Structured log lines (`services/structured_log.py`): shape, masking, and the upload and scheduler lines."""
 from __future__ import annotations
 
+import io
 import logging
 import shlex
 from unittest.mock import patch
@@ -270,8 +271,8 @@ def _run_upload(tmp_path, jid, *, returncode, stdout):
     proc.pid = 4242
     proc.returncode = returncode
     proc.wait.return_value = returncode
-    proc.stdout = iter(stdout.splitlines(keepends=True))
-    proc.stderr = iter([])
+    proc.stdout = io.StringIO(stdout)
+    proc.stderr = io.StringIO()
     with patch("subprocess.Popen", return_value=proc):
         _run_uploadrr_subprocess(jid, {"executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"],
                                        "cwd": str(tmp_path), "command_preview": "python3 upload.py x"}, [])

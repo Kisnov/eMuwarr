@@ -101,10 +101,32 @@ LINKS_LOCK = threading.Lock()
 _PROBING = threading.RLock()
 
 
-def _link(source: str, target: str) -> str:
-    """Enlace duro si se puede, simbólico si no. Devuelve cuál se usó."""
+@contextmanager
+def _pinned(source: str, roots: list[str] | None) -> Iterator[tuple[str, int | None]]:
+    """(path to use for `source`, its descriptor). With `roots`, the file is opened first and what is linked or cloned
+    is that one, checked to be inside them: a folder swapped for a symlink after checking the path changes nothing."""
+    if roots is None or not hasattr(os, "O_PATH"):
+        yield source, None
+        return
+    from .uploadrr_contract import path_within_allowed_roots
+    fd = os.open(source, os.O_PATH | os.O_CLOEXEC)
     try:
-        os.link(source, target)
+        opened = f"/proc/self/fd/{fd}"
+        if not path_within_allowed_roots(os.readlink(opened), roots):
+            raise CouldNotPrepare(t("El archivo está fuera de los allowed_roots configurados: {path}", path=source))
+        yield opened, fd
+    finally:
+        os.close(fd)
+
+
+def _link(source: str, target: str, roots: list[str] | None = None) -> str:
+    """Enlace duro si se puede, simbólico si no. Devuelve cuál se usó. `roots`: see _pinned."""
+    try:
+        with _pinned(source, roots) as (origin, fd):
+            if fd is None:
+                os.link(origin, target)
+            else:  # without src_dir_fd (unused: the path is absolute) Python may link the /proc entry itself
+                os.link(origin, target, src_dir_fd=fd, follow_symlinks=True)
         return "duro"
     except OSError as e:
         if e.errno not in (errno.EXDEV, errno.EPERM, errno.EMLINK):
@@ -119,8 +141,8 @@ def _link(source: str, target: str) -> str:
 _FICLONE = 0x40049409
 
 
-def clone(source: str, target: str, *, approved: list[int] | None = None) -> None:
-    """Copia por reflink: inodo propio, mismos datos en disco hasta que se edita.
+def clone(source: str, target: str, *, approved: list[int] | None = None, roots: list[str] | None = None) -> None:
+    """Copia por reflink: inodo propio, mismos datos en disco hasta que se edita. `roots`: see _pinned.
 
     Lanza OSError si el sistema de ficheros no lo admite (ext4, tmpfs, otro
     disco): nunca cae a una copia entera."""
@@ -128,7 +150,7 @@ def clone(source: str, target: str, *, approved: list[int] | None = None) -> Non
         import fcntl
     except ImportError:
         raise OSError(errno.EOPNOTSUPP, "reflink no disponible en este sistema") from None
-    with open(source, "rb") as src:
+    with _pinned(source, roots) as (origin, _fd), open(origin, "rb") as src:
         if approved is not None:
             st = os.fstat(src.fileno())
             if not stat.S_ISREG(st.st_mode) or [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns] != approved:
@@ -142,9 +164,9 @@ def clone(source: str, target: str, *, approved: list[int] | None = None) -> Non
             raise
 
 
-def plain_link(source: str, target: str) -> str:
-    """Lo que se hace con un fichero que no hay que editar."""
-    return t("enlace duro") if _link(source, target) == "duro" else t("enlace simbólico")
+def plain_link(source: str, target: str, *, roots: list[str] | None = None) -> str:
+    """Lo que se hace con un fichero que no hay que editar. `roots`: see _pinned."""
+    return t("enlace duro") if _link(source, target, roots) == "duro" else t("enlace simbólico")
 
 
 def _bare_name(name: str) -> bool:
@@ -270,10 +292,11 @@ def prepare_disc_folder(
             destination = os.path.join(target, relative)
             os.makedirs(os.path.dirname(destination), exist_ok=True)
             methods.add(link(source, destination))
-    except OSError as e:
+    except (OSError, CouldNotPrepare) as e:
         shutil.rmtree(target, ignore_errors=True)
         return {"status": "blocked", "carpeta": None,
-                "errors": [t("No se pudo enlazar el disco en {path}: {error}", path=target, error=texto_de_error(e))]}
+                "errors": [texto_de_error(e) if isinstance(e, CouldNotPrepare) else
+                           t("No se pudo enlazar el disco en {path}: {error}", path=target, error=texto_de_error(e))]}
     _mark_disk(root)
     return {"status": "ready", "carpeta": target, "errors": [], "metodos": sorted(methods), "cuantos": len(files)}
 

@@ -87,6 +87,11 @@ def _motivos(lineas: list[str]) -> list[str]:
     return sin_repetir[-_MAX_MOTIVOS:]
 
 
+def es_motivo(linea: str) -> bool:
+    """Whether build_error_summary would take this line as a reason. No reason is longer than what is looked at."""
+    return bool(_motivos([linea[:500]]))
+
+
 def build_error_summary(stderr: str, stdout: str, exit_code: int | None) -> str | None:
     """El motivo del fallo. Uploadrr acaba siempre con el marco del último panel y «see you soon»: se buscan las
     líneas que sí lo dicen por sus marcas y, sin ninguna, las últimas que no sean decoración. Redacted text expected."""

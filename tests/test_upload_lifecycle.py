@@ -4,6 +4,7 @@ All subprocess calls are mocked. No real Uploadrr execution.
 """
 from __future__ import annotations
 
+import io
 import shutil
 import time
 from pathlib import Path
@@ -46,8 +47,8 @@ def _make_mock_proc(returncode=0, stdout_lines=None, stderr_lines=None):
     proc = MagicMock()
     proc.pid = 12345
     proc.returncode = returncode
-    proc.stdout = iter(stdout_lines or [])
-    proc.stderr = iter(stderr_lines or [])
+    proc.stdout = io.StringIO("".join(stdout_lines or []))
+    proc.stderr = io.StringIO("".join(stderr_lines or []))
     proc.wait.return_value = returncode
     return proc
 

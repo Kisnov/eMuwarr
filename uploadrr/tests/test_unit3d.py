@@ -1496,3 +1496,12 @@ def test_destination_signature_in_upload_form(tracker, upload_meta, signed_torre
     fields, _ = tracker.bodies[0]
     assert fields["description"] == expected
     assert fields["anonymous"] == str(anon)
+
+
+@pytest.mark.parametrize("status, body", [
+    (200, "<html>" + "x" * 300_000), (200, {"success": False, "message": "m" * 300_000, "data": {"name": ["d" * 300_000]}}),
+    (404, "<h1 class='error__heading'>" + "h" * 300_000 + "</h1>"), (404, "x" * 300_000), (422, "x" * 300_000)])
+def test_a_huge_answer_to_the_upload_is_cut_in_the_log(tracker, emu, upload_meta, capsys, caplog, status, body):
+    tracker.routes[("POST", UPLOAD)] = lambda q: (status, body)
+    assert run(emu.upload(upload_meta)) is False
+    assert 0 < len(capsys.readouterr().out) + len(caplog.text) < 30_000

@@ -10,13 +10,16 @@ ficheros originales, y no borrar nada que no haya creado.
 """
 from __future__ import annotations
 
+import errno
+import functools
 import os
 
 import pytest
 
-from emuwarez_uploadrr.services.upload_folder import (ensure_root, delete_from_uploads, clone, check_link,
-                                                       prepare_pack_folder,
-                                                       prepare_single_file)
+from emuwarez_uploadrr.services import uploadrr_contract
+from emuwarez_uploadrr.services.upload_folder import (CouldNotPrepare, ensure_root, delete_from_uploads, clone,
+                                                       check_link, plain_link, prepare_disc_folder,
+                                                       prepare_pack_folder, prepare_single_file)
 
 
 def _pares(ficheros):
@@ -658,3 +661,68 @@ def test_uploads_folder_itself_is_not_inside_and_is_not_deleted(biblioteca, sufi
     assert delete_from_uploads(raiz + sufijo, root=raiz) is False
     assert os.listdir(raiz) == ["Serie S01E01.mkv"]
     assert in_uploads_folder(os.path.join(raiz, "Serie S01E01.mkv"), root=raiz)
+
+
+@pytest.fixture
+def swapped(tmp_path):
+    """A library folder that is now a symlink to one outside the allowed roots, with a file of the same name."""
+    library, outside = tmp_path / "library", tmp_path / "private"
+    library.mkdir()
+    outside.mkdir()
+    (outside / "Movie.mkv").write_bytes(b"not for upload")
+    (library / "Movie (2024)").symlink_to(outside)
+    return {"roots": [str(library)], "file": str(library / "Movie (2024)" / "Movie.mkv"), "target": tmp_path / "up.mkv"}
+
+
+@pytest.mark.parametrize("put", [plain_link, clone])
+def test_what_is_put_in_the_uploads_folder_has_to_be_inside_the_allowed_roots(swapped, put):
+    with pytest.raises(CouldNotPrepare, match="allowed_roots"):
+        put(swapped["file"], str(swapped["target"]), roots=swapped["roots"])
+    assert not os.path.lexists(swapped["target"])
+
+
+def test_a_folder_swapped_after_the_check_links_the_checked_file(tmp_path, monkeypatch):
+    library, outside = tmp_path / "library", tmp_path / "private"
+    folder, target = library / "Movie (2024)", tmp_path / "up.mkv"
+    folder.mkdir(parents=True)
+    outside.mkdir()
+    (folder / "Movie.mkv").write_bytes(b"movie")
+    (outside / "Movie.mkv").write_bytes(b"not for upload")
+    real = uploadrr_contract.path_within_allowed_roots
+
+    def check_then_swap(path, roots):
+        answer = real(path, roots)
+        folder.rename(library / "old")
+        folder.symlink_to(outside)
+        return answer
+
+    monkeypatch.setattr(uploadrr_contract, "path_within_allowed_roots", check_then_swap)
+    plain_link(str(folder / "Movie.mkv"), str(target), roots=[str(library)])
+
+    assert target.read_bytes() == b"movie" and not target.is_symlink()
+    assert target.stat().st_ino == (library / "old" / "Movie.mkv").stat().st_ino
+
+
+def test_with_roots_a_link_to_a_file_inside_them_gives_a_hard_link_to_the_file(biblioteca, tmp_path):
+    alias, target = tmp_path / "alias.mkv", tmp_path / "up.mkv"
+    alias.symlink_to(biblioteca["ficheros"][0])
+    plain_link(str(alias), str(target), roots=[str(tmp_path)])
+    assert not target.is_symlink() and target.stat().st_ino == os.stat(biblioteca["ficheros"][0]).st_ino
+
+
+def test_with_roots_another_disk_still_gets_a_symlink(biblioteca, tmp_path, monkeypatch):
+    def other_disk(*_a, **_kw):
+        raise OSError(errno.EXDEV, "Invalid cross-device link")
+    monkeypatch.setattr(os, "link", other_disk)
+    target = tmp_path / "up.mkv"
+    plain_link(biblioteca["ficheros"][0], str(target), roots=[str(tmp_path)])
+    assert os.readlink(target) == biblioteca["ficheros"][0]
+
+
+def test_a_disc_folder_swapped_after_the_check_is_not_prepared(swapped, tmp_path):
+    (tmp_path / "private" / "BDMV" / "STREAM").mkdir(parents=True)
+    (tmp_path / "private" / "BDMV" / "index.bdmv").write_bytes(b"INDX")
+    result = prepare_disc_folder("Disc.2024", os.path.dirname(swapped["file"]), root=str(tmp_path / "uploads"),
+                                 link=functools.partial(plain_link, roots=swapped["roots"]))
+    assert result["status"] == "blocked" and "allowed_roots" in result["errors"][0]
+    assert not (tmp_path / "uploads" / "Disc.2024").exists()

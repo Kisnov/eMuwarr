@@ -22,6 +22,7 @@ from emuwarez_uploadrr.services.upload_execution import (
     puede_reenviar_qbit,
     start_upload_job,
 )
+from emuwarez_uploadrr.services import uploadrr_events
 from emuwarez_uploadrr.services.upload_execution.comun import QBIT_LOGIN_INCORRECTO
 from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
 from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
@@ -689,3 +690,18 @@ def test_unreadable_files_message_says_where_and_what_to_do(motivo, fragmento):
     assert texto.endswith("La subida a N.O.B.S sí se completó.")
     assert "sí se completó" not in mensaje_qbit_fallo(motivo, reenvio=True, ruta="/x")
     assert "«" not in mensaje_qbit_fallo(motivo)  # sin ruta en el evento, no se inventa
+
+
+@pytest.mark.parametrize("chunk", [7, 1024 ** 2])
+def test_follower_skips_a_line_that_is_too_long_and_goes_on(tmp_path, monkeypatch, chunk):
+    monkeypatch.setattr(uploadrr_events, "_MAX_LINE_BYTES", 60)
+    monkeypatch.setattr(uploadrr_events, "_READ_BYTES", chunk)
+    path, seen = tmp_path / "e.jsonl", []
+    follower = EventFollower(path, seen.append)
+    path.write_bytes(b'{"v": 1, "ev": "a"}\n{"v": 1, "ev": "' + b"x" * 500)
+    follower.read()
+    assert len(follower._rest) <= 60
+    with open(path, "ab") as f:
+        f.write(b'y"}\n{"v": 1, "ev": "b"}\n{"v": 1, "ev": "c"}')
+    follower.finish()
+    assert [e["ev"] for e in seen] == ["a", "b", "c"]

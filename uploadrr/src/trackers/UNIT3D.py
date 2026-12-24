@@ -32,6 +32,12 @@ USER_AGENT = cliente_unit3d.user_agent(os.environ.get("EMUWARR_VERSION") or "upl
 COMENTARIO_TORRENT = "Torrent descargado de la comunidad eMuwarez."
 
 
+def _recortado(texto: Any, maximo: int = 2000) -> str:
+    """What a tracker answered, short enough for the log: it can be a whole page."""
+    texto = str(texto)
+    return texto if len(texto) <= maximo else f"{texto[:maximo]}… ({len(texto)} caracteres)"
+
+
 def _avisar(texto: str) -> None:
     console.print(f"[yellow]{texto}")
 
@@ -320,15 +326,15 @@ class Unit3d:
             except ValueError:
                 response_json = None
             if not isinstance(response_json, dict):
-                log.error(f"Unexpected response:\n{response.text}")
+                log.error(f"Unexpected response:\n{_recortado(response.text)}")
                 return False
             if not response_json.get("success", False):
                 if response_json.get("success") is False and not dudoso:  # sin `success` no es un no
                     eventos.fase("envio", "hecha")
                 message = response_json.get("message", "No message provided")
-                console.print(f"[red]Upload failed: {message}[/red]")
+                console.print(f"[red]Upload failed: {_recortado(message)}[/red]")
                 if "data" in response_json:
-                    console.print(f"[cyan]Error details:[/cyan] {response_json['data']}")
+                    console.print(f"[cyan]Error details:[/cyan] {_recortado(response_json['data'])}")
                 return False
             raw_url = response_json.get("data")
             if not isinstance(raw_url, str) or not raw_url:
@@ -516,14 +522,14 @@ class Unit3d:
             error_body = soup.select_one("div.error__body")
 
             if error_heading:
-                log.error(error_heading.text.strip())
+                log.error(_recortado(error_heading.text.strip()))
             if error_body:
-                log.error(error_body.text.strip())
+                log.error(_recortado(error_body.text.strip()))
             if not error_heading and not error_body:
-                console.print(f"[blue]Raw Response:[/blue] {response.text}")
+                console.print(f"[blue]Raw Response:[/blue] {_recortado(response.text)}")
         else:
             log.warning(f"[yellow]Unexpected Status Code ({response.status_code}):[/yellow]")
-            console.print(response.text)
+            console.print(_recortado(response.text))
 
     async def search_existing(self, meta: Dict[str, Any]) -> Dict[str, Any]:
         dupes: Dict[str, Any] = {}
