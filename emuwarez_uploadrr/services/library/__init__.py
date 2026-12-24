@@ -103,13 +103,8 @@ from .rollups import (  # noqa: F401
     _PROVIDER_NAME_BY_CODE,
     _provider_label,
     _specials_clause,
-    _nomenclature_rollup,
-    _local_status_rollup,
     estado_local_sql,
     valor_visible_sql,
-    _size_rollup,
-    _rollup_path,
-    _child_quality_rollup,
     _batch_rollups,
 )
 from .valores import (  # noqa: F401
