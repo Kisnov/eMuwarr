@@ -242,7 +242,7 @@ def test_setup_tmdb_tapa_la_clave_aunque_no_vaya_como_parametro(client, auth_hea
 def test_setup_emu_con_la_red_caida_no_devuelve_la_clave(client, auth_headers, http_falso, caplog):
     caplog.set_level(logging.DEBUG)
     http_falso.responde(falla_conexion(f"fallo en https://emu-warez.com/api/torrents/filter?api_token={SECRETO}"))
-    resp = client.post("/api/setup/emu", headers=auth_headers, json={"api_key": SECRETO})
+    resp = client.post("/api/setup/tracker", headers=auth_headers, json={"api_key": SECRETO})
     assert resp.status_code == 400
     assert "No se pudo conectar con eMuwarez" in resp.json()["detail"]
     _limpio(resp, caplog)

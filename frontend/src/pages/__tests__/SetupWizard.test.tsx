@@ -146,6 +146,16 @@ describe('Asistente de primera configuración', () => {
       expect(titulo()).toContain('Instancias')
     })
 
+    it('an emptied eMuwarez group saves its default one, not whatever was saved before', async () => {
+      vi.mocked(testEmuwarezConnection).mockResolvedValue({ ok: true, service: 'emuwarez', status: 'ok', message: '' })
+      await montar({ ...ESTADO, trackers: TRACKERS })
+      await escribir(contenedor.querySelector<HTMLInputElement>('#setup-campo-6')!, '')
+      await escribir(contenedor.querySelector<HTMLInputElement>('#setup-campo-4')!, 'clave-emu')
+      await pulsar(boton('Probar conexión')!)
+      await pulsar(boton('Continuar')!)
+      expect(updateSettings).toHaveBeenCalledWith({ default_release_tag: 'EMUWAREZ', upload_sin_grupo: false })
+    })
+
     it('back from another tracker, a key already saved that passes the test is enough, and the group is back', async () => {
       vi.mocked(testEmuwarezConnection).mockResolvedValue({ ok: true, service: 'emuwarez', status: 'ok', message: '' })
       await montar({ ...ESTADO, trackers: TRACKERS })
