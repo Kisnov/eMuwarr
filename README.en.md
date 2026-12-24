@@ -336,8 +336,8 @@ docker load -i emuwarr-dev.tar.gz && docker compose up -d --pull never
 ## Without Docker
 
 Needs Python 3.12+, Node 26, `mediainfo`, `ffmpeg`, `mkvtoolnix` and Uploadrr's dependencies
-(`pip install -r uploadrr/requirements.txt`). Its path goes in the `uploadrr.path` setting, `/opt/Uploadrr` by
-default: point it at the `uploadrr/` folder. Also copy `uploadrr/data/backup/example_config.yaml` to
+(`pip install -r uploadrr/requirements.txt`). `UPLOADRR_PATH` says where it is, `/opt/Uploadrr` by
+default: point it at the `uploadrr/` folder, and `UPLOADRR_PYTHON` at the Python that has those dependencies. Also copy `uploadrr/data/backup/example_config.yaml` to
 `uploadrr/data/config.yaml`: without it, the first upload fails.
 
 ```bash
@@ -346,8 +346,7 @@ pip install -e ".[web]"
 python3 emuwarez_uploader.py web serve --host 0.0.0.0 --port 9494
 ```
 
-The CLI also has a command for each action of the web app (sync, list library and requests, build the name,
-upload…): see [`docs/cli.md`](docs/cli.md) (in Spanish).
+The CLI also covers maintenance, the database and the logs: see [`docs/cli.md`](docs/cli.md) (in Spanish).
 
 ## Development
 

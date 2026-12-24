@@ -91,7 +91,7 @@ RUN python -c "import tomllib; print(*tomllib.load(open('pyproject.toml', 'rb'))
 # Bundle Uploadrr as an internal dependency — like mediainfo/ffmpeg, the
 # user configures nothing, and it is NEVER an external bind mount. Installed
 # under /opt (NOT /app, or setuptools' flat-layout discovery would clash with
-# our own package). uploadrr.path defaults to /opt/Uploadrr
+# our own package). UPLOADRR_PATH defaults to /opt/Uploadrr
 # (services/uploadrr_contract.py). What Uploadrr writes and must survive a
 # rebuild/recreate (config.yaml, cookies/ and tmp/) is symlinked into
 # /config/Uploadrr below, so the user mounts nothing beyond the /config volume

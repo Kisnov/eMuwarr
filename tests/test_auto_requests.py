@@ -7,7 +7,7 @@ import json
 import pytest
 
 from emuwarez_uploadrr.database import set_state
-from emuwarez_uploadrr.services import auto_requests, cli_config
+from emuwarez_uploadrr.services import auto_requests
 from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY
 from emuwarez_uploadrr.services.requests import SYNC_COMPLETA_KEY
 from emuwarez_uploadrr.services.settings import set_setting_canonical
@@ -30,9 +30,10 @@ def conn(isolated_db):
 
 
 @pytest.fixture
-def emu_key(monkeypatch):
-    """eMuwarez's requests are read (here, with the old CLI's key): it can be chosen."""
-    monkeypatch.setattr(cli_config, "emu_api_key", lambda: "key")
+def emu_key(conn):
+    """eMuwarez's requests are read: it can be chosen."""
+    set_setting_canonical(conn, "emu.api_key", "key")
+    conn.commit()
 
 
 def _read_everything(c, tracker):
@@ -295,7 +296,11 @@ def test_settings_keep_what_is_saved_and_reject_what_does_not_fit(conn, emu_key)
     assert auto_requests.read_config(conn)["days"] == 14
 
 
-def test_the_api_reads_and_saves_the_settings_and_lists_candidates(client, auth_headers, emu_key):
+def test_the_api_reads_and_saves_the_settings_and_lists_candidates(client, auth_headers):
+    from emuwarez_uploadrr.database import db
+    with db() as conn:
+        set_setting_canonical(conn, "emu.api_key", "key")
+        conn.commit()
     assert client.get("/api/requests/auto/config", headers=auth_headers).json()["bounty"] == 1000
     saved = client.put("/api/requests/auto/config", json={"bounty": 2500}, headers=auth_headers)
     assert saved.status_code == 200 and saved.json()["bounty"] == 2500

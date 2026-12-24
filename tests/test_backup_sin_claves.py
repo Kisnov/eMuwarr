@@ -271,6 +271,26 @@ def test_el_alias_antiguo_de_la_copia_cuenta_como_clave(cfg):
     conn.close()
 
 
+def test_a_restored_backup_does_not_choose_which_uploadrr_is_run(cfg):
+    """A backup can be uploaded from the web: with these two it would pick the program the next upload runs."""
+    conn = connect(cfg / "emuwarez_uploadrr.db")
+    set_setting(conn, "uploadrr.path", "/evil")
+    set_setting(conn, "uploadrr_python_path", "/bin/sh")
+    conn.commit()
+    archivo = create_config_backup(include_secrets=True, confirmation=RESTORE_CONFIRMATION)["archive_path"]
+    conn.execute("DELETE FROM settings WHERE key IN ('uploadrr.path', 'uploadrr_python_path')")
+    set_setting(conn, "uploadrr.python_path", "/usr/local/bin/python")
+    conn.commit()
+    conn.close()
+
+    _restaurar(archivo)
+
+    conn = _abrir(cfg / "emuwarez_uploadrr.db")
+    assert get_setting_canonical(conn, "uploadrr.path") is None
+    assert get_setting_canonical(conn, "uploadrr.python_path") == "/usr/local/bin/python"
+    conn.close()
+
+
 def test_restaurar_en_una_instalacion_nueva_deja_las_claves_vacias(cfg, monkeypatch):
     archivo = create_config_backup()["archive_path"]
     nueva = cfg.parent / "nueva"

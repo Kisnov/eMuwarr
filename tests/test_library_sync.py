@@ -1511,13 +1511,3 @@ def test_added_at_is_the_first_read_and_tells_a_row_inserted_missing_from_one_th
     sync(_fake_movie(40, "Read Missing", has_file=False), _fake_movie(41, "Loses File", has_file=False))
     assert row("Loses File")["added_at"] == first_read
     assert row("Loses File")["missing_since"] is not None
-
-
-def test_missing_list_has_the_missing_and_the_downloading_ones(mem_conn):
-    """What `missing list` prints in the CLI: everything that is not available yet."""
-    from emuwarez_uploadrr.services.library import list_missing
-    for title, status in (("Have It", "Disponible"), ("Want It", "Faltante"), ("Downloading It", "Descargando")):
-        mem_conn.execute("INSERT INTO library_items (item_type, title, local_status) VALUES ('movie', ?, ?)",
-                        (title, status))
-    assert {r["title"] for r in list_missing(mem_conn)} == {"Want It", "Downloading It"}
-    assert len(list_missing(mem_conn, limit=1)) == 1

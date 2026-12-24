@@ -947,7 +947,6 @@ class RequestItemResponse(BaseModel):
     local_status: Optional[str] = None
     poster_url: Optional[str] = None
     backdrop_url: Optional[str] = None
-    reviewed_at: Optional[str] = None
     updated_at: Optional[str] = None
     # Phase 8B — readiness fields (optional, not populated if readiness not yet evaluated)
     readiness_status: Optional[str] = None

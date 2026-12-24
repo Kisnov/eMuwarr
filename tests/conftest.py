@@ -249,6 +249,8 @@ def _login_sin_memoria():
 def isolated_db(tmp_path, monkeypatch):
     """Point CONFIG_DIR to a per-test temp dir so each test starts with a fresh DB."""
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
+    for variable in ("UPLOADRR_PATH", "UPLOADRR_PYTHON"):  # a developer's own Uploadrr must not win over the fakes
+        monkeypatch.delenv(variable, raising=False)
     yield tmp_path
 
 

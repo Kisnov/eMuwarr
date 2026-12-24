@@ -115,9 +115,6 @@ class SettingsResponse(BaseModel):
     # Dashboard's "Mis peticiones" card to filter request_items.author.
     emu_username: Optional[str] = None
     # Phase 10F: Uploadrr runtime settings (no secrets involved here).
-    uploadrr_path: Optional[str] = None
-    uploadrr_runtime_type: str = AJUSTES["uploadrr_runtime_type"].defecto
-    uploadrr_python_path: Optional[str] = None
     uploadrr_timeout: int = AJUSTES["uploadrr_timeout"].defecto
     uploadrr_allowed_roots: list[str] = []
     # Phase 11A: notification providers (Discord webhook / Telegram bot).
@@ -199,9 +196,6 @@ class SettingsUpdateRequest(BaseModel):
     image_host_keys: Optional[dict] = None  # {host_id: api_key}
     emu_username: Optional[str] = None
     # Phase 10F
-    uploadrr_path: Optional[str] = None
-    uploadrr_runtime_type: Optional[str] = None
-    uploadrr_python_path: Optional[str] = None
     uploadrr_timeout: Optional[int] = None
     # Accepts either a list of strings or a single CSV string (frontend may
     # submit either a textarea/CSV field or a parsed list).

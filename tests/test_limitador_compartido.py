@@ -1,11 +1,15 @@
 """El límite de peticiones a eMuwarez compartido entre procesos (integrations/limitador_compartido.py): la app, el CLI
-y cada Uploadrr cuentan en el mismo fichero. Los «otros procesos» son subprocesos de verdad (Hijo, el de las plazas)."""
+y cada Uploadrr cuentan en el mismo fichero. Los «otros procesos» son subprocesos de verdad (Hijo)."""
 from __future__ import annotations
 
 import hashlib
 import inspect
 import json
 import logging
+import os
+import select
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -15,13 +19,44 @@ from emuwarez_uploadrr import __version__
 from emuwarez_uploadrr.integrations import emu, emu_limitador, limitador_compartido as lc
 from emuwarez_uploadrr.integrations.base import IntegrationError
 from emuwarez_uploadrr.integrations.emu_limitador import Limitador
-from tests.test_plazas_compartidas import RAIZ, Hijo
 
+RAIZ = Path(__file__).resolve().parents[1]
 CLAVE = "CLAVESECRETA123"
 COPIA_UPLOADRR = RAIZ / "uploadrr" / "src" / "utils" / "limitador.py"
 DORADO = RAIZ / "uploadrr" / "tests" / "golden" / "limitador.json"
 
 con_fcntl = pytest.mark.skipif(lc.fcntl is None, reason="sin fcntl no hay límite entre procesos")
+
+
+class Hijo:
+    def __init__(self, codigo: str, tmp_path, *args):
+        entorno = {**os.environ, "CONFIG_DIR": str(tmp_path), "PYTHONPATH": str(RAIZ)}
+        self.proc = subprocess.Popen(
+            [sys.executable, "-c", codigo, *map(str, args)], env=entorno, cwd=str(RAIZ),
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+        )
+
+    def linea(self, timeout: float = 60.0) -> str:
+        listo, _, _ = select.select([self.proc.stdout], [], [], timeout)
+        assert listo, "el proceso hijo no contestó a tiempo"
+        return self.proc.stdout.readline().strip()
+
+    def matar(self) -> None:
+        self.proc.kill()
+        self.proc.wait(timeout=10)
+
+    def terminar(self) -> None:
+        if self.proc.poll() is None:
+            try:
+                self.proc.stdin.close()
+            except OSError:
+                pass
+            try:
+                self.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(timeout=10)
+        self.proc.stdout.close()
 
 
 @pytest.fixture

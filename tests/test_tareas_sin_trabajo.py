@@ -163,17 +163,6 @@ def test_con_la_biblioteca_guardada_la_sincronizacion_corre_aunque_no_haya_insta
     assert llamadas == [scheduler.TASK_LIBRARY_SYNC]
 
 
-def test_la_clave_del_cli_antiguo_solo_cuenta_para_la_sincronizacion_de_peticiones(conn, ejecutores, monkeypatch):
-    """The catalog, the account and the uploads read keys from Configuración only: the old CLI key doesn't wake them."""
-    from emuwarez_uploadrr.services import cli_config
-    llamadas, _ = ejecutores
-    monkeypatch.setattr(cli_config, "emu_api_key", lambda: "clave-del-cli")
-    for key in (scheduler.TASK_EMU_CATALOG_NEW, scheduler.TASK_EMU_CUENTA, scheduler.TASK_EMU_MIS_SUBIDAS):
-        assert scheduler.run_scheduled_task(conn, key)["status"] == "skipped"
-    assert scheduler.run_scheduled_task(conn, scheduler.TASK_EMU_SYNC)["status"] == "completed"
-    assert llamadas == [scheduler.TASK_EMU_SYNC]
-
-
 def test_la_vigilancia_de_instancias_pide_la_opcion_y_una_instancia_arr(conn, ejecutores, tmp_path):
     llamadas, _ = ejecutores
     # A manual folder isn't something to ask «do you answer?»

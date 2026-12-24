@@ -12,14 +12,12 @@ from pathlib import Path
 
 APP_NAME = "emuwarez-renamer"
 CONFIG_DIR = Path.home() / ".config" / APP_NAME
-CONFIG_FILE = CONFIG_DIR / "config.json"
-CONFIG_ENC_FILE = CONFIG_DIR / "config.enc.json"
 # The server's log (web/logging_setup.py): rotated to app.log.1, .2, .3.
 APP_LOG_NAME = "app.log"
 
 EMU_BASE_URL = "https://emu-warez.com"
 
-# Uploadrr en la imagen; el ajuste uploadrr.path lo cambia para subir (services/uploadrr_contract.py).
+# Uploadrr in the image. services/uploadrr_contract.py decides which one runs.
 DEFAULT_UPLOADRR_PATH = os.environ.get("UPLOADRR_PATH", "/opt/Uploadrr")
 
 # La tabla de idiomas vive en services/emu_format.py (resolve_language): era

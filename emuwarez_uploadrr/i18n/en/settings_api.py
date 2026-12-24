@@ -9,8 +9,6 @@ settings_api: dict[str, str] = {
         "or password",
     "La URL de qBittorrent no puede llevar usuario ni contraseña: escríbelos en sus campos":
         "The qBittorrent URL cannot carry a username or password: type them in their own fields",
-    "uploadrr_runtime_type inválido: '{valor}'. Debe ser uno de: {opciones}":
-        "Invalid uploadrr_runtime_type: '{valor}'. It must be one of: {opciones}",
     "{campo} debe ser un entero positivo": "{campo} must be a positive integer",
     "{campo} debe ser un entero mayor o igual que {minimo}": "{campo} must be an integer greater than or equal to {minimo}",
     "{campo} debe ser uno de {opciones}": "{campo} must be one of {opciones}",

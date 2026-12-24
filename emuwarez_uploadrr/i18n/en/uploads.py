@@ -299,8 +299,6 @@ uploads: dict[str, str] = {
         "Uploadrr started in the background. Check the logs for progress.",
     "Excepción inesperada: {error}": "Unexpected exception: {error}",
     "Se requiere start=true para iniciar la ejecución.": "start=true is required to start the run.",
-    "Ejecución controlada solo soportada para runtime_type={runtime} (actual: {current}).":
-        "Controlled run only supported for runtime_type={runtime} (current: {current}).",
     "qBittorrent: Uploadrr terminó sin confirmar que el torrent se añadiera. Revisa qBittorrent. {done}":
         "qBittorrent: Uploadrr finished without confirming the torrent was added. Check qBittorrent. {done}",
     # The upload notifications
@@ -340,7 +338,6 @@ uploads: dict[str, str] = {
     "Reenvío a qBittorrent fallido (exit code {code}). La subida a {tracker} sigue igual.":
         "Resend to qBittorrent failed (exit code {code}). The upload to {tracker} is unchanged.",
     "Reenvío a qBittorrent fallido: {error}": "Resend to qBittorrent failed: {error}",
-    "Reenviar a qBittorrent necesita runtime_type={runtime}.": "Resend to qBittorrent needs runtime_type={runtime}.",
     "Reenvío a qBittorrent fallido (exit code {code}): Uploadrr dijo que fue bien pero salió con error. La subida a "
     "{tracker} sigue igual.":
         "Resend to qBittorrent failed (exit code {code}): Uploadrr said it went well but exited with an error. The "

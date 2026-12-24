@@ -20,7 +20,7 @@ from ...integrations.qbittorrent import qbit_configurado
 from ..upload_states import TERMINAL_STATUSES
 from ..upload_steps import read_substeps, substep_from_line
 from ..upload_result_parser import build_error_summary, classify_upload_result
-from ..uploadrr_contract import RUNTIME_EMU, get_runtime_settings, render_command_preview
+from ..uploadrr_contract import RUNTIME_EMU, render_command_preview
 from ..uploadrr_events import (
     EventState,
     EventFollower,
@@ -887,8 +887,7 @@ def start_upload_job(
     (see _run_uploadrr_subprocess) — passed through unchanged to the spawned
     thread, not acted on here.
 
-    wait=True: no volver hasta que la subida termine. Lo necesita el CLI, que
-    sale al volver de aquí y se llevaría por delante el hilo (es daemon).
+    wait=True: no volver hasta que la subida termine (las pruebas).
 
     - dry_run=True (default): validate and return command preview, do not execute.
     - dry_run=False, start=True, confirmation=INICIAR_UPLOADRR: execute real Uploadrr.
@@ -957,24 +956,6 @@ def start_upload_job(
                 "command_preview": None,
                 "message": None,
                 "error": "validation_failed",
-            }
-
-        runtime = get_runtime_settings(conn)
-        if runtime["runtime_type"] != RUNTIME_EMU:
-            return {
-                "job_id": job_id,
-                "action": "blocked",
-                "status": "blocked",
-                "stage": None,
-                "dry_run": False,
-                "errors": [
-                    t("Ejecución controlada solo soportada para runtime_type={runtime} (actual: {current}).",
-                      runtime=RUNTIME_EMU, current=runtime["runtime_type"])
-                ],
-                "warnings": [],
-                "command_preview": None,
-                "message": None,
-                "error": "unsupported_runtime",
             }
 
         cmd = build_uploadrr_execution_command(job, conn=conn)

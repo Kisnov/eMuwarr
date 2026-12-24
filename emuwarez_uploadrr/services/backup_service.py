@@ -25,7 +25,7 @@ from ..database import (
 )
 from ..integrations.base import texto_de_error
 from ..i18n import set_language, t
-from .settings import all_settings, es_secreto, get_setting_canonical, leer_ajuste, set_setting
+from .settings import all_settings, delete_setting, es_secreto, get_setting_canonical, leer_ajuste, set_setting
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ _FUERA_DE_LA_COPIA = (
 # son sesiones abiertas. config.py, config.json y backup/old_config.py son
 # configuraciones antiguas de Uploadrr que aún reconoce (su .gitignore las
 # deja fuera por lo mismo). config.json y config.enc.json en la raíz son del
-# CLI antiguo (services/cli_config.py) y llevan la API key de eMuwarez.
+# CLI antiguo y llevan la API key de eMuwarez.
 _CON_CLAVES = (
     ("Uploadrr", "data", "config.yaml"),
     ("Uploadrr", "data", "config.yaml.bak"),
@@ -994,6 +994,17 @@ def _conservar_claves(restaurada: Path, anteriores: _AjustesRestauracion) -> lis
     return conservadas
 
 
+def _conservar_uploadrr(copia: sqlite3.Connection, anteriores: _AjustesRestauracion | None) -> None:
+    """Which program runs an upload stays as it is here: an uploaded backup must not choose it."""
+    actuales = anteriores.ajustes if anteriores is not None else {}
+    for punto in ("uploadrr.path", "uploadrr.python_path"):
+        for key in (punto, CANONICAL_SETTING_ALIASES[punto]):
+            delete_setting(copia, key)
+            if actuales.get(key):
+                set_setting(copia, key, actuales[key])
+    copia.commit()
+
+
 def _preparar_base_restaurada(
     restaurada: Path, viva: Path, es_sqlite: bool, ajustes_previos: _AjustesRestauracion | None,
 ) -> tuple[list[str], bool]:
@@ -1007,6 +1018,7 @@ def _preparar_base_restaurada(
         # undo archive survive cleanup of the scratch database and its snapshot.
         with closing(connect(restaurada)) as copia:
             init_db(copia)
+            _conservar_uploadrr(copia, ajustes_previos)
     return conservadas, en_crudo
 
 

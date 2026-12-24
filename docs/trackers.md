@@ -57,7 +57,7 @@ conexión», the wizard, the checks before an upload) has a wall-clock limit for
 - TMDb keys travel in the URL query, and so do eMuwarez's on that retry. Never log or return a raw URL: use
   `integrations.base.url_sin_claves`.
 
-The 30-calls-a-minute eMuwarez budget is shared by the server, the CLI and every Uploadrr: `_lanzar_uploadrr` sets
+The 30-calls-a-minute eMuwarez budget is shared by the server and every Uploadrr: `_lanzar_uploadrr` sets
 `LIMITADOR_DIR` (`CONFIG_DIR/limitador`), and `integrations/limitador_compartido.py` and `uploadrr/src/utils/limitador.py`
 must stay byte-identical (`test_limitador_compartido.py`); without `fcntl` or a usable directory each process counts alone
 in memory (Uploadrr with at most `CAPACIDAD_SIN_FICHERO` a minute, both within the tracker's reported limit), and that

@@ -478,13 +478,3 @@ def contar_archivos(conn: sqlite3.Connection) -> int:
 def get_library_item(conn: sqlite3.Connection, item_id: int) -> Optional[dict]:
     row = conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone()
     return dict(row) if row else None
-
-
-def list_missing(conn: sqlite3.Connection, *, limit: int = 50, offset: int = 0) -> list[dict]:
-    placeholders = ", ".join(["?"] * len(_MISSING_STATUSES))
-    sql = (
-        f"SELECT * FROM library_items WHERE local_status IN ({placeholders})"
-        " ORDER BY updated_at DESC, title COLLATE NOCASE LIMIT ? OFFSET ?"
-    )
-    rows = conn.execute(sql, [*_MISSING_STATUSES, limit, offset]).fetchall()
-    return [dict(row) for row in rows]

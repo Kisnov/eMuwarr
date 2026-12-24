@@ -810,19 +810,11 @@ def test_if_the_thread_does_not_start_the_failed_state_is_retried(db_conn, tmp_p
     assert _fila(db_conn, jid)["reenvio_qbit_estado"] == "fallido"
 
 
-@pytest.mark.parametrize("cli, after", [
-    # A CLI `upload preflight` row goes back to plain 'ready': `upload start` can still start it.
-    (True, ("ready", "preflight")),
-    # Any other (a legacy retry, the pipeline's handoff) is failed: nothing would start it again, and hidden as
-    # 'ready' it could be neither cancelled nor deleted.
-    (False, ("failed", "failed")),
-])
-def test_startup_puts_an_interrupted_direct_start_back_to_ready(db_conn, tmp_path, uploadrr, cli, after):
+def test_startup_fails_an_interrupted_direct_start(db_conn, tmp_path, uploadrr):
     """A direct start waiting for its slot has no thread after a restart: it must not block resends forever."""
     jid = _job(db_conn, tmp_path)
-    waiting = _other(db_conn, _in_library_item(db_conn, jid), status="ready", stage="queued",
-                     **({"preflight_json": "{}"} if cli else {}))
+    waiting = _other(db_conn, _in_library_item(db_conn, jid), status="ready", stage="queued")
     reconcile_interrupted_jobs()
-    assert (_fila(db_conn, waiting)["status"], _fila(db_conn, waiting)["stage"]) == after
+    assert (_fila(db_conn, waiting)["status"], _fila(db_conn, waiting)["stage"]) == ("failed", "failed")
     with patch(POPEN, return_value=_proc(0)):
         assert reenviar_a_qbittorrent(jid, wait=True)["ok"] is True

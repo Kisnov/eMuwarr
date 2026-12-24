@@ -1,11 +1,10 @@
-"""Ayudas compartidas por los comandos: tabla, traducción de filtros y conexión."""
+"""Ayudas compartidas por los comandos."""
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from ..database import connect, init_db
-from ..models import LocalStatus, NomenclatureStatus, RequestStatus
 
 
 def _print_table(headers: list[str], rows: list[list[Any]]) -> None:
@@ -20,60 +19,7 @@ def _print_table(headers: list[str], rows: list[list[Any]]) -> None:
         print(fmt.format(*["" if c is None else str(c) for c in row]))
 
 
-def _status_arg(value: Optional[str]) -> Optional[str]:
-    if not value:
-        return None
-    lookup = {
-        "available": LocalStatus.AVAILABLE.value,
-        "disponible": LocalStatus.AVAILABLE.value,
-        "missing": LocalStatus.MISSING.value,
-        "faltante": LocalStatus.MISSING.value,
-        "uploading": LocalStatus.UPLOADING.value,
-        "subiendo": LocalStatus.UPLOADING.value,
-        "uploaded": LocalStatus.UPLOADED.value,
-        "subido": LocalStatus.UPLOADED.value,
-        "error": LocalStatus.ERROR.value,
-        "partial": LocalStatus.PARTIAL.value,
-        "parcial": LocalStatus.PARTIAL.value,
-    }
-    return lookup.get(value.lower(), value)
-
-
-def _request_arg(value: Optional[str]) -> Optional[str]:
-    if not value:
-        return None
-    lookup = {
-        "none": RequestStatus.NONE.value,
-        "sin": RequestStatus.NONE.value,
-        "compatible": RequestStatus.COMPATIBLE.value,
-        "partial": RequestStatus.PARTIAL.value,
-        "parcial": RequestStatus.PARTIAL.value,
-        "not-compatible": RequestStatus.NOT_COMPATIBLE.value,
-        "no-compatible": RequestStatus.NOT_COMPATIBLE.value,
-        "filled": RequestStatus.FILLED.value,
-        "llena": RequestStatus.FILLED.value,
-    }
-    return lookup.get(value.lower(), value)
-
-
-def _nomenclature_arg(value: Optional[str]) -> Optional[str]:
-    if not value:
-        return None
-    lookup = {
-        "correct": NomenclatureStatus.CORRECT.value,
-        "correcta": NomenclatureStatus.CORRECT.value,
-        "missing": NomenclatureStatus.NOT_ADAPTED.value,
-        "not-adapted": NomenclatureStatus.NOT_ADAPTED.value,
-        "no-adaptada": NomenclatureStatus.NOT_ADAPTED.value,
-        "na": NomenclatureStatus.NA.value,
-        "n/a": NomenclatureStatus.NA.value,
-    }
-    return lookup.get(value.lower(), value)
-
-
 def _open_conn(args) -> Any:
     conn = connect(Path(args.db))
     init_db(conn)
     return conn
-
-

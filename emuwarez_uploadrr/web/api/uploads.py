@@ -751,7 +751,7 @@ def start_upload(
 
     if result.get("error") in ("reenvio_en_curso", "ya_en_espera"):
         raise HTTPException(status_code=409, detail=result.get("message"))
-    if result.get("error") in ("confirmation_required", "validation_failed", "blocked", "unsupported_runtime"):
+    if result.get("error") in ("confirmation_required", "validation_failed", "blocked"):
         raise HTTPException(
             status_code=400,
             detail={

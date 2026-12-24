@@ -986,25 +986,6 @@ def test_full_preparation_pool_waits_for_a_worker_and_does_not_scan(db_conn, sub
         assert scans == [((next_job,), 1)]
 
 
-def test_releasing_a_concurrency_slot_signals_after_shared_lease_is_returned(db_conn, puerta, monkeypatch):
-    job_id = _fila_en_cola(db_conn)
-    assert puerta.acquire(job_id)
-    lease = puerta._plazas[-1]
-    lease_class = type(lease)
-    real_release = lease_class.soltar
-    trace = []
-
-    def release(this):
-        real_release(this)
-        trace.append("lease returned")
-
-    monkeypatch.setattr(lease_class, "soltar", release)
-    monkeypatch.setattr(uq, "wake_upload_dispatcher", lambda: trace.append("wake"))
-    puerta.release()
-
-    assert trace == ["lease returned", "wake"]
-
-
 def test_dispatcher_exits_when_external_state_has_withdrawn_its_last_job(db_conn, monkeypatch):
     job_id = _fila_en_cola(db_conn)
     db_conn.execute("UPDATE upload_jobs SET status = 'cancelled' WHERE id = ?", (job_id,))
@@ -1023,11 +1004,8 @@ def test_dispatcher_exits_when_external_state_has_withdrawn_its_last_job(db_conn
     assert not pending
 
 
-def test_cli_unblocks_its_followers_without_the_scheduler_or_consuming_a_prep_worker(
+def test_a_cancel_written_only_in_the_database_unblocks_its_followers_without_the_scheduler_or_consuming_a_prep_worker(
         db_conn, isolated_db, tmp_path, subidas_reales, monkeypatch):
-    import subprocess
-    import sys
-
     from fastapi.testclient import TestClient
 
     from emuwarez_uploadrr.database import connect
@@ -1061,13 +1039,9 @@ def test_cli_unblocks_its_followers_without_the_scheduler_or_consuming_a_prep_wo
         with connect() as writer:
             writer.execute("UPDATE upload_jobs SET status = 'completed' WHERE id = ?", (job_id,))
 
-    def cancel_from_cli(job_id):
-        result = subprocess.run(
-            [sys.executable, "emuwarez_uploader.py", "--db", str(isolated_db / "emuwarez_uploadrr.db"),
-             "upload", "cancel", str(job_id)],
-            capture_output=True, text=True, timeout=5,
-        )
-        assert result.returncode == 0, (result.stdout, result.stderr)
+    def cancel_in_the_database(job_id):
+        with connect() as writer:
+            writer.execute("UPDATE upload_jobs SET status = 'cancelled' WHERE id = ?", (job_id,))
 
     wake = threading.Event()
     real_dispatch_wait = wake.wait
@@ -1096,10 +1070,10 @@ def test_cli_unblocks_its_followers_without_the_scheduler_or_consuming_a_prep_wo
         assert _estado(db_conn, after_a)["status"] == _estado(db_conn, after_b)["status"] == "queued"
 
         # B finishes first, while the sole legacy waiter could still be watching A.
-        cancel_from_cli(ahead_b)
+        cancel_in_the_database(ahead_b)
         assert _esperar(lambda: _estado(db_conn, after_b)["status"] == "completed")
         assert _estado(db_conn, after_a)["status"] == "queued"
-        cancel_from_cli(ahead_a)
+        cancel_in_the_database(ahead_a)
         assert _esperar(lambda: _estado(db_conn, after_a)["status"] == "completed")
         assert _esperar(lambda: uq._SHARED_WAITER_STOP is None and uq._DISPATCHER is None)
 

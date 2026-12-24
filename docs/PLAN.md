@@ -151,8 +151,7 @@ tanda van de tres en tres. Queda:
 
 - La carpeta manual: escanear una carpeta real con WEB-DL de películas y de series, identificar en TMDb (una a
   una y las sugeridas de una vez) y subir una película y un pack de temporada.
-- El límite de «Subidas en paralelo» compartido entre la CLI y el servidor (`flock` sobre `CONFIG_DIR/plazas`).
-- El límite de peticiones a eMuwarez compartido entre el servidor, la CLI y cada Uploadrr (`flock` sobre
+- El límite de peticiones a eMuwarez compartido entre el servidor y cada Uploadrr (`flock` sobre
   `CONFIG_DIR/limitador`): con un catálogo largo en marcha y dos subidas a la vez no debería llegar ningún 429, y una
   espera larga sale en el registro de la subida («límite de peticiones por minuto de la API; espera de N s»). Si el
   registro de la subida o `app.log` dicen que el límite compartido «no está disponible», `flock` no funciona en ese volumen.

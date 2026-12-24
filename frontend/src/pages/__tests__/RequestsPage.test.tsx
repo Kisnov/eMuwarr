@@ -45,7 +45,7 @@ const peticion = (id: number, extra: Partial<RequestItemResponse>): RequestItemR
   req_season: null, req_episode: null, created_at: '2026-10-01T00:00:00Z', tmdb_id: null, imdb_id: null, tvdb_id: null,
   mal_id: null, url: null, compatibility_status: null, compatibility_confidence: null, library_item_id: null,
   library_title: null, library_year: null, instance_type: null, instance_name: null, instance_id: null, title_slug: null,
-  library_tmdb_id: null, display_title: null, local_status: null, poster_url: null, backdrop_url: null, reviewed_at: null,
+  library_tmdb_id: null, display_title: null, local_status: null, poster_url: null, backdrop_url: null,
   updated_at: null, readiness_status: null, readiness_action: null, readiness_best_library_item_id: null, ...extra,
 }) as RequestItemResponse
 

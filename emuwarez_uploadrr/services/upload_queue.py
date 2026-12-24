@@ -106,7 +106,7 @@ def _find_latest_job_for_item(conn, item_id: int, tracker: str = trackers.POR_DE
 
     Una cadena por tracker: la subida a N.O.B.S de un elemento no reintenta la de eMuwarez.
 
-    A preparatory row (PREPARATORY_STATUSES: a CLI `upload preflight`, a 'ready' row nothing started) that retries
+    A preparatory row (PREPARATORY_STATUSES: a 'ready' row nothing started) that retries
     nothing is skipped as a tip: the interface hides it, so a new upload chained onto it hung from a row nobody sees.
     One that retries an attempt stays the tip, and its parent is not: the parent is already retried, and
     _insert_and_start_queued_job refuses a second retry of it (a live one must keep blocking; a forked chain would
@@ -1172,17 +1172,16 @@ def _fallar_listas_sin_lanzar(conn) -> int:
     hides 'ready', so they could not be cancelled or deleted, stayed the tip of their retry chain and kept their
     batch from finishing. Uploadrr never ran for them (a job is 'running' before it is launched).
 
-    A CLI `upload preflight` row (the only one with `preflight_json`) is left alone: `upload start` still starts it.
     Returns how many it failed."""
     parada, parametros_parada = asignacion_etapa_parada()
     ids = [r["id"] for r in conn.execute(
-        "SELECT id FROM upload_jobs WHERE status = 'ready' AND preflight_json IS NULL").fetchall()]
+        "SELECT id FROM upload_jobs WHERE status = 'ready'").fetchall()]
     falladas = 0
     for job_id in ids:
         cur = conn.execute(
             "UPDATE upload_jobs SET status = 'failed', stage = 'failed', "
             f"finished_at = ?, updated_at = ?, error_message = ?, {parada} "
-            "WHERE id = ? AND status = 'ready' AND preflight_json IS NULL",
+            "WHERE id = ? AND status = 'ready'",
             (_now_iso(), _now_iso(),
              # The same message as an interrupted running job: the batch brake does not count it (batches._APP_MARKERS).
              i18n.t("Interrumpido al pararse la aplicación. {next}", next=i18n.t("Puedes reintentar la subida.")),
@@ -1330,11 +1329,10 @@ def _season_upload_preconditions(conn, tracker: str = trackers.POR_DEFECTO) -> l
     file — uploadrr path/script + the job's tracker's and TMDb API keys. Season-specific
     concerns (episodes consistent, complete, all in the same folder) are
     already covered by build_season_pack_plan() before this ever runs."""
-    from ..database import get_setting_canonical
-    from .uploadrr_contract import DEFAULT_UPLOADRR_PATH
+    from .uploadrr_contract import get_runtime_settings
 
     errors: list[str] = []
-    uploadrr_path = get_setting_canonical(conn, "uploadrr.path") or DEFAULT_UPLOADRR_PATH
+    uploadrr_path = get_runtime_settings(conn)["uploadrr_path"]
     if not uploadrr_path:
         errors.append(i18n.t("Ruta de Uploadrr no configurada (uploadrr.path)."))
     elif not os.path.exists(uploadrr_path):
@@ -1467,8 +1465,7 @@ def _populate_ready(job_id: int, item_id: int, conn, season_overrides: dict | No
                     applied: dict | None = None) -> bool:
     """Recompute preconditions + command preview NOW (after rename/remux, so
     prepared_path reflects the final file) and, if ok, flip the SAME job row
-    to 'ready' — mirrors upload_preflight.build_upload_preflight() but UPDATEs
-    in place instead of inserting a second row.
+    to 'ready'.
 
     `applied`: the proposal _paso_nombre named the file with. Another saved since then must not name the torrent
     differently from its file. Without it, the job's pinned hand-edited one, else the latest."""

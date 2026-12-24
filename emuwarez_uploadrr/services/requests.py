@@ -16,7 +16,7 @@ from typing import Optional, Sequence
 from ..database import borrar_peticiones, get_json_state, get_state, set_json_state, set_state
 from ..i18n import t
 from .settings import leer_ajuste
-from . import cli_config, emu_catalog
+from . import emu_catalog
 from .emu_profile import PROFILE_STATE_KEY
 from ..integrations import emu, tmdb
 from ..integrations.base import IntegrationError, texto_de_error
@@ -28,7 +28,7 @@ from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .tasks import start_task, finish_task
 from .tmdb_titles import tmdb_configured
 from .trackers import EMU, TRACKERS, Tracker, no_key_reason
-from .settings import ajuste_de_tracker, get_setting_raw, is_paused, saved_tracker_key
+from .settings import ajuste_de_tracker, is_paused, saved_tracker_key
 from .compatibility import (
     match_request_to_library,
     classify_request_match,
@@ -157,27 +157,10 @@ def upsert_request(
 # Primary sync function — UNIT3D api_token auth (Phase 5B)
 # ---------------------------------------------------------------------------
 
-def _resolve_emu_api_key(conn: sqlite3.Connection) -> Optional[str]:
-    """La API key de eMuwarez: la interfaz la guarda en la BD
-    (settings.emu.api_key) y esa es la fuente; la configuración del CLI antiguo
-    es solo un respaldo. Leer únicamente esta última hacía que la tarea de
-    peticiones dijera "No hay API Key" teniéndola configurada.
-
-    El respaldo se lee con services/cli_config, no con legacy.load_app_config:
-    aquella podía terminar en SystemExit o pidiendo una contraseña por teclado
-    desde el hilo del servidor. Ver la cabecera de cli_config.py."""
-    key = ajuste_de_tracker(conn, "api_key")
-    if key:
-        return key
-    if get_setting_raw(conn, EMU.clave("api_key")) is not None or is_paused(conn, EMU):
-        return None  # removed or paused in Configuración: the old CLI's must not bring it back
-    return cli_config.emu_api_key()
-
-
 def trackers_to_read(conn: sqlite3.Connection) -> list[tuple[Tracker, str]]:
-    """The trackers whose open requests are read now, in order, each with its API key: those with a key (eMuwarez's may
-    still come from the old CLI config) and a requests API."""
-    keys = ((tr, _resolve_emu_api_key(conn) if tr is EMU else ajuste_de_tracker(conn, "api_key", tr.id))
+    """The trackers whose open requests are read now, in order, each with its API key: those with a key and a
+    requests API."""
+    keys = ((tr, ajuste_de_tracker(conn, "api_key", tr.id))
             for tr in TRACKERS.values() if tr.has_requests_api)
     return [(tr, key) for tr, key in keys if (key or "").strip()]
 
@@ -969,11 +952,7 @@ def volver_a_cruzar_tras_la_biblioteca(conn: sqlite3.Connection) -> None:
     if not conn.execute("SELECT 1 FROM request_items LIMIT 1").fetchone():
         return
     conn.commit()  # sin nada a medio escribir mientras espera su turno
-    with _CRUZANDO:
-        _, antes = _cruzar_todas(conn)
-        _preparar_peticiones(conn)
-        compatibles_nuevas = _compatible_request_ids(conn, with_paused=True) - antes
-    _notify_new_compatible_matches(conn, compatibles_nuevas)
+    match_all_requests(conn)
 
 
 def rematch_in_background(done_key: Optional[str] = None) -> threading.Thread:
@@ -1726,27 +1705,6 @@ def get_request_detail(conn: sqlite3.Connection, request_id: int) -> Optional[di
     return result
 
 
-def mark_request_reviewed(conn: sqlite3.Connection, request_id: int) -> bool:
-    """Set reviewed_at = now on a request_item. Returns True if found."""
-    row = conn.execute("SELECT id FROM request_items WHERE id = ?", (request_id,)).fetchone()
-    if not row:
-        return False
-    try:
-        conn.execute(
-            "UPDATE request_items SET reviewed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-            (request_id,),
-        )
-        conn.commit()
-    except Exception:
-        # reviewed_at column may not exist yet (pre-migration DB); silently succeed
-        conn.rollback()
-    return True
-
-
-# ---------------------------------------------------------------------------
-# Legacy query functions (backward compat)
-# ---------------------------------------------------------------------------
-
 def list_requests(conn: sqlite3.Connection, *, limit: int = 50, search: Optional[str] = None) -> list[dict]:
     params: list = []
     sql = "SELECT * FROM request_items"
@@ -1760,22 +1718,6 @@ def list_requests(conn: sqlite3.Connection, *, limit: int = 50, search: Optional
 
 def get_request(conn: sqlite3.Connection, request_id: int) -> Optional[dict]:
     row = conn.execute("SELECT * FROM request_items WHERE id = ?", (request_id,)).fetchone()
-    return dict(row) if row else None
-
-
-def get_match_for_request(conn: sqlite3.Connection, request_id: int) -> Optional[dict]:
-    row = conn.execute(
-        """
-        SELECT rm.*, li.title AS library_title, li.local_status, li.resolution AS local_resolution,
-               li.source AS local_source, li.path AS local_path
-        FROM request_matches rm
-        JOIN library_items li ON li.id = rm.library_item_id
-        WHERE rm.request_item_id = ?
-        ORDER BY rm.confidence DESC
-        LIMIT 1
-        """,
-        (request_id,),
-    ).fetchone()
     return dict(row) if row else None
 
 
