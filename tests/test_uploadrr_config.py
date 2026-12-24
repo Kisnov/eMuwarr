@@ -9,7 +9,7 @@ import pathlib
 import pytest
 import yaml
 
-from emuwarez_uploadrr.services.uploadrr_yaml import get_block_key, get_child_inline_mapping
+from emuwarez_uploadrr.services.uploadrr_yaml import get_block_key, get_child_inline_mapping, set_block_key
 from emuwarez_uploadrr.services.uploadrr_config import (
     FIRMA_ACTUAL,
     FIRMA_ANONIMA,
@@ -36,6 +36,16 @@ def test_stage_tmdb_key_sets_default_tmdb():
     staged, message = stage_tmdb_key(lines, "TMDB_REAL_KEY")
     assert "TMDB_REAL_KEY" in "\n".join(staged)
     assert "creado" in message or "actualizado" in message
+
+
+@pytest.mark.parametrize("written", ["img_size", "'img_size'", '"img_size"'])
+def test_a_quoted_key_is_read_and_replaced(written):
+    """Written a second time, the old one would win: YAML keeps the last."""
+    lines = ["DEFAULT:", f"  {written}: 500", "  img_size_other: 1"]
+    assert get_block_key(lines, "DEFAULT", "img_size") == "500"
+    set_block_key(lines, "DEFAULT", "img_size", "350")
+    assert yaml.safe_load("\n".join(lines)) == {"DEFAULT": {"img_size": 350, "img_size_other": 1}}
+    assert len(lines) == 3
 
 
 def test_stage_tmdb_key_does_not_mutate_original_lines():

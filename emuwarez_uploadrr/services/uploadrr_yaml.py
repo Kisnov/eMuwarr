@@ -23,9 +23,14 @@ from typing import Any, Optional
 from ..i18n import t
 
 
-def find_top_block(lines: list[str], key: str) -> tuple[int, int]:
+def _key_pattern(key: str) -> str:
+    """The key as YAML allows it, quoted too: a missed one would be written twice, and the last one wins."""
     literal = re.escape(key)
-    header = re.compile(rf"""^(?:{literal}|'{literal}'|"{literal}")\s*:\s*(?:#.*)?$""")
+    return rf"""(?:{literal}|'{literal}'|"{literal}")"""
+
+
+def find_top_block(lines: list[str], key: str) -> tuple[int, int]:
+    header = re.compile(rf"^{_key_pattern(key)}\s*:\s*(?:#.*)?$")
     start = -1
     for i, line in enumerate(lines):
         if header.match(line):
@@ -45,7 +50,7 @@ def get_block_key(lines: list[str], block: str, key: str, indent: int = 2) -> Op
     start, end = find_top_block(lines, block)
     if start < 0:
         return None
-    pattern = re.compile(rf"^\s{{{indent}}}{re.escape(key)}\s*:\s*(.*?)\s*(?:#.*)?$")
+    pattern = re.compile(rf"^\s{{{indent}}}{_key_pattern(key)}\s*:\s*(.*?)\s*(?:#.*)?$")
     for line in lines[start + 1 : end]:
         m = pattern.match(line)
         if m:
@@ -62,7 +67,7 @@ def set_block_key(lines: list[str], block: str, key: str, value: str, indent: in
         lines.extend([f"{block}:", entry])
         return f"{block}.{key} creado"
 
-    pattern = re.compile(rf"^\s{{{indent}}}{re.escape(key)}\s*:")
+    pattern = re.compile(rf"^\s{{{indent}}}{_key_pattern(key)}\s*:")
     for i in range(start + 1, end):
         if pattern.match(lines[i]):
             lines[i] = entry
