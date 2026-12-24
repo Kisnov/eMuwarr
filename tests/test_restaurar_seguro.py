@@ -4,11 +4,14 @@ F8 de la revisión de 2026-10-31.
 """
 from __future__ import annotations
 
+import contextlib
 import gzip
 import io
+import shutil
 import sqlite3
 import tarfile
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -815,11 +818,24 @@ def test_se_vuelve_a_mirar_el_disco_tras_guardar_lo_que_habia(cfg, tmp_path, mon
     with db() as conn:
         set_state(conn, "marca", "despues")
     carpeta = backup_service.get_backup_dir()
+    viejas = {f"emuwarez_config_antes_de_restaurar_2026010{n}.tar.gz" for n in range(1, 7)}
+    for nombre in viejas:
+        (carpeta / nombre).write_bytes(b"x")
     monkeypatch.setattr(backup_service.shutil, "disk_usage", lambda _c: SimpleNamespace(
-        free=0 if list(carpeta.glob("*antes_de_restaurar*")) else 1024 ** 3))
+        free=0 if len(list(carpeta.iterdir())) > len(viejas) else 1024 ** 3))
 
     assert "no cabe en el disco" in _aplicar(archivo)["error"]
-    assert _marca(cfg) == "despues" and not list(carpeta.glob("*antes_de_restaurar*"))
+    assert _marca(cfg) == "despues" and {f.name for f in carpeta.iterdir()} == viejas
+
+    # An undo whose copy of what there was can't be restored leaves none behind either.
+    deshacer = carpeta / "emuwarez_config_antes_de_restaurar_20260107.tar.gz"
+    shutil.copy(archivo, deshacer)
+    viejas.add(deshacer.name)
+    for n in range(5):
+        (cfg / f"nota{n}.txt").write_text("x")
+    monkeypatch.setattr(backup_service, "LIMITE_ARCHIVOS", 3)
+    assert "no cabe en el disco" in _aplicar(str(deshacer))["error"]
+    assert {f.name for f in carpeta.iterdir()} == viejas
 
 
 def test_un_fichero_que_sustituye_a_otro_igual_de_grande_no_cuenta_como_espacio_nuevo(cfg, tmp_path, monkeypatch):
@@ -846,6 +862,54 @@ def test_demasiadas_cabeceras_se_rechazan(cfg, tmp_path, monkeypatch, globales, 
         gz.write(tarfile.TarInfo("nota.txt").tobuf() + bytes(1024))
     resultado = _aplicar(str(ruta))
     assert not resultado["ok"] and "no es un backup" in resultado["error"]
+
+
+def _cabecera_pax(datos: bytes) -> bytes:
+    info = tarfile.TarInfo("p")
+    info.type, info.size = tarfile.XHDTYPE, len(datos)
+    return info.tobuf() + datos.ljust(512, b"\0")
+
+
+def test_un_fichero_que_miente_sobre_su_tamano_no_se_descomprime(cfg, tmp_path, monkeypatch):
+    monkeypatch.setattr(backup_service, "LIMITE_DESCOMPRIMIDO_BYTES", 10_000)
+    monkeypatch.setattr(backup_service, "_LIMITE_CABECERAS", 100_000)
+    ruta = tmp_path / "x.tar.gz"
+    info = tarfile.TarInfo("nota.txt")
+    info.size = 1024 ** 2
+    with gzip.open(ruta, "wb") as gz:
+        gz.write(_cabecera_pax(b"25 GNU.sparse.realsize=0\n") + info.tobuf()
+                 + bytes(info.size) + bytes(1024))
+    with tarfile.open(ruta) as tar:
+        assert tar.getmembers()[0].size == 0
+    assert "no es un backup" in _aplicar(str(ruta))["error"]
+
+
+def test_una_copia_que_hace_volver_atras_se_rechaza(cfg, tmp_path):
+    """Volver atrás descomprime otra vez desde el principio, una vez por cada cabecera preparada para eso."""
+    ruta = tmp_path / "x.tar.gz"
+    dentro = tarfile.TarInfo("dentro")
+    dentro.size = 4096
+    largo = tarfile.TarInfo("largo")
+    largo.type, largo.size = tarfile.GNUTYPE_LONGNAME, 512 + 4096 - 512
+    with gzip.open(ruta, "wb") as gz:
+        gz.write(_cabecera_pax(b"9 size=0\n") + largo.tobuf() + dentro.tobuf() + bytes(largo.size - 512)
+                 + tarfile.TarInfo("fuera").tobuf() + bytes(1024))
+    assert "no es un backup" in _aplicar(str(ruta))["error"]
+
+
+def test_no_se_guardan_en_memoria_las_cabeceras_de_cada_fichero(tmp_path):
+    """Miles de claves cortas por fichero ocupan muchas veces lo que ocupa la cabecera."""
+    ruta = tmp_path / "copia.tar.gz"
+    largo = "ñ" * 150 + ".txt"
+    with tarfile.open(ruta, "w:gz", format=tarfile.PAX_FORMAT) as tar:
+        for i in range(3):
+            info = tarfile.TarInfo(f"{i}{largo}")
+            info.pax_headers = {f"{k:x}": "" for k in range(1000)}
+            tar.addfile(info)
+    with backup_service._abrir_copia(ruta) as tar:
+        miembros = list(backup_service._miembros(tar))
+    assert [m.name for m in miembros] == [f"{i}{largo}" for i in range(3)]
+    assert not any(m.pax_headers for m in miembros)
 
 
 def test_los_datos_de_los_ficheros_no_cuentan_como_cabeceras(cfg, tmp_path, monkeypatch):
@@ -931,8 +995,35 @@ def test_deshacer_una_restauracion_sigue_aunque_lo_de_ahora_no_se_pudiera_restau
     assert resultado["ok"] and resultado["copia_previa"] is None
     assert "restáurala para deshacerlo" not in resultado["message"]
     assert _marca(cfg) == "antes"
-    assert (backup_service.get_backup_dir() / backup_service.NOMBRE_NO_RESTAURABLE).is_file()
+    [guardada] = backup_service.get_backup_dir().glob("emuwarez_no_restaurable_*")
+    assert guardada.name in resultado["message"]
     assert [c["name"] for c in backup_service.list_config_backups()] == [previa]
+
+
+def _marca_guardada(copia, tmp_path) -> str:
+    with tarfile.open(copia) as tar:
+        tar.extract("emuwarez_uploadrr.db", tmp_path / copia.name, filter="data")
+    with contextlib.closing(sqlite3.connect(tmp_path / copia.name / "emuwarez_uploadrr.db")) as conn:
+        return conn.execute("SELECT value FROM app_state WHERE key = 'marca'").fetchone()[0]
+
+
+def test_repetir_un_deshacer_que_fallo_no_pierde_lo_que_habia(cfg, tmp_path, monkeypatch):
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    carpeta = backup_service.get_backup_dir()
+    previa = str(carpeta / _aplicar(archivo)["copia_previa"])
+    for n in range(5):
+        (cfg / f"nota{n}.txt").write_text("x")
+    with db() as conn:
+        set_state(conn, "marca", "despues")
+    monkeypatch.setattr(backup_service, "LIMITE_ARCHIVOS", 3)
+    with monkeypatch.context() as m:
+        m.setattr(tarfile.TarFile, "extractall", Mock(side_effect=OSError(28, "No space left on device")))
+        fallida = _aplicar(previa)
+    assert not fallida["ok"] and "emuwarez_no_restaurable_" in fallida["error"]
+
+    assert _aplicar(previa)["ok"]
+
+    assert "despues" in [_marca_guardada(c, tmp_path) for c in carpeta.glob("emuwarez_no_restaurable_*")]
 
 
 def test_una_copia_automatica_que_no_se_podria_restaurar_no_retira_las_buenas(cfg, monkeypatch):

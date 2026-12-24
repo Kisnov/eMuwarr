@@ -87,6 +87,7 @@ notifications: dict[str, str] = {
     'La restauración no se completó ({motivo})': "La restauració no s'ha completat ({motivo})",
     'No se ha restaurado nada: los ajustes cambiaron durante la restauración. Vuelve a intentarlo.': "No s'ha restaurat res: la configuració ha canviat durant la restauració. Torna-ho a provar.",
     '. Lo que había antes está en {name}: restáurala para deshacerlo': '. El que hi havia abans és a {name}: restaura-la per desfer-ho',
+    '. Lo que había antes está en {name}, pero supera los límites para restaurarla desde la aplicación': '. El que hi havia abans és a {name}, però supera els límits per restaurar-ho des de l\'aplicació',
     'Restauración completada: {n} archivos': 'Restauració completada: {n} fitxers',
     '. Se han conservado {n} claves de la instalación actual que el backup no llevaba': ". S'han conservat {n} claus de la instal·lació actual que la còpia de seguretat no portava",
     'Capturas caídas en tus subidas': 'Captures caigudes a les teves pujades',

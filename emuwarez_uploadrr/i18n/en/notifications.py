@@ -135,6 +135,8 @@ notifications: dict[str, str] = {
         "Nothing was restored: settings changed during the restore. Please try again.",
     ". Lo que había antes está en {name}: restáurala para deshacerlo":
         ". What was there before is in {name}: restore it to undo this",
+    ". Lo que había antes está en {name}, pero supera los límites para restaurarla desde la aplicación":
+        ". What was there before is in {name}, but it is over the limits to restore it from the app",
     "Restauración completada: {n} archivos": "Restore completed: {n} files",
     ". Se han conservado {n} claves de la instalación actual que el backup no llevaba":
         ". {n} keys from the current installation that the backup did not carry have been kept",
