@@ -58,7 +58,8 @@ def get_setup_state(conn: sqlite3.Connection) -> dict:
 def tracker_options() -> list[dict[str, str]]:
     """The trackers the wizard's step offers: those it can upload to once they have a key, eMuwarez first. Fixed data
     of the app's own files, so it can be public like the rest of the status."""
-    return [{"id": t.id, "name": t.nombre, "url": t.url} for t in TRACKERS.values() if t.ids_checked]
+    return [{"id": t.id, "name": t.nombre, "url": t.url} for t in TRACKERS.values()
+            if t.ids_checked and not t.closed]
 
 
 def next_step(state: dict) -> Optional[str]:
@@ -189,7 +190,7 @@ def setup_imghosts(
 def setup_emu(conn: sqlite3.Connection, api_key: str, tracker: str = EMU.id) -> None:
     """Stores the first tracker's key (`tracker`, eMuwarez unless told another), once it works."""
     chosen = TRACKERS.get(tracker)
-    if chosen is None or not chosen.ids_checked:
+    if chosen is None or not chosen.ids_checked or chosen.closed:
         raise SetupError(t("Tracker desconocido: {tracker}.", tracker=repr(tracker)))
     if not api_key.strip():
         raise SetupError(t("La API key no puede estar vacía"))

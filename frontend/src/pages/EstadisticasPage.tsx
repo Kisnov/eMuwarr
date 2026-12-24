@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { getDashboardSummary } from '../api/dashboard'
-import { getEstadisticasCuenta } from '../api/estadisticas'
-import { fetchTrackersParaSubir, type TrackerParaSubir } from '../api/uploads'
+import { getEstadisticasCuenta, getStatsTrackers, type StatsTracker } from '../api/estadisticas'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { GraficoLinea } from '../components/GraficoLinea'
@@ -73,10 +72,10 @@ function TarjetasDeRitmo({ puntos, ritmos, nombre }: { puntos: PuntoCuenta[]; ri
 }
 
 type Resultado = {
-  dias: number; tracker: TrackerParaSubir; puntos: PuntoCuenta[] | null; ritmos: RitmosCuenta | null; error: string | null
+  dias: number; tracker: StatsTracker; puntos: PuntoCuenta[] | null; ritmos: RitmosCuenta | null; error: string | null
 }
 
-const EMU: TrackerParaSubir = { id: 'emu', nombre: 'eMuwarez' }
+const EMU: StatsTracker = { id: 'emu', nombre: 'eMuwarez', status: 'active' }
 
 // First your account in the chosen tracker: its pace, your goals, then its history (one snapshot a day, which the
 // server saves when it reads your profile: every hour, with the «Leer tu cuenta» task) in charts and a table. Below,
@@ -90,9 +89,10 @@ export function EstadisticasPage() {
   const [intentoResumen, setIntentoResumen] = useState(0)
   const [resumenFallo, setResumenFallo] = useState(false)
   const [resultado, setResultado] = useState<Resultado | null>(null)
-  // Los trackers con clave: con más de uno, se elige de cuál es la evolución.
-  const [trackers, setTrackers] = useState<TrackerParaSubir[]>([EMU])
+  // The trackers with a key, and the paused or closed ones with figures: with more than one, you choose whose these are.
+  const [trackers, setTrackers] = useState<StatsTracker[]>([EMU])
   const [tracker, setTracker] = useState(EMU)
+  const chosen = useRef(false)
 
   // Si falla, se quedan las cifras de la vez anterior (o ninguna) y una nota lo dice: la evolución de la cuenta es lo que
   // da la página, así que no la tapa.
@@ -109,14 +109,18 @@ export function EstadisticasPage() {
   useEffect(() => {
     if (!seVe) return
     let vigente = true
-    fetchTrackersParaSubir().then(lista => {
+    getStatsTrackers().then(lista => {
       if (!vigente) return
       // Ninguno tiene clave: eMuwarez, como sin lista.
       const hay = lista.length ? lista : [EMU]
       setTrackers(hay)
-      // El elegido no tiene clave (la de eMuwarez tampoco es obligatoria): el primero de la lista, que es eMuwarez si
-      // está. Sin selector no se podría cambiar.
-      setTracker(actual => (hay.some(x => x.id === actual.id) ? actual : hay[0]))
+      // The one shown is not on the list (eMuwarez's key is not required either), or it is paused or closed and nobody
+      // chose it: the first, which is one in use if there is any.
+      setTracker(actual => {
+        const same = hay.find(x => x.id === actual.id)
+        if (!same || !(chosen.current || same.status === 'active')) return hay[0]
+        return same.status === actual.status ? actual : same  // paused or resumed since: its texts change
+      })
     }, () => { /* sin lista: solo eMuwarez */ })
     return () => { vigente = false }
   }, [seVe])
@@ -210,8 +214,9 @@ export function EstadisticasPage() {
         {trackers.length > 1 && (
           <div className="segmented segmented-text" role="group" aria-label={t('Tracker de la evolución')}>
             {trackers.map(x => (
-              <button key={x.id} type="button" className="segmented-option" aria-pressed={x.id === tracker.id} onClick={() => setTracker(x)}>
-                {x.nombre}
+              <button key={x.id} type="button" className="segmented-option" aria-pressed={x.id === tracker.id} onClick={() => { chosen.current = true; setTracker(x) }}>
+                {x.status === 'closed' ? t('{name} (cerrado)', { name: x.nombre })
+                  : x.status === 'paused' ? t('{name} (en pausa)', { name: x.nombre }) : x.nombre}
               </button>
             ))}
           </div>
@@ -237,7 +242,7 @@ export function EstadisticasPage() {
         <div className={enCurso && !sinMostrar ? 'est-cargando' : undefined} aria-busy={enCurso && !sinMostrar} hidden={sinMostrar}>
           {conHistoria && resultado.ritmos && <TarjetasDeRitmo puntos={puntos} ritmos={resultado.ritmos} nombre={mostrado.nombre} />}
           {/* H&Rs hardly ever change and are usually 0: a warning when there are some, not a chart. */}
-          {conHistoria && (puntos[puntos.length - 1]?.hit_and_runs ?? 0) > 0 && (
+          {conHistoria && mostrado.status !== 'closed' && (puntos[puntos.length - 1]?.hit_and_runs ?? 0) > 0 && (
             <p className="est-nota est-aviso" role="status">
               <IconoAviso /> {t('Tienes {n} H&R en {name}: siembra esos torrents hasta cumplir el tiempo mínimo antes de que se acumulen.', { n: formatNumero(puntos[puntos.length - 1].hit_and_runs!), name: mostrado.nombre })}
             </p>
@@ -255,7 +260,11 @@ export function EstadisticasPage() {
             ) : (
               <EmptyState
                 title={t('Todavía no hay datos')}
-                body={t('Se empieza a guardar hoy: la primera instantánea sale en cuanto la tarea «Leer tu cuenta» lea tu perfil de {name} (hace falta su API key en Configuración).', { name: headingTracker.nombre })}
+                body={headingTracker.status === 'closed'
+                  ? t('{name} ha cerrado y no se llegó a guardar ninguna instantánea de tu cuenta.', { name: headingTracker.nombre })
+                  : headingTracker.status === 'paused'
+                    ? t('{name} está en pausa y aún no se había guardado ninguna instantánea de tu cuenta.', { name: headingTracker.nombre })
+                    : t('Se empieza a guardar hoy: la primera instantánea sale en cuanto la tarea «Leer tu cuenta» lea tu perfil de {name} (hace falta su API key en Configuración).', { name: headingTracker.nombre })}
               />
             )}
           </>
@@ -264,7 +273,9 @@ export function EstadisticasPage() {
             {/* The history: its heading and the snapshot note share one line. */}
             <div className="est-history-head">
               <h3 className="est-grupo-titulo">{t('Evolución')}</h3>
-              {puntos.length === 1 ? (
+              {mostrado.status !== 'active' ? (
+                <p className="est-nota">{t('Ya no se lee: la última instantánea es del {date}.', { date: formatDia(puntos[puntos.length - 1].dia) })}</p>
+              ) : puntos.length === 1 ? (
                 <p className="est-nota" role="status">{t('Solo hay un día guardado: la línea aparecerá a partir de mañana.')}</p>
               ) : (
                 <p className="est-nota">

@@ -87,7 +87,7 @@ def errores_de_claves(conn, tracker: str = trackers.POR_DEFECTO) -> list[str]:
     errores = []
     destino = trackers.obtener(tracker)
     if not trackers.tiene_clave(conn, destino):
-        errores.append(trackers.pause_reason(conn, destino)
+        errores.append(trackers.hold_reason(conn, destino)
                        or t("API key de {tracker} no configurada.", tracker=destino.nombre))
     if not get_setting_canonical(conn, "tmdb.api_key"):
         errores.append(t("API key de TMDb no configurada."))

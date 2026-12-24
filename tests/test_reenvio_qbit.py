@@ -194,6 +194,18 @@ def test_a_tracker_whose_key_was_removed_is_not_asked_for_the_torrent(db_conn, t
     assert not popen.called and _fila(db_conn, jid)["reenvio_qbit_estado"] is None
 
 
+def test_a_closed_tracker_is_not_asked_for_the_torrent(db_conn, tmp_path, uploadrr):
+    jid = _job(db_conn, tmp_path)
+    object.__setattr__(trackers.EMU, "closed", True)
+    try:
+        with patch(POPEN) as popen:
+            resultado = reenviar_a_qbittorrent(jid, wait=True)
+    finally:
+        object.__setattr__(trackers.EMU, "closed", False)
+    assert (resultado["ok"], resultado["error"]) == (False, "cerrado") and "ha cerrado" in resultado["message"]
+    assert not popen.called
+
+
 def test_una_subida_que_no_existe(db_conn):
     assert reenviar_a_qbittorrent(999)["error"] == "not_found"
 

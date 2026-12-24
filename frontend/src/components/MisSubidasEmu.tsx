@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { getMisSubidas } from '../api/estadisticas'
-import type { TrackerParaSubir } from '../api/uploads'
+import { getMisSubidas, type StatsTracker } from '../api/estadisticas'
 import type { MiTorrent, MisTorrents } from '../types/api'
 import { formatDate, formatNumero, SIN_DATO, timeAgo } from '../utils/format'
 import { StatCard } from './StatCard'
@@ -16,11 +15,11 @@ type Orden = keyof typeof ORDENES
 
 const cifra = (n: number | null) => (n === null ? SIN_DATO : formatNumero(n))
 
-const EMU: TrackerParaSubir = { id: 'emu', nombre: 'eMuwarez' }
+const EMU: StatsTracker = { id: 'emu', nombre: 'eMuwarez', status: 'active' }
 
 // Tus subidas en `tracker` (eMuwarez sin él): lo que guardó la última lectura (la tarea «Leer tus subidas»,
 // cada 6 horas). Se pide cada vez que se entra en Estadísticas (`visible`); no llama al tracker.
-export function MisSubidasEmu({ visible, tracker = EMU }: { visible: boolean; tracker?: TrackerParaSubir }) {
+export function MisSubidasEmu({ visible, tracker = EMU }: { visible: boolean; tracker?: StatsTracker }) {
   const nombre = tracker.nombre
   const titulo = tracker.id === 'emu' ? 'est-grupo-mis-subidas' : `est-grupo-mis-subidas-${tracker.id}`
   const [datos, setDatos] = useState<MisTorrents | null>(null)
@@ -50,7 +49,9 @@ export function MisSubidasEmu({ visible, tracker = EMU }: { visible: boolean; tr
       <h2 className="est-grupo-titulo" id={titulo}>{t('Tus subidas en {name}', { name: nombre })}</h2>
       {aviso}
       {datos.leido_at === null ? (
-        <p className="est-nota">{t('Aún no se han leído: lo hace la tarea «Leer tus subidas», y en Tareas se puede ejecutar ahora.')}</p>
+        <p className="est-nota">{tracker.status === 'closed' ? t('No se llegaron a leer antes de que {name} cerrara.', { name: nombre })
+          : tracker.status === 'paused' ? t('Aún no se han leído: {name} está en pausa.', { name: nombre })
+            : t('Aún no se han leído: lo hace la tarea «Leer tus subidas», y en Tareas se puede ejecutar ahora.')}</p>
       ) : (
         <>
           <div className="stat-cards-row" role="group" aria-label={t('Totales de tus subidas en {name}', { name: nombre })}>
@@ -86,7 +87,9 @@ export function MisSubidasEmu({ visible, tracker = EMU }: { visible: boolean; tr
                   {filas.map(f => (
                     <tr key={f.torrent_id}>
                       <th scope="row">
-                        <a href={`${datos.url}/torrents/${f.torrent_id}`} target="_blank" rel="noreferrer">{f.nombre}</a>
+                        {/* A closed tracker's address may be someone else's by now. */}
+                        {tracker.status === 'closed' ? f.nombre
+                          : <a href={`${datos.url}/torrents/${f.torrent_id}`} target="_blank" rel="noreferrer">{f.nombre}</a>}
                       </th>
                       <td className={f.seeders === 0 ? 'est-sin-seeders' : undefined}>{cifra(f.seeders)}</td>
                       <td>{cifra(f.leechers)}</td>

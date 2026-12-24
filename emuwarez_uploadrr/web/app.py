@@ -62,18 +62,31 @@ def _backfill_spanish_flags() -> None:
 
 def _rematch_for_excluded_groups() -> threading.Thread | None:
     """On boot until it has worked once: matches saved before the excluded-groups filter still offer those copies.
+    Also after _forget_closed_trackers deleted something, which clears the mark.
     Best-effort: never blocks startup."""
     try:
         from emuwarez_uploadrr.database import db, get_state
         from emuwarez_uploadrr.services import requests
         with db() as conn:
-            if get_state(conn, "excluded_groups_rematched"):
+            if get_state(conn, requests.REMATCHED_KEY):
                 return None
-        return requests.rematch_in_background(done_key="excluded_groups_rematched")
+        return requests.rematch_in_background(done_key=requests.REMATCHED_KEY)
     except Exception:
         logging.getLogger("emuwarez.web").warning(
             "No se pudieron volver a cruzar las peticiones por los grupos excluidos al arrancar", exc_info=True)
         return None
+
+
+def _forget_closed_trackers() -> None:
+    """The requests of a tracker this version says has closed. Best-effort: never blocks startup."""
+    try:
+        from emuwarez_uploadrr.database import db
+        from emuwarez_uploadrr.services.requests import forget_closed_trackers
+        with db() as conn:
+            forget_closed_trackers(conn)
+    except Exception:
+        logging.getLogger("emuwarez.web").warning(
+            "No se pudieron borrar las peticiones de un tracker que ha cerrado", exc_info=True)
 
 
 def _reconcile_interrupted_jobs() -> None:
@@ -238,6 +251,7 @@ async def _lifespan(app: FastAPI):
         logging.getLogger("emuwarez.web").warning(
             "No se pudo preparar la carpeta de subidas", exc_info=True)
     _backfill_spanish_flags()
+    _forget_closed_trackers()
     _rematch_for_excluded_groups()
     _reconcile_interrupted_jobs()
     from emuwarez_uploadrr.services.upload_queue import start_dispatching_uploads, stop_dispatching_uploads

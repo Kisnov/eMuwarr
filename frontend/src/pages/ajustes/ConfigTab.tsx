@@ -3,7 +3,7 @@ import type { MaintenanceStatus } from '../../api/maintenance'
 import type { SettingsData } from '../../api/settings'
 import { ErrorDeCarga } from './ErrorDeCarga'
 import { FieldLayoutContext, Pill, type StatusTone } from './Campo'
-import { isPaused, otherTrackerHasKey, useConfigForm, type ConfigForm } from './config/useConfigForm'
+import { isClosed, isPaused, otherTrackerHasKey, useConfigForm, type ConfigForm } from './config/useConfigForm'
 import { BarraGuardado } from './config/BarraGuardado'
 import { AccountCard } from './config/AccountCard'
 import { SessionsCard } from './config/SessionsCard'
@@ -248,9 +248,10 @@ function Fact({ k, children }: { k: string; children: ReactNode }) {
  *  qBittorrent is not on it: without it the backend skips that check and the upload goes ahead, only without seeding. */
 export function missingForUpload(s: SettingsData | null): string[] {
   if (!s) return []
-  const anyTracker = !!s.emu_api_key_configured || (s.other_trackers ?? []).some(o => o.configured && o.ids_checked)
+  const anyTracker = (!!s.emu_api_key_configured && !isClosed(s, 'emu')) || otherTrackerHasKey(s)
   return [
-    !anyTracker && 'emuwarez',
+    // A closed eMuwarez takes no key: it goes in one of the others.
+    !anyTracker && (isClosed(s, 'emu') ? 'otros-trackers' : 'emuwarez'),
     !s.tmdb_api_key_configured && 'tmdb',
     !usableImageHosts(s).length && 'proveedores-imagenes',
     !(s.uploadrr_allowed_roots ?? []).length && 'biblioteca',
@@ -268,8 +269,9 @@ export function usableImageHosts(s: SettingsData): string[] {
 
 // The button of each missing piece in the strip: what to set, not only where.
 const WHAT_IS_MISSING: Record<string, () => string> = {
-  // Any tracker's key clears it (see faltanParaSubir); eMuwarez's area is where the main one goes.
+  // Any tracker's key clears it (see missingForUpload); eMuwarez's area is where the main one goes.
   emuwarez: () => t('API key de un tracker'),
+  'otros-trackers': () => t('API key de un tracker'),
   tmdb: () => t('API key de TMDb'),
   'proveedores-imagenes': () => t('Un proveedor de imágenes'),
   biblioteca: () => t('Rutas permitidas'),
@@ -288,7 +290,7 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
     case 'emuwarez': {
       const user = form.emuUsername.trim()
       return {
-        status: s?.emu_api_key_configured
+        status: isClosed(s, 'emu') ? { tone: 'neutro', text: t('Cerrado') } : s?.emu_api_key_configured
           ? isPaused(s, 'emu') ? { tone: 'neutro', text: t('En pausa') } : { tone: 'ok', text: t('Configurada') }
           : { tone: otherTrackerHasKey(s) ? 'neutro' : 'falta', text: t('Sin clave') },
         facts: <>
@@ -298,13 +300,14 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
       }
     }
     case 'otros-trackers': {
-      const others = s?.other_trackers ?? []
+      const others = (s?.other_trackers ?? []).filter(o => !isClosed(s, o.id))
       const withKey = others.filter(o => o.configured)
+      const needed = missingForUpload(s).includes('otros-trackers')
       return {
-        status: { tone: 'neutro', text: t('{n} de {total} con clave', { n: withKey.length, total: others.length }) },
+        status: { tone: needed ? 'falta' : 'neutro', text: t('{n} de {total} con clave', { n: withKey.length, total: others.length }) },
         facts: withKey.length
           ? <span className="aj-logos">{withKey.map(o => <LogoTracker key={o.id} tracker={o.id} nombre={o.nombre} size={14} conNombre />)}</span>
-          : t('Opcionales: sin clave no se sube a ese tracker.'),
+          : needed ? undefined : t('Opcionales: sin clave no se sube a ese tracker.'),
       }
     }
     case 'tmdb': {

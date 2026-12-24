@@ -7,6 +7,11 @@ trackers: dict[str, str] = {
         "The previous upload's .torrent is only on {trackers}, paused or without its key: check it in Settings.",
     "{nombre} está en pausa: reanúdalo en Configuración.": "{nombre} is paused: resume it in Settings.",
     "Los trackers con clave están en pausa en Configuración": "The trackers with a key are paused in Settings",
+    "{nombre} ha cerrado: ya no se lee ni se le sube nada. Lo que tenías allí se conserva.":
+        "{nombre} has closed: nothing is read from it or uploaded to it any more. What you had there is kept.",
+    "El tracker de la clave guardada ha cerrado: pon la de otro en Configuración":
+        "The tracker of the saved key has closed: set another one's in Settings",
+    "{nombre} ha cerrado: no se guarda ninguna clave suya.": "{nombre} has closed: the new key has not been saved.",
     "Tracker desconocido: {tracker}.": "Unknown tracker: {tracker}.",
     "Todavía no se sube a {nombre}: faltan por comprobar los ids de su formulario de subida.":
         "Uploads to {nombre} are not enabled yet: the ids of its upload form still have to be checked.",
