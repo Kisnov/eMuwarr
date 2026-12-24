@@ -203,6 +203,20 @@ class NameGenerator:
 
         return name_notag, name, clean_name, []
 
+    def build(self, meta: Dict, templates: Dict, overrides: Dict) -> str:
+        """The name with other templates and values than the ones `get_name` uses; "" when one can't be filled in."""
+        template = self.get_template(meta.get("category", ""), meta.get("type", ""), meta.get("source", ""),
+                                     meta.get("is_disc", ""), templates)
+        context = TemplateContext(self._preprocess_meta_for_context(meta))
+        context.set_overrides(overrides)
+        try:
+            name = " ".join(template.format(**context.to_dict()).split())
+        except (KeyError, ValueError) as e:
+            log.warning(f"Template formatting error: {e}")
+            return ""
+        tag = "" if meta.get("no_tag") else meta.get("tag") or ""
+        return name + tag if name and not name.endswith(tag or " ") else name
+
     async def generate_tracker_name(
         self, meta: Dict, tracker: str, custom_templates: Optional[Dict] = None, overrides: Optional[Dict] = None
     ) -> str:

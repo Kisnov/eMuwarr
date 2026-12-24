@@ -94,8 +94,8 @@ The app talks to each tracker through an adapter, so others can be added.
 
 - A machine with **Docker** (24+ with Compose v2). The image brings everything else.
 - **Radarr** and/or **Sonarr** with your library, or a **manual folder** with what you want to upload without them.
-- An **eMuwarez** account with its API key, and a **TMDb** API key (free). To also upload to another tracker, an
-  account there with its API key, which goes in Settings → Other trackers.
+- An account on one of the [trackers](#trackers) with its API key, and a **TMDb** API key (free). The other trackers'
+  keys go in Settings → Other trackers.
 - **qBittorrent**, seeing the uploads folder at the same path as this container.
 - The media and the uploads folder on the **same filesystem**, so the upload is a hardlink and doesn't take double
   the space.

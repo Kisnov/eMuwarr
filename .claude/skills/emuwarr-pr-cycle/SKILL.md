@@ -35,20 +35,20 @@ for schema changes, `emuwarr-frontend-check` for a new page or panel. Check AGEN
   and the squash commit takes it.
 - Body: the headings of `.github/pull_request_template.md` (`Qué cambia`, `Cómo se ha probado`, `Issue`, its two
   checkboxes), the text under them in English. Say which checks were skipped and why.
-- A PR to `dev` is reviewed automatically. A PR stacked on another branch is not: comment `@coderabbitai review` once.
+- Codex and Gitar review a PR when it opens. CodeRabbit only when asked: comment `@coderabbitai review`.
 - CodeRabbit's free plan skips PRs over 100 files: open a review-only PR against a base that already holds the bulk.
 - A `:pr-<n>` image is built only with the `imagen` label, and only for branches of this repo: add it when the change
   must be tried on a real install before merging (e.g. a migration that rewrites data). Everything else is tried on `:dev`.
 
 ## 6. Bot reviews: CodeRabbit, Codex, Gitar
 - Don't poll in a loop; wait for a PR event or come back later.
-- CodeRabbit gives about one review an hour, shared by all PRs; every push costs one, and a request while rate-limited
-  is not queued. Small frontend-only or workflow PRs don't wait for it.
+- CodeRabbit gives about one review an hour, shared by all PRs, and a request while rate-limited is not queued.
+  Small frontend-only or workflow PRs don't wait for it.
 - Each thread: fix it or reply with the reason. Major/Critical: fix now, with a test that fails without the fix.
   Minor/nitpick: reply; the fix rides on the next push that happens anyway. Batch fixes into one push.
 - Never resolve a CodeRabbit thread yourself: wait for its OK. If it says the finding is not resolved, fix it or
   leave the accepted limit to the maintainer.
-- "Review paused" or skipped: post `@coderabbitai review` alone, once CI is green and every thread is answered, after
+- To ask for a CodeRabbit review, post `@coderabbitai review` alone, once CI is green and every thread is answered, after
   checking the head isn't already reviewed ("up to <sha>" in its summary).
 - Codex reviews on open only: ask for the final head with `@codex review`. Gitar reviews every push.
 - Before arguing with a finding, read the path rules in `.coderabbit.yaml` and `docs/review-facts.md`.

@@ -347,7 +347,7 @@ def test_the_queue_hands_uploadrr_the_dvd_folder(isolated_db, tmp_path, monkeypa
     _upload_concurrency_gate.release()  # the queue hands its slot to Uploadrr's thread, which doesn't exist here
     failure = db_conn.execute("SELECT error_message FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()[0]
     db_conn.close()
-    target = tmp_path / "uploads" / "Amelie.2001.576p.DVD"
+    target = tmp_path / "uploads" / "EMU" / "Amelie.2001.576p.DVD"
     assert seen.get("status") == "ready", failure
     assert seen["prepared_path"] == str(target) and seen["errors"] == []
     assert os.path.samefile(target / "VIDEO_TS" / "VTS_01_1.VOB", vob)

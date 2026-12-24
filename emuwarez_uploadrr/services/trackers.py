@@ -69,6 +69,11 @@ class Tracker:
     has_requests_api: bool = True
     requests_per_minute: int | None = None
     validation: TrackerValidation = TrackerValidation()
+    # Its description (`upload` in its file): False, never the title logo nor a pack's other episodes' screenshots,
+    # whatever the user's settings say; the width of the screenshot thumbnails, 0 for the one in Uploadrr's config.
+    logo: bool = True
+    episode_screens: bool = True
+    thumbnail_width: int = 0
 
     def clave(self, nombre: str) -> str:
         """La clave en la tabla `settings` del ajuste `nombre` de este tracker: `api_key` → `emu.api_key`."""
@@ -107,7 +112,9 @@ def from_definition(definition: dict) -> Tracker:
         prefers_1080_series=rules["prefers_1080_series"], naming=definition["naming"]["style"],
         group_required_types=rules["group_required_types"], group_only_types=tuple(rules["group_only_types"].items()),
         ids_checked=site["ids_checked"],
-        has_requests_api=site["requests_api"], requests_per_minute=rules["requests_per_minute"])
+        has_requests_api=site["requests_api"], requests_per_minute=rules["requests_per_minute"],
+        logo=definition["upload"]["logo"], episode_screens=definition["upload"]["episode_screens"],
+        thumbnail_width=definition["upload"]["thumbnail_width"])
 
 
 def load_trackers(directory: Path | None = None, raw: dict[str, bytes] | None = None) -> dict[str, Tracker]:

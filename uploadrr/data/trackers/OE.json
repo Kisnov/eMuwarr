@@ -25,7 +25,8 @@
     "notes": "Banned groups from its wikis/1, read 2026-12-11. iVy is left out: it is allowed while no other encode is on the site. An encode needs its release group: NOGRP only with the staff's permission. Its guide forbids Imgur, Postimg and PixHost."
   },
   "validation": {"min_screens": 3},
-  "naming": {"style": "uploadrr"},
+  "upload": {"logo": false, "episode_screens": false},
+  "naming": {"style": "uploadrr", "format": "english", "language": true},
   "image_hosts": ["imgbox", "fastpic", "imgbb", "lensdump", "ptscreens", "onlyimage", "imghost"],
   "type_by_codec": {"encode": {"hevc": 10, "h265": 10, "x265": 10, "avc": 15, "h264": 15, "x264": 15, "av1": 14, "*": 16}},
   "categories": [

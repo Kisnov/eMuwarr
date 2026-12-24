@@ -11,8 +11,8 @@
     "bans_adult": true,
     "notes": "No ban list (confirmed with the staff 2025-08-30); retags are banned."
   },
-  "validation": {"english_description": true},
-  "naming": {"style": "uploadrr"},
+  "validation": {"min_screens": 3, "english_description": true},
+  "naming": {"style": "uploadrr", "format": "english"},
   "categories": [
     {"id": 1, "label": "Movie", "tokens": ["movie"]}
   ],

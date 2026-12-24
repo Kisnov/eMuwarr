@@ -788,11 +788,9 @@ def variante_del_pack(episode_entries: list[dict], tracker: str, *, anime: bool 
 
 
 def _con_idiomas(episode_entries: list[dict], idiomas_audio: dict | None, *, read_file: bool = True) -> list[dict]:
-    """Los capítulos con el audio que tendrán con los idiomas elegidos por posición: lo que miran las normas. Each
-    episode with its file's audio languages first (with_file_languages): Sonarr reports es-419 audio as "spa", so
-    without the read a Latin American episode would pass as Castilian. Subtitles stay Sonarr's: Latin American ones
-    count as Spanish for every tracker, so the read can't change the verdict there. The file read is always the library's,
-    the one a pack is prepared from, not what an episode's own upload left."""
+    """Los capítulos con el audio que tendrán con los idiomas elegidos por posición: lo que miran las normas.
+    Audio and subtitles come from each library file, since Sonarr's can be outdated or say "spa" for es-419.
+    `read_file` False: a whole list judged without reading any video (also_upload.candidates)."""
     from .media_info_service import with_file_languages
     from .path_mapping import resolve_local_path
     from .tracker_rules import with_chosen_languages
@@ -802,11 +800,9 @@ def _con_idiomas(episode_entries: list[dict], idiomas_audio: dict | None, *, rea
         return {track: {"language": code} for track, code in
                 idiomas_de_fichero(resolve_local_path(path) or path, idiomas_audio).items()}
 
-    def with_file_audio(ep: dict) -> dict:
-        if not read_file:  # a whole list judged without reading any video (also_upload.candidates)
-            return ep
-        return {**ep, "audio_languages": with_file_languages(ep).get("audio_languages")}
-    return [{**e, "episode": with_chosen_languages(with_file_audio({**e["episode"], "prepared_path": None}),
+    def with_file(ep: dict) -> dict:
+        return with_file_languages(ep) if read_file else ep
+    return [{**e, "episode": with_chosen_languages(with_file({**e["episode"], "prepared_path": None}),
                                                    overrides=chosen(e["episode"]))} for e in episode_entries]
 
 

@@ -852,6 +852,22 @@ def test_latin_only_subtitles_satisfy_the_rule(isolated_db, tmp_path):
     conn.close()
 
 
+def test_a_pack_needs_the_subtitles_its_files_really_have(isolated_db, tmp_path, monkeypatch):
+    """Sonarr still lists English subtitles that one episode's file no longer has: InfinityHD needs them in all."""
+    from emuwarez_uploadrr.services.season_pack import reglas_del_pack
+    conn = _open(isolated_db)
+    season_id = _seed_pack(conn, tmp_path, ["eng", "eng"], audio="jpn")
+    conn.execute("UPDATE library_items SET original_language = 'Japanese'")
+    season = dict(conn.execute("SELECT * FROM library_items WHERE id = ?", (season_id,)).fetchone())
+    paths = [r[0] for r in conn.execute("SELECT path FROM library_items WHERE item_type = 'episode' ORDER BY id")]
+    read = {p: {"audio_languages": "jpn", "subtitle_languages": "eng"} for p in paths}
+    monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: read.get(p))
+    assert reglas_del_pack(season, "ihd", conn).permitido
+    read[paths[1]]["subtitle_languages"] = None
+    assert not reglas_del_pack(season, "ihd", conn).permitido
+    conn.close()
+
+
 def test_an_episode_whose_file_has_latin_audio_blocks_the_pack(isolated_db, tmp_path, monkeypatch):
     """Sonarr reports es-419 audio as "spa": the pack reads each episode's file, as a single file's upload does."""
     conn = _open(isolated_db)

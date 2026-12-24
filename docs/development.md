@@ -16,9 +16,9 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   Rovaal-code's project (abandoned; Alvaro gave permission to publish it under the GPL); the history was moved here
   without the fork link and with his commit e-mail replaced. The image moved with it to `ghcr.io/kisnov/emuwarr` (the old `emuwarez-uploadrr` package is retired).
 - Docs-only changes and very simple fixes go straight to `dev` as a commit, no PR. Everything else: branch and
-  PR. Group related changes: no PR per one-line fix. Open PRs as non-draft so CodeRabbit reviews them; its standing
-  rules per path live in `.coderabbit.yaml`. Codex reviews a PR when it opens and when a comment says `@codex review`;
-  Gitar on every push. The facts and accepted trade-offs every reviewer should know are in
+  PR. Group related changes: no PR per one-line fix. Open PRs as non-draft. CodeRabbit reviews only when a comment
+  says `@coderabbitai review`; its standing rules per path live in `.coderabbit.yaml`. Codex reviews a PR when it
+  opens and when a comment says `@codex review`; Gitar on every push. The facts and accepted trade-offs every reviewer should know are in
   [review-facts.md](review-facts.md).
 
 - Merge PRs with squash (enabled 2026-12-18): the commit takes the PR title (Spanish, the one exception to English
@@ -29,12 +29,10 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
 - Don't bump the version in a PR: `scripts/desplegar.sh --version` does it at release.
 - Commit identity is whatever the environment sets up; AI attribution in commits or comments is fine.
 
-- CodeRabbit's free OSS tier allows only a few reviews per hour (more as the repo gains stars), and every push to an
-  open PR costs one. Fix real Major/Critical findings
-  right away. A Minor, nitpick or trivial finding gets a reply on its thread (fix it or say why not), and its fix
+- CodeRabbit's free OSS tier allows only a few reviews per hour (more as the repo gains stars), so it reviews on
+  request and not on every push. Fix real Major/Critical findings right away. A Minor, nitpick or trivial finding gets a reply on its thread (fix it or say why not), and its fix
   rides on the next push that is happening anyway, not on a push of its own.
-- Don't fight CodeRabbit's auto-pause on busy branches: post `@coderabbitai review` (alone in the comment) only
-  once the PR is otherwise ready (CI green, every thread answered).
+- Post `@coderabbitai review` (alone in the comment) only once the PR is otherwise ready (CI green, every thread answered).
 
 ## Languages and translations
 

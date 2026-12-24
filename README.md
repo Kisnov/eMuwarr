@@ -24,7 +24,7 @@ Añade las claves en **Configuración**. eMuwarez tiene su propio apartado y los
 
 ## Arranque rápido (Docker Compose)
 
-Necesitas Docker 24+ con Compose v2 en un host Linux (amd64 o arm64), una cuenta de eMuwarez con su clave API y una clave de TMDb. Para la biblioteca puedes usar Radarr, Sonarr o carpetas manuales. qBittorrent es opcional.
+Necesitas Docker 24+ con Compose v2 en un host Linux (amd64 o arm64), una cuenta en uno de esos trackers con su clave API y una clave de TMDb. Para la biblioteca puedes usar Radarr, Sonarr o carpetas manuales. qBittorrent es opcional.
 
 1. Descarga [docker-compose.yml](docker-compose.yml) y guarda el archivo con ese nombre. Usa la [imagen publicada de eMuwarr](https://github.com/Kisnov/eMuwarr/pkgs/container/emuwarr).
 2. Ajusta las rutas del host y el usuario del contenedor (`PUID` y `PGID`, según el dueño de la biblioteca). Crea las carpetas de configuración y subidas con ese dueño. Para usar enlaces duros, pon la carpeta de subidas en el mismo sistema de archivos que la biblioteca. Si usas qBittorrent, la carpeta de subidas debe ser accesible desde ambos servicios en la misma ruta.

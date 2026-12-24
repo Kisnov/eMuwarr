@@ -233,6 +233,9 @@ def test_la_api_dice_cuantas_capturas_hace_uploadrr(client, auth_headers, db_con
     db_conn.commit()
     (emu,) = client.get("/api/upload/trackers", headers=auth_headers).json()
     assert (emu["capturas"], emu["capturas_por_capitulo"]) == (capturas, por_capitulo)
+    _clave(db_conn, "oe")  # only takes the first episode's, whatever the setting
+    oe = client.get("/api/upload/trackers", headers=auth_headers).json()[1]
+    assert (oe["id"], oe["capturas_por_capitulo"]) == ("oe", False)
 
 
 # ---------------------------------------------------------------------------
@@ -459,23 +462,28 @@ def test_la_subida_a_nobs_reutiliza_el_fichero_de_la_de_emuwarez_y_reanuda(db_co
 
     fila = _fila(db_conn, nobs)
     assert fila["status"] != "failed", _logs(db_conn, nobs)
-    assert pipeline.preparados == []  # ni se rehace ni se enlaza otra vez: el mismo fichero
-    assert fila["prepared_path"] == str(pipeline.destino)
+    assert pipeline.preparados == []  # no se rehace: un enlace duro al mismo fichero, en la carpeta de su tracker
+    enlace = pipeline.destino.parent / "NOBS" / pipeline.destino.name
+    assert fila["prepared_path"] == str(enlace) and os.path.samefile(enlace, pipeline.destino)
     assert fila["reanuda_uploadrr"] == 1  # --resume: no borra capturas ni BASE.torrent de tmp/<nombre>
     # Hereda capturas y torrent; la subida a eMuwarez no es la suya.
     assert json.loads(fila["pasos_uploadrr_json"]) == ["screenshots", "torrent"]
     assert any(f"Se reutiliza la preparación de la subida #{emu} (eMuwarez)" in m for m in _logs(db_conn, nobs))
 
 
-def test_si_el_original_cambio_la_subida_a_nobs_falla_sin_tocar_el_de_emuwarez(db_conn, pipeline):
-    iid, emu = _subida_a_emu_hecha(db_conn, pipeline, huellas_preparacion_json=json.dumps({"Peli.2024.mkv": {}}))
+def test_si_el_original_cambio_la_subida_a_nobs_lleva_el_nuevo_sin_tocar_el_de_emuwarez(db_conn, pipeline):
+    iid, _emu = _subida_a_emu_hecha(db_conn, pipeline, huellas_preparacion_json=json.dumps({"Peli.2024.mkv": {}}))
+    antes = os.stat(pipeline.destino)
     nobs = _trabajo(db_conn, iid, tracker="nobs")
 
     uq._run_queued_job(nobs)
 
     fila = _fila(db_conn, nobs)
-    assert fila["status"] == "failed" and f"subida #{emu} (eMuwarez)" in fila["error_message"]
-    assert pipeline.preparados == []
+    assert fila["status"] != "failed", _logs(db_conn, nobs)
+    assert pipeline.preparados == [str(pipeline.destino.parent / "NOBS" / pipeline.destino.name)]
+    assert not fila["reanuda_uploadrr"]
+    despues = os.stat(pipeline.destino)
+    assert (despues.st_ino, despues.st_mtime_ns) == (antes.st_ino, antes.st_mtime_ns)
 
 
 @pytest.mark.parametrize("tracker", ["emu", "nobs", "mnv"])

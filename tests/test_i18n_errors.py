@@ -135,7 +135,7 @@ def test_login_and_setup_errors_in_english(client, auth_headers):
     assert "The type must be 'radarr' or 'sonarr'" in resp.text
 
     resp = client.post("/api/setup/complete", headers=auth_headers)
-    assert (resp.status_code, resp.json()["detail"]) == (400, "Pending steps: emu, tmdb")
+    assert (resp.status_code, resp.json()["detail"]) == (400, "Pending steps: tracker, tmdb")
 
     resp = client.post("/api/auth/change-credentials", json={"current_password": "wrong", "new_password": "NewPass1!secret"},
                        headers=auth_headers)

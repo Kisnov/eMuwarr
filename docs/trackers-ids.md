@@ -40,6 +40,14 @@ Si el formulario cambia, estos ids dejan de valer: se vuelven a leer de las opci
    y desde `uploadrr/`, `python -m pytest tests/test_app_trackers.py`. Comprueba en la vista previa una
    película y una serie antes de habilitar subidas.
 
+## El nombre de los trackers en inglés
+
+DarkPeers, OnlyEncodes+, InfinityHD y ReelFliX comparten casi la misma guía, y `naming.format: english` la sigue
+(`uploadrr/src/utils/english_names.py`): el AKA antes del año, la edición detrás de la resolución, `DD+` y no `DDP`, y la
+etiqueta de idioma sobre el doblaje inglés, nunca en un disco. El año de una serie solo se queda si TMDb tiene otra con el
+mismo nombre, o si no se sabe. Si una pista no dice su idioma, el nombre sale sin etiqueta de idioma. `naming.dub` elige las etiquetas y `naming.language` añade el idioma en mayúsculas cuando
+no hay audio en inglés. No se añade el país (LOCALE) para distinguir dos series del mismo nombre.
+
 ## Revisar el nombre y la descripción en el Resumen
 
 «Nombre y descripción» enseña lo que se sabe de cada tracker elegido que tenga algo que comprobar: `⚠` lo que ya
@@ -59,6 +67,10 @@ El asistente busca el año, la resolución y, cuando corresponde, la temporada o
   TMDb aún no se conoce en el Resumen.
 - **Sinopsis** (`synopsis`): avisa si la descripción no tiene texto. Si lo tiene, se revisa a mano, igual que el idioma
   inglés (`english_description`).
+
+El bloque `upload` guarda lo que la descripción de un tracker no admite, mande lo que mande Configuración: `"logo": false`
+(sin el logo del título), `"episode_screens": false` (las capturas de un pack, solo del primer capítulo) y
+`"thumbnail_width": 350` (el ancho de las miniaturas). La app lo escribe en el `config.yaml` de cada subida. El marcador `no-imgsize` del texto sí quita el ancho.
 
 Un marcador `# USE:` en el texto puede desactivar las capturas o el tráiler automáticos, y se tiene en cuenta.
 
@@ -306,8 +318,9 @@ inglés o nórdico, o el original con subtítulos en inglés o nórdico), rechaz
 y los formatos sin tipo, y nombra con el de Uploadrr. El grupo del nombre lo manda la app (`-g`, o `-g0` sin grupo):
 el tag por defecto `EMUWAREZ` en un fichero que no lo lleva sale sin grupo, porque ponérselo sería un retag
 (`tracker_rules.uploadrr_group`). Vale para todos los trackers con el nombre de Uploadrr. EVO solo se admite en WEB-DL.
-Avisa si las capturas no están entre 3 y 6. No se distinguen los remuxes automáticos de HDT. Tampoco se miran el
-nombre original del release ni los subtítulos incrustados. La guía de nombres (`wikis/13`) no se ha leído.
+Avisa si las capturas no están entre 3 y 6, con miniaturas de 350 px (`thumbnail_width`, su guía de descripción). No se distinguen los remuxes automáticos de HDT. Tampoco se miran el
+nombre original del release ni los subtítulos incrustados. El nombre sigue su guía
+(`wikis/13`, leída el 23/12/2026) con `naming.format: english` y `dub: matrix`, su tabla de etiquetas de idioma.
 
 ## OnlyEncodes+ (OE)
 
@@ -344,9 +357,11 @@ Qué hace eMuwarr: la regla de idioma inglesa (audio o subtítulos en inglés; s
 el tipo por códec, el rechazo de WEBRip y HDTV, el grupo obligatorio
 de los encodes (`group_required_types`: un encode sin grupo no se sube ahí) y la comprobación de alojadores, que solo
 cuenta los permitidos (`hosts_imagen`; Uploadrr vuelve a alojar las capturas en uno de ellos). Del mínimo de capturas
-solo avisa. Los grupos
+solo avisa. Sin logo del título en la descripción y con las capturas de un pack solo del primer capítulo (`upload` de su
+fichero, de su guía de subida). Los grupos
 prohibidos (`banned_groups`) son los de su `wikis/1` (leída el 11/12/2026). EVO solo se admite en WEB-DL.
-Para iVy queda sin comprobar si ya hay otro encode.
+Para iVy queda sin comprobar si ya hay otro encode. El nombre sigue su guía (`wikis/18`, leída el 23/12/2026) con
+`naming.format: english` y `language: true`: sin audio en inglés, el idioma en mayúsculas tras el año o el capítulo.
 
 ## ReelFliX (RF)
 
@@ -365,8 +380,8 @@ avisa, no bloquea) y `naming=NAMING_UPLOADRR` (sin `-mt`).
   pista de vídeo; subtítulos ingleses blandos en las no inglesas; reescalados solo si nunca salió en HD; subtítulos
   incrustados son «trumpables»; descripción en inglés; elementos del título según su «Title Naming Convention». No tiene
   lista de grupos prohibidos.
-- **Lo que hace eMuwarr:** solo películas, regla del inglés (avisa si lo no inglés no lleva subtítulos en inglés) y el
-  nombre de Uploadrr. **Lo que no:** una pista de vídeo, si los subtítulos son blandos, reescalados, boxsets ni la descripción en inglés (a mano).
+- **Lo que hace eMuwarr:** solo películas, regla del inglés (avisa si lo no inglés no lleva subtítulos en inglés), aviso
+  con menos de 3 capturas y el nombre de su guía (`wikis/26`, leída el 23/12/2026; `naming.format: english`). **Lo que no:** una pista de vídeo, si los subtítulos son blandos, reescalados, boxsets ni la descripción en inglés (a mano).
 
 ## InfinityHD (IHD)
 
@@ -385,10 +400,10 @@ de Uploadrr, como ReelFliX.
   ingleses en lo no inglés; encodes con CRF o multipaso y barras negras recortadas; audio principal de 1080p sin pérdida
   o DD+/DD/DTS/DTS-HD HRA/AAC/Opus, sin FLAC/AAC multicanal por encima de 2.0 ni OGG; temporadas en emisión capítulo a
   capítulo hasta 72 h después del final; multitemporada solo de cajas retail; nombres Scene/P2P devueltos al original;
-  estándares de título en su web (no leídos).
-- **Nombre:** el de Uploadrr con la etiqueta de idioma como la escribe InfinityHD: `DUAL` → `Dual-Audio`, `MULTI` →
-  `Multi` (`naming.replace` de su fichero).
+  estándares de título en su web (`wikis/2`).
+- **Nombre:** el de su guía (`wikis/2`, leída el 23/12/2026): `naming.format: english` con `dub: multi`, que además de
+  `Dual-Audio` (original y doblaje inglés) y `Dubbed` (solo el doblaje inglés) pone `Multi` con cualquier otra segunda lengua.
 - **Grupos prohibidos:** los de su `wikis/5` (leída el 11/12/2026), en `rules.banned_groups` de su fichero, sin EVO (solo admitido en
   WEB-DL) ni MT/MTeam (solo en Full Disc). Esas excepciones se comprueban con `rules.group_only_types`.
-- **Lo que hace eMuwarr:** mínimo 1080, grupos prohibidos, regla del inglés (con los subtítulos en inglés) y el nombre.
+- **Lo que hace eMuwarr:** mínimo 1080, grupos prohibidos, regla del inglés (con los subtítulos en inglés), aviso con menos de 3 capturas y el nombre.
   **Lo que no:** ficheros extra, códecs y canales de audio, el HDTV en TS, CRF/multipaso, ni las reglas de series en emisión o cajas.

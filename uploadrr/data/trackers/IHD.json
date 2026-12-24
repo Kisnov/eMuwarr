@@ -24,7 +24,8 @@
     ],
     "notes": "Banned groups from its wikis/5, read 2026-12-11."
   },
-  "naming": {"style": "uploadrr", "replace": {"DUAL": "Dual-Audio", "MULTI": "Multi"}},
+  "validation": {"min_screens": 3},
+  "naming": {"style": "uploadrr", "format": "english", "dub": "multi"},
   "categories": [
     {"id": 1, "label": "Movies", "tokens": ["movie"]},
     {"id": 2, "label": "TV", "tokens": ["tv"]},

@@ -22,7 +22,7 @@ import re
 import threading
 import time
 from collections.abc import Callable
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -1850,16 +1850,6 @@ def _destino_sin_dueno(conn, destino: str, job_id: int, origenes: list[str]) -> 
                         (destino, job_id)).fetchone() is None
 
 
-def uploads_root_for(nombre: str, fichero: str | None) -> str:
-    """The uploads folder (one per disk with UPLOADRR_EXTRA_UPLOADS_DIRS; a pack goes whole to one) where `nombre` (a
-    file, or a pack's folder) is prepared, as it is configured: the one that already holds this release (a retry, another
-    tracker), so a probe that fails today doesn't move it; else the one where `fichero` gets a hard link. An extra
-    folder that lost its disk marker is skipped here too (maybe the directory under an unmounted disk)."""
-    from .upload_folder import UPLOADS_ROOT, disk_marked, root_for, uploads_roots
-    return next((r for r in uploads_roots() if (r == UPLOADS_ROOT or disk_marked(r))
-                 and os.path.lexists(upload_target(r, nombre))), None) or root_for(fichero)
-
-
 def upload_target(root: str, name: str) -> str:
     """`name` as an entry of `root`. A name comes from a title (the user can write it), already cleaned: one that still
     leaves the folder, or is the folder itself, is an error."""
@@ -1870,27 +1860,101 @@ def upload_target(root: str, name: str) -> str:
     return path  # with `root` as it is configured: the paths of an upload are compared as text
 
 
+def _probe_folder(destino: str | None) -> str | None:
+    """The folder where links and copies for `destino` are tried: the very one it goes to, since a tracker's may be a
+    mount of its own. A pack's episode is one level below."""
+    from .upload_folder import folder_of, root_of
+    where = (folder_of(destino) or folder_of(os.path.dirname(destino))) if destino else None
+    return where[1] if where else root_of(destino)
+
+
+def _links_in(entry: str, origen: str) -> list[str]:
+    """The hard links of `origen`, itself aside, that `entry` (a file, or a pack's folder) is or holds."""
+    original = os.stat(origen)
+    links = ([os.path.join(entry, n) for n in os.listdir(entry)] if os.path.isdir(entry) else
+             [entry] if os.path.lexists(entry) else [])
+    found = []
+    for link in links if original.st_nlink > 1 else []:
+        with suppress(FileNotFoundError):  # someone removed it meanwhile
+            # By place and not by text: the original itself, reached through an alias, isn't a link of it.
+            if os.path.samestat(os.lstat(link), original) and not _same_entry(link, origen):
+                found.append(link)
+    return found
+
+
+def _uncertain_upload_at(conn, path: str, job_id: int = 0, *, not_of: tuple[int, str] | None = None) -> int | None:
+    """The upload that was cut while being sent and prepared `path`, whatever spelling it recorded: it may be on its
+    tracker, and could still be sent to qBittorrent from there. `not_of` (item, tracker) leaves out a chain of retries,
+    which the user confirms."""
+    from .upload_execution.comun import resultado_incierto
+    if not os.path.lexists(path):  # removed since: nothing to keep
+        return None
+    name = os.path.basename(os.path.normpath(path))
+    rows = rows_to_dicts(conn.execute(
+        "SELECT id, library_item_id, tracker, status, post_iniciado_at, torrent_subido, prepared_path FROM upload_jobs "
+        "WHERE status IN ('cancelled', 'failed') AND prepared_path IS NOT NULL AND id != ?", (job_id,)).fetchall())
+    return next((r["id"] for r in rows if os.path.basename(os.path.normpath(r["prepared_path"])) == name
+                 and (r["library_item_id"], trackers.id_of(r)) != not_of and resultado_incierto(r)
+                 and _same_entry(r["prepared_path"], path)), None)
+
+
 def _links_to_replace(origen: str, conn, destino: str) -> int:
-    """How many hard links of `origen` preparing `destino` (its file, or its pack's folder) would remove first: what a
-    failed try left there, unless another upload uses it (the same test as _paso_preparar)."""
+    """How many hard links of `origen` preparing `destino` (its file, or its pack's folder) would remove first: what
+    failed tries left there or in the other trackers' folders, as _paso_preparar does."""
+    from .upload_folder import same_place
     try:
-        original = os.stat(origen)
-        if (original.st_nlink == 1 or _subida_que_lo_usa(conn, destino, 0) is not None
-                or _destino_sin_dueno(conn, destino, 0, [origen])):
+        if os.stat(origen).st_nlink == 1:
             return 0
-        links = ([os.path.join(destino, n) for n in os.listdir(destino)] if os.path.isdir(destino) else
-                 [destino] if os.path.lexists(destino) else [])
-        return sum(os.path.samestat(os.lstat(link), original) for link in links
-                   if os.path.abspath(link) != os.path.abspath(origen))
+        entries = _left_in_other_folders(conn, destino, [origen])
+        if _subida_que_lo_usa(conn, destino, 0) is None and not _destino_sin_dueno(conn, destino, 0, [origen]):
+            entries.append(destino)
+        # Each one once: a tracker's folder may be an alias of another.
+        return len({same_place(link) for e in entries for link in _links_in(e, origen)})
     except OSError:
         return 0
+
+
+def _left_in_other_folders(conn, destino: str, origenes: list[str]) -> list[str]:
+    """What failed tries to other trackers left under the name of `destino` in the other folders: hard links of
+    `origenes` that no torrent seeds, but that would keep the originals from being edited. One by one in a pack:
+    whatever else its folder holds may be the only copy."""
+    from .upload_folder import holds_library_files, is_shared_folder, tracker_folder, uploads_roots
+    name = os.path.basename(os.path.normpath(destino))
+    folders = [f for r in uploads_roots() for f in (r, *(tracker_folder(r, tk) for tk in trackers.TRACKERS))]
+    found = []
+    for path in (os.path.join(f, name) for f in folders):
+        if not os.path.lexists(path) or os.path.islink(path) or _same_entry(path, destino):
+            continue
+        if is_shared_folder(path):  # a pack from before with the name of one of these folders
+            continue
+        if _subida_que_lo_usa(conn, path, 0) is not None or _destino_sin_dueno(conn, path, 0, origenes):
+            continue
+        if _uncertain_upload_at(conn, path) is not None:
+            continue
+        # A failed upload that went up in place points at the library's own file.
+        if any(_same_entry(o, path) for o in origenes) or holds_library_files(conn, path):
+            continue
+        found += [link for o in origenes for link in _links_in(path, o)]
+    return found
+
+
+def _clear_other_folders(conn, destino: str, origenes: list[str]) -> None:
+    """Removes what _left_in_other_folders finds, and the folder of a pack once empty. With LINKS_LOCK held."""
+    from .upload_folder import delete_from_uploads
+    name = os.path.basename(os.path.normpath(destino))
+    for left in dict.fromkeys(_left_in_other_folders(conn, destino, origenes)):
+        delete_from_uploads(left)
+        folder = os.path.dirname(left)
+        if os.path.basename(folder) == name:
+            with suppress(OSError):  # something else is in it, or it is already gone
+                os.rmdir(folder)
 
 
 def _motivo_para_no_tocar(origen: str, conn, destino: str | None = None, *, replaced: int = 0) -> str | None:
     """None si se puede escribir en el original; si no, por qué no. With `destino`, the link is probed in the uploads
     folder it is going to (a retry may reuse another folder than the one a fresh probe would pick)."""
-    from .upload_folder import reason_not_to_edit, root_of
-    motivo = reason_not_to_edit(origen, conn, root=root_of(destino), replaced=replaced)
+    from .upload_folder import reason_not_to_edit
+    motivo = reason_not_to_edit(origen, conn, root=_probe_folder(destino), replaced=replaced)
     if motivo:
         return motivo
     if not (os.access(origen, os.W_OK) and os.access(os.path.dirname(origen), os.W_OK)):
@@ -1904,7 +1968,7 @@ def why_tags_stay_unwritten(origen: str, conn, destino: str | None = None) -> di
     checks before queueing. `destino`: the upload_target it would go to, whose own old links don't count."""
     from .settings import leer_ajuste
     from .upload_folder import can_clone, check_link, reason_not_to_edit, root_for, root_of
-    root, replaced = root_of(destino), _links_to_replace(origen, conn, destino) if destino else 0
+    root, replaced = _probe_folder(destino), _links_to_replace(origen, conn, destino) if destino else 0
     in_place = bool(destino) and os.path.abspath(origen) == os.path.abspath(destino)  # no room for a copy
     motivo = _motivo_para_no_tocar(origen, conn, destino, replaced=replaced)
     if motivo is None:
@@ -1920,7 +1984,7 @@ def why_tags_stay_unwritten(origen: str, conn, destino: str | None = None) -> di
                                  error=link["error"]) + ".", "fix": fix}
     elif reason_not_to_edit(origen, conn, root=root, replaced=replaced) is None:
         remedio = i18n.t("Dale a la aplicación permiso de escritura en el archivo y en su carpeta.")
-    elif destino and root != root_for(origen) and _left_by_a_failed_try(conn, destino, origen):
+    elif destino and root_of(destino) != root_for(origen) and _left_by_a_failed_try(conn, destino, origen):
         remedio = i18n.t("Borra «{path}», que dejó un intento anterior: se preparará en la carpeta de subidas de su disco.",
                          path=destino)
     elif os.stat(origen).st_nlink - replaced == 1 and link["tipo"] == "simbólico":
@@ -2454,6 +2518,47 @@ def _preparada_para_otro_tracker(conn, ruta: str, t: "_Trabajo") -> dict | None:
     return filas[0]
 
 
+def _enlazar_en_su_carpeta(t: "_Trabajo") -> int | None:
+    """Links in this tracker's folder what another tracker's upload seeds (`t.destino_uploadrr`), or leaves that shared
+    path as this job's when it can't. Returns the upload that already uses the name there, with nothing done.
+    Called with LINKS_LOCK held."""
+    from .upload_execution import append_upload_log
+    from .upload_folder import (folder_of, holds_library_files, is_shared_folder, link_tree, same_content,
+                                tracker_folder)
+    origen, copia_de = t.destino_uploadrr, t.job.get("copia_de_job_id")
+    donde = folder_of(origen)
+    # Copies of an upload made outside eMuwarr go up from where qBittorrent has it.
+    if donde is None or (copia_de and adopted_ancestor_id(t.conn, copia_de) is not None):
+        return None
+    destino = os.path.join(tracker_folder(donde[0], t.job.get("tracker")), os.path.basename(os.path.normpath(origen)))
+    if _same_entry(destino, origen):
+        return None
+    if (usada := _used_by_this_tracker(t, destino)) is not None:
+        return usada
+
+    def apuntar(ruta: str) -> None:
+        t.conn.execute("UPDATE upload_jobs SET prepared_path = ?, updated_at = ? WHERE id = ?",
+                       (ruta, _now_iso(), t.job_id))
+        t.conn.commit()
+        t.destino_uploadrr = ruta
+    # Never over a folder other uploads share, nor what has no owner (a deleted upload may still seed it), is the
+    # library's (a failed attempt that went up in place points at it) or was cut while being sent (it may be up).
+    if any(_same_entry(f, destino) or os.path.dirname(os.path.abspath(f)) == os.path.abspath(destino)
+           for _i, f, _n in t.ficheros if f) \
+            or is_shared_folder(destino) or holds_library_files(t.conn, destino) \
+            or _destino_sin_dueno(t.conn, destino, t.job_id, []) \
+            or (not same_content(origen, destino) and _uncertain_upload_at(t.conn, destino, t.job_id) is not None):
+        return None
+    apuntar(destino)  # before it exists, like any other path
+    if not link_tree(origen, destino):
+        apuntar(origen)
+        append_upload_log(t.job_id, "warning", i18n.t(
+            "No se pudo enlazar «{file}» en la carpeta de {tracker}: se siembra desde la de la otra subida.",
+            file=os.path.basename(origen), tracker=trackers.obtener(trackers.id_of(t.job)).nombre),
+            stream="system", conn=t.conn)
+    return None
+
+
 def _not_redone(otra: dict, destino: str, motivo: str) -> str:
     """Why what another tracker's upload (`otra`) prepared in `destino` can be neither shared nor redone."""
     return i18n.t("«{file}» ya está preparado para la subida #{job_id} ({tracker}), pero {reason}: no se rehace para no "
@@ -2468,11 +2573,16 @@ def shared_preparation(conn, destino: str, item_id: int, tracker: str, ficheros:
     its own audio tags are the ones uploaded, so they must all be there and be the ones wanted (`idiomas`, chosen by
     position, and what the originals say). `ficheros` as in _Trabajo."""
     from .mkv_remux import idiomas_de_las_pistas
+    from .upload_folder import folder_of, tracker_folder
     job = _Trabajo(job_id=0, conn=conn, job={"tracker": tracker}, item={}, item_id=item_id, is_season=is_season,
                    overrides=None, season_overrides={})
     other = _preparada_para_otro_tracker(conn, destino, job)
     if other is None:
         return False, None
+    if where := folder_of(destino):
+        own = os.path.join(tracker_folder(where[0], tracker), os.path.basename(os.path.normpath(destino)))
+        if _used_by_this_tracker(job, own) is not None:  # it already went to this tracker: the job refuses
+            return False, None
     if changed := _motivo_preparacion_cambiada(other, destino, ficheros, is_season):
         return True, _not_redone(other, destino, changed)
     if untagged := _sin_idioma_preparado(destino):
@@ -2492,16 +2602,14 @@ def shared_preparation(conn, destino: str, item_id: int, tracker: str, ficheros:
     return True, None
 
 
-def _reutilizar_de_otro_tracker(t: "_Trabajo", otra: dict) -> bool:
+def _reutilizar_de_otro_tracker(t: "_Trabajo", otra: dict, motivo: str | None) -> bool:
     """Reutiliza lo que dejó preparado la subida a otro tracker (`otra`) y lanza Uploadrr con `--resume`: las
     capturas y el BASE.torrent de su `tmp/<nombre>` valen para este tracker también (si ya no está, se hace con el torrent
-    de la otra: upload_execution.consultas.base_desde_para). Si lo preparado ya no vale, falla: rehacerlo rompería el
-    torrent que siembra la otra."""
+    de la otra: upload_execution.consultas.base_desde_para). Si lo preparado ya no vale (`motivo`), falla: rehacerlo
+    rompería el torrent que siembra la otra."""
     from .upload_execution import append_upload_log, update_phase_progress
     job_id, conn = t.job_id, t.conn
     nombre_otro = trackers.obtener(trackers.id_of(otra)).nombre
-    motivo = _motivo_preparacion_cambiada(otra, t.destino_uploadrr, t.ficheros, t.is_season,
-                                          sin_huellas_vale=bool(t.job.get("copia_de_job_id")))
     if motivo:
         _fail(job_id, _not_redone(otra, t.destino_uploadrr, motivo))
         return False
@@ -2545,9 +2653,11 @@ class _Trabajo:
     # The pack's folder in the uploads folder (None: named after the pack's title) and, for its episodes' internal
     # titles, the eMuwarez name of each one.
     carpeta: str | None = None
-    # The uploads folder where another upload already has this same content prepared, as it is configured: the paths
-    # of an upload are compared as text.
+    # The folder (an uploads folder or a tracker's one in it) where the upload this one retries left it prepared,
+    # spelled as configured: the paths of an upload are compared as text.
     raiz: str | None = None
+    # What an upload to another tracker seeds and this one links in its own tracker's folder.
+    compartida: str | None = None
     # The title of a job that isn't queued yet (planned_preparation), as _torrent_title gives it.
     titulo_previsto: tuple[str | None, list | None] | None = None
     titulos: dict[int, str] = field(default_factory=dict)
@@ -2801,19 +2911,25 @@ def _without_pin(override: dict | None) -> dict:
     return {k: v for k, v in (override or {}).items() if k != "pista"}
 
 
-def _names_in_use(t: _Trabajo, files: list[tuple[int, str, str]]) -> tuple[str, str, list[tuple[int, str, str]]] | None:
-    """(uploads folder, name in it, `files` with the names they have there) of the upload this one retries, or of
-    another one of the same item, while what it prepared is still what has to go up: every torrent of it seeds from one
-    file, so the new one takes its name, whatever the rule for new names is by then. Not when the file isn't what this
-    one asks for: it retries, with another title, an attempt no tracker got, or it corrects the tracks. Among several,
-    the one with this job's very corrections, or with none like it. Only what sits right in an uploads folder whose
-    disk is there: this job may have to redo it in that same place."""
-    from .upload_folder import UPLOADS_ROOT, disk_marked, root_of
+def _names_in_use(t: _Trabajo, files: list[tuple[int, str, str]]
+                  ) -> tuple[str, dict | None, list[tuple[int, str, str]]] | None:
+    """(path, the upload to another tracker that seeds it or None, `files` with the names they have there) of the upload
+    this one retries, or of another one of the same item, that already prepared what this one asks for: every torrent
+    of it seeds from one content and one name. None when there is none, or its title or corrections are others."""
+    from .upload_folder import UPLOADS_ROOT, disk_marked, folder_of, same_content
     mine, my_languages = _edited_languages(t.job)
 
     def alike(row: dict) -> tuple[bool, bool]:
         theirs, their_languages = _edited_languages(row)
         return _same_corrections(mine, theirs), my_languages == their_languages
+
+    def lacks_mine(row: dict) -> bool:
+        return any(asked and not same for asked, same in zip((mine, my_languages), alike(row)))
+
+    def usable_folder(path: str) -> tuple[str, str] | None:
+        """Only in an uploads folder whose disk is there: this job may have to redo it in that same place."""
+        where = folder_of(os.path.normpath(path))
+        return where if where and (where[0] == UPLOADS_ROOT or disk_marked(where[0])) else None
 
     rows = rows_to_dicts(t.conn.execute(
         "SELECT * FROM upload_jobs WHERE library_item_id = ? AND id != ? AND prepared_path IS NOT NULL "
@@ -2823,16 +2939,20 @@ def _names_in_use(t: _Trabajo, files: list[tuple[int, str, str]]) -> tuple[str, 
     if any(r["id"] == t.job.get("retry_of_job_id") and not r["torrent_subido"]
            and _title_changed(t.conn, r["id"], t.job_id, t.titulo_previsto) for r in rows):
         return None
+    donors = {r["id"]: _preparada_para_otro_tracker(t.conn, os.path.normpath(r["prepared_path"]), t) for r in rows}
     for row in sorted(rows, key=lambda r: not all(alike(r))):
         path = os.path.normpath(row["prepared_path"])
-        root = root_of(path)
-        if root is None or not (root == UPLOADS_ROOT or disk_marked(root)) \
-                or os.path.realpath(os.path.dirname(path)) != os.path.realpath(root) \
-                or any(asked and not same for asked, same in zip((mine, my_languages), alike(row))):
+        where = usable_folder(path)
+        if where is None or lacks_mine(row):
             continue
         named = _con_nombres_de_la_fuente(path, files, t.is_season)
         if _motivo_preparacion_cambiada(row, path, named, t.is_season) is None:
-            return root, os.path.basename(path), named
+            donor = donors[row["id"]]
+            if donor is None:  # this tracker's own attempt: perhaps a link to what another one seeds
+                donor = next((d for d in donors.values() if d and usable_folder(d["prepared_path"]) and not lacks_mine(d)
+                              and same_content(d["prepared_path"], path)), None)
+                where = usable_folder(donor["prepared_path"]) if donor else where
+            return os.path.join(where[1], os.path.basename(path)), donor, named
     return None
 
 
@@ -2864,16 +2984,69 @@ def _already_sent_with_another_title(t: _Trabajo, name: str) -> bool:
                and _title_changed(t.conn, r["id"], t.job_id, t.titulo_previsto) for r in rows)
 
 
+def _own_folder(t: _Trabajo, root: str, sources: list[str]) -> str:
+    """Where in the uploads folder `root` this job's files go: its tracker's folder. Or `root` itself for a library item
+    that lives right in it: it goes up from where it is. Nor in a folder that is a symlink to elsewhere, where nothing
+    could be deleted later."""
+    from .upload_folder import is_within, tracker_folder
+    if any(os.path.realpath(os.path.dirname(os.path.abspath(s))) == os.path.realpath(root) for s in sources if s):
+        return root
+    folder = tracker_folder(root, t.job.get("tracker"))
+    return folder if is_within(os.path.realpath(folder), os.path.realpath(root)) else root
+
+
+def _folder_for(t: _Trabajo, name: str, files: list[tuple[int, str, str]]) -> str:
+    """The folder where `name` (a file, or a pack's folder) is prepared: this tracker's, in the uploads folder that
+    already has it there, so a probe that fails today doesn't move a retry; else in the one the first file links to.
+    An extra uploads folder without its disk marker is skipped: maybe its disk isn't mounted."""
+    from .upload_folder import UPLOADS_ROOT, disk_marked, root_for, uploads_roots
+    sources = [f for _i, f, _n in files if f]
+    folders = [_own_folder(t, r, sources) for r in uploads_roots() if r == UPLOADS_ROOT or disk_marked(r)]
+    return next((f for f in folders if os.path.lexists(upload_target(f, name))), None) \
+        or _own_folder(t, root_for(next(iter(sources), None)), sources)
+
+
+def _used_elsewhere(t: _Trabajo, folder: str, name: str) -> int | None:
+    """The upload to this same tracker that has `name` in another place than `folder`: right in an uploads folder, from
+    before each tracker had its own, on another disk, or shared in another tracker's folder (_enlazar_en_su_carpeta). It
+    is as taken as if it were in `folder`. Another tracker's upload isn't."""
+    from .upload_folder import folder_of
+    here = os.path.join(folder, name)
+    for row in t.conn.execute(
+            "SELECT id, tracker, prepared_path FROM upload_jobs WHERE prepared_path IS NOT NULL AND id != ? "
+            "AND (status NOT IN ('cancelled', 'failed') OR torrent_subido = 1)", (t.job_id,)).fetchall():
+        path = os.path.normpath(row["prepared_path"])
+        if (os.path.basename(path) == name and trackers.id_of(dict(row)) == trackers.id_of(t.job)
+                and folder_of(path) is not None and not _same_entry(path, here)):
+            return row["id"]
+    return None
+
+
+def _used_by_this_tracker(t: _Trabajo, path: str) -> int | None:
+    """The upload that uses `path`, in this tracker's folder, or that already has its name elsewhere."""
+    used = _subida_que_lo_usa(t.conn, path, t.job_id)
+    return used if used is not None else _used_elsewhere(t, os.path.dirname(path), os.path.basename(path))
+
+
+def _same_entry(a: str, b: str) -> bool:
+    from .upload_folder import same_place
+    return same_place(a) == same_place(b)
+
+
 def _name_is_taken(t: _Trabajo, name: str, sources: list[str]) -> bool:
-    """Whether `name` is already in an uploads folder and can't be redone: another upload seeds or prepares it, or
+    """Whether `name` is already in this tracker's folder and can't be redone: another upload seeds or prepares it, or
     nobody accounts for it (a cross-seed made by hand, a deleted upload). What a failed attempt left isn't taken, nor
     is the source itself."""
     from .upload_folder import uploads_roots
     for root in uploads_roots():
-        path = os.path.join(root, name)
+        folder = _own_folder(t, root, sources)
+        path = os.path.join(folder, name)
+        if _used_elsewhere(t, folder, name) is not None:
+            return True
         if any(os.path.abspath(s) == os.path.abspath(path) for s in sources):
             continue
-        if _subida_que_lo_usa(t.conn, path, t.job_id) is not None or _destino_sin_dueno(t.conn, path, t.job_id, sources):
+        if _subida_que_lo_usa(t.conn, path, t.job_id) is not None or _destino_sin_dueno(t.conn, path, t.job_id, sources) \
+                or _uncertain_upload_at(t.conn, path, t.job_id, not_of=(t.item_id, trackers.id_of(t.job))) is not None:
             return True
     return False
 
@@ -2895,11 +3068,16 @@ def _choose_names(t: _Trabajo, files: list[tuple[int, str, str]]) -> tuple[list[
     if t.job.get("copia_de_job_id"):  # its source's names, set by _paso_preparar
         return files, None
     if in_use := _names_in_use(t, files):
-        root, name, named = in_use
+        path, donor, named = in_use
+        name = os.path.basename(path)
         if _already_sent_with_another_title(t, name):
             return files, None
-        t.raiz, t.carpeta = root, name
-        return named, i18n.t("Se conserva el nombre que ya tiene en la carpeta de subidas: «{name}».", name=t.carpeta)
+        t.carpeta = name
+        if donor is not None:
+            t.compartida = path
+        else:
+            t.raiz = os.path.dirname(path)
+        return named, i18n.t("Se conserva el nombre que ya tiene en la carpeta de subidas: «{name}».", name=name)
 
     def with_extension(name: str, path: str) -> str:
         return name if disc_folder_root(path) else name + os.path.splitext(path)[1]
@@ -2952,8 +3130,7 @@ def planned_preparation(conn, item_id: int, tracker: str, files: list[tuple[int,
     named, _notice = _choose_names(t, files)
     name = named[0][2] if pack is None else (
         t.carpeta or _sanitize_pack_folder_name(pack.get("season_pack_title") or ""))
-    root = t.raiz or uploads_root_for(name, next((f for _i, f, _n in named if f), None))
-    return upload_target(root, name), named
+    return t.compartida or upload_target(t.raiz or _folder_for(t, name, named), name), named
 
 
 def _corrections_with(conn, item_id: int, file: str, idiomas: dict) -> str:
@@ -2980,8 +3157,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
     un pack, además, torf nombra el torrent con la carpeta."""
     from .upload_execution import append_upload_log, update_phase_progress
     from .mkv_remux import modo_pistas, toca_el_fichero
-    from .upload_folder import (LINKS_LOCK, in_uploads_folder, prepare_disc_folder, prepare_pack_folder,
-                                prepare_single_file)
+    from .upload_folder import (LINKS_LOCK, in_uploads_folder, prepare_disc_folder,
+                                prepare_pack_folder, prepare_single_file)
     from .nomenclature import marcar_nombre_aplicado
 
     job_id, conn, ficheros, is_season = t.job_id, t.conn, t.ficheros, t.is_season
@@ -3004,8 +3181,10 @@ def _paso_preparar(t: _Trabajo) -> bool:
     nombre_destino = carpeta_pack if is_season else ficheros[0][2]
     # Chosen before the path is recorded. What is already prepared (`t.raiz`) is checked, recorded and, if it comes to
     # that, redone in its own folder, never in another one that has a file of the same name: that one may be seeding.
-    raiz = t.raiz or uploads_root_for(nombre_destino, next((f for _i, f, _n in ficheros if f), None))
-    t.destino_uploadrr = upload_target(raiz, nombre_destino)
+    if t.compartida and _preparada_para_otro_tracker(conn, t.compartida, t) is None:
+        t.compartida = None  # deleted since the names were chosen: prepared from the library, like any other
+    raiz = t.raiz or os.path.dirname(t.compartida or "") or _folder_for(t, nombre_destino, ficheros)
+    t.destino_uploadrr = t.compartida or upload_target(raiz, nombre_destino)
     copia_de = t.job.get("copia_de_job_id")
     if copia_de:
         # «Subir también a…»: el fichero y el nombre de la subida de origen, aunque la nomenclatura haya cambiado luego.
@@ -3015,7 +3194,7 @@ def _paso_preparar(t: _Trabajo) -> bool:
             _fail(job_id, i18n.t("La subida #{job_id} ya no tiene fichero en la carpeta de subidas: no hay qué subir "
                                  "también.", job_id=copia_de))
             return False
-        t.destino_uploadrr = fuente["prepared_path"]
+        t.destino_uploadrr = t.compartida = fuente["prepared_path"]
         t.ficheros = ficheros = _con_nombres_de_la_fuente(t.destino_uploadrr, ficheros, is_season)
         if fuente.get("nomenclature_snapshot_json"):  # el tráiler se busca en el tmp de Uploadrr por este nombre
             conn.execute("UPDATE upload_jobs SET nomenclature_snapshot_json = ? WHERE id = ?",
@@ -3024,6 +3203,12 @@ def _paso_preparar(t: _Trabajo) -> bool:
     # La ruta se apunta ANTES de crearla: así un borrado de otra subida la ve en uso.
     with LINKS_LOCK:
         otra = _subida_que_lo_usa(conn, t.destino_uploadrr, job_id)
+        if otra is None and not t.compartida:
+            otra = _used_elsewhere(t, raiz, nombre_destino)
+        # The user confirmed the retries of this chain, not another's. The item's own file isn't replaced: it stays.
+        in_place = any(f and _same_entry(f, t.destino_uploadrr) for _i, f, _n in ficheros)
+        if otra is None and not t.compartida and not in_place:
+            otra = _uncertain_upload_at(conn, t.destino_uploadrr, job_id, not_of=(t.item_id, trackers.id_of(t.job)))
         # La misma subida a otro tracker: se comparte su fichero en vez de rehacerlo.
         de_otro_tracker = _preparada_para_otro_tracker(conn, t.destino_uploadrr, t) if otra is not None else None
         # Lo que ya hay en el destino y no explica ninguna subida no se rehace ni se apunta como propio: puede ser lo
@@ -3033,8 +3218,13 @@ def _paso_preparar(t: _Trabajo) -> bool:
             conn.execute("UPDATE upload_jobs SET prepared_path = ?, updated_at = ? WHERE id = ?",
                          (t.destino_uploadrr, _now_iso(), job_id))
             conn.commit()
-    if de_otro_tracker is not None:
-        return _reutilizar_de_otro_tracker(t, de_otro_tracker)
+        if de_otro_tracker is not None:
+            motivo = _motivo_preparacion_cambiada(de_otro_tracker, t.destino_uploadrr, t.ficheros, is_season,
+                                                  sin_huellas_vale=bool(copia_de))
+            if not motivo:
+                otra = _enlazar_en_su_carpeta(t)
+    if de_otro_tracker is not None and (motivo or otra is None):
+        return _reutilizar_de_otro_tracker(t, de_otro_tracker, motivo)
     if copia_de and otra is None:
         _fail(job_id, i18n.t("«{file}» ya no lo siembra la subida #{job_id}: «Subir también a…» solo reutiliza un "
                              "fichero que sigue en la carpeta de subidas.",
@@ -3104,6 +3294,10 @@ def _paso_preparar(t: _Trabajo) -> bool:
                              "siembra, no se puede preparar otra subida de este contenido mientras siga ahí.",
                              file=os.path.basename(t.destino_uploadrr), folder=os.path.dirname(t.destino_uploadrr)))
         return False
+
+    if toca_el_fichero(modo_de_pistas) and not automatic and not disc_root:
+        with LINKS_LOCK:
+            _clear_other_folders(conn, t.destino_uploadrr, [f for _i, f, _n in ficheros])
 
     por_nombre = {n: i for i, _f, n in ficheros}
     resultados = t.resultados
