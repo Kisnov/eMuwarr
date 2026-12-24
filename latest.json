@@ -2,74 +2,74 @@
   "novedades": {
     "es": [
       {
-        "titulo": "Interfaz en catalán",
-        "detalle": "Elige el idioma en Ajustes: castellano, inglés o catalán."
+        "titulo": "Pausar un tracker",
+        "detalle": "En Configuración, un tracker en pausa no se lee ni recibe subidas, y no hay que quitarlo ni volver a configurarlo."
       },
       {
-        "titulo": "Subir también a otros trackers",
-        "detalle": "En Subidas, la vista «Subidas hechas fuera» lleva cada subida a otros trackers con el mismo fichero."
+        "titulo": "Ningún tracker es obligatorio",
+        "detalle": "La aplicación funciona con cualquiera de ellos, también al instalarla."
       },
       {
-        "titulo": "Avisos de tus subidas",
-        "detalle": "Te avisa cuando el tracker aprueba una subida o la quita, y si qBittorrent no ve la carpeta de subidas."
+        "titulo": "Trackers en inglés",
+        "detalle": "Cada uno recibe el nombre y la descripción que pide su guía, y sigue su propia norma de idioma."
       },
       {
-        "titulo": "Resumen más claro",
-        "detalle": "Antes de subir ves qué incumple cada tracker y puedes revisar el nombre y la descripción de cada uno."
+        "titulo": "Una carpeta por tracker",
+        "detalle": "En la carpeta de subidas cada tracker tiene la suya, con enlaces duros que no ocupan más disco."
       },
       {
         "titulo": "Menos fallos",
-        "detalle": "Nombres rehechos sin MediaInfo, capturas de archivos enlazados y una subida ya publicada no se reintenta."
+        "detalle": "Mejores capturas en vídeo entrelazado u oscuro, la Biblioteca filtra mejor y una subida completada ya no se da por fallida."
       }
     ],
     "en": [
       {
-        "titulo": "Interface in Catalan",
-        "detalle": "Pick the language in Settings: Spanish, English or Catalan."
+        "titulo": "Pause a tracker",
+        "detalle": "In Settings, a paused tracker is not read and gets no uploads, with no need to remove it and set it up again."
       },
       {
-        "titulo": "Upload also to other trackers",
-        "detalle": "In Uploads, the «Subidas hechas fuera» view takes each upload to other trackers with the same file."
+        "titulo": "No tracker is mandatory",
+        "detalle": "The app works with any of them, from setup on."
       },
       {
-        "titulo": "Notices about your uploads",
-        "detalle": "Tells you when the tracker approves or removes an upload, and if qBittorrent cannot see the uploads folder."
+        "titulo": "English-language trackers",
+        "detalle": "Each one gets the name and description its guide asks for, and follows its own language rule."
       },
       {
-        "titulo": "Clearer summary",
-        "detalle": "Before uploading you see what each tracker's rules are broken by, and you can review the name and description for each one."
+        "titulo": "One folder per tracker",
+        "detalle": "Each tracker has its own in the uploads folder, with hard links that take no extra disk space."
       },
       {
         "titulo": "Fewer bugs",
-        "detalle": "Names rebuilt without MediaInfo, screenshots of linked files, and an upload already published is not retried."
+        "detalle": "Better screenshots on interlaced or dark video, the Library filters better and a completed upload is no longer marked as failed."
       }
     ],
     "ca": [
       {
-        "titulo": "Interfície en català",
-        "detalle": "Tria la llengua a Configuració: castellà, anglès o català."
+        "titulo": "Posa un tracker en pausa",
+        "detalle": "A Configuració, un tracker en pausa no es llegeix ni rep pujades, i no cal treure'l ni tornar-lo a configurar."
       },
       {
-        "titulo": "Puja també a altres trackers",
-        "detalle": "A Pujades, la vista «Pujades fetes fora» porta cada pujada a altres trackers amb el mateix fitxer."
+        "titulo": "Cap tracker no és obligatori",
+        "detalle": "L'aplicació funciona amb qualsevol d'ells, també en instal·lar-la."
       },
       {
-        "titulo": "Avisos de les teves pujades",
-        "detalle": "T'avisa quan el tracker aprova una pujada o la treu, i si qBittorrent no veu la carpeta de pujades."
+        "titulo": "Trackers en anglès",
+        "detalle": "Cadascun rep el nom i la descripció que demana la seva guia, i segueix la seva norma d'idioma."
       },
       {
-        "titulo": "Resum més clar",
-        "detalle": "Abans de pujar veus què incompleix cada tracker i pots revisar el nom i la descripció de cadascun."
+        "titulo": "Una carpeta per tracker",
+        "detalle": "A la carpeta de pujades cada tracker té la seva, amb enllaços durs que no ocupen més disc."
       },
       {
         "titulo": "Menys errors",
-        "detalle": "Noms refets sense MediaInfo, captures d'arxius enllaçats i una pujada ja publicada no es reintenta."
+        "detalle": "Millors captures en vídeo entrellaçat o fosc, la Biblioteca filtra millor i una pujada acabada ja no es dona per fallida."
       }
     ]
   },
-  "commit": "155246c860d03ddee0e32c955fedfbdb8d45893a",
-  "fecha": "2026-12-23 00:27 UTC",
-  "digest": "sha256:247079b38050a7f9953dfc2e5d8f5ef71c1640b9844a45ee4ad6734071294252",
-  "notas": "Correcciones y mejoras",
-  "version": "2.11.0"
+  "commit": "4a51b502eb7e447c89aa35de3a5f86c2324511a2",
+  "fecha": "2026-12-24 12:37 UTC",
+  "digest": "sha256:92261b707b94108d4cb784c75cc0f9a27f06de83b7a39babd8beda424cdeae02",
+  "notas": "Pausa de trackers, ninguno obligatorio, nombres según cada tracker y correcciones",
+  "version": "2.12.0"
 }
