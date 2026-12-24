@@ -1590,7 +1590,8 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
             by_date_only = rules.get("auto_upload") and result["estado"] == READY and row["path"] in by_date
             if by_date_only:
                 new_mark["sin_subir_solo"] = i18n.t(
-                    "no se pudo leer la carpeta al activarla y no hay forma de saber si ya estaba: súbelo tú")
+                    "no hay forma de saber si ya estaba al activar la carpeta (vacía, ilegible o en otro disco): "
+                    "súbelo tú")
             elif rules.get("auto_upload") and result["estado"] == READY and (
                     _written_before(row, rules) or _in_folder_before(row["path"], rules)):
                 # Whatever the baseline said (a share that only showed up later), an old file isn't uploaded alone:

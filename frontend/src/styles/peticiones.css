@@ -50,6 +50,12 @@
     align-items: flex-start;
     gap: 12px;
   }
+
+  /* With the sync on hold there are a notice and «Forzar» too: they go on another line. */
+  .pet-pagina > .page-header .sync-info {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+  }
 }
 
 /* Móvil: el buscador y «Seleccionar» en una línea, y el orden debajo a lo ancho; los bordes derechos, alineados. */

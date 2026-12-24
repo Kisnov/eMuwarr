@@ -1013,6 +1013,18 @@ def test_a_ready_job_the_pipeline_left_is_failed_on_boot(db_conn):
                               "como fallida para poder reintentarla.")
 
 
+def test_a_queued_job_cut_by_a_restart_is_not_said_to_be_half_renamed(db_conn):
+    from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
+    queued, running = _seed_job(db_conn, "queued"), _seed_job(db_conn, "running")
+    assert reconcile_interrupted_jobs(conn=db_conn) == 2
+
+    def log(jid):
+        return db_conn.execute("SELECT message FROM upload_job_logs WHERE upload_job_id = ?", (jid,)).fetchone()[0]
+    assert log(queued) == ("La aplicación se detuvo con esta subida en cola, antes de empezarla. Marcada como fallida "
+                           "para poder reintentarla.")
+    assert "a medio renombrar" in log(running)
+
+
 def test_reconciling_leaves_finished_jobs_alone(db_conn):
     """Lo que ya terminó no se toca: reconciliar no puede reescribir el
     historial de subidas que salieron bien."""

@@ -1067,7 +1067,7 @@ def reconcile_interrupted_jobs(conn=None) -> int:
     conn = conn or connect()
     try:
         rows = conn.execute(
-            "SELECT id, title, torrent_subido, tracker, post_iniciado_at, result_torrent_id, prepared_path "
+            "SELECT id, title, status, torrent_subido, tracker, post_iniciado_at, result_torrent_id, prepared_path "
             "FROM upload_jobs WHERE status IN ({})".format(
                 ",".join("?" * len(ACTIVE_JOB_STATUSES))),
             tuple(ACTIVE_JOB_STATUSES),
@@ -1114,6 +1114,9 @@ def reconcile_interrupted_jobs(conn=None) -> int:
                            "subidas, solo si ningún otro torrent los siembra) y borra esta subida de la lista antes de volver a subirlo con "
                            "«Subir».", tracker=nombre)
                     if row["torrent_subido"] else
+                    i18n.t("La aplicación se detuvo con esta subida en cola, antes de empezarla. Marcada como fallida "
+                           "para poder reintentarla.")
+                    if row["status"] == "queued" else
                     i18n.t("La aplicación se detuvo mientras esta subida estaba en marcha. "
                            "Marcada como fallida para poder reintentarla. Revisa el archivo antes: "
                            "pudo quedarse a medio renombrar."),

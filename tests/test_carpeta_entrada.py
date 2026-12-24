@@ -1480,7 +1480,8 @@ def test_lo_nuevo_solo_por_su_fecha_se_avisa_pero_no_se_sube_solo(conn, raiz, in
     (aviso,) = _avisos(conn)
     assert falsos["encolados"] == []
     assert aviso["body"] == _listo_sin_subir(
-        "no se pudo leer la carpeta al activarla y no hay forma de saber si ya estaba: súbelo tú")
+        "no hay forma de saber si ya estaba al activar la carpeta (vacía, ilegible o en otro disco): "
+        "súbelo tú")
 
 
 def test_lo_que_no_se_midio_al_activar_no_cuenta_como_que_ya_estaba(conn, raiz, instancia, falsos, monkeypatch):

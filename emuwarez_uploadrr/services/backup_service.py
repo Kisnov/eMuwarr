@@ -326,8 +326,9 @@ def list_config_backups(directory: Path | None = None) -> list[dict]:
     if not backup_dir.exists():
         return []
     backups = []
-    for f in sorted(backup_dir.glob("emuwarez_config_*.tar.gz"), reverse=True):
-        stat = f.stat()
+    # By date, not name: «_auto_» sorts after any date, so automatic copies hid newer manual ones.
+    copies = [(f, f.stat()) for f in backup_dir.glob("emuwarez_config_*.tar.gz")]
+    for f, stat in sorted(copies, key=lambda c: (c[1].st_mtime_ns, c[0].name), reverse=True):
         backups.append({
             "name": f.name,
             "path": str(f),

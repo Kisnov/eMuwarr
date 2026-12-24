@@ -271,6 +271,9 @@ queue: dict[str, str] = {
     "Revisa el archivo antes: pudo quedarse a medio renombrar.":
         "The application stopped while this upload was in progress. Marked as failed so it can be retried. Check the "
         "file first: it may have been left half renamed.",
+    "La aplicación se detuvo con esta subida en cola, antes de empezarla. Marcada como fallida para poder reintentarla.":
+        "The application stopped with this upload in the queue, before starting it. Marked as failed so it can be "
+        "retried.",
     "La aplicación se detuvo con esta subida preparada y antes de lanzar Uploadrr. Marcada como fallida para poder "
     "reintentarla.":
         "The application stopped with this upload prepared and before launching Uploadrr. Marked as failed so it can "
