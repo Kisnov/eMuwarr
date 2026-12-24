@@ -221,6 +221,40 @@ def test_a_match_found_during_the_pause_is_announced_once_resumed(conn, monkeypa
     assert _notices(conn) == ["request_match_found"]
 
 
+def test_two_syncs_at_once_announce_a_kept_match_only_once(conn, isolated_db, monkeypatch):
+    """The requests sync and a library sync both reach the kept matches after a resume."""
+    import threading
+    _fillable_request(conn)
+    requests.set_json_state(conn, requests.MATCHES_ON_HOLD_KEY, [1])
+    conn.commit()
+    read = requests.get_json_state
+    both = threading.Barrier(2)
+
+    def read_together(c, key):
+        value = read(c, key)
+        try:
+            both.wait(timeout=0.5)   # without the lock both have read the same list here
+        except threading.BrokenBarrierError:
+            pass
+        return value
+
+    monkeypatch.setattr(requests, "get_json_state", read_together)
+
+    def notify():
+        own = connect(isolated_db / "emuwarez_uploadrr.db")
+        try:
+            requests._notify_new_compatible_matches(own, set())
+        finally:
+            own.close()
+
+    threads = [threading.Thread(target=notify) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert _notices(conn) == ["request_match_found"]
+
+
 def test_the_match_notice_goes_out_with_the_database_busy(conn, monkeypatch):
     """Nothing is paused and nothing was kept: no write comes before the notice."""
     _fillable_request(conn)
@@ -272,7 +306,9 @@ def test_the_digest_keeps_a_paused_trackers_requests_for_later(conn, monkeypatch
     request_digest.apuntar(conn, [1])
     set_paused(conn, NOBS, True)
     conn.commit()
-    request_digest.enviar_resumen(conn)
+    with monkeypatch.context() as busy:   # they never leave the list: a second write could fail and lose them
+        busy.setattr(request_digest, "apuntar", lambda *_a: None)
+        request_digest.enviar_resumen(conn)
     assert not sent and request_digest._pendientes(conn) == [1]
     set_paused(conn, NOBS, False)
     conn.commit()
@@ -308,3 +344,6 @@ def test_a_new_key_does_not_start_paused_by_a_restored_backup(client, auth_heade
         set_paused(connection, trackers.EMU, True)
         setup_service.setup_emu(connection, "clave")
         assert not is_paused(connection, trackers.EMU)
+        set_paused(connection, trackers.EMU, True)   # one that had its key: only Configuración resumes it
+        setup_service.setup_emu(connection, "otra")
+        assert is_paused(connection, trackers.EMU) and saved_tracker_key(connection, trackers.EMU) == "otra"

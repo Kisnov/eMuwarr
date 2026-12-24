@@ -20,7 +20,7 @@ from ...integrations.qbittorrent import qbit_configurado
 from ..upload_states import TERMINAL_STATUSES
 from ..upload_steps import read_substeps, substep_from_line
 from ..upload_result_parser import build_error_summary, classify_upload_result
-from ..uploadrr_contract import RUNTIME_EMU, get_runtime_settings
+from ..uploadrr_contract import RUNTIME_EMU, get_runtime_settings, render_command_preview
 from ..uploadrr_events import (
     EventState,
     EventFollower,
@@ -60,7 +60,13 @@ from .config import (
     prepare_tracker_files,
     sin_config_por_subida,
 )
-from .consultas import build_uploadrr_execution_command, get_upload_job, tracker_del_trabajo, validate_upload_job_start
+from .consultas import (
+    build_uploadrr_execution_command,
+    get_upload_job,
+    tracker_del_trabajo,
+    validate_upload_job_start,
+    with_current_base_sources,
+)
 from .estado import (
     _avanzar_job,
     _check_trailer_and_log,
@@ -317,6 +323,14 @@ def _run_uploadrr_subprocess_body(job_id: int, cmd: dict, secrets: list[str]) ->
                 raise sin_config_por_subida(cwd)
             prepare_tracker_files(cwd, tracker_files)
             preparar_config_de_la_subida(job_id, cwd, config_ruta)
+            with closing(_get_db_conn()) as conn:
+                current_args, refused = with_current_base_sources(args, job, conn, cwd)
+            if refused:
+                raise ConfigNoPreparada(refused)
+            if current_args != args:
+                args = current_args
+                preview = redact_secrets(render_command_preview([executable] + args), secrets)
+                append_upload_log(job_id, "info", f"Comando: {preview}", stream="system")
         if descripcion_ruta:
             preparar_descripcion_de_la_subida(descripcion_ruta, cmd["descripcion_texto"])
         if not _avanzar_job(job_id, "running", stage="running"):

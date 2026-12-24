@@ -115,19 +115,18 @@ def enviar_resumen(conn: sqlite3.Connection) -> tuple[str, str]:
     activo = resumen_activo(conn)
     with _bloqueo(conn):
         ids = _pendientes(conn)
+        # Only what is still open (a closed request is deleted at the next sync) and still yours to fill.
+        vigentes = _compatible_request_ids(conn) if ids and activo else set()
+        # Those of a paused tracker stay noted for the first digest after it is resumed.
+        waiting = _compatible_request_ids(conn, with_paused=True) - vigentes if ids and activo else set()
         if ids:
-            set_state(conn, PENDIENTES_KEY, "[]")
+            set_state(conn, PENDIENTES_KEY, json.dumps([i for i in ids if i in waiting]))
     # Back to «al momento»: what was noted before was meant for a digest that no longer exists; it is dropped, not
     # sent late.
     if not activo:
         return "completed", t("El resumen diario está desactivado (Ajustes → Notificaciones)")
     if not ids:
         return "completed", t("No hay peticiones nuevas que resumir")
-    # Only what is still open (a closed request is deleted at the next sync) and still yours to fill.
-    vigentes = _compatible_request_ids(conn)
-    # Those of a paused tracker wait for the first digest after it is resumed.
-    waiting = _compatible_request_ids(conn, with_paused=True) - vigentes
-    apuntar(conn, [i for i in ids if i in waiting])
     filas = conn.execute(
         "SELECT id, title, tracker FROM request_items WHERE id IN (SELECT value FROM json_each(?))",
         (json.dumps([i for i in ids if i in vigentes]),),

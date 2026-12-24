@@ -259,6 +259,48 @@ def test_a_withheld_tracker_is_not_a_source_and_alone_it_stops_the_upload(db_con
     assert _fuentes(_comando(db_conn, nobs)) == [f"QBIT:{HASH_EMU}"] and reason() is None
 
 
+@pytest.mark.parametrize("resumed", [True, False])
+def test_the_sources_are_those_of_the_launch_not_of_the_wait(db_conn, tmp_path, monkeypatch, resumed):
+    """eMuwarez is paused while the upload waits its turn: it takes Milnueve's torrent if that one was resumed
+    meanwhile, and isn't launched if not (without a source Uploadrr would hash the file again)."""
+    from emuwarez_uploadrr.services import trackers
+    from emuwarez_uploadrr.services.settings import set_paused, set_setting
+    from emuwarez_uploadrr.services.upload_execution import ejecucion, get_upload_job
+    _uploadrr_con_varias_fuentes(db_conn, tmp_path)
+    iid, _emu, ruta = _emu_completada(db_conn, tmp_path)
+    _trabajo(db_conn, iid, tracker="mnv", status="completed", prepared_path=str(ruta), result_torrent_id="7")
+    nobs = _trabajo(db_conn, iid, tracker="nobs", status="ready", prepared_path=str(ruta), reanuda_uploadrr=1)
+    for tracker in ("emu", "nobs", "mnv"):
+        set_setting(db_conn, f"{tracker}.api_key", f"clave-{tracker}")
+    mnv = trackers.TRACKERS["mnv"]
+    set_paused(db_conn, mnv, True)
+    db_conn.commit()
+    command = ejecucion.build_uploadrr_execution_command(get_upload_job(nobs, conn=db_conn), db_conn)
+    assert _fuentes(command["args"]) == ["EMU:42"]
+    launched = []
+
+    def launch(_job_id, argv, _cwd):
+        launched.append(argv)
+        raise RuntimeError("enough")
+
+    monkeypatch.setattr(ejecucion, "_lanzar_uploadrr", launch)
+    monkeypatch.setattr(ejecucion, "prepare_tracker_files", lambda *_a: None)
+    monkeypatch.setattr(ejecucion, "preparar_config_de_la_subida", lambda *_a: None)
+    set_paused(db_conn, trackers.EMU, True)
+    set_paused(db_conn, mnv, not resumed)
+    db_conn.commit()
+
+    ejecucion._run_uploadrr_subprocess(nobs, {**command, "config": str(tmp_path / "c.yaml")}, [])
+
+    if resumed:
+        [argv] = launched
+        assert _fuentes(argv) == ["MNV:7"] and argv.count("--resume") == 1
+        assert [a for a in argv[1:] if a != "MNV:7"] == [a for a in command["args"] if a != "EMU:42"]
+    else:
+        job = get_upload_job(nobs, conn=db_conn)
+        assert not launched and job["status"] == "failed" and "en pausa" in job["error_message"]
+
+
 def test_old_uploadrr_gets_a_single_tracker_source(db_conn, tmp_path, monkeypatch):
     """A checkout without `base_desde_varias` takes one TRACKER:ID (a second one, or QBIT:, would fail its argv)."""
     from emuwarez_uploadrr.services.settings import set_setting

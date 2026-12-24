@@ -1029,6 +1029,8 @@ def _compatible_request_ids(conn: sqlite3.Connection, *, with_paused: bool = Fal
 
 
 MATCHES_ON_HOLD_KEY = "requests.matches_on_hold"
+# The requests sync and a library sync can both get here at once: without it both would announce the same matches.
+_HOLD_LOCK = threading.Lock()
 
 
 def _release_matches(conn: sqlite3.Connection, new_ids: set[int]) -> set[int]:
@@ -1054,7 +1056,8 @@ def _notify_new_compatible_matches(conn: sqlite3.Connection, new_ids: set[int]) 
     """Emit one notification per request that became satisfiable this run.
     Best-effort: never lets a notification failure break matching."""
     try:
-        new_ids = _release_matches(conn, new_ids)
+        with _HOLD_LOCK:
+            new_ids = _release_matches(conn, new_ids)
         if not new_ids:
             return
         from .notification_center import app_link, emit

@@ -371,10 +371,25 @@ def base_only_in_withheld(job: dict, conn, uploadrr_path: str) -> str | None:
     if not any(key_withheld(conn, tracker) for tracker in trackers.TRACKERS.values()):
         return None
     sources, withheld = _base_sources(job, conn, uploadrr_path)
-    if sources or not withheld:
-        return None
+    return _only_in_withheld(withheld) if withheld and not sources else None
+
+
+def _only_in_withheld(withheld: list[str]) -> str:
     return t("El .torrent de la subida anterior solo está en {trackers}, en pausa o sin su clave: míralo en Configuración.",
              trackers=", ".join(withheld))
+
+
+def with_current_base_sources(args: list[str], job: dict, conn, uploadrr_path: str) -> tuple[list[str], str | None]:
+    """The upload's argv with the `--base-desde` sources of now, and why it can't start if only withheld trackers have
+    its .torrent: one may have been paused or resumed since the command was built, while it waited its turn."""
+    if not job.get("reanuda_uploadrr") or "--resume" not in args:
+        return args, None
+    sources, withheld = _base_sources(job, conn, uploadrr_path)
+    if withheld and not sources:
+        return args, _only_in_withheld(withheld)
+    kept = [a for i, a in enumerate(args) if a != "--base-desde" and (i == 0 or args[i - 1] != "--base-desde")]
+    after = kept.index("--resume") + 1
+    return kept[:after] + [a for s in sources or [] for a in ("--base-desde", s)] + kept[after:], None
 
 
 def _base_sources(job: dict, conn, uploadrr_path: str) -> tuple[list[str] | None, list[str]]:

@@ -157,9 +157,9 @@ def retry_upload_job(
                     title, path,
                     source_path, prepared_path, uploadrr_command_json, nomenclature_snapshot_json,
                     status, stage, retry_of_job_id, retry_count, tracker, descripcion, personal_signature, trailer, huellas_preparacion_json,
-                    reanuda_uploadrr, pasos_uploadrr_json,
+                    reanuda_uploadrr, pasos_uploadrr_json, copia_de_job_id,
                     created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 'preflight', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 'preflight', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     original.get("library_item_id"),
                     original.get("request_item_id"),
@@ -184,6 +184,7 @@ def retry_upload_job(
                     # With another tracker's file it still takes that one's torrent: hashing it again could break it.
                     original.get("reanuda_uploadrr") or 0,
                     original.get("pasos_uploadrr_json"),
+                    original.get("copia_de_job_id"),   # which upload's torrent it takes (_base_sources)
                     now,
                     now,
                 ),
