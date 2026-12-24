@@ -90,6 +90,7 @@ notifications: dict[str, str] = {
     "CONFIG_DIR no existe: {dir}": "CONFIG_DIR does not exist: {dir}",
     "La copia no es segura ({name}): {motivo}": "The backup is not safe ({name}): {motivo}",
     "La copia no es válida: nombre no canónico «{name}»": "The backup is not valid: non-canonical name “{name}”",
+    "La copia no es válida: tiene demasiados archivos": "The backup is not valid: it has too many files",
     "La copia no es válida: descomprimida es demasiado grande": "The backup is not valid: it is too large once decompressed",
     "La copia no cabe en el disco: descomprimida ocupa más que los {mb} MB libres":
         "The backup does not fit on the disk: decompressed it takes more than the {mb} MB free",

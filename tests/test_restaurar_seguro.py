@@ -782,13 +782,14 @@ def _tar_con(ruta, ficheros: dict[str, bytes]) -> str:
     return str(ruta)
 
 
-@pytest.mark.parametrize("limite, valor", [("LIMITE_DESCOMPRIMIDO_BYTES", 1000), ("LIMITE_ARCHIVOS", 1)])
-def test_una_copia_demasiado_grande_se_rechaza_sin_descomprimir_la_base(cfg, tmp_path, monkeypatch, limite, valor):
+@pytest.mark.parametrize("limite, valor, motivo", [("LIMITE_DESCOMPRIMIDO_BYTES", 1000, "demasiado grande"),
+                                                   ("LIMITE_ARCHIVOS", 1, "demasiados archivos")])
+def test_una_copia_demasiado_grande_se_rechaza_sin_descomprimir_la_base(cfg, tmp_path, monkeypatch, limite, valor, motivo):
     monkeypatch.setattr(backup_service, limite, valor)
     monkeypatch.setattr(tarfile.TarFile, "extractfile", lambda *a: pytest.fail("unpacked"))
     archivo = _tar_con(tmp_path / "x.tar.gz", {"nota.txt": b"x", "emuwarez_uploadrr.db": bytes(2000)})
-    assert "demasiado grande" in _aplicar(archivo)["error"]
-    assert "demasiado grande" in backup_service._motivo_de_copia_invalida(tmp_path / "x.tar.gz")
+    assert motivo in _aplicar(archivo)["error"]
+    assert motivo in backup_service._motivo_de_copia_invalida(tmp_path / "x.tar.gz")
     assert _marca(cfg) == "antes"
 
 

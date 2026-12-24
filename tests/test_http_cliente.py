@@ -387,3 +387,9 @@ def test_sin_redirecciones_un_3xx_sin_destino_tambien_es_error(http_falso):
     http_falso.responde(respuesta(302))
     with pytest.raises(http_cliente.ErrorConexion):
         http_cliente.pedir("GET", "http://nas:7878/", timeout=5, sin_redirecciones=True)
+
+
+def test_con_limite_y_sin_redirecciones_se_pide_sin_comprimir(http_falso):
+    http_falso.responde(respuesta(200, cuerpo=b"abcdef"))
+    r = http_cliente.pedir("GET", "http://nas:7878/", timeout=5, sin_redirecciones=True, limite=3)
+    assert r.content == b"abc" and http_falso.ultima.headers["Accept-Encoding"] == "identity"

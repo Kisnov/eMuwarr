@@ -390,7 +390,9 @@ def _motivo_por_tamano(tar: tarfile.TarFile, config_dir: Path) -> str | None:
         tamano = max(0, miembro.size)
         total += tamano
         nuevo += tamano if miembro.name == _DB_NAME else max(0, tamano - _ocupa(config_dir / miembro.name))
-        if n > LIMITE_ARCHIVOS or total > LIMITE_DESCOMPRIMIDO_BYTES:
+        if n > LIMITE_ARCHIVOS:
+            return t("La copia no es válida: tiene demasiados archivos")
+        if total > LIMITE_DESCOMPRIMIDO_BYTES:
             return t("La copia no es válida: descomprimida es demasiado grande")
         if nuevo > libre or (miembro.name == _DB_NAME and miembro.size > libre_temporal):
             return t("La copia no cabe en el disco: descomprimida ocupa más que los {mb} MB libres",

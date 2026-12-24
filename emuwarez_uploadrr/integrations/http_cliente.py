@@ -322,6 +322,8 @@ def pedir(
     cabeceras = dict(cabeceras or {})
     if contenido is not None and not any(k.lower() == "content-type" for k in cabeceras):
         cabeceras["Content-Type"] = "application/x-www-form-urlencoded"
+    if limite is not None and not any(k.lower() == "accept-encoding" for k in cabeceras):
+        cabeceras["Accept-Encoding"] = "identity"  # como hacía urllib: `_leer` no descomprime con `limite`
     usar = en_sesion if en_sesion is not None else cliente(verify)
     try:
         if sin_redirecciones:
@@ -333,8 +335,6 @@ def pedir(
         elif solo_mismo_servidor:
             respuesta = _pedir_mismo_servidor(usar, metodo.upper(), url, cabeceras, contenido, timeout)
         else:
-            if limite is not None and not any(k.lower() == "accept-encoding" for k in cabeceras):
-                cabeceras["Accept-Encoding"] = "identity"  # como hacía urllib: `_leer` no descomprime con `limite`
             respuesta = _pedir_y_leer(usar, metodo.upper(), url, cabeceras, contenido, timeout, limite=limite)
     except httpx.TimeoutException as exc:
         raise ErrorConexion(_motivo(exc), tiempo_agotado=True) from None
