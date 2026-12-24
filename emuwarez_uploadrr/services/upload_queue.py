@@ -2520,7 +2520,8 @@ def _enlazar_en_su_carpeta(t: "_Trabajo") -> int | None:
     path as this job's when it can't. Returns the upload that already uses the name there, with nothing done.
     Called with LINKS_LOCK held."""
     from .upload_execution import append_upload_log
-    from .upload_folder import folder_of, holds_library_files, link_tree, same_content, tracker_folder
+    from .upload_folder import (folder_of, holds_library_files, is_shared_folder, link_tree, same_content,
+                                tracker_folder)
     origen, copia_de = t.destino_uploadrr, t.job.get("copia_de_job_id")
     donde = folder_of(origen)
     # Copies of an upload made outside eMuwarr go up from where qBittorrent has it.
@@ -2537,11 +2538,12 @@ def _enlazar_en_su_carpeta(t: "_Trabajo") -> int | None:
                        (ruta, _now_iso(), t.job_id))
         t.conn.commit()
         t.destino_uploadrr = ruta
-    # Never over what has no owner (a deleted upload may still seed it), is the library's (a failed attempt that went
-    # up in place left its row pointing at it) or was being sent when it was cut: it may be on the tracker.
+    # Never over a folder other uploads share, nor what has no owner (a deleted upload may still seed it), is the
+    # library's (a failed attempt that went up in place points at it) or was cut while being sent (it may be up).
     if any(_same_entry(f, destino) or os.path.dirname(os.path.abspath(f)) == os.path.abspath(destino)
            for _i, f, _n in t.ficheros if f) \
-            or holds_library_files(t.conn, destino) or _destino_sin_dueno(t.conn, destino, t.job_id, []) \
+            or is_shared_folder(destino) or holds_library_files(t.conn, destino) \
+            or _destino_sin_dueno(t.conn, destino, t.job_id, []) \
             or (not same_content(origen, destino) and _uncertain_upload_at(t.conn, destino, t.job_id) is not None):
         return None
     apuntar(destino)  # before it exists, like any other path

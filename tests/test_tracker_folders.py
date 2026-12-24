@@ -279,16 +279,16 @@ def test_only_the_links_of_a_failed_pack_are_removed(db_conn, uploads, tmp_path,
     assert (uploads / "EMU").is_dir() and all(f.exists() for f in originals)
 
 
-@pytest.mark.parametrize("name", ["DARK", "Store"])
+@pytest.mark.parametrize("name", ["DARK", "Store", "Store/dark"])
 def test_a_pack_from_before_named_like_a_tracker_is_not_deleted_once_it_holds_uploads(
         db_conn, uploads, name):  # noqa: F811
     """Its deletion was left pending; since then that folder is the one of that tracker's uploads."""
     from emuwarez_uploadrr.database import get_json_state, set_json_state
     from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
-    pack, free = uploads / name, uploads / "Free"
-    seeded = _file(pack / "Movie.mkv")
-    if name == "Store":  # where DARK's folder leads
-        (uploads / "DARK").symlink_to(pack)
+    pack, free = uploads / name.split("/")[0], uploads / "Free"
+    seeded = _file(uploads / name / "Movie.mkv")
+    if name != "DARK":  # where DARK's folder leads
+        (uploads / "DARK").symlink_to(uploads / name)
     _file(free / "E01.mkv")
     # Whether or not the upload that seeds in it is still on the list.
     set_json_state(db_conn, ciclo_de_vida.ENLACES_POR_QUITAR, {"quitar": [str(pack), str(free)], "siembra": []})
@@ -297,7 +297,7 @@ def test_a_pack_from_before_named_like_a_tracker_is_not_deleted_once_it_holds_up
     assert get_json_state(db_conn, ciclo_de_vida.ENLACES_POR_QUITAR) is None
 
 
-@pytest.mark.parametrize("where", ["alias", "deeper", "mapped", "mapped by name", "windows"])
+@pytest.mark.parametrize("where", ["alias", "alias with another name", "symlink", "deeper", "mapped", "mapped by name", "windows"])
 def test_deleting_an_upload_leaves_the_librarys_files_however_they_are_written(
         db_conn, uploads, tmp_path, monkeypatch, where):  # noqa: F811
     from emuwarez_uploadrr.database import set_json_state
@@ -306,6 +306,15 @@ def test_deleting_an_upload_leaves_the_librarys_files_however_they_are_written(
     if where == "alias":
         prepared = original = _file(uploads / "Movie.mkv")
         _peli(db_conn, str(tmp_path / "alias" / "Movie.mkv"))
+    elif where == "alias with another name":  # a folder that leads into the pack
+        prepared = uploads / "EMU" / "Pack"
+        original = _file(prepared / "E01.mkv")
+        (tmp_path / "series").symlink_to(prepared)
+        _peli(db_conn, str(tmp_path / "series" / "E01.mkv"))
+    elif where == "symlink":  # the library's file is one, to the upload's
+        prepared = original = _file(uploads / "EMU" / "Movie.mkv")
+        (tmp_path / "Film.mkv").symlink_to(prepared)
+        _peli(db_conn, str(tmp_path / "Film.mkv"))
     elif where != "deeper":  # as Radarr or Sonarr sees it
         prepared = original = _file(uploads / "Movie.mkv")
         source, target, seen = {
@@ -447,7 +456,7 @@ def test_clearing_a_failed_pack_through_an_alias_never_deletes_an_original(db_co
 
 @pytest.mark.parametrize("held_by, taken", [
     ("uncertain", False), ("uncertain, by an alias", False), ("failed", True), ("library", False),
-    ("library, by an alias", False)])
+    ("library, by an alias", False), ("everyone", False)])
 def test_the_link_never_replaces_what_may_be_on_the_tracker_or_is_the_librarys(
         db_conn, pipeline, tmp_path, held_by, taken):  # noqa: F811
     """Another item's failed attempt left another content by the same name in the tracker's folder."""
@@ -458,6 +467,10 @@ def test_the_link_never_replaces_what_may_be_on_the_tracker_or_is_the_librarys(
     if held_by.startswith("library"):  # a disc whose folder holds an original of the library, deeper
         there.unlink()
         there = _file(there / "BDMV" / "00001.m2ts", b"other content")
+    if held_by == "everyone":  # another tracker's folder leads to it
+        there.unlink()
+        (pipeline.destino.parent / "DARK").symlink_to(there)
+        there = _file(there / "Movie.mkv", b"other content")
     spelled = alias if held_by.endswith("alias") else pipeline.destino.parent
     other = _peli(db_conn, str(spelled / there.relative_to(pipeline.destino.parent)))
     _trabajo(db_conn, other, tracker="nobs", status="failed", stage="failed",

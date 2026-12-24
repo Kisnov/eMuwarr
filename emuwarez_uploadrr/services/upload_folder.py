@@ -54,6 +54,7 @@ qBittorrent lee. Se borra al borrar la subida, no antes.
 from __future__ import annotations
 
 import errno
+import functools
 import logging
 import os
 import secrets
@@ -437,20 +438,26 @@ def holds_library_files(conn, path: str) -> bool:
     """Whether a library item is `path` or is in it, whatever spelling the library has: an alias, or the path Radarr or
     Sonarr sees, with its mapping."""
     from .path_mapping import get_path_mappings, resolve_local_path
-    name, mappings = os.path.basename(os.path.normpath(path)), get_path_mappings(conn)
-    # Only the ones with that name in their path, unless a mapping adds it.
-    wanted = "/" if any(name in m["to"].split("/") for m in mappings) else f"/{name}/"
-    here = same_place(path)
-    return any(is_within(same_place(resolve_local_path(r["path"], mappings=mappings)), here) for r in conn.execute(
-        r"SELECT path FROM library_items WHERE instr(replace(path, '\', '/') || '/', ?) > 0", (wanted,)))
+    here, mappings = same_place(path), get_path_mappings(conn)
+    # Every item: an alias may have any name, so the text says nothing. Each folder is resolved once.
+    resolved = functools.cache(os.path.realpath)
+    for row in conn.execute("SELECT path FROM library_items WHERE path != ''"):
+        folder, name = os.path.split(os.path.abspath(resolve_local_path(row["path"], mappings=mappings)))
+        item = os.path.join(resolved(folder), name)
+        # The item may itself be a symlink to what is in the uploads folder.
+        if any((p + os.sep).startswith(here + os.sep)
+               for p in ((item, os.path.realpath(item)) if os.path.islink(item) else (item,))):
+            return True
+    return False
 
 
 def is_shared_folder(path: str) -> bool:
-    """Whether `path` is an uploads folder or a tracker's, by any path, also if a pack from before had that very name:
-    what it holds is everyone's."""
+    """Whether `path` is an uploads folder or a tracker's, or holds one, by any path, also if a pack from before had
+    that very name: what is in it is everyone's."""
     from . import trackers
     shared = (f for r in uploads_roots() for f in (r, *(tracker_folder(r, tk) for tk in trackers.TRACKERS)))
-    return os.path.realpath(path) in {os.path.realpath(f) for f in shared}
+    real = os.path.realpath(path)
+    return any(is_within(os.path.realpath(f), real) for f in shared)
 
 
 def folder_of(path: str) -> Optional[tuple[str, str]]:
