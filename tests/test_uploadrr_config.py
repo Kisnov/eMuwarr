@@ -48,6 +48,29 @@ def test_a_quoted_key_is_read_and_replaced(written):
     assert len(lines) == 3
 
 
+@pytest.mark.parametrize("written", ["qbit", '"qbit"'])
+def test_a_qbittorrent_entry_with_one_option_per_line_keeps_them(written):
+    """It was read as empty and written over: qBittorrent lost its path mapping."""
+    text = "\n".join([
+        "TORRENT_CLIENTS:", f"  {written}:  # mine", "    torrent_client: qbit", "    qbit_url: http://old  # home",
+        "    # the NAS sees another path", "    'local_path': '/data, all'", "    remote_path: /volume1/data#1",
+        "    automatic_management_paths:  # folders", "      - /a", "      - '/b'", "    VERIFY_WEBUI_CERTIFICATE: false",
+        "    content_layout:", "    qbit_cat:  # none", "  other: {a: 1}"])
+    before = yaml.safe_load(text)["TORRENT_CLIENTS"]
+    assert get_child_inline_mapping(text.splitlines(), "TORRENT_CLIENTS", "qbit") == {
+        k: v for k, v in before["qbit"].items() if v is not None}
+    staged, _ = stage_qbittorrent_config(text.splitlines(), url="http://new:8080", username="u", password="p")
+    after = yaml.safe_load("\n".join(staged))["TORRENT_CLIENTS"]
+    kept = ("local_path", "remote_path", "automatic_management_paths", "VERIFY_WEBUI_CERTIFICATE")
+    assert {k: after["qbit"][k] for k in kept} == {k: before["qbit"][k] for k in kept}
+    assert after["qbit"]["qbit_url"] == "http://new" and after["other"] == {"a": 1}
+
+
+def test_a_nested_mapping_in_an_entry_is_not_guessed():
+    lines = ["TORRENT_CLIENTS:", "  qbit:", "    a:", "      b: 1"]
+    assert get_child_inline_mapping(lines, "TORRENT_CLIENTS", "qbit") == {}
+
+
 @pytest.mark.parametrize("written", ["client", "'client'", '"client"'])
 def test_a_quoted_child_is_read_and_replaced(written):
     lines = ["TORRENT_CLIENTS:", "  other: {a: 1}", f"  {written}: {{url: old}}"]

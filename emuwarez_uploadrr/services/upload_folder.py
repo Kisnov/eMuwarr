@@ -40,7 +40,11 @@ MISMO fichero, y escribir en él cambia también el torrent que ya sembrabas.
 Entonces se usa una copia por reflink (`clone`): un inodo nuevo que comparte
 los datos en disco hasta que se escribe en él, y solo copia lo que cambia.
 
-Un fichero suelto se enlaza DIRECTAMENTE en uploads, nunca dentro de una
+UNA CARPETA POR TRACKER: cada subida va a `uploads/<TRACKER>/` (tracker_folder) y la del mismo contenido a otro tracker
+enlaza lo ya preparado en la suya (link_tree): los mismos datos, sin ocupar más, y borrar una no toca a la otra. Lo de
+antes de esto sigue sembrándose en la raíz, donde estaba.
+
+Un fichero suelto se enlaza DIRECTAMENTE en la carpeta del tracker, nunca dentro de una
 carpeta propia: metido en una, torf haría un torrent de varios ficheros con esa
 carpeta dentro, y eso cambia el release (comprobado: singlefile vs multifile).
 
@@ -50,6 +54,7 @@ qBittorrent lee. Se borra al borrar la subida, no antes.
 from __future__ import annotations
 
 import errno
+import functools
 import logging
 import os
 import secrets
@@ -282,7 +287,7 @@ def prepare_single_file(
 ) -> dict:
     """Pone UN fichero (película o capítulo) en la carpeta de subidas.
 
-    Directamente en la raíz, sin carpeta propia: dentro de una, torf haría un
+    Directamente en `root`, sin carpeta propia: dentro de una, torf haría un
     torrent de varios ficheros con esa carpeta dentro y el release dejaría de
     ser un fichero suelto.
 
@@ -423,6 +428,112 @@ def same_place(path: str) -> str:
     return os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
 
 
+def tracker_folder(root: str, tracker_id: Optional[str]) -> str:
+    """The folder of `root` (an uploads folder) that holds the uploads to that tracker, named by its Uploadrr code."""
+    from . import trackers
+    return os.path.join(root, trackers.obtener(trackers.id_of({"tracker": tracker_id})).uploadrr)
+
+
+def holds_library_files(conn, path: str) -> bool:
+    """Whether a library item is `path` or is in it, whatever spelling the library has: an alias, or the path Radarr or
+    Sonarr sees, with its mapping."""
+    from .path_mapping import get_path_mappings, resolve_local_path
+    here, mappings = same_place(path), get_path_mappings(conn)
+    # Every item: an alias may have any name, so the text says nothing. Each folder is resolved once.
+    resolved = functools.cache(os.path.realpath)
+    for row in conn.execute("SELECT path FROM library_items WHERE path != ''"):
+        folder, name = os.path.split(os.path.abspath(resolve_local_path(row["path"], mappings=mappings)))
+        item = os.path.join(resolved(folder), name)
+        # The item may itself be a symlink to what is in the uploads folder.
+        if any((p + os.sep).startswith(here + os.sep)
+               for p in ((item, os.path.realpath(item)) if os.path.islink(item) else (item,))):
+            return True
+    return False
+
+
+def is_shared_folder(path: str) -> bool:
+    """Whether `path` is an uploads folder or a tracker's, or holds one, by any path, also if a pack from before had
+    that very name: what is in it is everyone's."""
+    from . import trackers
+    shared = (f for r in uploads_roots() for f in (r, *(tracker_folder(r, tk) for tk in trackers.TRACKERS)))
+    real = os.path.realpath(path)
+    return any(is_within(os.path.realpath(f), real) for f in shared)
+
+
+def folder_of(path: str) -> Optional[tuple[str, str]]:
+    """(uploads folder, folder holding `path`), both spelled as configured, when `path` sits right in an uploads folder
+    (uploads from before each tracker had its own) or in one of its tracker folders. None anywhere else."""
+    from . import trackers
+    root = root_of(path)
+    if root is None:
+        return None
+    inside = os.path.relpath(os.path.realpath(os.path.dirname(os.path.abspath(path))), os.path.realpath(root))
+    if inside == os.curdir:
+        return root, root
+    return (root, os.path.join(root, inside)) if inside in {tr.uploadrr for tr in trackers.TRACKERS.values()} else None
+
+
+def _fail(error: OSError) -> None:
+    raise error  # os.walk skips by itself a folder it can't list, and two trees could then look the same
+
+
+def _tree(folder: str) -> set[str]:
+    """Its files, and the symlinks to folders, which os.walk doesn't enter: what they lead to counts too."""
+    return {os.path.relpath(os.path.join(d, f), folder) for d, dirs, files in os.walk(folder, onerror=_fail)
+            for f in [*files, *(s for s in dirs if os.path.islink(os.path.join(d, s)))]}
+
+
+def same_content(a: Optional[str], b: Optional[str]) -> bool:
+    """Whether two entries make the same torrent without reading them: the same place, or the same name with the same
+    data on disk (hard links of one file; a folder, file by file). Uploadrr has its own copy (mismo_contenido in
+    uploadrr/src/utils/meta.py): both must agree on whose `tmp/<nombre>` is."""
+    if not a or not b:
+        return False
+    try:
+        a, b = os.path.realpath(a), os.path.realpath(b)
+        if a == b:
+            return True
+        if os.path.basename(a) != os.path.basename(b):
+            return False
+        if not (os.path.isdir(a) and os.path.isdir(b)):
+            return os.path.isfile(a) and os.path.isfile(b) and os.path.samefile(a, b)
+        files = _tree(a)
+        return bool(files) and files == _tree(b) \
+            and all(os.path.samefile(os.path.join(a, f), os.path.join(b, f)) for f in files)
+    except (OSError, ValueError):  # ValueError: a path with a NUL in it
+        return False
+
+
+def link_tree(source: str, target: str) -> bool:
+    """Hard links in `target` what an upload has prepared in `source`; a symlink is made again to the same file, never
+    to `source`, which can be deleted. What a failed attempt left in `target` is redone. False, with nothing left
+    there, if it can't."""
+    def put(origin: str, destination: str) -> None:
+        if os.path.islink(origin):
+            os.symlink(os.path.join(os.path.dirname(origin), os.readlink(origin)), destination)
+        elif os.path.isdir(origin):
+            os.mkdir(destination)
+            for name in os.listdir(origin):
+                put(os.path.join(origin, name), os.path.join(destination, name))
+        else:
+            os.link(origin, destination)
+    if not in_uploads_folder(target):  # its folder is a symlink to elsewhere: nothing there could be deleted later
+        return False
+    if os.path.lexists(target):
+        if same_content(source, target):
+            return True
+        if not delete_from_uploads(target):
+            return False
+    try:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        put(source, target)
+        return True
+    except OSError as e:
+        logger.warning("No se pudo enlazar %s en %s: %s", source, target, texto_de_error(e))
+        delete_from_uploads(target)
+        return False
+
+
 def root_of(path: Optional[str]) -> Optional[str]:
     """The uploads folder `path` is in, or None. The innermost one, if one sits inside another."""
     if not path:
@@ -468,6 +579,9 @@ def _mark_disk(root: Optional[str]) -> None:
     """Leaves the marker in a new extra uploads folder after its first upload. Not in one an earlier upload already
     seeds from: without its marker that may be the directory underneath while its disk is unmounted, and marking it
     would make the links remembered there look deleted. The marker comes back by hand (the guide says so)."""
+    # `root` may be a tracker's folder: the marker goes in the uploads folder that holds it.
+    if root and root not in EXTRA_UPLOADS_ROOTS:
+        root = configured_root_of(root) or root
     if not root or root == UPLOADS_ROOT:
         return
     marker = os.path.join(root, DISK_MARKER)
@@ -659,24 +773,39 @@ def reason_not_to_edit(file: str, conn, *, root: Optional[str] = None, replaced:
     return _symlinked_from_another_folder(file) or _seeded_through_symlink(file, conn)
 
 
+def _several_disks(roots: list[str]) -> bool:
+    """Whether uploads may live on more than one disk: several uploads folders, or a tracker's folder mounted apart."""
+    from . import trackers
+
+    def device(path: str) -> Optional[int]:
+        try:
+            return os.stat(path).st_dev
+        except OSError:  # not there yet: nothing in it
+            return None
+    return len(roots) > 1 or any(
+        device(tracker_folder(root, tk)) not in (None, device(root)) for root in roots for tk in trackers.TRACKERS)
+
+
 def _symlinked_from_another_folder(file: str) -> Optional[str]:
-    """With extra uploads folders, a file that now gets a hard link may still be seeded through a symlink in another
-    uploads folder, made before its disk had one, and that row may be gone. So each folder is looked at (loose files
-    and pack folders), only then: with a single folder a hard-linkable file never went out as a symlink. None if no
-    symlink points at it; a folder that can't be read counts as one that might."""
+    """With several disks for the uploads (_several_disks), a file that now gets a hard link may still be seeded through
+    a symlink in another folder, whose row may be gone: so all are looked at, down to a pack inside a tracker's. None if
+    no symlink points at it; a folder that can't be read counts as one that might."""
     roots = uploads_roots()
-    if len(roots) == 1:
+    if not _several_disks(roots):
         return None
     real = os.path.realpath(file)
     for root in roots:
         try:
-            entries = list(os.scandir(root))
-            for entry in list(entries):
-                if entry.is_dir(follow_symlinks=False):
-                    try:
-                        entries.extend(os.scandir(entry.path))
-                    except FileNotFoundError:  # a pack deleted meanwhile: the rest still counts
-                        pass
+            entries = level = list(os.scandir(root))
+            for _depth in range(2):
+                below: list[os.DirEntry] = []
+                for entry in level:
+                    if entry.is_dir(follow_symlinks=False):
+                        try:
+                            below.extend(os.scandir(entry.path))
+                        except FileNotFoundError:  # a pack deleted meanwhile: the rest still counts
+                            pass
+                entries, level = entries + below, below
         except FileNotFoundError:
             continue
         except OSError as e:

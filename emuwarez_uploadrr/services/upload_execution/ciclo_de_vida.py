@@ -522,8 +522,9 @@ def quitar_enlaces_pendientes(conn, recien: frozenset[str] = frozenset()) -> Non
     pendientes = get_json_state(conn, ENLACES_POR_QUITAR)
     if not pendientes:
         return
-    filas = conn.execute("SELECT prepared_path, status NOT IN ('cancelled', 'failed') OR torrent_subido = 1 AS usa "
-                         "FROM upload_jobs WHERE prepared_path IS NOT NULL").fetchall()
+    # One that was cut while being sent counts as using it: it may be on its tracker.
+    filas = conn.execute("SELECT prepared_path, status NOT IN ('cancelled', 'failed') OR torrent_subido = 1 "
+                         "OR post_iniciado_at IS NOT NULL AS usa FROM upload_jobs WHERE prepared_path IS NOT NULL").fetchall()
     en_uso = set(get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) or []) | set(pendientes["siembra"]) | {
         f["prepared_path"] for f in filas if f["usa"]}
     # By where it is, not how it is spelled: the same uploads folder may be configured through an alias.
@@ -533,7 +534,10 @@ def quitar_enlaces_pendientes(conn, recien: frozenset[str] = frozenset()) -> Non
     for ruta in pendientes["quitar"]:
         # El archivo de un elemento que vive en la carpeta de subidas (instancias «Up») no es un enlace.
         propio = conn.execute(
-            "SELECT 1 FROM library_items WHERE path = ? OR prepared_path = ? LIMIT 1", (ruta, ruta)).fetchone()
+            "SELECT 1 FROM library_items WHERE prepared_path = ? LIMIT 1", (ruta,)).fetchone() \
+            or upload_folder.holds_library_files(conn, ruta)
+        # Nor is a tracker's folder, though a pack from before had its name: other uploads seed from it, on record or not.
+        propio = propio or upload_folder.is_shared_folder(ruta)
         if upload_folder.same_place(ruta) not in (en_uso_aqui if ruta in recien else apuntados | en_uso_aqui) \
                 and not propio and not upload_folder.delete_from_uploads(ruta) \
                 and upload_folder.in_uploads_folder(ruta) and not _ya_no_esta(ruta):
