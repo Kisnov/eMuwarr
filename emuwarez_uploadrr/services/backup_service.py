@@ -844,7 +844,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                             _cerrar_sesiones(copia)
                             copia.commit()
                     conservadas, en_crudo = _preparar_base_restaurada(
-                        restaurada, viva, es_sqlite, ajustes_previos if not exacta else None)
+                        restaurada, viva, es_sqlite, ajustes_previos, exacta=exacta)
                     # The staged migration can take time. Don't overwrite a job
                     # that started after the earlier check.
                     if rechazo := _rechazo_por_trabajo_en_marcha(config_dir):
@@ -1006,13 +1006,15 @@ def _conservar_uploadrr(copia: sqlite3.Connection, anteriores: _AjustesRestaurac
 
 
 def _preparar_base_restaurada(
-    restaurada: Path, viva: Path, es_sqlite: bool, ajustes_previos: _AjustesRestauracion | None,
+    restaurada: Path, viva: Path, es_sqlite: bool, ajustes_previos: _AjustesRestauracion | None, *, exacta: bool,
 ) -> tuple[list[str], bool]:
-    """Merge settings and migrate a SQLite copy before changing live files."""
+    """Merge settings and migrate a SQLite copy before changing live files. `exacta` (undoing a restore) keeps its keys
+    as they were, but not its Uploadrr: see _conservar_uploadrr."""
     # An empty live file still counts as a database for SQLite.
     viva_no_es_base = viva.exists() and viva.stat().st_size > 0 and not _es_sqlite(viva)
     en_crudo = viva_no_es_base or not es_sqlite
-    conservadas = _conservar_claves(restaurada, ajustes_previos) if not en_crudo and ajustes_previos is not None else []
+    fundir = not en_crudo and not exacta and ajustes_previos is not None
+    conservadas = _conservar_claves(restaurada, ajustes_previos) if fundir else []
     if es_sqlite:
         # Keep the migration gate on the staged copy. The input archive and the
         # undo archive survive cleanup of the scratch database and its snapshot.
