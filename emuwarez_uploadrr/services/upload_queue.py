@@ -1887,6 +1887,8 @@ def _uncertain_upload_at(conn, path: str, job_id: int = 0, *, not_of: tuple[int,
     tracker, and could still be sent to qBittorrent from there. `not_of` (item, tracker) leaves out a chain of retries,
     which the user confirms."""
     from .upload_execution.comun import resultado_incierto
+    if not os.path.lexists(path):  # removed since: nothing to keep
+        return None
     name = os.path.basename(os.path.normpath(path))
     rows = rows_to_dicts(conn.execute(
         "SELECT id, library_item_id, tracker, status, post_iniciado_at, torrent_subido, prepared_path FROM upload_jobs "

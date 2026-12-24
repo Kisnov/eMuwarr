@@ -343,15 +343,17 @@ def test_deleting_a_failed_upload_leaves_the_file_of_one_that_may_be_on_its_trac
     assert shared.exists() is sent
 
 
-@pytest.mark.parametrize("cut_one", ["its own", "another item's", "to another tracker"])
+@pytest.mark.parametrize("cut_one", ["its own", "another item's", "to another tracker", "removed"])
 def test_preparing_an_upload_never_redoes_another_that_may_be_on_the_tracker(
         db_conn, pipeline, cut_one):  # noqa: F811
-    same_item, own = cut_one != "another item's", cut_one == "its own"
+    same_item, own = cut_one not in ("another item's", "removed"), cut_one in ("its own", "removed")
     item = _peli(db_conn, str(pipeline.origen))
     other = item if same_item else _peli(db_conn, "/elsewhere/Other.mkv")
     there = _file(pipeline.destino.parent / "EMU" / pipeline.destino.name, b"already sent")
     cut = _trabajo(db_conn, other, tracker="nobs" if cut_one == "to another tracker" else "emu", status="failed",
                    prepared_path=str(there), post_iniciado_at="2026-01-01 00:00:00")
+    if cut_one == "removed":
+        there.unlink()
     row = _run(db_conn, item, "emu")
     logs = _logs(db_conn, row["id"])
     assert (row["status"] == "failed", pipeline.preparados == []) == (not own, not own), logs
