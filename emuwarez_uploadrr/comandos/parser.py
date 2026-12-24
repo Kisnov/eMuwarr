@@ -53,18 +53,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_lib_list.add_argument("--limit", type=int, default=50)
     p_lib_show = lib_sub.add_parser("show", help="Ver detalle de item")
     p_lib_show.add_argument("id", type=int)
-    # Phase 8A
-    p_lib_verify = lib_sub.add_parser("verify-files", help="Verificar existencia de archivos en disco (solo lectura)")
-    p_lib_verify.add_argument("--limit", type=int, default=None, help="Máximo de items a verificar")
-    p_lib_verify.add_argument("--status", default=None, help="Filtrar por estado (ej: Disponible)")
-    p_lib_vfile = lib_sub.add_parser("verify-file", help="Verificar un archivo concreto")
-    p_lib_vfile.add_argument("id", type=int)
-    lib_sub.add_parser("recommendations", help="Recalcular recomendaciones para toda la biblioteca")
-    p_lib_rec = lib_sub.add_parser("recommendation", help="Ver recomendación de un item")
-    p_lib_rec.add_argument("id", type=int)
-    p_lib_diag = lib_sub.add_parser("diagnostics", help="Listar diagnósticos de biblioteca")
-    p_lib_diag.add_argument("--limit", type=int, default=50)
-    p_lib_diag.add_argument("--status", default=None)
 
     p_req = sub.add_parser("requests", help="Peticiones EMU")
     req_sub = p_req.add_subparsers(dest="requests_command", required=True)
@@ -96,18 +84,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_missing_req = missing_sub.add_parser("create-request", help="Preparado para futuro: crear petición EMU desde faltante")
     p_missing_req.add_argument("library_id", type=int)
     p_missing_req.add_argument("--dry-run", action="store_true")
-    # Phase 8A
-    p_missing_diag = missing_sub.add_parser("diagnostics", help="Faltantes enriquecidos con queue/history/recomendación")
-    p_missing_diag.add_argument("--limit", type=int, default=50)
-
-    # Phase 8A — ARR health
-    p_arr = sub.add_parser("arr", help="Diagnóstico avanzado Radarr/Sonarr")
-    arr_sub = p_arr.add_subparsers(dest="arr_command", required=True)
-    arr_sub.add_parser("health", help="Mostrar salud de instancias ARR")
-    p_arr_refresh = arr_sub.add_parser("refresh-health", help="Refrescar queue e historial ARR y actualizar diagnósticos")
-    p_arr_refresh.add_argument("--no-queue", action="store_true", help="Omitir lectura de queue")
-    p_arr_refresh.add_argument("--no-history", action="store_true", help="Omitir lectura de historial")
-    p_arr_refresh.add_argument("--history-size", type=int, default=100, help="Número de entradas de historial (default: 100)")
 
     p_nomenclature = sub.add_parser("nomenclature", help="Nomenclatura eMuwarez: `apply` renombra el archivo solo si está en la carpeta de subidas (uno de la biblioteca no se renombra), el resto no modifica archivos")
     nom_sub = p_nomenclature.add_subparsers(dest="nomenclature_command", required=True)

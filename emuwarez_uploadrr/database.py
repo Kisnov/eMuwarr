@@ -959,10 +959,7 @@ def _migrate_tmdb_title_cache(conn: sqlite3.Connection) -> None:
 
 
 def _migrate_source_engine_cache(conn: sqlite3.Connection) -> None:
-    """Cache for services/source_engine (the multi-tool source detector) —
-    keyed by the file's own identity (path+size+mtime) plus the engine's own
-    version, so a code/rule change invalidates old rows automatically.
-    Purely additive."""
+    """Cache of a source detector removed since. The table stays, so that no migration is needed; maintenance empties it."""
     conn.execute("""
         CREATE TABLE IF NOT EXISTS source_engine_cache (
             path TEXT NOT NULL,

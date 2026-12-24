@@ -44,10 +44,7 @@ LABEL org.opencontainers.image.source="https://github.com/Kisnov/eMuwarr"
 
 # System dependencies. mediainfo/ffmpeg/mktorrent are needed by the bundled
 # Uploadrr (mediainfo also by our own nomenclature); mkvtoolnix (mkvmerge)
-# is what our own nomenclature uses to reorder/rename tracks. These same three (mediainfo,
-# ffmpeg's ffprobe, mkvtoolnix's mkvmerge) are also the whole toolset behind
-# services/source_engine (see docs/source_engine.md) — no extra package
-# needed for it.
+# is what our own nomenclature uses to reorder/rename tracks.
 # mesa-vulkan-drivers: Vulkan por CPU para el libplacebo de ffmpeg, con el que Uploadrr saca las capturas de
 # un Dolby Vision perfil 5.
 # libbluray2: the app reads a Blu-ray's main title with it (services/bluray_title.py, through ctypes): its playlist,

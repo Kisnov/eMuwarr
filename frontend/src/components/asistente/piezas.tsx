@@ -141,8 +141,8 @@ export function GeneratingHint() {
   )
 }
 
-// El botón junto a Source que abre la comparación del source (nombre,
-// Radarr/Sonarr y MediaInfo). Parpadea cuando no coinciden. En un pack la
+// El botón junto a Source que abre la comparación del source (nombre
+// y Radarr/Sonarr). Parpadea cuando no coinciden. En un pack la
 // comparación es la del capítulo representativo.
 export function BotonComparacionSource({ comparison, representativo, onClick }: {
   comparison: SourceComparison
@@ -152,12 +152,12 @@ export function BotonComparacionSource({ comparison, representativo, onClick }: 
   const deQuien = representativo ? t(' (capítulo representativo)') : ''
   return (
     <Tooltip content={comparison.agree
-      ? t('Nombre, Radarr/Sonarr y MediaInfo coinciden en el source{who}. Clic para ver el detalle.', { who: deQuien })
-      : t('El source no coincide entre el nombre del archivo, Radarr/Sonarr y MediaInfo{who}. Clic para comparar.', { who: deQuien })}>
+      ? t('El nombre del archivo y Radarr/Sonarr coinciden en el source{who}. Clic para ver el detalle.', { who: deQuien })
+      : t('El source no coincide entre el nombre del archivo y Radarr/Sonarr{who}. Clic para comparar.', { who: deQuien })}>
       <button
         type="button"
         onClick={onClick}
-        aria-label={t('Comparar el source: nombre del archivo, Radarr/Sonarr y MediaInfo')}
+        aria-label={t('Comparar el source: nombre del archivo y Radarr/Sonarr')}
         className="asist-boton-source"
       >
         <span

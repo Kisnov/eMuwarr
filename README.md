@@ -100,7 +100,7 @@ Los archivos conservan su nombre en la biblioteca. El nombre del release se apli
 
 - [Instalación, mantenimiento y diagnóstico con Docker](docs/DEPLOYMENT_DOCKER.md) y [plantillas para NAS](docs/INSTALAR_NAS.md)
 - [Referencia de la CLI](docs/cli.md), [integración MCP](docs/mcp.md) y [asistente de IA opcional](docs/ia.md)
-- [Nomenclatura y detección de fuente](docs/source_engine.md), [categorías y normas por tracker](docs/trackers-ids.md) y [guía para añadir un tracker](docs/trackers.md#adding-a-unit3d-tracker)
+- [Categorías y normas por tracker](docs/trackers-ids.md) y [guía para añadir un tracker](docs/trackers.md#adding-a-unit3d-tracker)
 - [Firma por destino](docs/DEPLOYMENT_DOCKER.md#firma-por-destino)
 
 ## Desarrollo

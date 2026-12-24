@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ..i18n import N_, t
 from ..integrations.base import texto_de_error
-from .source_engine import proc
+from . import external_tools as proc
 from .trackers import para_subir
 
 

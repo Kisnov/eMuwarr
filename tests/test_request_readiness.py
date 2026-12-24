@@ -50,11 +50,6 @@ def _insert_library(conn, **kwargs) -> int:
         "nomenclature_status": "N/A",
         "tmdb_id": None,
         "imdb_id": None,
-        "file_exists": 1,
-        "arr_queue_status": None,
-        "arr_history_status": None,
-        "arr_history_event_type": None,
-        "arr_history_error": None,
         "prepared_path": None,
         "year": 2023,
         "resolution": None,
@@ -66,38 +61,20 @@ def _insert_library(conn, **kwargs) -> int:
         """
         INSERT INTO library_items
         (item_type, title, local_status, request_status, nomenclature_status,
-         tmdb_id, imdb_id, file_exists, arr_queue_status, arr_history_status,
-         arr_history_event_type, arr_history_error, prepared_path, year,
+         tmdb_id, imdb_id, prepared_path, year,
          resolution, source, instance_id, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         """,
         (
             defaults["item_type"], defaults["title"], defaults["local_status"],
             defaults["request_status"], defaults["nomenclature_status"],
-            defaults["tmdb_id"], defaults["imdb_id"], defaults["file_exists"],
-            defaults["arr_queue_status"], defaults["arr_history_status"],
-            defaults["arr_history_event_type"], defaults["arr_history_error"],
+            defaults["tmdb_id"], defaults["imdb_id"],
             defaults["prepared_path"], defaults["year"],
             defaults["resolution"], defaults["source"], defaults["instance_id"],
         ),
     )
     conn.commit()
     return conn.execute("SELECT id FROM library_items ORDER BY id DESC LIMIT 1").fetchone()["id"]
-
-
-def _diagnosed(conn, instance_id: int = 1, hours_ago: float = 0, que: tuple = ("cola", "historial")) -> None:
-    """The *Arr queue/history diagnosis of `instance_id` as read `hours_ago` hours ago (arr_health)."""
-    from datetime import datetime, timedelta, timezone
-
-    from emuwarez_uploadrr.database import get_json_state, set_json_state
-    from emuwarez_uploadrr.services.arr_health import DIAGNOSTICO_STATE_KEY
-    estado = get_json_state(conn, DIAGNOSTICO_STATE_KEY) or {}
-    cuando = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat()
-    filas = [r["id"] for r in conn.execute("SELECT id FROM library_items WHERE instance_id = ?", (instance_id,))]
-    momentos = {"cola": cuando, "historial": [[cuando, filas]]}
-    estado[str(instance_id)] = {q: momentos[q] for q in que}
-    set_json_state(conn, DIAGNOSTICO_STATE_KEY, estado)
-    conn.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -109,10 +86,8 @@ def _par(**pide):
            "requested_resolution": None, "requested_source": None, "emu_status": "unfilled", **pide}
     lib = {"id": 1, "tmdb_id": "12345", "imdb_id": None, "title": "Movie A",
            "item_type": "movie", "year": 2023, "local_status": "Disponible",
-           "file_exists": 1, "nomenclature_status": "Correcta", "prepared_path": "/data/prepared/a.mkv",
-           "resolution": "1080p", "source": "WEB-DL",
-           "arr_queue_status": None, "arr_history_status": None,
-           "arr_history_event_type": None, "arr_history_error": None}
+           "nomenclature_status": "Correcta", "prepared_path": "/data/prepared/a.mkv",
+           "resolution": "1080p", "source": "WEB-DL"}
     return req, lib
 
 
@@ -179,103 +154,40 @@ def test_no_library_match_returns_no_local_match(db_conn):
     assert result["recommended_action"] == "review_arr"
 
 
+def test_a_title_without_a_file_explains_it_in_words(db_conn):
+    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    _insert_library(db_conn, title="Missing Film", tmdb_id="7001", local_status="Faltante")
+    req_id = _insert_request(db_conn, emu_id="emu-missing", title="Missing Film", tmdb_id="7001")
+    result = evaluate_request_readiness(req_id, db_conn)
+    assert result["status"] == "no_local_match"
+    assert result["blockers"] == ["sin candidato local"]
+
+
 def test_partial_series_not_treated_as_no_local_match(db_conn):
     """A Parcial (some but not all episodes available) series row must be
     distinguished from a true no-match — it has a real local candidate,
     just an incomplete one."""
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Partial Show", tmdb_id="ps1",
-                     item_type="series", local_status="Parcial", file_exists=None)
+                     item_type="series", local_status="Parcial")
     req_id = _insert_request(db_conn, emu_id="emu-ps", title="Partial Show", category="Series", tmdb_id="ps1")
     result = evaluate_request_readiness(req_id, db_conn)
     assert result["status"] == "partially_available"
     assert result["status"] != "no_local_match"
 
 
-# ---------------------------------------------------------------------------
-# downloading / queued → wait_download
-# ---------------------------------------------------------------------------
-
-def test_downloading_candidate_wait_download(db_conn):
+def test_a_diagnosis_an_older_version_stored_no_longer_decides(db_conn):
+    """Nothing writes these columns any more, so what is left in them can be years old."""
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
-    _insert_library(db_conn, title="Dwnl Movie", tmdb_id="dl1",
-                    local_status="Faltante", file_exists=0,
-                    arr_queue_status="downloading", instance_id=1)
-    _diagnosed(db_conn)
-    req_id = _insert_request(db_conn, emu_id="emu-dl", title="Dwnl Movie", tmdb_id="dl1")
-    result = evaluate_request_readiness(req_id, db_conn)
-    assert result["status"] == "downloading"
-    assert result["recommended_action"] == "wait_download"
-
-
-@pytest.mark.parametrize("hours_ago", [7, None], ids=["older-than-the-window", "time-never-kept"])
-def test_a_stale_queue_diagnosis_no_longer_blocks(db_conn, hours_ago):
-    """The queue diagnosis is only written by hand: once older than DIAGNOSTICO_VIGENCIA (or kept from before its
-    time was recorded) it no longer decides, and the library's own status does."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
-    _insert_library(db_conn, title="Done Movie", tmdb_id="dn1", local_status="Disponible", file_exists=1,
-                    nomenclature_status="Correcta", prepared_path="/data/prepared/a.mkv",
-                    arr_queue_status="import_error", arr_history_status="error",
-                    arr_history_event_type="downloadFailed", arr_history_error="viejo", instance_id=1)
-    if hours_ago is not None:
-        _diagnosed(db_conn, hours_ago=hours_ago)
+    lib_id = _insert_library(db_conn, title="Done Movie", tmdb_id="dn1", nomenclature_status="Correcta",
+                             prepared_path="/data/prepared/a.mkv")
+    db_conn.execute("UPDATE library_items SET file_exists = 0, arr_queue_status = 'import_error', "
+                    "arr_history_status = 'error', arr_history_error = 'viejo' WHERE id = ?", (lib_id,))
+    db_conn.commit()
     req_id = _insert_request(db_conn, emu_id="emu-dn", title="Done Movie", tmdb_id="dn1")
     result = evaluate_request_readiness(req_id, db_conn)
     assert result["status"] == "ready_to_upload"
     assert result["upload_readiness_score"] == 100
-
-
-def test_another_instances_fresh_diagnosis_does_not_refresh_this_one(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
-    _insert_library(db_conn, title="Old Queue", tmdb_id="oq1", local_status="Faltante", file_exists=0,
-                    arr_queue_status="downloading", instance_id=1)
-    _diagnosed(db_conn, instance_id=2)
-    req_id = _insert_request(db_conn, emu_id="emu-oq", title="Old Queue", tmdb_id="oq1")
-    assert evaluate_request_readiness(req_id, db_conn)["status"] != "downloading"
-
-
-# ---------------------------------------------------------------------------
-# pending_import → review_arr / blocked
-# ---------------------------------------------------------------------------
-
-def test_pending_import_blocked(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
-    _insert_library(db_conn, title="Pending Movie", tmdb_id="pi1",
-                    local_status="Faltante", file_exists=0,
-                    arr_queue_status="pending_import", instance_id=1)
-    _diagnosed(db_conn)
-    req_id = _insert_request(db_conn, emu_id="emu-pi", title="Pending Movie", tmdb_id="pi1")
-    result = evaluate_request_readiness(req_id, db_conn)
-    assert result["status"] == "pending_import"
-    assert result["recommended_action"] == "review_arr"
-
-
-# ---------------------------------------------------------------------------
-# import_error → blocked
-# ---------------------------------------------------------------------------
-
-def test_import_error_blocked(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
-    _insert_library(db_conn, title="Error Movie", tmdb_id="err1",
-                    local_status="Faltante", file_exists=0,
-                    arr_queue_status="import_error", instance_id=1)
-    _diagnosed(db_conn)
-    req_id = _insert_request(db_conn, emu_id="emu-err", title="Error Movie", tmdb_id="err1")
-    result = evaluate_request_readiness(req_id, db_conn)
-    assert result["status"] == "import_error"
-
-
-# ---------------------------------------------------------------------------
-# file missing → file_missing / blocked
-# ---------------------------------------------------------------------------
-
-def test_file_missing_blocked(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
-    _insert_library(db_conn, title="File Gone", tmdb_id="fg1",
-                    local_status="Disponible", file_exists=0)
-    req_id = _insert_request(db_conn, emu_id="emu-fg", title="File Gone", tmdb_id="fg1")
-    result = evaluate_request_readiness(req_id, db_conn)
-    assert result["status"] == "file_missing"
 
 
 # ---------------------------------------------------------------------------
@@ -285,7 +197,7 @@ def test_file_missing_blocked(db_conn):
 def test_needs_nomenclature(db_conn):
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Nom Movie", tmdb_id="nom1",
-                    local_status="Disponible", file_exists=1,
+                    local_status="Disponible",
                     nomenclature_status="No adaptada")
     req_id = _insert_request(db_conn, emu_id="emu-nom", title="Nom Movie", tmdb_id="nom1")
     result = evaluate_request_readiness(req_id, db_conn)
@@ -300,7 +212,7 @@ def test_needs_nomenclature(db_conn):
 def test_ready_to_upload(db_conn):
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Upload Ready", tmdb_id="ur1",
-                    local_status="Disponible", file_exists=1,
+                    local_status="Disponible",
                     nomenclature_status="Correcta",
                     prepared_path="/data/prepared/upload_ready.mkv")
     req_id = _insert_request(db_conn, emu_id="emu-ur", title="Upload Ready", tmdb_id="ur1")
@@ -358,9 +270,9 @@ def test_una_peticion_de_capitulo_se_puntua_con_el_capitulo(db_conn):
     """Los capítulos no son candidatos: un capítulo listo se puntuaba con el resumen «Parcial» de su serie."""
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
     serie = _insert_library(db_conn, item_type="series", title="Serie Larga", tmdb_id="sl1",
-                            local_status="Parcial", file_exists=None)
+                            local_status="Parcial")
     temporada = _insert_library(db_conn, item_type="season", title="Serie Larga - Temporada 2", tmdb_id="sl1",
-                                local_status="Parcial", file_exists=None)
+                                local_status="Parcial")
     capitulo = _insert_library(db_conn, item_type="episode", title="Serie Larga S02E05", tmdb_id="sl1",
                                nomenclature_status="Correcta", prepared_path="/data/prepared/s02e05.mkv")
     db_conn.execute("UPDATE library_items SET parent_id = ?, season_number = 2 WHERE id = ?", (serie, temporada))
@@ -415,10 +327,11 @@ def test_lo_que_pide_la_peticion_va_antes_que_la_puntuacion(db_conn):
 
 
 def test_si_cumplen_igual_gana_la_copia_lista_y_no_la_del_ano(db_conn):
-    """Con la resolución y la fuente igual de cumplidas, el +10 del año no puede hacer ganar a una copia cuyo
-    fichero falta frente a otra lista para subir."""
+    """Con la resolución y la fuente igual de cumplidas, el +10 del año no puede hacer ganar a una copia sin
+    adaptar frente a otra lista para subir."""
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
-    _insert_library(db_conn, title="Igual", tmdb_id="ig1", resolution="2160p", year=2021, file_exists=0)
+    _insert_library(db_conn, title="Igual", tmdb_id="ig1", resolution="2160p", year=2021,
+                    nomenclature_status="No adaptada")
     lista = _insert_library(db_conn, title="Igual", tmdb_id="ig1", resolution="2160p", year=2020,
                             nomenclature_status="Correcta", prepared_path="/data/prepared/igual.mkv")
     req_id = _insert_request(db_conn, emu_id="emu-ig", title="Igual", tmdb_id="ig1", requested_resolution="2160p")
@@ -431,7 +344,7 @@ def test_si_cumplen_igual_gana_la_copia_lista_y_no_la_del_ano(db_conn):
 def test_el_id_gana_a_un_titulo_que_esta_listo(db_conn):
     """Ganaba el candidato «listo para subir» aunque solo casara por el título y fuera otra película."""
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
-    buena = _insert_library(db_conn, title="Titulo Comun", tmdb_id="tc1", local_status="Faltante", file_exists=0)
+    buena = _insert_library(db_conn, title="Titulo Comun", tmdb_id="tc1", local_status="Faltante")
     _insert_library(db_conn, title="Titulo Comun", nomenclature_status="Correcta",
                     prepared_path="/data/prepared/otra.mkv")
     req_id = _insert_request(db_conn, emu_id="emu-tc", title="Titulo Comun", tmdb_id="tc1")
@@ -703,7 +616,7 @@ def test_la_lista_ordena_con_el_ranking_de_estados(db_conn):
 def test_preflight_needed(db_conn):
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Preflight Movie", tmdb_id="pf1",
-                    local_status="Disponible", file_exists=1,
+                    local_status="Disponible",
                     nomenclature_status="Correcta", prepared_path=None)
     req_id = _insert_request(db_conn, emu_id="emu-pf", title="Preflight Movie", tmdb_id="pf1")
     result = evaluate_request_readiness(req_id, db_conn)
@@ -722,11 +635,9 @@ def test_scoring_is_deterministic(db_conn):
            "emu_status": "open", "compatibility_status": None}
     lib = {"id": 10, "tmdb_id": "det1", "imdb_id": None, "title": "Det Movie",
            "item_type": "movie", "year": 2022, "local_status": "Disponible",
-           "file_exists": 1, "nomenclature_status": "Correcta",
+           "nomenclature_status": "Correcta",
            "prepared_path": "/data/prep.mkv",
-           "resolution": "1080p", "source": "bluray",
-           "arr_queue_status": None, "arr_history_status": None,
-           "arr_history_event_type": None, "arr_history_error": None}
+           "resolution": "1080p", "source": "bluray"}
     r1 = score_request_candidate(req, lib)
     r2 = score_request_candidate(req, lib)
     assert r1["readiness_status"] == r2["readiness_status"]
@@ -740,11 +651,10 @@ def test_scoring_is_deterministic(db_conn):
 def test_blockers_force_blocked_bucket(db_conn):
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Blocked Movie", tmdb_id="blk1",
-                    local_status="Disponible", file_exists=0,
-                    nomenclature_status="Correcta")
+                    local_status="Faltante")
     req_id = _insert_request(db_conn, emu_id="emu-blk", title="Blocked Movie", tmdb_id="blk1")
     result = evaluate_request_readiness(req_id, db_conn)
-    assert result["status"] == "file_missing"
+    assert result["status"] == "no_local_match"
     assert len(result["blockers"]) > 0
 
 
@@ -758,7 +668,7 @@ def test_prioritized_ordering(db_conn):
     )
     # Request 1: ready_to_upload → most actionable
     _insert_library(db_conn, title="Movie High", tmdb_id="h1",
-                    local_status="Disponible", file_exists=1,
+                    local_status="Disponible",
                     nomenclature_status="Correcta",
                     prepared_path="/data/prep.mkv")
     rq1 = _insert_request(db_conn, emu_id="emu-h1", title="Movie High", tmdb_id="h1")
@@ -771,14 +681,7 @@ def test_prioritized_ordering(db_conn):
     # actionable first) by default — no separate "prioritized" endpoint
     # needed since it always returns this order now.
     items = list_request_readiness(db_conn)
-    status_order = {
-        "ready_to_upload": 0, "preflight_needed": 1, "needs_nomenclature": 2,
-        "downloading": 3, "pending_import": 4, "uploading": 5,
-        "no_local_match": 6, "file_missing": 7, "import_error": 8,
-        "already_exists": 9, "uploaded": 10,
-    }
-    ranks = [status_order.get(i["status"], 99) for i in items]
-    assert ranks == sorted(ranks)
+    assert [i["status"] for i in items] == ["ready_to_upload", "no_local_match"]
 
 
 # ---------------------------------------------------------------------------
@@ -818,7 +721,7 @@ def test_get_readiness_returns_stored(db_conn):
 def test_no_api_keys_in_readiness(db_conn):
     from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Key Test", tmdb_id="kt1",
-                    local_status="Disponible", file_exists=1)
+                    local_status="Disponible")
     req_id = _insert_request(db_conn, emu_id="emu-kt", title="Key Test", tmdb_id="kt1")
     result = evaluate_request_readiness(req_id, db_conn)
     result_str = str(result)

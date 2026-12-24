@@ -32,7 +32,6 @@ import {
   TypeValueIcon, AuthorValueIcon, CalendarValueIcon,
   SeasonValueIcon, EpisodeValueIcon, ResolutionValueIcon, SourceValueIcon, AnyValueIcon,
   VideoCodecValueIcon, LanguageValueIcon, SizeValueIcon,
-  ThumbsUpValueIcon, CommentValueIcon,
 } from '../components/DetailCard'
 import { HeaderFilter } from '../components/HeaderFilter'
 import { SortButton } from '../components/HeaderSort'
@@ -136,24 +135,6 @@ const SORT_OPTIONS = [
 ]
 
 const fmtNum = (n: number | null | undefined) => formatNumero(n)
-
-// Iconos de las columnas de votos y comentarios: de trazo, como el resto de la app y como los mismos valores en el
-// detalle de la petición (los emoji 👍💬 se pintaban como un contorno blanco en algunos sistemas, y los rellenos de
-// antes no casaban con ellos). La moneda de los puntos es IconoPuntos (Iconos.tsx): la comparte el Panel.
-// El color, de los tokens (pet-icono-*).
-function Svg({ children, clase }: { children: React.ReactNode; clase: string }) {
-  return (
-    <svg viewBox="0 0 24 24" width={15} height={15} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className={`pet-svg-medio ${clase}`} aria-hidden="true">
-      {children}
-    </svg>
-  )
-}
-const VotesIcon = () => (
-  <Svg clase="pet-icono-votos"><path d="M7 10v12" /><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2h0a3.13 3.13 0 0 1 3 3.88Z" /></Svg>
-)
-const CommentsIcon = () => (
-  <Svg clase="pet-icono-comentarios"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></Svg>
-)
 
 // Author cell — your own requests (author === emu.username) show in green + "(Yo)".
 function AuthorCell({ author, isMine }: { author: string | null; isMine: boolean }) {
@@ -327,11 +308,9 @@ function ReadinessBadge({ status, tracker }: { status: string | null | undefined
     status === 'ready_to_upload' ? 'var(--color-available-soft)' :
     status === 'needs_nomenclature' ? 'var(--color-warning)' :
     status === 'preflight_needed' ? 'var(--color-accent-soft)' :
-    status === 'downloading' ? 'var(--color-downloading)' :
     status === 'uploaded' ? 'var(--color-available-pale)' :
     status === 'no_local_match' || status === 'claimed' || status === 'filled' ? 'var(--text-muted)' :
     status === 'spec_mismatch' || status === 'no_castellano' || status === 'excluded_group' || status === 'not_allowed' ? 'var(--color-warning)' :
-    status.includes('error') || status.includes('missing') || status === 'blocked' ? 'var(--color-missing)' :
     'var(--text-secondary)'
   return <span className="pet-estado-11" style={{ color }}>{getReadinessLabel(status, tracker)}</span>
 }
@@ -633,17 +612,6 @@ function RequestDetailPage({ item, readiness, instances, onBack, onShowCandidate
               <FieldRow label={t('Source pedido')}>
                 <SpecValueChip value={item.requested_source} icon={SourceValueIcon} />
               </FieldRow>
-              {/* eMuwarez no da votos ni comentarios: sin dato, sin fila. */}
-              {item.votes != null && (
-                <FieldRow label={t('Votos')}>
-                  <ValueChip><ValueIcon><ThumbsUpValueIcon /></ValueIcon><span className="txt">{item.votes}</span></ValueChip>
-                </FieldRow>
-              )}
-              {item.comments != null && (
-                <FieldRow label={t('Comentarios')}>
-                  <ValueChip><ValueIcon><CommentValueIcon /></ValueIcon><span className="txt">{item.comments}</span></ValueChip>
-                </FieldRow>
-              )}
             </Card>
 
             <Card title={t('Identificadores externos')} icon={<ExternalIdsCardIcon />}>
@@ -908,8 +876,6 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
     if (!thead || getComputedStyle(thead).display === 'block') return 0
     return medir(thead).height
   }
-  const votesHeaderTip = useTooltip(t('Votos (otros usuarios que la quieren)'))
-  const commentsHeaderTip = useTooltip(t('Comentarios'))
 
   // «Subir»: el mismo asistente que en Biblioteca, sobre el elemento de la biblioteca que casa con la petición y con
   // su alcance (temporada / capítulo) ya elegido.
@@ -1586,12 +1552,8 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
   plegadosRef.current = plegados
   const scrollRef = useRef<HTMLDivElement>(null)
   const theadRef = useRef<HTMLTableSectionElement>(null)
-  // Las peticiones reales no traen votos ni comentarios: sin dato, sin columna.
-  const hayVotos = displayItems.some(i => i.votes != null)
-  const hayComentarios = displayItems.some(i => i.comments != null)
-
-  // Six columns, most of them two lines (as Biblioteca): the title with its type, season and tracker; the reward with
-  // the votes and comments under it; what is asked (resolution over source); the state with its Radarr/Sonarr under
+  // Six columns, most of them two lines (as Biblioteca): the title with its type, season and tracker; the reward;
+  // what is asked (resolution over source); the state with its Radarr/Sonarr under
   // it; who asked and when; and the row's action.
   const columnas = 6
   // «Seleccionar» solo sale si hay algo que marcar (o el modo ya está puesto). Lo marcado que el filtro de ahora no
@@ -1706,12 +1668,6 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
       </td>
       <td className="pet-col-reward">
         <div className="pet-puntos">{item.points != null ? <><IconoPuntos />{fmtNum(item.points)}</> : <span className="pet-muted">—</span>}</div>
-        {(hayVotos || hayComentarios) && (
-          <div className="pet-line2 pet-stats">
-            {hayVotos && <span className="pet-stat"><VotesIcon /><span className="solo-lector">{t('Votos')}</span>{item.votes ?? '—'}</span>}
-            {hayComentarios && <span className="pet-stat"><CommentsIcon /><span className="solo-lector">{t('Comentarios')}</span>{item.comments ?? '—'}</span>}
-          </div>
-        )}
       </td>
       <td className="pet-col-asked">
         <div className="pet-asked-res"><AskedValue value={item.requested_resolution} /></div>
@@ -1893,13 +1849,6 @@ export function RequestsPage({ onNavigate }: { onNavigate?: (page: string) => vo
                         <span className="pet-head-line">
                           <SortButton label={<span className="pet-head-reward"><IconoPuntos />{t('Recompensa')}</span>} nombre={t('Puntos / recompensa')} desc="points_desc" asc="points_asc" sortBy={sortBy} onSort={setSortBy} />
                         </span>
-                        {(hayVotos || hayComentarios) && (
-                          <span className="pet-head-line pet-head-stats">
-                            {/* Solo un icono: el nombre, para el lector de pantalla. */}
-                            {hayVotos && <span className="pet-head-name" {...votesHeaderTip.triggerProps}><VotesIcon /><span className="solo-lector">{t('Votos')}</span>{votesHeaderTip.tooltipNode}</span>}
-                            {hayComentarios && <span className="pet-head-name" {...commentsHeaderTip.triggerProps}><CommentsIcon /><span className="solo-lector">{t('Comentarios')}</span>{commentsHeaderTip.tooltipNode}</span>}
-                          </span>
-                        )}
                       </div>
                     </th>
                     <th className="pet-col-asked" aria-label={t('Lo que piden')}>

@@ -131,7 +131,7 @@ const FIELD_AREAS: Record<string, string> = {
   imgEnabled: 'proveedores-imagenes', providerOrder: 'proveedores-video',
   modoDePistas: 'subida', addLogo: 'subida', plantillaDescripcion: 'subida', templateSignature: 'subida', sinCopiasReflink: 'subida',
   capturasPorCapitulo: 'subida', uploadMaxConcurrent: 'subida',
-  ignoreSpecials: 'biblioteca', sourceEngine: 'biblioteca', excludeGroups: 'biblioteca', excludedGroups: 'biblioteca',
+  ignoreSpecials: 'biblioteca', excludeGroups: 'biblioteca', excludedGroups: 'biblioteca',
   sincronizarAlVolver: 'biblioteca', recentLimit: 'biblioteca', allowedRoots: 'biblioteca',
   uiLanguage: 'interfaz',
 }

@@ -105,13 +105,13 @@ def seed_demo_data(
         """
         INSERT OR IGNORE INTO request_items
             (tracker, emu_id, title, category, requested_source, requested_resolution,
-             emu_status, points, comments, tmdb_id, imdb_id, url, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+             emu_status, points, tmdb_id, imdb_id, url, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         """,
         (
             EMU.id, DEMO_EMU_ID, DEMO_TITLE, "peliculas",
             DEMO_SOURCE, DEMO_RESOLUTION,
-            "approved", 10, 2,
+            "approved", 10,
             DEMO_TMDB_ID, DEMO_IMDB_ID,
             "https://emuwarez.example/requests/demo-001",
         ),

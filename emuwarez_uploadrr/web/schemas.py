@@ -548,20 +548,9 @@ class DashboardSummaryResponse(BaseModel):
     uploads_completed: int = 0
     uploads_failed: int = 0
     last_upload_at: Optional[str] = None
-    # Phase 8A — ARR health and filesystem diagnostics
-    arr_health_ok: int = 0
-    arr_health_warning: int = 0
-    arr_health_error: int = 0
-    files_verified: int = 0
-    files_missing_on_disk: int = 0
-    items_ready_for_nomenclature: int = 0
-    items_ready_for_upload: int = 0
-    items_waiting_download: int = 0
-    items_need_arr_review: int = 0
     # Phase 8B — request readiness counts
     requests_ready_to_upload: int = 0
     requests_need_nomenclature: int = 0
-    requests_waiting_download: int = 0
     requests_blocked: int = 0
 
 
@@ -836,14 +825,6 @@ class LibraryItemResponse(BaseModel):
     peticion_heredada: Optional[Literal["serie", "temporada"]] = None
     nomenclature_status: str
     updated_at: Optional[str] = None
-    # Phase 8A fields (optional — may not be populated yet)
-    file_exists: Optional[bool] = None
-    file_verified_at: Optional[str] = None
-    diagnostic_status: Optional[str] = None
-    diagnostic_summary: Optional[str] = None
-    recommended_action: Optional[str] = None
-    arr_queue_status: Optional[str] = None
-    arr_history_status: Optional[str] = None
     # Phase 11E — poster extracted from Radarr/Sonarr's raw images[] at sync time
     poster_url: Optional[str] = None
     # Fanart/backdrop counterpart to poster_url, same source — used as the
@@ -931,8 +912,6 @@ class RequestItemResponse(BaseModel):
     requested_resolution: Optional[str] = None
     emu_status: Optional[str] = None
     points: Optional[int] = None
-    comments: Optional[int] = None
-    votes: Optional[int] = None
     author: Optional[str] = None
     is_mine: bool = False
     # Quién la tiene reclamada en eMuwarez: "ti", "otro" o "desconocido"; None si no está reclamada.
@@ -1123,13 +1102,9 @@ class SeasonPackPlanResponse(BaseModel):
     # CUSTOM y lista todas las variantes en vez de una sola.
     custom: bool = False
     release_tag: Optional[str] = None
-    # Internal Source Tool comparison (name vs Radarr/Sonarr vs MediaInfo-
-    # bitrate) for the representative (first) episode — backs the same
-    # blinking "compare source" link/modal a movie/episode's Source field
-    # gets. None when the engine couldn't run at all.
+    # The first episode's source, name against Radarr/Sonarr: backs the Source field's «compare» link.
     source_comparison: Optional[dict] = None
-    # La misma comparación en una frase, cuando MediaInfo apunta a otro source
-    # que el nombre o Radarr/Sonarr. Solo avisa.
+    # Said untouched, but the video carries an encoder's parameters. Only warns.
     source_mismatch_warning: Optional[str] = None
     # Pistas de audio sin idioma en algún capítulo ([{posicion, pista,
     # capitulos, idioma}]), el aviso de las que siguen sin idioma, lo elegido

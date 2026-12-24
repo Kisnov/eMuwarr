@@ -33,14 +33,6 @@ def dashboard_summary(current_user: dict = Depends(require_auth)) -> DashboardSu
         from emuwarez_uploadrr.services.system_stats import config_low_space
         summary["config_low_space"] = config_low_space(conn)
 
-        # Phase 8A: diagnostic counts
-        try:
-            from emuwarez_uploadrr.services.library import get_dashboard_diagnostics
-            diag_counts = get_dashboard_diagnostics(conn)
-            summary.update(diag_counts)
-        except Exception:
-            pass
-
         # Phase 8B: request readiness counts
         try:
             from emuwarez_uploadrr.services.request_readiness import get_dashboard_readiness_counts

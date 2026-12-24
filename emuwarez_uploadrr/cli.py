@@ -14,7 +14,7 @@ from .integrations.base import IntegrationError
 from .comandos.parser import build_parser
 from .comandos.comunes import _open_conn, _status_arg  # noqa: F401  (_status_arg: lo importan los tests desde aquí)
 from .comandos.biblioteca import (
-    cmd_arr, cmd_instances, cmd_library, cmd_missing, cmd_requests, cmd_sync,
+    cmd_instances, cmd_library, cmd_missing, cmd_requests, cmd_sync,
 )
 from .comandos.nomenclatura import cmd_mkv_title, cmd_nomenclature
 from .comandos.subida import cmd_logs, cmd_tasks, cmd_upload
@@ -78,8 +78,6 @@ def modern_main(argv: Optional[list[str]] = None) -> int:
             return mcp_main()
         if args.command == "maintenance":
             return cmd_maintenance(args)
-        if args.command == "arr":
-            return cmd_arr(args)
         if args.command == "demo":
             return cmd_demo(args)
         if args.command == "mkv-title":

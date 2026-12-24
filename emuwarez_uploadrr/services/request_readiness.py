@@ -46,47 +46,26 @@ def _compute_upload_readiness_score(lib: dict) -> tuple[float, list[str]]:
     Returns (score 0-100, reasons).
 
     Scoring:
-        +20  local_status available
-        +20  file_exists true
-        +15  no queue blockers
-        +15  no history errors
-        +15  nomenclature correct/prepared
-        +15  preflight ready (prepared_path exists)
+        +40  local_status available
+        +30  nomenclature correct/prepared
+        +30  preflight ready (prepared_path exists)
     """
     score = 0.0
     reasons: list[str] = []
 
     local_status = lib.get("local_status") or ""
     if local_status == "Disponible":
-        score += 20
+        score += 40
         reasons.append(t("disponible"))
-
-    file_exists = lib.get("file_exists")
-    if file_exists is True or file_exists == 1:
-        score += 20
-        reasons.append(t("archivo en disco"))
-
-    queue_status = lib.get("arr_queue_status") or ""
-    if queue_status not in ("import_error",):
-        score += 15
-        reasons.append(t("sin bloqueo de cola"))
-
-    history_status = lib.get("arr_history_status") or ""
-    history_event = lib.get("arr_history_event_type") or ""
-    history_error = lib.get("arr_history_error")
-    has_history_error = history_status == "error" or "Fail" in history_event or bool(history_error)
-    if not has_history_error:
-        score += 15
-        reasons.append(t("sin error historial"))
 
     nomenclature = lib.get("nomenclature_status") or ""
     prepared_path = lib.get("prepared_path")
     if nomenclature in ("Correcta", "correct") or prepared_path:
-        score += 15
+        score += 30
         reasons.append(t("nomenclatura ok"))
 
     if prepared_path:
-        score += 15
+        score += 30
         reasons.append(t("preflight listo"))
 
     return round(min(100.0, score), 1), reasons
@@ -102,23 +81,19 @@ _STATUS_RANK: dict[str, int] = {
     "ready_to_upload": 0,
     "preflight_needed": 1,
     "needs_nomenclature": 2,
-    "downloading": 3,
-    "pending_import": 4,
-    "uploading": 5,
-    "partially_available": 6,
-    "spec_mismatch": 7,
-    "excluded_group": 8,
-    "no_castellano": 9,
-    "not_allowed": 10,
-    "no_local_match": 11,
-    "file_missing": 12,
-    "import_error": 13,
-    "claimed": 14,
-    "claimed_unknown": 15,
-    "pending_approval": 16,
-    "filled": 17,
-    "already_exists": 18,
-    "uploaded": 19,
+    "uploading": 3,
+    "partially_available": 4,
+    "spec_mismatch": 5,
+    "excluded_group": 6,
+    "no_castellano": 7,
+    "not_allowed": 8,
+    "no_local_match": 9,
+    "claimed": 10,
+    "claimed_unknown": 11,
+    "pending_approval": 12,
+    "filled": 13,
+    "already_exists": 14,
+    "uploaded": 15,
 }
 
 # A request in one of these states is no longer yours to fill: someone else claimed it, it waits for approval, it is
@@ -170,14 +145,8 @@ def _evaluate_readiness(
         }
 
     local_status = lib.get("local_status") or ""
-    file_exists = lib.get("file_exists")
     nomenclature = lib.get("nomenclature_status") or ""
     prepared_path = lib.get("prepared_path")
-    queue_status = lib.get("arr_queue_status") or ""
-    history_error = lib.get("arr_history_error")
-    history_status = lib.get("arr_history_status") or ""
-    history_event = lib.get("arr_history_event_type") or ""
-    has_history_error = history_status == "error" or "Fail" in history_event or bool(history_error)
     upload_status = lib.get("local_status") or ""
     tracker = obtener(req.get("tracker") or POR_DEFECTO).nombre
 
@@ -203,28 +172,6 @@ def _evaluate_readiness(
         blockers.append(t("ya existe en {tracker}", tracker=tracker))
         return {"status": "already_exists", "action": "ignore_already_exists", "blockers": blockers, "reasons": reasons}
 
-    # Queue states
-    if queue_status == "downloading":
-        return {"status": "downloading", "action": "wait_download", "blockers": [], "reasons": reasons}
-    if queue_status == "queued":
-        return {"status": "downloading", "action": "wait_download", "blockers": [], "reasons": reasons}
-    if queue_status == "pending_import":
-        blockers.append(t("pendiente de importación ARR"))
-        return {"status": "pending_import", "action": "review_arr", "blockers": blockers, "reasons": reasons}
-    if queue_status == "import_error":
-        blockers.append(t("error de importación ARR"))
-        return {"status": "import_error", "action": "review_arr", "blockers": blockers, "reasons": reasons}
-
-    # File missing
-    if local_status == "Disponible" and (file_exists is False or file_exists == 0):
-        blockers.append(t("archivo no encontrado en disco"))
-        return {"status": "file_missing", "action": "verify_file", "blockers": blockers, "reasons": reasons}
-
-    # History error + not available
-    if has_history_error and local_status != "Disponible":
-        blockers.append(t("error historial ARR: {error}", error=history_error or history_event))
-        return {"status": "import_error", "action": "review_arr", "blockers": blockers, "reasons": reasons}
-
     # Another tracker's release that it forbids re-uploading (see requests.clasificar_peticion).
     def _excluded() -> dict:
         blockers.append(t("copia de un grupo de otro tracker que no permite resubirla: {grupos}",
@@ -249,12 +196,7 @@ def _evaluate_readiness(
 
     # Not locally available
     if local_status != "Disponible":
-        return {"status": "no_local_match", "action": "review_arr", "blockers": [f"local_status={local_status}"], "reasons": reasons}
-
-    # Available from here — file must exist or be unverified
-    if file_exists is False or file_exists == 0:
-        blockers.append(t("archivo no encontrado en disco"))
-        return {"status": "file_missing", "action": "verify_file", "blockers": blockers, "reasons": reasons}
+        return {"status": "no_local_match", "action": "review_arr", "blockers": [t("sin candidato local")], "reasons": reasons}
 
     # La copia tiene que cumplir lo pedido (igual o mejor): una de 1080p WEB-DL no atiende un 2160p Remux.
     if cls and (cls["resolution_match"] is False or cls["source_match"] is False):
@@ -437,24 +379,18 @@ def select_best_candidate(candidates: list[dict]) -> Optional[dict]:
 
 # Lo que se puntúa de la fila que pide la petición; ids, título y tipo siguen siendo los de la fila emparejada.
 _LEER_FILA_PEDIDA = (
-    "SELECT item_type, local_status, resolution, source, nomenclature_status, prepared_path, file_exists, "
-    "arr_queue_status, arr_history_status, arr_history_event_type, arr_history_error, emu_in_catalog, emu_aportes, "
-    "has_spanish_ok, id, instance_id FROM library_items WHERE id = ?"
+    "SELECT item_type, local_status, resolution, source, nomenclature_status, prepared_path, "
+    "emu_in_catalog, emu_aportes, has_spanish_ok FROM library_items WHERE id = ?"
 )
 
 
 def _biblioteca(conn: sqlite3.Connection) -> list[dict]:
-    """Las filas candidatas, sin los capítulos ni el raw_json. Recorre la tabla entera: un refresco la lee una vez.
-    Without the *Arr queue/history diagnosis that is too old to trust (arr_health.sin_diagnostico_viejo)."""
-    from .arr_health import diagnosticos_vigentes, sin_diagnostico_viejo
-    vigentes = diagnosticos_vigentes(conn)
-    return [sin_diagnostico_viejo(dict(r), vigentes) for r in conn.execute(
+    """Las filas candidatas, sin los capítulos ni el raw_json. Recorre la tabla entera: un refresco la lee una vez."""
+    return [dict(r) for r in conn.execute(
         """
         SELECT id, item_type, title, year, tmdb_id, imdb_id, tvdb_id, local_status,
                resolution, source, nomenclature_status, prepared_path,
-               file_exists, arr_queue_status, arr_history_status,
-               arr_history_event_type, arr_history_error, season_number,
-               emu_in_catalog, emu_aportes, has_spanish_ok, release_group, instance_id
+               season_number, emu_in_catalog, emu_aportes, has_spanish_ok, release_group
         FROM library_items
         WHERE item_type != 'episode'
         ORDER BY updated_at DESC
@@ -518,13 +454,11 @@ def build_request_candidates(
     if not raw_matches:
         return []
 
-    from .arr_health import diagnosticos_vigentes, sin_diagnostico_viejo
     from .emu_catalog import catalogo_cubre, get_item_comparison
     from .tracker_rules import rules_for_upload
     from .requests import _scoped_library_id, clasificar_peticion, mis_usuarios
 
     mi_usuario = mis_usuarios(conn)
-    vigentes = diagnosticos_vigentes(conn)
     tracker = obtener(req.get("tracker") or POR_DEFECTO)
 
     candidates = []
@@ -532,8 +466,7 @@ def build_request_candidates(
         lib = dict(m["item"])
         # La temporada o el capítulo pedidos se puntúan con sus propios datos, no con el resumen de la serie.
         destino = _scoped_library_id(conn, lib, req)
-        pedida = sin_diagnostico_viejo(dict(conn.execute(_LEER_FILA_PEDIDA, (destino,)).fetchone()), vigentes)
-        del pedida["id"], pedida["instance_id"]  # only read to tell the diagnosis' age
+        pedida = dict(conn.execute(_LEER_FILA_PEDIDA, (destino,)).fetchone())
         fuera_de_alcance = req.get("req_scope") in ("season", "episode") and pedida["item_type"] != req["req_scope"]
         if tracker is not EMU and not fuera_de_alcance:
             # Las columnas de la biblioteca son de eMuwarez: lo que ya hay sale del catálogo local de ese tracker
@@ -878,8 +811,7 @@ def get_dashboard_readiness_counts(conn: sqlite3.Connection) -> dict[str, int]:
             SELECT
                 SUM(CASE WHEN status IN (SELECT value FROM json_each(?)) THEN 1 ELSE 0 END) AS requests_ready_to_upload,
                 SUM(CASE WHEN status = 'needs_nomenclature' THEN 1 ELSE 0 END) AS requests_need_nomenclature,
-                SUM(CASE WHEN status IN ('downloading', 'pending_import') THEN 1 ELSE 0 END) AS requests_waiting_download,
-                SUM(CASE WHEN status IN ('no_local_match', 'file_missing', 'import_error') THEN 1 ELSE 0 END) AS requests_blocked
+                SUM(CASE WHEN status = 'no_local_match' THEN 1 ELSE 0 END) AS requests_blocked
             FROM request_readiness
             """,
             (json.dumps(sorted(READY_STATUSES)),),
@@ -891,7 +823,6 @@ def get_dashboard_readiness_counts(conn: sqlite3.Connection) -> dict[str, int]:
     return {
         "requests_ready_to_upload": 0,
         "requests_need_nomenclature": 0,
-        "requests_waiting_download": 0,
         "requests_blocked": 0,
     }
 

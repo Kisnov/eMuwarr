@@ -181,7 +181,6 @@ def _read_in_the_wizard(path, info, monkeypatch, **asked):
     from emuwarez_uploadrr.services import media_info_service as mis
     monkeypatch.setattr(mis, "mediainfo_available", lambda: True)
     monkeypatch.setattr(mis.media_probe, "run_mediainfo_json", lambda _p: info)
-    monkeypatch.setattr(mis, "source_engine_enabled", lambda conn=None: False)
     return mis.build_mediainfo_report(str(path), **asked)
 
 
@@ -231,7 +230,7 @@ def test_a_changed_file_or_another_language_does_not_reuse_them(tmp_path, monkey
 
 
 def test_a_report_left_out_of_the_cache_still_leaves_its_notices(db_conn, tmp_path, monkeypatch):
-    """A partial Source tool result keeps the report out of its cache; the notices, which don't depend on it, stay."""
+    """A language changed meanwhile keeps the report out of its cache; the notices, which don't depend on it, stay."""
     from emuwarez_uploadrr.services import media_info_service as mis
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)

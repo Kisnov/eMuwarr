@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Iterable, Optional
 
 from .settings import get_setting_canonical, set_setting
-from .source_engine.constants import ENGINE_VERSION
 from .upload_states import ACTIVE_JOB_STATUSES
 from .uploadrr_contract import get_runtime_settings
 from ..i18n import N_, t
@@ -332,10 +331,10 @@ def podar_propuestas_caducadas(conn: sqlite3.Connection, ahora: Optional[datetim
 
 
 def podar_restos(conn: sqlite3.Connection, ahora: Optional[datetime] = None) -> int:
-    """Lo que ya no se puede volver a leer: la caché del motor de fuentes de otra versión del motor, las sesiones
+    """Lo que ya no se puede volver a leer: la caché de un motor de fuentes que ya no existe, las sesiones
     sin usar desde hace más de _DIAS_SESIONES (guardan IP y navegador) y la marca «lote avisado» de lotes sin subidas."""
     corte = _dia_de_corte(ahora or datetime.now(timezone.utc), _DIAS_SESIONES)
-    n = conn.execute("DELETE FROM source_engine_cache WHERE engine_version != ?", (ENGINE_VERSION,)).rowcount
+    n = conn.execute("DELETE FROM source_engine_cache").rowcount
     n += conn.execute(
         "DELETE FROM auth_sessions WHERE substr(COALESCE(last_used_at, created_at), 1, 10) < ?", (corte,)).rowcount
     n += conn.execute(

@@ -98,13 +98,6 @@ def test_radarr_test_connection_network_error():
     assert result["error"]
 
 
-def test_radarr_get_queue_raises_on_error():
-    """Una instancia caída no es una cola vacía: sus diagnósticos no se limpian ni dan «ok»."""
-    with patch("emuwarez_uploadrr.integrations.radarr.arr_request", side_effect=ArrConnectionError("down")):
-        with pytest.raises(ArrConnectionError):
-            radarr.radarr_get_queue(_RADARR_INSTANCE)
-
-
 # ---------------------------------------------------------------------------
 # Sonarr — sonarr_test_connection
 # ---------------------------------------------------------------------------

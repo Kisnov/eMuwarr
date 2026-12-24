@@ -390,7 +390,6 @@ lines that are parsed): if you change one side, change the other in the same PR.
 These are in Spanish:
 
 - [`docs/DEPLOYMENT_DOCKER.md`](docs/DEPLOYMENT_DOCKER.md): step-by-step Docker deployment and troubleshooting.
-- [`docs/source_engine.md`](docs/source_engine.md): the source detection engine and naming.
 - [`docs/trackers-ids.md`](docs/trackers-ids.md): each UNIT3D tracker's category, type and resolution ids, and its
   rules.
 - [`docs/cli.md`](docs/cli.md): the CLI reference, generated with `scripts/referencia_cli.py`.

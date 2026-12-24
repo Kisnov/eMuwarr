@@ -51,7 +51,7 @@ reviews:
             inglés; un texto que el código vuelve a leer se reconoce también en inglés.
           - Evento nuevo: `events.publish` desde el sitio que escribe el dato, y el frontend lo escucha en vez de
             sondear.
-    - path: "emuwarez_uploadrr/services/{library/**,instances.py,arr_health.py}"
+    - path: "emuwarez_uploadrr/services/{library/**,instances.py}"
       instructions: |
         Una instancia de Radarr/Sonarr puede estar apagada, reiniciándose o actualizándose (reinicio de la NAS, red,
         migración de su base). Si no responde, da error, está desactivada o devuelve un listado vacío teniendo filas,

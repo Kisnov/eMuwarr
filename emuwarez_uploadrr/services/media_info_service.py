@@ -85,7 +85,7 @@ def _spam_of(info: dict, path: Path) -> list[dict]:
 
 # The track notices of each file read, apart from the reports: they depend only on the file (as it is now, to the
 # nanosecond) and the interface language, not on the source or the chosen languages, and they are kept even when the
-# report isn't (a partial Source tool result). `cached_track_notices` reads them; the upload checks read nothing else.
+# report isn't (the language changed meanwhile). `cached_track_notices` reads them; the upload checks read nothing else.
 _NOTICE_CACHE: OrderedDict[tuple, dict] = OrderedDict()
 
 
@@ -115,30 +115,6 @@ def cached_track_notices(path: str) -> dict:
     with _REPORT_CACHE_LOCK:
         notices = _NOTICE_CACHE.get((*stamp, language())) if stamp else None
     return notices or {**_NO_TRACK_NOTICES, "spam_signatures": []}
-
-
-def source_engine_enabled(conn=None) -> bool:
-    """Whether the Internal Source Tool (services/source_engine) may run.
-
-    Off by default: the tool analyses the real file with FFprobe/MKVToolNix
-    and is still in development, so it stays opt-in from Ajustes -> Otros
-    rather than deciding sources for everyone out of the box.
-
-    `conn`: la conexión de quien llama. Sin ella se abre una para esta lectura,
-    y el plan de un pack la pide varias veces por capítulo.
-    """
-    from ..database import connect
-    from .settings import leer_ajuste
-    try:
-        if conn is not None:
-            return leer_ajuste(conn, "source_engine_enabled")
-        propia = connect()
-        try:
-            return leer_ajuste(propia, "source_engine_enabled")
-        finally:
-            propia.close()
-    except Exception:                      # nunca romper una lectura de MediaInfo por esto
-        return False
 
 
 def mediainfo_available() -> bool:
@@ -360,7 +336,7 @@ def read_resolution(path: str) -> Optional[str]:
 
 def read_encoder(path: str) -> Optional[str]:
     """The hand encoder in the video track (media_probe.encoder_fingerprint: "x264"…, "" unnamed), or None when it has
-    none or MediaInfo can't read it. One MediaInfo read, without the Source tool. Never raises."""
+    none or MediaInfo can't read it. One MediaInfo read. Never raises."""
     from .path_mapping import resolve_local_path
     path = resolve_local_path(path)
     if not path or not mediainfo_available():
@@ -392,7 +368,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     says the language: preparing the upload writes it (build_track_plan), unless the tracks are in «Ninguno».
 
     `conn`: la conexión de quien llama, para leer los mappings y el ajuste de la
-    herramienta de Source sin abrir otra en cada fichero.
+    lista de rutas sin abrir otra en cada fichero.
 
     Shape: {available: bool, message: str|None, rows: [{field, mediainfo, emu}],
             audio_summary: str|None, pistas_sin_idioma: [int], untagged_audio: [int]}
@@ -411,10 +387,6 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     if not p.is_file():
         return {"available": False, "message": t("Archivo no accesible desde la app: {path}", path=path), "rows": []}
 
-    # Un disco (imagen o carpeta BDMV) queda fuera: el motor da por hecho un vídeo suelto y
-    # nunca puede decir Full BluRay ni FDVD, así que avisaría siempre.
-    _engine_on = not is_full_disc(str(p)) and source_engine_enabled(conn)
-
     # The file as it is before the read, for its track notices (`cached_track_notices`).
     _stamp_informe, _idioma_informe = _file_stamp(p), language()
 
@@ -424,11 +396,9 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     # (invalidated by mtime+size) so the second read is instant.
     try:
         st = p.stat()
-        # `_engine_on` entra en la clave: sin él, apagar la herramienta no se
-        # notaría hasta que el fichero cambiase de tamaño o de fecha.
         # The report holds translated text: each interface language has its own entry.
         _elegidos, _idioma = tuple(sorted((idiomas_audio or {}).items())), language()
-        cache_key = (str(p), int(st.st_mtime), int(st.st_size), radarr_source, _engine_on, _elegidos, _idioma)
+        cache_key = (str(p), int(st.st_mtime), int(st.st_size), radarr_source, _elegidos, _idioma)
         _clave = (str(p), radarr_source, _elegidos, _idioma)
         cached = _informe_guardado(_clave, cache_key)
         if cached is not None:
@@ -478,86 +448,21 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     except OSError:
         _size_bytes = 0
 
-    # Internal Source Tool (services/source_engine) — multi-tool (MediaInfo +
-    # FFprobe + MKVToolNix), bitrate normalized by resolution/fps, always
-    # scores all 9 eMuwarez source candidates. Falls back to the old simple
-    # bitrate/audio heuristic only if the engine couldn't run at all (missing
-    # tools, unreadable file) so this row never goes empty.
-    if _engine_on:
-        from . import source_engine
-        _engine_result = source_engine.analyze_for_app(str(p))
-        _engine_source = source_engine.winning_app_source(_engine_result)
-    else:
-        _engine_result = _engine_source = None
-    if _engine_source is not None:
-        _bitrate_source = _engine_source
-    else:
-        _bitrate_source = media_probe.estimate_source_from_bitrate(_size_bytes, _duration, _audio_codecs, resolution, video=video)
-        if _bitrate_source is None:
-            _bitrate_source = media_probe.heuristic_source(_audio_codecs, _size_bytes / (1024 ** 3), resolution)
+    _bitrate_source = media_probe.estimate_source_from_bitrate(_size_bytes, _duration, _audio_codecs, resolution, video=video)
+    if _bitrate_source is None:
+        _bitrate_source = media_probe.heuristic_source(_audio_codecs, _size_bytes / (1024 ** 3), resolution)
     _final_source = _name_source or radarr_source or _bitrate_source
-    # Whether the video has a hand-encoder fingerprint — used by the bitrate
-    # reference table (below) to explain why a given bitrate range does or
-    # doesn't confirm WEB-DL, and by source_comparison's mediainfo_confirmed.
-    _reencoded = media_probe.looks_reencoded(video)
     _source_help = t("MediaInfo: se calcula a través de una tool interna de la aplicación (analiza audio y "
                      "bitrate del archivo), sin mirar el nombre del archivo. "
                      "eMuwarez: nombre del archivo → Radarr/Sonarr → tool interna de la aplicación.")
-    # Que se vea cuando la herramienta no ha podido hacer su trabajo entero.
-    if _engine_on and _engine_result is None:
-        _source_help += " " + t("Herramienta de Source: no ha podido analizar el archivo; se usa la estimación simple por bitrate.")
-    elif _engine_result and _engine_result.get("partial"):
-        _source_help += " " + t("Herramienta de Source: análisis parcial (falta {partial}); se repetirá la próxima vez.",
-                                partial=_engine_result["partial"])
     add("Source", _bitrate_source, _final_source, help_text=_source_help)
 
-    # Bitrate reference table (Ver MediaInfo's "MediaInfo (bitrate)" link):
-    # every eMuwarez source code and the bitrate range that maps to it at
-    # THIS file's resolution, so the user can see where their file lands and
-    # why. Full BluRay/MHD are name-only — the tool can't tell them apart
-    # from BDRemux/BluRay or from a WEBRip by bitrate alone.
-    _remux_thr, _bluray_thr, _webdl_thr = media_probe.bitrate_thresholds(resolution)
-    def _mbps(v: float) -> str:
-        return f"{v:g}"
-    bitrate_table = [
-        {"source": "Full BluRay", "bitrate": "—",
-         "comment": t("Solo se detecta por el nombre del archivo; no hay heurística de bitrate que lo distinga de un BDRemux/BluRay normal.")},
-        {"source": "BDRemux", "bitrate": t("≥ {mbps} Mbps, con audio sin pérdida (DTS-HD MA, TrueHD, PCM…)", mbps=_mbps(_remux_thr)),
-         "comment": t("Bitrate cercano al disco original, prácticamente sin recomprimir.")},
-        {"source": "BluRay", "bitrate": t("< {mbps} Mbps, con audio sin pérdida", mbps=_mbps(_remux_thr)),
-         "comment": t("Audio sin pérdida pero bitrate menor que un remux: recompresión del disco.")},
-        {"source": "MHD", "bitrate": "—",
-         "comment": t("Solo se detecta por el nombre del archivo (MicroHD); con audio normal y re-encode es indistinguible de un WEBRip por bitrate.")},
-        {"source": "WEB-DL", "bitrate": t("≥ {mbps} Mbps con audio con pérdida, o cualquier bitrate si el archivo NO está re-encodeado",
-                      mbps=_mbps(_webdl_thr)),
-         "comment": t("Si el archivo no está re-encodeado y el bitrate cae aquí, es un WEB-DL confirmado (rip directo de la plataforma).")},
-        {"source": "WEBRip", "bitrate": t("≥ {mbps} Mbps con audio con pérdida, con el archivo re-encodeado", mbps=_mbps(_webdl_thr)),
-         "comment": t("Mismo rango que un WEB-DL re-encodeado, indistinguible por bitrate de un WEB-DL recomprimido o de un MicroHD.")},
-        {"source": "HDTV", "bitrate": t("< {mbps} Mbps con audio con pérdida", mbps=_mbps(_webdl_thr)),
-         "comment": t("Bitrate bajo, típico de una captura de TV o una recompresión agresiva.")},
-    ]
-
-    # Three-way source cross-check (name / MediaInfo bitrate tool), used by
-    # the nomenclature field editor to warn when Radarr/Sonarr's own source
-    # disagrees with what the file itself suggests — Radarr/Sonarr wins
-    # silently otherwise whenever it happens to report *a* valid-looking
-    # source, even a wrong one (e.g. "BluRay" for an actual MicroHD rip).
+    # What the nomenclature editor compares with Radarr/Sonarr, which wins silently even when its source is wrong.
     source_signals = {
         "from_name": _name_source,
-        # Con la herramienta apagada su columna sale vacía y queda fuera de la
-        # comparación (ver source_assistant), pero _bitrate_source se sigue
-        # calculando arriba: es el último recurso de _final_source cuando ni
-        # el nombre ni Radarr/Sonarr dicen nada, y sin él esos ficheros se
-        # quedarían sin source ninguno.
-        "from_mediainfo_bitrate": _bitrate_source if _engine_on else None,
-        "mediainfo_reencoded": _reencoded,
         # Which hand encoder (x264, x265…; "" unnamed), for the Source notice's concrete reason.
         # Not for a real disc: an ISO or BDMV can carry x264 metadata and still be the untouched disc.
         "mediainfo_encoder": None if is_full_disc(str(p)) else media_probe.encoder_fingerprint(video),
-        "bitrate_table": bitrate_table,
-        # Full Internal Source Tool result (9-candidate ranking, evidence,
-        # explanation) — None when the engine couldn't run at all.
-        "engine": _engine_result,
     }
     # HDR / Dolby Vision
     hdr = media_probe.detect_hdr(video) if video else []
@@ -682,11 +587,7 @@ def build_mediainfo_report(path: str, radarr_source: str | None = None,
     if language() == _idioma_informe:
         _keep_track_notices(_stamp_informe, _idioma_informe,
                             {**report["track_notices"], "spam_signatures": report["spam_signatures"]})
-    # A medias no se guarda: la próxima lectura vuelve a pasar la herramienta.
-    _incompleto = _engine_on and (_engine_result is None or bool(_engine_result.get("partial")))
-    if _incompleto:
-        transient_failures.record()
     # Not stored if the language changed while it was being built: it could mix two languages.
-    if cache_key is not None and not _incompleto and not _sin_titulo and language() == _idioma:
+    if cache_key is not None and not _sin_titulo and language() == _idioma:
         _guardar_informe(_clave, cache_key, report)
     return report

@@ -106,9 +106,9 @@ def upsert_request(
         """
         INSERT INTO request_items(
             tracker, emu_id, title, category, requested_source, requested_resolution,
-            emu_status, points, comments, created_at, tmdb_id, imdb_id, tvdb_id, mal_id, url,
+            emu_status, points, created_at, tmdb_id, imdb_id, tvdb_id, mal_id, url,
             author, author_visible, req_scope, req_season, req_episode, raw_json, last_seen_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         ON CONFLICT(tracker, emu_id) DO UPDATE SET
             title = excluded.title,
             category = excluded.category,
@@ -116,7 +116,6 @@ def upsert_request(
             requested_resolution = excluded.requested_resolution,
             emu_status = excluded.emu_status,
             points = excluded.points,
-            comments = excluded.comments,
             created_at = excluded.created_at,
             tmdb_id = excluded.tmdb_id,
             imdb_id = excluded.imdb_id,
@@ -141,7 +140,7 @@ def upsert_request(
         """,
         (
             tracker.id, item.emu_id, item.title, item.category, item.requested_source,
-            item.requested_resolution, item.emu_status, item.points, item.comments,
+            item.requested_resolution, item.emu_status, item.points,
             item.created_at, item.tmdb_id, item.imdb_id, item.tvdb_id, item.mal_id, item.url, item.author,
             1 if item.author_visible else 0, item.req_scope, item.req_season, item.req_episode, item.raw_json,
             seen_at,
@@ -1119,8 +1118,6 @@ _REQUEST_SORT = {
     "title": "ri.title COLLATE NOCASE ASC",
     "points_desc": "ri.points IS NULL, ri.points DESC, ri.created_at DESC",
     "points_asc": "COALESCE(ri.points, 0) ASC, ri.created_at DESC",      # menos coins pedidas
-    "votes_desc": "COALESCE(ri.votes, 0) DESC, ri.created_at DESC",       # más me gusta
-    "comments_desc": "COALESCE(ri.comments, 0) DESC, ri.created_at DESC", # más comentarios
 }
 FILLED_STATUSES = ("filled", "1", "lleno", "llena")
 # Lo que enseña la tabla para una resolución o un source sin pedir; los filtros lo usan como valor.

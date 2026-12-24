@@ -105,8 +105,7 @@ _ITEM_FIELDS = (
     "parent_id", "instance_name", "instance_type", "tmdb_id", "imdb_id", "tvdb_id", "resolution", "source",
     "quality", "release_group", "provider_label", "video_codec", "audio_codec", "audio_languages",
     "subtitle_languages", "has_spanish_audio", "has_spanish_subs", "size_bytes", "local_status", "request_status",
-    "nomenclature_status", "emu_in_catalog", "emu_aportes", "por_identificar", "diagnostic_status",
-    "diagnostic_summary", "recommended_action", "updated_at",
+    "nomenclature_status", "emu_in_catalog", "emu_aportes", "por_identificar", "updated_at",
 )
 
 
@@ -195,9 +194,9 @@ def get_item(args: GetItemArgs) -> dict:
 
 class ListRequestsArgs(_Page):
     status: Optional[str] = Field(None, description=(
-        "Readiness: ready_to_upload, preflight_needed, needs_nomenclature, downloading, pending_import, uploading, "
+        "Readiness: ready_to_upload, preflight_needed, needs_nomenclature, uploading, "
         "partially_available, spec_mismatch, excluded_group, no_castellano, not_allowed, no_local_match, "
-        "file_missing, import_error, claimed, pending_approval, filled, already_exists, uploaded."))
+        "claimed, pending_approval, filled, already_exists, uploaded."))
     query: Optional[str] = Field(None, description="Words in the request's title.")
 
 
