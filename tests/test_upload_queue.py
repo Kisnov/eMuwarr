@@ -991,21 +991,22 @@ def test_a_ready_job_the_pipeline_left_is_failed_on_boot(db_conn):
     from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
     lista = _seed_job(db_conn, "ready", stage="preflight")
     esperando = _seed_job(db_conn, "ready", stage=ETAPA_ESPERANDO_TURNO)
-    # One an old version's CLI prepared (`upload preflight`): that command is gone, so nothing starts it either.
+    # One an old version's CLI prepared (`upload preflight`) stays: see test_subida_incierta.
     cli = _seed_job(db_conn, "ready", stage="preflight")
     bloqueada = _seed_job(db_conn, "blocked", stage="preflight")
     db_conn.execute("UPDATE upload_jobs SET preflight_json = '{}' WHERE id IN (?, ?)", (cli, bloqueada))
     db_conn.commit()
 
-    assert reconcile_interrupted_jobs(conn=db_conn) == 3
+    assert reconcile_interrupted_jobs(conn=db_conn) == 2
 
     def fila(jid):
         return db_conn.execute("SELECT status, stage, error_message, etapa_parada FROM upload_jobs WHERE id = ?",
                                (jid,)).fetchone()
-    for jid in (lista, esperando, cli):
+    for jid in (lista, esperando):
         assert (fila(jid)["status"], fila(jid)["stage"]) == ("failed", "failed")
         assert fila(jid)["error_message"] == "Interrumpido al pararse la aplicación. Puedes reintentar la subida."
         assert fila(jid)["etapa_parada"] == "preflight"  # its retry reuses the prepared files
+    assert (fila(cli)["status"], fila(cli)["stage"]) == ("ready", "preflight")
     assert fila(bloqueada)["status"] == "blocked"
     log = db_conn.execute("SELECT message FROM upload_job_logs WHERE upload_job_id = ?", (lista,)).fetchone()
     assert log["message"] == ("La aplicación se detuvo con esta subida preparada y antes de lanzar Uploadrr. Marcada "

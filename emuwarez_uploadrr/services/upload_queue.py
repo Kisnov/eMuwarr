@@ -1172,16 +1172,18 @@ def _fallar_listas_sin_lanzar(conn) -> int:
     hides 'ready', so they could not be cancelled or deleted, stayed the tip of their retry chain and kept their
     batch from finishing. Uploadrr never ran for them (a job is 'running' before it is launched).
 
+    A row an old version's `upload preflight` left (the only ones with `preflight_json`) is left alone: failed, it
+    would be the item's latest job and hide that an earlier upload may already be on the tracker.
     Returns how many it failed."""
     parada, parametros_parada = asignacion_etapa_parada()
     ids = [r["id"] for r in conn.execute(
-        "SELECT id FROM upload_jobs WHERE status = 'ready'").fetchall()]
+        "SELECT id FROM upload_jobs WHERE status = 'ready' AND preflight_json IS NULL").fetchall()]
     falladas = 0
     for job_id in ids:
         cur = conn.execute(
             "UPDATE upload_jobs SET status = 'failed', stage = 'failed', "
             f"finished_at = ?, updated_at = ?, error_message = ?, {parada} "
-            "WHERE id = ? AND status = 'ready'",
+            "WHERE id = ? AND status = 'ready' AND preflight_json IS NULL",
             (_now_iso(), _now_iso(),
              # The same message as an interrupted running job: the batch brake does not count it (batches._APP_MARKERS).
              i18n.t("Interrumpido al pararse la aplicación. {next}", next=i18n.t("Puedes reintentar la subida.")),
