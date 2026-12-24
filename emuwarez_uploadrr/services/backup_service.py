@@ -52,6 +52,8 @@ LIMITE_DESCOMPRIMIDO_BYTES = 10 * 1024 ** 3
 LIMITE_ARCHIVOS = 200_000
 # Headers are read whole; the files go in smaller pieces.
 _MAX_LECTURA_DE_UNA_VEZ = 4 * 1024 ** 2
+# The names and extended headers of all its files, which stay in memory while the backup is open.
+_LIMITE_CABECERAS = 32 * 1024 ** 2
 # Un .tar.gz truncado (disco lleno, contenedor parado a medias) no da TarError sino estos.
 _TAR_ILEGIBLE = (tarfile.TarError, OSError, EOFError, zlib.error)
 # Lo que no va en la copia: las copias anteriores, los enlaces de subida y los
@@ -371,8 +373,11 @@ def _abrir_copia(ruta: Path) -> Iterator[tarfile.TarFile]:
         yield tar
 
 
-def _ocupa(ruta: Path) -> int:
-    """The size of the file a restore would replace, 0 if there is none (or its name can't be one here)."""
+def _ocupa(config_dir: Path, nombre: str) -> int:
+    """The size of the file a restore would replace, 0 if there is none (or its name isn't one inside `config_dir`)."""
+    if posixpath.isabs(nombre) or ".." in Path(nombre).parts:
+        return 0  # refused later by its name
+    ruta = config_dir / nombre
     try:
         return ruta.lstat().st_size if ruta.is_file() else 0
     except (OSError, ValueError):
@@ -385,11 +390,15 @@ def _motivo_por_tamano(tar: tarfile.TarFile, config_dir: Path) -> str | None:
     # The database is unpacked in the temporary folder too, to look at it.
     libre_temporal = shutil.disk_usage(tempfile.gettempdir()).free
     libre = shutil.disk_usage(config_dir).free if config_dir.is_dir() else libre_temporal
-    total = nuevo = 0
+    total = nuevo = cabeceras = 0
     for n, miembro in enumerate(tar, 1):
         tamano = max(0, miembro.size)
         total += tamano
-        nuevo += tamano if miembro.name == _DB_NAME else max(0, tamano - _ocupa(config_dir / miembro.name))
+        nuevo += tamano if miembro.name == _DB_NAME else max(0, tamano - _ocupa(config_dir, miembro.name))
+        cabeceras += len(miembro.name) + len(miembro.linkname) + sum(
+            len(k) + len(v) for k, v in miembro.pax_headers.items())
+        if cabeceras > _LIMITE_CABECERAS:
+            return t("La copia no es válida: descomprimida es demasiado grande")
         if n > LIMITE_ARCHIVOS:
             return t("La copia no es válida: tiene demasiados archivos")
         if total > LIMITE_DESCOMPRIMIDO_BYTES:

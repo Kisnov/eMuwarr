@@ -816,3 +816,20 @@ def test_un_fichero_que_sustituye_a_otro_igual_de_grande_no_cuenta_como_espacio_
     _tar_con(ruta, {"nota.txt": b"n" * 2000})
     monkeypatch.setattr(backup_service.shutil, "disk_usage", lambda _c: SimpleNamespace(free=1000))
     assert restore_config_backup(str(ruta))["ok"]
+
+
+def test_muchas_cabeceras_grandes_se_rechazan_juntas(cfg, tmp_path, monkeypatch):
+    monkeypatch.setattr(backup_service, "_LIMITE_CABECERAS", 5000)
+    ruta = tmp_path / "x.tar.gz"
+    with tarfile.open(ruta, "w:gz", format=tarfile.PAX_FORMAT) as tar:
+        for n in range(3):
+            info = tarfile.TarInfo(f"nota{n}.txt")
+            info.pax_headers = {"comment": "x" * 2000}
+            tar.addfile(info)
+    assert _aplicar(str(ruta))["error"] == "La copia no es válida: descomprimida es demasiado grande"
+
+
+def test_el_tamano_de_un_fichero_de_fuera_no_se_mira(cfg, tmp_path):
+    (tmp_path / "fuera.txt").write_bytes(bytes(100))
+    assert backup_service._ocupa(cfg, "../fuera.txt") == 0
+    assert backup_service._ocupa(cfg, str(tmp_path / "fuera.txt")) == 0
