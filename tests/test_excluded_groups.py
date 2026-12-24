@@ -132,6 +132,22 @@ def test_a_restore_waits_for_the_re_match(conn, monkeypatch, isolated_db):
     assert backup_service._rechazo_por_trabajo_en_marcha(isolated_db) is None
 
 
+def test_a_restore_sees_the_re_match_before_its_thread_runs(conn, monkeypatch, isolated_db):
+    import threading
+
+    from emuwarez_uploadrr.services import backup_service, requests
+    before = []
+
+    def start(_thread):
+        before.append(backup_service._background_writers)
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(threading.Thread, "start", start)
+    with pytest.raises(RuntimeError):
+        requests.rematch_in_background()
+    assert before == [1] and backup_service._background_writers == 0
+
+
 def test_a_failed_boot_re_match_is_retried_on_the_next_boot(conn, monkeypatch, isolated_db):
     from emuwarez_uploadrr.database import get_state
     from emuwarez_uploadrr.services import requests

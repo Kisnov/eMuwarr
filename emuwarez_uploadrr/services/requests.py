@@ -11,6 +11,7 @@ import sqlite3
 import threading
 import unicodedata
 import urllib.parse
+from contextlib import ExitStack
 from typing import Optional, Sequence
 
 from ..database import borrar_peticiones, get_json_state, get_state, set_json_state, set_state
@@ -171,8 +172,8 @@ REMATCHED_KEY = "excluded_groups_rematched"
 
 def forget_closed_trackers(conn: sqlite3.Connection) -> int:
     """Deletes the requests of the trackers that have closed (nobody can fill them), at startup and after a restore:
-    with no other tracker's key no sync would do it. If any went, the caller re-matches with REMATCHED_KEY: a title
-    that matched one of them may match one of another tracker."""
+    with no other tracker's key no sync would do it. If any went, REMATCHED_KEY is cleared and the caller re-matches:
+    a title that matched one of them may match one of another tracker."""
     removed = 0
     for tracker in TRACKERS.values():
         if tracker.closed:
@@ -368,6 +369,8 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
             # Sin base: al volver a poner la clave, sus peticiones no son nuevas y no se avisa de todas.
             if get_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, quitado)) == "1":
                 set_state(conn, emu_catalog._clave(SYNC_COMPLETA_KEY, quitado), "")
+        if removed:
+            set_state(conn, REMATCHED_KEY, "")  # until the match below: if the run fails, the next startup does it
         conn.commit()  # el fallo de un tracker que sí tiene clave no la deshace
         # Los trackers con clave, por orden y de uno en uno: el fallo de uno no frena a los demás ni borra sus peticiones.
         fallos: list[str] = []
@@ -397,6 +400,9 @@ def _importar_peticiones(conn: sqlite3.Connection) -> dict[str, int | str]:
             _set_progress(phase=t("Calculando qué está listo para subir…"))
             sin_preparar = _preparar_peticiones(conn)
             compatibles_nuevas = _compatible_request_ids(conn, with_paused=True) - antes
+        if sin_preparar == 0:
+            set_state(conn, REMATCHED_KEY, "1")
+            conn.commit()
         _notify_new_compatible_matches(conn, compatibles_nuevas)
         if sin_preparar is not None:
             _avisar_peticiones_nuevas_listas(conn)
@@ -983,8 +989,12 @@ def rematch_in_background(done_key: Optional[str] = None) -> threading.Thread:
     from ..database import connect, db_path
     from .backup_service import background_db_writer
 
+    # Held from here, not from the thread: a restore that checks before the thread runs has to see it.
+    writing = ExitStack()
+    writing.enter_context(background_db_writer())
+
     def _run() -> None:
-        with background_db_writer():  # a restore waits for it
+        with writing:
             c = connect(db_path())
             try:
                 if c.execute("SELECT 1 FROM request_items LIMIT 1").fetchone():
@@ -1003,7 +1013,11 @@ def rematch_in_background(done_key: Optional[str] = None) -> threading.Thread:
                 c.close()
 
     hilo = threading.Thread(target=_run, daemon=True)
-    hilo.start()
+    try:
+        hilo.start()
+    except Exception:
+        writing.close()
+        raise
     return hilo
 
 

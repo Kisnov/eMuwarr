@@ -693,12 +693,15 @@ def _cerrar_subidas_de_la_copia() -> None:
 
 
 def _forget_closed_trackers() -> None:
-    """The requests the copy brings back of a tracker that has closed since: startup won't run again. Never raises."""
+    """The requests the copy brings back of a tracker that has closed since, and the re-match the copy still owed:
+    startup won't run again. Never raises."""
     try:
         from .requests import REMATCHED_KEY, forget_closed_trackers, rematch_in_background
         with db() as conn:
-            removed = forget_closed_trackers(conn)
-        if removed:
+            forget_closed_trackers(conn)
+            pending = (not get_state(conn, REMATCHED_KEY)
+                       and conn.execute("SELECT 1 FROM request_items LIMIT 1").fetchone())
+        if pending:
             rematch_in_background(done_key=REMATCHED_KEY)
     except Exception:
         logger.warning("No se pudieron borrar las peticiones de un tracker que ha cerrado", exc_info=True)

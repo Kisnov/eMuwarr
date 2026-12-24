@@ -6,7 +6,7 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from emuwarez_uploadrr.database import connect, init_db, set_json_state, set_state
+from emuwarez_uploadrr.database import connect, get_state, init_db, set_json_state, set_state
 from emuwarez_uploadrr.integrations import emu
 from emuwarez_uploadrr.integrations.base import IntegrationError
 from emuwarez_uploadrr.services import (
@@ -134,14 +134,24 @@ def test_restoring_a_backup_deletes_the_requests_of_a_tracker_closed_since(conn,
     for tracker in ("emu", "nobs"):
         conn.execute("INSERT INTO request_items (emu_id, title, tracker) VALUES ('7', 'X', ?)", (tracker,))
     set_setting(conn, "emu.api_key", "")   # no other tracker's key: no sync would delete them
+    set_state(conn, requests.REMATCHED_KEY, "1")
     conn.commit()
     archive = create_config_backup()["archive_path"]
+
+    def restore(path):
+        restored = restore_config_backup(path, dry_run=False, apply=True, confirmation=RESTORE_CONFIRMATION)
+        assert restored["ok"], restored
+
+    restore(archive)
+    assert rematched == []
     close(NOBS)
-    restored = restore_config_backup(archive, dry_run=False, apply=True, confirmation=RESTORE_CONFIRMATION)
-    assert restored["ok"], restored
+    restore(archive)
     with connect(_db_path()) as now:
         assert [r[0] for r in now.execute("SELECT tracker FROM request_items")] == ["emu"]
     assert rematched == [{"done_key": requests.REMATCHED_KEY}]
+    # A copy made before that re-match ended has nothing left to delete, but still owes it.
+    restore(create_config_backup()["archive_path"])
+    assert len(rematched) == 2
 
 
 def test_a_sync_deletes_the_requests_a_restored_backup_brought_back(conn, close, monkeypatch):
@@ -151,8 +161,20 @@ def test_a_sync_deletes_the_requests_a_restored_backup_brought_back(conn, close,
         conn.execute("INSERT INTO request_items (emu_id, title, tracker) VALUES ('7', 'X', ?)", (tracker,))
     conn.commit()
     close(NOBS)   # its key is still saved
-    requests._importar_peticiones(conn)
+    set_state(conn, requests.REMATCHED_KEY, "1")
+    conn.commit()
+
+    def fail(*_args):
+        raise IntegrationError("no answer")
+
+    with monkeypatch.context() as down:
+        down.setattr(requests, "_leer_peticiones_de", fail)
+        with pytest.raises(IntegrationError):
+            requests._importar_peticiones(conn)
     assert [r[0] for r in conn.execute("SELECT tracker FROM request_items")] == ["emu"]
+    assert not get_state(conn, requests.REMATCHED_KEY)   # what is left is matched again at the next startup
+    requests._importar_peticiones(conn)
+    assert get_state(conn, requests.REMATCHED_KEY) == "1"
 
 
 def test_with_the_key_of_a_tracker_without_requests_the_reason_does_not_change(conn, close):
