@@ -40,8 +40,6 @@ export interface SourceComparison {
   agree: boolean
   // The hand encoder in the video (x264…, "" unnamed, null untouched).
   encoder?: string | null
-  // Which Source notice the server wrote (source_assistant.tipo_aviso_source).
-  aviso?: 'encode' | null
 }
 
 export async function getEmuSources(): Promise<{ sources: EmuSource[] }> {

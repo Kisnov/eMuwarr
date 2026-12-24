@@ -163,17 +163,10 @@ def source_values_agree(*values: str | None) -> bool:
 SOURCES_SIN_TOCAR = ("BDRemux", "Full BluRay")
 
 
-def tipo_aviso_source(comparacion: dict | None, source: str | None) -> str | None:
-    """Returns "encode" when the source says untouched but the video carries a hand encoder's parameters; None otherwise."""
-    if comparacion and source in SOURCES_SIN_TOCAR and comparacion.get("encoder") is not None:
-        return "encode"
-    return None
-
-
 def aviso_source_encode(comparacion: dict | None, source: str | None) -> str | None:
     """The wizard's Source notice: «El nombre del archivo dice BDRemux, pero el vídeo lleva los parámetros de x264: …»,
     with what to change. The fingerprint is media_probe.encoder_fingerprint. Never blocks."""
-    if tipo_aviso_source(comparacion, source) != "encode":
+    if not comparacion or source not in SOURCES_SIN_TOCAR or comparacion.get("encoder") is None:
         return None
     encoder = comparacion["encoder"]
     quien = (t("El nombre del archivo dice {source}", source=source) if comparacion.get("from_name") == source
@@ -701,8 +694,6 @@ def build_editable_nomenclature_fields(
         }
         source_comparison["agree"] = source_values_agree(
             source_comparison["from_name"], source_comparison["from_radarr"])
-        # Which notice it is, so the wizard hides it once Source no longer says what it contradicts.
-        source_comparison["aviso"] = tipo_aviso_source(source_comparison, source)
 
         fields: dict[str, Any] = {
             "title": title,

@@ -30,6 +30,11 @@ describe('grupoDePeticion', () => {
     expect(grupoDePeticion(p(1, null))).toBe('sin_copia')
   })
 
+  it('a status an older version stored is not ready, even with a compatible match', () => {
+    for (const old of ['downloading', 'pending_import', 'import_error', 'file_missing'])
+      expect(grupoDePeticion(p(1, old, { compatibility_status: 'Compatible' }))).not.toBe('lista')
+  })
+
   it('un estado de preparación que no conoce cae en la compatibilidad', () => {
     expect(grupoDePeticion(p(1, 'estado_nuevo', { compatibility_status: 'Compatible' }))).toBe('lista')
   })

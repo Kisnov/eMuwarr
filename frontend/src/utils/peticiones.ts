@@ -72,6 +72,11 @@ const GRUPO_POR_PREPARACION: Record<string, GrupoPeticion> = {
   already_exists: 'cerrada',
   uploaded: 'cerrada',
   uploading: 'cerrada',
+  // Stored by an older version, until the next sync recalculates them: not ready, whatever the compatibility says.
+  downloading: 'parcial',
+  pending_import: 'parcial',
+  import_error: 'parcial',
+  file_missing: 'sin_copia',
 }
 
 // Sin preparación guardada todavía, decide la compatibilidad que enseña la columna.

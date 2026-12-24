@@ -246,9 +246,7 @@ def test_el_idioma_elegido_no_pisa_una_pista_que_ya_lo_trae(tmp_path):
 # --- Aviso de Source concreto: un «sin tocar» con parámetros de encoder ---------
 
 def test_un_bdremux_con_parametros_de_x264_dice_que_es_un_encode():
-    from emuwarez_uploadrr.services.source_assistant import tipo_aviso_source
     comparacion = {"from_name": "BDRemux", "from_radarr": None, "encoder": "x264"}
-    assert tipo_aviso_source(comparacion, "BDRemux") == "encode"
     assert aviso_source_encode(comparacion, "BDRemux") == (
         "El nombre del archivo dice BDRemux, pero el vídeo lleva los parámetros de x264: es un encode, no una copia sin "
         "tocar. Cámbialo en Source (BluRay, o MHD si es un MicroHD). No bloquea la subida.")
@@ -265,9 +263,7 @@ def test_un_bdremux_con_parametros_de_x264_dice_que_es_un_encode():
     ("BluRay", "x265"),     # an encode that says so
 ])
 def test_sin_contradiccion_no_hay_aviso_de_encode(source, encoder):
-    from emuwarez_uploadrr.services.source_assistant import tipo_aviso_source
     comparacion = {"from_name": source, "from_radarr": None, "encoder": encoder}
-    assert tipo_aviso_source(comparacion, source) is None
     assert aviso_source_encode(comparacion, source) is None
 
 

@@ -672,14 +672,7 @@ def test_prioritized_ordering(db_conn):
     # actionable first) by default — no separate "prioritized" endpoint
     # needed since it always returns this order now.
     items = list_request_readiness(db_conn)
-    status_order = {
-        "ready_to_upload": 0, "preflight_needed": 1, "needs_nomenclature": 2,
-        "downloading": 3, "pending_import": 4, "uploading": 5,
-        "no_local_match": 6, "file_missing": 7, "import_error": 8,
-        "already_exists": 9, "uploaded": 10,
-    }
-    ranks = [status_order.get(i["status"], 99) for i in items]
-    assert ranks == sorted(ranks)
+    assert [i["status"] for i in items] == ["ready_to_upload", "no_local_match"]
 
 
 # ---------------------------------------------------------------------------
