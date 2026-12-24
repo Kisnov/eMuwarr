@@ -57,6 +57,12 @@ beforeEach(() => vi.resetAllMocks())
 afterEach(desmontar)
 
 describe('ExternalUploadsView', () => {
+  it('says at once which trackers are not read now, without opening the explanation', async () => {
+    vi.mocked(getExternalUploads).mockResolvedValue(report({ not_read_now: ['eMuwarez'] }))
+    await montar(<View />)
+    await esperar(() => texto().includes('No se lee ahora: eMuwarez. Sus subidas son las de la última lectura.'))
+  })
+
   it('opens on what can go now, with a tab for the ones to review and another for the ones that cannot', async () => {
     vi.mocked(getExternalUploads).mockResolvedValue(report({ ...THREE, rows: [
       row({}), row({ torrent_id: 3, name: 'Dudosa', item_title: 'Dudosa', path: '/seed/D', library_path: '/lib/D', destinations: [DOUBT] }),

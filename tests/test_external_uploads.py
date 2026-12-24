@@ -742,6 +742,65 @@ def test_a_tracker_without_its_key_or_only_the_own_one_rejects_everything(conn, 
     assert _jobs(conn) == []
 
 
+@pytest.mark.parametrize("gone", ["paused", "without its key"])
+def test_uploads_of_a_tracker_not_read_now_stay_and_go_to_another(conn, monkeypatch, tmp_path, enqueue, gone):
+    """The tracker is paused, or closed and its key removed: its uploads are still seeded, so they can go elsewhere,
+    from the torrent qBittorrent has."""
+    from emuwarez_uploadrr.services.settings import set_paused
+    from emuwarez_uploadrr.services.upload_execution.consultas import base_desde_para
+    from tests.test_also_upload import _uploadrr_con_varias_fuentes
+    uploadrr = _uploadrr_con_varias_fuentes(conn, tmp_path)
+    _ready(conn, monkeypatch, tmp_path)
+    before = eu.report(conn)
+    assert before["not_read_now"] == [] and eu.other_trackers(conn)
+    if gone == "paused":
+        set_paused(conn, obtener("emu"), True)
+    else:
+        set_setting(conn, "emu.api_key", "")
+    conn.commit()
+    report = eu.report(conn)
+    assert [r["torrent_id"] for r in report["rows"]] == [r["torrent_id"] for r in before["rows"]] == [101]
+    assert report["not_read_now"] == ["eMuwarez"] and eu.other_trackers(conn)
+    set_setting(conn, "emu.username", "otro")
+    other_account = eu.report(conn)
+    assert other_account["rows"] == [] and other_account["not_read_now"] == []
+    set_setting(conn, "emu.username", "GRUPO")
+
+    eu.also_upload(conn, [("emu", 101)], ["nobs"])
+    source, copy = _jobs(conn)
+    assert copy["tracker"] == "nobs"
+    copy.update(prepared_path=source["prepared_path"], reanuda_uploadrr=1)
+    sources = base_desde_para(copy, conn, str(uploadrr))
+    assert sources == [f"QBIT:{1:040x}"]   # the tracker itself is not asked
+
+
+def test_the_buttons_need_uploads_on_another_tracker_than_the_target(client, auth_headers):
+    def available():
+        return client.get("/api/uploads/otros-trackers", headers=auth_headers).json()["available"]
+
+    with connect(db_path()) as c:
+        assert not available()   # no key at all
+        set_setting(c, "emu.api_key", "clave")
+        set_setting(c, "emu.username", "GRUPO")
+        _read(c, "emu", (1, "Peli", GiB))
+        assert not available()   # only eMuwarez, as always
+        set_setting(c, "lt.api_key", "clave")
+        c.commit()
+        assert not available()   # a key alone is no upload (Lat-Team can't be uploaded to yet)
+        set_setting(c, "lt.api_key", "")
+        set_setting(c, "nobs.username", "GRUPO")
+        _read(c, "nobs")
+        assert not available()   # N.O.B.S was read once, with nothing of yours
+        _read(c, "nobs", (2, "Otra", GiB))
+        assert available()       # N.O.B.S has no key now, but what you had there can go to eMuwarez
+        c.execute("DELETE FROM emu_mis_torrents WHERE tracker = 'nobs'")
+        c.execute("INSERT INTO upload_jobs (title, path, status, tracker, result_torrent_id) "
+                  "VALUES ('Peli', 'x', 'completed', 'nobs', '5')")
+        c.commit()
+        assert available()       # or was uploaded there with eMuwarr
+    assert client.get("/api/uploads/otros-trackers").status_code == 401
+
+
 def test_several_go_as_one_batch_and_a_later_request_stays_in_it(conn, monkeypatch, tmp_path, enqueue):
     a, b, c = (_file(tmp_path, f"{n}.mkv") for n in ("A", "B", "C"))
     for path, size in ((a, GiB), (b, 2 * GiB), (c, 3 * GiB)):

@@ -387,6 +387,7 @@ export const uploads: Record<string, string> = {
   'Buscando tus subidas en qBittorrent y en la biblioteca…': 'Looking for your uploads in qBittorrent and the library…',
   'Cada subida se busca en qBittorrent y en la biblioteca, y se mira si cada tracker la admite y si ya la tiene. Los idiomas son los que da la biblioteca; al encolar se vuelven a mirar con el fichero.': 'Each upload is looked up in qBittorrent and the library, then each tracker is checked: whether it accepts it and whether it already has it. Languages are the ones the library gives; they are checked again with the file when queued.',
   '{n} subidas, {app} hechas con eMuwarr. De las demás, {qbit} están en qBittorrent y {ready} pueden ir a otro tracker.': '{n} uploads, {app} made with eMuwarr. Of the rest, {qbit} are in qBittorrent and {ready} can go to another tracker.',
+  'No se lee ahora: {trackers}. Sus subidas son las de la última lectura.': 'Not being read now: {trackers}. Their uploads are the ones from the last reading.',
   'Leídas el {date}.': 'Read on {date}.',
   'Qué subidas ver': 'Which uploads to show',
   'Para subir': 'To upload',

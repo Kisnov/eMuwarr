@@ -1736,7 +1736,12 @@ class ExternalUploadsReport(BaseModel):
     targets: list[UploadTarget]
     ready_by_target: dict[str, int]
     notices: list[str] = []
+    not_read_now: list[str] = []  # names of the sources paused or without a key: their last reading is what is shown
     rows: list[ExternalUploadRow]
+
+
+class OtherTrackers(BaseModel):
+    available: bool
 
 
 class ExternalUploadPick(BaseModel):

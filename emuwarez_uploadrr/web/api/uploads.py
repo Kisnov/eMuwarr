@@ -63,6 +63,7 @@ from ..schemas import (
     ExternalAlsoUploadBody,
     ExternalAlsoUploadResponse,
     ExternalUploadsReport,
+    OtherTrackers,
 )
 
 router = APIRouter(tags=["uploads"])
@@ -548,6 +549,14 @@ def also_upload_candidates(current_user: dict = Depends(require_auth)):
             poster_url=record(f).get("poster_url"), serie_id=record(f).get("serie_id"), serie_titulo=record(f).get("serie_titulo"),
         ) for f in batch_rows],
     )
+
+
+@router.get("/uploads/otros-trackers", response_model=OtherTrackers)
+def uploads_other_trackers(current_user: dict = Depends(require_auth)):
+    """Whether some upload of yours could go to another tracker (external_uploads.other_trackers): what shows the
+    «Subir también a…» and «Subidas hechas fuera» buttons when only eMuwarez can be uploaded to."""
+    with open_db() as conn:
+        return OtherTrackers(available=external_uploads.other_trackers(conn))
 
 
 @router.get("/uploads/externas", response_model=ExternalUploadsReport)

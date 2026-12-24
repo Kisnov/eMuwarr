@@ -532,6 +532,20 @@ def _row(source: trackers.Tracker, upload: dict, state: str, *, torrent: Optiona
     }
 
 
+def other_trackers(conn: sqlite3.Connection) -> bool:
+    """Whether some upload of yours could go to another tracker, by where they are: one that can be uploaded to, and
+    uploads (made with eMuwarr, or in a last reading) on a different one, even paused or without its key now."""
+    targets = {tracker.id for tracker in upload_targets(conn)}
+    if not targets:
+        return False
+    sources = {r[0] for r in conn.execute(
+        "SELECT DISTINCT tracker FROM upload_jobs WHERE status = 'completed' AND result_torrent_id IS NOT NULL")}
+    sources |= {tracker.id for tracker in trackers.TRACKERS.values() if tracker.id not in sources
+                and my_torrents.reading_of(conn, tracker)
+                and conn.execute("SELECT 1 FROM emu_mis_torrents WHERE tracker = ? LIMIT 1", (tracker.id,)).fetchone()}
+    return any(source != target for source in sources for target in targets)
+
+
 def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = None) -> dict[str, Any]:
     """Your uploads on each tracker made outside eMuwarr, matched to qBittorrent and the library, and where each could
     also go. {qbit_available, message, sources, targets, ready_by_target, notices, rows}; see the module docstring.
@@ -540,16 +554,18 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
     targets = upload_targets(conn)
     notices: list[str] = []
     sources = []
-    for tracker in trackers.with_key(conn):
+    readable = trackers.with_key(conn)
+    for tracker in trackers.TRACKERS.values():
         reading = my_torrents.reading_of(conn, tracker)
         if reading:
+            # Paused, or without its key now: qBittorrent still seeds those uploads, so they can go to other trackers.
             sources.append((tracker, reading))
-        else:
+        elif tracker in readable:
             notices.append(i18n.t("Aún no se han leído tus subidas de {tracker}: lo hace la tarea «Leer tus subidas».",
                                   tracker=tracker.nombre))
     torrents, message = seeding_qbit.torrent_list(conn)
     empty = {"qbit_available": torrents is not None, "message": message, "sources": [], "targets": targets,
-             "ready_by_target": {}, "notices": notices, "rows": []}
+             "ready_by_target": {}, "notices": notices, "not_read_now": [], "rows": []}
     if torrents is None or not sources:
         return empty
 
@@ -658,7 +674,10 @@ def report(conn: sqlite3.Connection, *, only: Optional[set[tuple[str, int]]] = N
     rows.sort(key=lambda r: (_ORDER.index(r["state"]), r["source"], name_key(r["name"])))
     notices += [i18n.t("Sin catálogo local de {tracker}: no se ha mirado si ya lo tiene.", tracker=t.nombre)
                 for t in targets if ready_by_target.get(t.id) and not emu_catalog.catalogo_leido(conn, t)]
-    return {**empty, "sources": summaries, "ready_by_target": ready_by_target, "notices": notices, "rows": rows}
+    keyed = {tracker.id for tracker in readable}
+    not_read_now = [s["name"] for s in summaries if s["tracker"] not in keyed and s["uploads"] > s["made_with_app"]]
+    return {**empty, "sources": summaries, "ready_by_target": ready_by_target, "notices": notices,
+            "not_read_now": not_read_now, "rows": rows}
 
 
 # --- Adoption: «Subir también a…» from an upload made outside eMuwarr -----------------------------------------------------

@@ -557,7 +557,14 @@ export interface ExternalUploadsReport {
   targets: TrackerParaSubir[]
   ready_by_target: Record<string, number>
   notices: string[]
+  // Names of the sources paused or without a key: their last reading is what is shown.
+  not_read_now?: string[]
   rows: ExternalUpload[]
+}
+
+// Whether some upload of yours could go to another tracker, even from one that is paused or has no key now.
+export async function uploadsForOtherTrackers(): Promise<boolean> {
+  return (await api.get<{ available: boolean }>('/uploads/otros-trackers')).available
 }
 
 export async function getExternalUploads(): Promise<ExternalUploadsReport> {

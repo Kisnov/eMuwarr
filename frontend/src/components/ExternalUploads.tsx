@@ -197,6 +197,9 @@ export function ExternalUploadsView({ data, send, onClose, onVerLote }: {
   }, [report, applied])
 
   const rows = useMemo(() => report?.rows ?? [], [report])
+  const notReadNow = !!report?.not_read_now?.length && (
+    <p className="sub-muted sub-t12">{t('No se lee ahora: {trackers}. Sus subidas son las de la última lectura.', { trackers: report.not_read_now.join(', ') })}</p>
+  )
   // A stable number per row for the virtual list: its place in the whole report.
   const places = useMemo(() => new Map(rows.map((r, i) => [r, i])), [rows])
   const trackerNames = useMemo(() => new Map([
@@ -479,6 +482,7 @@ export function ExternalUploadsView({ data, send, onClose, onVerLote }: {
           </div>
         ) : (
           <>
+            {notReadNow}
             {explained && <div className="ext-detalles">
               <p>{t('Cada subida se busca en qBittorrent y en la biblioteca, y se mira si cada tracker la admite y si ya la tiene. Los idiomas son los que da la biblioteca; al encolar se vuelven a mirar con el fichero.')}</p>
               <ul>

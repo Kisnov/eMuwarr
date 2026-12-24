@@ -13,6 +13,7 @@ vi.mock('../../api/uploads', () => ({
   retryUploadJobQueued: vi.fn(), cancelUploadJob: vi.fn(), getUploadJobLogs: vi.fn(), deleteUploadJob: vi.fn(),
   getLote: vi.fn(), cancelarLote: vi.fn(), reintentarLote: vi.fn(), borrarLote: vi.fn(),
   contarSinTrailer: vi.fn(), marcarTrailerAMano: vi.fn(), fetchTrackersParaSubir: vi.fn(async () => []),
+  uploadsForOtherTrackers: vi.fn(async () => false),
   getSubirTambien: vi.fn(async () => ({ trackers: [], subidas: [] })), subirTambien: vi.fn(),
   getExternalUploads: vi.fn(), alsoUploadExternal: vi.fn(),
 }))
@@ -25,7 +26,7 @@ vi.mock('../../api/eventos', () => ({
 import { observarCanal, suscribirse } from '../../api/eventos'
 import {
   alsoUploadExternal, borrarLote, cancelarLote, cancelUploadJob, contarSinTrailer, countUploads, deleteUploadJob,
-  fetchTrackersParaSubir, getExternalUploads, getLote, getSubirTambien, getUploadJob, getUploads, reintentarLote, retryUploadJobQueued, subirTambien,
+  fetchTrackersParaSubir, getExternalUploads, getLote, getSubirTambien, getUploadJob, getUploads, reintentarLote, retryUploadJobQueued, subirTambien, uploadsForOtherTrackers,
 } from '../../api/uploads'
 import { ApiClientError } from '../../api/client'
 import { SeccionVisible } from '../../context/SeccionVisible'
@@ -785,6 +786,17 @@ describe('«Subir también a…»', () => {
     await act(async () => { fijarVisible(true) })
     await esperar(() => boton('Subir también a otros trackers'))
     expect(fetchTrackersParaSubir).toHaveBeenCalledTimes(2)
+  })
+
+  it('with only eMuwarez to upload to, the buttons show when you have uploads on a tracker that is closed or paused', async () => {
+    vi.mocked(fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }])
+    await pagina()
+    await esperar(() => vi.mocked(uploadsForOtherTrackers).mock.calls.length > 0)
+    expect(boton('Subidas hechas fuera')).toBeUndefined()
+    await desmontar()
+    vi.mocked(uploadsForOtherTrackers).mockResolvedValueOnce(true)
+    await pagina()
+    await esperar(() => boton('Subidas hechas fuera') && boton('Subir también a otros trackers'))
   })
 
   it('opens the native view from the cached list and refreshes it without a dialog', async () => {
