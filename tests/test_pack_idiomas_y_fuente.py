@@ -425,7 +425,7 @@ def test_a_failed_link_probe_is_said_without_a_remedy_for_the_file(isolated_db, 
     conn = _open(isolated_db)
     season, _episodes = _temporada(conn, tmp_path, [({"lang": "und", "titulo": "Castellano"},)])
     check = next(c for c in run_upload_checks(conn, season, scope="content")["checks"] if c["id"] == "idioma_audio")
-    error = upload_folder.check_link(_episodes[0][1])["error"]
+    error = upload_folder.check_link(_episodes[0][1], root=str(tmp_path / "uploads" / "EMU"))["error"]
     assert (check["status"], check["fix"]) == ("fail", "file_not_editable")
     assert check["message"] == (
         "Capítulo(s) 1: La pista de audio 1 no tiene idioma (und) y no se puede escribir en el archivo: no se puede "
