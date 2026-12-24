@@ -11,7 +11,7 @@ reviews:
   review_status: true
   collapse_walkthrough: true
   auto_review:
-    enabled: true
+    enabled: false  # one free review an hour for all PRs: `@coderabbitai review` keeps it for those that need it
     drafts: false
   path_filters:
     - "!frontend/package-lock.json"
