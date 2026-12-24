@@ -76,7 +76,9 @@ def test_deja_las_ultimas_cinco_de_antes_de_restaurar_y_nunca_la_restaurada_ni_l
     os.replace(bs.create_config_backup()["archive_path"], restaurada)
     # Con el reloj atrasado, la nueva y la restaurada son las más antiguas: tampoco se van.
     for dia in range(1, 7):
-        (carpeta / f"{bs.PREFIJO_ANTES_DE_RESTAURAR}2027010{dia}_000000_with_secrets.tar.gz").write_bytes(b"x")
+        copia = carpeta / f"{bs.PREFIJO_ANTES_DE_RESTAURAR}2027010{dia}_000000_with_secrets.tar.gz"
+        copia.write_bytes(b"x")
+        os.utime(copia, (1, 1))
 
     previa = _restaurar(restaurada)["copia_previa"]
 

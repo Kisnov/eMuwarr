@@ -1073,6 +1073,31 @@ def test_la_retencion_guarda_la_ultima_copia_automatica_que_se_puede_restaurar(c
         "emuwarez_config_auto_20200101_000000.tar.gz", mala.name]
 
 
+def test_la_retencion_no_cuenta_como_buena_una_copia_con_la_base_danada(cfg):
+    buena = Path(backup_service.crear_copia_automatica(conservar=9)["archive_path"])
+    danada = buena.with_name("emuwarez_config_auto_20990101_000000.tar.gz")
+    with tarfile.open(danada, "w:gz") as tar:
+        datos = b"SQLite format 3\0" + b"x" * 5000
+        info = tarfile.TarInfo("emuwarez_uploadrr.db")
+        info.size = len(datos)
+        tar.addfile(info, io.BytesIO(datos))
+
+    assert backup_service.retirar_copias_automaticas(1) == []
+    assert buena.exists()
+
+
+def test_repetir_una_restauracion_que_fallo_no_pierde_lo_que_habia(cfg, tmp_path, monkeypatch):
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    with db() as conn:
+        set_state(conn, "marca", "despues")
+    with monkeypatch.context() as m:
+        m.setattr(tarfile.TarFile, "extractall", Mock(side_effect=OSError(28, "No space left on device")))
+        assert not any(_aplicar(archivo)["ok"] for _ in range(8))
+
+    copias = backup_service.get_backup_dir().glob("emuwarez_config_antes_de_restaurar_*")
+    assert "despues" in [_marca_guardada(c, tmp_path) for c in copias]
+
+
 def test_una_copia_automatica_que_no_se_podria_restaurar_no_retira_las_buenas(cfg, monkeypatch):
     buena = backup_service.crear_copia_automatica(conservar=1)["archive_name"]
     for n in range(5):

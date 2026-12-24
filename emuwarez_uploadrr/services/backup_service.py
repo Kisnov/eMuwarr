@@ -44,8 +44,8 @@ PREFIJO_SUBIDA = "emuwarez_config_subida_"
 # What an undo replaced when it is over the limits of a restore: kept apart, not listed with the copies.
 PREFIJO_NO_RESTAURABLE = "emuwarez_no_restaurable_"
 _COPIAS_NO_RESTAURABLES = 3
-_DIAS_NO_RESTAURABLES = 7
 _COPIAS_ANTES_DE_RESTAURAR = 5
+_DIAS_REINTENTOS = 7  # after some failed restores, the first of those copies is the only one of what there was
 # Una restauración a la vez: dos se pisarían los ficheros, y la base de una podía quedar dada por migrada sin estarlo.
 _restaurando = threading.Lock()
 # Background threads of this process writing into the database right now (background_db_writer).
@@ -486,12 +486,12 @@ def _motivo_para_no_restaurarla(copia: Path) -> str | None:
         return texto_de_error(exc)
 
 
-def _motivo_de_rechazo(tar: tarfile.TarFile, config_dir: Path) -> str | None:
+def _motivo_de_rechazo(tar: tarfile.TarFile, config_dir: Path, *, mirar_disco: bool = True) -> str | None:
     """Por qué no se puede restaurar esta copia, o None si se puede: algún miembro se saldría de
     config_dir (el filtro "data" de tarfile) o su base es de un esquema más nuevo que este código.
     Se mira antes de tocar nada: la base se coloca primero y un rechazo a medias dejaría la
     instalación a medio restaurar."""
-    if motivo := _motivo_por_tamano(tar, config_dir):
+    if motivo := _motivo_por_tamano(tar, config_dir if mirar_disco else None):
         return motivo
     miembros = tar.getmembers()
     for miembro in miembros:
@@ -626,15 +626,11 @@ def _retirar_antiguas(carpeta: Path, prefijo: str, conservar: int, salvo: tuple[
 
 
 def _se_podria_restaurar(copia: Path) -> bool:
-    """Whether a restore would take this copy, whatever the free disk: its size and its symlinks."""
+    """Whether a restore would take this copy, whatever the free disk."""
     try:
         with _abrir_copia(copia) as tar:
-            if _motivo_por_tamano(tar, None):
-                return False
-            for miembro in tar.getmembers():
-                tarfile.data_filter(miembro, str(_get_config_dir()))
-            return True
-    except (*_TAR_ILEGIBLE, tarfile.FilterError):
+            return _motivo_de_rechazo(tar, _get_config_dir(), mirar_disco=False) is None
+    except _TAR_ILEGIBLE:
         return False
 
 
@@ -1019,7 +1015,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                 return {"ok": False, "dry_run": False, "error": motivo}
             if guardada and previa["restaurable"]:
                 _retirar_antiguas(guardada.parent, PREFIJO_ANTES_DE_RESTAURAR, _COPIAS_ANTES_DE_RESTAURAR,
-                                  salvo=(path.name, guardada.name))
+                                  salvo=(path.name, guardada.name), con_mas_de=_DIAS_REINTENTOS * 86400)
             resto = []
             for member in tar.getmembers():
                 if member.name != _DB_NAME or not member.isfile():
@@ -1102,10 +1098,10 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                      n=len(conservadas))
     message += donde_esta_lo_de_antes()
     if guardada:
-        # Only now, and only old ones: after some failed undos, the first may be the only copy of what there was.
+        # Only now: until an undo completes, the oldest one may be the only copy of what there was.
         try:
             _retirar_antiguas(guardada.parent, PREFIJO_NO_RESTAURABLE, _COPIAS_NO_RESTAURABLES,
-                              con_mas_de=_DIAS_NO_RESTAURABLES * 86400)
+                              con_mas_de=_DIAS_REINTENTOS * 86400)
         except OSError as exc:  # the restore is done all the same
             logger.warning("No se pudieron borrar las copias antiguas: %s", texto_de_error(exc))
     if sesiones_cerradas:
