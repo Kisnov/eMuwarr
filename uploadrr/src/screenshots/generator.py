@@ -25,6 +25,8 @@ FFMPEG_TIMEOUT = 300
 NEAR_BLACK_LUMA = 40
 # A capture whose luma spread is below this is a flat card with no picture, even with grain or a faint gradient.
 FLAT_LUMA_SPREAD = 4
+# Rounds of retakes at other times while captures are missing.
+MAX_RETAKES = 5
 if not OXIPNG:
     log.warning("oxipng not found in PATH. PNG optimization will use ffmpeg only.")
 
@@ -473,12 +475,12 @@ class ScreenshotGenerator:
                     log.error(f"FFmpeg failed for {output} with returncode {process.returncode}: {stderr.decode()}")
                     continue
 
-                if process.returncode == 0 and Path(output).exists():
-                    size = Path(output).stat().st_size
-                    if self.min_image_size <= size and not self.is_monochromatic(output):
-                        return (output, ss_time)
-                    log.debug(f"Discarding {output}: {'monochromatic' if self.is_monochromatic(output) else 'invalid size'}")
-                    Path(output).unlink()
+                if Path(output).exists():
+                    if not self._is_usable_capture((output, ss_time)):
+                        log.debug(f"Descartada {output}: de un solo color o demasiado pequeña")
+                        Path(output).unlink()
+                    # Without its file too: this second would give the same frame, so _validate_and_retry asks for others.
+                    return (output, ss_time)
 
             except Exception as e:
                 log.error(f"FFmpeg failed for {output}: {e}")
@@ -489,24 +491,26 @@ class ScreenshotGenerator:
 
     def _next_index(self, filename):
         """El primer número libre tras las capturas que ya hay de `filename`."""
-        indices = [int(m.group(1)) for p in self.tmp_dir.glob(f"{filename}-*.png") if (m := re.search(r"-(\d+)\.png$", p.name))]
+        indices = [int(m.group(1)) for p in self.tmp_dir.glob(f"{glob.escape(filename)}-*.png") if (m := re.search(r"-(\d+)\.png$", p.name))]
         return max(indices, default=-1) + 1
 
     def _is_usable_capture(self, r):
         return bool(r) and Path(r[0]).exists() and self.min_image_size <= Path(r[0]).stat().st_size and not self.is_monochromatic(r[0])
 
     async def _validate_and_retry(self, meta, results, file, filename, length, keyframe, num_screens, vobs=None):
-        """Validate screenshots and retry missing ones, also those that came out almost black or flat. With `vobs` (a
-        DVD), `length` is that of all of them and each retry goes to the one its time falls in."""
-
-        taken = [(r[0], r[1]) for r in results if self._is_usable_capture(r)]
-        valid = [r for r in taken if not self.is_low_content(r[0])]
-        dark = [r for r in taken if r not in valid]
-
-        missing = num_screens - len(valid)
-        if missing > 0:
-            used_times = {t for _, t in taken}
-            new_times = self._generate_valid_ss_times(length, missing, avoid_times=used_times)
+        """Validate screenshots and retake missing ones at other times, also those that came out almost black or flat. With
+        `vobs` (a DVD), `length` is that of all of them and each retake goes to the one its time falls in."""
+        valid, dark = [], []
+        blank = self._sort_captures(results, valid, dark)
+        used_times = {r[1] for r in results if r}
+        for retake in range(MAX_RETAKES):
+            missing = num_screens - len(valid)
+            if retake:
+                # Only the frames with nothing in them: a dark capture will do, and a failing ffmpeg would fail again.
+                missing = min(missing - len(dark), blank)
+            if missing <= 0:
+                break
+            new_times = self._generate_valid_ss_times(length, missing, avoid_times=used_times, spread=True)
             start_idx = self._next_index(filename)
             places = [self._vob_at(vobs, t) if vobs else (file, t) for t in new_times]
             tasks = [
@@ -515,10 +519,8 @@ class ScreenshotGenerator:
                 )
                 for i, (source, t) in enumerate(places)
             ]
-            retry_results = await asyncio.gather(*tasks)
-            for r in retry_results:
-                if self._is_usable_capture(r):
-                    (dark if self.is_low_content(r[0]) else valid).append(r)
+            blank = self._sort_captures(await asyncio.gather(*tasks), valid, dark)
+            used_times.update(new_times)
 
         # Still short after the retry (a very dark film): a dark capture is better than one capture fewer.
         shortfall = max(num_screens - len(valid), 0)
@@ -530,7 +532,20 @@ class ScreenshotGenerator:
             Path(path).unlink(missing_ok=True)
         return valid
 
-    def _generate_valid_ss_times(self, length, num_screens, avoid_times=None):
+    def _sort_captures(self, results, valid, dark) -> int:
+        """Adds each capture to `valid` or `dark`. How many were blank: taken, but with no usable picture (deleted)."""
+        blank = 0
+        for r in results:
+            if self._is_usable_capture(r):
+                (dark if self.is_low_content(r[0]) else valid).append(r)
+            elif r:
+                Path(r[0]).unlink(missing_ok=True)
+                blank += 1
+        return blank
+
+    def _generate_valid_ss_times(self, length, num_screens, avoid_times=None, spread=False):
+        """One time in each of `num_screens` equal stretches of the video, near its start or, with `spread`, anywhere in
+        it: a single retake must not always look at the beginning."""
         avoid_times = avoid_times or set()
         try:
             # NaN or infinity from ffprobe would make every time fail the range check: no captures, no error.
@@ -549,7 +564,8 @@ class ScreenshotGenerator:
         for i in range(num_screens):
             # Bounded: a time that keeps landing on one already used gives one capture fewer, never a hang.
             for _ in range(100):
-                t = start_buffer + i * interval + random.uniform(-interval / 4, interval / 4)
+                offset = random.uniform(0, interval) if spread else random.uniform(-interval / 4, interval / 4)
+                t = start_buffer + i * interval + offset
                 if t not in avoid_times and start_buffer <= t <= end_buffer:
                     times.add(t)
                     break

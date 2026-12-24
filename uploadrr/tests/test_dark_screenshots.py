@@ -126,6 +126,85 @@ def test_all_dark_uses_dark_captures_rather_than_fewer(generator, tmp_path, monk
     assert not leftovers, "the dark retakes that were not used are removed"
 
 
+def _film(generator, monkeypatch, frame_at):
+    """_take_screenshot writes the picture frame_at(second) gives, or fails when it gives None. Returns the seconds."""
+    takes = []
+
+    async def take(file, output, ss_time, *args, **kwargs):
+        takes.append(ss_time)
+        pixel = frame_at(ss_time)
+        return pixel and (_image(output, pixel), ss_time)
+
+    monkeypatch.setattr(generator, "_take_screenshot", take)
+    return takes
+
+
+def _black(x, y, rnd):
+    return _gray(0)
+
+
+def _frames(*pixels):
+    """The picture of each take in turn; the last one from then on."""
+    left = list(pixels)
+    return lambda _t: left.pop(0) if len(left) > 1 else left[0]
+
+
+def test_blank_captures_are_retaken_until_there_are_enough(generator, tmp_path, monkeypatch):
+    monkeypatch.setattr(generator, "is_monochromatic", lambda path: gen.Image.open(path).getextrema() == ((0, 0),) * 3)
+    takes = _film(generator, monkeypatch, _frames(_black, _black, _scene, _black, _scene))
+    first = [(_image(tmp_path / f"f-{i}.png", _black), t) for i, t in enumerate([100, 200])]
+
+    valid = asyncio.run(generator._validate_and_retry({}, first, "v.mkv", "f", 1200, "none", 2))
+
+    assert len(takes) == 5, "two retakes blank, then one of two, then the one left"
+    assert [t for _, t in valid] == [takes[2], takes[4]]
+    assert {p.name for p in tmp_path.glob("f-*.png")} == {gen.Path(p).name for p, _ in valid}, "blank ones are deleted"
+
+
+@pytest.mark.parametrize(("frames", "takes", "kept"), [
+    ((_black,), 2 * gen.MAX_RETAKES, 0),
+    ((_grainy_black,), 2, 2),  # a dark capture is better than none: only one round looks for a better one
+    ((None,), 2, 0),  # ffmpeg fails: _take_screenshot has already tried three times
+    ((None, _black), 2 + gen.MAX_RETAKES - 1, 0),  # the failed one isn't retaken along with the blank one
+])
+def test_the_rounds_of_retakes_are_bounded(generator, tmp_path, monkeypatch, frames, takes, kept):
+    monkeypatch.setattr(generator, "is_monochromatic", lambda path: gen.Image.open(path).getextrema() == ((0, 0),) * 3)
+    seconds = _film(generator, monkeypatch, _frames(*frames))
+
+    valid = asyncio.run(generator._validate_and_retry({}, [None, None], "v.mkv", "f", 1200, "none", 2))
+
+    assert (len(seconds), len(valid)) == (takes, kept)
+    assert len(list(tmp_path.glob("f-*.png"))) == kept
+
+
+def test_a_single_retake_looks_anywhere_in_the_film(generator, monkeypatch):
+    # From 10% to 90%: it used to stay in the first 30%, so a dark beginning spoiled every retake.
+    monkeypatch.setattr(random, "uniform", lambda a, b: b)
+    assert generator._generate_valid_ss_times(1000, 1, spread=True) == [900]
+    assert generator._generate_valid_ss_times(1000, 1) == [300]
+
+
+def test_a_blank_frame_is_not_taken_again_at_the_same_second(generator, tmp_path, monkeypatch):
+    runs = []
+
+    class Ffmpeg:
+        returncode = 0
+
+        async def communicate(self):
+            return b"", b""
+
+    async def run(*args, **_kwargs):
+        runs.append(args)
+        _image(args[-1], _black)
+        return Ffmpeg()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", run)
+    output = str(tmp_path / "f-0.png")
+
+    assert asyncio.run(generator._take_screenshot("v.mkv", output, 60, "none", False)) == (output, 60)
+    assert len(runs) == 1 and not gen.Path(output).exists()
+
+
 def test_good_retakes_go_before_dark_captures(generator, tmp_path, monkeypatch):
     def is_dark_at(t):
         return t in (300, 600)
