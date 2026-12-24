@@ -4,17 +4,13 @@ F8 de la revisión de 2026-10-31.
 """
 from __future__ import annotations
 
-import contextlib
 import gzip
 import io
-import os
 import shutil
 import sqlite3
 import tarfile
-import time
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
 
 import pytest
 
@@ -1003,58 +999,20 @@ def test_deshacer_una_restauracion_sigue_aunque_lo_de_ahora_no_se_pudiera_restau
     assert [c["name"] for c in backup_service.list_config_backups()] == [previa]
 
 
-def _marca_guardada(copia, tmp_path) -> str:
-    with tarfile.open(copia) as tar:
-        tar.extract("emuwarez_uploadrr.db", tmp_path / copia.name, filter="data")
-    with contextlib.closing(sqlite3.connect(tmp_path / copia.name / "emuwarez_uploadrr.db")) as conn:
-        return conn.execute("SELECT value FROM app_state WHERE key = 'marca'").fetchone()[0]
-
-
-@pytest.mark.parametrize("fallos", [1, 4])
-def test_repetir_un_deshacer_que_fallo_no_pierde_lo_que_habia(cfg, tmp_path, monkeypatch, fallos):
-    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
-    carpeta = backup_service.get_backup_dir()
-    previa = str(carpeta / _aplicar(archivo)["copia_previa"])
-    for n in range(5):
-        (cfg / f"nota{n}.txt").write_text("x")
-    with db() as conn:
-        set_state(conn, "marca", "despues")
-    monkeypatch.setattr(backup_service, "LIMITE_ARCHIVOS", 3)
-    with monkeypatch.context() as m:
-        m.setattr(tarfile.TarFile, "extractall", Mock(side_effect=OSError(28, "No space left on device")))
-        fallidas = [_aplicar(previa) for _ in range(fallos)]
-    assert all(not f["ok"] and "emuwarez_no_restaurable_" in f["error"] for f in fallidas)
-    _envejecer(carpeta, 10)
-
-    assert _aplicar(previa)["ok"]
-
-    assert "despues" in [_marca_guardada(c, tmp_path) for c in carpeta.glob("emuwarez_no_restaurable_*")]
-
-
 def test_las_copias_no_restaurables_antiguas_se_borran_y_un_fallo_al_borrarlas_no_oculta_el_resultado(
         cfg, tmp_path, monkeypatch):
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     carpeta = backup_service.get_backup_dir()
     previa = str(carpeta / _aplicar(archivo)["copia_previa"])
-    hace_un_mes = time.time() - 30 * 86400
-    for n in range(5):
-        vieja = carpeta / f"emuwarez_no_restaurable_2020010{n + 1}_000000.tar.gz"
-        vieja.write_bytes(b"x")
-        os.utime(vieja, (hace_un_mes, hace_un_mes))
+    for n in range(1, 8):
+        (carpeta / f"emuwarez_no_restaurable_2020010{n}_000000.tar.gz").write_bytes(b"x")
     with monkeypatch.context() as m:
         m.setattr(backup_service, "_retirar_antiguas", lambda _carpeta, prefijo, *a, **kw: _no_se_puede(prefijo))
         assert _aplicar(previa)["sesiones_cerradas"] is True
 
     assert _aplicar(previa)["ok"]
 
-    assert len(list(carpeta.glob("emuwarez_no_restaurable_2020*"))) == 3
-
-
-def _envejecer(carpeta, dias):
-    """As if everything in the folder were some days older."""
-    for ruta in carpeta.iterdir():
-        antes = ruta.stat().st_mtime - dias * 86400
-        os.utime(ruta, (antes, antes))
+    assert len(list(carpeta.glob("emuwarez_no_restaurable_2020*"))) == 5
 
 
 def _no_se_puede(prefijo):
@@ -1092,154 +1050,6 @@ def test_la_retencion_no_cuenta_como_buena_una_copia_con_la_base_danada(cfg):
 
     assert backup_service.retirar_copias_automaticas(1) == []
     assert buena.exists()
-
-
-def test_repetir_una_restauracion_que_fallo_no_pierde_lo_que_habia(cfg, tmp_path, monkeypatch):
-    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
-    with db() as conn:
-        set_state(conn, "marca", "despues")
-    _restauraciones_que_fallan(archivo, monkeypatch, 8)
-    carpeta = backup_service.get_backup_dir()
-    _envejecer(carpeta, 10)
-
-    assert _aplicar(archivo)["ok"]
-
-    copias = carpeta.glob("emuwarez_config_antes_de_restaurar_*")
-    assert "despues" in [_marca_guardada(c, tmp_path) for c in copias]
-
-
-def _restauraciones_que_fallan(archivo, monkeypatch, veces):
-    with monkeypatch.context() as m:
-        m.setattr(tarfile.TarFile, "extractall", Mock(side_effect=OSError(28, "No space left on device")))
-        assert not any(_aplicar(archivo)["ok"] for _ in range(veces))
-
-
-def test_repetir_tras_mas_de_una_semana_no_pierde_lo_que_habia(cfg, tmp_path, monkeypatch):
-    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
-    carpeta = backup_service.get_backup_dir()
-    assert _aplicar(archivo)["ok"] and _aplicar(archivo)["ok"]
-    _envejecer(carpeta, 30)
-    with db() as conn:
-        set_state(conn, "marca", "despues")
-    _restauraciones_que_fallan(archivo, monkeypatch, 7)
-    _envejecer(carpeta, 10)
-
-    assert _aplicar(archivo)["ok"]
-
-    copias = carpeta.glob("emuwarez_config_antes_de_restaurar_*")
-    assert "despues" in [_marca_guardada(c, tmp_path) for c in copias]
-
-
-def test_deshacer_dias_despues_no_pierde_lo_que_habia_antes_de_los_fallos(cfg, tmp_path, monkeypatch):
-    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
-    carpeta = backup_service.get_backup_dir()
-    with db() as conn:
-        set_state(conn, "marca", "despues")
-    _restauraciones_que_fallan(archivo, monkeypatch, 6)
-    previa = str(carpeta / _aplicar(archivo)["copia_previa"])
-    _envejecer(carpeta, 8)
-
-    assert _aplicar(previa)["ok"]
-    assert _aplicar(archivo)["ok"]
-
-    copias = carpeta.glob("emuwarez_config_antes_de_restaurar_*")
-    assert "despues" in [_marca_guardada(c, tmp_path) for c in copias]
-
-
-def test_los_fallos_no_borran_la_copia_que_deshace_la_ultima_restauracion(cfg, tmp_path, monkeypatch):
-    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
-    carpeta = backup_service.get_backup_dir()
-    previa = carpeta / _aplicar(archivo)["copia_previa"]
-    _envejecer(carpeta, 8)
-
-    _restauraciones_que_fallan(archivo, monkeypatch, 7)
-
-    assert previa.exists()
-
-
-def test_las_copias_no_restaurables_de_los_reintentos_no_se_acumulan_sin_limite(cfg, tmp_path, monkeypatch):
-    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
-    carpeta = backup_service.get_backup_dir()
-    previa = str(carpeta / _aplicar(archivo)["copia_previa"])
-    for n in range(5):
-        (cfg / f"nota{n}.txt").write_text("x")
-    monkeypatch.setattr(backup_service, "LIMITE_ARCHIVOS", 3)
-    _restauraciones_que_fallan(previa, monkeypatch, 6)
-    primera = min(carpeta.glob("emuwarez_no_restaurable_*"))
-    _envejecer(carpeta, 6)
-    _restauraciones_que_fallan(previa, monkeypatch, 1)
-    _envejecer(carpeta, 6)
-
-    _restauraciones_que_fallan(previa, monkeypatch, 1)
-
-    copias = sorted(carpeta.glob("emuwarez_no_restaurable_*"))
-    assert len(copias) == 5 and copias[0] == primera  # the first, the last three and the one just made
-
-
-def test_varios_reintentos_muy_separados_no_pierden_lo_que_habia(cfg, tmp_path, monkeypatch):
-    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
-    carpeta = backup_service.get_backup_dir()
-    with db() as conn:
-        set_state(conn, "marca", "despues")
-    _restauraciones_que_fallan(archivo, monkeypatch, 7)
-    for _ in range(6):
-        _envejecer(carpeta, 8)
-        _restauraciones_que_fallan(archivo, monkeypatch, 1)
-
-    assert _aplicar(archivo)["ok"]
-
-    copias = carpeta.glob("emuwarez_config_antes_de_restaurar_*")
-    assert "despues" in [_marca_guardada(c, tmp_path) for c in copias]
-
-
-def test_el_apunte_de_las_series_no_crece_sin_limite(cfg, tmp_path):
-    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
-    assert all(_aplicar(archivo)["ok"] for _ in range(7))
-
-    assert len(backup_service._leer_series(backup_service.get_backup_dir())[0]) == 5
-
-
-def test_un_intento_abandonado_hace_tiempo_no_quita_su_sitio_a_lo_que_hay_ahora(cfg, tmp_path, monkeypatch):
-    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
-    carpeta = backup_service.get_backup_dir()
-    _restauraciones_que_fallan(archivo, monkeypatch, 1)
-    _envejecer(carpeta, 30)
-    with db() as conn:
-        set_state(conn, "marca", "despues")
-    _restauraciones_que_fallan(archivo, monkeypatch, 7)
-    _envejecer(carpeta, 10)
-
-    assert _aplicar(archivo)["ok"]
-
-    copias = carpeta.glob("emuwarez_config_antes_de_restaurar_*")
-    assert "despues" in [_marca_guardada(c, tmp_path) for c in copias]
-
-
-def test_las_copias_de_los_reintentos_no_se_acumulan_sin_limite(cfg, tmp_path, monkeypatch):
-    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
-    carpeta = backup_service.get_backup_dir()
-    _restauraciones_que_fallan(archivo, monkeypatch, 9)
-    primera = min(carpeta.glob("emuwarez_config_antes_de_restaurar_*"))
-    _envejecer(carpeta, 10)
-
-    _restauraciones_que_fallan(archivo, monkeypatch, 1)
-
-    copias = sorted(carpeta.glob("emuwarez_config_antes_de_restaurar_*"))
-    # The first, the last five and the one just made.
-    assert len(copias) == 7 and copias[0] == primera
-
-
-@pytest.mark.parametrize(("dias", "quedan"), [(3, 8), (10, 6)])
-def test_solo_se_borran_las_copias_de_antes_de_restaurar_con_mas_de_una_semana(cfg, tmp_path, dias, quedan):
-    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
-    carpeta = backup_service.get_backup_dir()
-    for n in range(7):
-        (carpeta / f"emuwarez_config_antes_de_restaurar_2020010{n + 1}_000000.tar.gz").write_bytes(b"x")
-    _envejecer(carpeta, dias)
-
-    assert _aplicar(archivo)["ok"]
-
-    assert len(list(carpeta.glob("emuwarez_config_antes_de_restaurar_*"))) == quedan
 
 
 def test_una_copia_automatica_que_no_se_podria_restaurar_no_retira_las_buenas(cfg, monkeypatch):
