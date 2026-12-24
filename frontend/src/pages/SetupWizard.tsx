@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import {
-  setupAdmin, setupTmdb, setupEmu, setupInstance,
+  setupAdmin, setupTmdb, setupTracker, setupInstance,
   setupQbit, setupProviders, setupImghosts, setupComplete,
 } from '../api/setup'
 import { t, tj } from '../i18n'
@@ -420,8 +420,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
   })
 
   const handleTracker = wrap(async () => {
-    // Empty only when the test passed with the key already saved (back to this step, tracker changed and changed back).
-    if (trackerKey.trim()) await setupEmu(trackerKey, tracker.id)
+    // Before the key: a saved key makes a reload skip this step, and the group chosen here would be lost.
     await updateSettings({
       // The other trackers' user is read with their key.
       emu_username: (isEmu && emuUsername.trim()) || undefined,
@@ -429,6 +428,8 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
       // Elsewhere an empty group means none: the setting's default is eMuwarez's own.
       upload_sin_grupo: !isEmu && !nomTag.trim(),
     })
+    // Empty only when the test passed with the key already saved (back to this step, tracker changed and changed back).
+    if (trackerKey.trim()) await setupTracker(trackerKey, tracker.id)
     setStep('instances')
   })
 

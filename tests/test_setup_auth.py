@@ -502,7 +502,7 @@ def test_any_tracker_finishes_the_setup(client, auth_headers, monkeypatch):
     assert offered[0]["id"] == "emu" and "nobs" in {t["id"] for t in offered}
     assert "lt" not in {t["id"] for t in offered}  # nothing can be uploaded there yet
 
-    saved = client.post("/api/setup/emu", json={"api_key": "clave-nobs", "tracker": "nobs"}, headers=auth_headers)
+    saved = client.post("/api/setup/tracker", json={"api_key": "clave-nobs", "tracker": "nobs"}, headers=auth_headers)
     assert saved.status_code == 200 and tested == ["nobs"]
     client.post("/api/setup/tmdb", json={"api_key": "tmdb_key"}, headers=auth_headers)
     assert client.post("/api/setup/complete", headers=auth_headers).status_code == 200
@@ -514,7 +514,7 @@ def test_any_tracker_finishes_the_setup(client, auth_headers, monkeypatch):
 
 @pytest.mark.parametrize("tracker", ["lt", "nope"])
 def test_setup_refuses_a_tracker_it_can_not_upload_to(client, auth_headers, tracker):
-    resp = client.post("/api/setup/emu", json={"api_key": "clave", "tracker": tracker}, headers=auth_headers)
+    resp = client.post("/api/setup/tracker", json={"api_key": "clave", "tracker": tracker}, headers=auth_headers)
     assert resp.status_code == 400
     assert client.get("/api/setup/status").json()["tracker_configured"] is False
 

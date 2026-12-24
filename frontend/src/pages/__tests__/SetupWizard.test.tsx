@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SetupStatusResponse } from '../../types/api'
 
 vi.mock('../../api/setup', () => ({
-  setupAdmin: vi.fn(), setupTmdb: vi.fn(), setupEmu: vi.fn(), setupInstance: vi.fn(),
+  setupAdmin: vi.fn(), setupTmdb: vi.fn(), setupTracker: vi.fn(), setupInstance: vi.fn(),
   setupQbit: vi.fn(), setupProviders: vi.fn(), setupImghosts: vi.fn(), setupComplete: vi.fn(),
 }))
 vi.mock('../../api/auth', () => ({ login: vi.fn() }))
@@ -18,7 +18,7 @@ vi.mock('../../api/integrationTests', () => ({
   testQbitConnection: vi.fn(), testImghostConnection: vi.fn(),
 }))
 
-import { setupEmu, setupProviders } from '../../api/setup'
+import { setupTracker, setupProviders } from '../../api/setup'
 import { fetchSettings, updateSettings } from '../../api/settings'
 import { testArrConnection, testEmuwarezConnection, testTrackerConnection } from '../../api/integrationTests'
 import { SetupWizard } from '../SetupWizard'
@@ -68,7 +68,7 @@ const alertas = () => [...contenedor.querySelectorAll('[role="alert"]')].map(a =
 beforeEach(() => {
   vi.mocked(fetchSettings).mockResolvedValue({ provider_priority_order: [], image_hosts_available: [] } as unknown as Awaited<ReturnType<typeof fetchSettings>>)
   vi.mocked(updateSettings).mockResolvedValue({} as Awaited<ReturnType<typeof updateSettings>>)
-  vi.mocked(setupEmu).mockResolvedValue(undefined as unknown as Awaited<ReturnType<typeof setupEmu>>)
+  vi.mocked(setupTracker).mockResolvedValue(undefined as unknown as Awaited<ReturnType<typeof setupTracker>>)
   vi.mocked(setupProviders).mockResolvedValue(undefined as unknown as Awaited<ReturnType<typeof setupProviders>>)
 })
 
@@ -98,7 +98,7 @@ describe('Asistente de primera configuración', () => {
     await pulsar(boton('Probar conexión')!)
     expect(testEmuwarezConnection).toHaveBeenCalledWith({ api_key: 'clave-123' })
     await pulsar(boton('Continuar')!)
-    expect(setupEmu).toHaveBeenCalledWith('clave-123', 'emu')
+    expect(setupTracker).toHaveBeenCalledWith('clave-123', 'emu')
   })
 
   describe('with several trackers to choose from', () => {
@@ -125,9 +125,24 @@ describe('Asistente de primera configuración', () => {
       expect(testTrackerConnection).toHaveBeenCalledWith('nobs', 'clave-nobs')
       expect(testEmuwarezConnection).not.toHaveBeenCalled()
       await pulsar(boton('Continuar')!)
-      expect(setupEmu).toHaveBeenCalledWith('clave-nobs', 'nobs')
+      expect(setupTracker).toHaveBeenCalledWith('clave-nobs', 'nobs')
       // «Sin grupo» is saved: the default tag is eMuwarez's.
       expect(updateSettings).toHaveBeenCalledWith({ upload_sin_grupo: true })
+      expect(titulo()).toContain('Instancias')
+    })
+
+    it('a group that is not saved leaves the key unsaved too, so a reload comes back to this step', async () => {
+      vi.mocked(testTrackerConnection).mockResolvedValue({ ok: true, service: 'nobs', status: 'ok', message: '' })
+      vi.mocked(updateSettings).mockRejectedValueOnce(new Error('sin red'))
+      await montar({ ...ESTADO, trackers: TRACKERS })
+      await elegir('nobs')
+      await escribir(contenedor.querySelector<HTMLInputElement>('#setup-campo-4')!, 'clave-nobs')
+      await pulsar(boton('Probar conexión')!)
+      await pulsar(boton('Continuar')!)
+      expect(setupTracker).not.toHaveBeenCalled()
+      expect(contenedor.textContent).toContain('sin red')
+      await pulsar(boton('Continuar')!)
+      expect(setupTracker).toHaveBeenCalledWith('clave-nobs', 'nobs')
       expect(titulo()).toContain('Instancias')
     })
 
@@ -138,7 +153,7 @@ describe('Asistente de primera configuración', () => {
       await elegir('emu')
       await pulsar(boton('Probar conexión')!)
       await pulsar(boton('Continuar')!)
-      expect(setupEmu).not.toHaveBeenCalled()
+      expect(setupTracker).not.toHaveBeenCalled()
       expect(updateSettings).toHaveBeenCalledWith({ default_release_tag: 'EMUWAREZ', upload_sin_grupo: false })
       expect(titulo()).toContain('Instancias')
     })

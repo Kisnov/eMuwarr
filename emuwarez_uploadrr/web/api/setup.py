@@ -3,7 +3,7 @@
 GET  /api/setup/status         — current wizard state (public)
 POST /api/setup/admin          — create first admin user (public — only before admin exists)
 POST /api/setup/tmdb           — TMDb API key (requires auth)
-POST /api/setup/emu            — the first tracker's API key, eMuwarez's unless told another (requires auth)
+POST /api/setup/tracker        — the first tracker's API key (requires auth); /api/setup/emu is its old name
 POST /api/setup/providers      — marks the providers step as done (requires auth)
 POST /api/setup/instances      — add Radarr/Sonarr instance (requires auth)
 POST /api/setup/complete       — finalize setup (requires auth)
@@ -134,10 +134,12 @@ def setup_imghosts(
 
 
 # ---------------------------------------------------------------------------
-# POST /api/setup/emu — requires auth
+# POST /api/setup/tracker — requires auth
 # ---------------------------------------------------------------------------
 
-@router.post("/setup/emu", response_model=OkResponse)
+# Its own path: a version from before it knew other trackers would send any key to eMuwarez.
+@router.post("/setup/tracker", response_model=OkResponse)
+@router.post("/setup/emu", response_model=OkResponse, include_in_schema=False)
 def setup_emu(
     body: SetupEmuRequest,
     current_user: dict = Depends(require_auth),

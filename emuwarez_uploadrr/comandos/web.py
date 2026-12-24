@@ -131,7 +131,7 @@ def cmd_web_info() -> int:
         "  GET  http://localhost:9494/api/setup/status\n"
         "  POST http://localhost:9494/api/setup/admin      (primer arranque, sin auth)\n"
         "  POST http://localhost:9494/api/setup/tmdb       (requiere Bearer token)\n"
-        "  POST http://localhost:9494/api/setup/emu        (requiere Bearer token)\n"
+        "  POST http://localhost:9494/api/setup/tracker    (requiere Bearer token)\n"
         "  POST http://localhost:9494/api/setup/instances  (requiere Bearer token)\n"
         "  POST http://localhost:9494/api/setup/complete   (requiere Bearer token)\n"
         "\n"
