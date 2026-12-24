@@ -1,7 +1,6 @@
 """The MediaInfo report in English: the app's own wording is translated, MediaInfo's data is not."""
 from __future__ import annotations
 
-import json
 import pathlib
 from unittest.mock import patch
 
@@ -42,16 +41,6 @@ def test_the_rows_are_labelled_in_english(tmp_path):
     assert by_field["Video codec"]["mediainfo"] == "AVC (x264)" and by_field["Video codec"]["emu"] == "x264"
     assert by_field["Subtitles"]["emu"] == "SUBS"
     assert by_field["Audio 1"]["mediainfo"] == "E-AC-3 eng"
-
-
-def test_the_bitrate_table_is_in_english(tmp_path):
-    set_language("en")
-    table = _report(_file(tmp_path))["source_signals"]["bitrate_table"]
-    assert [row["source"] for row in table] == ["Full BluRay", "BDRemux", "BluRay", "MHD", "WEB-DL", "WEBRip", "HDTV"]
-    remux = table[1]
-    assert remux["bitrate"].startswith("≥ ") and "with lossless audio" in remux["bitrate"]
-    assert "{mbps}" not in json.dumps(table)
-    assert "lossy audio" in table[-1]["bitrate"] and table[-1]["bitrate"].startswith("< ")
 
 
 def test_the_messages_when_there_is_no_report_are_in_english(tmp_path):

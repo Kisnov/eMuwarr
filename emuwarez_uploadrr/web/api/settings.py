@@ -138,8 +138,6 @@ class SettingsResponse(BaseModel):
     series_ignore_specials: bool = True
     # Sincronizar una instancia de Radarr/Sonarr en cuanto vuelve a responder tras estar caída.
     sincronizar_al_volver_instancia: bool = True
-    # Internal Source Tool (services/source_engine). Apagada por defecto.
-    source_engine_enabled: bool = False
     # El logo del contenido en la descripción. Se sube por defecto.
     emu_add_logo: bool = True
     upload_sin_grupo: bool = False
@@ -216,7 +214,6 @@ class SettingsUpdateRequest(BaseModel):
     notify_app_url: Optional[str] = Field(None, max_length=500)
     series_ignore_specials: Optional[bool] = None
     sincronizar_al_volver_instancia: Optional[bool] = None
-    source_engine_enabled: Optional[bool] = None
     emu_add_logo: Optional[bool] = None
     upload_sin_grupo: Optional[bool] = None
     requests_exclude_groups: Optional[bool] = None

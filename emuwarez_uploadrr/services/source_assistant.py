@@ -19,10 +19,7 @@ from . import transient_failures
 # Matches references/nomenclatura-emuwarez.md's "Formato (Source)" table.
 # "Full BluRay" and "WEBRip" keep their existing app-internal spelling (data
 # already stored under those codes) rather than the guide's literal "FBD"/
-# "WEBRIP" — see services/source_engine/integration.py for the mapping
-# between the new detector's vocabulary and this one. FDVD/SD were missing
-# entirely until the source-detection engine made the gap obvious (it can
-# legitimately predict either and there was no dropdown value to hold it).
+# "WEBRIP".
 EMU_SOURCES: list[dict] = [
     {"code": "Full BluRay", "label": "Full BluRay"},
     {"code": "BDRemux",     "label": "BDRemux"},
@@ -156,22 +153,9 @@ def source_values_agree(*values: str | None) -> bool:
     distintas", no "solo conozco uno". Antes esto era all(...), así que un
     archivo cuyo nombre no lleva palabra de source avisaba siempre, aunque
     Radarr/Sonarr lo tuviera clarísimo y no hubiera ninguna contradicción.
-
-    La Internal Source Tool llega en None cuando está apagada (ver
-    media_info_service.source_engine_enabled), así que se cae de la
-    comparación por el mismo filtro y quedan solo el nombre y Radarr/Sonarr.
     """
     known = [v for v in values if v]
     return len(set(known)) <= 1
-
-
-def _mediainfo_confirmado(senales: dict) -> bool:
-    """Si lo que dice MediaInfo se da por seguro («indica») o es una estimación
-    («sugiere»). Con la Internal Source Tool manda su propia certeza."""
-    motor = senales.get("engine")
-    if motor:
-        return (motor.get("prediction") or {}).get("certainty") == "alto"
-    return senales.get("from_mediainfo_bitrate") is not None and not senales.get("mediainfo_reencoded", True)
 
 
 # Sources that promise the disc's own video, untouched: a hand encoder's settings in the video contradict them. Not WEB-DL:
@@ -180,20 +164,15 @@ SOURCES_SIN_TOCAR = ("BDRemux", "Full BluRay")
 
 
 def tipo_aviso_source(comparacion: dict | None, source: str | None) -> str | None:
-    """Which Source notice applies: "encode" (the source says untouched but the video carries a hand encoder's
-    parameters, a fact read from the file), "mediainfo" (the Source tool points elsewhere, an estimate) or None. The
-    encode one wins: both at once would be two opinions about the same field."""
-    if not comparacion:
-        return None
-    if source in SOURCES_SIN_TOCAR and comparacion.get("encoder") is not None:
+    """Returns "encode" when the source says untouched but the video carries a hand encoder's parameters; None otherwise."""
+    if comparacion and source in SOURCES_SIN_TOCAR and comparacion.get("encoder") is not None:
         return "encode"
-    return "mediainfo" if _aviso_mediainfo(comparacion) else None
+    return None
 
 
 def aviso_source_encode(comparacion: dict | None, source: str | None) -> str | None:
-    """«El nombre del archivo dice BDRemux, pero el vídeo lleva los parámetros de x264: …», with what to change. Uses
-    the encoder fingerprint MediaInfo always reads (media_probe.encoder_fingerprint), so it works with the Internal
-    Source Tool off too. Never blocks."""
+    """The wizard's Source notice: «El nombre del archivo dice BDRemux, pero el vídeo lleva los parámetros de x264: …»,
+    with what to change. The fingerprint is media_probe.encoder_fingerprint. Never blocks."""
     if tipo_aviso_source(comparacion, source) != "encode":
         return None
     encoder = comparacion["encoder"]
@@ -204,43 +183,6 @@ def aviso_source_encode(comparacion: dict | None, source: str | None) -> str | N
            else t("el vídeo lleva los parámetros de un encoder"))
     return t("{who}, pero {what}: es un encode, no una copia sin tocar. Cámbialo en Source (BluRay, o MHD si es un "
              "MicroHD). No bloquea la subida.", who=quien, what=que)
-
-
-def aviso_source_discrepante(comparacion: dict | None, source: str | None = None) -> str | None:
-    """The wizard's Source notice for the `source` in use: the concrete encode one (aviso_source_encode) when it applies,
-    otherwise the Source tool's (_aviso_mediainfo)."""
-    return aviso_source_encode(comparacion, source) or _aviso_mediainfo(comparacion)
-
-
-def _aviso_mediainfo(comparacion: dict | None) -> str | None:
-    """El aviso del asistente cuando la Internal Source Tool (MediaInfo) apunta
-    a otro source que el nombre del archivo o Radarr/Sonarr: qué dice cada lado
-    y que se puede cambiar en Source. No bloquea la subida: el source que se usa
-    sigue saliendo del nombre y de Radarr/Sonarr, y la herramienta puede
-    equivocarse (por bitrate, un WEB-DL recomprimido se parece a un BluRay).
-
-    None si no hay comparación, si MediaInfo no dice nada o si coincide con los
-    otros dos (un lado sin valor no cuenta como desacuerdo, igual que en
-    source_values_agree)."""
-    if not comparacion:
-        return None
-    mediainfo = comparacion.get("from_mediainfo")
-    if not mediainfo:
-        return None
-    lados = []
-    nombre = comparacion.get("from_name")
-    radarr = comparacion.get("from_radarr")
-    if nombre and nombre != mediainfo:
-        lados.append(t("el nombre del archivo dice {source}", source=nombre))
-    if radarr and radarr != mediainfo:
-        lados.append(t("Radarr/Sonarr dice {source}", source=radarr))
-    if not lados:
-        return None
-    segun = (t("MediaInfo indica") if comparacion.get("mediainfo_confirmed")
-             else t("MediaInfo (por el bitrate y el audio) sugiere"))
-    return t("{according} {source}, pero {sides}. Si el bueno es {source}, "
-             "cámbialo en Source; si no, déjalo como está. No bloquea la subida.",
-             according=segun, source=mediainfo, sides=t(" y ").join(lados))
 
 
 def list_emu_sources() -> list[dict]:
@@ -750,33 +692,15 @@ def build_editable_nomenclature_fields(
                 source_warning = t("Source estimado por MediaInfo (bitrate y audio): "
                                    "ni el nombre del archivo ni Radarr/Sonarr dieron un source válido. Revísalo.")
 
-        # Three-way cross-check for the Source field's alert icon: the name,
-        # Radarr/Sonarr's raw value, and the MediaInfo bitrate-tool estimate
-        # (forced — bypasses the name-first shortcut, unlike `mi_source`
-        # above). `source` above already applies name → Radarr/Sonarr
-        # priority, so this is purely informational (and covers the case
-        # where the bitrate tool itself disagrees with both).
+        # Name against Radarr/Sonarr, for the Source field's alert icon: `source` above already chose between them.
         source_comparison = {
             "from_name": _sig_early.get("from_name"),
             "from_radarr": item.get("source"),
-            "from_mediainfo": _sig_early.get("from_mediainfo_bitrate"),
-            # Whether "from_mediainfo" is actually confirmed (no re-encode
-            # fingerprint → WEB-DL is decisive) or just a bitrate-threshold
-            # guess that can't tell a WEB-DL re-encode from a disc re-encode
-            # (MicroHD/BluRay-encode) apart.
-            "mediainfo_confirmed": _mediainfo_confirmado(_sig_early),
-            # Full Internal Source Tool result (9-candidate ranking, evidence,
-            # explanation) — None when the engine couldn't run at all, in
-            # which case the UI falls back to the plain 3-column comparison.
-            "engine": _sig_early.get("engine"),
             # The hand encoder in the video (x264…, "" unnamed, None untouched): the encode notice's evidence.
             "encoder": _sig_early.get("mediainfo_encoder"),
         }
         source_comparison["agree"] = source_values_agree(
-            source_comparison["from_name"],
-            source_comparison["from_radarr"],
-            source_comparison["from_mediainfo"],
-        )
+            source_comparison["from_name"], source_comparison["from_radarr"])
         # Which notice it is, so the wizard hides it once Source no longer says what it contradicts.
         source_comparison["aviso"] = tipo_aviso_source(source_comparison, source)
 
@@ -824,15 +748,9 @@ def build_editable_nomenclature_fields(
                               if report.get("pistas_sin_idioma") else None),
             # Una pista sin idioma que bloquea hasta elegirla: solo en un MKV, el único que la app etiqueta.
             "audio_sin_idioma": bool(report.get("pistas_sin_idioma")) and local_path.lower().endswith(".mkv"),
-            # Name vs Radarr/Sonarr vs MediaInfo-bitrate cross-check for the
-            # Source field's alert icon.
             "source_comparison": source_comparison,
-            # Lo mismo en una frase, cuando MediaInfo dice otra cosa (no bloquea).
-            "source_mismatch_warning": aviso_source_discrepante(source_comparison, source),
-            # Reference table: every eMuwarez source code, the bitrate range
-            # that maps to it at this file's resolution, and why — opened from
-            # a link in the comparison table's "MediaInfo (bitrate)" cell.
-            "source_bitrate_table": _sig_early.get("bitrate_table"),
+            # Un source «sin tocar» con parámetros de encoder, en una frase (no bloquea).
+            "source_mismatch_warning": aviso_source_encode(source_comparison, source),
         }
     finally:
         if own:

@@ -486,7 +486,7 @@
   white-space: nowrap;
 }
 
-/* Reward: the coin and the figure on the top line, the votes and comments under them. */
+/* Reward: the coin and the figure. */
 .pet-puntos {
   display: inline-flex;
   align-items: center;
@@ -499,24 +499,6 @@
 }
 
 .pet-puntos .iconos-puntos {
-  width: 13px;
-  height: 13px;
-}
-
-.pet-stats {
-  flex-wrap: nowrap;
-  gap: 10px;
-  font-variant-numeric: tabular-nums;
-}
-
-.pet-stat {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-.pet-stat .pet-svg-medio {
   width: 13px;
   height: 13px;
 }
@@ -633,7 +615,7 @@
      1. [checkbox] title (two lines at most) and, below, type and season … dots … «Subir»;
      2. compatibility and its reason, only when they say something the group doesn't;
      3. in grey: what is asked and when (and your name in green if it's yours), spaced apart.
-   Origen, the author, votes and comments are in the detail. The column header stays as a strip of filters and
+   Origen and the author are in the detail. The column header stays as a strip of filters and
    sorts, and each group's header sticks to the top as a divider. The whole card opens the detail (the row already
    has the click; the title is the keyboard link). It follows the section's width, not the window's: a portrait
    tablet, with the sidebar, also gets the card. */
@@ -730,10 +712,6 @@
     display: block;
     order: 2;
     flex-shrink: 0;
-  }
-
-  .pet-col-reward .pet-stats {
-    display: none;
   }
 
   .data-table.pet-tabla tr.clickable > td.pet-col-action {
@@ -874,18 +852,6 @@
 
 .pet-poster-icono {
   opacity: 0.35;
-}
-
-.pet-svg-medio {
-  vertical-align: middle;
-}
-
-.pet-icono-votos {
-  color: var(--text-accent);
-}
-
-.pet-icono-comentarios {
-  color: var(--text-secondary);
 }
 
 /* Valores sueltos */

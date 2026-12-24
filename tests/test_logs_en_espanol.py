@@ -7,7 +7,7 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1] / "emuwarez_uploadrr"
 _METHODS = {"debug", "info", "warning", "error", "exception", "critical", "log"}
-# Words no Spanish line has, common in an English one. Names (source_engine, Bearer…) are free.
+# Words no Spanish line has, common in an English one. Names (ffmpeg, Bearer…) are free.
 _ENGLISH = re.compile(
     r"\b(?:the|failed|failing|could|cannot|can't|couldn't|unable|unexpected|invalid|missing|after|while|retrying|"
     r"skipped|skipping|started|finished|loaded|saved|found|with|from|not)\b", re.I)

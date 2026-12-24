@@ -31,10 +31,7 @@ SOURCE_PATTERNS = [
     # Un "DVD" en cualquier punto anterior lo descarta ("DVD.576p.Remux" es SD).
     (re.compile(r"^(?!.*\bdvd.*remux).*?\b(?:(?:bd|blu[ ._-]?ray)[ ._-]?)?remux(?![a-z0-9])", re.I), "BDRemux"),
     # "Full BluRay" y no "FBD": es el código que usa la aplicación
-    # (source_assistant.EMU_SOURCES). El motor de Source sí habla en FBD, pero
-    # traduce al salir (source_engine/integration.ENGINE_TO_APP_SOURCE); esta
-    # detección por nombre no traducía nada, así que un fichero con "bd50" en
-    # el nombre acababa con un source que el tracker no acepta.
+    # (source_assistant.EMU_SOURCES).
     # "Full.BluRay" es como lo escribe la propia app al renombrar.
     (re.compile(r"\b(?:full[ ._-]?bd|full[ ._-]?blu[ ._-]?ray|bd50|bd25)\b", re.I), "Full BluRay"),
     (re.compile(r"\b(?:full[ ._-]?dvd|dvd9|dvd5)\b", re.I), "FDVD"),

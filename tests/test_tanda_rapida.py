@@ -74,7 +74,7 @@ def lecturas(monkeypatch):
 
 
 def test_el_plan_de_un_pack_no_abre_conexiones_propias(isolated_db, tmp_path, conexiones):
-    """Cada capítulo abría unas doce (los mappings de rutas y el ajuste de la herramienta de Source, una por lectura):
+    """Cada capítulo abría unas doce (los mappings de rutas y los ajustes, una por lectura):
     más de diez mil en una tanda de 31 temporadas."""
     conn = _abrir(isolated_db)
     temporada, = _sembrar_tanda(conn, tmp_path, 1, 12)
@@ -249,7 +249,7 @@ def test_un_ajuste_guardado_o_un_capitulo_que_cambia_recalculan_el_plan(isolated
     conn = _abrir(isolated_db)
     temporada, = _sembrar_tanda(conn, tmp_path, 1, 2)
     build_season_pack_plan(temporada, conn=conn)
-    set_setting(conn, "source_engine.enabled", "false")
+    set_setting(conn, "emu.per_episode_screens", "true")
     conn.commit()
     build_season_pack_plan(temporada, conn=conn)
     assert len(calculos) == 2

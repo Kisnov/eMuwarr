@@ -16,7 +16,7 @@ def test_una_palabra_delicada_se_rechaza_tambien_como_prefijo():
 
 
 def test_no_salta_por_letras_dentro_de_otra_palabra():
-    nota = "La Internal Source Tool acierta más y su certeza es más fiable."
+    nota = "La comparación de source acierta más y su certeza es más fiable."
     assert publicar.revisar_nota(nota) == []
 
 

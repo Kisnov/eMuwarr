@@ -33,70 +33,15 @@ export interface FieldsPreviewResult {
   provider_options: Array<{ code: string; name: string; label: string; tmdb_available: boolean }>
 }
 
-// Internal Source Tool (services/source_engine) full result — always scores
-// all 9 eMuwarez source candidates, never returns "unknown".
-export interface SourceEngineCandidate {
-  label: string
-  raw_score: number
-  normalized_score: number
-  rank: number
-}
-
-export interface SourceEngineEvidence {
-  feature: string
-  value: unknown
-  strength: 'weak' | 'medium' | 'strong' | 'very_strong'
-  reliability: number
-  explanation: string
-  contributions: Record<string, number>
-}
-
-export interface SourceEngineResult {
-  prediction: {
-    label: string
-    raw_score: number
-    confidence_score: number
-    certainty: 'alto' | 'medio' | 'bajo'
-    runner_up: string
-    runner_up_score: number
-    margin: number
-    evidence_strength: number
-  }
-  performance: { duration_ms: number; timeout_ms: number; cache_hit: boolean; sample_coverage: number }
-  ranking: SourceEngineCandidate[]
-  evidence: SourceEngineEvidence[]
-  contradictions: string[]
-  explanation: { winner: string; winner_vs_runner_up: string }
-  tools: Record<string, { available: boolean; version?: string | null; used?: boolean; error?: string | null }>
-  engine_version: string
-  // Qué faltó en un análisis a medias (herramienta caída, muestreo incompleto).
-  partial?: string | null
-  error?: string
-}
-
-// Name vs Radarr/Sonarr vs MediaInfo-bitrate-tool cross-check for Source.
+// Name vs Radarr/Sonarr cross-check for Source.
 export interface SourceComparison {
   from_name: string | null
   from_radarr: string | null
-  from_mediainfo: string | null
-  // Whether from_mediainfo is a confirmed detection (no re-encode fingerprint
-  // → WEB-DL is decisive) or just a bitrate-threshold guess that can't tell a
-  // WEB-DL re-encode (WEBRip) from a disc re-encode (MicroHD/BluRay) apart.
-  mediainfo_confirmed: boolean
   agree: boolean
-  // Full Internal Source Tool result, when the engine could run.
-  engine?: SourceEngineResult | null
   // The hand encoder in the video (x264…, "" unnamed, null untouched).
   encoder?: string | null
   // Which Source notice the server wrote (source_assistant.tipo_aviso_source).
-  aviso?: 'encode' | 'mediainfo' | null
-}
-
-// Reference row for the bitrate table behind the MediaInfo bitrate tool.
-export interface SourceBitrateRow {
-  source: string
-  bitrate: string
-  comment: string
+  aviso?: 'encode' | null
 }
 
 export async function getEmuSources(): Promise<{ sources: EmuSource[] }> {
@@ -127,7 +72,6 @@ export async function getNomenclatureFields(itemId: number, idiomas?: Record<num
   source_comparison?: SourceComparison | null
   // MediaInfo apunta a otro source que el nombre o Radarr/Sonarr. Solo avisa.
   source_mismatch_warning?: string | null
-  source_bitrate_table?: SourceBitrateRow[] | null
   // Set when the file isn't accessible / MediaInfo can't read it: no name is
   // generated and `error` explains why.
   blocked?: boolean

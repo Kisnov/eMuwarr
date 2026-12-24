@@ -1,19 +1,7 @@
-// El aviso de Source. Lo redacta el servidor (source_assistant.aviso_source_discrepante); aquí solo se decide si se
-// enseña con el Source que hay ahora en el campo:
-// - "mediainfo" (the Source tool points elsewhere): gone once Source says what MediaInfo says.
-// - "encode" (an untouched source whose video carries a hand encoder's parameters): gone once Source no longer says
-//   BDRemux or Full BluRay (source_assistant.SOURCES_SIN_TOCAR).
-import type { SourceComparison } from '../api/nomenclature'
-
+// El aviso de Source lo redacta el servidor (source_assistant.aviso_source_encode): un source «sin tocar» cuyo vídeo
+// lleva parámetros de encoder. Aquí se quita en cuanto el campo ya no dice BDRemux ni Full BluRay (SOURCES_SIN_TOCAR).
 const SOURCES_SIN_TOCAR = new Set(['BDRemux', 'Full BluRay'])
 
-export function avisoSourceVisible(
-  aviso: string | null | undefined,
-  comparacion: Pick<SourceComparison, 'from_mediainfo' | 'aviso'> | null | undefined,
-  sourceActual: string | null | undefined,
-): string | null {
-  if (!aviso) return null
-  if (comparacion?.aviso === 'encode') return sourceActual && SOURCES_SIN_TOCAR.has(sourceActual) ? aviso : null
-  if (comparacion?.from_mediainfo && sourceActual === comparacion.from_mediainfo) return null
-  return aviso
+export function avisoSourceVisible(aviso: string | null | undefined, sourceActual: string | null | undefined): string | null {
+  return aviso && sourceActual && SOURCES_SIN_TOCAR.has(sourceActual) ? aviso : null
 }

@@ -109,7 +109,7 @@ def cmd_requests(args) -> int:
             if not req:
                 print("No encontrada")
                 return 1
-            for key in ["id", "emu_id", "title", "category", "requested_resolution", "requested_source", "emu_status", "points", "comments", "tmdb_id", "imdb_id", "url"]:
+            for key in ["id", "emu_id", "title", "category", "requested_resolution", "requested_source", "emu_status", "points", "tmdb_id", "imdb_id", "url"]:
                 print(f"{key:24} {req.get(key) or ''}")
             match = request_service.get_match_for_request(conn, args.id)
             if match:

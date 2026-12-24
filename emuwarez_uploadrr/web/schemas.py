@@ -903,8 +903,6 @@ class RequestItemResponse(BaseModel):
     requested_resolution: Optional[str] = None
     emu_status: Optional[str] = None
     points: Optional[int] = None
-    comments: Optional[int] = None
-    votes: Optional[int] = None
     author: Optional[str] = None
     is_mine: bool = False
     # Quién la tiene reclamada en eMuwarez: "ti", "otro" o "desconocido"; None si no está reclamada.
@@ -1095,13 +1093,9 @@ class SeasonPackPlanResponse(BaseModel):
     # CUSTOM y lista todas las variantes en vez de una sola.
     custom: bool = False
     release_tag: Optional[str] = None
-    # Internal Source Tool comparison (name vs Radarr/Sonarr vs MediaInfo-
-    # bitrate) for the representative (first) episode — backs the same
-    # blinking "compare source" link/modal a movie/episode's Source field
-    # gets. None when the engine couldn't run at all.
+    # The first episode's source, name against Radarr/Sonarr: backs the Source field's «compare» link.
     source_comparison: Optional[dict] = None
-    # La misma comparación en una frase, cuando MediaInfo apunta a otro source
-    # que el nombre o Radarr/Sonarr. Solo avisa.
+    # Said untouched, but the video carries an encoder's parameters. Only warns.
     source_mismatch_warning: Optional[str] = None
     # Pistas de audio sin idioma en algún capítulo ([{posicion, pista,
     # capitulos, idioma}]), el aviso de las que siguen sin idioma, lo elegido

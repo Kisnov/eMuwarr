@@ -392,8 +392,6 @@ export interface RequestItemResponse {
   requested_resolution: string | null
   emu_status: string | null
   points: number | null
-  comments: number | null
-  votes: number | null
   author: string | null
   is_mine: boolean
   // Quién la tiene reclamada en eMuwarez; null si no está reclamada.

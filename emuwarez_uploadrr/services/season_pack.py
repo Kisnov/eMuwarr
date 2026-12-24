@@ -911,13 +911,9 @@ def _decidir_proveedor_pack(episodios: list[dict], provider_override: str | None
 
 # --- El plan ya calculado ---
 #
-# Calcular un plan es una propuesta de nomenclatura por capítulo, y el asistente lo pide varias veces con lo mismo: la
-# vista previa, la comprobación de contenido y dos pasos de la cola. Se guarda por (temporada, ajustes, tracker) junto
-# a la huella de todo aquello de lo que sale: las filas de la temporada, su serie y sus capítulos, los ficheros
-# (tamaño y fecha), las propuestas guardadas de los capítulos y los ajustes. Con otra huella se calcula de nuevo, así
-# que no hay que acordarse de invalidarlo al guardar un ajuste o editar una propuesta. Lo que la huella no ve (lo que
-# cambie en TMDb, si están mediainfo o mkvmerge) lo cubre la caducidad, y un plan calculado mientras TMDb o la
-# herramienta de Source fallaban no se guarda (services/transient_failures.py): pedirlo otra vez lo vuelve a intentar.
+# The wizard and the queue ask for the same plan several times, so it is kept with a fingerprint of all it comes from
+# (rows, files, saved proposals, settings). What the fingerprint can't see (TMDb, the tools installed) is covered by the
+# expiry, and a plan worked out while one of them failed isn't kept (services/transient_failures.py).
 _PLANES: OrderedDict[tuple, tuple[float, tuple, dict]] = OrderedDict()
 _PLANES_MAX = 256
 _PLANES_SEGUNDOS = 900
@@ -1260,12 +1256,8 @@ def _calcular_plan(
         audio_warning = _aviso_audio_sin_idioma(episode_entries, conn, idiomas_audio)
         warnings.extend(_avisos_no_mkv(episode_entries, conn))
 
-        # Internal Source Tool comparison (name vs Radarr/Sonarr vs
-        # MediaInfo-bitrate), computed once from the first available episode
-        # — every episode already has to agree on source for the pack to be
-        # valid at all, so this is representative of the whole season. Lets
-        # the wizard show the same "blinking" alert + comparison link a
-        # movie/episode gets right next to the season's own Source field.
+        # Source comparison (name vs Radarr/Sonarr) of the first available episode: every one has to agree on source for
+        # the pack to be valid, so it stands for the whole season.
         from .source_assistant import build_editable_nomenclature_fields
         campos_primero = build_editable_nomenclature_fields(available_episodes[0]["id"], conn=conn)
         source_comparison = campos_primero.get("source_comparison")
@@ -1477,14 +1469,7 @@ def get_season_episode_mediainfo(season_id: int, conn=None) -> dict:
         all_episodes = _get_season_episodes(season_id, conn=conn)
         available = [e for e in all_episodes if e.get("local_status") == LocalStatus.AVAILABLE.value]
         out = []
-        # Name vs Radarr/Sonarr vs MediaInfo-bitrate cross-check (the
-        # "Internal Source Tool" blinking link movies get) — computed ONCE,
-        # from the first available episode, and reused for every episode
-        # below. A season pack can only ever reach this screen when every
-        # episode already agrees on source (build_season_pack_plan's
-        # consistency check blocks the upload otherwise), so recomputing
-        # this per episode would be redundant and re-run the engine's
-        # (potentially slow) analysis needlessly.
+        # Computed once, from the first available episode: a pack only gets here when every episode agrees on source.
         source_comparison = None
         if available:
             source_comparison = build_editable_nomenclature_fields(

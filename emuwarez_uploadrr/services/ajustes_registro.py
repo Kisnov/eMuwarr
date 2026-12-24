@@ -158,7 +158,6 @@ _REGISTRO: tuple[Ajuste, ...] = (
     # Otros
     Ajuste("series_ignore_specials", "series.ignore_specials", BOOL, True),
     Ajuste("sincronizar_al_volver_instancia", "biblioteca.sincronizar_al_volver", BOOL, True),
-    Ajuste("source_engine_enabled", "source_engine.enabled", BOOL, False),
     # Se lee con mkv_remux.modo_pistas(), que traduce el ajuste viejo de sí/no,
     # y el PUT escribe también ese ajuste viejo (ver web/api/settings.py).
     Ajuste("remux_track_mode", "remux.track_mode", CHOICE, MODO_PISTAS_POR_DEFECTO, opciones=MODOS_PISTAS),
