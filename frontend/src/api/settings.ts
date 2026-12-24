@@ -30,7 +30,6 @@ export interface SettingsData {
   qbit_url: string | null
   qbit_tag: string | null
   qbit_public_url: string | null
-  source_engine_enabled: boolean
   emu_add_logo: boolean
   upload_sin_grupo: boolean
   requests_exclude_groups: boolean
@@ -99,7 +98,6 @@ export interface SettingsUpdatePayload {
   qbit_url?: string
   qbit_tag?: string
   qbit_public_url?: string
-  source_engine_enabled?: boolean
   emu_add_logo?: boolean
   upload_sin_grupo?: boolean
   requests_exclude_groups?: boolean

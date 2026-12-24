@@ -70,7 +70,6 @@ const AJUSTES: SettingsData = {
   qbit_url: 'http://qbit:8080',
   qbit_tag: 'Subidas',
   qbit_public_url: null,
-  source_engine_enabled: false,
   emu_add_logo: true,
   upload_sin_grupo: false,
   requests_exclude_groups: true,

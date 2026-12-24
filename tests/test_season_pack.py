@@ -270,8 +270,7 @@ def test_plan_includes_source_comparison_from_first_episode(isolated_db, tmp_pat
         src.write_bytes(b"video")
         _seed_episode(conn, season_id, number=i, title=f"One Piece S01E0{i}", path=str(src), quality="WEBDL-1080p")
 
-    fake_comparison = {"from_name": "WEB-DL", "from_radarr": "WEB-DL", "from_mediainfo": "WEB-DL",
-                        "mediainfo_confirmed": True, "agree": True, "engine": None}
+    fake_comparison = {"from_name": "WEB-DL", "from_radarr": "WEB-DL", "encoder": None, "agree": True}
     with patch("emuwarez_uploadrr.services.source_assistant.build_editable_nomenclature_fields",
                return_value={"source_comparison": fake_comparison}) as mocked:
         plan = build_season_pack_plan(season_id, conn=conn)
@@ -455,8 +454,6 @@ def test_get_season_episode_mediainfo_uses_radarr_source_not_just_bitrate_guess(
     with (
         patch.object(media_info_service, "mediainfo_available", return_value=True),
         patch.object(media_info_service.media_probe, "run_mediainfo_json", return_value=info),
-        patch("emuwarez_uploadrr.services.source_engine.analyze_for_app", return_value=None),
-        patch("emuwarez_uploadrr.services.source_engine.winning_app_source", return_value="WEBRip"),
     ):
         result = get_season_episode_mediainfo(season_id, conn=conn)
 
@@ -468,10 +465,8 @@ def test_get_season_episode_mediainfo_uses_radarr_source_not_just_bitrate_guess(
 def test_get_season_episode_mediainfo_computes_source_comparison_once_and_shares_it(isolated_db, tmp_path):
     """A season pack can only reach this screen once every episode already
     agrees on source (build_season_pack_plan's consistency check blocks the
-    upload otherwise) — so the name/Radarr/MediaInfo cross-check (the
-    "Internal Source Tool" blinking link) is computed once, from the first
-    available episode, and reused for every episode instead of re-running
-    the engine's analysis per chapter."""
+    upload otherwise) — so the name/Radarr cross-check (the blinking link) is
+    computed once, from the first available episode, and reused for the rest."""
     conn = _open(isolated_db)
     _series_id, season_id = _seed_series_season(conn)
     for i in (1, 2):
@@ -479,8 +474,7 @@ def test_get_season_episode_mediainfo_computes_source_comparison_once_and_shares
         src.write_bytes(b"video")
         _seed_episode(conn, season_id, number=i, title=f"One Piece S01E0{i}", path=str(src))
 
-    fake_comparison = {"from_name": "BluRay", "from_radarr": "BluRay", "from_mediainfo": "BluRay",
-                        "mediainfo_confirmed": True, "agree": True, "engine": None}
+    fake_comparison = {"from_name": "BluRay", "from_radarr": "BluRay", "encoder": None, "agree": True}
     info = {"media": {"track": [{"@type": "Video", "Format": "AVC"}]}}
     with (
         patch("emuwarez_uploadrr.services.source_assistant.build_editable_nomenclature_fields",

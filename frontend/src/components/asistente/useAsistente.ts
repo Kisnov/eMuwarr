@@ -326,16 +326,10 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const [titleOptions, setTitleOptions] = useState<{ value: string; kind: string; label: string }[]>([])
   const [sourceWarning, setSourceWarning] = useState<string | null>(null)
   const [audioWarning, setAudioWarning] = useState<string | null>(null)
-  // MediaInfo apunta a otro source que el nombre o Radarr/Sonarr (lo redacta el servidor).
+  // El source dice «sin tocar» y el vídeo lleva parámetros de encoder (lo redacta el servidor).
   const [sourceMismatch, setSourceMismatch] = useState<string | null>(null)
   const [sourceComparison, setSourceComparison] = useState<SourceComparison | null>(null)
   const [showSourceCompare, setShowSourceCompare] = useState(false)
-  // The detailed 9-candidate engine breakdown (SourceEngineDetail) only
-  // shows when the modal was opened from the blinking Internal Source Tool
-  // value inside "Ver MediaInfo" — the plain badge next to the Source field
-  // below opens the same modal for the simpler name/Radarr/MediaInfo
-  // 3-way check, without the extended breakdown.
-  const [showEngineDetail, setShowEngineDetail] = useState(false)
   const [preview, setPreview] = useState<FieldsPreviewResult | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -1219,7 +1213,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
 
   const sourceRequiresProvider = PROVIDER_SOURCES.has(fields.source || '')
   // Se oculta en cuanto Source ya dice lo mismo que MediaInfo.
-  const avisoSource = avisoSourceVisible(sourceMismatch, sourceComparison, fields.source)
+  const avisoSource = avisoSourceVisible(sourceMismatch, fields.source)
 
   // Entering step 2 only stores the edited fields and runs the read-only
   // checks. It does NOT apply the nomenclature nor create an upload job — a job
@@ -1566,7 +1560,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     episodePrepping, episodePrepIndex, loading, error, reintentarNomenclatura,
     fields, setField, detectado, restaurar, titleOptions, titleWarning, sources, providers, opcionesTag, detectingProvider,
     sourceRequiresProvider, sourceWarning, avisoSource, audioWarning, preview,
-    sourceComparison, setSourceComparison, showSourceCompare, setShowSourceCompare, showEngineDetail, setShowEngineDetail,
+    sourceComparison, setSourceComparison, showSourceCompare, setShowSourceCompare,
     pestana, elegirPestana, miReport, miLoading, miError, runMediaInfo,
     remuxPreview, remuxLoading, remuxError, remuxEdits, runTrackRemux,
     setRemuxEdit, elegirIdioma, recalculandoIdioma,

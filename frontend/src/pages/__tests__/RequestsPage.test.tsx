@@ -41,7 +41,7 @@ import { RequestsPage } from '../RequestsPage'
 
 const peticion = (id: number, extra: Partial<RequestItemResponse>): RequestItemResponse => ({
   id, emu_id: String(id), title: `Petición ${id}`, category: 'Películas', requested_source: null, requested_resolution: null,
-  emu_status: 'unfilled', points: null, comments: null, votes: null, author: 'pedidor', is_mine: false, req_scope: null,
+  emu_status: 'unfilled', points: null, author: 'pedidor', is_mine: false, req_scope: null,
   req_season: null, req_episode: null, created_at: '2026-10-01T00:00:00Z', tmdb_id: null, imdb_id: null, tvdb_id: null,
   mal_id: null, url: null, compatibility_status: null, compatibility_confidence: null, library_item_id: null,
   library_title: null, library_year: null, instance_type: null, instance_name: null, instance_id: null, title_slug: null,
@@ -119,25 +119,6 @@ describe('Peticiones', () => {
     expect(document.body.textContent).toContain('pedidor')
     expect(document.body.textContent).not.toContain('Mostrar autor')
     expect(localStorage.getItem('emuwarez_peticiones_mostrar_autor')).toBeNull()
-  })
-
-  it('las cabeceras de votos y comentarios, que son solo un icono, llevan su nombre para el lector', async () => {
-    vi.mocked(getRequests).mockResolvedValue({ items: DATOS.map(d => ({ ...d, votes: 3, comments: 1 })), total: DATOS.length } as never)
-    await pagina()
-    // They are the second line of the reward's column now, under «Recompensa», in its header and in every row.
-    const apoyos = [...document.querySelectorAll('thead .pet-head-stats .pet-head-name')].map(e => e.textContent)
-    expect(apoyos).toEqual(['Votos', 'Comentarios'])
-    expect(document.querySelector('tr.clickable .pet-stats')!.textContent).toBe('Votos3Comentarios1')
-  })
-
-  it('los iconos de votos y comentarios son de trazo, como los demás, no rellenos', async () => {
-    vi.mocked(getRequests).mockResolvedValue({ items: DATOS.map(d => ({ ...d, votes: 3, comments: 1 })), total: DATOS.length } as never)
-    await pagina()
-    for (const clase of ['pet-icono-votos', 'pet-icono-comentarios']) {
-      const icono = document.querySelector(`thead svg.${clase}`)!
-      expect(icono.getAttribute('fill')).toBe('none')
-      expect(icono.getAttribute('stroke')).toBe('currentColor')
-    }
   })
 
   it('las cabeceras quedan una por columna de la fila, y las de grupo ocupan todo el ancho', async () => {

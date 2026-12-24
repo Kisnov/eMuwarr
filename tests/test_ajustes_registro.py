@@ -108,8 +108,8 @@ def test_la_concurrencia_de_subidas_es_la_del_registro():
     # Encendido de fábrica: solo "false" lo apaga.
     ("emu_add_logo", None, True), ("emu_add_logo", "false", False), ("emu_add_logo", "no", True),
     # Apagado de fábrica: solo "true" lo enciende.
-    ("source_engine_enabled", None, False), ("source_engine_enabled", "true", True),
-    ("source_engine_enabled", "1", False), ("source_engine_enabled", "TRUE", False),
+    ("emu_per_episode_screens", None, False), ("emu_per_episode_screens", "true", True),
+    ("emu_per_episode_screens", "1", False), ("emu_per_episode_screens", "TRUE", False),
     # Número de una lista: lo que no está en ella es el de fábrica.
     ("recent_activity_limit", "50", 50), ("recent_activity_limit", "7", 100), ("recent_activity_limit", "x", 100),
     # Número sin lista: el mínimo solo cuenta en el PUT, como lo lee uploadrr_contract.

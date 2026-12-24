@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 from .arr_base import (
     ArrClientError, ArrConnectionError, ArrAuthError,
-    _source_from_quality, arr_request, join_api_path, registros_de, todas_las_paginas,
+    _source_from_quality, arr_request, join_api_path, todas_las_paginas,
 )
 from .base import (
     texto_de_error,
@@ -85,9 +85,8 @@ def get_queue(url: str, api_key: str) -> list[dict[str, Any]]:
 # New instance-dict style API (for web layer and Phase 4+)
 # ---------------------------------------------------------------------------
 
-def _get(instance: dict, path: str, params: Optional[dict] = None, *, larga: bool = False) -> Any:
-    """`larga`: a read that can be big (a queue or history page) gets a longer clock limit."""
-    return arr_request("GET", join_api_path(instance["url"], path, params), instance["api_key"], lectura_larga=larga)
+def _get(instance: dict, path: str) -> Any:
+    return arr_request("GET", join_api_path(instance["url"], path), instance["api_key"])
 
 
 def radarr_test_connection(instance: dict) -> dict:
@@ -106,22 +105,6 @@ def radarr_test_connection(instance: dict) -> dict:
         return {"ok": False, "error": texto_de_error(exc, instance.get("api_key"))}
     except ArrClientError as exc:
         return {"ok": False, "error": texto_de_error(exc, instance.get("api_key"))}
-
-
-def radarr_get_system_status(instance: dict) -> dict:
-    return _get(instance, "system/status")
-
-
-def radarr_get_queue(instance: dict) -> list[dict]:
-    return todas_las_paginas(
-        lambda pagina, tamano: _get(instance, "queue", {"page": pagina, "pageSize": tamano, "includeMovie": "false"},
-                                    larga=True),
-        t("La cola de Radarr"),
-    )
-
-
-def radarr_get_history(instance: dict, page_size: int = 50) -> list[dict]:
-    return registros_de(_get(instance, "history", {"pageSize": page_size}, larga=True), t("El historial de Radarr"))
 
 
 # ---------------------------------------------------------------------------

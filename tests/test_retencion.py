@@ -15,7 +15,6 @@ from emuwarez_uploadrr.services import maintenance_service as mant
 from emuwarez_uploadrr.services import uploadrr_contract
 from emuwarez_uploadrr.services import uploadrr_events
 from emuwarez_uploadrr.services.settings import set_setting
-from emuwarez_uploadrr.services.source_engine.constants import ENGINE_VERSION
 from emuwarez_uploadrr.services.tasks import cerrar_tareas_interrumpidas
 
 AHORA = datetime(2026, 11, 1, 4, 0, tzinfo=timezone.utc)
@@ -202,8 +201,8 @@ def test_se_borran_las_propuestas_caducadas_viejas_que_ninguna_subida_guarda(con
 # CRE-6 y CRE-7: lo que ya no se puede volver a leer
 # ---------------------------------------------------------------------------
 
-def test_se_borran_la_cache_de_otro_motor_las_sesiones_caducadas_y_las_marcas_de_lotes_sin_subidas(conn):
-    for version in ("0.0.1", ENGINE_VERSION):
+def test_se_borran_la_cache_del_motor_de_source_que_ya_no_esta_las_sesiones_caducadas_y_las_marcas_de_lotes_sin_subidas(conn):
+    for version in ("0.0.1", "0.0.2"):
         conn.execute(
             "INSERT INTO source_engine_cache(path, size_bytes, mtime, engine_version, result_json) "
             "VALUES (?, 1, 1, ?, '{}')", (f"/p/{version}", version))
@@ -217,9 +216,9 @@ def test_se_borran_la_cache_de_otro_motor_las_sesiones_caducadas_y_las_marcas_de
     set_state(conn, "lote_avisado:lote-borrado", "[2]")
     conn.commit()
 
-    assert mant.podar_restos(conn, AHORA) == 3
+    assert mant.podar_restos(conn, AHORA) == 4
 
-    assert [r[0] for r in conn.execute("SELECT engine_version FROM source_engine_cache")] == [ENGINE_VERSION]
+    assert conn.execute("SELECT COUNT(*) FROM source_engine_cache").fetchone()[0] == 0
     assert [r[0] for r in conn.execute("SELECT token_hash FROM auth_sessions")] == ["reciente"]
     assert [r[0] for r in conn.execute("SELECT key FROM app_state WHERE key LIKE 'lote_avisado:%'")] == [
         "lote_avisado:lote-con-subidas"]

@@ -79,13 +79,13 @@ def test_match_reasons_in_english():
 def test_readiness_notes_in_english():
     req = {"id": 1, "title": "Dune", "tracker": "emu", "emu_status": "unfilled", "requested_resolution": None,
            "requested_source": None}
-    lib = {"id": 1, "item_type": "movie", "title": "Dune", "local_status": "Disponible", "file_exists": 0}
+    lib = {"id": 1, "item_type": "movie", "title": "Dune", "local_status": "Parcial"}
     set_language("en")
-    assert score_request_candidate(req, lib)["blockers"] == ["file not found on disk"]
+    assert score_request_candidate(req, lib)["blockers"] == ["series/season partially available"]
     assert score_request_candidate(dict(req, emu_status="Llena"), lib)["blockers"] == \
         ["request already filled on eMuwarez"]
     set_language("es")
-    assert score_request_candidate(req, lib)["blockers"] == ["archivo no encontrado en disco"]
+    assert score_request_candidate(req, lib)["blockers"] == ["serie/temporada parcialmente disponible"]
 
 
 def test_the_new_request_notifications_in_english(db_conn, monkeypatch):

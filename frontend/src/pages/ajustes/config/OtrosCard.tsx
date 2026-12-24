@@ -154,7 +154,7 @@ export function UploadCard({ form, active = true }: { form: ConfigForm; active?:
 }
 
 export function LibraryUseCard({ form }: { form: ConfigForm }) {
-  const { sincronizarAlVolver, setSincronizarAlVolver, sourceEngine, setSourceEngine, ignoreSpecials, setIgnoreSpecials, excludeGroups, setExcludeGroups, excludedGroups, setExcludedGroups, recentLimit, setRecentLimit } = form
+  const { sincronizarAlVolver, setSincronizarAlVolver, ignoreSpecials, setIgnoreSpecials, excludeGroups, setExcludeGroups, excludedGroups, setExcludedGroups, recentLimit, setRecentLimit } = form
   return (
     <div className="placeholder-card">
       <CabeceraTarjeta
@@ -165,7 +165,6 @@ export function LibraryUseCard({ form }: { form: ConfigForm }) {
       <section className="aj-grupo">
         <Interruptor etiqueta={t('Sincronizar al volver una instancia')} ayuda={t('Radarr o Sonarr se sincronizan en cuanto vuelven a responder.')} info={<InfoIcon text={t('Radarr y Sonarr se suelen encender solo para subir y pasan días apagados. Cada pocos minutos se comprueba si responden, y cuando una que no respondía vuelve a hacerlo se sincroniza sola, para tener la biblioteca al día en cuanto la enciendes. Una instancia caída nunca borra nada de la biblioteca. Desactivado, solo sincroniza la tarea periódica de Sincronizar bibliotecas.')} />} marcado={sincronizarAlVolver} onCambio={setSincronizarAlVolver} />
         <Interruptor etiqueta={t('Ignorar temporadas especiales')} ayuda={t('La temporada 0 no cuenta para dar una serie por completa.')} info={<InfoIcon text={t('Excluye la temporada especial (temporada 0) del estado global de una serie. Si tienes todas las temporadas y capítulos salvo los especiales, la serie aparece como completa en las columnas Estado y eMuwarez de la Biblioteca. Sus atributos consolidados (resolución, source, códecs, audio y subtítulos) se calculan ignorando los especiales, y en el Panel sus capítulos faltantes no cuentan como faltantes.')} />} marcado={ignoreSpecials} onCambio={setIgnoreSpecials} />
-        <Interruptor etiqueta={<>Internal Source Tool <span className="badge status-pending">{t('Experimental')}</span></>} ayuda={t('Deduce el source analizando el archivo, no su nombre.')} info={<InfoIcon text={t('Experimental. Deduce el source analizando el archivo real con MediaInfo, FFprobe y MKVToolNix, sin mirar el nombre. Sigue en desarrollo y puede fallar, por eso viene desactivada. Activada, consume más recursos y las comprobaciones y los análisis tardan más. También añade su columna a la comparación de Source y participa en el aviso de discrepancia. Desactivada, esa columna sale vacía y el aviso compara solo el nombre del archivo con Radarr/Sonarr; el source final no cambia salvo en archivos donde ni el nombre ni Radarr/Sonarr dicen nada, que siguen con la estimación por bitrate.')} />} marcado={sourceEngine} onCambio={setSourceEngine} />
         <Campo etiqueta={t('Máximo de elementos en Recomendaciones')} ayuda={t('Cuántos elementos se muestran en Recomendaciones.')} info={<InfoIcon text={t('Cuántos elementos como máximo se muestran en Recomendaciones. Sin límite los muestra todos.')} />}>
           {c => (
             <select {...c} className="form-input form-select" value={recentLimit} onChange={e => setRecentLimit(Number(e.target.value))}>

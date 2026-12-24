@@ -5,13 +5,8 @@ import { InfoIcon } from '../InfoIcon'
 import { Tooltip } from '../Tooltip'
 
 // MediaInfo field/value table — shared by the single-file "Ver MediaInfo"
-// card and the season target's per-episode accordion. `onSourceToolClick`
-// (only wired from the single-file card, which has the comparison data) makes
-// the Source row's "MediaInfo" cell — the internal source-detection tool's own
-// output — clickable, opening the Source comparison modal; styled with the
-// same `.source-bitrate-link` white-to-blue color sweep already used inside
-// that modal for the "from_mediainfo" value linking to the bitrate table, so
-// both blinking links read as the same affordance.
+// card and the season target's per-episode accordion. `onSourceToolClick` makes the Source row's MediaInfo cell open the
+// Source comparison.
 export function MediaInfoTable({ report, onSourceToolClick }: {
   report: MediaInfoReport
   onSourceToolClick?: () => void

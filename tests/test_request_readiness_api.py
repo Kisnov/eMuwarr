@@ -109,7 +109,7 @@ def test_dashboard_includes_readiness_counts(client, auth_headers):
     assert resp.status_code == 200
     data = resp.json()
     for key in ("requests_ready_to_upload", "requests_need_nomenclature",
-                "requests_waiting_download", "requests_blocked"):
+                "requests_blocked"):
         assert key in data, f"Missing dashboard key: {key}"
         assert isinstance(data[key], int)
 

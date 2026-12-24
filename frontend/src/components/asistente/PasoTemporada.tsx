@@ -25,7 +25,7 @@ export function PasoTemporada({ a }: { a: Asistente }) {
     targetId, seasonQueue, needsSelection, existingJob, existingJobBlocking, existingJobActive,
     seasonPlan, seasonPlanLoading, seasonPlanError, seasonProgress, loadSeasonPlan, seasonDisplayTitle,
     fields, setField, detectado, sources, providers, opcionesTag, sourceRequiresProvider, avisoSource, audioWarning,
-    sourceComparison, setSourceComparison, showSourceCompare, setShowSourceCompare, showEngineDetail, setShowEngineDetail,
+    sourceComparison, setSourceComparison, showSourceCompare, setShowSourceCompare,
     idiomasPackEnVuelo, idiomasPorTemporada, elegirIdiomaPack, recalculandoIdioma,
     pestana, elegirPestana, detalles,
     cambiarElemento, setStep, goToUpload, preparing, aplicarATodas, batchItemLabel,
@@ -112,7 +112,7 @@ export function PasoTemporada({ a }: { a: Asistente }) {
               <BotonComparacionSource
                 comparison={sourceComparison}
                 representativo
-                onClick={() => { setShowEngineDetail(false); setShowSourceCompare(v => !v) }}
+                onClick={() => setShowSourceCompare(v => !v)}
               />
             )}
           </div>
@@ -310,7 +310,6 @@ export function PasoTemporada({ a }: { a: Asistente }) {
                         report={current.report}
                         onSourceToolClick={current.source_comparison ? () => {
                           setSourceComparison(current.source_comparison!)
-                          setShowEngineDetail(true)
                           setShowSourceCompare(true)
                         } : undefined}
                       />
@@ -330,7 +329,6 @@ export function PasoTemporada({ a }: { a: Asistente }) {
       {showSourceCompare && sourceComparison && (
         <SourceComparisonModal
           comparison={sourceComparison}
-          initialShowDetail={showEngineDetail}
           onClose={() => setShowSourceCompare(false)}
         />
       )}

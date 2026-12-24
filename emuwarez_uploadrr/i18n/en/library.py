@@ -100,13 +100,6 @@ library: dict[str, str] = {
     "1 instancia comprobada, {down} sin responder": "1 instance checked, {down} not responding",
     "{n} instancias comprobadas, {down} sin responder": "{n} instances checked, {down} not responding",
     "; sincronizada al volver: {nombres}": "; synced when it came back: {nombres}",
-    # services/arr_health.py (instance health, queue and history) and library_verification.py
-    "No se pudo consultar la instancia": "Could not query the instance",
-    "No se pudo leer la cola": "Could not read the queue",
-    "No se pudo leer el historial": "Could not read the history",
-    "conexión fallida": "connection failed",
-    "tipo desconocido: {tipo}": "unknown type: {tipo}",
-    "error al inspeccionar": "error while inspecting",
     # services/filesystem_apply.py (renaming in the uploads folder)
     "Los archivos de la biblioteca no se renombran: conservan el nombre de Radarr/Sonarr y el de eMuwarez lo lleva el "
     "enlace de la carpeta de subidas.":
@@ -197,8 +190,9 @@ library: dict[str, str] = {
         "the upload would read another file (a prepared copy or a mapped path): upload it yourself",
     "es de antes de activar la carpeta de entrada: súbelo tú":
         "it dates from before the intake folder was turned on: upload it yourself",
-    "no se pudo leer la carpeta al activarla y no hay forma de saber si ya estaba: súbelo tú":
-        "the folder couldn't be read when it was turned on, so there's no telling whether it was already there: "
+    "no hay forma de saber si ya estaba al activar la carpeta (vacía, ilegible o en otro disco): súbelo tú":
+        "there's no telling whether it was already there when the folder was turned on (empty, unreadable or on another "
+        "disk): "
         "upload it yourself",
     "ya se subió (o se está subiendo) a ese tracker": "it was already uploaded (or is uploading) to that tracker",
     "Subir sola no pudo preparar una copia independiente para editar las pistas o el título. Revisa los ajustes de reflink o súbelo tú.":

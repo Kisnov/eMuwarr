@@ -170,12 +170,6 @@ _BITRATE_MBPS = {
 _DEFAULT_BITRATE_MBPS = (22.0, 9.0, 4.0)
 
 
-def bitrate_thresholds(resolution: Optional[str]) -> tuple[float, float, float]:
-    """(remux, bluray, webdl) Mbps thresholds `estimate_source_from_bitrate`
-    uses for this resolution — exposed for the UI's bitrate reference table."""
-    return _BITRATE_MBPS.get(resolution or "", _DEFAULT_BITRATE_MBPS)
-
-
 def estimate_source_from_bitrate(
     size_bytes: Optional[int], duration_s: Optional[float],
     audio_codecs: list[str], resolution: Optional[str],

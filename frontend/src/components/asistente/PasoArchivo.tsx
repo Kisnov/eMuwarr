@@ -24,7 +24,7 @@ export function PasoArchivo({ a }: { a: Asistente }) {
     episodePrepping, episodePrepIndex, loading, error, reintentarNomenclatura,
     fields, setField, titleOptions, titleWarning, sources, providers, opcionesTag, detectingProvider,
     sourceRequiresProvider, sourceWarning, avisoSource, audioWarning, preview,
-    sourceComparison, showSourceCompare, setShowSourceCompare, showEngineDetail, setShowEngineDetail,
+    sourceComparison, showSourceCompare, setShowSourceCompare,
     pestana, elegirPestana, miReport, miLoading, miError, runMediaInfo,
     remuxPreview, remuxLoading, remuxError, remuxEdits, runTrackRemux,
     setRemuxEdit, elegirIdioma, cambiarElemento, setStep, goToUpload, preparing, recalculandoIdioma,
@@ -69,7 +69,7 @@ export function PasoArchivo({ a }: { a: Asistente }) {
               {sourceComparison && (
                 <BotonComparacionSource
                   comparison={sourceComparison}
-                  onClick={() => { setShowEngineDetail(false); setShowSourceCompare(v => !v) }}
+                  onClick={() => setShowSourceCompare(v => !v)}
                 />
               )}
             </div>
@@ -261,7 +261,7 @@ export function PasoArchivo({ a }: { a: Asistente }) {
                 {miReport && (
                   <MediaInfoTable
                     report={miReport}
-                    onSourceToolClick={sourceComparison ? () => { setShowEngineDetail(true); setShowSourceCompare(true) } : undefined}
+                    onSourceToolClick={sourceComparison ? () => setShowSourceCompare(true) : undefined}
                   />
                 )}
               </>
@@ -275,7 +275,6 @@ export function PasoArchivo({ a }: { a: Asistente }) {
       {showSourceCompare && sourceComparison && (
         <SourceComparisonModal
           comparison={sourceComparison}
-          initialShowDetail={showEngineDetail}
           onClose={() => setShowSourceCompare(false)}
         />
       )}

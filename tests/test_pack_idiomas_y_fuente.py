@@ -1,11 +1,11 @@
 """El idioma elegido para las pistas de audio sin idioma de un pack de
-temporada, y el aviso de Source cuando MediaInfo dice otra cosa.
+temporada, y el aviso de Source cuando el vídeo es un encode.
 
 - Un pack solo avisaba de que una pista no tenía idioma y no dejaba elegirlo.
   Ahora se elige una vez por posición de audio y llega al nombre del pack, al
   de cada capítulo y al remux de cada capítulo al subir (mismas posiciones).
-- Cuando la Internal Source Tool (MediaInfo) apunta a otro source que el nombre
-  o Radarr/Sonarr, el asistente lo dice con una frase, sin bloquear.
+- Cuando el source dice «sin tocar» y el vídeo lleva los parámetros de un encoder,
+  el asistente lo dice con una frase, sin bloquear.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from emuwarez_uploadrr.services.mkv_remux import (build_remux_plan, idiomas_eleg
                                                   overrides_de_idiomas)
 from emuwarez_uploadrr.services.season_pack import (build_season_pack_plan, get_season_episode_names,
                                                     get_season_episode_remux_previews, recalcular_audio_del_pack)
-from emuwarez_uploadrr.services.source_assistant import aviso_source_discrepante
+from emuwarez_uploadrr.services.source_assistant import aviso_source_encode
 
 from .mkv_sinteticos import hacer_mkv, requiere_herramientas
 
@@ -182,40 +182,18 @@ def test_el_endpoint_del_audio_del_pack(client, auth_headers, isolated_db, monke
 
 # --- Aviso de Source -----------------------------------------------------------
 
-@pytest.mark.parametrize("comparacion, esperado", [
-    (None, None),
-    ({"from_name": "WEB-DL", "from_radarr": "WEB-DL", "from_mediainfo": None}, None),
-    ({"from_name": "WEB-DL", "from_radarr": None, "from_mediainfo": "WEB-DL"}, None),
-    # Solo el nombre y Radarr/Sonarr discrepan: no es lo que dice MediaInfo.
-    ({"from_name": "WEB-DL", "from_radarr": "BluRay", "from_mediainfo": None}, None),
-])
-def test_sin_discrepancia_de_mediainfo_no_hay_aviso(comparacion, esperado):
-    assert aviso_source_discrepante(comparacion) is esperado
-
-
-def test_el_aviso_dice_que_dice_cada_lado_y_donde_cambiarlo():
-    aviso = aviso_source_discrepante({"from_name": "WEB-DL", "from_radarr": "WEB-DL",
-                                      "from_mediainfo": "BDRemux", "mediainfo_confirmed": False})
-    assert aviso.startswith("MediaInfo (por el bitrate y el audio) sugiere BDRemux")
-    assert "el nombre del archivo dice WEB-DL" in aviso and "Radarr/Sonarr dice WEB-DL" in aviso
-    assert "cámbialo en Source" in aviso and "No bloquea" in aviso
-    # Con la detección confirmada se dice con más seguridad, y un lado que coincide no se nombra.
-    aviso = aviso_source_discrepante({"from_name": "WEB-DL", "from_radarr": "BluRay",
-                                      "from_mediainfo": "BluRay", "mediainfo_confirmed": True})
-    assert aviso.startswith("MediaInfo indica BluRay, pero el nombre del archivo dice WEB-DL.")
-
-
 @requiere_herramientas
 def test_el_asistente_devuelve_el_aviso_de_source(isolated_db, tmp_path):
     from emuwarez_uploadrr.services.source_assistant import build_editable_nomenclature_fields
     conn = _open(isolated_db)
-    ruta = hacer_mkv(tmp_path / "Peli.2024.1080p.WEB-DL.mkv", audios=({"lang": "es"},))
+    ruta = hacer_mkv(tmp_path / "Peli.2024.1080p.BDRemux.mkv", audios=({"lang": "es"},))
     cur = conn.execute(
         "INSERT INTO library_items (item_type, title, year, local_status, request_status, path, resolution) "
         "VALUES ('movie', 'Peli', 2024, 'Disponible', 'Sin petición', ?, '1080p')", (str(ruta),))
     conn.commit()
     campos = build_editable_nomenclature_fields(cur.lastrowid, conn=conn)
-    assert campos["source_mismatch_warning"] == aviso_source_discrepante(campos["source_comparison"])
+    assert campos["source_mismatch_warning"] == aviso_source_encode(campos["source_comparison"], "BDRemux")
+    assert "x264" in campos["source_mismatch_warning"]
     conn.close()
 
 
@@ -235,16 +213,15 @@ def test_el_pack_lleva_el_aviso_de_source_del_capitulo_representativo(isolated_d
            VALUES ('episode', 'Serie S01E03', 2020, 'Disponible', 'Sin petición', 'No adaptada', ?, 1, 3, ?,
                    'WEBDL-1080p', 'spa')""", (temporada, str(f)))
     conn.commit()
-    comparacion = {"from_name": "WEB-DL", "from_radarr": None, "from_mediainfo": "BDRemux",
-                   "mediainfo_confirmed": True, "agree": False}
+    comparacion = {"from_name": "BDRemux", "from_radarr": None, "encoder": "x264", "agree": True}
     monkeypatch.setattr(source_assistant, "build_editable_nomenclature_fields",
                         lambda *a, **k: {"source_comparison": comparacion,
-                                         "source_mismatch_warning": aviso_source_discrepante(comparacion)})
+                                         "source_mismatch_warning": aviso_source_encode(comparacion, "BDRemux")})
     plan = build_season_pack_plan(temporada, conn=conn)
     assert plan["status"] == "valid"
     assert plan["source_mismatch_warning"] == (
-        "Capítulo 3: MediaInfo indica BDRemux, pero el nombre del archivo dice WEB-DL. Si el bueno es BDRemux, "
-        "cámbialo en Source; si no, déjalo como está. No bloquea la subida.")
+        "Capítulo 3: El nombre del archivo dice BDRemux, pero el vídeo lleva los parámetros de x264: es un encode, no una "
+        "copia sin tocar. Cámbialo en Source (BluRay, o MHD si es un MicroHD). No bloquea la subida.")
     conn.close()
 
 
@@ -268,20 +245,14 @@ def test_el_idioma_elegido_no_pisa_una_pista_que_ya_lo_trae(tmp_path):
 
 # --- Aviso de Source concreto: un «sin tocar» con parámetros de encoder ---------
 
-def test_un_bdremux_con_parametros_de_x264_dice_que_es_un_encode_y_gana_al_de_mediainfo():
-    """Even with the Source tool off (no from_mediainfo) the encoder fingerprint says it; with the tool on, only this one
-    shows, not two notices about the same field."""
-    from emuwarez_uploadrr.services.source_assistant import tipo_aviso_source
-    apagada = {"from_name": "BDRemux", "from_radarr": None, "from_mediainfo": None, "encoder": "x264"}
-    assert aviso_source_discrepante(apagada, "BDRemux") == (
+def test_un_bdremux_con_parametros_de_x264_dice_que_es_un_encode():
+    comparacion = {"from_name": "BDRemux", "from_radarr": None, "encoder": "x264"}
+    assert aviso_source_encode(comparacion, "BDRemux") == (
         "El nombre del archivo dice BDRemux, pero el vídeo lleva los parámetros de x264: es un encode, no una copia sin "
         "tocar. Cámbialo en Source (BluRay, o MHD si es un MicroHD). No bloquea la subida.")
-    encendida = {**apagada, "from_mediainfo": "BluRay", "mediainfo_confirmed": False}
-    assert tipo_aviso_source(encendida, "BDRemux") == "encode"
-    assert "x264" in aviso_source_discrepante(encendida, "BDRemux")
     # Radarr's word, or an encoder settings dump without a known name.
     radarr = {"from_name": None, "from_radarr": "Full BluRay", "encoder": ""}
-    assert aviso_source_discrepante(radarr, "Full BluRay") == (
+    assert aviso_source_encode(radarr, "Full BluRay") == (
         "Radarr/Sonarr dice Full BluRay, pero el vídeo lleva los parámetros de un encoder: es un encode, no una copia "
         "sin tocar. Cámbialo en Source (BluRay, o MHD si es un MicroHD). No bloquea la subida.")
 
@@ -292,10 +263,8 @@ def test_un_bdremux_con_parametros_de_x264_dice_que_es_un_encode_y_gana_al_de_me
     ("BluRay", "x265"),     # an encode that says so
 ])
 def test_sin_contradiccion_no_hay_aviso_de_encode(source, encoder):
-    from emuwarez_uploadrr.services.source_assistant import tipo_aviso_source
-    comparacion = {"from_name": source, "from_radarr": None, "from_mediainfo": None, "encoder": encoder}
-    assert tipo_aviso_source(comparacion, source) is None
-    assert aviso_source_discrepante(comparacion, source) is None
+    comparacion = {"from_name": source, "from_radarr": None, "encoder": encoder}
+    assert aviso_source_encode(comparacion, source) is None
 
 
 @pytest.mark.parametrize("video, esperado", [

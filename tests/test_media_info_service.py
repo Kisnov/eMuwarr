@@ -342,48 +342,6 @@ def test_un_mediainfo_colgado_no_bloquea(tmp_path, monkeypatch):
     assert informe["available"] is False and "no respondió" in informe["message"]
 
 
-def test_un_informe_con_la_herramienta_a_medias_no_se_guarda(tmp_path):
-    """La ayuda dice "se repetirá la próxima vez": si el informe entero se
-    quedaba en la caché, la herramienta no volvía a pasar."""
-    f = tmp_path / "peli.mkv"
-    f.write_bytes(b"x" * 100)
-    info = {"media": {"track": [{"@type": "Video", "Format": "AVC", "Width": "1920", "Height": "1080"}]}}
-    llamadas = []
-
-    def _analiza(path):
-        llamadas.append(path)
-        return {"prediction": {"label": "WEB-DL"}, "partial": "muestreo al 40 %"}
-    with (
-        patch.object(svc, "mediainfo_available", return_value=True),
-        patch.object(svc, "source_engine_enabled", return_value=True),
-        patch.object(svc.media_probe, "run_mediainfo_json", return_value=info),
-        patch("emuwarez_uploadrr.services.source_engine.analyze_for_app", side_effect=_analiza),
-    ):
-        primero = svc.build_mediainfo_report(str(f))
-        svc.build_mediainfo_report(str(f))
-    assert len(llamadas) == 2
-    fila = next(r for r in primero["rows"] if r["field"] == "Source")
-    assert "análisis parcial" in fila["help"]
-
-
-def test_una_imagen_de_disco_no_pasa_por_la_herramienta_de_source(tmp_path):
-    """El motor da por hecho un vídeo suelto: en una ISO nunca diría Full
-    BluRay y el aviso de discrepancia saldría siempre."""
-    f = tmp_path / "peli.iso"
-    f.write_bytes(b"x" * 100)
-    info = {"media": {"track": [{"@type": "Video", "Format": "AVC", "Width": "1920", "Height": "1080"}]}}
-    with (
-        patch.object(svc, "mediainfo_available", return_value=True),
-        patch.object(svc, "source_engine_enabled", return_value=True),
-        patch.object(svc.media_probe, "run_mediainfo_json", return_value=info),
-        patch("emuwarez_uploadrr.services.source_engine.analyze_for_app") as analiza,
-    ):
-        informe = svc.build_mediainfo_report(str(f))
-    analiza.assert_not_called()
-    assert informe["source_signals"]["from_mediainfo_bitrate"] is None
-    assert informe["source_signals"]["engine"] is None
-
-
 def test_una_pista_sin_idioma_no_entra_en_el_nombre_hasta_elegirlo(tmp_path):
     f = tmp_path / "peli.mkv"
     f.write_bytes(b"x" * 100)
@@ -488,7 +446,6 @@ def _report_resolution(tmp_path, name: str, video: dict) -> str | None:
     info = {"media": {"track": [{"@type": "Video", "Format": "AVC", "Width": "1920", "Height": "1080", **video}]}}
     with (
         patch.object(svc, "mediainfo_available", return_value=True),
-        patch.object(svc, "source_engine_enabled", return_value=False),
         patch.object(svc.media_probe, "run_mediainfo_json", return_value=info),
     ):
         return svc.build_mediainfo_report(str(f))["resolution"]
