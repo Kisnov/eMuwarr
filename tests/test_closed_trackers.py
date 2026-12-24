@@ -63,7 +63,8 @@ def test_a_closed_tracker_is_neither_read_nor_offered(conn, close, closed, other
     assert [t.id for t, _key in requests.trackers_to_read(conn)] == [other.id]
     assert ajuste_de_tracker(conn, "api_key", closed.id) is None
     assert key_withheld(conn, closed) and not key_withheld(conn, other)
-    assert trackers.motivo_para_no_subir(conn, closed.id).startswith(f"{closed.nombre} ha cerrado")
+    assert trackers.motivo_para_no_subir(conn, closed.id) == (
+        f"{closed.nombre} ha cerrado: ya no se lee ni se le sube nada. Lo que tenías allí se conserva.")
     assert upload_preflight.errores_de_claves(conn, closed.id)[0].startswith(f"{closed.nombre} ha cerrado")
     assert trackers.motivo_para_no_subir(conn, other.id) is None
     # A pause left on it is not something to resume.
