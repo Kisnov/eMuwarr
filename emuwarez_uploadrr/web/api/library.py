@@ -21,9 +21,7 @@ from ..schemas import (
     SyncRequest, SyncResponse,
 )
 from ...services.library import (  # agregación y filtros, movidos aquí
-    _nomenclature_rollup, _local_status_rollup, _size_rollup,
-    _rollup_path, _child_quality_rollup, _batch_rollups,
-    _ROLLUP_EMPTY, _provider_label,
+    _batch_rollups, _ROLLUP_EMPTY, _provider_label,
 )
 
 router = APIRouter(tags=["library"])
@@ -92,24 +90,13 @@ def _to_lib_response(row: dict, conn=None, rollups: Optional[dict] = None) -> Li
     subtitle_languages = row.get("subtitle_languages")
     release_groups = None
     if row["item_type"] in ("season", "series"):
-        if rollups is not None:
-            # library_list() already batched every season/series' rollup in
-            # a couple of queries total — reuse it instead of hitting the DB
-            # again for this one row (this dict simply won't have an entry
-            # for an id with no episodes at all, same as the live helpers
-            # below returning None/empty for it).
-            precomputed = rollups.get(row["id"], {})
-        else:
-            ignore_specials = _ignore_specials(conn)
-            precomputed = {
-                "nomenclature": _nomenclature_rollup(conn, row["id"], row["item_type"], ignore_specials),
-                "size": _size_rollup(conn, row["id"], row["item_type"], ignore_specials),
-                # Availability now rolls up from real episodes (Sonarr's own
-                # status reports 'Disponible' even with missing episodes).
-                "local_status": _local_status_rollup(conn, row["id"], row["item_type"], ignore_specials),
-                "quality": _child_quality_rollup(conn, row["id"], row["item_type"], ignore_specials),
-                "path": _rollup_path(conn, row["id"], row["item_type"], ignore_specials) if not path else None,
-            }
+        # library_list() passes the rollups of all its rows, read in one query; the detail page reads its own. A row
+        # with no episodes has no entry and keeps its stored values.
+        propios = rollups
+        if propios is None:
+            ids = {"series": [], "season": [], row["item_type"]: [row["id"]]}
+            propios = _batch_rollups(conn, ids["series"], ids["season"], _ignore_specials(conn)) if conn else {}
+        precomputed = propios.get(row["id"], {})
         rollup = precomputed.get("nomenclature")
         if rollup is not None:
             nomenclature_status = rollup
