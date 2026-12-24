@@ -115,6 +115,16 @@ def test_the_first_boot_re_matches_requests_saved_before_the_filter(conn, monkey
     assert app._rematch_for_excluded_groups() is None
 
 
+def test_a_restore_waits_for_the_re_match(conn, monkeypatch, isolated_db):
+    from emuwarez_uploadrr.services import backup_service, requests
+    monkeypatch.setenv("CONFIG_DIR", str(isolated_db))
+    _stale_compatible_request(conn)
+    seen = []
+    monkeypatch.setattr(requests, "_cruzar_todas", lambda _conn: seen.append(backup_service._background_writers))
+    requests.rematch_in_background().join()
+    assert seen == [1] and backup_service._background_writers == 0
+
+
 def test_a_failed_boot_re_match_is_retried_on_the_next_boot(conn, monkeypatch, isolated_db):
     from emuwarez_uploadrr.database import get_state
     from emuwarez_uploadrr.services import requests

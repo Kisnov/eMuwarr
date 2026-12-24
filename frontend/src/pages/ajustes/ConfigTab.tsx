@@ -303,11 +303,12 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
     case 'otros-trackers': {
       const others = (s?.other_trackers ?? []).filter(o => !isClosed(s, o.id))
       const withKey = others.filter(o => o.configured)
+      const needed = missingForUpload(s).includes('otros-trackers')
       return {
-        status: { tone: missingForUpload(s).includes('otros-trackers') ? 'falta' : 'neutro', text: t('{n} de {total} con clave', { n: withKey.length, total: others.length }) },
+        status: { tone: needed ? 'falta' : 'neutro', text: t('{n} de {total} con clave', { n: withKey.length, total: others.length }) },
         facts: withKey.length
           ? <span className="aj-logos">{withKey.map(o => <LogoTracker key={o.id} tracker={o.id} nombre={o.nombre} size={14} conNombre />)}</span>
-          : t('Opcionales: sin clave no se sube a ese tracker.'),
+          : needed ? undefined : t('Opcionales: sin clave no se sube a ese tracker.'),
       }
     }
     case 'tmdb': {

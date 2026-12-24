@@ -787,6 +787,7 @@ describe('Configuración: overview, areas and address', () => {
     await montar()
     expect([...franja()!.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual(['/settings/otros-trackers'])
     expect(state('otros-trackers')?.className).toContain('aj-estado--falta')
+    expect(texto()).not.toContain('Opcionales: sin clave')
   })
 
   it('a key of a tracker that can\'t be uploaded to yet does not replace the eMuwarez one', async () => {

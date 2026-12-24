@@ -981,24 +981,26 @@ def rematch_in_background(done_key: Optional[str] = None) -> threading.Thread:
     """Re-match every request in a thread: after a setting that changes what is compatible. Without notifying:
     nothing new arrived. `done_key`: an app_state key set only once the re-match has finished."""
     from ..database import connect, db_path
+    from .backup_service import background_db_writer
 
     def _run() -> None:
-        c = connect(db_path())
-        try:
-            if c.execute("SELECT 1 FROM request_items LIMIT 1").fetchone():
-                with _CRUZANDO:
-                    _cruzar_todas(c)
-                    errors = _preparar_peticiones(c)
-                publish(EVENT_SYNC_FINISHED, {"que": "peticiones"})
-                if errors != 0:
-                    return
-            if done_key:
-                set_state(c, done_key, "1")
-                c.commit()
-        except Exception:
-            logger.exception("No se pudieron volver a cruzar las peticiones tras cambiar los ajustes")
-        finally:
-            c.close()
+        with background_db_writer():  # a restore waits for it
+            c = connect(db_path())
+            try:
+                if c.execute("SELECT 1 FROM request_items LIMIT 1").fetchone():
+                    with _CRUZANDO:
+                        _cruzar_todas(c)
+                        errors = _preparar_peticiones(c)
+                    publish(EVENT_SYNC_FINISHED, {"que": "peticiones"})
+                    if errors != 0:
+                        return
+                if done_key:
+                    set_state(c, done_key, "1")
+                    c.commit()
+            except Exception:
+                logger.exception("No se pudieron volver a cruzar las peticiones tras cambiar los ajustes")
+            finally:
+                c.close()
 
     hilo = threading.Thread(target=_run, daemon=True)
     hilo.start()
