@@ -284,7 +284,8 @@ en la aplicación.
 Cada día a las 03:30 (hora de `TZ`, por defecto Europe/Madrid) la tarea «Copia de seguridad», en Tareas, guarda
 una copia automática sin claves (`emuwarez_config_auto_*.tar.gz`) y deja las últimas 7; el número y la hora se
 cambian en la propia tarea. Si falla, sale un aviso en la campana. Antes de restaurar, la app guarda lo que había,
-con claves, en `emuwarez_config_antes_de_restaurar_*_with_secrets.tar.gz` (deja las últimas 5): restaurar esa copia
+con claves, en `emuwarez_config_antes_de_restaurar_*_with_secrets.tar.gz` (deja las últimas 5, y
+además las de los últimos 7 días y las hechas desde la penúltima restauración completada): restaurar esa copia
 deshace la restauración, y si no se puede crear no se restaura nada. De las `pre-migracion-*.db` deja las tres
 últimas y conserva la primera copia válida del esquema que se está migrando si hay reintentos. Las manuales y las
 que subes no se borran solas. Si un apagado brusco deja archivos ocultos `.pre-migracion-*.part`, son copias

@@ -45,7 +45,10 @@ PREFIJO_SUBIDA = "emuwarez_config_subida_"
 PREFIJO_NO_RESTAURABLE = "emuwarez_no_restaurable_"
 _COPIAS_NO_RESTAURABLES = 3
 _COPIAS_ANTES_DE_RESTAURAR = 5
-_DIAS_REINTENTOS = 7  # after some failed restores, the first of those copies is the only one of what there was
+_DIAS_REINTENTOS = 7
+# The dates of these two are those of the last restores that completed.
+_ULTIMA_RESTAURACION = ".ultima_restauracion"
+_PENULTIMA_RESTAURACION = ".penultima_restauracion"
 # Una restauración a la vez: dos se pisarían los ficheros, y la base de una podía quedar dada por migrada sin estarlo.
 _restaurando = threading.Lock()
 # Background threads of this process writing into the database right now (background_db_writer).
@@ -611,18 +614,34 @@ def _tipo_de_copia(nombre: str) -> str:
 
 
 def _retirar_antiguas(carpeta: Path, prefijo: str, conservar: int, salvo: tuple[str, ...] = (),
-                      con_mas_de: float = 0) -> list[str]:
+                      hechas_antes_de: float | None = None) -> list[str]:
     """Borra las copias con ese prefijo más antiguas y deja las `conservar` últimas (mínimo 1), sin contar `salvo` ni
-    las hechas hace menos de `con_mas_de` segundos."""
+    las hechas desde el momento `hechas_antes_de`."""
     # El nombre lleva la fecha: ordena como el tiempo aunque el fichero se haya copiado o tocado.
     copias = sorted(c for c in carpeta.glob(f"{prefijo}*.tar.gz") if c.name not in salvo)
     retiradas = []
     for vieja in copias[:max(0, len(copias) - max(1, conservar))]:
-        if con_mas_de and time.time() - vieja.stat().st_mtime < con_mas_de:
+        if hechas_antes_de is not None and vieja.stat().st_mtime >= hechas_antes_de:
             continue
         vieja.unlink(missing_ok=True)
         retiradas.append(vieja.name)
     return retiradas
+
+
+def _se_puede_borrar_lo_anterior_a(carpeta: Path) -> float:
+    """After failed restores, the first of their copies is the only one of what there was, also once one completes:
+    none made since the last but one that completed is deleted, nor any of the last days."""
+    try:
+        penultima = (carpeta / _PENULTIMA_RESTAURACION).stat().st_mtime
+    except FileNotFoundError:
+        return 0
+    return min(penultima, time.time() - _DIAS_REINTENTOS * 86400)
+
+
+def _apuntar_restauracion(carpeta: Path) -> None:
+    with suppress(FileNotFoundError):
+        (carpeta / _ULTIMA_RESTAURACION).replace(carpeta / _PENULTIMA_RESTAURACION)
+    (carpeta / _ULTIMA_RESTAURACION).touch()
 
 
 def _se_podria_restaurar(copia: Path) -> bool:
@@ -1015,7 +1034,8 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                 return {"ok": False, "dry_run": False, "error": motivo}
             if guardada and previa["restaurable"]:
                 _retirar_antiguas(guardada.parent, PREFIJO_ANTES_DE_RESTAURAR, _COPIAS_ANTES_DE_RESTAURAR,
-                                  salvo=(path.name, guardada.name), con_mas_de=_DIAS_REINTENTOS * 86400)
+                                  salvo=(path.name, guardada.name),
+                                  hechas_antes_de=_se_puede_borrar_lo_anterior_a(guardada.parent))
             resto = []
             for member in tar.getmembers():
                 if member.name != _DB_NAME or not member.isfile():
@@ -1100,8 +1120,10 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
     if guardada:
         # Only now: until an undo completes, the oldest one may be the only copy of what there was.
         try:
+            borrables = _se_puede_borrar_lo_anterior_a(guardada.parent)
+            _apuntar_restauracion(guardada.parent)
             _retirar_antiguas(guardada.parent, PREFIJO_NO_RESTAURABLE, _COPIAS_NO_RESTAURABLES,
-                              con_mas_de=_DIAS_REINTENTOS * 86400)
+                              hechas_antes_de=borrables)
         except OSError as exc:  # the restore is done all the same
             logger.warning("No se pudieron borrar las copias antiguas: %s", texto_de_error(exc))
     if sesiones_cerradas:
