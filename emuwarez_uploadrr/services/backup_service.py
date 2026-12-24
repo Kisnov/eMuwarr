@@ -646,10 +646,16 @@ def _apuntar_serie(carpeta: Path, primeras: list[str], *, abierta: bool) -> None
     parcial.replace(carpeta / _SERIES)
 
 
-def _retirar_las_de_antes(carpeta: Path, prefijo: str, conservar: int, *salvo: str) -> None:
+def _retirar_las_de_antes(carpeta: Path, *salvo: str) -> None:
     """Without the originals of the last series nor the copies of the last days."""
-    _retirar_antiguas(carpeta, prefijo, conservar, salvo=(*salvo, *_leer_series(carpeta)[0]),
-                      hechas_antes_de=time.time() - _DIAS_REINTENTOS * 86400)
+    salvo = (*salvo, *_leer_series(carpeta)[0])
+    for prefijo, conservar in ((PREFIJO_ANTES_DE_RESTAURAR, _COPIAS_ANTES_DE_RESTAURAR),
+                               (PREFIJO_NO_RESTAURABLE, _COPIAS_NO_RESTAURABLES)):
+        try:
+            _retirar_antiguas(carpeta, prefijo, conservar, salvo=salvo,
+                              hechas_antes_de=time.time() - _DIAS_REINTENTOS * 86400)
+        except OSError as exc:  # no reason to refuse the restore
+            logger.warning("No se pudieron borrar las copias antiguas: %s", texto_de_error(exc))
 
 
 def _se_podria_restaurar(copia: Path) -> bool:
@@ -1045,9 +1051,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                 if not abierta:
                     primeras = [*primeras, guardada.name]
                 _apuntar_serie(guardada.parent, primeras, abierta=True)
-                if previa["restaurable"]:
-                    _retirar_las_de_antes(guardada.parent, PREFIJO_ANTES_DE_RESTAURAR, _COPIAS_ANTES_DE_RESTAURAR,
-                                          path.name, guardada.name)
+                _retirar_las_de_antes(guardada.parent, path.name, guardada.name)
             resto = []
             for member in tar.getmembers():
                 if member.name != _DB_NAME or not member.isfile():
@@ -1130,13 +1134,11 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                      n=len(conservadas))
     message += donde_esta_lo_de_antes()
     if guardada:
-        # Only now: until an undo completes, the oldest one may be the only copy of what there was.
         try:
             primeras = _leer_series(guardada.parent)[0][-_SERIES_GUARDADAS:]  # until one completes, all are kept
             _apuntar_serie(guardada.parent, primeras, abierta=False)
-            _retirar_las_de_antes(guardada.parent, PREFIJO_NO_RESTAURABLE, _COPIAS_NO_RESTAURABLES)
         except OSError as exc:  # the restore is done all the same
-            logger.warning("No se pudieron borrar las copias antiguas: %s", texto_de_error(exc))
+            logger.warning("No se pudo apuntar la restauración: %s", texto_de_error(exc))
     if sesiones_cerradas:
         message += t(". Se han cerrado todas las sesiones: vuelve a iniciar sesión")
     return {

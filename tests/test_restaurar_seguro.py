@@ -1157,6 +1157,25 @@ def test_los_fallos_no_borran_la_copia_que_deshace_la_ultima_restauracion(cfg, t
     assert previa.exists()
 
 
+def test_las_copias_no_restaurables_de_los_reintentos_no_se_acumulan_sin_limite(cfg, tmp_path, monkeypatch):
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    carpeta = backup_service.get_backup_dir()
+    previa = str(carpeta / _aplicar(archivo)["copia_previa"])
+    for n in range(5):
+        (cfg / f"nota{n}.txt").write_text("x")
+    monkeypatch.setattr(backup_service, "LIMITE_ARCHIVOS", 3)
+    _restauraciones_que_fallan(previa, monkeypatch, 6)
+    primera = min(carpeta.glob("emuwarez_no_restaurable_*"))
+    _envejecer(carpeta, 6)
+    _restauraciones_que_fallan(previa, monkeypatch, 1)
+    _envejecer(carpeta, 6)
+
+    _restauraciones_que_fallan(previa, monkeypatch, 1)
+
+    copias = sorted(carpeta.glob("emuwarez_no_restaurable_*"))
+    assert len(copias) == 5 and copias[0] == primera  # the first, the last three and the one just made
+
+
 def test_varios_reintentos_muy_separados_no_pierden_lo_que_habia(cfg, tmp_path, monkeypatch):
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     carpeta = backup_service.get_backup_dir()
