@@ -42,7 +42,7 @@ the default.
 
 ## 4. Uploadrr side
 - No code: `load_trackers` builds the tracker's class from its file (`unit3d_tabla.class_for`). What it does differently
-  when uploading is data in the same file: `upload` (`torrent_comment`), `naming.format` / `replace`,
+  when uploading is data in the same file: `upload` (`torrent_comment`, `logo`, `episode_screens`, `thumbnail_width`), `naming.format` / `replace`,
   `type_by_codec`, `rules.bans_adult`. Something no key covers is a new key in `tracker_definition.py` (both copies) read
   by the generic class, never a class of its own.
 - After adding or changing a file, regenerate the frozen payloads and read the diff: from `uploadrr/`,

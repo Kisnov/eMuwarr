@@ -109,6 +109,12 @@ def stage_per_episode_screens(lines: list[str], all_episodes: bool) -> tuple[lis
     return staged, set_block_key(staged, "SCREENS", "per_episode", "0")
 
 
+def stage_thumbnail_width(lines: list[str], width: int) -> tuple[list[str], str]:
+    """Stage DEFAULT.img_size: the width in pixels of the description's screenshot thumbnails."""
+    staged = list(lines)
+    return staged, set_block_key(staged, "DEFAULT", "img_size", str(width))
+
+
 def stage_oxipng_on(lines: list[str]) -> tuple[list[str], str]:
     """Stage SCREENS.use_oxipng a true y SCREENS.oxipng_level a 2: PNG sin pérdida, mucho más rápido que el 4 por casi el mismo tamaño."""
     staged = list(lines)
@@ -427,6 +433,7 @@ __all__ = [
     "stage_keep_quiet_off",
     "stage_oxipng_on",
     "stage_per_episode_screens",
+    "stage_thumbnail_width",
     "stage_image_hosts",
     "stage_qbittorrent_config",
     "QBIT_CLIENT_KEY",

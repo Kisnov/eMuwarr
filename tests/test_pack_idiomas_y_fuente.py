@@ -46,7 +46,7 @@ def _temporada(conn, carpeta, audios_por_capitulo):
     temporada = cur.lastrowid
     capitulos = []
     for n, audios in enumerate(audios_por_capitulo, 1):
-        ruta = hacer_mkv(carpeta / f"Serie.S01E0{n}.1080p.WEB-DL.mkv", audios=audios)
+        ruta = hacer_mkv(carpeta / f"Serie.S01E0{n}.1080p.WEB-DL.mkv", audios=audios, subs=({"lang": "es"},))
         cur = conn.execute(
             """INSERT INTO library_items (item_type, title, year, local_status, request_status, nomenclature_status,
                                           parent_id, season_number, episode_number, path, quality,

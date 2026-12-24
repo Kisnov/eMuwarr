@@ -249,6 +249,13 @@ def test_summary_rules_come_from_the_tracker_file():
         name_fields=("year", "resolution", "season"), min_screens=4, movie_trailer=True)
 
 
+def test_description_rules_come_from_the_tracker_file():
+    t = trackers.TRACKERS
+    assert [x.id for x in t.values() if not x.logo] == [x.id for x in t.values() if not x.episode_screens] == ["oe"]
+    assert {x.id: x.thumbnail_width for x in t.values() if x.thumbnail_width} == {"dark": 350}
+    assert t["ihd"].validation.min_screens == t["rf"].validation.min_screens == 3
+
+
 def test_any_other_codec_can_be_none():
     """A tracker with a type per codec and no «other» type: `*` is 0 and nothing is uploaded with another codec."""
     raw = {**_raw(), "type_by_codec": {"encode": {"avc": 15, "hevc": 10, "*": 0}}}
@@ -257,7 +264,7 @@ def test_any_other_codec_can_be_none():
 
 def test_a_file_that_says_nothing_about_the_upload_gets_the_plain_one():
     definition = td.validate(_minimal())
-    assert definition["upload"] == {"torrent_comment": ""}
+    assert definition["upload"] == {"torrent_comment": "", "logo": True, "episode_screens": True, "thumbnail_width": 0}
     other = td.validate(_minimal())
     for key in ("rules", "naming", "validation", "upload", "type_by_codec"):  # each file its own, never one object for all
         assert definition[key] == other[key] and definition[key] is not other[key]
@@ -348,6 +355,8 @@ def _changed(path: str, value) -> dict:
     ("rules.accepts_nordic", "yes", "rules.accepts_nordic"),
     ("upload", "OE", "upload"),
     ("upload", {"torrent_comment": ""}, "upload.torrent_comment"),
+    ("upload", {"logo": 0}, "upload.logo"),
+    ("upload", {"thumbnail_width": "350"}, "upload.thumbnail_width"),
     ("upload", {"source_flag": "OE"}, "source_flag"),  # nothing ever read it: not a key
     ("upload", {"coment": "x"}, "coment"),
     ("type_by_codec", {"encode": {}}, "type_by_codec"),
