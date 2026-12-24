@@ -33,7 +33,7 @@ def load_trackers(tracker_names: List[str], config: Dict, for_upload: bool = Tru
         try:
             tracker_class = unit3d_tabla.class_for(tracker)
             if tracker_class.definition["site"]["status"] == "closed":
-                log.error(f"[bold]{tracker}: el tracker ha cerrado; no se le pide ni se le sube nada[/bold]")
+                log.error(f"[bold]{tracker}: the tracker has closed; nothing is requested from it or uploaded to it[/bold]")
                 continue
             if for_upload and not tracker_class.definition["site"]["ids_checked"]:
                 log.error(f"[bold]{tracker}: sus ids aún no están comprobados con el formulario de subida del tracker "
