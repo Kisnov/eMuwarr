@@ -576,3 +576,20 @@ def test_the_torrent_and_its_file_go_by_the_same_proposal(db_conn, tmp_path, mon
     if tracker == "emu":  # the others name the torrent themselves
         _fila, argv = _argv_del_trabajo(db_conn, job_id)
         assert argv[argv.index("-mt") + 1] == f"{name} 2024 1080p WEB-DL"
+
+
+def test_a_castilian_commentary_does_not_count_once_a_language_is_chosen(db_conn, tmp_path, monkeypatch):
+    """The checks counted every track and said «ready»; the queue leaves commentary out and refused the same file."""
+    from emuwarr.services import mkv_remux, tracker_rules
+    from emuwarr.services.upload_checks import run_upload_checks
+    item_id = _peli(db_conn, tmp_path, "UND / ESP")
+    monkeypatch.setattr(mkv_remux, "_secundarias_por_mediainfo", lambda ruta: [])
+    monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: {"ok": True, "data": {"tracks": [
+        {"id": 0, "type": "video", "properties": {}},
+        {"id": 1, "type": "audio", "properties": {"language": "und"}},
+        {"id": 2, "type": "audio", "properties": {"language": "spa", "track_name": "Comentarios del director"}}]}})
+    item = dict(db_conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone())
+    for chosen, allowed in (("eng", False), ("spa", True)):
+        checks = run_upload_checks(db_conn, item_id, scope="content", ajustes={"idiomas": {"1": chosen}})
+        assert {c["id"]: c["status"] for c in checks["checks"]}["spanish"] == ("ok" if allowed else "fail")
+        assert tracker_rules.rules_for_upload(db_conn, item, "emu", languages={"1": chosen}).permitido is allowed
