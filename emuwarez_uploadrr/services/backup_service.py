@@ -110,6 +110,10 @@ class _AjustesCambiaron(RuntimeError):
     """The live settings no longer match their undo snapshot."""
 
 
+class _SinApuntar(Exception):
+    """The original of the restore couldn't be noted, so nothing was changed."""
+
+
 class _UsuariosCambiaron(_AjustesCambiaron):
     """The live users changed after the restore read them (a password changed in another tab or by the CLI)."""
 
@@ -639,22 +643,33 @@ def _leer_series(carpeta: Path) -> tuple[list[str], bool]:
         return [], False
 
 
-def _apuntar_serie(carpeta: Path, copia: str, *, abierta: bool) -> None:
-    """Notes that *copia* has what there was before the change just made. It never fails: the restore goes on."""
+def _escribir_series(carpeta: Path, primeras: list[str], *, abierta: bool) -> None:
+    parcial = carpeta / f"{_SERIES}.part"
+    parcial.unlink(missing_ok=True)  # a restored archive may have left a link here
+    parcial.write_text(json.dumps({"primeras": primeras, "abierta": abierta}), encoding="utf-8")
+    parcial.replace(carpeta / _SERIES)
+
+
+def _abrir_serie(carpeta: Path, copia: str) -> list[str]:
+    """The first copy of each series, *copia* included unless this restore is a retry. OSError if it can't be noted."""
     try:
         primeras, seguia = _leer_series(carpeta)
-        if not seguia:
-            primeras.append(copia)
-        if not abierta:  # until one completes, all are kept
-            primeras = primeras[-_SERIES_GUARDADAS:]
-        parcial = carpeta / f"{_SERIES}.part"
-        parcial.write_text(json.dumps({"primeras": primeras, "abierta": abierta}), encoding="utf-8")
-        parcial.replace(carpeta / _SERIES)
+    except OSError:
+        primeras, seguia = [], False
+    if not seguia:
+        primeras.append(copia)
+    _escribir_series(carpeta, primeras, abierta=True)
+    return primeras
+
+
+def _cerrar_serie(carpeta: Path, primeras: list[str]) -> None:
+    """It never fails: the restore is already done, or didn't change anything."""
+    try:
+        _escribir_series(carpeta, primeras, abierta=False)
     except OSError as exc:
         logger.warning("No se pudo apuntar la restauración: %s", texto_de_error(exc))
-        if not abierta:
-            with suppress(OSError):  # an old date ends the series: the next restore isn't one of its retries
-                os.utime(carpeta / _SERIES, (0, 0))
+        with suppress(OSError):  # an old date ends the series: the next restore isn't one of its retries
+            os.utime(carpeta / _SERIES, (0, 0))
 
 
 def _retirar_las_de_antes(carpeta: Path, *salvo: str) -> None:
@@ -1043,6 +1058,21 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                      name=guardada.name)
         return t(". Lo que había antes está en {name}: restáurala para deshacerlo", name=guardada.name)
 
+    primeras: list[str] = []
+
+    def abrir_serie() -> None:
+        # Before the first change, or a restore cut short would leave its original as one more copy to be deleted.
+        nonlocal primeras
+        if guardada and not primeras:
+            try:
+                primeras = _abrir_serie(guardada.parent, guardada.name)
+            except OSError as exc:
+                raise _SinApuntar from exc
+
+    def nada_ha_cambiado() -> None:
+        if guardada and primeras and primeras[-1] == guardada.name:
+            _cerrar_serie(guardada.parent, primeras[:-1])
+
     base_colocada = sesiones_cerradas = False
     usuarios_previos = None
     try:
@@ -1059,6 +1089,8 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                 _retirar_las_de_antes(guardada.parent, path.name, guardada.name)
             resto = []
             for member in tar.getmembers():
+                if member.name.startswith(f"backups/{_SERIES}"):
+                    continue  # which copies are kept here isn't for a restored archive to say
                 if member.name != _DB_NAME or not member.isfile():
                     resto.append(member)
                     continue
@@ -1096,13 +1128,12 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                             _olvidar_enlaces_por_quitar(copia)
                             usuarios_previos = _conservar_usuarios(copia, viva)
                             copia.commit()
+                    abrir_serie()
                     _colocar_base(restaurada, viva, en_crudo=en_crudo, ajustes_previos=ajustes_previos,
                                   usuarios_previos=usuarios_previos)
                     base_colocada = True
                     sesiones_cerradas = es_sqlite
-            if guardada:
-                # Only now: a restore refused before this changed nothing, and its copy isn't the original of a retry.
-                _apuntar_serie(guardada.parent, guardada.name, abierta=True)
+            abrir_serie()
             tar.extractall(path=config_dir, members=resto, filter="data")
         if exacta:
             _quitar_claves_que_no_estaban(config_dir, set(members))
@@ -1112,15 +1143,24 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
             _cerrar_subidas_de_la_copia()
             _revocar_tokens_mcp(config_dir / _DB_NAME, ultimo_id_mcp)
             _forget_closed_trackers()
+    except _SinApuntar as exc:
+        return {"ok": False, "dry_run": False, "error": t(
+            "No se ha restaurado nada: no se pudo guardar antes la configuración actual ({motivo})",
+            motivo=texto_de_error(exc.__cause__))}
     except _UsuariosCambiaron:
+        nada_ha_cambiado()
         return {"ok": False, "dry_run": False, "error": t(
             "No se ha restaurado nada: un usuario cambió durante la restauración (por ejemplo, su contraseña). "
             "Vuelve a intentarlo.")}
     except _AjustesCambiaron:
+        nada_ha_cambiado()
         return {"ok": False, "dry_run": False, "error": t(
             "No se ha restaurado nada: los ajustes cambiaron durante la restauración. Vuelve a intentarlo.")}
     except Exception as exc:
         logger.exception("La restauración de %s no se completó", path.name)
+        if guardada and primeras:
+            with suppress(OSError):  # again: what was unpacked may have replaced the note
+                _escribir_series(guardada.parent, primeras, abierta=True)
         # Con la base ya colocada, sus subidas en marcha impedirían restaurar la copia que lo deshace.
         if base_colocada:
             _cerrar_subidas_de_la_copia()
@@ -1142,7 +1182,7 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                      n=len(conservadas))
     message += donde_esta_lo_de_antes()
     if guardada:
-        _apuntar_serie(guardada.parent, guardada.name, abierta=False)
+        _cerrar_serie(guardada.parent, primeras[-_SERIES_GUARDADAS:])
     if sesiones_cerradas:
         message += t(". Se han cerrado todas las sesiones: vuelve a iniciar sesión")
     return {

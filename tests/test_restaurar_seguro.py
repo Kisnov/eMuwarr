@@ -1268,6 +1268,67 @@ def test_una_restauracion_que_no_llego_a_cambiar_nada_no_cuenta_como_el_primer_i
 
 
 @pytest.mark.usefixtures("un_minuto_por_copia")
+def test_un_corte_justo_al_cambiar_la_base_no_pierde_lo_que_habia(cfg, tmp_path, monkeypatch):
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    carpeta = backup_service.get_backup_dir()
+    with db() as conn:
+        set_state(conn, "marca", "despues")
+    colocar = backup_service._colocar_base
+
+    def colocar_y_cortar(*args, **kwargs):
+        colocar(*args, **kwargs)
+        raise SystemExit  # nothing after it runs, as when the process is killed
+
+    with monkeypatch.context() as m:
+        m.setattr(backup_service, "_colocar_base", colocar_y_cortar)
+        with pytest.raises(SystemExit):
+            _aplicar(archivo)
+    _restauraciones_que_fallan(archivo, monkeypatch, 8)
+
+    copias = carpeta.glob("emuwarez_config_antes_de_restaurar_*")
+    assert "despues" in [_marca_guardada(c, tmp_path) for c in copias]
+
+
+def test_si_no_se_puede_apuntar_el_original_no_se_cambia_nada(cfg, tmp_path, monkeypatch):
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    with db() as conn:
+        set_state(conn, "marca", "despues")
+    with monkeypatch.context() as m:
+        m.setattr(backup_service, "_escribir_series", Mock(side_effect=OSError(28, "No space left on device")))
+        resultado = _aplicar(archivo)
+
+    assert not resultado["ok"] and resultado["error"].startswith("No se ha restaurado nada")
+    assert "No space left" in resultado["error"] or "espacio" in resultado["error"]
+    with db() as conn:
+        assert get_state(conn, "marca") == "despues"
+
+
+@pytest.mark.usefixtures("un_minuto_por_copia")
+@pytest.mark.parametrize("fallo", [None, OSError(5, "Input/output error"), SystemExit()])
+def test_una_copia_que_lleva_su_propio_apunte_no_cambia_el_de_aqui(cfg, tmp_path, monkeypatch, fallo):
+    archivo = Path(create_config_backup(output_dir=tmp_path / "copias")["archive_path"])
+    with tarfile.open(archivo) as tar:
+        tar.extractall(tmp_path / "dentro", filter="data")
+    apunte = tmp_path / "dentro" / "backups" / backup_service._SERIES
+    apunte.parent.mkdir()
+    apunte.write_text('{"primeras": [], "abierta": false}')
+    (apunte.parent / f"{backup_service._SERIES}.part").symlink_to("../emuwarez_uploadrr.db")
+    with tarfile.open(archivo, "w:gz") as tar:
+        for ruta in sorted((tmp_path / "dentro").rglob("*")):
+            tar.add(ruta, ruta.relative_to(tmp_path / "dentro").as_posix(), recursive=False)
+    if fallo:
+        monkeypatch.setattr(backup_service, "preparar_base", Mock(side_effect=fallo))
+
+    with pytest.raises(SystemExit) if isinstance(fallo, SystemExit) else contextlib.nullcontext():
+        assert _aplicar(str(archivo))["ok"] is (fallo is None)
+
+    carpeta = backup_service.get_backup_dir()
+    copia = next(carpeta.glob("emuwarez_config_antes_de_restaurar_*"))
+    assert backup_service._leer_series(carpeta) == ([copia.name], fallo is not None)
+    assert (cfg / "emuwarez_uploadrr.db").read_bytes().startswith(b"SQLite format 3")
+
+
+@pytest.mark.usefixtures("un_minuto_por_copia")
 def test_si_no_se_apunta_que_la_restauracion_termino_la_siguiente_no_pasa_por_un_reintento(cfg, tmp_path, monkeypatch):
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     carpeta = backup_service.get_backup_dir()
