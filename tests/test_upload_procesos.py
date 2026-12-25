@@ -708,10 +708,14 @@ def test_a_secret_where_a_line_is_cut_is_not_kept_in_part(db_conn):
     assert "s3cre" not in out[0] and "s3cre" not in _lineas_registradas(db_conn, jid)[0]
 
 
-def test_a_secret_split_by_the_read_is_not_kept_when_the_line_gets_short(db_conn):
+@pytest.mark.parametrize("secret, printed, shown", [
+    ("s3cret-key-0123456789", "s3cret-key-0123456789", 9),
+    ("s3cr@$$$$$$$$", "s3cr%40%24%24%24%24%24%24%24%24", 25),  # quoted for a URL it is longer
+])
+def test_a_secret_split_by_the_read_is_not_kept_when_the_line_gets_short(db_conn, secret, printed, shown):
     """Hiding `token=…` leaves the line short enough to show its end, where the read split another secret."""
-    jid, secret = _job(db_conn), "s3cret-key-0123456789"
-    start = f"'token=' + 'x' * {salida._LECTURA - 20} + ' end s3cret-key-0123456789' + 'z' * 100"
+    jid = _job(db_conn)
+    start = f"'token=' + 'x' * {salida._LECTURA - 11 - shown} + ' end {printed}' + 'z' * 100"
     _, _, out, _ = _run_python(jid, f"print({start})", secrets=[secret])
     assert len(out[0]) < 100 and "s3cr" not in out[0]
 
