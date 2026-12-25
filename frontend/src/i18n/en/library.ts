@@ -84,7 +84,7 @@ export const library: Record<string, string> = {
   'Identificar': 'Identify',
   'No se puede subir: contenido faltante (no lo tienes en disco).': 'Cannot upload: content is missing (you do not have it on disk).',
   'No se puede subir: {reason}': 'Cannot upload: {reason}',
-  'Prepara y sube este contenido a eMuwarez (nomenclatura, comprobaciones y subida).': 'Prepares and uploads this content to eMuwarez (naming, checks and upload).',
+  'Prepara y sube este contenido (nomenclatura, comprobaciones y subida).': 'Prepares and uploads this content (naming, checks and upload).',
   'Crea una petición de este contenido en eMuwarez.': 'Creates a request for this content on eMuwarez.',
   // components/DetailCard.tsx
   'Correcto': 'Correct',

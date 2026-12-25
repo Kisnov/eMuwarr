@@ -918,9 +918,11 @@ describe('a varios trackers', () => {
       await esperar(() => texto().includes('No se pudo leer a qué trackers puedes subir.'))
       expect(boton('Continuar (1)')!.disabled).toBe(true)
       expect(texto()).not.toContain('Mirando qué admite')
+      boton('Reintentar')!.focus()
       await pulsar(boton('Reintentar'))
       await esperar(() => !boton('Continuar (1)')!.disabled)
       expect(texto()).not.toContain('No se pudo leer')
+      expect(document.activeElement?.getAttribute('aria-current')).toBe('step')
     })
 
     it('mientras tanto no se puede cambiar lo marcado', async () => {

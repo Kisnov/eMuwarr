@@ -50,14 +50,15 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
     setEpisodeSelected(allEligibleSelected ? new Set() : new Set(eligibleEpisodes.map(ep => ep.id)))
   }
 
-  // What was ticked before the trackers' rules arrived (the request's season or episode, preselected) can turn out
-  // blocked, and a blocked tile can't be unticked: drop it, so «Continuar» and the queue only see what can go.
+  // What the trackers' rules block can't be unticked, so it is dropped once they have answered. Not before: while
+  // they are asked again (the list of trackers changed), what was ticked by hand would be lost for good.
   const eligibleEpisodeKey = eligibleEpisodes.map(ep => ep.id).join(',')
   useEffect(() => {
+    if (!capitulosMirados) return
     const allowed = new Set(eligibleEpisodeKey.split(',').filter(Boolean).map(Number))
     setEpisodeSelected(prev => ([...prev].every(id => allowed.has(id)) ? prev : new Set([...prev].filter(id => allowed.has(id)))))
     // episodeSelected too: the episodes' load can preselect one after the rules already arrived.
-  }, [eligibleEpisodeKey, episodeSelected, setEpisodeSelected])
+  }, [capitulosMirados, eligibleEpisodeKey, episodeSelected, setEpisodeSelected])
 
   const toggleMultiSeason = (seasonId: number) => {
     setMultiSelected(prev => {
@@ -201,9 +202,10 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
   const selectableSeasons = seasons.filter(s => !seasonNotReadyReason(s, admitenEste(s)))
   const selectableSeasonKey = selectableSeasons.map(s => s.id).join(',')
   useEffect(() => {
+    if (!temporadasMiradas) return
     const allowed = new Set(selectableSeasonKey.split(',').filter(Boolean).map(Number))
     setMultiSelected(prev => ([...prev].every(id => allowed.has(id)) ? prev : new Set([...prev].filter(id => allowed.has(id)))))
-  }, [selectableSeasonKey, multiSelected, setMultiSelected])
+  }, [temporadasMiradas, selectableSeasonKey, multiSelected, setMultiSelected])
   // Just the season part (the series is already the wizard's title): «Temporada N» / «Especiales», or, without a
   // number, what follows the series in its title.
   const seasonCardLabel = (s: LibraryItemResponse) => {

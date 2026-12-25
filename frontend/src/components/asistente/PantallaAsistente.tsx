@@ -123,7 +123,7 @@ export function PantallaAsistente(props: PropsAsistente) {
         </ol>
       </nav>
 
-      {a.sinLista && <AvisoSinTrackers leyendo={a.leyendoTrackers} onReintentar={a.leerTrackers} />}
+      {a.sinLista && <AvisoSinTrackers leyendo={a.leyendoTrackers} onReintentar={a.leerTrackers} pasoActual={pasoActual} />}
       {step === 0 && <PasoSeleccion a={a} />}
       {step === 1 && targetIsSeason && <PasoTemporada a={a} />}
       {step === 1 && !targetIsSeason && <PasoArchivo a={a} />}

@@ -228,7 +228,7 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
         </ol>
       </nav>
 
-      {sinLista && <AvisoSinTrackers leyendo={leyendoTrackers} onReintentar={leerTrackers} />}
+      {sinLista && <AvisoSinTrackers leyendo={leyendoTrackers} onReintentar={leerTrackers} pasoActual={pasoActual} />}
       {paso === 'contenido' && (
         <PasoContenidoLote
           elementos={elementos} marcadas={marcadas} onAlternar={alternar} elegibilidad={elegibilidad}

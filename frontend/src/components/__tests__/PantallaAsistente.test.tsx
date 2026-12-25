@@ -420,10 +420,13 @@ describe('película', () => {
     expect(boton('Subir')!.disabled).toBe(true)
     expect(m(subidas.runUploadChecks)).not.toHaveBeenCalled()
     m(subidas.fetchTrackersParaSubir).mockResolvedValue(list)
+    boton('Reintentar')!.focus()
     await pulsar(boton('Reintentar'))
     await esperar(() => texto().includes('✓ Todo listo para subir'))
     expect(texto()).not.toContain('No se pudo leer a qué trackers puedes subir.')
     expect(boton('Subir a N.O.B.S')!.disabled).toBe(false)
+    // Its button is gone: the focus is on the step.
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('step')
   })
 
   it("a request's tracker is the starting one without the eligibility, and a late answer keeps what was ticked by hand", async () => {
@@ -3228,6 +3231,44 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
     expect(temporada.previewSeasonPack).toHaveBeenCalledWith(31, undefined, undefined, 'emu', undefined)
     expect(m(temporada.previewSeasonPack).mock.calls.some(c => c[0] === 32)).toBe(false)
+  })
+
+  describe('another main tracker chosen while the ticking is half done', () => {
+    // The section is left and shown again with the list in another order, so the rules are asked for once more.
+    const comeBack = async (item: LibraryItemResponse) => {
+      for (const visible of [false, true]) {
+        seccion.visible = visible
+        m(subidas.fetchTrackersParaSubir).mockResolvedValue([TRES[2], TRES[0], TRES[1]])
+        await repintar(<PantallaAsistente item={item} onClose={onClose} onDone={onDone} onNavigate={onNavigate} />)
+      }
+    }
+    afterEach(() => { seccion.visible = true })
+
+    it('keeps the episodes ticked by hand that only another tracker takes', async () => {
+      await abrir(TEMPORADA_CAT)
+      await pulsar(await esperar(() => tarjeta('Selección de capítulos')))
+      await pulsar(document.querySelector<HTMLButtonElement>('.asist-opcion-capitulo')!)
+      expect(texto()).toContain('1 de 2 seleccionado')
+      const asked = m(subidas.fetchElegibilidad).mock.calls.length
+      await comeBack(TEMPORADA_CAT)
+      await esperar(() => !boton('Continuar')!.disabled)
+      expect(m(subidas.fetchElegibilidad).mock.calls.length).toBeGreaterThan(asked)
+      expect(texto()).toContain('1 de 2 seleccionado')
+    })
+
+    it('keeps the seasons too', async () => {
+      const seasons = [T1, T2].map(s => elemento({ ...s, ...SIN_CASTELLANO }))
+      m(biblioteca.getLibrary).mockResolvedValue({ items: seasons, total: 2 } as never)
+      m(subidas.fetchElegibilidad).mockResolvedValue({ trackers: SOLO_MNV, capitulos: [] })
+      await abrir(SERIE)
+      await pulsar(await esperar(() => boton('Temporada 1')))
+      expect(texto()).toContain('1 de 2 seleccionada')
+      const asked = m(subidas.fetchElegibilidad).mock.calls.length
+      await comeBack(SERIE)
+      await esperar(() => !boton('Continuar')!.disabled)
+      expect(m(subidas.fetchElegibilidad).mock.calls.length).toBeGreaterThan(asked)
+      expect(texto()).toContain('1 de 2 seleccionada')
+    })
   })
 
   it('a preselected episode that no keyed tracker takes is dropped even when the rules arrive before the episodes', async () => {
