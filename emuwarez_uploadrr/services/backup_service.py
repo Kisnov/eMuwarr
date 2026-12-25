@@ -5,6 +5,7 @@ import datetime
 import errno
 import gzip
 import io
+import json
 import logging
 import os
 import posixpath
@@ -15,6 +16,7 @@ import sqlite3
 import tarfile
 import tempfile
 import threading
+import time
 import zlib
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager, suppress
@@ -43,6 +45,11 @@ PREFIJO_SUBIDA = "emuwarez_config_subida_"
 # What an undo replaced when it is over the limits of a restore: kept apart, not listed with the copies.
 PREFIJO_NO_RESTAURABLE = "emuwarez_no_restaurable_"
 _COPIAS_ANTES_DE_RESTAURAR = 5
+_DIAS_REINTENTOS = 7
+# After a failed restore, the copies its retries make hold what it left half done: only the first one has the original.
+# This file names the first copy of each of the last series, and says if the last series is still to complete.
+_SERIES = ".restauraciones.json"
+_SERIES_GUARDADAS = 5
 # Una restauración a la vez: dos se pisarían los ficheros, y la base de una podía quedar dada por migrada sin estarlo.
 _restaurando = threading.Lock()
 # Background threads of this process writing into the database right now (background_db_writer).
@@ -101,6 +108,10 @@ class _AjustesRestauracion:
 
 class _AjustesCambiaron(RuntimeError):
     """The live settings no longer match their undo snapshot."""
+
+
+class _SinApuntar(Exception):
+    """The original of the restore couldn't be noted, so nothing was changed."""
 
 
 class _UsuariosCambiaron(_AjustesCambiaron):
@@ -607,15 +618,71 @@ def _tipo_de_copia(nombre: str) -> str:
     return "subida" if nombre.startswith(PREFIJO_SUBIDA) else "manual"
 
 
-def _retirar_antiguas(carpeta: Path, prefijo: str, conservar: int, salvo: tuple[str, ...] = ()) -> list[str]:
-    """Borra las copias con ese prefijo más antiguas y deja las `conservar` últimas (mínimo 1), sin contar `salvo`."""
+def _retirar_antiguas(carpeta: Path, prefijo: str, conservar: int, salvo: tuple[str, ...] = (),
+                      originales: tuple[str, ...] = ()) -> list[str]:
+    """Borra las copias con ese prefijo más antiguas y deja las `conservar` últimas (mínimo 1), sin contar `salvo`.
+    `originales` are never deleted, but they do count when they are among the last ones."""
     # El nombre lleva la fecha: ordena como el tiempo aunque el fichero se haya copiado o tocado.
     copias = sorted(c for c in carpeta.glob(f"{prefijo}*.tar.gz") if c.name not in salvo)
     retiradas = []
     for vieja in copias[:max(0, len(copias) - max(1, conservar))]:
+        if vieja.name in originales:
+            continue
         vieja.unlink(missing_ok=True)
         retiradas.append(vieja.name)
     return retiradas
+
+
+def _leer_series(carpeta: Path) -> tuple[list[str], bool]:
+    """A series left for days is over: what there is now may be other than what its first copy has."""
+    try:
+        datos = json.loads((carpeta / _SERIES).read_text(encoding="utf-8"))
+        reciente = time.time() - (carpeta / _SERIES).stat().st_mtime < _DIAS_REINTENTOS * 86400
+        return [str(n) for n in datos["primeras"]], bool(datos["abierta"]) and reciente
+    except FileNotFoundError:
+        return [], False
+    except (ValueError, KeyError, TypeError):  # half written: any of the copies may be an original
+        return sorted(c.name for prefijo in (PREFIJO_ANTES_DE_RESTAURAR, PREFIJO_NO_RESTAURABLE)
+                      for c in carpeta.glob(f"{prefijo}*.tar.gz")), False
+
+
+def _escribir_series(carpeta: Path, primeras: list[str], *, abierta: bool) -> None:
+    parcial = carpeta / f"{_SERIES}.part"
+    parcial.unlink(missing_ok=True)  # a restored archive may have left a link here
+    with parcial.open("w", encoding="utf-8") as fichero:
+        json.dump({"primeras": primeras, "abierta": abierta}, fichero)
+        fichero.flush()
+        os.fsync(fichero.fileno())
+    parcial.replace(carpeta / _SERIES)
+
+
+def _abrir_serie(carpeta: Path, copia: str) -> list[str]:
+    """The first copy of each series, *copia* included unless this restore is a retry. OSError if it can't be noted."""
+    primeras, seguia = _leer_series(carpeta)
+    if not seguia:
+        primeras = [*(p for p in primeras if p != copia), copia]
+    _escribir_series(carpeta, primeras, abierta=True)
+    return primeras
+
+
+def _cerrar_serie(carpeta: Path, primeras: list[str]) -> None:
+    """It never fails: the restore is already done, or didn't change anything."""
+    try:
+        _escribir_series(carpeta, primeras, abierta=False)
+    except OSError as exc:
+        logger.warning("No se pudo apuntar la restauración: %s", texto_de_error(exc))
+        with suppress(OSError):  # an old date ends the series: the next restore isn't one of its retries
+            os.utime(carpeta / _SERIES, (0, 0))
+
+
+def _retirar_las_de_antes(carpeta: Path, *salvo: str) -> None:
+    """Without the originals of the last series."""
+    try:
+        originales = tuple(_leer_series(carpeta)[0])
+        for prefijo in (PREFIJO_ANTES_DE_RESTAURAR, PREFIJO_NO_RESTAURABLE):
+            _retirar_antiguas(carpeta, prefijo, _COPIAS_ANTES_DE_RESTAURAR, salvo=salvo, originales=originales)
+    except OSError as exc:  # no reason to refuse the restore
+        logger.warning("No se pudieron borrar las copias antiguas: %s", texto_de_error(exc))
 
 
 def _se_podria_restaurar(copia: Path) -> bool:
@@ -994,6 +1061,23 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                      name=guardada.name)
         return t(". Lo que había antes está en {name}: restáurala para deshacerlo", name=guardada.name)
 
+    primeras: list[str] = []
+
+    def abrir_serie() -> None:
+        # Before the first change, or a restore cut short would leave its original as one more copy to be deleted.
+        nonlocal primeras
+        if guardada and not primeras:
+            try:
+                primeras = _abrir_serie(guardada.parent, guardada.name)
+            except OSError as exc:
+                raise _SinApuntar from exc
+
+    def nada_ha_cambiado() -> None:
+        nonlocal primeras
+        if guardada and primeras and primeras[-1] == guardada.name:
+            _cerrar_serie(guardada.parent, primeras[:-1])
+        primeras = []
+
     base_colocada = sesiones_cerradas = False
     usuarios_previos = None
     try:
@@ -1007,14 +1091,11 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                     guardada.unlink(missing_ok=True)
                 return {"ok": False, "dry_run": False, "error": motivo}
             if guardada:
-                for prefijo in (PREFIJO_ANTES_DE_RESTAURAR, PREFIJO_NO_RESTAURABLE):
-                    try:
-                        _retirar_antiguas(guardada.parent, prefijo, _COPIAS_ANTES_DE_RESTAURAR,
-                                          salvo=(path.name, guardada.name))
-                    except OSError as exc:  # no reason to refuse the restore
-                        logger.warning("No se pudieron borrar las copias antiguas: %s", texto_de_error(exc))
+                _retirar_las_de_antes(guardada.parent, path.name, guardada.name)
             resto = []
             for member in tar.getmembers():
+                if member.name.startswith(f"backups/{_SERIES}"):
+                    continue  # which copies are kept here isn't for a restored archive to say
                 if member.name != _DB_NAME or not member.isfile():
                     resto.append(member)
                     continue
@@ -1052,10 +1133,16 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                             _olvidar_enlaces_por_quitar(copia)
                             usuarios_previos = _conservar_usuarios(copia, viva)
                             copia.commit()
-                    _colocar_base(restaurada, viva, en_crudo=en_crudo, ajustes_previos=ajustes_previos,
-                                  usuarios_previos=usuarios_previos)
+                    abrir_serie()
+                    try:
+                        _colocar_base(restaurada, viva, en_crudo=en_crudo, ajustes_previos=ajustes_previos,
+                                      usuarios_previos=usuarios_previos)
+                    except Exception:  # all or nothing: the live database is still the one there was
+                        nada_ha_cambiado()
+                        raise
                     base_colocada = True
                     sesiones_cerradas = es_sqlite
+            abrir_serie()
             tar.extractall(path=config_dir, members=resto, filter="data")
         if exacta:
             _quitar_claves_que_no_estaban(config_dir, set(members))
@@ -1065,6 +1152,10 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
             _cerrar_subidas_de_la_copia()
             _revocar_tokens_mcp(config_dir / _DB_NAME, ultimo_id_mcp)
             _forget_closed_trackers()
+    except _SinApuntar as exc:
+        return {"ok": False, "dry_run": False, "error": t(
+            "No se ha restaurado nada: no se pudo guardar antes la configuración actual ({motivo})",
+            motivo=texto_de_error(exc.__cause__))}
     except _UsuariosCambiaron:
         return {"ok": False, "dry_run": False, "error": t(
             "No se ha restaurado nada: un usuario cambió durante la restauración (por ejemplo, su contraseña). "
@@ -1074,6 +1165,9 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
             "No se ha restaurado nada: los ajustes cambiaron durante la restauración. Vuelve a intentarlo.")}
     except Exception as exc:
         logger.exception("La restauración de %s no se completó", path.name)
+        if guardada and primeras:
+            with suppress(OSError):  # again: what was unpacked may have replaced the note
+                _escribir_series(guardada.parent, primeras, abierta=True)
         # Con la base ya colocada, sus subidas en marcha impedirían restaurar la copia que lo deshace.
         if base_colocada:
             _cerrar_subidas_de_la_copia()
@@ -1094,6 +1188,8 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
         message += t(". Se han conservado {n} claves de la instalación actual que el backup no llevaba",
                      n=len(conservadas))
     message += donde_esta_lo_de_antes()
+    if guardada:
+        _cerrar_serie(guardada.parent, primeras[-_SERIES_GUARDADAS:])
     if sesiones_cerradas:
         message += t(". Se han cerrado todas las sesiones: vuelve a iniciar sesión")
     return {

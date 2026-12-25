@@ -11,6 +11,7 @@ import time
 from contextlib import closing
 from datetime import datetime, timezone
 from typing import Callable
+from urllib.parse import quote
 
 from ... import __version__
 from ...database import get_setting_canonical
@@ -766,8 +767,8 @@ def _leer_y_esperar(
         try:
             for line, cortada in lineas(stream):
                 safe_line = redact_secrets(line, secrets)
-                if cortada:  # it may end in the first part of a secret
-                    safe_line = safe_line[:-max(map(len, secrets), default=0) or None]
+                if cortada:  # it may end in the first part of a secret, as it is or quoted (longer)
+                    safe_line = safe_line[:-max((len(quote(s, safe="")) for s in secrets), default=0) or None]
                 registrar = salida.guardar(safe_line)
                 # Si guardar la línea falla (base bloqueada, disco lleno) se
                 # sigue leyendo: sin nadie vaciando la tubería, Uploadrr se
