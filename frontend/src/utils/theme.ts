@@ -11,7 +11,8 @@
  */
 
 export const THEMES = [
-  'hud', 'graphite', 'high-contrast', 'oled', 'terminal', 'cinema', 'neon', 'amber', 'slate', 'space',
+  'hud', 'graphite', 'high-contrast', 'oled', 'terminal', 'cinema', 'neon', 'amber', 'slate', 'space', 'lavender',
+  'coffee', 'light',
 ] as const
 export type Theme = (typeof THEMES)[number]
 export const DEFAULT_THEME: Theme = 'hud'
@@ -52,6 +53,9 @@ export function applyTheme(value: unknown): Theme {
   const root = document.documentElement
   if (current === DEFAULT_THEME) root.removeAttribute('data-theme')
   else root.setAttribute('data-theme', current)
+  // The phone's status bar takes the page's own background, or it stays dark over the light theme.
+  const background = getComputedStyle(root).getPropertyValue('--bg-base').trim()
+  if (background) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', background)
   for (const listener of listeners) listener(current)
   return current
 }

@@ -292,4 +292,7 @@ export const THEME_LABELS: Record<Theme, () => string> = {
   amber: () => t('Ámbar'),
   slate: () => t('Pizarra'),
   space: () => t('Espacio'),
+  lavender: () => t('Lavanda'),
+  coffee: () => t('Café'),
+  light: () => t('Claro (beta)'),
 }

@@ -9,6 +9,9 @@
  * nextlevelbuilder/ui-ux-pro-max-skill (MIT License, Copyright (c) 2024 Next Level Builder): its background, card,
  * border, accent and text colours, spread over our tokens; the lighter shades are derived from those.
  *
+ * Lavanda, Café and Claro start from the linear.app, warp and mercury palettes of VoltAgent/awesome-design-md (MIT
+ * License, Copyright (c) 2026 VoltAgent), adapted in the same way.
+ *
  * Each block also applies to an element with data-theme-preview="<id>": the theme picker's tiles paint themselves
  * with that theme's own tokens, so no colour is written twice and no inline style is needed.
  *
@@ -399,6 +402,168 @@
   --hud-table-solid: #0a0c1d;
 }
 
+/* ---- Lavanda: neutral near-black with a single lavender accent ---- */
+[data-theme-preview="lavender"],
+:root[data-theme="lavender"] {
+  color-scheme: dark;
+
+  --bg-base:         #010102;
+  --bg-surface:      #0f1011;
+  --bg-card:         rgba(255, 255, 255, 0.035);
+  --bg-card-hover:   rgba(255, 255, 255, 0.065);
+  --bg-input:        rgba(255, 255, 255, 0.05);
+  --bg-sidebar:      #08090a;
+  --bg-topbar:       rgba(1, 1, 2, 0.95);
+  --border:          rgba(52, 52, 58, 0.7);
+  --border-input:    rgba(255, 255, 255, 0.13);
+  --border-hover:    rgba(130, 143, 255, 0.5);
+  --text-primary:    #f7f8f8;
+  --text-secondary:  #d0d6e0;
+  --text-muted:      #8a8f98;
+  --text-accent:     #828fff;
+  --color-focus:     #828fff;
+  --scrim:           #000000;
+  --bg-raised:       #18191a;
+  --hud-fill:        rgba(15, 16, 17, .88);
+  --hud-fill-2:      rgba(12, 13, 14, .94);
+  --hud-line:        rgba(62, 62, 68, .65);
+  --hud-line-inner:  rgba(255, 255, 255, .03);
+  --hud-cyan:        #828fff;
+  --hud-ice:         #e3e6ff;
+  --hud-blue:        #3e3e5c;
+  --hud-glint:       #b9c0ff;
+  --hud-sky:         #939eff;
+  --hud-azure:       #5e6ad2;
+  --hud-deep:        #141516;
+  --hud-well:        #060607;
+  --hud-bar:         #050506;
+  --hud-panel-solid: #0f1011;
+  --hud-table-solid: #0d0e0f;
+}
+
+/* ---- Café: warm brown greys with a sand accent; status colours a step lighter, as its panels are less dark ---- */
+[data-theme-preview="coffee"],
+:root[data-theme="coffee"] {
+  color-scheme: dark;
+
+  --bg-base:         #2b2622;
+  --bg-surface:      #322d29;
+  --bg-card:         rgba(255, 245, 230, 0.04);
+  --bg-card-hover:   rgba(255, 245, 230, 0.075);
+  --bg-input:        rgba(255, 245, 230, 0.05);
+  --bg-sidebar:      #231f1b;
+  --bg-topbar:       rgba(43, 38, 34, 0.95);
+  --border:          rgba(201, 192, 173, 0.16);
+  --border-input:    rgba(201, 192, 173, 0.24);
+  --border-hover:    rgba(232, 196, 140, 0.5);
+  --text-primary:    #f7f5f0;
+  --text-secondary:  #dad2c1;
+  --text-muted:      #b5ad9f;
+  --text-accent:     #e8c48c;
+  --color-focus:     #f0d3a4;
+  --scrim:           #14110f;
+  --bg-raised:       #3f3a36;
+  --color-available:   #34d06f;
+  --color-compatible:  #34d06f;
+  --color-filled:      #c0b8aa;
+  --color-missing:   #f87171;
+  --color-error:     #f87171;
+  --color-info:      #7cb0ff;
+  --color-queued:    #7cb0ff;
+  --color-uploading: #c084fc;
+  --color-neutral:   #aea69c;
+  --hud-fill:        rgba(56, 51, 48, .8);
+  --hud-fill-2:      rgba(48, 43, 39, .9);
+  --hud-line:        rgba(201, 192, 173, .2);
+  --hud-line-inner:  rgba(255, 245, 230, .03);
+  --hud-cyan:        #e8c48c;
+  --hud-ice:         #f7ecd9;
+  --hud-blue:        #6b6156;
+  --hud-glint:       #f5ddb5;
+  --hud-sky:         #ebcb98;
+  --hud-azure:       #b98d52;
+  --hud-deep:        #383330;
+  --hud-well:        #1f1b18;
+  --hud-bar:         #26211e;
+  --hud-panel-solid: #332e2a;
+  --hud-table-solid: #302b27;
+}
+
+/* ---- Claro: the light one. It also turns round what the dark themes share: status shades, veils and shadows ---- */
+[data-theme-preview="light"],
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-base:                #f4f5fa;
+  --bg-surface:             #ffffff;
+  --bg-card:                rgba(40, 37, 59, 0.025);
+  --bg-card-hover:          rgba(40, 37, 59, 0.055);
+  --bg-input:               #ffffff;
+  --bg-sidebar:             #ffffff;
+  --bg-topbar:              rgba(251, 252, 253, 0.95);
+  --border:                 rgba(40, 37, 59, 0.13);
+  --border-input:           rgba(40, 37, 59, 0.24);
+  --border-hover:           rgba(82, 102, 235, 0.55);
+  --text-primary:           #28253b;
+  --text-secondary:         #554e7b;
+  --text-muted:             #565663;
+  --text-accent:            #4053d3;
+  --color-focus:            #4053d3;
+  --color-available:        #106430;
+  --color-missing:          #a22121;
+  --color-queued:           #1e4fbc;
+  --color-downloading:      #473fcf;
+  --color-pending:          #894305;
+  --color-error:            #a22121;
+  --color-uploading:        #792bbc;
+  --color-uploaded:         #106430;
+  --color-neutral:          #545863;
+  --color-compatible:       #106430;
+  --color-partial:          #894305;
+  --color-not-compat:       #99360a;
+  --color-filled:           #545863;
+  --color-info:             #1e4fbc;
+  --color-warning:          #894305;
+  --color-primary:          #4053d3;
+  --color-primary-hover:    #3345b8;
+  --color-req-pending:      #715200;
+  --color-indigo:           #473fcf;
+  --color-error-soft:       #a32020;
+  --color-error-pale:       #8f1d1d;
+  --color-available-soft:   #126431;
+  --color-available-pale:   #14532d;
+  --color-warning-soft:     #854706;
+  --color-warning-pale:     #713f12;
+  --color-accent-soft:      #1b4fb9;
+  --color-accent-pale:      #1e459c;
+  --color-downloading-soft: #4338ca;
+  --color-uploading-soft:   #7921c6;
+  --overlay-light:          #28253b;
+  --overlay-dark:           #2c2946;
+  --scrim:                  #171721;
+  --bg-raised:              #ffffff;
+  --bg-danger-deep:         #fbdfe1;
+  --shadow-card:            0 2px 8px rgba(40, 37, 59, 0.1);
+  --shadow-modal:           0 8px 32px rgba(40, 37, 59, 0.25);
+  --hud-fill:               rgba(255, 255, 255, .92);
+  --hud-fill-2:             rgba(253, 253, 255, .95);
+  --hud-line:               rgba(40, 37, 59, .15);
+  --hud-line-inner:         rgba(255, 255, 255, .6);
+  --hud-ok:                 #157a45;
+  --hud-warn:               #965208;
+  --hud-danger:             #c3263f;
+  --hud-cyan:               #5266eb;
+  --hud-ice:                #2f2a5c;
+  --hud-blue:               #b3b9dd;
+  --hud-glint:              #5266eb;
+  --hud-sky:                #4053d3;
+  --hud-azure:              #5266eb;
+  --hud-deep:               #edecfb;
+  --hud-well:               #f8f9fd;
+  --hud-bar:                #fbfcfd;
+  --hud-panel-solid:        #ffffff;
+  --hud-table-solid:        #fdfdff;
+}
 
 /* A thicker focus ring, set off from the control, so the keyboard position is never in doubt. The whole outline is
    set, with !important, because some components restyle their own focus (a cyan or 1 px ring): in this theme the
@@ -418,4 +583,19 @@
 }
 :root[data-theme="graphite"] .hud-app :is(.nav-item.active .nav-item-icon, .tree-expander:hover, .tree-expander:focus-visible) {
   filter: none;
+}
+
+/* The primary button's fill is translucent, made for white text on a dark page: on the light one it is solid. */
+:root[data-theme="light"] .hud-app .btn-primary {
+  background: var(--color-primary);
+}
+:root[data-theme="light"] .hud-app .btn-primary:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--color-primary-hover);
+}
+
+/* The same for a checked box or switch, whose mark is white. */
+:root[data-theme="light"] :is(
+  input[type="checkbox"]:checked, .asist-opcion-elegida > .asist-marca, .aj-interruptor__control:checked
+) {
+  background: var(--color-primary);
 }

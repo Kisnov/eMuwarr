@@ -33,6 +33,13 @@ describe('applying a theme', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('high-contrast')
   })
 
+  it("paints the phone's status bar with the theme's own background", () => {
+    document.head.innerHTML = '<meta name="theme-color" content="#0a0d14"><style>[data-theme="light"] { --bg-base: #f4f5fa }</style>'
+    applyTheme('light')
+    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#f4f5fa')
+    document.head.innerHTML = ''
+  })
+
   it('is remembered in this browser and restored at startup', () => {
     saveTheme('graphite')
     applyTheme('hud')

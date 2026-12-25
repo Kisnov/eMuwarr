@@ -90,3 +90,17 @@ describe('high contrast status colours', () => {
     for (const k of status) expect(contrast(tk[k], tk['--bg-base']), k).toBeGreaterThanOrEqual(7)
   })
 })
+
+describe('light theme status colours', () => {
+  it('turns round every shade the dark themes share, and each reads on a badge tinted with it', () => {
+    const own = block(themesCss, ':root[data-theme="light"]')
+    const shared = Object.keys(BASE).filter(k => /^--(color|overlay|shadow)-/.test(k) && k !== '--color-alert-strong')
+    expect(shared.filter(k => !(k in own))).toEqual([])
+
+    const tint = (color: string, page: string) => '#' + [1, 3, 5].map(i => Math.round(
+      parseInt(color.slice(i, i + 2), 16) * 0.22 + parseInt(page.slice(i, i + 2), 16) * 0.78).toString(16).padStart(2, '0')).join('')
+    const status = shared.filter(k => k.startsWith('--color-') && !/primary|focus/.test(k))
+    expect(status.length).toBeGreaterThan(20)
+    for (const k of status) expect(contrast(own[k], tint(own[k], own['--bg-base'])), k).toBeGreaterThanOrEqual(4.5)
+  })
+})
