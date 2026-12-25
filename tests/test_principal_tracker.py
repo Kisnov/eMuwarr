@@ -40,6 +40,11 @@ def test_the_chosen_one_goes_first_and_the_rest_keep_their_order(three):
     assert intake_folder.get_rules(three, 1)["trackers"] == ["mnv"]
 
 
+def test_a_key_removed_while_the_list_is_made_never_goes_out_empty(conn, monkeypatch):
+    monkeypatch.setattr(trackers, "tiene_clave", lambda conn, tracker: True)
+    assert requests.trackers_to_read(conn) == []
+
+
 @pytest.mark.parametrize("lose", ["pause", "key", "close"])
 def test_while_it_cannot_be_used_the_first_that_can_takes_its_place_and_the_choice_stays(three, monkeypatch, lose):
     _choose(three, "mnv")

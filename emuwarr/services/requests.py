@@ -28,7 +28,7 @@ from .request_readiness import _biblioteca, evaluate_request_readiness, refresh_
 from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
 from .tasks import start_task, finish_task
 from .tmdb_titles import tmdb_configured
-from .trackers import EMU, TRACKERS, Tracker, no_key_reason, with_key
+from .trackers import EMU, TRACKERS, Tracker, in_order, no_key_reason, with_key
 from .settings import ajuste_de_tracker, is_paused, saved_tracker_key
 from .compatibility import (
     match_request_to_library,
@@ -161,7 +161,9 @@ def upsert_request(
 def trackers_to_read(conn: sqlite3.Connection) -> list[tuple[Tracker, str]]:
     """The trackers whose open requests are read now, in order, each with its API key: those with a key and a
     requests API."""
-    return [(tr, ajuste_de_tracker(conn, "api_key", tr.id) or "") for tr in with_key(conn) if tr.has_requests_api]
+    # One read of each key: asked first whether it is there and read after, a key removed meanwhile would go out empty.
+    keys = ((tr, ajuste_de_tracker(conn, "api_key", tr.id)) for tr in in_order(conn) if tr.has_requests_api)
+    return [(tr, key) for tr, key in keys if (key or "").strip()]
 
 
 # Set once every request has been re-matched; without it, the next startup does it again.
