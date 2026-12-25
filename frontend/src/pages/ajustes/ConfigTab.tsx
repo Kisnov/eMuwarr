@@ -288,7 +288,7 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
       const onHold = principalOnHold(s, form.principalTracker)
       const paused = withKey.filter(o => isPaused(s, o.id))
       return {
-        status: onHold ? { tone: 'aviso', text: t('Elige otro tracker principal') }
+        status: onHold && withKey.length ? { tone: 'aviso', text: t('Elige otro tracker principal') }
           : { tone: !anyTrackerHasKey(s) ? 'falta' : paused.length < withKey.length ? 'ok' : 'neutro', text: t('{n} de {total} con clave', { n: withKey.length, total: open.length }) },
         facts: withKey.length ? <>
           {options.length > 1 && <Fact k={t('Principal')}>{options.find(o => o.id === form.principalTracker)?.nombre ?? automaticPrincipal(s)}</Fact>}

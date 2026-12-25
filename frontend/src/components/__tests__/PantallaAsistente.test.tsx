@@ -587,6 +587,11 @@ describe('película', () => {
         await show(item, true)
         await esperar(() => boton('Subir a N.O.B.S')?.disabled === false)
         expect(boton('Ya lo he comprobado: subir')).toBeFalsy()
+        // Nor does it come back with the earlier tracker, where another season may be chosen by then.
+        await pulsar(box('N.O.B.S'))
+        await pulsar(box('eMuwarez'))
+        await esperar(() => boton('Subir a eMuwarez')?.disabled === false)
+        expect(boton('Ya lo he comprobado: subir')).toBeFalsy()
         expect(m(subidas.queueUpload).mock.calls.map(c => c[8])).toEqual(['emu'])
       })
 

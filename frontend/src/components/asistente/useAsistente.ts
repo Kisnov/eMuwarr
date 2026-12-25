@@ -74,9 +74,10 @@ export interface PropsAsistente {
 // Lo que una petición deja elegido en el asistente: su temporada o capítulo, y su tracker como destino.
 export type PreseleccionDePeticion = { season?: number | null; episode?: number | null; tracker?: string | null }
 
-// Lo editado en unos campos, tal como se guarda por elemento.
 // A choice of trackers, whatever its order.
 const idsDe = (trackers: readonly { id: string }[]) => trackers.map(d => d.id).sort().join(',')
+
+// Lo editado en unos campos, tal como se guarda por elemento.
 const fieldAdjustments = (f: NomenclatureFields): Ajustes =>
   ({ source: f.source, provider: f.provider, tag: f.tag, title: f.title })
 
@@ -430,7 +431,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // El tracker cuya última subida de esto quedó incierta: se pregunta antes de volver a subir (ConfirmarIncierta).
   // `yaSubido`: its torrent is on the tracker for sure (the dialog says so); `reenviable`: its resend can seed it.
   const [preguntaIncierta, setIncierta] = useState<{
-    id: string; nombre: string; destinos: string; titulo: string; yaSubido?: boolean; reenviable?: boolean; jobId?: number | null
+    id: string; nombre: string; targetId: number; destinos: string; titulo: string; yaSubido?: boolean; reenviable?: boolean; jobId?: number | null
   } | null>(null)
   // Las comprobaciones van con las normas del primero de los elegidos; las de cada uno, en `reglas`.
   const trackerPrincipal = destinos[0]?.id ?? 'emu'
@@ -440,8 +441,9 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const trackerDelPack = esTanda(seleccion) && targetId != null ? trackerDe(targetId) : trackerPrincipal
   // Every tracker ticked is probed at the end of the checks (one check each); one that isn't ticked isn't asked.
   const destinosIds = destinos.map(d => d.id).join(',')
-  // The answer is about the trackers it was asked with: if they change meanwhile (Ajustes), the question goes.
-  const incierta = preguntaIncierta?.destinos === idsDe(destinos) ? preguntaIncierta : null
+  // Its answer uploads what is chosen now: if that or its trackers change meanwhile (Ajustes), the question goes for good.
+  const incierta = preguntaIncierta?.targetId === targetId && preguntaIncierta?.destinos === idsDe(destinos) ? preguntaIncierta : null
+  useEffect(() => { if (preguntaIncierta && !incierta) setIncierta(null) }, [preguntaIncierta, incierta])
   const {
     checks, checksLoading, checksError, liveChecks, runChecks: comprobar, anterior: checksAnteriores,
   } = useComprobaciones(targetId, proveedorElegido, trackerPrincipal, destinosIds)
@@ -1425,7 +1427,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         if (r.status === 'incierta') {
           setUploadMsg(`✗ ${r.errors.join(' ')}${yaEnCola()}`)
           setIncierta({ id: tracker, nombre, titulo: fila?.title ?? item.title,
-            destinos: idsDe(destinos.filter(d => !encolados.some(e => e.id === d.id))),
+            targetId, destinos: idsDe(destinos.filter(d => !encolados.some(e => e.id === d.id))),
             yaSubido: !!r.ya_subido, reenviable: !!r.puede_reenviar_qbit, jobId: r.incierta_job_id ?? null })
           return
         }

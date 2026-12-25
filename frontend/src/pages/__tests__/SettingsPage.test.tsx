@@ -830,6 +830,16 @@ describe('Configuración: overview, areas and address', () => {
     expect(openAreas()).toEqual(['trackers'])
   })
 
+  it('with no key left at all, the trackers row says so instead of asking for another main one', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => ({
+      ...structuredClone(AJUSTES), principal_tracker: 'nobs', principal_in_use: 'emu', emu_api_key_configured: false, emu_api_key_masked: null,
+      other_trackers: AJUSTES.other_trackers.map(o => ({ ...o, configured: false, masked: null })),
+    }))
+    await montar()
+    expect(state('trackers')?.textContent).toBe('0 de 3 con clave')
+    expect(state('trackers')?.className).toContain('aj-estado--falta')
+  })
+
   it('without the eMuwarez key but with another tracker\'s, the strip does not ask for it: that upload goes ahead', async () => {
     // The backend asks each upload for its own tracker's key (upload_preflight.errores_de_claves): N.O.B.S has one.
     vi.mocked(fetchSettings).mockImplementation(async () => ({
