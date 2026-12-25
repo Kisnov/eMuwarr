@@ -605,10 +605,8 @@
   --source-link-rest: var(--text-primary);
 }
 
-/* The veil over a backdrop image is thin at the top: dark text there needs its own, like the hero's buttons. */
-:root[data-theme="light"] .detail-hero .dsub-lote {
-  padding: 5px 10px;
-  border-radius: var(--radius-button);
-  background: color-mix(in srgb, var(--bg-base) 82%, transparent);
-  backdrop-filter: blur(6px);
+/* The dark veil over a backdrop image is thin at the top, where dark text can't be read over a dark picture. Here the
+   picture is only a hint, so whatever sits on it reads. */
+:root[data-theme="light"] .detail-hero::after {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bg-base) 90%, transparent) 0%, var(--bg-base) 88%);
 }
