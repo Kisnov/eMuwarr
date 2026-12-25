@@ -41,7 +41,9 @@ describe('NovedadesTrasActualizar', () => {
     const enlace = document.querySelector<HTMLAnchorElement>('a.novedades-estrella')!
     expect(enlace.href).toBe('https://github.com/Kisnov/eMuwarr')
     expect(enlace.target).toBe('_blank')
+    await pulsar(enlace)
     expect(marcarNovedadesVistas).not.toHaveBeenCalled()
+    expect(texto()).toContain('Servidor MCP')
   })
 
   it('waits for the first-run tour to end', async () => {
