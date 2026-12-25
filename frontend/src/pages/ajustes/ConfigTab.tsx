@@ -789,7 +789,8 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
     const tracker = awaitedTracker.current
     if (!formReady || !tracker) return
     awaitedTracker.current = null
-    if (area === 'trackers') openArea(area, trackerRow(tracker))
+    // Not over a search typed meanwhile: the next letters would go into that row's key.
+    if (area === 'trackers' && !consulta) openArea(area, trackerRow(tracker))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the settings arrive
   }, [formReady])
 

@@ -2677,6 +2677,20 @@ describe('Configuración: nothing unsaved is lost, and the recovery tools stay r
     expect(document.querySelector('[aria-controls="aj-tracker-mnv"]')!.getAttribute('aria-expanded')).toBe('false')
   })
 
+  it('that row does not open over a search typed while the settings arrive: the focus stays in the search', async () => {
+    vi.mocked(fetchSettings).mockRejectedValue(new Error('sin conexión'))
+    await montar(false, '/settings/tracker-nobs')
+    let arrive: (s: SettingsData) => void = () => {}
+    vi.mocked(fetchSettings).mockImplementation(() => new Promise(r => { arrive = r }))
+    await pulsar(boton('Reintentar', 'trackers'))
+    await escribir(searchBox(), 'qbit')
+    searchBox().focus()
+    await act(async () => { arrive(structuredClone(AJUSTES)) })
+    await act(async () => { for (let i = 0; i < 3; i++) await new Promise(r => requestAnimationFrame(() => r(null))) })
+    expect(searchBox().value).toBe('qbit')
+    expect(document.activeElement).toBe(searchBox())
+  })
+
   it('«Guardar» saves the notifications first and the form only once they answered, so its answer is the one kept', async () => {
     await montar()
     await escribir(campo('Tag'), 'Nuevo')

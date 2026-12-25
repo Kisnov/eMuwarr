@@ -490,8 +490,9 @@ describe('película', () => {
       const asked = m(subidas.fetchElegibilidad).mock.calls.length
       await show(PELICULA, true)
       await esperar(() => m(subidas.fetchElegibilidad).mock.calls.length > asked)
-      // Even before the answer it can't go up to the earlier main tracker.
-      expect(boton('Subir a eMuwarez')).toBeFalsy()
+      // Until the answer nothing goes up, the earlier main tracker included.
+      expect(boton('Subir a eMuwarez')!.disabled).toBe(true)
+      expect(texto()).toContain('Mirando a qué trackers puedes subir…')
       await act(async () => rules.resolver({ trackers: [rule('nobs', true), rule('emu', true)], capitulos: [] }))
       await esperar(() => boton('Subir a N.O.B.S')?.disabled === false)
       expect(m(subidas.runUploadChecks).mock.lastCall![4]).toBe('nobs')
@@ -594,6 +595,25 @@ describe('película', () => {
         expect(boton('Ya lo he comprobado: subir')).toBeFalsy()
         expect(m(subidas.queueUpload).mock.calls.map(c => c[8])).toEqual(['emu'])
       })
+
+    it('a film whose trackers end up the same keeps its question and its checks', async () => {
+      m(subidas.queueUpload).mockResolvedValue({ status: 'incierta', job: null, errors: ['Se cortó.'], incierta_job_id: 41 } as never)
+      lista('nobs', 'emu'); answer(rule('nobs', false), rule('emu', true))
+      await abrir(PELICULA)
+      await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => boton('Subir a eMuwarez')?.disabled === false)
+      await pulsar(boton('Subir a eMuwarez'))
+      await esperar(() => boton('Ya lo he comprobado: subir'))
+      const checks = m(subidas.runUploadChecks).mock.calls.length
+      await show(PELICULA, false)
+      lista('nobs', 'emu', 'mnv'); answer(rule('nobs', false), rule('emu', true), rule('mnv', true))
+      const asked = m(subidas.fetchElegibilidad).mock.calls.length
+      await show(PELICULA, true)
+      await esperar(() => m(subidas.fetchElegibilidad).mock.calls.length > asked && boton('Ya lo he comprobado: subir')?.disabled === false)
+      expect(m(subidas.runUploadChecks).mock.calls.length).toBe(checks)
+      expect(boton('Subir a eMuwarez')?.disabled).toBe(false)
+    })
 
     it('a pack whose leftover tracker refuses it now is not stuck: it starts with the usual ones', async () => {
       m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)

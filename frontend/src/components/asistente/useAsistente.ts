@@ -252,6 +252,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // The list it answered for (or failed: then eMuwarez's rule, as always): an answer for an earlier list doesn't count.
   const [miradaDe, setMiradaDe] = useState<string | null>(null)
   const elegibilidadMirada = miradaDe === trackersMirados
+  const [huboMirada, setHuboMirada] = useState(false)  // some list was answered for (or failed)
   useEffect(() => {
     setElegibilidad(null); setMiradaDe(null)
     // Una serie se sube en tanda de temporadas: lo que un tracker no admite lo salta el servidor al encolar.
@@ -260,7 +261,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     fetchElegibilidad(item.id)
       .then(r => { if (vigente) setElegibilidad(r) })
       .catch(() => { /* sin respuesta, la regla de eMuwarez, como siempre */ })
-      .finally(() => { if (vigente) setMiradaDe(trackersMirados) })
+      .finally(() => { if (vigente) { setMiradaDe(trackersMirados); setHuboMirada(true) } })
     return () => { vigente = false }
   }, [item.id, hayOtros, isSeries, trackersMirados])
   // A season opened on its own: step 0 waits to know what each tracker accepts, as a series does (temporadasMiradas):
@@ -271,8 +272,9 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     activo: hayOtros && isSeries, ids: seasons.map(s => s.id), trackers: trackersMirados,
   })
   const temporadasMiradas = destinosListos && temporadasLeidas
-  // Nothing of a series or a season goes up while its rules are asked again: which tracker takes what isn't known.
-  const mirandoNormas = needsSelection && !(isSeries ? temporadasMiradas : capitulosMirados)
+  // Nothing goes up while the rules are asked again: which tracker takes what isn't known. A film opened just now
+  // doesn't wait for them: it starts with the principal, and each tracker's own rules are read anyway.
+  const mirandoNormas = !(isSeries ? temporadasMiradas : capitulosMirados) && (needsSelection || huboMirada)
   // Las normas de cada tracker para un elemento de este asistente (el abierto, una temporada o un capítulo suyo);
   // undefined si no se sabe (un solo tracker, o aún sin respuesta).
   const reglasDe = (id: number | null): ReglasConNombre[] | undefined => {
@@ -282,14 +284,14 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     if (id === item.id) return elegibilidad.trackers
     return elegibilidad.capitulos.find(c => c.item_id === id)?.trackers
   }
-  // A film or an episode opened on its own: its starting trackers once it is known which ones accept it. Until then,
-  // or if that can't be read, the list's principal: never the one before it was changed in Ajustes.
+  // A film or an episode opened on its own: its starting trackers once it is known which ones accept it. If that
+  // can't be read, the principal: an earlier answer's could be the one before it was changed in Ajustes.
   useEffect(() => {
-    if (needsSelection || !destinosListos || elegidosAMano.current || colaParcial.current) return
+    if (needsSelection || !(elegibilidad || elegibilidadMirada) || elegidosAMano.current || colaParcial.current) return
     setTrackersElegidos(trackersGuardados(item.id, elegibilidad?.trackers)
       ?? destinosDeEntradaDeVarios([elegibilidad?.trackers], principal, preselect?.tracker))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the draft is read once, when the eligibility arrives
-  }, [needsSelection, destinosListos, trackersMirados, elegibilidad, elegibilidadMirada, setTrackersElegidos, preselect?.tracker])
+  }, [needsSelection, elegibilidad, elegibilidadMirada, setTrackersElegidos, preselect?.tracker])
   // La descripción propia (BBCode) del Resumen: la misma para todos los trackers, salvo los que tengan la suya.
   const [descripcion, setDescripcion] = useState('')
   // La plantilla de Configuración: con ella empieza la de cada contenido.
