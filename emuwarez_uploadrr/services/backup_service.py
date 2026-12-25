@@ -614,12 +614,16 @@ def _tipo_de_copia(nombre: str) -> str:
     return "subida" if nombre.startswith(PREFIJO_SUBIDA) else "manual"
 
 
-def _retirar_antiguas(carpeta: Path, prefijo: str, conservar: int, salvo: tuple[str, ...] = ()) -> list[str]:
-    """Borra las copias con ese prefijo más antiguas y deja las `conservar` últimas (mínimo 1), sin contar `salvo`."""
+def _retirar_antiguas(carpeta: Path, prefijo: str, conservar: int, salvo: tuple[str, ...] = (),
+                      originales: tuple[str, ...] = ()) -> list[str]:
+    """Borra las copias con ese prefijo más antiguas y deja las `conservar` últimas (mínimo 1), sin contar `salvo`.
+    `originales` are never deleted, but they do count when they are among the last ones."""
     # El nombre lleva la fecha: ordena como el tiempo aunque el fichero se haya copiado o tocado.
     copias = sorted(c for c in carpeta.glob(f"{prefijo}*.tar.gz") if c.name not in salvo)
     retiradas = []
     for vieja in copias[:max(0, len(copias) - max(1, conservar))]:
+        if vieja.name in originales:
+            continue
         vieja.unlink(missing_ok=True)
         retiradas.append(vieja.name)
     return retiradas
@@ -656,9 +660,9 @@ def _apuntar_serie(carpeta: Path, copia: str, *, abierta: bool) -> None:
 def _retirar_las_de_antes(carpeta: Path, *salvo: str) -> None:
     """Without the originals of the last series."""
     try:
-        salvo = (*salvo, *_leer_series(carpeta)[0])
+        originales = tuple(_leer_series(carpeta)[0])
         for prefijo in (PREFIJO_ANTES_DE_RESTAURAR, PREFIJO_NO_RESTAURABLE):
-            _retirar_antiguas(carpeta, prefijo, _COPIAS_ANTES_DE_RESTAURAR, salvo=salvo)
+            _retirar_antiguas(carpeta, prefijo, _COPIAS_ANTES_DE_RESTAURAR, salvo=salvo, originales=originales)
     except OSError as exc:  # no reason to refuse the restore
         logger.warning("No se pudieron borrar las copias antiguas: %s", texto_de_error(exc))
 

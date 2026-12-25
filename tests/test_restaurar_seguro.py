@@ -1202,6 +1202,15 @@ def test_varios_reintentos_muy_separados_no_pierden_lo_que_habia(cfg, tmp_path, 
     assert "despues" in [_marca_guardada(c, tmp_path) for c in copias]
 
 
+@pytest.mark.usefixtures("un_minuto_por_copia")
+def test_sin_fallos_solo_quedan_las_ultimas_copias(cfg, tmp_path):
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    hechas = [_aplicar(archivo)["copia_previa"] for _ in range(12)]
+
+    copias = backup_service.get_backup_dir().glob("emuwarez_config_antes_de_restaurar_*")
+    assert sorted(c.name for c in copias) == hechas[-6:]  # the last five and the one just made
+
+
 def test_el_apunte_de_las_series_no_crece_sin_limite(cfg, tmp_path):
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     assert all(_aplicar(archivo)["ok"] for _ in range(7))
