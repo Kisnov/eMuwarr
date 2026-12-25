@@ -22,9 +22,11 @@ at a release. Never commit or open a PR to `main`. Rules in `AGENTS.md` win over
 - Never put a real upload group or release name in code, tests, fixtures, docs or PRs: use `GRUPO`
   (`git grep -i` before committing). Never name the external project an idea came from: describe eMuwarr's problem.
 
-## 3. Self-review before the first push
-`/code-review medium <branch>` (`high` for a migration, the upload path or the Uploadrr contract). Fix real findings,
-drop false positives.
+## 3. Review before the first push
+- `/code-review medium <branch>` (`high` for a migration, the upload path or the Uploadrr contract). Fix real findings,
+  drop false positives.
+- Then a reviewer that didn't write the code (another session or a subagent) gets only the diff and the PR description,
+  not the reasons behind them. Fix what it finds before opening the PR.
 
 ## 4. Verify
 `emuwarr-verify`, plus `emuwarr-uploadrr-contract` when the change crosses the app and `uploadrr/`, `emuwarr-migration`
@@ -35,34 +37,44 @@ for schema changes, `emuwarr-frontend-check` for a new page or panel. Check AGEN
   and the squash commit takes it.
 - Body: the headings of `.github/pull_request_template.md` (`Qué cambia`, `Cómo se ha probado`, `Issue`, its two
   checkboxes), the text under them in English. Say which checks were skipped and why.
-- Codex and Gitar review a PR when it opens. CodeRabbit only when asked: comment `@coderabbitai review`.
+- Codex and Gitar review a PR when it opens, Gitar also on every push, and CodeRabbit only when asked.
 - CodeRabbit's free plan skips PRs over 100 files: open a review-only PR against a base that already holds the bulk.
 - A `:pr-<n>` image is built only with the `imagen` label, and only for branches of this repo: add it when the change
   must be tried on a real install before merging (e.g. a migration that rewrites data). Everything else is tried on `:dev`.
 
-## 6. Bot reviews: CodeRabbit, Codex, Gitar
-- Don't poll in a loop; wait for a PR event or come back later.
-- CodeRabbit gives about one review an hour, shared by all PRs, and a request while rate-limited is not queued.
-  Small frontend-only or workflow PRs don't wait for it.
-- Each thread: fix it or reply with the reason. Major/Critical: fix now, with a test that fails without the fix.
-  Minor/nitpick: reply; the fix rides on the next push that happens anyway. Batch fixes into one push.
-- Never resolve a CodeRabbit thread yourself: wait for its OK. If it says the finding is not resolved, fix it or
-  leave the accepted limit to the maintainer.
-- To ask for a CodeRabbit review, post `@coderabbitai review` alone, once CI is green and every thread is answered, after
-  checking the head isn't already reviewed ("up to <sha>" in its summary).
-- Codex reviews on open only: ask for the final head with `@codex review`. Gitar reviews every push.
-- Before arguing with a finding, read the path rules in `.coderabbit.yaml` and `docs/review-facts.md`.
+## 6. When a PR goes in
+This is the only copy of the rule: other pages link here. On trial until 2027-01-23, when the maintainer decides if it stays.
+All four, on the last version:
+1. GitHub's checks are green.
+2. A reviewer that didn't write the code has reviewed it (step 3).
+3. Codex has reviewed it and nothing important is left: ask with `@codex review`, since on its own it only reviews a PR
+   when it opens. If it doesn't answer, a second independent reviewer does it.
+4. Every reviewer's comment has an answer.
 
-## 7. Merge (maintainer only)
-When CI is green on the head, the self-review is done and every bot thread is answered:
-- Re-read the threads right then: list each thread's last comment author and read every one not by the maintainer,
-  resolved ones included (a bot can reply inside a resolved thread). REST:
+A PR is **delicate** when it changes how an upload is sent (anything in `uploadrr/` except its tests and docs,
+`services/upload_execution/`, `services/upload_queue.py` or the contract between the two), rewrites stored data, or
+touches keys or access. It also needs:
+- One CodeRabbit round: post `@coderabbitai review` alone, once the checks are green and every comment is answered.
+  Fix what matters, answer the rest. It gives about one review an hour for all PRs and doesn't queue a refused request.
+- A new independent reviewer that reads the final version whole, right before merging, hand-resolved conflicts included.
+
+At most three PRs open at a time, only one of them touching uploads.
+
+Dependabot's PRs don't count: they follow [their own automation](../../../docs/verification.md#ci-and-review-images).
+
+Answering comments:
+- Major/Critical: fix now, with a test that fails without the fix. Minor: reply, and let the fix ride on the next push.
+- Never resolve a CodeRabbit thread yourself. If it says the finding stands, fix it or ask the maintainer.
+- Read `.coderabbit.yaml` (path rules) and `docs/review-facts.md` before arguing with a finding.
+- Don't poll in a loop: wait for a PR event or come back later.
+
+## 7. Merge (the maintainer, or a session working for them)
+- Re-read the comments right then, resolved threads included (a bot can reply inside one):
   `gh api repos/Kisnov/eMuwarr/pulls/<n>/ccr/review_threads` where GraphQL is unavailable; otherwise `gh api graphql`
   on `reviewThreads{isResolved comments(last:1){author{login}}}`.
-- Squash, pinned to the head: `gh api -X PUT repos/Kisnov/eMuwarr/pulls/<n>/merge -f merge_method=squash -f sha=<head>`.
-  A merge commit only for `multitracker` or `release/*` into `dev`.
-- Ask the maintainer instead when a check fails, a finding is left as an accepted limit, or the change needs a test on
-  a real install first.
+- Squash, pinned to the head: `gh api -X PUT repos/Kisnov/eMuwarr/pulls/<n>/merge -f merge_method=squash -f sha=<head>
+  -f commit_title="<PR title> (#<n>)" -f commit_message=""`. A merge commit only for `multitracker` or `release/*`.
+- Ask the maintainer only when a check fails, an important finding stays unfixed, or the change needs a real install first.
 
 ## 8. After merge
 - Delete the branch or worktree. A stacked PR keeps its old base: retarget it to `dev`.
