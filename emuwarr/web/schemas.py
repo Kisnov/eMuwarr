@@ -627,6 +627,8 @@ class EmuProfileResponse(BaseModel):
     updated_at: Optional[str] = None
     error: Optional[str] = None
     otros: list["EmuProfileResponse"] = []
+    # The principal tracker's id: the top bar links to its account. Only in the answer itself, not in `otros`.
+    principal: Optional[str] = None
 
 
 class AccountPointResponse(BaseModel):

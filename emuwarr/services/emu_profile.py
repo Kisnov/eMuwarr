@@ -21,7 +21,7 @@ from ..integrations.emu import clave_rechazada, emu_get_user
 from .account_alerts import notify_changes
 from .profile_history import _int, _number, save_snapshot
 from .settings import set_setting
-from .trackers import EMU, TRACKERS, Tracker, tiene_clave
+from .trackers import EMU, TRACKERS, Tracker, principal, tiene_clave
 from .settings import ajuste_de_tracker
 
 logger = logging.getLogger(__name__)
@@ -46,7 +46,7 @@ def profiles(conn: sqlite3.Connection, *, refresh: bool = False, cached_only: bo
     reads shares one ESPERA_A_OTRA for the whole call: with several stuck, the Panel still answers within it."""
     limite = time.monotonic() + ESPERA_A_OTRA
     emu = get_profile(conn, refresh=refresh, cached_only=cached_only, limite=limite)
-    return {**emu, "otros": [get_profile(conn, refresh=refresh, tracker=t, cached_only=cached_only, limite=limite)
+    return {**emu, "principal": principal(conn).id, "otros": [get_profile(conn, refresh=refresh, tracker=t, cached_only=cached_only, limite=limite)
                              for t in TRACKERS.values() if t is not EMU and tiene_clave(conn, t)]}
 
 

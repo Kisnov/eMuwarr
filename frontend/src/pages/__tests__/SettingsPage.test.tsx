@@ -437,6 +437,51 @@ describe('Configuración: the shared form', () => {
     expect(vi.mocked(updateSettings).mock.calls[1][0]).not.toHaveProperty('tracker_paused')
   })
 
+  it('the principal tracker is chosen in Subida, travels only when changed and says when it cannot be used', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => (
+      { ...structuredClone(AJUSTES), principal_tracker: '', principal_in_use: 'emu' }))
+    vi.mocked(updateSettings).mockImplementation(async () => (
+      { ...structuredClone(AJUSTES), principal_tracker: 'nobs', principal_in_use: 'emu', paused_trackers: ['nobs'] }))
+    await montar()
+    const principal = () => [...document.querySelectorAll('[data-area="subida"] label')]
+      .find(l => l.textContent?.startsWith('Tracker principal'))!.closest('.form-group')!.querySelector('select')!
+    const opciones = () => [...principal().options].map(o => o.textContent)
+    // None chosen yet: it doesn't pass for a choice of eMuwarez.
+    expect(principal().value).toBe('')
+    expect(opciones()).toEqual(['Automático (eMuwarez)', 'eMuwarez', 'N.O.B.S'])  // Milnueve has no key
+    await escribir(campo('URL del WebUI'), 'http://qbit.local:8080')
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[0][0]).not.toHaveProperty('principal_tracker')
+
+    // Another tab chose N.O.B.S and paused it: this form takes it, and says which one stands in.
+    expect(principal().value).toBe('nobs')
+    expect(opciones()).toEqual(['Automático', 'eMuwarez', 'N.O.B.S (en pausa)'])
+    const area = document.querySelector('[data-area="subida"]')!
+    expect(area.querySelector('.aj-campo__aviso')?.textContent)
+      .toBe('N.O.B.S no se puede usar ahora (en pausa): mientras tanto se usa eMuwarez. Elige otro si no va a volver.')
+    expect(principal().getAttribute('aria-describedby')).toContain(area.querySelector('.aj-campo__aviso')!.id)
+    await escribir(principal(), 'emu')
+    expect(area.querySelector('.aj-campo__aviso')).toBeNull()
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[1][0].principal_tracker).toBe('emu')
+  })
+
+  it('with every tracker paused, the chosen principal has no stand-in to name', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => (
+      { ...structuredClone(AJUSTES), principal_tracker: 'nobs', principal_in_use: 'emu', paused_trackers: ['emu', 'nobs'] }))
+    await montar()
+    expect(document.querySelector('[data-area="subida"] .aj-campo__aviso')?.textContent)
+      .toBe('N.O.B.S no se puede usar ahora (en pausa) y no hay otro que lo sustituya.')
+  })
+
+  it('with a single tracker there is no principal to choose', async () => {
+    const solo = structuredClone(AJUSTES)
+    vi.mocked(fetchSettings).mockImplementation(async () => ({
+      ...solo, principal_tracker: '', principal_in_use: 'emu', other_trackers: solo.other_trackers!.map(o => ({ ...o, configured: false })) }))
+    await montar()
+    expect([...document.querySelectorAll('label')].some(l => l.textContent?.startsWith('Tracker principal'))).toBe(false)
+  })
+
   it('a closed tracker says so and only lets its saved key be removed', async () => {
     vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), closed_trackers: ['emu', 'nobs'] }))
     await montar()

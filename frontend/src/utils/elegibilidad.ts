@@ -12,24 +12,29 @@ export function admiten(reglas: readonly ReglasConNombre[]): string[] {
   return reglas.filter(r => r.permitido).map(r => r.nombre)
 }
 
-// Los destinos marcados de entrada en el Resumen: eMuwarez si lo admite (lo de siempre); si no, los que lo admiten.
-// Si no lo admite ninguno, eMuwarez: sus comprobaciones dirán por qué, como hasta ahora. Without eMuwarez's key it is
-// not in the list: the first tracker that takes it, never all of them, as an upload is public.
+// El principal de una lista del servidor (trackers, normas): el que va primero. Sin lista, eMuwarez.
+export const principalDe = (ids: readonly string[]): string => ids[0] ?? 'emu'
+
+// Los destinos marcados de entrada en el Resumen: el principal si lo admite, o si no lo admite ninguno (sus
+// comprobaciones dirán por qué). If it doesn't, the first that does, never all of them, as an upload is public; only
+// what eMuwarez itself refuses starts with every tracker that takes it, as always.
 export function destinosDeEntrada(reglas: readonly ReglasConNombre[]): string[] {
+  const principal = principalDe(reglas.map(r => r.tracker))
   const si = reglas.filter(r => r.permitido).map(r => r.tracker)
-  if (si.length === 0 || si.includes('emu')) return ['emu']
-  return reglas.some(r => r.tracker === 'emu') ? si : [si[0]]
+  if (si.length === 0 || si.includes(principal)) return [principal]
+  return principal === 'emu' ? si : [si[0]]
 }
 
-// Los de entrada de varios (una tanda, un lote): los de cada uno, juntos. Sin saber de uno, eMuwarez.
+// Los de entrada de varios (una tanda, un lote): los de cada uno, juntos. Sin saber de uno, el `principal`.
 // `dePeticion`: el tracker de la petición desde la que se abrió. Lo que se pide allí se sube allí: es el destino de
 // cada uno que admite (o del que aún no se sabe); los demás, con los suyos de siempre.
 export function destinosDeEntradaDeVarios(
-  reglas: readonly (readonly ReglasConNombre[] | undefined)[], dePeticion?: string | null,
+  reglas: readonly (readonly ReglasConNombre[] | undefined)[], principal: string, dePeticion?: string | null,
 ): string[] {
-  const suyo = dePeticion ?? 'emu'
-  return [...new Set(reglas.flatMap(r =>
-    !r || r.some(x => x.tracker === suyo && x.permitido) ? [suyo] : destinosDeEntrada(r)))]
+  return [...new Set(reglas.flatMap(r => {
+    if (!r) return [dePeticion ?? principal]
+    return dePeticion && r.some(x => x.tracker === dePeticion && x.permitido) ? [dePeticion] : destinosDeEntrada(r)
+  }))]
 }
 
 // «DARK, Lat-Team»: the chosen ones that don't take eMuwarez's name (Uploadrr names it by their rules); null if none.

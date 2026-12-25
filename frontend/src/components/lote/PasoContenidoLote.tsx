@@ -31,7 +31,7 @@ function partesDelTitulo(item: LibraryItemResponse): { nombre: string; parte: st
 
 export function PasoContenidoLote({
   elementos, marcadas, onAlternar, onContinuar, expandiendo = null, avisos = [], peticiones, peticionDe,
-  onElegirPeticion, elegibilidad = SIN_ELEGIBILIDAD, comprobandoIdiomas = false,
+  onElegirPeticion, elegibilidad = SIN_ELEGIBILIDAD, comprobandoIdiomas = false, sinTrackers = false,
 }: {
   elementos: readonly LibraryItemResponse[]
   marcadas: ReadonlySet<number>
@@ -39,6 +39,8 @@ export function PasoContenidoLote({
   elegibilidad?: ReadonlyMap<number, readonly ReglasConNombre[]>
   // Aún no han respondido todos: no se cambia ni se continúa, que de ellos salen las que entran.
   comprobandoIdiomas?: boolean
+  // The list of trackers couldn't be read: still waiting, but not «mirando».
+  sinTrackers?: boolean
   onAlternar: (id: number) => void
   onContinuar: () => void
   // Mientras se cargan las temporadas de las series marcadas: cuántas series van de cuántas.
@@ -118,7 +120,7 @@ export function PasoContenidoLote({
           : t('{n} de {total} marcadas · máximo {max} por lote', { n: formatNumero(n), total: formatNumero(elementos.length), max: MAX_ELEMENTOS_LOTE })}
       </p>
       <div className="asist-pie asist-pie-fin">
-        {comprobandoIdiomas && (
+        {comprobandoIdiomas && !sinTrackers && (
           <span className="text-muted asist-t12" role="status">
             <span className="spinner asist-spinner-14" /> {t('Mirando qué admite cada tracker…')}
           </span>

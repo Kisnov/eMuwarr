@@ -7,6 +7,7 @@ import { DetailHero, DetailPoster, DetailTitle, DetailTitleText } from '../Detai
 import { IconoDesplegar, IconoTipo } from '../Iconos'
 import { Modal } from '../Modal'
 import { StatusBadge } from '../StatusBadge'
+import { AvisoSinTrackers } from './AvisoSinTrackers'
 import { PasoArchivo } from './PasoArchivo'
 import { PasoSeleccion } from './PasoSeleccion'
 import { PasoSubida } from './PasoSubida'
@@ -122,6 +123,7 @@ export function PantallaAsistente(props: PropsAsistente) {
         </ol>
       </nav>
 
+      {a.sinLista && <AvisoSinTrackers leyendo={a.leyendoTrackers} onReintentar={a.leerTrackers} />}
       {step === 0 && <PasoSeleccion a={a} />}
       {step === 1 && targetIsSeason && <PasoTemporada a={a} />}
       {step === 1 && !targetIsSeason && <PasoArchivo a={a} />}

@@ -3,7 +3,7 @@
  * El asistente de subida de punta a punta, con el servidor simulado: lo que pide, lo que enseña y lo que encola
  * en cada camino (película, pack de temporada, varias temporadas, varios capítulos), y cómo se cierra.
  */
-import { act } from 'react'
+import { act, useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../api/nomenclature', () => ({
@@ -34,6 +34,8 @@ const seccion = vi.hoisted(() => ({ visible: true }))
 vi.mock('../../context/SeccionVisible', async original => ({
   ...(await original<typeof import('../../context/SeccionVisible')>()),
   useSeccionVisible: () => seccion.visible,
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- as the real one: only when it is shown
+  useAlEntrar: (run: () => void) => useEffect(() => { if (seccion.visible) run() }, [seccion.visible]),
 }))
 
 import { ApiClientError } from '../../api/client'
@@ -48,7 +50,7 @@ import { seguirProgreso } from '../../api/eventos'
 import type { TrackRemuxPreview } from '../../api/nomenclature'
 import type { LibraryItemResponse, SeasonPackPlanResponse, UploadJob } from '../../types/api'
 import { PantallaAsistente } from '../asistente/PantallaAsistente'
-import { boton, campo, tarjeta, desmontar, diferida, elegir, escribir, esperar, montar, pulsar, texto } from './dom'
+import { boton, campo, tarjeta, desmontar, diferida, elegir, escribir, esperar, montar, pulsar, repintar, texto } from './dom'
 
 const m = vi.mocked
 
@@ -394,6 +396,110 @@ describe('película', () => {
     expect(boton('Subir a eMuwarez')!.disabled).toBe(false)
     await pulsar(casilla('eMuwarez'))
     await esperar(() => pie().textContent === '✗ Elige al menos un tracker.')
+  })
+
+  it('de entrada sale marcado el principal, el primero de la lista, aunque no se sepa qué admite cada uno', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'nobs', nombre: 'N.O.B.S' }, { id: 'emu', nombre: 'eMuwarez' }])
+    m(subidas.fetchElegibilidad).mockRejectedValue(new Error('503'))
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    await pulsar(boton('Subir a N.O.B.S'))
+    await esperar(() => onClose.mock.calls.length > 0)
+    expect(m(subidas.queueUpload).mock.calls.map(c => c[8])).toEqual(['nobs'])
+  })
+
+  it('without the list of trackers nothing goes up, not even to eMuwarez, until it is read', async () => {
+    const list = [{ id: 'nobs', nombre: 'N.O.B.S' }, { id: 'emu', nombre: 'eMuwarez' }]
+    m(subidas.fetchTrackersParaSubir).mockRejectedValue(new Error('503'))
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => texto().includes('No se pudo leer a qué trackers puedes subir.'))
+    expect(boton('Subir')!.disabled).toBe(true)
+    expect(m(subidas.runUploadChecks)).not.toHaveBeenCalled()
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue(list)
+    await pulsar(boton('Reintentar'))
+    await esperar(() => texto().includes('✓ Todo listo para subir'))
+    expect(texto()).not.toContain('No se pudo leer')
+    expect(boton('Subir a N.O.B.S')!.disabled).toBe(false)
+  })
+
+  it("a request's tracker is the starting one without the eligibility, and a late answer keeps what was ticked by hand", async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'nobs', nombre: 'N.O.B.S' }, { id: 'emu', nombre: 'eMuwarez' }])
+    const answer = diferida<Awaited<ReturnType<typeof subidas.fetchElegibilidad>>>()
+    m(subidas.fetchElegibilidad).mockReturnValue(answer.promesa)
+    await abrir(PELICULA, { preselect: { tracker: 'emu' } })
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await esperar(() => boton('Subir a eMuwarez')?.disabled === false)
+    const box = (name: string) => [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
+      .find(l => l.textContent?.includes(name))!.querySelector('input')!
+    await pulsar(box('N.O.B.S'))
+    await pulsar(box('eMuwarez'))
+    await act(async () => answer.resolver({ capitulos: [], trackers: ['nobs', 'emu'].map(tracker => (
+      { tracker, nombre: tracker, permitido: true, motivo: '', variante: null })) }))
+    await esperar(() => boton('Subir a N.O.B.S')?.disabled === false)
+    expect(box('eMuwarez').checked).toBe(false)
+  })
+
+  describe('with the main tracker changed in Configuración while the wizard is open', () => {
+    const rule = (tracker: string, permitido: boolean) => ({ tracker, nombre: tracker, permitido, motivo: '', variante: null })
+    const answer = (...trackers: ReturnType<typeof rule>[]) =>
+      m(subidas.fetchElegibilidad).mockResolvedValue({ trackers, capitulos: [] })
+    const lista = (...ids: string[]) => m(subidas.fetchTrackersParaSubir).mockResolvedValue(ids.map(id => (
+      { id, nombre: { emu: 'eMuwarez', nobs: 'N.O.B.S', mnv: 'Milnueve' }[id]! })))
+    // The section is left and shown again.
+    const show = (item: LibraryItemResponse, visible: boolean) => {
+      seccion.visible = visible
+      return repintar(<PantallaAsistente item={item} onClose={onClose} onDone={onDone} onNavigate={onNavigate} />)
+    }
+    afterEach(() => { seccion.visible = true })
+
+    it('a season in the first step starts with the new one alone', async () => {
+      m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+      lista('emu', 'nobs', 'mnv'); answer(rule('emu', false), rule('nobs', true), rule('mnv', true))
+      await abrir(TEMPORADA)
+      await esperar(() => tarjeta('Temporada entera'))
+      await show(TEMPORADA, false)
+      lista('nobs', 'emu', 'mnv'); answer(rule('nobs', true), rule('emu', false), rule('mnv', true))
+      await show(TEMPORADA, true)
+      await pulsar(await esperar(() => tarjeta('Temporada entera')))
+      await esperar(() => !boton('Continuar')!.disabled)
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('Serie S01') && !boton('Continuar')!.disabled)
+      await pulsar(boton('Continuar'))
+      await esperar(() => boton('Subir a N.O.B.S')?.disabled === false)
+      expect(m(subidas.fetchElegibilidad)).toHaveBeenCalledTimes(2)
+    })
+
+    it('a film nobody chose trackers for follows it', async () => {
+      lista('emu', 'nobs'); answer(rule('emu', true), rule('nobs', true))
+      await abrir(PELICULA)
+      await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => boton('Subir a eMuwarez')?.disabled === false)
+      await show(PELICULA, false)
+      lista('nobs', 'emu'); answer(rule('nobs', true), rule('emu', true))
+      await show(PELICULA, true)
+      await esperar(() => boton('Subir a N.O.B.S')?.disabled === false)
+      expect(m(subidas.runUploadChecks).mock.lastCall![4]).toBe('nobs')
+    })
+  })
+
+  it('the list arriving while «Continuar» saves still gets its checks', async () => {
+    const list = diferida<Awaited<ReturnType<typeof subidas.fetchTrackersParaSubir>>>()
+    m(subidas.fetchTrackersParaSubir).mockReturnValue(list.promesa)
+    const save = diferida<never>()
+    m(nom.saveNomenclatureFields).mockReturnValue(save.promesa)
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    await act(async () => list.resolver([{ id: 'nobs', nombre: 'N.O.B.S' }]))
+    await act(async () => save.resolver({} as never))
+    await esperar(() => boton('Subir a N.O.B.S')?.disabled === false)
+    expect(m(subidas.runUploadChecks)).toHaveBeenCalledTimes(1)
   })
 
   it('con otro principal, eMuwarez marcado también tiene que admitirlo: las comprobaciones son las del primero', async () => {

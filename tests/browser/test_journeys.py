@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import pytest
 
+from emuwarr.database import db
+from emuwarr.services.settings import set_setting
 from emuwarr.services.upload_execution import _PROCESOS
 from tests.browser.conftest import PASSWORD, USER
-from tests.browser.world import RADARR, TITLE, TMDB_ID
+from tests.browser.world import OTHER_TRACKER, RADARR, TITLE, TMDB_ID
 
 expect = pytest.importorskip("playwright.sync_api", reason="Playwright isn't installed (extra: browser)").expect
 
@@ -32,13 +34,13 @@ def section(page, name: str) -> None:
     page.get_by_role("navigation").get_by_role("button", name=name).click()
 
 
-def upload_the_movie(page, look=lambda page: None) -> None:
+def upload_the_movie(page, look=lambda page: None, tracker: str = "eMuwarez") -> None:
     """`look` checks each page on the way, once it has what the next step needs."""
     section(page, "Biblioteca")
     for step in (page.locator("#contenido").get_by_text(TITLE).first,
                  page.get_by_role("button", name="Subir", exact=True),
                  page.get_by_role("button", name="Continuar"),
-                 page.get_by_role("button", name="Subir a eMuwarez")):
+                 page.get_by_role("button", name=f"Subir a {tracker}", exact=True)):
         expect(step).to_be_visible()
         look(page)
         step.click()
@@ -185,6 +187,22 @@ def test_a_setting_is_still_there_after_a_reload(installed):
     expect(page.get_by_text("Guardad")).to_be_visible()
     page.reload()
     expect(page.get_by_role("combobox", name="Región")).to_have_value("MX")
+
+
+def test_another_main_tracker_is_where_uploads_start(installed):
+    page = installed.page
+    with db() as conn:
+        set_setting(conn, f"{OTHER_TRACKER.id}.api_key", "clave-del-otro")
+        conn.commit()
+    section(page, "Configuración")
+    page.get_by_role("link", name="Subida", exact=False).first.click()
+    page.get_by_role("combobox", name="Tracker principal").select_option(OTHER_TRACKER.nombre)
+    page.get_by_role("button", name="Guardar").click()
+    expect(page.get_by_text("Guardad")).to_be_visible()
+    expect(page.get_by_role("link", name=f"Mensajes en {OTHER_TRACKER.nombre}")).to_have_attribute(
+        "href", f"{OTHER_TRACKER.url}/users/usuario/conversations")
+    upload_the_movie(page, tracker=OTHER_TRACKER.nombre)
+    expect(upload_row(page)).to_contain_text(OTHER_TRACKER.nombre)
 
 
 def test_uploading_a_movie_from_a_phone(installed):

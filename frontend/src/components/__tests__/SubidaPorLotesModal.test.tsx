@@ -912,6 +912,17 @@ describe('a varios trackers', () => {
       await esperar(() => !boton('Continuar (1)')!.disabled)
     })
 
+    it('ni si no se pudo leer, hasta que se lee', async () => {
+      m(subidas.fetchTrackersParaSubir).mockRejectedValueOnce(new Error('503'))
+      await abrir([DUNE])
+      await esperar(() => texto().includes('No se pudo leer a qué trackers puedes subir.'))
+      expect(boton('Continuar (1)')!.disabled).toBe(true)
+      expect(texto()).not.toContain('Mirando qué admite')
+      await pulsar(boton('Reintentar'))
+      await esperar(() => !boton('Continuar (1)')!.disabled)
+      expect(texto()).not.toContain('No se pudo leer')
+    })
+
     it('mientras tanto no se puede cambiar lo marcado', async () => {
       const respuesta = diferida<Awaited<ReturnType<typeof subidas.fetchElegibilidad>>>()
       m(subidas.fetchElegibilidad).mockReturnValueOnce(respuesta.promesa)

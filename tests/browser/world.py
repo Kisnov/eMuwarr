@@ -5,11 +5,13 @@ from pathlib import Path
 
 import httpx
 
+from emuwarr.services.trackers import TRACKERS
 from tests.http_falso import respuesta
 
 RADARR = "http://radarr.test:7878"
 TITLE = "Película de Prueba"
 TMDB_ID, IMDB_ID = 900001, "tt9000001"
+OTHER_TRACKER = TRACKERS["nobs"]
 
 
 class World:
@@ -24,7 +26,7 @@ class World:
 
     def answer(self, request: httpx.Request):
         service = {"radarr.test": self._radarr, "api.themoviedb.org": self._tmdb, "emu-warez.com": self._tracker,
-                   "pixhost.cc": lambda path: {}, "127.0.0.1": self._version}.get(request.url.host, lambda path: None)
+                   httpx.URL(OTHER_TRACKER.url).host: self._tracker, "pixhost.cc": lambda path: {}, "127.0.0.1": self._version}.get(request.url.host, lambda path: None)
         found = service(request.url.path)
         if found is None:
             self.unknown.append(f"{request.method} {request.url.host}{request.url.path}")

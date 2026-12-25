@@ -173,11 +173,16 @@ export function useYaHayLote({ activo, analisis, trackers }: {
  * `activo` (más de un tracker). Sin red; lo ya pedido se guarda. `listo`: han
  * respondido todos (o no hacía falta preguntar).
  */
-export function useElegibilidadLote({ activo, ids }: { activo: boolean; ids: readonly number[] }) {
+// `trackers`: the ids of the list, in order. With another one, what each answered no longer counts.
+export function useElegibilidadLote({ activo, ids, trackers }: { activo: boolean; ids: readonly number[]; trackers: string }) {
   const [reglas, setReglas] = useState<ReadonlyMap<number, ReglasConNombre[]>>(() => new Map())
   // Los que no respondieron: se quedan con la regla de eMuwarez (el servidor las mira al encolar).
   const [sinRespuesta, setSinRespuesta] = useState<ReadonlySet<number>>(() => new Set())
   const clave = ids.join(',')
+  const [mirados, setMirados] = useState(trackers)
+  if (mirados !== trackers) {
+    setMirados(trackers); setReglas(new Map()); setSinRespuesta(new Set())
+  }
   useEffect(() => {
     if (!activo) return
     let vivo = true
@@ -193,7 +198,7 @@ export function useElegibilidadLote({ activo, ids }: { activo: boolean; ids: rea
     run()
     return () => { vivo = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- se pide al cambiar lo que se mira, no con cada resultado
-  }, [activo, clave])
+  }, [activo, clave, trackers])
   return { reglas, listo: !activo || ids.every(id => reglas.has(id) || sinRespuesta.has(id)) }
 }
 

@@ -8,7 +8,7 @@ import { useTooltip } from './Tooltip'
 import { IconoAyuda, IconoBuscar, IconoCampana, IconoCorreo, IconoOjo, IconoSalir, IconoUsuario } from './Iconos'
 import { LogoTracker } from './LogoTracker'
 import { tapar, usePerfilEmu } from '../context/PerfilEmuContext'
-import { enlacesCuentaEmu } from '../utils/cuentaEmu'
+import { cuentaPrincipal } from '../utils/cuentaEmu'
 import { BotonMenu } from './BotonMenu'
 import type { useMenuMovil } from '../hooks/useMenuMovil'
 import { t } from '../i18n'
@@ -33,9 +33,10 @@ export function Topbar({ user, pageTitle, onLogout, onBuscar, menu }: TopbarProp
   const buscarTip = useTooltip(t('Buscar secciones y títulos de la Biblioteca'))
   const eyeTip = useTooltip(hideName ? t('Mostrar usuario') : t('Ocultar usuario'))
   const logoutTip = useTooltip(t('Cerrar sesión'))
-  const mensajesTip = useTooltip(t('Mensajes en eMuwarez'))
-  const notificacionesTip = useTooltip(t('Notificaciones en eMuwarez'))
-  const cuentaEmu = perfil?.username ? enlacesCuentaEmu(perfil.username) : null
+  const cuenta = cuentaPrincipal(perfil)
+  const tracker = cuenta?.nombre ?? ''
+  const mensajesTip = useTooltip(t('Mensajes en {tracker}', { tracker }))
+  const notificacionesTip = useTooltip(t('Notificaciones en {tracker}', { tracker }))
 
   return (
     <header className="topbar">
@@ -78,18 +79,18 @@ export function Topbar({ user, pageTitle, onLogout, onBuscar, menu }: TopbarProp
           <IconoAyuda size={16} />
           {tourTip.tooltipNode}
         </button>
-        {/* Mensajes y notificaciones de eMuwarez, con su logo delante para no confundirlos con la campana de la app
+        {/* Mensajes y notificaciones del tracker principal, con su logo delante para no confundirlos con la campana de la app
             (en el móvil están en el cajón) */}
-        {cuentaEmu && (
-          <div className="topbar-emu" role="group" aria-label={t('Tu cuenta en eMuwarez')}>
-            <LogoTracker tracker="emu" nombre="eMuwarez" size={18} />
-            <a className="topbar-emu-enlace" href={cuentaEmu.mensajes} target="_blank" rel="noreferrer"
-              aria-label={t('Mensajes en eMuwarez (se abre en otra pestaña)')} {...mensajesTip.triggerProps}>
+        {cuenta && (
+          <div className="topbar-emu" role="group" aria-label={t('Tu cuenta en {name}', { name: tracker })}>
+            <LogoTracker tracker={cuenta.tracker} nombre={cuenta.nombre} size={18} />
+            <a className="topbar-emu-enlace" href={cuenta.mensajes} target="_blank" rel="noreferrer"
+              aria-label={t('Mensajes en {tracker} (se abre en otra pestaña)', { tracker })} {...mensajesTip.triggerProps}>
               <IconoCorreo size={16} />
               {mensajesTip.tooltipNode}
             </a>
-            <a className="topbar-emu-enlace" href={cuentaEmu.notificaciones} target="_blank" rel="noreferrer"
-              aria-label={t('Notificaciones en eMuwarez (se abre en otra pestaña)')} {...notificacionesTip.triggerProps}>
+            <a className="topbar-emu-enlace" href={cuenta.notificaciones} target="_blank" rel="noreferrer"
+              aria-label={t('Notificaciones en {tracker} (se abre en otra pestaña)', { tracker })} {...notificacionesTip.triggerProps}>
               <IconoCampana size={16} />
               {notificacionesTip.tooltipNode}
             </a>
