@@ -276,14 +276,14 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     if (id === item.id) return elegibilidad.trackers
     return elegibilidad.capitulos.find(c => c.item_id === id)?.trackers
   }
-  // Una película o un capítulo abierto solo: los destinos de entrada en cuanto se sabe qué trackers lo admiten.
+  // A film or an episode opened on its own: its starting trackers once it is known which ones accept it. If that
+  // can't be read, the principal: an earlier answer's could be the one before it was changed in Ajustes.
   useEffect(() => {
-    if (!needsSelection && elegibilidad && !elegidosAMano.current) {
-      setTrackersElegidos(trackersGuardados(item.id, elegibilidad.trackers)
-        ?? destinosDeEntradaDeVarios([elegibilidad.trackers], principal, preselect?.tracker))
-    }
+    if (needsSelection || !(elegibilidad || elegibilidadMirada) || elegidosAMano.current) return
+    setTrackersElegidos(trackersGuardados(item.id, elegibilidad?.trackers)
+      ?? destinosDeEntradaDeVarios([elegibilidad?.trackers], principal, preselect?.tracker))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the draft is read once, when the eligibility arrives
-  }, [needsSelection, elegibilidad, setTrackersElegidos, preselect?.tracker])
+  }, [needsSelection, elegibilidad, elegibilidadMirada, setTrackersElegidos, preselect?.tracker])
   // La descripción propia (BBCode) del Resumen: la misma para todos los trackers, salvo los que tengan la suya.
   const [descripcion, setDescripcion] = useState('')
   // La plantilla de Configuración: con ella empieza la de cada contenido.

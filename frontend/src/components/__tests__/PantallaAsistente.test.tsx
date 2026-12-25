@@ -422,7 +422,7 @@ describe('película', () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue(list)
     await pulsar(boton('Reintentar'))
     await esperar(() => texto().includes('✓ Todo listo para subir'))
-    expect(texto()).not.toContain('No se pudo leer')
+    expect(texto()).not.toContain('No se pudo leer a qué trackers puedes subir.')
     expect(boton('Subir a N.O.B.S')!.disabled).toBe(false)
   })
 
@@ -485,6 +485,19 @@ describe('película', () => {
       await show(PELICULA, true)
       await esperar(() => boton('Subir a N.O.B.S')?.disabled === false)
       expect(m(subidas.runUploadChecks).mock.lastCall![4]).toBe('nobs')
+    })
+
+    it('that film follows it too when what each tracker accepts can no longer be read', async () => {
+      lista('emu', 'nobs'); answer(rule('emu', true), rule('nobs', true))
+      await abrir(PELICULA)
+      await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+      await pulsar(boton('Continuar'))
+      await esperar(() => boton('Subir a eMuwarez')?.disabled === false)
+      await show(PELICULA, false)
+      lista('nobs', 'emu'); m(subidas.fetchElegibilidad).mockRejectedValue(new Error('503'))
+      await show(PELICULA, true)
+      await esperar(() => boton('Subir a N.O.B.S')?.disabled === false)
+      expect(boton('Subir a eMuwarez')).toBeFalsy()
     })
   })
 
