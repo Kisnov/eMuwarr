@@ -99,25 +99,30 @@ describe('el registro de una subida', () => {
 })
 
 describe('«Subir por lotes»', () => {
-  it('manda los elementos en su orden, tal cual', async () => {
+  it('manda los elementos en su orden, tal cual, y a qué trackers', async () => {
     post.mockResolvedValue({ lote_id: '0123456789ab', encolados: 2, saltados: 0, resultados: [] })
     const checks = { checks: [], ready: true }
     const elementos = [
       { item_id: 12, checks, campos: { title: 'Dune', provider: 'AMZN' } },
       { item_id: 11, checks },
     ]
-    expect((await queueLote(elementos)).encolados).toBe(2)
-    expect(post).toHaveBeenCalledWith('/uploads/lote', { elementos })
+    expect((await queueLote(elementos, ['emu'])).encolados).toBe(2)
+    expect(post).toHaveBeenCalledWith('/uploads/lote', { elementos, trackers: ['emu'] })
   })
 
   it('con las marcas del Resumen las manda para todo el lote', async () => {
     const elementos = [{ item_id: 12, checks: { ready: true, checks: [] } }]
-    await queueLote(elementos, undefined, { anonimo: true, personalRelease: null })
-    expect(post).toHaveBeenCalledWith('/uploads/lote', { elementos, anonimo: true, personal_release: null })
+    await queueLote(elementos, ['emu'], { anonimo: true, personalRelease: null })
+    expect(post).toHaveBeenCalledWith('/uploads/lote', { elementos, trackers: ['emu'], anonimo: true, personal_release: null })
   })
 })
 
 describe('las comprobaciones previas', () => {
+  it('dicen siempre de qué tracker son las normas, también eMuwarez', async () => {
+    await runUploadChecks(31, 'content', undefined, undefined, 'emu')
+    expect(post).toHaveBeenCalledWith('/library/31/upload/checks?scope=content&tracker=emu', {})
+  })
+
   it('sin ajustes piden lo de siempre', async () => {
     await runUploadChecks(31, 'content', 'NF')
     expect(post).toHaveBeenCalledWith('/library/31/upload/checks?scope=content&provider=NF', {})

@@ -167,11 +167,11 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
     if (elementosLote.length === 0 || elementosLote.some(e => !e.checks)) return
     setFase('processing'); setRechazo(null); setFalloEnvio(null)
     try {
-      const trackers = hayOtros ? destinos.map(tr => tr.id) : undefined
+      const trackers = destinos.map(tr => tr.id)
       const tocadas = marcas.anonimo !== null || marcas.personalRelease !== null
       const r = tocadas
         ? await queueLote(elementosLote, trackers, marcas)
-        : await queueLote(elementosLote, ...(trackers ? [trackers] : []))
+        : await queueLote(elementosLote, trackers)
       setResultado(r)
       setFase('done')
       if (r.encolados > 0) onDone?.()

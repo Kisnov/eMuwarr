@@ -1444,7 +1444,7 @@ class UploadQueueBody(BaseModel):
     # de Configuración para el tag de esta subida (services/tracker_options.py).
     anonimo: Optional[bool] = None
     personal_release: Optional[bool] = None
-    # El id del tracker (services/trackers.py). None: eMuwarez. Para subir a varios, una petición por tracker.
+    # El id del tracker (services/trackers.py); la interfaz lo manda siempre. Para varios, una petición por tracker.
     tracker: Optional[str] = None
     # Descripción propia (BBCode) del Resumen: Uploadrr la añade a la que genera. None o vacía: solo la generada.
     descripcion: Optional[str] = Field(None, max_length=30000)
@@ -1585,8 +1585,9 @@ class UploadBatchItem(BaseModel):
 
 class UploadBatchBody(BaseModel):
     elementos: list[UploadBatchItem] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
-    # A qué trackers, en orden (eMuwarez primero): una subida por elemento y tracker. Las `checks` son las del primero.
-    trackers: list[str] = Field(default=["emu"], min_length=1, max_length=len(TRACKERS))
+    # A qué trackers, en orden: una subida por elemento y tracker, con las `checks` del primero. La interfaz los manda
+    # siempre.
+    trackers: Optional[list[str]] = Field(default=None, min_length=1, max_length=len(TRACKERS))
     # Las marcas del Resumen, para todas las subidas del lote. None = la del grupo de cada una.
     anonimo: Optional[bool] = None
     personal_release: Optional[bool] = None
@@ -1604,7 +1605,7 @@ class QuickBatchItem(UploadBatchItem):
 class QuickBatchBody(BaseModel):
     """«Subir todas» del asistente: la tanda entera en una petición, para que encolarla no dependa del navegador."""
     elementos: list[QuickBatchItem] = Field(min_length=1, max_length=MAX_RUN_ITEMS)
-    trackers: list[str] = Field(default=["emu"], min_length=1, max_length=len(TRACKERS))
+    trackers: Optional[list[str]] = Field(default=None, min_length=1, max_length=len(TRACKERS))
     # Las marcas del Resumen y la descripción propia, para todas las subidas de la tanda (como en UploadQueueBody).
     anonimo: Optional[bool] = None
     personal_release: Optional[bool] = None

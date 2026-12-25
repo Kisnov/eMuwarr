@@ -32,7 +32,9 @@ from ..integrations.base import IntegrationError, texto_de_error
 from .tasks import start_task, finish_task
 from .upload_states import ACTIVE_JOB_STATUSES
 from .events import EVENT_SYNC_STARTED, EVENT_SYNC_FINISHED, publish
-from .trackers import EMU, EMU_RULES, SPANISH_RULES, TRACKERS, Tracker, hold_reason, no_key_reason, tiene_clave
+from .trackers import (
+    EMU, EMU_RULES, SPANISH_RULES, TRACKERS, Tracker, hold_reason, in_order, no_key_reason, tiene_clave, with_key,
+)
 from .settings import ajuste_de_tracker
 from .compatibility import compare_resolution, compare_source
 from .emu_format import format_hdr, has_castellano
@@ -1099,7 +1101,7 @@ def motivo_subida_en_marcha(conn: sqlite3.Connection) -> Optional[str]:
 def _trackers_in_run(conn: sqlite3.Connection) -> int:
     """How many trackers have a key: only the progress bar's «n/total» uses it."""
     try:
-        return max(1, sum(1 for tr in TRACKERS.values() if tiene_clave(conn, tr)))
+        return max(1, len(with_key(conn)))
     except Exception:  # noqa: BLE001 — a count for the bar never stops the run
         logger.exception("No se pudo contar los trackers con clave")
         return 1
@@ -1164,7 +1166,7 @@ def start_emu_sync_background(force: bool = False, mode: str = "incremental") ->
         try:
             _set_progress(trackers_total=_trackers_in_run(c))
             # A tracker's key is checked when its turn comes, so one added during the run is read too.
-            for n, tracker in enumerate((tr for tr in TRACKERS.values() if tiene_clave(c, tr)), start=1):
+            for n, tracker in enumerate((tr for tr in in_order(c) if tiene_clave(c, tr)), start=1):
                 _set_progress(tracker_n=n, trackers_total=max(n, _trackers_in_run(c)))
                 try:
                     torrents += sync_emu_catalog(c, force=True, mode=mode, tracker=tracker).get("torrents", 0)

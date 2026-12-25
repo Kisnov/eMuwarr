@@ -394,12 +394,10 @@ def _insert_and_start_queued_job(
         return {"status": "blocked", "errors": [motivo], "job": None}
     from .mkv_remux import fijar_pistas
     remux_overrides = fijar_pistas(remux_overrides, (remux_snapshot or {}).get("ordered_tracks"))
-    reintento_suelto = retry_of_job_id is not None and item.get("item_type") != "season"
-    if tracker != trackers.POR_DEFECTO or copia_de_job_id or reintento_suelto:
-        # Las normas de idioma de otro tracker (services/tracker_rules.py), antes de crear nada: lo que no admite no
-        # llega a lanzarse. Las de eMuwarez siguen donde siempre (comprobaciones del asistente y plan del pack), salvo
-        # en una copia de otro tracker y en el reintento de un fichero suelto, que no pasan por el asistente (y el
-        # fichero pudo cambiar desde la subida original).
+    if tracker != trackers.POR_DEFECTO or copia_de_job_id or item.get("item_type") != "season":
+        # Las normas del tracker (services/tracker_rules.py), antes de crear nada: lo que no admite no llega a lanzarse.
+        # The checks the browser sends may be another tracker's (the first one ticked). Only eMuwarez's own pack is left
+        # to its plan, which is made again with its rules before launching.
         from .tracker_rules import rules_for_upload
         del_pack = season_overrides or {}
         # A retry checks the proposal it pins, which _paso_nombre will apply.

@@ -48,7 +48,7 @@ export function avanceDe(a: Asistente): Avance | null {
   if (a.canUpload) return { texto: t('lista para subir'), resultado: { total: 1, bloqueadas: 0 } }
   // Las comprobaciones pasan, pero «Subir» pide además un tracker elegido que lo admita por sus normas. Mientras las
   // de alguno no han llegado aún, se sigue comprobando; con ellas, no se puede subir hasta revisar los trackers.
-  if (a.destinos.some(d => d.id !== 'emu' && !a.reglas.has(d.id))) return { texto: t('comprobando'), comprobando: true }
+  if (a.hayOtros && a.destinos.some(d => !a.reglas.has(d.id))) return { texto: t('comprobando'), comprobando: true }
   return { texto: t('revisa los trackers'), resultado: { total: 1, bloqueadas: 1 } }
 }
 

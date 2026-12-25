@@ -22,6 +22,8 @@ settings_api: dict[str, str] = {
     "La API key de TMDb es obligatoria: no se puede guardar vacía":
         "The TMDb API key is required: it cannot be saved empty",
     "tracker_paused: trackers desconocidos: {trackers}": "tracker_paused: unknown trackers: {trackers}",
+    "{nombre} no puede ser el tracker principal: hace falta su clave y que se pueda subir allí.":
+        "{nombre} can't be the main tracker: it needs its key and uploads to it enabled.",
     "tracker_api_keys: trackers desconocidos: {trackers}": "tracker_api_keys: unknown trackers: {trackers}",
     "No se puede quitar: {nombres}": "Cannot remove: {nombres}",
     "API key de TMDb inválida: {motivo}": "Invalid TMDb API key: {motivo}",

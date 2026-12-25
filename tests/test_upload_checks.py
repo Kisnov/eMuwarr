@@ -138,7 +138,7 @@ def test_una_subida_a_otro_tracker_comprueba_ese_tracker_y_no_emuwarez(db_conn, 
 
 
 def test_cada_destino_tiene_su_comprobacion_y_un_fallo_no_salta_las_demas(db_conn, tmp_path, monkeypatch):
-    """eMuwarez first, like the queue; a wrong N.O.B.S key fails its own check with «Ir a…» and the next one is still asked."""
+    """In the order asked; a wrong N.O.B.S key fails its own check with «Ir a…» and the next one is still asked."""
     probados = []
 
     def probar(**k):
@@ -149,9 +149,9 @@ def test_cada_destino_tiene_su_comprobacion_y_un_fallo_no_salta_las_demas(db_con
         return {"ok": True, "message": "ok"}
     iid = _entorno_listo(db_conn, tmp_path, monkeypatch, probar)
     r = uc.run_upload_checks(db_conn, iid, destinos=["nobs", "mnv", "emu", "nobs", "desconocido"])
-    assert probados == ["emu", "nobs", "mnv"]
+    assert probados == ["nobs", "mnv", "emu"]
     ids = [c["id"] for c in r["checks"]]
-    assert ids[-3:] == ["emuwarez", "tracker_nobs", "tracker_mnv"]
+    assert ids[-3:] == ["tracker_nobs", "tracker_mnv", "emuwarez"]
     nobs = {c["id"]: c for c in r["checks"]}["tracker_nobs"]
     assert nobs["status"] == "fail" and nobs["fix"] == "api_key" and "N.O.B.S" in nobs["label"]
     assert r["ready"] is False

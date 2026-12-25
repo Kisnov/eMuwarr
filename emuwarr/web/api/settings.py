@@ -34,7 +34,7 @@ from ...services.mkv_remux import modo_pistas, reordena
 from ...services.tracker_options import (
     anonymous_groups, personal_release_groups, save_groups, save_own_tags, own_tags,
 )
-from ...services.trackers import EMU, TRACKERS
+from ...services.trackers import EMU, TRACKERS, principal
 from ...services.integration_tests import test_tmdb_connection, test_emuwarez_connection
 from ...integrations.base import ERROR_URL_CON_PARAMETROS, has_query_or_fragment, lleva_credenciales, url_ilegible
 from ...integrations.qbittorrent import misma_webui
@@ -54,7 +54,7 @@ OUTSIDE_REGISTRY: frozenset[str] = frozenset({
     # The other trackers' API keys (ajustes_registro, `tracker`): a list in the GET, a dict in the PUT.
     "other_trackers", "tracker_api_keys",
     # The trackers paused in Configuración, eMuwarez too: their ids in the GET, only the switches changed in the PUT.
-    "paused_trackers", "tracker_paused", "closed_trackers",
+    "paused_trackers", "tracker_paused", "closed_trackers", "principal_in_use",
     "notify_event_types", "notify_ui_events", "notify_discord_events", "notify_telegram_events",
     # Calculado: hay host de qBittorrent o proxy de qui.
     "qbit_configured",
@@ -97,6 +97,9 @@ class SettingsResponse(BaseModel):
     paused_trackers: list[str] = []
     # The trackers whose site is gone (`site.status` in their file): their saved key can only be removed.
     closed_trackers: list[str] = []
+    # The tracker chosen as the principal ("": none yet) and the one that is now: another while the chosen one can't be used.
+    principal_tracker: str = ""
+    principal_in_use: str = EMU.id
     # Las marcas de los grupos en cada otro tracker ({id: {personal_release, anonimos}}); None: las de eMuwarez.
     marcas_por_tracker: dict[str, Optional[TrackerTags]] = {}
     # qBittorrent (torrent client used by Uploadrr)
@@ -182,6 +185,7 @@ class SettingsUpdateRequest(BaseModel):
     tracker_api_keys: Optional[dict[str, str]] = None
     # {tracker id: paused}, only the switches that changed: an old tab must not resume what another one paused.
     tracker_paused: Optional[dict[str, bool]] = None
+    principal_tracker: Optional[str] = None
     # Los trackers que llegan cambian sus marcas; None: vuelven a las de eMuwarez.
     marcas_por_tracker: Optional[dict[str, Optional[TrackerTags]]] = None
     # qBittorrent
@@ -359,6 +363,7 @@ def _build_response(conn) -> SettingsResponse:
         other_trackers=other_trackers,
         paused_trackers=[tr.id for tr in TRACKERS.values() if is_paused(conn, tr)],
         closed_trackers=[tr.id for tr in TRACKERS.values() if tr.closed],
+        principal_in_use=principal(conn).id,
         upload_tags=_read_upload_tags(conn),
         upload_tags_personal_release=personal_release_groups(conn),
         upload_tags_anonimos=anonymous_groups(conn),
@@ -472,6 +477,16 @@ def update_settings(
         # Live-validate any new TMDb/eMuwarez key BEFORE writing anything else —
         # an invalid key must abort the whole save, not just that field.
         key_errors: list[str] = []
+
+        # Only a new choice is checked: the form sends the saved one back, also in the save that removes its key.
+        chosen = TRACKERS.get(body.principal_tracker or "")
+        if chosen and chosen.id != leer_ajuste(conn, "principal_tracker"):
+            new_key = body.emu_api_key if chosen is EMU else (body.tracker_api_keys or {}).get(chosen.id)
+            kept = saved_tracker_key(conn, chosen) and f"{chosen.id}_api_key" not in (body.clear or [])
+            if chosen.closed or not chosen.ids_checked or not ((new_key or "").strip() or kept):
+                raise HTTPException(status_code=422, detail=i18n.t(
+                    "{nombre} no puede ser el tracker principal: hace falta su clave y que se pueda subir allí.",
+                    nombre=chosen.nombre))
 
         # The stored qBittorrent password only goes to the WebUI it was typed for: pointing qbit_url elsewhere needs a
         # new one, or an explicit «Quitar», so the uploads and «Probar conexión» never post it to the new host and the

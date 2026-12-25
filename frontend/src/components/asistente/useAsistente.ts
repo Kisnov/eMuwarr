@@ -419,7 +419,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const [incierta, setIncierta] = useState<{
     id: string; nombre: string; titulo: string; yaSubido?: boolean; reenviable?: boolean; jobId?: number | null
   } | null>(null)
-  // Las comprobaciones van con las normas del primero de los elegidos (eMuwarez si está); las de los demás, en `reglas`.
+  // Las comprobaciones van con las normas del primero de los elegidos; las de cada uno, en `reglas`.
   const trackerPrincipal = destinos[0]?.id ?? 'emu'
   // En una tanda, las de cada uno van con las del primero que lo admite (sin ninguno, del primero, que dicen por qué).
   const trackerDe = (id: number) => (destinosQueAdmiten(destinos, reglasDe(id))[0] ?? destinos[0])?.id ?? 'emu'
@@ -430,7 +430,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const {
     checks, checksLoading, checksError, liveChecks, runChecks: comprobar, anterior: checksAnteriores,
   } = useComprobaciones(targetId, proveedorElegido, trackerPrincipal, destinosIds)
-  // Las normas de idioma de cada otro tracker para este elemento (sin red, en el Resumen junto a su casilla).
+  // Las normas de idioma de cada tracker que se ofrece para este elemento (sin red, en el Resumen junto a su casilla).
   const [reglas, setReglas] = useState<Map<string, ReglasDeTracker>>(new Map())
   const [lecturaDeReglas, setLecturaDeReglas] = useState(0)  // «Volver a comprobar» reads them again
 
@@ -799,7 +799,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         // Con las normas del primero de los destinos que lo admite: un pack que solo admite otro tracker no se bloquea
         // por las de eMuwarez.
         previewSeasonPack(targetId, proveedorPedido, idiomasParaServidor(idiomasPedidos),
-          trackerDelPack === 'emu' ? undefined : trackerDelPack, tagPedido),
+          trackerDelPack, tagPedido),
         getEmuSources(), getEmuProviders(),
       ])
       if (pedido !== planPedido.current) return
@@ -1297,16 +1297,16 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     await runChecks(source)
   }
 
-  // Las de los otros trackers para este elemento: se piden al llegar al paso 2 de una subida suelta, y otra vez al
+  // Las de cada tracker para este elemento, cuando hay dónde elegir (con eMuwarez solo, bastan las comprobaciones): se piden al llegar al paso 2 de una subida suelta, y otra vez al
   // cambiar el tipo en el Resumen (N.O.B.S y Milnueve no tienen todos los de eMuwarez).
   const [tipoGuardado, setTipoGuardado] = useState(0)
-  const otrosTrackers = trackersParaSubir.filter(d => d.id !== 'emu').map(d => d.id).join(',')
+  const conReglas = hayOtros ? trackersParaSubir.map(d => d.id).join(',') : ''
   const packSource = targetIsSeason ? fields.source || undefined : undefined
   useEffect(() => {
     setReglas(new Map())
-    if (step !== 2 || targetId == null || esTanda(seleccion) || !otrosTrackers) return
+    if (step !== 2 || targetId == null || esTanda(seleccion) || !conReglas) return
     let vigente = true
-    for (const tracker of otrosTrackers.split(',')) {
+    for (const tracker of conReglas.split(',')) {
       // A pack doesn't save its Tag or Source before uploading, so the rules need the wizard values.
       fetchReglasTracker(targetId, tracker, idiomasElegidos(), targetIsSeason ? fields.tag ?? '' : undefined, packSource)
         .then(r => { if (vigente) setReglas(m => new Map(m).set(tracker, r)) })
@@ -1316,8 +1316,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     }
     return () => { vigente = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, targetId, otrosTrackers, tipoGuardado, packSource, lecturaDeReglas])
-  // If the trackers ticked change, the checks run again: with the first one's rules (eMuwarez unticked) and a connection
+  }, [step, targetId, conReglas, tipoGuardado, packSource, lecturaDeReglas])
+  // If the trackers ticked change, the checks run again: with the first one's rules and a connection
   // check for each one now ticked.
   const destinosComprobados = useRef(destinosIds)
   useEffect(() => {
@@ -1328,9 +1328,9 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [destinosIds])
 
-  // Cada otro tracker elegido tiene que admitirlo por sus normas de idioma.
+  // Cada tracker elegido tiene que admitirlo por sus normas: las comprobaciones solo miran las del primero.
   const canUpload = !!checks?.ready && destinos.length > 0 && !trailerInvalid
-    && destinos.every(d => d.id === 'emu' || reglas.get(d.id)?.permitido === true)
+    && (!hayOtros || destinos.every(d => reglas.get(d.id)?.permitido === true))
   // Queues the upload and hands off to Subidas immediately — nomenclature
   // rename, track remux, and the actual Uploadrr start all run server-side
   // afterwards (services/upload_queue.py), against the SAME job the user
@@ -1366,7 +1366,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       const remuxSnapshot = remuxPreview
         ? { ordered_tracks: mergeRemuxTracks(remuxPreview, edicionesFinales()) }
         : null
-      // Una subida por tracker, en el orden de la lista (eMuwarez primero): el servidor hace esperar cada una a la
+      // Una subida por tracker, en el orden de la lista (el principal primero): el servidor hace esperar cada una a la
       // anterior del mismo contenido y reutiliza su fichero, así que los torrents tienen las mismas piezas.
       for (const { id: tracker, nombre } of destinos) {
         const r = await queueUpload(
@@ -1379,8 +1379,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
           peticion,
           undefined,
           withSignature(signedDescriptions.includes(destinos.length > 1 && tracker in descripcionPorTracker ? tracker : '')),
-          // eMuwarez no lo manda: es lo de siempre.
-          tracker === 'emu' ? undefined : tracker,
+          tracker,
           descripcionDe(tracker),
           tracker === confirmada,
           trailerId ?? undefined,

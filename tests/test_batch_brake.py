@@ -503,7 +503,7 @@ def test_if_first_ones_fail_while_enqueuing_the_rest_is_skipped(db_conn, tmp_pat
     monkeypatch.setattr(uq, "queue_upload_for_item", encolar_y_fallar)
     items = [_peli(db_conn, tmp_path, t) for t in "ABCDEFG"]
 
-    r = batches.enqueue_batch(db_conn, [{"item_id": i, "checks": LISTO} for i in items])
+    r = batches.enqueue_batch(db_conn, [{"item_id": i, "checks": LISTO} for i in items], ["emu"])
 
     assert [x["status"] for x in r["resultados"]] == ["queued"] * 5 + ["blocked"] * 2
     assert all(x["errors"] == [PARADO] and x["job_id"] is None for x in r["resultados"][5:])
@@ -517,7 +517,7 @@ def test_without_streak_enqueue_batch_skips_nothing(db_conn, tmp_path, monkeypat
     monkeypatch.setattr(uq, "_season_upload_preconditions", lambda conn, *_tracker: [])
     monkeypatch.setattr(upload_checks, "run_upload_checks", lambda conn, item_id, scope="all", **kw: LISTO)
     items = [_peli(db_conn, tmp_path, t) for t in "ABC"]
-    r = batches.enqueue_batch(db_conn, [{"item_id": i, "checks": LISTO} for i in items])
+    r = batches.enqueue_batch(db_conn, [{"item_id": i, "checks": LISTO} for i in items], ["emu"])
     assert (r["encolados"], r["saltados"]) == (3, 0)
 
 

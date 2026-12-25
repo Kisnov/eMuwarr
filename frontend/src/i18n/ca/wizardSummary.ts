@@ -108,7 +108,6 @@ export const wizardSummary: Record<string, string> = {
   'No se sabe: elige el Source…': 'No es sap: tria el Source…',
   'El tipo de eMuwarez sale del Source, que también va en el nombre.': "El tipus d'eMuwarez surt del Source, que també va al nom.",
   'Trackers': 'Trackers',
-  'eMuwarez: ✗ no lo admite. {motivo}': "eMuwarez: ✗ no l'admet. {motivo}",
   'Las comprobaciones de cada uno son las del primero que lo admite; lo que otro no admita se salta solo para él.': "Les comprovacions de cada element són les del primer tracker que l'admet; el que un altre tracker no admeti s'omet només per a aquell.",
   'comprobando sus normas de idioma…': "s'estan comprovant les seves normes d'idioma…",
   'Elige al menos un tracker.': 'Tria almenys un tracker.',

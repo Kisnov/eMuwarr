@@ -30,7 +30,7 @@ export function useDestinos() {
   }, [trackersParaSubir, trackersElegidos])
   const elegirTracker = (id: string, si: boolean) =>
     setTrackersElegidos(prev => si ? [...new Set([...prev, id])] : prev.filter(x => x !== id))
-  // Los elegidos, en el orden de la lista (eMuwarez primero). Sin lista (no se pudo leer, o ninguno tiene clave),
+  // Los elegidos, en el orden de la lista (el principal primero). Sin lista (no se pudo leer, o ninguno tiene clave),
   // eMuwarez: sus comprobaciones dicen qué falta.
   const destinos = trackersParaSubir.length
     ? trackersParaSubir.filter(d => trackersElegidos.includes(d.id))

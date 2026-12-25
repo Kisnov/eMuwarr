@@ -118,6 +118,8 @@ _REGISTRO: tuple[Ajuste, ...] = (
     # services/trackers.py.
     *(Ajuste(f"{t.id}_api_key", t.clave("api_key"), SECRET, campo_estado=f"{t.id}_api_key", borrable=True,
              tracker=t.id) for t in TRACKERS.values() if t is not EMU),
+    # The tracker a choice starts with (trackers.principal). "": never chosen, so the first one that can be uploaded to.
+    Ajuste("principal_tracker", "trackers.principal", CHOICE, "", opciones=("", *TRACKERS)),
     # qBittorrent
     Ajuste("qbit_url", "qbit.url", STR),
     Ajuste("qbit_tag", "qbit.tag", STR),

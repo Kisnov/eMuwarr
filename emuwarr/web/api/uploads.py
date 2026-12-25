@@ -28,6 +28,7 @@ from ...services.upload_steps import NAMES, steps_for_upload, resume_from, subst
 from ...services import batches, also_upload, external_uploads, trackers
 from ...services import upload_followup
 from ...services.my_torrents import reading_for_moderation
+from ...services.settings import leer_ajuste
 from ...services.batches import BATCH_ID_PATTERN, count_by_batch
 from ...services.trailer_check import marcar_trailer_a_mano
 from ...services.upload_queue import get_queue_positions
@@ -301,11 +302,24 @@ def _languages(raw_value: str | None) -> dict | None:
 
 
 def _valid_tracker(tracker: str | None) -> str:
-    """El id del tracker pedido (eMuwarez sin él), o un 422 si no existe."""
+    """El id del tracker pedido (sin él, ver `named_tracker`), o un 422 si no existe."""
+    if not tracker:
+        with open_db() as conn:
+            return named_tracker(conn, None)
     try:
-        return trackers.obtener(tracker or trackers.POR_DEFECTO).id
+        return trackers.obtener(tracker).id
     except ValueError:
         raise HTTPException(status_code=422, detail=t("Tracker desconocido: {tracker}.", tracker=tracker)) from None
+
+
+def named_tracker(conn, tracker: str | None) -> str:
+    """The tracker a request is for. A tab opened before an update leaves out eMuwarez: once another principal is chosen
+    (paused or not) nobody can tell which one its user sees, so nothing is checked nor uploaded until it reloads."""
+    if tracker:
+        return tracker
+    if leer_ajuste(conn, "principal_tracker") not in ("", trackers.EMU.id):
+        raise HTTPException(status_code=422, detail=t("Recarga la página: falta decir a qué tracker se sube."))
+    return trackers.EMU.id
 
 
 @router.get("/library/{item_id}/upload/reglas", response_model=TrackerRulesResponse)
@@ -393,8 +407,8 @@ def queue_upload(
             except (TypeError, ValueError):
                 continue
     checks = body.checks.model_dump() if body.checks else None
-    tracker = body.tracker or trackers.POR_DEFECTO
     with open_db() as conn:
+        tracker = named_tracker(conn, body.tracker)
         reason = trackers.motivo_para_no_subir(conn, tracker)
         if reason:
             raise HTTPException(status_code=422, detail=reason)
@@ -500,7 +514,7 @@ def enqueue_batch(body: UploadBatchBody, current_user: dict = Depends(require_au
     with open_db() as conn:
         try:
             return UploadBatchResponse(**batches.enqueue_batch(
-                conn, [e.model_dump() for e in body.elementos], body.trackers,
+                conn, [e.model_dump() for e in body.elementos], body.trackers or [named_tracker(conn, None)],
                 anonymous=body.anonimo, personal_release=body.personal_release))
         except batches.BatchRejected as e:
             raise HTTPException(status_code=409, detail=e.reasons) from e
@@ -513,7 +527,8 @@ def enqueue_quick_batch(body: QuickBatchBody, current_user: dict = Depends(requi
     with open_db() as conn:
         try:
             return UploadBatchResponse(**batches.enqueue_batch(
-                conn, [e.model_dump() for e in body.elementos], body.trackers, maximum=batches.MAX_RUN_ITEMS,
+                conn, [e.model_dump() for e in body.elementos], body.trackers or [named_tracker(conn, None)],
+                maximum=batches.MAX_RUN_ITEMS,
                 anonymous=body.anonimo, personal_release=body.personal_release, description=body.descripcion,
                 personal_signature=body.personal_signature))
         except batches.BatchRejected as e:

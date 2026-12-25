@@ -1,6 +1,7 @@
 """Catalan texts for this area, mirroring en/uploads.py, keyed by the Spanish text."""
 
 uploads: dict[str, str] = {
+    'Recarga la página: falta decir a qué tracker se sube.': 'Recarrega la pàgina: falta dir a quin tracker es puja.',
     'credenciales incorrectas': 'credencials incorrectes',
     'el torrent ya estaba en qBittorrent': 'el torrent ja era a qBittorrent',
     'qBittorrent no aceptó el torrent': 'qBittorrent no ha acceptat el torrent',

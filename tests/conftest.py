@@ -53,6 +53,10 @@ def sin_red(monkeypatch):
             raise RedBloqueada(f"resolución DNS de {host} desde un test: haz mock")
         return resolver(host, *args, **kwargs)
 
+    # Behind a proxy on loopback every request would look local, and really go out.
+    for name in ("http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.upper(), raising=False)
     monkeypatch.setattr(socket.socket, "connect", connect)
     monkeypatch.setattr(socket.socket, "connect_ex", connect)
     monkeypatch.setattr(socket.socket, "sendto", lambda sock, data, *args: connect(sock, args[-1]) or conectar_envio(sock, data, *args))

@@ -166,6 +166,11 @@ def test_cada_ajuste_sencillo_se_guarda_en_su_clave_y_se_lee(client, auth_header
 
     a = AJUSTES[campo]
     valor = _otro_valor(a)
+    if campo == "principal_tracker":  # only one that can be uploaded to can be chosen
+        conn = connect(db_path())
+        conn.execute("INSERT INTO settings (key, value) VALUES ('emu.api_key', 'clave')")
+        conn.commit()
+        conn.close()
     if a.tipo == STR:
         if campo in ("qbit_url", "qbit_public_url", "notify_app_url"):  # estos solo admiten una URL http(s)
             enviado, valor = f"  http://{valor}  ", f"http://{valor}"
