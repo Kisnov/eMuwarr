@@ -51,7 +51,7 @@ Una herramienta hecha para una lista cerrada de trackers UNIT3D, no para cualqui
 
 ## Evidence on Hand
 
-- Capturas de la interfaz en `docs/capturas/` (Panel, Biblioteca y su ficha, Subidas y su detalle, ficha de petición, pistas, Configuración).
+- Capturas de la interfaz: las del README en `docs/readme/` (castellano e inglés) y las de la web en `docs/capturas/` (Panel, Biblioteca, Subidas, ficha de petición, pistas, Configuración).
 - Datos de prueba: `python emuwarez_uploader.py demo seed` siembra una biblioteca ficticia. No hay testimonios, cifras de
   uso ni usuarios externos que citar.
 
