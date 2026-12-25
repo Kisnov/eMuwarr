@@ -50,6 +50,12 @@ Cada uno tiene una prueba `xfail(strict=True)`: al arreglarlo, quita la marca y 
   reintento lanzaría un segundo Uploadrr sobre el mismo `tmp/` y podría duplicar la subida. Al arrancar no se mira
   `process_id`. Falta decidir si se espera a ese proceso, se termina o se marca la subida como incierta.
 
+## Por hacer: copias de seguridad con enlaces simbólicos
+
+- Si un fichero de la carpeta de configuración es un enlace simbólico a otro sitio (por ejemplo, el `config.yaml` de
+  Uploadrr), la copia con claves guarda el enlace, no su contenido, y al restaurarla se rechaza. Tampoco sirve la
+  copia que se hace antes de restaurar. Guardar el contenido del fichero enlazado, o dejarlo fuera y avisar.
+
 ## Por hacer: subir a más trackers
 
 Ya se sube a eMuwarez, N.O.B.S, Milnueve, Torrenteros, DarkPeers, OnlyEncodes+, ReelFliX e InfinityHD; de Lat-Team solo

@@ -34,7 +34,7 @@ import threading
 import time
 import urllib.parse
 import zlib
-from typing import Any, Callable, Optional, TypeVar
+from typing import Any, Callable, Iterable, Iterator, Optional, TypeVar
 
 import httpx
 
@@ -42,6 +42,14 @@ from . import cliente_unit3d
 from ..i18n import t
 
 _MAX_REDIRECCIONES = 10  # el max_redirections de urllib
+# A response nobody bounded is read up to here, decompressed: far above a whole Radarr library of tens of thousands of
+# films, and still an end for one that never stops. An error's body only needs its message.
+_MAX_BYTES_RESPUESTA = 512 * 1024 ** 2
+_MAX_BYTES_ERROR = 1024 ** 2
+_TROZO = 64 * 1024
+_MAX_CODIFICACIONES = 3  # one is the norm
+# What zlib needs to know to read each Content-Encoding.
+_VENTANAS = {"gzip": 16 + zlib.MAX_WBITS, "x-gzip": 16 + zlib.MAX_WBITS, "deflate": zlib.MAX_WBITS}
 
 # httpx apunta cada petición en INFO con la URL entera, y la de eMuwarez y TMDb lleva la clave: que no llegue a
 # app.log ni a la consola, aunque nadie haya llamado a setup_app_logging (la CLI). Sus avisos sí pasan.
@@ -55,6 +63,10 @@ _clientes: dict[bool, httpx.Client] = {}
 # The name lookup `pedir_publica` checks each destination with (tests swap it: their names don't resolve).
 _resolver = socket.getaddrinfo
 _candado = threading.Lock()
+
+# When `con_plazo` gives up on a call, its thread stops reading the body too (`_fuera_de_plazo`).
+_reloj = threading.local()
+_MARGEN_DEL_PLAZO = 1.0  # so that the caller's own limit always speaks first
 
 T = TypeVar("T")
 
@@ -156,24 +168,86 @@ def _motivo(exc: Exception) -> str:
     return str(exc) or type(exc).__name__
 
 
-def _leer_hasta(usar: httpx.Client, metodo: str, url: str, cabeceras: dict[str, str], contenido: Optional[bytes],
-                timeout: float, limite: int) -> httpx.Response:
-    """La respuesta con el cuerpo cortado a `limite` bytes: se lee por trozos y se cierra la conexión al llegar.
+def _fuera_de_plazo() -> bool:
+    hasta = getattr(_reloj, "hasta", None)
+    return hasta is not None and time.monotonic() > hasta
 
-    Se pide sin comprimir (`Accept-Encoding: identity`, como hacía urllib) y se lee el cuerpo tal cual llega, sin
-    descomprimir: un servidor que comprima aun así no puede inflar la memoria con un gzip pequeño. Por eso la
-    respuesta devuelta no lleva `Content-Encoding` ni `Content-Length`: su cuerpo ya es lo leído."""
-    if not any(k.lower() == "accept-encoding" for k in cabeceras):
-        cabeceras = {**cabeceras, "Accept-Encoding": "identity"}
-    with usar.stream(metodo, url, headers=cabeceras, content=contenido, timeout=httpx.Timeout(timeout)) as recibida:
-        cuerpo = bytearray()
-        for trozo in recibida.iter_raw():
-            cuerpo.extend(trozo[: limite - len(cuerpo)])
-            if len(cuerpo) >= limite:
+
+def _vigilados(trozos: Iterable[bytes]) -> Iterator[bytes]:
+    """The same pieces, stopping when the call is out of time or they add up to more than any response may have."""
+    total = 0
+    for trozo in trozos:
+        # httpx's read timeout is per chunk: a server dripping bytes would never reach it.
+        if _fuera_de_plazo():
+            raise httpx.ReadTimeout("out of time")
+        total += len(trozo)
+        if total > _MAX_BYTES_RESPUESTA:
+            raise ErrorConexion(t("la respuesta es demasiado grande"), legible=True)
+        yield trozo
+
+
+def _descomprimidos(trozos: Iterable[bytes], codificacion: str) -> Iterator[bytes]:
+    """Undoes one Content-Encoding, in pieces of at most `_TROZO` bytes. What comes after its end is read, not used."""
+    ventana = _VENTANAS[codificacion]
+    zip_ = None
+    inicio = b""
+    for crudo in trozos:
+        if zip_ is None:
+            inicio += crudo
+            if len(inicio) < 2:
+                continue
+            crudo = inicio
+            if codificacion == "deflate" and (crudo[0] & 15 != 8 or int.from_bytes(crudo[:2]) % 31):
+                ventana = -zlib.MAX_WBITS  # deflate may come raw, without zlib's header
+            zip_ = zlib.decompressobj(ventana)
+        while not zip_.eof:
+            try:
+                trozo = zip_.decompress(crudo, _TROZO)
+            except zlib.error as exc:
+                raise httpx.DecodingError(str(exc)) from exc
+            crudo = zip_.unconsumed_tail
+            if trozo:
+                yield trozo
+            if not crudo and len(trozo) < _TROZO:
                 break
-        # En bytes, tal como llegaron: pasar por texto rompería con una cabecera no ASCII (UnicodeEncodeError).
-        propias = [(k, v) for k, v in recibida.headers.raw if k.lower() not in (b"content-encoding", b"content-length")]
-        return httpx.Response(recibida.status_code, headers=propias, content=bytes(cuerpo), request=recibida.request)
+
+
+def _trozos(recibida: httpx.Response, descomprimir: bool) -> Iterator[bytes]:
+    """The body in pieces, decompressed here rather than by httpx: it would inflate a whole chunk at once, and says
+    nothing of one that inflates to nothing. An encoding that wasn't asked for is left as it came, as httpx does."""
+    trozos = _vigilados(recibida.iter_raw())
+    if descomprimir:
+        partes = [p.strip().lower() for p in recibida.headers.get("content-encoding", "").split(",")]
+        codificaciones = [p for p in partes if p in _VENTANAS]
+        if len(codificaciones) > _MAX_CODIFICACIONES:
+            raise httpx.DecodingError("too many content encodings")
+        for codificacion in reversed(codificaciones):
+            trozos = _vigilados(_descomprimidos(trozos, codificacion))
+    return trozos
+
+
+def _leer(recibida: httpx.Response, limite: Optional[int]) -> httpx.Response:
+    """The response with its body read, and its connection released.
+
+    With `limite` the body is cut there and read as it came, without decompressing: a server that compresses although
+    asked not to can't inflate the memory with a small gzip. Without it the body is decompressed and has to fit in
+    `_MAX_BYTES_RESPUESTA`; an error's body is cut at `_MAX_BYTES_ERROR`. The response returned has no
+    Content-Encoding or Content-Length: its body is already what was read."""
+    es_error = recibida.status_code >= 400
+    cortar = limite is not None or es_error
+    tope = _MAX_BYTES_RESPUESTA if limite is None else limite
+    if es_error:
+        tope = min(tope, _MAX_BYTES_ERROR)
+    cuerpo = bytearray()
+    for trozo in _trozos(recibida, descomprimir=limite is None):
+        if not cortar and len(cuerpo) + len(trozo) > tope:
+            raise ErrorConexion(t("la respuesta es demasiado grande"), legible=True)
+        cuerpo.extend(trozo[: tope - len(cuerpo)])
+        if cortar and len(cuerpo) >= tope:
+            break
+    # En bytes, tal como llegaron: pasar por texto rompería con una cabecera no ASCII (UnicodeEncodeError).
+    propias = [(k, v) for k, v in recibida.headers.raw if k.lower() not in (b"content-encoding", b"content-length")]
+    return httpx.Response(recibida.status_code, headers=propias, content=bytes(cuerpo), request=recibida.request)
 
 
 def _es_segura(url: str) -> bool:
@@ -201,22 +275,26 @@ def _host_sin_claves(host: str, url: str) -> str:
     return host
 
 
-def _seguir_a_mano(usar: httpx.Client, metodo: str, url: str, cabeceras: dict[str, str], contenido: Optional[bytes],
-                   timeout: float, comprobar: Callable[[httpx.URL, httpx.URL, httpx.URL], None]) -> httpx.Response:
-    """Follows redirects by hand: `comprobar(origin, previous, next)` looks at each hop's destination before it is
-    asked and raises `ErrorConexion` to refuse it."""
-    respuesta = usar.request(metodo, url, headers=cabeceras, content=contenido,
-                             timeout=httpx.Timeout(timeout), follow_redirects=False)
-    origen = respuesta.request.url
-    for _ in range(_MAX_REDIRECCIONES):
-        siguiente = respuesta.next_request
-        if siguiente is None:
-            return respuesta
-        comprobar(origen, respuesta.request.url, siguiente.url)
-        respuesta = usar.send(siguiente, follow_redirects=False)
-    if respuesta.next_request is not None:
-        raise ErrorConexion(t("demasiadas redirecciones"), legible=True)
-    return respuesta
+def _pedir_y_leer(usar: httpx.Client, metodo: str, url: str, cabeceras: dict[str, str], contenido: Optional[bytes],
+                  timeout: float, comprobar: Optional[Callable[[httpx.URL, httpx.URL, httpx.URL], None]] = None,
+                  limite: Optional[int] = None) -> httpx.Response:
+    """Follows redirects by hand, never reading a redirect's own body: `comprobar(origin, previous, next)`, if given,
+    looks at each hop's destination before it is asked and raises `ErrorConexion` to refuse it. The last response is
+    read by `_leer`."""
+    peticion = usar.build_request(metodo, url, headers=cabeceras, content=contenido, timeout=httpx.Timeout(timeout))
+    origen = peticion.url
+    for _ in range(_MAX_REDIRECCIONES + 1):
+        recibida = usar.send(peticion, stream=True, follow_redirects=False)
+        try:
+            siguiente = recibida.next_request
+            if siguiente is None:
+                return _leer(recibida, limite)
+        finally:
+            recibida.close()
+        if comprobar is not None:
+            comprobar(origen, peticion.url, siguiente.url)
+        peticion = siguiente
+    raise ErrorConexion(t("demasiadas redirecciones"), legible=True)
 
 
 def _pedir_solo_seguras(usar: httpx.Client, metodo: str, url: str, cabeceras: dict[str, str],
@@ -232,7 +310,7 @@ def _pedir_solo_seguras(usar: httpx.Client, metodo: str, url: str, cabeceras: di
             raise ErrorConexion(t("redirección a otro servidor ({host})", host=_host_sin_claves(siguiente.host, url)),
                                 legible=True)
 
-    return _seguir_a_mano(usar, metodo, url, cabeceras, contenido, timeout, comprobar)
+    return _pedir_y_leer(usar, metodo, url, cabeceras, contenido, timeout, comprobar)
 
 
 def _salto_permitido(anterior: httpx.URL, siguiente: httpx.URL) -> bool:
@@ -254,7 +332,11 @@ def _pedir_mismo_servidor(usar: httpx.Client, metodo: str, url: str, cabeceras: 
         if not _salto_permitido(anterior, siguiente):
             raise ErrorConexion(t("el servidor ha respondido con una redirección"), legible=True)
 
-    return _seguir_a_mano(usar, metodo, url, cabeceras, contenido, timeout, comprobar)
+    return _pedir_y_leer(usar, metodo, url, cabeceras, contenido, timeout, comprobar)
+
+
+def _sin_seguir(_origen: httpx.URL, _anterior: httpx.URL, _siguiente: httpx.URL) -> None:
+    raise ErrorConexion(t("el servidor ha respondido con una redirección"), legible=True)
 
 
 def pedir(
@@ -274,7 +356,8 @@ def pedir(
     """Hace la petición y devuelve la respuesta ya leída entera (2xx/3xx tras seguir las redirecciones).
 
     Con `limite` (bytes) solo se leen los primeros `limite` bytes del cuerpo y se corta ahí, para no traerse
-    en memoria el cuerpo enorme de un servidor ajeno cuando solo interesa el principio.
+    en memoria el cuerpo enorme de un servidor ajeno cuando solo interesa el principio. Sin él, una respuesta que
+    pase de `_MAX_BYTES_RESPUESTA` es un `ErrorConexion`.
 
     Lanza `ErrorHTTP` con un 4xx/5xx y `ErrorConexion` si no hay respuesta. Cualquier otra excepción (una URL mal
     formada, por ejemplo) sale tal cual. `en_sesion` es un cliente de `sesion()`, para que viajen sus cookies.
@@ -296,25 +379,21 @@ def pedir(
     cabeceras = dict(cabeceras or {})
     if contenido is not None and not any(k.lower() == "content-type" for k in cabeceras):
         cabeceras["Content-Type"] = "application/x-www-form-urlencoded"
+    # `_leer` no descomprime con `limite`, y sin él solo sabe estos dos.
+    cabeceras = {k: v for k, v in cabeceras.items() if k.lower() != "accept-encoding"}
+    cabeceras["Accept-Encoding"] = "gzip, deflate" if limite is None else "identity"
     usar = en_sesion if en_sesion is not None else cliente(verify)
     try:
         if sin_redirecciones:
-            respuesta = usar.request(
-                metodo.upper(), url, headers=cabeceras, content=contenido, timeout=httpx.Timeout(timeout),
-                follow_redirects=False,
-            )
-            if respuesta.is_redirect:
-                raise ErrorConexion(t("el servidor ha respondido con una redirección"), legible=True)
+            respuesta = _pedir_y_leer(usar, metodo.upper(), url, cabeceras, contenido, timeout, _sin_seguir, limite)
+            if respuesta.is_redirect:  # a 3xx with no Location to follow
+                _sin_seguir(respuesta.url, respuesta.url, respuesta.url)
         elif solo_seguras:
             respuesta = _pedir_solo_seguras(usar, metodo.upper(), url, cabeceras, contenido, timeout)
         elif solo_mismo_servidor:
             respuesta = _pedir_mismo_servidor(usar, metodo.upper(), url, cabeceras, contenido, timeout)
-        elif limite is None:
-            respuesta = usar.request(
-                metodo.upper(), url, headers=cabeceras, content=contenido, timeout=httpx.Timeout(timeout),
-            )
         else:
-            respuesta = _leer_hasta(usar, metodo.upper(), url, cabeceras, contenido, timeout, limite)
+            respuesta = _pedir_y_leer(usar, metodo.upper(), url, cabeceras, contenido, timeout, limite=limite)
     except httpx.TimeoutException as exc:
         raise ErrorConexion(_motivo(exc), tiempo_agotado=True) from None
     except httpx.RequestError as exc:  # red, TLS, protocolo, demasiadas redirecciones
@@ -388,7 +467,7 @@ def _descomprimir(cuerpo: bytes, codificacion: str, limite: int) -> bytes:
     """The start of a gzip or deflate body, decoded to at most `limite` bytes (a host may compress even when asked
     not to); any other encoding, or one that doesn't decode, is left as it came."""
     codificacion = codificacion.strip().lower()
-    bits = {"gzip": 16 + zlib.MAX_WBITS, "x-gzip": 16 + zlib.MAX_WBITS, "deflate": zlib.MAX_WBITS}.get(codificacion)
+    bits = _VENTANAS.get(codificacion)
     if bits is None:
         return cuerpo
     for intento in (bits, -zlib.MAX_WBITS) if codificacion == "deflate" else (bits,):  # deflate may come raw
@@ -508,11 +587,13 @@ def con_plazo(funcion: Callable[[], T], segundos: float) -> T:
     """Llama a `funcion` con un límite de reloj para la llamada entera, DNS incluido.
 
     Corre en un hilo *daemon* y se espera como mucho `segundos`: si no ha vuelto, lanza `PlazoAgotado` y el hilo
-    se queda atrás sin impedir que el proceso termine (un ejecutor no daemon se quedaría esperándolo al cerrar).
+    se queda atrás sin impedir que el proceso termine (un ejecutor no daemon se quedaría esperándolo al cerrar). Si
+    estaba leyendo una respuesta, la deja a medias poco después.
     Lo que lance `funcion` se relanza aquí."""
     resultado: dict[str, Any] = {}
 
     def _trabajo() -> None:
+        _reloj.hasta = time.monotonic() + segundos + _MARGEN_DEL_PLAZO
         try:
             resultado["valor"] = funcion()
         except BaseException as exc:  # noqa: BLE001 — se relanza en el hilo que llama

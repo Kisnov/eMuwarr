@@ -62,6 +62,10 @@ notifications: dict[str, str] = {
     'CONFIG_DIR no existe: {dir}': 'CONFIG_DIR no existeix: {dir}',
     'La copia no es segura ({name}): {motivo}': 'La còpia no és segura ({name}): {motivo}',
     'La copia no es válida: nombre no canónico «{name}»': 'La còpia no és vàlida: nom no canònic «{name}»',
+    'La copia no es válida: tiene demasiados archivos': 'La còpia no és vàlida: té massa fitxers',
+    'La copia no es válida: descomprimida es demasiado grande': 'La còpia no és vàlida: descomprimida és massa gran',
+    'La copia no cabe en el disco: descomprimida ocupa más que los {mb} MB libres':
+        'La còpia no cap al disc: descomprimida ocupa més que els {mb} MB lliures',
     'La copia no es válida: repite «{name}»': 'La còpia no és vàlida: repeteix «{name}»',
     'La copia no es válida: «{name}» es a la vez un fichero y una carpeta': 'La còpia no és vàlida: «{name}» és alhora un fitxer i una carpeta',
     'La copia no es válida: su base de datos no es un fichero normal': 'La còpia no és vàlida: la seva base de dades no és un fitxer normal',
@@ -83,6 +87,7 @@ notifications: dict[str, str] = {
     'La restauración no se completó ({motivo})': "La restauració no s'ha completat ({motivo})",
     'No se ha restaurado nada: los ajustes cambiaron durante la restauración. Vuelve a intentarlo.': "No s'ha restaurat res: la configuració ha canviat durant la restauració. Torna-ho a provar.",
     '. Lo que había antes está en {name}: restáurala para deshacerlo': '. El que hi havia abans és a {name}: restaura-la per desfer-ho',
+    '. Lo que había antes está en {name}, pero supera los límites para restaurarla desde la aplicación': '. El que hi havia abans és a {name}, però supera els límits per restaurar-ho des de l\'aplicació',
     'Restauración completada: {n} archivos': 'Restauració completada: {n} fitxers',
     '. Se han conservado {n} claves de la instalación actual que el backup no llevaba': ". S'han conservat {n} claus de la instal·lació actual que la còpia de seguretat no portava",
     'Capturas caídas en tus subidas': 'Captures caigudes a les teves pujades',

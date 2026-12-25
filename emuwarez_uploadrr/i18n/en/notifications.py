@@ -90,6 +90,10 @@ notifications: dict[str, str] = {
     "CONFIG_DIR no existe: {dir}": "CONFIG_DIR does not exist: {dir}",
     "La copia no es segura ({name}): {motivo}": "The backup is not safe ({name}): {motivo}",
     "La copia no es válida: nombre no canónico «{name}»": "The backup is not valid: non-canonical name “{name}”",
+    "La copia no es válida: tiene demasiados archivos": "The backup is not valid: it has too many files",
+    "La copia no es válida: descomprimida es demasiado grande": "The backup is not valid: it is too large once decompressed",
+    "La copia no cabe en el disco: descomprimida ocupa más que los {mb} MB libres":
+        "The backup does not fit on the disk: decompressed it takes more than the {mb} MB free",
     "La copia no es válida: repite «{name}»": "The backup is not valid: it repeats “{name}”",
     "La copia no es válida: «{name}» es a la vez un fichero y una carpeta":
         "The backup is not valid: “{name}” is both a file and a folder",
@@ -131,6 +135,8 @@ notifications: dict[str, str] = {
         "Nothing was restored: settings changed during the restore. Please try again.",
     ". Lo que había antes está en {name}: restáurala para deshacerlo":
         ". What was there before is in {name}: restore it to undo this",
+    ". Lo que había antes está en {name}, pero supera los límites para restaurarla desde la aplicación":
+        ". What was there before is in {name}, but it is over the limits to restore it from the app",
     "Restauración completada: {n} archivos": "Restore completed: {n} files",
     ". Se han conservado {n} claves de la instalación actual que el backup no llevaba":
         ". {n} keys from the current installation that the backup did not carry have been kept",

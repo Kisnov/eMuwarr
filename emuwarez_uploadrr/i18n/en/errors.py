@@ -37,6 +37,7 @@ errors: dict[str, str] = {
     "redirección a una dirección sin https": "redirect to an address without https",
     "redirección a otro servidor ({host})": "redirect to another server ({host})",
     "el servidor ha respondido con una redirección": "the server answered with a redirect",
+    "la respuesta es demasiado grande": "the response is too large",
     "demasiadas redirecciones": "too many redirects",
     # integrations/emu.py and emu_limitador.py (the trackers)
     "No se puede leer la tabla de ids de {tracker}: no se leen sus peticiones":

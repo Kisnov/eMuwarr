@@ -1,7 +1,11 @@
 """integrations/http_cliente.py: la única puerta de las peticiones salientes, y lo que hereda de urllib."""
 from __future__ import annotations
 
+import gzip
 import ssl
+import threading
+import time
+import zlib
 
 import httpx
 import pytest
@@ -334,3 +338,146 @@ def test_solo_seguras_con_limite_se_niega_en_vez_de_fingir(http_falso):
     with pytest.raises(ValueError):
         http_cliente.pedir("GET", "https://a.example/x", timeout=5, solo_seguras=True, limite=100)
     assert http_falso.peticiones == []
+
+
+def test_una_respuesta_demasiado_grande_es_error_de_conexion(http_falso, monkeypatch):
+    monkeypatch.setattr(http_cliente, "_MAX_BYTES_RESPUESTA", 100)
+    comprimida = gzip.compress(bytes(101))
+    http_falso.responde(respuesta(200, cuerpo=bytes(100)), respuesta(200, cuerpo=bytes(101)),
+                        respuesta(200, cuerpo=comprimida, headers={"Content-Encoding": "gzip"}))
+    assert len(http_cliente.pedir("GET", "http://nas:7878/", timeout=5).content) == 100
+    for _ in range(2):
+        with pytest.raises(http_cliente.ErrorConexion) as error:
+            http_cliente.pedir("GET", "http://nas:7878/", timeout=5)
+        assert error.value.legible and "demasiado grande" in error.value.motivo
+
+
+def test_el_cuerpo_de_un_error_se_corta_y_conserva_el_codigo(http_falso, monkeypatch):
+    monkeypatch.setattr(http_cliente, "_MAX_BYTES_ERROR", 10)
+    http_falso.responde(respuesta(500, cuerpo=b"x" * 50))
+    with pytest.raises(http_cliente.ErrorHTTP) as error:
+        http_cliente.pedir("GET", "http://nas:7878/", timeout=5)
+    assert error.value.status == 500 and error.value.contenido == b"x" * 10
+
+
+def test_una_respuesta_comprimida_llega_descomprimida(http_falso):
+    http_falso.responde(respuesta(200, cuerpo=gzip.compress(b'{"a": 1}'), headers={"Content-Encoding": "gzip"}))
+    assert http_cliente.pedir("GET", "http://nas:7878/", timeout=5).json() == {"a": 1}
+
+
+def test_al_agotarse_el_plazo_se_deja_de_leer(http_falso, monkeypatch):
+    monkeypatch.setattr(http_cliente, "_MARGEN_DEL_PLAZO", 0.0)
+    cerrada = threading.Event()
+
+    class Goteo(httpx.SyncByteStream):
+        def __iter__(self):
+            while not cerrada.is_set():
+                time.sleep(0.01)
+                yield b" "
+
+        def close(self):
+            cerrada.set()
+
+    http_falso.responde(lambda peticion: httpx.Response(200, stream=Goteo(), request=peticion))
+    with pytest.raises((http_cliente.PlazoAgotado, http_cliente.ErrorConexion)):
+        http_cliente.con_plazo(lambda: http_cliente.pedir("GET", "http://nas:7878/", timeout=5), 0.1)
+    assert cerrada.wait(5)
+
+
+def test_sin_redirecciones_un_3xx_sin_destino_tambien_es_error(http_falso):
+    http_falso.responde(respuesta(302))
+    with pytest.raises(http_cliente.ErrorConexion):
+        http_cliente.pedir("GET", "http://nas:7878/", timeout=5, sin_redirecciones=True)
+
+
+def test_con_limite_y_sin_redirecciones_se_pide_sin_comprimir(http_falso):
+    http_falso.responde(respuesta(200, cuerpo=b"abcdef"))
+    r = http_cliente.pedir("GET", "http://nas:7878/", timeout=5, sin_redirecciones=True, limite=3)
+    assert r.content == b"abc" and http_falso.ultima.headers["Accept-Encoding"] == "identity"
+
+
+@pytest.mark.parametrize("codificacion, ventana", [("gzip", 31), ("deflate", 15), ("deflate", -15)])
+def test_una_respuesta_comprimida_se_descomprime_a_trozos(http_falso, codificacion, ventana):
+    compresor = zlib.compressobj(wbits=ventana)
+    datos = bytes(3 * http_cliente._TROZO) + b"fin"
+    comprimida = compresor.compress(datos) + compresor.flush()
+    recibida = httpx.Response(200, headers={"Content-Encoding": codificacion}, stream=httpx.ByteStream(comprimida))
+    trozos = list(http_cliente._trozos(recibida, descomprimir=True))
+    assert b"".join(trozos) == datos and max(map(len, trozos)) == http_cliente._TROZO
+
+    http_falso.responde(respuesta(200, cuerpo=comprimida, headers={"Content-Encoding": codificacion}))
+    assert http_cliente.pedir("GET", "http://nas:7878/", timeout=5).content == datos
+    assert http_falso.ultima.headers["Accept-Encoding"] == "gzip, deflate"
+
+
+def test_una_respuesta_mal_comprimida_es_error_de_conexion(http_falso):
+    http_falso.responde(respuesta(200, cuerpo=b"no es gzip", headers={"Content-Encoding": "gzip"}))
+    with pytest.raises(http_cliente.ErrorConexion):
+        http_cliente.pedir("GET", "http://nas:7878/", timeout=5)
+
+
+def test_el_plazo_cuenta_aunque_lo_recibido_no_descomprima_a_nada(http_falso, monkeypatch):
+    monkeypatch.setattr(http_cliente._reloj, "hasta", time.monotonic() - 1, raising=False)
+    vacios = _CuerpoEnTrozos(50, 1, b"\x00\x00\x00\xff\xff")
+
+    class Comprimido(httpx.SyncByteStream):
+        def __iter__(self):
+            yield gzip.compress(b"")[:10]
+            yield from vacios
+
+    http_falso.responde(lambda peticion: httpx.Response(200, headers={"Content-Encoding": "gzip"},
+                                                        stream=Comprimido(), request=peticion))
+    with pytest.raises(http_cliente.ErrorConexion) as error:
+        http_cliente.pedir("GET", "http://nas:7878/", timeout=5)
+    assert error.value.tiempo_agotado and vacios.pedidos == 0
+
+
+@pytest.mark.parametrize("limite, leidos", [(50, 10), (5, 5)])
+def test_el_limite_de_un_error_vale_tambien_con_limite_propio(http_falso, monkeypatch, limite, leidos):
+    monkeypatch.setattr(http_cliente, "_MAX_BYTES_ERROR", 10)
+    http_falso.responde(respuesta(500, cuerpo=b"x" * 80))
+    with pytest.raises(http_cliente.ErrorHTTP) as error:
+        http_cliente.pedir("GET", "http://nas:7878/", timeout=5, limite=limite)
+    assert len(error.value.contenido) == leidos
+
+
+def test_lo_que_llega_detras_de_un_cuerpo_comprimido_tambien_tiene_limite(http_falso, monkeypatch):
+    monkeypatch.setattr(http_cliente, "_MAX_BYTES_RESPUESTA", 100)
+    http_falso.responde(respuesta(200, cuerpo=gzip.compress(b"[]") + bytes(100), headers={"Content-Encoding": "gzip"}))
+    with pytest.raises(http_cliente.ErrorConexion, match="demasiado grande"):
+        http_cliente.pedir("GET", "http://nas:7878/", timeout=5)
+
+
+def test_identity_junto_a_gzip_no_cambia_nada(http_falso):
+    http_falso.responde(respuesta(200, cuerpo=gzip.compress(b"[]"), headers={"Content-Encoding": "identity, gzip"}))
+    assert http_cliente.pedir("GET", "http://nas:7878/", timeout=5).json() == []
+
+
+@pytest.mark.parametrize("ventana", [15, -15])
+def test_deflate_se_reconoce_aunque_el_primer_byte_llegue_solo(ventana):
+    compresor = zlib.compressobj(wbits=ventana)
+    cuerpo = compresor.compress(b"hola") + compresor.flush()
+    assert b"".join(http_cliente._descomprimidos([cuerpo[:1], cuerpo[1:]], "deflate")) == b"hola"
+
+
+def test_dos_codificaciones_seguidas_se_deshacen_en_orden(http_falso):
+    cuerpo = zlib.compress(gzip.compress(b"[]"))
+    http_falso.responde(respuesta(200, cuerpo=cuerpo, headers={"Content-Encoding": "gzip, deflate"}),
+                        respuesta(200, cuerpo=cuerpo, headers={"Content-Encoding": ", ".join(["gzip"] * 50)}))
+    assert http_cliente.pedir("GET", "http://nas:7878/", timeout=5).json() == []
+    with pytest.raises(http_cliente.ErrorConexion):
+        http_cliente.pedir("GET", "http://nas:7878/", timeout=5)
+
+
+def test_una_codificacion_intermedia_enorme_tambien_tiene_limite(http_falso, monkeypatch):
+    monkeypatch.setattr(http_cliente, "_MAX_BYTES_RESPUESTA", 100_000)
+    cuerpo = gzip.compress(gzip.compress(b"[]") + bytes(200_000))
+    http_falso.responde(respuesta(200, cuerpo=cuerpo, headers={"Content-Encoding": "gzip, gzip"}))
+    with pytest.raises(http_cliente.ErrorConexion, match="demasiado grande"):
+        http_cliente.pedir("GET", "http://nas:7878/", timeout=5)
+
+
+def test_con_limite_se_pide_sin_comprimir_aunque_se_pida_otra_cosa(http_falso):
+    http_falso.responde(respuesta(200, cuerpo=b"abc"))
+    http_cliente.pedir("GET", "http://nas:7878/", timeout=5, limite=3, cabeceras={"accept-encoding": "gzip"})
+    assert http_falso.ultima.headers.get_list("Accept-Encoding") == ["identity"]

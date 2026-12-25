@@ -291,6 +291,12 @@ que subes no se borran solas. Si un apagado brusco deja archivos ocultos `.pre-m
 no publicadas. Una restauración también puede dejar carpetas `/config/backups/.restore-*` o archivos
 `/config/.restore-raw-*.part`. Retira solo esos temporales, con el contenedor y cualquier CLI que use la base
 detenidos. Conserva los `.db` y `.tar.gz` definitivos de `/config/backups`.
+Una copia que descomprimida pase de 10 GB o de 100.000 archivos, muy por encima de lo normal, no se restaura desde la
+aplicación, aunque la hiciera una versión anterior. Si al deshacer una restauración lo que hay ahora pasa de ahí, se
+guarda aparte en `emuwarez_no_restaurable_*` (deja las últimas 5). Esas se restauran a mano: con el contenedor detenido,
+haz una copia de la carpeta de `/config`, borra de ella `emuwarez_uploadrr.db-wal` y `emuwarez_uploadrr.db-shm` y
+descomprime el archivo dentro con `tar -xzf <archivo> -C <carpeta de /config>`. Así se sustituye la base entera: vuelven
+las contraseñas de entonces y, si el archivo no lleva las claves, hay que ponerlas otra vez.
 Todas las copias se guardan legibles solo por su dueño, en una
 carpeta que solo él puede abrir. Con «Incluir las claves en las copias automáticas» (apagado por defecto) las
 automáticas llevan también las claves y se llaman `…_with_secrets.tar.gz`.
