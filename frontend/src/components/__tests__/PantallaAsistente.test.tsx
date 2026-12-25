@@ -484,8 +484,15 @@ describe('película', () => {
       await pulsar(boton('Continuar'))
       await esperar(() => boton('Subir a eMuwarez')?.disabled === false)
       await show(PELICULA, false)
-      lista('nobs', 'emu'); answer(rule('nobs', true), rule('emu', true))
+      lista('nobs', 'emu')
+      const rules = diferida<Awaited<ReturnType<typeof subidas.fetchElegibilidad>>>()
+      m(subidas.fetchElegibilidad).mockReturnValue(rules.promesa)
+      const asked = m(subidas.fetchElegibilidad).mock.calls.length
       await show(PELICULA, true)
+      await esperar(() => m(subidas.fetchElegibilidad).mock.calls.length > asked)
+      // Even before the answer it can't go up to the earlier main tracker.
+      expect(boton('Subir a eMuwarez')).toBeFalsy()
+      await act(async () => rules.resolver({ trackers: [rule('nobs', true), rule('emu', true)], capitulos: [] }))
       await esperar(() => boton('Subir a N.O.B.S')?.disabled === false)
       expect(m(subidas.runUploadChecks).mock.lastCall![4]).toBe('nobs')
     })
@@ -537,6 +544,47 @@ describe('película', () => {
         await act(async () => rules.resolver({ trackers: NEW_FIRST, capitulos: [] }))
         await esperar(() => boton(button)?.disabled === false)
       })
+
+    it('what a partial queue left to upload stays, refused or not, instead of the usual ones', async () => {
+      m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+      sessionStorage.setItem(`emuwarr.borradorSubida.${TEMPORADA.id}`, JSON.stringify({
+        descripcion: '', descripcionPorTracker: {}, trailer: '', trackers: ['nobs'], pendientes: true }))
+      lista('emu', 'nobs', 'mnv'); answer(rule('emu', true), rule('nobs', true), rule('mnv', true))
+      await abrir(TEMPORADA)
+      await pulsar(await esperar(() => tarjeta('Temporada entera')))
+      await esperar(() => !boton('Continuar')!.disabled)
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('Serie S01') && !boton('Continuar')!.disabled)
+      await pulsar(boton('Continuar'))
+      await esperar(() => boton('Subir a N.O.B.S')?.disabled === false)
+      await show(TEMPORADA, false)
+      lista('mnv', 'emu', 'nobs'); answer(rule('mnv', true), rule('emu', true), rule('nobs', false))
+      const asked = m(subidas.fetchElegibilidad).mock.calls.length
+      await show(TEMPORADA, true)
+      await esperar(() => m(subidas.fetchElegibilidad).mock.calls.length > asked && !texto().includes('Mirando a qué trackers puedes subir…'))
+      expect([box('N.O.B.S').checked, box('eMuwarez').checked, box('Milnueve').checked]).toEqual([true, false, false])
+      expect(JSON.parse(sessionStorage.getItem(`emuwarr.borradorSubida.${TEMPORADA.id}`)!).trackers).toEqual(['nobs'])
+    })
+
+    it('a pack plan refused by the earlier tracker is asked again with the new one', async () => {
+      m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+      m(temporada.previewSeasonPack).mockImplementation(async (...args) => (args[3] === 'nobs'
+        ? plan({ status: 'blocked', errors: ['Capítulos 1-2: grupo no admitido.'], fix: 'tag', pistas_sin_idioma: [] }) : plan()) as never)
+      lista('nobs', 'emu'); answer(...NEW_FIRST)
+      await abrir(TEMPORADA)
+      await pulsar(await esperar(() => tarjeta('Temporada entera')))
+      await esperar(() => !boton('Continuar')!.disabled)
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('grupo no admitido'))
+      expect(boton('Continuar')!.disabled).toBe(true)
+      const plans = m(temporada.previewSeasonPack).mock.calls.length
+      await show(TEMPORADA, false)
+      lista('emu', 'nobs'); answer(...BOTH)
+      await show(TEMPORADA, true)
+      await esperar(() => boton('Continuar')?.disabled === false)
+      expect(texto()).not.toContain('grupo no admitido')
+      expect(m(temporada.previewSeasonPack).mock.calls.slice(plans).map(c => c[3])).toEqual(['emu'])
+    })
 
     it('what was ticked by hand for an earlier choice does not hold back the next one', async () => {
       m(biblioteca.getLibrary).mockResolvedValue({ items: [T1, T2], total: 2 } as never)

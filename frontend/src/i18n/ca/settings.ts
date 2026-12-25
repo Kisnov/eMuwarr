@@ -139,7 +139,6 @@ export const settings: Record<string, string> = {
   'Se quitará al guardar': 'Es traurà en desar',
   'No quitarla': 'No la treguis',
   'Quitar la clave': 'Treu la clau',
-  'Marcas de los grupos': 'Marques dels grups',
   'Marcas de los grupos en {name}': 'Marques dels grups a {name}',
   '{list} y {last}': '{list} i {last}',
   'Quitar': 'Treu',

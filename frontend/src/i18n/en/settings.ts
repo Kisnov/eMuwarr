@@ -140,7 +140,6 @@ export const settings: Record<string, string> = {
   'Se quitará al guardar': 'Will be removed on save',
   'No quitarla': 'Don’t remove it',
   'Quitar la clave': 'Remove the key',
-  'Marcas de los grupos': 'Group marks',
   'Marcas de los grupos en {name}': 'Group marks on {name}',
   '{list} y {last}': '{list} and {last}',
   'Quitar': 'Remove',

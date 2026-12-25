@@ -203,6 +203,7 @@ export function searchSettings(consulta: string, raiz: ParentNode | null): Searc
     let count = 0
     for (const n of nodo.querySelectorAll<HTMLElement>(BUSCABLE)) {
       if (count >= 6) break
+      if (n.closest('[data-unsearched]')) continue
       if (!normalizar(`${n.textContent ?? ''} ${n.getAttribute('aria-label') ?? ''}`).includes(q)) continue
       // A match in the area's header (its title or what it is for) is the area itself. A safe button named by the
       // search («Ver máximo») is its own hit, so Enter focuses it rather than the field beside it.
@@ -781,12 +782,24 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
     })
   }, [area])
 
+  // The tracker asked for when the settings could not be read: its row opens once «Reintentar» brings them.
+  const awaitedTracker = useRef<string | null>(null)
+  const trackerRow = (id: string) => raiz.current?.querySelector<HTMLElement>(`[data-tracker="${CSS.escape(id)}"]`) ?? null
+  useEffect(() => {
+    const tracker = awaitedTracker.current
+    if (!formReady || !tracker) return
+    awaitedTracker.current = null
+    if (area === 'trackers') openArea(area, trackerRow(tracker))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the settings arrive
+  }, [formReady])
+
   // A jump asked from another screen (the upload wizard's «Arreglar»): straight to its area.
   useEffect(() => {
     if (!seccionPedida) return
     const id = validArea(seccionPedida)
     const tracker = trackerAsked(seccionPedida)
-    if (id) openArea(id, tracker ? raiz.current?.querySelector<HTMLElement>(`[data-tracker="${CSS.escape(tracker)}"]`) : null)
+    awaitedTracker.current = formReady ? null : tracker ?? null
+    if (id) openArea(id, tracker ? trackerRow(tracker) : null)
     onSeccionAtendida?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a request arrives
   }, [seccionPedida])

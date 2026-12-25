@@ -116,10 +116,11 @@ function MarcasTracker({ id, nombre, form }: { id: string; nombre: string; form:
   const { tags, gruposPR, gruposAnon, marcasTrackers, setMarcasTrackers } = form
   const marcas = marcasTrackers[id] ?? null
   const poner = (m: typeof marcas) => setMarcasTrackers(prev => ({ ...prev, [id]: m }))
+  // eMuwarez's row has nothing to change, so the search must not lead to it.
   return (
-    <div className="form-group aj-campo aj-campo--fila aj-campo--ancho">
+    <div className="form-group aj-campo aj-campo--fila aj-campo--ancho" data-unsearched={id === 'emu' || undefined}>
       <div className="aj-campo__texto">
-        <span className="form-label aj-campo__etiqueta">{t('Marcas de los grupos')}</span>
+        <span className="form-label aj-campo__etiqueta">{t('Marcas de los grupos en {name}', { name: nombre })}</span>
         <span className="form-hint">{t('Personal release o anónimo, por grupo, en las subidas a este tracker.')}</span>
       </div>
       <div className="aj-campo__control">

@@ -1354,6 +1354,18 @@ describe('Configuración: search and save bar', () => {
     expect(document.activeElement).toBe(porPlaceholder('API key de Milnueve'))
   })
 
+  it('a search for the group marks opens a tracker that can change them, not eMuwarez', async () => {
+    await montar()
+    await buscar('marcas de los grupos')
+    expect(fieldsFound('Trackers')).toContain('Marcas de los grupos en Milnueve')
+    expect(fieldsFound('Trackers').some(f => f?.includes('eMuwarez'))).toBe(false)
+    await enter()
+    await frames()
+    const row = document.activeElement!.closest<HTMLElement>('.aj-tracker')!
+    expect(row.dataset.tracker).not.toBe('emu')
+    expect(row.querySelector('.aj-tracker__cuerpo')!.hasAttribute('hidden')).toBe(false)
+  })
+
   it('searching does not unmount the areas: what was typed in a hidden one stays', async () => {
     await montar()
     await escribir(campo('Tag'), 'Nuevo')
@@ -2642,6 +2654,17 @@ describe('Configuración: nothing unsaved is lost, and the recovery tools stay r
     expect(porPlaceholder('API key de TMDb').value).toBe('')
     expect(within('diagnostico')).not.toBeNull()
     expect(getDiagnosticoRuntime).toHaveBeenCalledTimes(1)
+  })
+
+  it('a tracker asked for while the settings could not be read opens its row after «Reintentar»', async () => {
+    vi.mocked(fetchSettings).mockRejectedValue(new Error('sin conexión'))
+    await montar(false, '/settings/tracker-nobs')
+    expect(within('trackers').textContent).toContain('sin conexión')
+    vi.mocked(fetchSettings).mockImplementation(async () => structuredClone(AJUSTES))
+    await pulsar(boton('Reintentar', 'trackers'))
+    await act(async () => { for (let i = 0; i < 3; i++) await new Promise(r => requestAnimationFrame(() => r(null))) })
+    expect(document.querySelector('[aria-controls="aj-tracker-nobs"]')!.getAttribute('aria-expanded')).toBe('true')
+    expect(document.querySelector('[aria-controls="aj-tracker-mnv"]')!.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('«Guardar» saves the notifications first and the form only once they answered, so its answer is the one kept', async () => {

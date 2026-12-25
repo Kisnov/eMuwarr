@@ -236,6 +236,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     const borrador = id != null ? leerBorrador(id) : null
     const guardados = valenGuardados(borrador) ? borrador!.trackers : null
     if (!guardados) return null
+    // What was left to upload stays, refused or not (the Resumen says why): the usual ones are already queued.
+    if (borrador!.pendientes) return guardados
     const admitidos = reglas ? guardados.filter(d => reglas.some(r => r.tracker === d && r.permitido)) : guardados
     // All unticked on purpose stays so; all no longer admitted, the usual ones.
     return admitidos.length || !guardados.length ? admitidos : null
@@ -279,14 +281,14 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     if (id === item.id) return elegibilidad.trackers
     return elegibilidad.capitulos.find(c => c.item_id === id)?.trackers
   }
-  // A film or an episode opened on its own: its starting trackers once it is known which ones accept it. If that
-  // can't be read, the principal: an earlier answer's could be the one before it was changed in Ajustes.
+  // A film or an episode opened on its own: its starting trackers once it is known which ones accept it. Until then,
+  // or if that can't be read, the list's principal: never the one before it was changed in Ajustes.
   useEffect(() => {
-    if (needsSelection || !(elegibilidad || elegibilidadMirada) || elegidosAMano.current) return
+    if (needsSelection || !destinosListos || elegidosAMano.current) return
     setTrackersElegidos(trackersGuardados(item.id, elegibilidad?.trackers)
       ?? destinosDeEntradaDeVarios([elegibilidad?.trackers], principal, preselect?.tracker))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the draft is read once, when the eligibility arrives
-  }, [needsSelection, elegibilidad, elegibilidadMirada, setTrackersElegidos, preselect?.tracker])
+  }, [needsSelection, destinosListos, trackersMirados, elegibilidad, elegibilidadMirada, setTrackersElegidos, preselect?.tracker])
   // La descripción propia (BBCode) del Resumen: la misma para todos los trackers, salvo los que tengan la suya.
   const [descripcion, setDescripcion] = useState('')
   // La plantilla de Configuración: con ella empieza la de cada contenido.
@@ -397,6 +399,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const buildingPlanFor = useRef<number | null>(null)
   // Cuenta las cargas de plan: la respuesta de una temporada ya abandonada no pisa la actual.
   const planPedido = useRef(0)
+  // The tracker whose rules the last plan was asked with.
+  const planTracker = useRef<string | null>(null)
   // The Tag the shown plan was asked for (undefined: the pack's own). The checks send the same one, so they reuse
   // that plan instead of building it again.
   const tagDelPlan = useRef<string | undefined>(undefined)
@@ -805,6 +809,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     const tagPedido = (deNuevo || conocido) && saved?.tag != null
       && (tagsElegidos.current.has(targetId) || saved.tag !== (conocido?.tag ?? '')) ? saved.tag : undefined
     const pedido = ++planPedido.current
+    planTracker.current = trackerDelPack
     setSeasonPlanLoading(true); setSeasonPlanError(null)
     buildingPlanFor.current = targetId
     setSeasonProgress({ done: 0, total: 0, current_title: null })
@@ -928,6 +933,12 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   useEffect(() => {
     if (step === 1 && cargadoPara.current !== objetivo && targetIsSeason) loadSeasonPlan()
   }, [step, objetivo, targetIsSeason, loadSeasonPlan])
+  // A plan refused by one tracker's rules (a banned Tag) is asked again when the pack goes to another one.
+  const planRechazado = !!seasonPlan && seasonPlan.status !== 'valid' && seasonPlan.status !== 'cancelled'
+  useEffect(() => {
+    if (step !== 1 || !targetIsSeason || !planRechazado || seasonPlanLoading || mirandoNormas) return
+    if (planTracker.current !== trackerDelPack) void loadSeasonPlan()
+  }, [step, targetIsSeason, planRechazado, seasonPlanLoading, mirandoNormas, trackerDelPack, loadSeasonPlan])
 
   // Reset all per-target state (both single-file and season) whenever the
   // resolved target changes — a different item means unrelated data.

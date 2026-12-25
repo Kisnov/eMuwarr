@@ -34,7 +34,7 @@ the allowed paths.
 
 None is required: each one is turned on by entering its API key in Settings → Trackers, where you also choose the main
 one, pause any of them and give a tracker group marks of its own (Personal release, anonymous). Until then it uses the
-general ones, in Settings → Upload. Full Blu-ray and DVD uploads are in beta.
+general ones, in Settings → Upload, as eMuwarez always does. Full Blu-ray and DVD uploads are in beta.
 
 - **One upload per tracker.** In the upload wizard's Summary and in "Batch upload" you tick which trackers it goes to.
   They all use the same file in the uploads folder, the same name and the same pieces: the file is hashed once and the
