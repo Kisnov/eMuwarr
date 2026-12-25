@@ -599,3 +599,16 @@
 ) {
   background: var(--color-primary);
 }
+
+/* The Source link's blink starts from white, which can't be seen here. */
+:root[data-theme="light"] .source-bitrate-link {
+  --source-link-rest: var(--text-primary);
+}
+
+/* The veil over a backdrop image is thin at the top: dark text there needs its own, like the hero's buttons. */
+:root[data-theme="light"] .detail-hero .dsub-lote {
+  padding: 5px 10px;
+  border-radius: var(--radius-button);
+  background: color-mix(in srgb, var(--bg-base) 82%, transparent);
+  backdrop-filter: blur(6px);
+}

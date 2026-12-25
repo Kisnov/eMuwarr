@@ -858,7 +858,7 @@ dl.detail-card-rows dd { margin: 0; }
  * accent blue) instead of an opacity pulse, so it reads as "clickable" without
  * an extra icon. Hovering freezes it solid blue. */
 @keyframes source-link-blink {
-  0%, 100% { color: var(--text-on-color); }
+  0%, 100% { color: var(--source-link-rest, var(--text-on-color)); }
   50%      { color: var(--text-accent); }
 }
 .source-bitrate-link {
