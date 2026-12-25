@@ -126,7 +126,7 @@ export const settingsTabs: Record<string, string> = {
   'Subida y biblioteca': 'Pujada i biblioteca',
   'Esta instalación': 'Aquesta instal·lació',
   'Mantenimiento': 'Manteniment',
-  'pistas remux reflink capturas paralelo plantilla logo': 'pistes remux reflink captures parallel plantilla logotip',
+  'tracker principal pistas remux reflink capturas paralelo plantilla logo': 'tracker principal pistes remux reflink captures parallel plantilla logotip',
   'rutas permitidas carpeta grupos excluidos especiales': 'rutes permeses carpeta grups exclosos especials',
   'discord telegram campana avisos webhook': 'discord telegram campana avisos webhook',
   'Interfaz': 'Interfície',

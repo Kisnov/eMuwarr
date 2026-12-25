@@ -48,6 +48,8 @@ export interface EmuPerfil {
   updated_at: string | null
   error: string | null
   otros?: EmuPerfil[]
+  // The principal tracker's id, in the answer itself (not in `otros`).
+  principal?: string | null
 }
 
 // Una instantánea diaria de tu cuenta de eMuwarez (Estadísticas); lo que no se pudo leer ese día va a null.

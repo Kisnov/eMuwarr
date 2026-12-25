@@ -840,6 +840,14 @@
   touch-action: manipulation;
 }
 
+/* A warning under a field whose value is fine but can't be used now. */
+.aj-campo__aviso {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--color-warning-soft);
+}
+
 /* El aviso de la tarjeta del widget (copiada, error al generar), bajo sus botones. */
 .widget-aviso {
   margin: 10px 0 0;

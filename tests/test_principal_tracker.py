@@ -115,6 +115,14 @@ def test_the_catalog_is_read_starting_with_the_principal(three, monkeypatch):
     assert read == ["mnv", "emu", "nobs"]
 
 
+def test_the_accounts_say_which_one_is_the_principals(three):
+    from emuwarr.services.emu_profile import profiles
+    assert profiles(three, cached_only=True)["principal"] == "emu"
+    _choose(three, "mnv")
+    answer = profiles(three, cached_only=True)
+    assert answer["principal"] == "mnv" and "mnv" in [p["tracker"] for p in answer["otros"]]
+
+
 # --- the API ---
 
 @pytest.fixture

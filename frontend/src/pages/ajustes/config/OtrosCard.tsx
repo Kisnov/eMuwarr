@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { getUploadConcurrencyEstimate, type UploadConcurrencyEstimate } from '../../../api/system'
 import { InfoIcon } from '../../../components/InfoIcon'
 import { Modal } from '../../../components/Modal'
@@ -14,11 +14,42 @@ import { MODOS_PISTAS, normalizarModo } from '../../../utils/modoPistas'
 import { Campo, Interruptor } from '../Campo'
 import { LANGUAGES, t, type Language } from '../../../i18n'
 import { CabeceraTarjeta } from '../CabeceraTarjeta'
-import type { ConfigForm } from './useConfigForm'
+import { automaticPrincipal, principalOnHold, principalOptions, type ConfigForm } from './useConfigForm'
 
 // What used to be one catch-all «Otros» card, split into the areas it really holds: Subida (how a file is prepared
 // before it goes up), Biblioteca (what the library counts and which copies it leaves out) and Interfaz (language,
 // size and theme). They all write to the one shared form, so their changes still save together.
+
+// Which tracker is the principal: only with somewhere to choose. While the chosen one can't be used, says which one
+// stands in and asks for another.
+function PrincipalField({ form }: { form: ConfigForm }) {
+  const { settings, principalTracker, setPrincipalTracker } = form
+  const options = principalOptions(settings)
+  const onHold = principalOnHold(settings)
+  const noticeId = useId()
+  if (options.length < 2 && !onHold) return null
+  const what = onHold && { tracker: onHold.chosen.nombre, state: onHold.chosen.state!.toLowerCase() }
+  const notice = !onHold || !what || principalTracker !== onHold.chosen.id ? null
+    : onHold.inUse
+    ? t('{tracker} no se puede usar ahora ({state}): mientras tanto se usa {other}. Elige otro si no va a volver.', { ...what, other: onHold.inUse })
+    : t('{tracker} no se puede usar ahora ({state}) y no hay otro que lo sustituya.', what)
+  return (
+    <Campo etiqueta={t('Tracker principal')} ayuda={t('El que sale marcado al subir.')}
+      info={<InfoIcon text={t('El que sale marcado al subir y va el primero en las listas de trackers. Los enlaces a mensajes y notificaciones de la barra superior son los suyos. En cada subida puedes elegir otros, y lo que subes para una petición va al tracker de la petición. Aquí salen los que tienen su clave puesta. Con «Automático» es el primero en el que se puede subir: eMuwarez, si tiene su clave.')} />}>
+      {c => (
+        <>
+          <select {...c} aria-describedby={notice ? `${c['aria-describedby'] ?? ''} ${noticeId}`.trim() : c['aria-describedby']}
+            className="form-input form-select" value={principalTracker} onChange={e => setPrincipalTracker(e.target.value)}>
+            <option value="">{automaticPrincipal(settings)}</option>
+            {options.map(o => <option key={o.id} value={o.id}>{o.state ? `${o.nombre} (${o.state.toLowerCase()})` : o.nombre}</option>)}
+          </select>
+          {/* Not the field's `error`: nothing is wrong with the form, and a save must not stop here. */}
+          {notice && <span id={noticeId} className="aj-campo__aviso" role="status">{notice}</span>}
+        </>
+      )}
+    </Campo>
+  )
+}
 
 // `active`: the area is on screen. Leaving it drops the «Ver máximo» dialog and any answer still on its way: a dialog
 // opened inside a hidden area would keep the keyboard's Tab with nothing visible to close.
@@ -56,6 +87,7 @@ export function UploadCard({ form, active = true }: { form: ConfigForm; active?:
         titulo={t('Subida')}
         descripcion={t('Cómo se prepara cada archivo antes de subirlo: sus pistas, la descripción, las capturas y cuántas subidas van a la vez.')}
       />
+        <PrincipalField form={form} />
         <Campo etiqueta={t('Renombrar/Ordenar pistas')} ayuda={t('Qué se hace con las pistas de audio y subtítulos antes de subir.')} info={<InfoIcon text={t('Qué se le hace a las pistas de audio y subtítulos antes de subir. Renombrar les pone nombre siguiendo las reglas de eMuwarez y cambia solo la cabecera del archivo: es casi instantáneo por grande que sea. Reordenar las coloca en orden (Español, Català, Inglés, resto) y obliga a reescribir el contenedor entero, y tarda en proporción al tamaño. Si el archivo lo comparte un torrent (un hardlink), no se escribe en él: renombrar y el título interno se hacen en una copia por reflink en la carpeta de subidas (o se omiten, con «No hacer nunca copias reflink») y reordenar se omite. Con Ninguno el archivo se sube tal cual, sin tocar tampoco el título interno. En los tres primeros se marca la pista predeterminada, que es lo que decide qué audio suena al abrirlo.')} />}>
           {c => (
             <select {...c} className="form-input form-select" value={modoDePistas}

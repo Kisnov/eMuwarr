@@ -596,7 +596,9 @@ def run_upload_checks(conn: sqlite3.Connection, item_id: int, *, scope: str = "a
                      if falta else "", fix="tracks_mode_none" if falta and not escribe else None):
             return done()
         if elegidos and pistas:
-            item = {**item, "audio_languages": " / ".join(dict.fromkeys(pistas))}
+            # Commentary and audio description don't count, like in the queue: it refused what was said ready here.
+            principales = idiomas_de_las_pistas(local_path, idiomas=elegidos, read=leido, solo_principales=True)
+            item = {**item, "audio_languages": " / ".join(dict.fromkeys(principales or pistas))}
 
         from .uploadrr_contract import motivo_formato_no_subible
         motivo = motivo_formato_no_subible(local_path)

@@ -17,12 +17,12 @@ function configSignature(v: {
   tags: string[]; gruposPR: string[]; gruposAnon: string[]; providerOrder: string[]; region: string
   emuUsername: string; ignoreSpecials: boolean; addLogo: boolean; sinGrupo: boolean; excludeGroups: boolean; excludedGroups: string; capturasPorCapitulo: boolean; templateSignature: boolean; plantillaDescripcion: string; modoDePistas: ModoPistas; sinCopiasReflink: boolean; sincronizarAlVolver: boolean
   recentLimit: number; uiLanguage: Language; uploadMaxConcurrent: number; qbitUrl: string; qbitPublicUrl: string; qbitTag: string; qbitUser: string
-  imgEnabled: string[]; allowedRoots: string; marcasTrackers: Record<string, MarcasTracker>; pausedTrackers: string[]
+  imgEnabled: string[]; allowedRoots: string; marcasTrackers: Record<string, MarcasTracker>; pausedTrackers: string[]; principalTracker: string
   newKey?: string; newEmuKey?: string; trackerKeys?: Record<string, string>; clearTrackerKeys?: Record<string, boolean>; qbitPass?: string; qbitQui?: string; quitarQui?: boolean; quitarQbitPass?: boolean
 }): Record<string, string> {
   const campos: Record<string, unknown> = {
     tags: v.tags, gruposPR: v.gruposPR, gruposAnon: v.gruposAnon, providerOrder: v.providerOrder, region: v.region, emuUsername: v.emuUsername,
-    ignoreSpecials: v.ignoreSpecials, addLogo: v.addLogo, sinGrupo: v.sinGrupo, excludeGroups: v.excludeGroups, excludedGroups: v.excludedGroups, capturasPorCapitulo: v.capturasPorCapitulo, templateSignature: v.templateSignature, plantillaDescripcion: v.plantillaDescripcion, modoDePistas: v.modoDePistas, sinCopiasReflink: v.sinCopiasReflink, sincronizarAlVolver: v.sincronizarAlVolver, recentLimit: v.recentLimit, uiLanguage: v.uiLanguage, uploadMaxConcurrent: v.uploadMaxConcurrent, qbitUrl: v.qbitUrl, qbitPublicUrl: v.qbitPublicUrl, qbitTag: v.qbitTag, qbitUser: v.qbitUser, imgEnabled: v.imgEnabled, allowedRoots: v.allowedRoots, marcasTrackers: v.marcasTrackers,
+    ignoreSpecials: v.ignoreSpecials, addLogo: v.addLogo, sinGrupo: v.sinGrupo, excludeGroups: v.excludeGroups, excludedGroups: v.excludedGroups, capturasPorCapitulo: v.capturasPorCapitulo, templateSignature: v.templateSignature, plantillaDescripcion: v.plantillaDescripcion, modoDePistas: v.modoDePistas, sinCopiasReflink: v.sinCopiasReflink, sincronizarAlVolver: v.sincronizarAlVolver, recentLimit: v.recentLimit, uiLanguage: v.uiLanguage, uploadMaxConcurrent: v.uploadMaxConcurrent, qbitUrl: v.qbitUrl, qbitPublicUrl: v.qbitPublicUrl, qbitTag: v.qbitTag, qbitUser: v.qbitUser, imgEnabled: v.imgEnabled, allowedRoots: v.allowedRoots, marcasTrackers: v.marcasTrackers, principalTracker: v.principalTracker,
     newKey: v.newKey ?? '', newEmuKey: v.newEmuKey ?? '', qbitPass: v.qbitPass ?? '', qbitQui: v.qbitQui ?? '', quitarQui: v.quitarQui ?? false, quitarQbitPass: v.quitarQbitPass ?? false,
     // One field per tracker key and per removal, so two keys typed count as two changes.
     ...Object.fromEntries(Object.entries(onlySet(v.trackerKeys)).map(([id, k]) => [`trackerKey:${id}`, k])),
@@ -73,6 +73,39 @@ export const isPaused = (s: SettingsData | null | undefined, id: string) => !!s?
 // Its site is gone: nothing calls it, and its saved key can only be removed.
 export const isClosed = (s: SettingsData | null | undefined, id: string) => !!s?.closed_trackers?.includes(id)
 
+// The one chosen as the principal. "": none, so the first that can be uploaded to is («Automático» in the form).
+const principalOf = (s: SettingsData) => s.principal_tracker ?? ''
+
+export interface PrincipalOption { id: string; nombre: string; state: string | null }
+
+// The trackers that can be the principal: those with a key, paused or not. The chosen one stays on the list, saying why
+// it can't be used now, until another is chosen.
+export function principalOptions(s: SettingsData | null | undefined): PrincipalOption[] {
+  if (!s) return []
+  const all = [{ id: 'emu', nombre: 'eMuwarez', configured: !!s.emu_api_key_configured, ids_checked: true }, ...(s.other_trackers ?? [])]
+  return all.map(o => ({
+    id: o.id, nombre: o.nombre, usable: o.configured && !!o.ids_checked && !isClosed(s, o.id),
+    state: isClosed(s, o.id) ? t('Cerrado') : !o.configured ? t('Sin clave') : isPaused(s, o.id) ? t('En pausa') : null,
+  })).filter(o => o.usable || o.id === s.principal_tracker).map(({ id, nombre, state }) => ({ id, nombre, state }))
+}
+
+// The name of the one in use as the principal; null when no tracker can be uploaded to now.
+export const principalInUse = (s: SettingsData | null | undefined): string | null =>
+  principalOptions(s).find(o => o.id === s?.principal_in_use && !o.state)?.nombre ?? null
+
+// The chosen principal while it can't be used, with the one standing in for it, if there is one; null if it can.
+export function principalOnHold(s: SettingsData | null | undefined): { chosen: PrincipalOption; inUse: string | null } | null {
+  const chosen = principalOptions(s).find(o => o.id === s?.principal_tracker)
+  return chosen?.state ? { chosen, inUse: principalInUse(s) } : null
+}
+
+// «Automático (eMuwarez)»: what the form offers while none is chosen, saying which one that is now.
+export const automaticPrincipal = (s: SettingsData | null | undefined): string => {
+  // With one chosen, the automatic one isn't known here: it is the server's order that says it.
+  const inUse = s?.principal_tracker ? null : principalInUse(s)
+  return inUse ? t('Automático ({tracker})', { tracker: inUse }) : t('Automático')
+}
+
 // A key on one side only counts too: a paused tracker that is resumed is no longer in the form's signature.
 const changedKeys = (base: Record<string, string>, actual: Record<string, string>) =>
   [...new Set([...Object.keys(base), ...Object.keys(actual)])].filter(k => actual[k] !== base[k])
@@ -110,6 +143,7 @@ export function useConfigForm() {
   const [clearTrackerKeys, setClearTrackerKeys] = useState<Record<string, boolean>>({})
   // The paused trackers' ids («Pausar»), eMuwarez too.
   const [pausedTrackers, setPausedTrackers] = useState<string[]>([])
+  const [principalTracker, setPrincipalTracker] = useState('')
   const [emuUsername, setEmuUsername] = useState('')
   const [ignoreSpecials, setIgnoreSpecials] = useState(true)
   // El logo del contenido en la descripción: se sube por defecto.
@@ -164,7 +198,7 @@ export function useConfigForm() {
   }]))
   const currentSig = configSignature({
     tags: tagsAGuardar, gruposPR: prAGuardar, gruposAnon: anonAGuardar, providerOrder, region, emuUsername,
-    ignoreSpecials, addLogo, sinGrupo, excludeGroups, excludedGroups, capturasPorCapitulo, templateSignature, plantillaDescripcion, modoDePistas, sinCopiasReflink, sincronizarAlVolver, recentLimit, uiLanguage, uploadMaxConcurrent, qbitUrl, qbitPublicUrl, qbitTag, qbitUser, imgEnabled, allowedRoots, marcasTrackers: marcasAGuardar, pausedTrackers,
+    ignoreSpecials, addLogo, sinGrupo, excludeGroups, excludedGroups, capturasPorCapitulo, templateSignature, plantillaDescripcion, modoDePistas, sinCopiasReflink, sincronizarAlVolver, recentLimit, uiLanguage, uploadMaxConcurrent, qbitUrl, qbitPublicUrl, qbitTag, qbitUser, imgEnabled, allowedRoots, marcasTrackers: marcasAGuardar, pausedTrackers, principalTracker,
     newKey, newEmuKey, trackerKeys, clearTrackerKeys, qbitPass, qbitQui, quitarQui, quitarQbitPass,
   })
   const cambios = baseline ? contarCambios(baseline, currentSig) : 0
@@ -214,6 +248,7 @@ export function useConfigForm() {
         setImgEnabled(s.image_hosts_enabled ?? [])
         setAllowedRoots((s.uploadrr_allowed_roots ?? []).join(', '))
         setPausedTrackers(s.paused_trackers ?? [])
+        setPrincipalTracker(principalOf(s))
         setMarcasTrackers(marcasTrackersDe(s, s.upload_tags?.length ? s.upload_tags : [s.default_release_tag]))
         setBaseline(configSignature({
           tags: s.upload_tags?.length ? s.upload_tags : [s.default_release_tag],
@@ -228,7 +263,7 @@ export function useConfigForm() {
           imgEnabled: s.image_hosts_enabled ?? [],
           allowedRoots: (s.uploadrr_allowed_roots ?? []).join(', '),
           marcasTrackers: marcasTrackersDe(s, s.upload_tags?.length ? s.upload_tags : [s.default_release_tag]),
-          pausedTrackers: s.paused_trackers ?? [],
+          pausedTrackers: s.paused_trackers ?? [], principalTracker: principalOf(s),
         }))
       })
       .catch((e: unknown) => {
@@ -326,6 +361,8 @@ export function useConfigForm() {
       // Only the switches changed here: a tab opened before another one's pause must not resume that tracker.
       const switched = changedFields.filter(k => k.startsWith('pausedTracker:')).map(k => k.slice('pausedTracker:'.length))
       if (switched.length) payload.tracker_paused = Object.fromEntries(switched.map(id => [id, pausedTrackers.includes(id)]))
+      const newPrincipal = changedFields.includes('principalTracker')
+      if (newPrincipal) payload.principal_tracker = principalTracker
       if (newKey.trim()) payload.tmdb_api_key = newKey.trim()
       if (newEmuKey.trim()) payload.emu_api_key = newEmuKey.trim()
       const keys = Object.fromEntries(Object.entries(trackerKeys).map(([id, k]) => [id, k.trim()]).filter(([, k]) => k))
@@ -343,7 +380,7 @@ export function useConfigForm() {
       // Con otra clave (o sin la de otro tracker, or with one paused or resumed), el servidor descarta el perfil guardado y lo pide ya: el
       // Panel no espera a la hora.
       if (payload.emu_api_key || payload.tracker_api_keys || quitar.some(k => k.endsWith('_api_key'))
-        || switched.length) {
+        || switched.length || newPrincipal) {
         actualizarPerfilEmu().catch(() => { /* lo intenta la próxima lectura */ })
       }
       setSettings(updated)
@@ -389,6 +426,7 @@ export function useConfigForm() {
       // An emptied list comes back as the default one; an edit made while saving stays.
       setExcludedGroups(now => (now.trim() === excludedGroups.trim() ? updated.requests_excluded_groups ?? '' : now))
       setPausedTrackers(adopt(pausedTrackers, updated.paused_trackers ?? []))
+      setPrincipalTracker(adopt(principalTracker, principalOf(updated)))
       setMarcasTrackers(marcasTrackersDe(updated, updated.upload_tags?.length ? updated.upload_tags : [updated.default_release_tag]))
       setBaseline(configSignature({
         tags: updated.upload_tags?.length ? updated.upload_tags : [updated.default_release_tag],
@@ -403,7 +441,7 @@ export function useConfigForm() {
         imgEnabled: updated.image_hosts_enabled ?? [],
         allowedRoots: (updated.uploadrr_allowed_roots ?? []).join(', '),
         marcasTrackers: marcasTrackersDe(updated, updated.upload_tags?.length ? updated.upload_tags : [updated.default_release_tag]),
-        pausedTrackers: updated.paused_trackers ?? [],
+        pausedTrackers: updated.paused_trackers ?? [], principalTracker: principalOf(updated),
       }))
       // A new language needs a reload: module-level texts were built in the old one.
       if (adoptLanguage(updated.ui_language)) window.location.reload()
@@ -423,7 +461,7 @@ export function useConfigForm() {
     tags, setTags, nuevoTag, setNuevoTag, borrador, gruposPR, setGruposPR, gruposAnon, setGruposAnon,
     providerOrder, setProviderOrder, region, setRegion,
     newKey, setNewKey, newEmuKey, setNewEmuKey, emuUsername, setEmuUsername,
-    trackerKeys, setTrackerKeys, clearTrackerKeys, setClearTrackerKeys, pausedTrackers, setPausedTrackers,
+    trackerKeys, setTrackerKeys, clearTrackerKeys, setClearTrackerKeys, pausedTrackers, setPausedTrackers, principalTracker, setPrincipalTracker,
     ignoreSpecials, setIgnoreSpecials, addLogo, setAddLogo, sinGrupo, setSinGrupo,
     excludeGroups, setExcludeGroups, excludedGroups, setExcludedGroups,
     capturasPorCapitulo, setCapturasPorCapitulo, plantillaDescripcion, setPlantillaDescripcion, templateSignature, setTemplateSignature, modoDePistas, setModoDePistas,

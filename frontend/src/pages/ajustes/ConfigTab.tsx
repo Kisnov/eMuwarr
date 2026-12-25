@@ -3,7 +3,7 @@ import type { MaintenanceStatus } from '../../api/maintenance'
 import type { SettingsData } from '../../api/settings'
 import { ErrorDeCarga } from './ErrorDeCarga'
 import { FieldLayoutContext, Pill, type StatusTone } from './Campo'
-import { isClosed, isPaused, otherTrackerHasKey, useConfigForm, type ConfigForm } from './config/useConfigForm'
+import { automaticPrincipal, isClosed, isPaused, otherTrackerHasKey, principalOnHold, principalOptions, useConfigForm, type ConfigForm } from './config/useConfigForm'
 import { BarraGuardado } from './config/BarraGuardado'
 import { AccountCard } from './config/AccountCard'
 import { SessionsCard } from './config/SessionsCard'
@@ -79,7 +79,7 @@ const AREAS: AreaDef[] = [
   { id: 'tmdb', title: 'TMDb', group: 'conexiones', words: t('clave api key token pais'), icon: s => <ServiceIcon type="tmdb" size={s} /> },
   { id: 'qbittorrent', title: 'qBittorrent', group: 'conexiones', words: t('cliente torrent seeding qui'), icon: s => <ServiceIcon type="qbittorrent" size={s} /> },
   { id: 'asistente-ia', title: t('Asistente de IA'), group: 'conexiones', words: t('ia llm modelo ollama lm studio claude openai openrouter gemini carpeta manual nombres'), icon: s => <AiIcon size={s} /> },
-  { id: 'subida', title: t('Subida'), group: 'subida', words: t('pistas remux reflink capturas paralelo plantilla logo'), icon: s => <IconoSubida size={s} /> },
+  { id: 'subida', title: t('Subida'), group: 'subida', words: t('tracker principal pistas remux reflink capturas paralelo plantilla logo'), icon: s => <IconoSubida size={s} /> },
   { id: 'proveedores-video', title: t('Proveedores de vídeo'), group: 'subida', words: t('plataformas streaming source'), icon: s => <VideoIcon size={s} /> },
   { id: 'proveedores-imagenes', title: t('Proveedores de imágenes'), group: 'subida', words: t('capturas screenshots clave api key imgbox imgbb ptpimg pixhost'), icon: s => <ServiceIcon type="imghost" size={s} /> },
   { id: 'biblioteca', title: t('Biblioteca'), group: 'subida', words: t('rutas permitidas carpeta grupos excluidos especiales'), icon: s => <IconoLibros size={s} /> },
@@ -130,7 +130,7 @@ const FIELD_AREAS: Record<string, string> = {
   qbitQui: 'qbittorrent', quitarQui: 'qbittorrent', quitarQbitPass: 'qbittorrent',
   imgEnabled: 'proveedores-imagenes', providerOrder: 'proveedores-video',
   modoDePistas: 'subida', addLogo: 'subida', plantillaDescripcion: 'subida', templateSignature: 'subida', sinCopiasReflink: 'subida',
-  capturasPorCapitulo: 'subida', uploadMaxConcurrent: 'subida',
+  capturasPorCapitulo: 'subida', uploadMaxConcurrent: 'subida', principalTracker: 'subida',
   ignoreSpecials: 'biblioteca', excludeGroups: 'biblioteca', excludedGroups: 'biblioteca',
   sincronizarAlVolver: 'biblioteca', recentLimit: 'biblioteca', allowedRoots: 'biblioteca',
   uiLanguage: 'interfaz',
@@ -348,8 +348,13 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
     }
     case 'subida': {
       const mode = MODOS_PISTAS.find(m => m.value === form.modoDePistas)?.label
+      const options = principalOptions(s)
+      const onHold = principalOnHold(s)
       return {
+        status: onHold ? { tone: 'aviso', text: t('Elige otro tracker principal') } : undefined,
         facts: <>
+          {options.length > 1 && <Fact k={t('Tracker principal')}>{options.find(o => o.id === form.principalTracker)?.nombre ?? automaticPrincipal(s)}</Fact>}
+          {onHold && <Fact k={t('Mientras tanto')}>{onHold.inUse ?? t('Ninguno')}</Fact>}
           <Fact k={t('Pistas')}>{mode}</Fact>
           <Fact k={t('Subidas a la vez')}>{form.uploadMaxConcurrent || t('Sin límite')}</Fact>
           <Fact k={t('Capturas de packs')}>{form.capturasPorCapitulo ? t('De todos los capítulos') : t('Solo del primer capítulo')}</Fact>

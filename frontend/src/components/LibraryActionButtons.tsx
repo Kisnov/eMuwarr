@@ -53,7 +53,7 @@ export function LibraryActionButtons({ item, onAction, title, soloIcono = false 
       <Tooltip content={missing
         ? t('No se puede subir: contenido faltante (no lo tienes en disco).')
         : porIdentificar ? t('No se puede subir: {reason}', { reason: RAZON_POR_IDENTIFICAR })
-        : (title ?? t('Prepara y sube este contenido a eMuwarez (nomenclatura, comprobaciones y subida).'))}>
+        : (title ?? t('Prepara y sube este contenido (nomenclatura, comprobaciones y subida).'))}>
         <button
           className={claseSubir}
           onClick={() => onAction('upload', item)}

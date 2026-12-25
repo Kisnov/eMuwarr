@@ -16,6 +16,17 @@ vi.mock('../../api/nomenclature', () => ({ getNomenclatureFields: vi.fn(), previ
 vi.mock('../../api/library', () => ({ getEmuComparisons: vi.fn(), getLibrary: vi.fn(), suggestProvider: vi.fn() }))
 vi.mock('../../api/settings', () => ({ fetchSettings: vi.fn() }))
 vi.mock('../../api/eventos', () => ({ seguirProgreso: vi.fn(() => () => {}) }))
+// Whether the section is on screen: the tracker list is read again each time it comes back.
+const seccion = vi.hoisted(() => ({ visible: true }))
+vi.mock('../../context/SeccionVisible', async original => {
+  const { useEffect } = await import('react')
+  return {
+    ...(await original<typeof import('../../context/SeccionVisible')>()),
+    useSeccionVisible: () => seccion.visible,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the real one: only when it comes on screen
+    useAlEntrar: (hacer: () => void) => useEffect(() => { if (seccion.visible) hacer() }, [seccion.visible]),
+  }
+})
 
 import * as subidas from '../../api/uploads'
 import * as nom from '../../api/nomenclature'
@@ -26,7 +37,7 @@ import type { EmuComparaciones } from '../../api/library'
 import type { LibraryItemResponse } from '../../types/api'
 import type { EntradaLote } from '../../utils/lote'
 import { SubidaPorLotesModal } from '../lote/SubidaPorLotesModal'
-import { boton, desmontar, diferida, elegir, esperar, montar, pulsar, texto } from './dom'
+import { boton, desmontar, diferida, elegir, esperar, montar, pulsar, repintar, texto } from './dom'
 
 const m = vi.mocked
 
@@ -872,6 +883,32 @@ describe('a varios trackers', () => {
       expect(m(subidas.queueLote).mock.calls[0][1]).toEqual(['emu', 'mnv'])
     })
 
+    it('with another main tracker while the Resumen is open, it waits for every item before sending', async () => {
+      const entradas = [DUNE, CATALAN].map(item => ({ item }))
+      const modal = () => <SubidaPorLotesModal entradas={entradas} onClose={onClose} onDone={onDone} onNavigate={onNavigate} />
+      await montar(modal())
+      await esperar(() => !casillaPaso1('Catalana').disabled)
+      await alResumen(2)
+      await pulsar(casillaTracker('eMuwarez'))
+      await esperar(() => boton('Subir (2) a Milnueve')?.disabled === false)
+
+      // The rules are asked for again, and the one eMuwarez refuses has no answer yet: it would be left out in silence.
+      const late = diferida<Awaited<ReturnType<typeof subidas.fetchElegibilidad>>>()
+      const answer = m(subidas.fetchElegibilidad).getMockImplementation()!
+      m(subidas.fetchElegibilidad).mockImplementation(async id => (id === 15 ? late.promesa : answer(id)))
+      m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'mnv', nombre: 'Milnueve' }, { id: 'emu', nombre: 'eMuwarez' }])
+      seccion.visible = false
+      await repintar(modal())
+      seccion.visible = true
+      await repintar(modal())
+      await esperar(() => m(subidas.fetchElegibilidad).mock.calls.filter(c => c[0] === 15).length === 2)
+      const send = () => [...document.querySelectorAll('button')].find(b => b.textContent?.startsWith('Subir ('))!
+      await esperar(() => !texto().includes('por comprobar'))
+      expect(send().disabled).toBe(true)
+      await act(async () => late.resolver(await answer(15)))
+      await esperar(() => boton('Subir (2) a Milnueve')?.disabled === false)
+    })
+
     it('volver al paso 1 sin cambiar nada conserva los trackers elegidos; cambiarlo los vuelve a decidir', async () => {
       await abrir([DUNE, CATALAN])
       await esperar(() => !casillaPaso1('Catalana').disabled)
@@ -910,6 +947,19 @@ describe('a varios trackers', () => {
       expect(boton('Continuar (1)')!.disabled).toBe(true)
       await act(async () => lista.resolver([]))
       await esperar(() => !boton('Continuar (1)')!.disabled)
+    })
+
+    it('ni si no se pudo leer, hasta que se lee', async () => {
+      m(subidas.fetchTrackersParaSubir).mockRejectedValueOnce(new Error('503'))
+      await abrir([DUNE])
+      await esperar(() => texto().includes('No se pudo leer a qué trackers puedes subir.'))
+      expect(boton('Continuar (1)')!.disabled).toBe(true)
+      expect(texto()).not.toContain('Mirando qué admite')
+      boton('Reintentar')!.focus()
+      await pulsar(boton('Reintentar'))
+      await esperar(() => !boton('Continuar (1)')!.disabled)
+      expect(texto()).not.toContain('No se pudo leer')
+      expect(document.activeElement?.getAttribute('aria-current')).toBe('step')
     })
 
     it('mientras tanto no se puede cambiar lo marcado', async () => {

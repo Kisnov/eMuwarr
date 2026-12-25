@@ -79,7 +79,7 @@ export const library: Record<string, string> = {
   'Identificar': 'Identifica',
   'No se puede subir: contenido faltante (no lo tienes en disco).': 'No es pot pujar: falta contingut (no el tens al disc).',
   'No se puede subir: {reason}': 'No es pot pujar: {reason}',
-  'Prepara y sube este contenido a eMuwarez (nomenclatura, comprobaciones y subida).': 'Prepara i puja aquest contingut a eMuwarez (nomenclatura, comprovacions i pujada).',
+  'Prepara y sube este contenido (nomenclatura, comprobaciones y subida).': 'Prepara i puja aquest contingut (nomenclatura, comprovacions i pujada).',
   'Crea una petición de este contenido en eMuwarez.': "Crea una petició d'aquest contingut a eMuwarez.",
   'Correcto': 'Correcte',
   'Omitido': 'Omès',

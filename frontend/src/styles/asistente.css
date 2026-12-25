@@ -180,6 +180,8 @@
 .asist-cuerpo.modal-body { padding: 16px 20px 20px; }
 /* Pasos: el actual es el único con relleno; los hechos llevan su ✓. */
 .asist-pasos { margin: 0; padding: 16px 20px 0; }
+/* Between the steps and the step, outside its padding. */
+.asist-sin-trackers.detail-card { margin: 14px 20px 0; }
 .asist-pasos ol { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .asist-paso {
   /* Sin borde: con él parecían botones y no se pueden pulsar. El tinte del actual dice dónde estás. */
@@ -926,6 +928,7 @@
   .asist-tabla-pistas { min-width: 520px; }
   .asist-tabla-pistas select.form-input { min-width: 96px; }
   .asist-tabla-mediainfo { min-width: 440px; }
+  .asist-sin-trackers.detail-card { margin: 14px 14px 0; }
   .asist-cuerpo.modal-body { padding: 14px 14px 16px; }
   .asist-pasos { padding: 14px 14px 0; }
   .asist-seccion > .asist-pie { padding: 10px 14px; }

@@ -13,7 +13,9 @@ import type { Asistente } from './useAsistente'
 
 // Why the button stays off with the checks passed (canUpload): the ticked trackers and their rules, or the trailer.
 // `error` is false while some tracker's rules haven't arrived. null when nothing is missing.
-function loQueFalta({ destinos, hayOtros, reglas, trailerInvalid }: Asistente): { texto: string; error: boolean } | null {
+function loQueFalta({ destinos, destinosListos, sinLista, hayOtros, reglas, trailerInvalid }: Asistente): { texto: string; error: boolean } | null {
+  if (sinLista) return { texto: t('No se pudo leer a qué trackers puedes subir.'), error: true }
+  if (!destinosListos) return { texto: t('Mirando a qué trackers puedes subir…'), error: false }
   if (!destinos.length) return { texto: t('Elige al menos un tracker.'), error: true }
   const conReglas = hayOtros ? destinos : []  // with eMuwarez alone, the checks already say it
   const rechazos = conReglas.flatMap(d => {
@@ -54,7 +56,7 @@ export function PasoSubida({ a, irA }: { a: Asistente; irA: (arreglo: Arreglo) =
         : { texto: t('✓ Todo listo para subir'), clase: 'asist-ok' }
       : { texto: `✗ ${motivoDelBloqueo(vistas.checks)}`, clase: 'asist-error' }
     // With no tracker ticked there are no checks at all.
-    : !checksLoading && !destinos.length && falta ? { texto: `✗ ${falta.texto}`, clase: 'asist-error' }
+    : !checksLoading && !destinos.length && falta ? { texto: falta.error ? `✗ ${falta.texto}` : falta.texto, clase: falta.error ? 'asist-error' : '' }
     : { texto: '', clase: '' }
   const contexto = { pack: targetIsSeason, tanda: false, capitulos: false, seleccion: needsSelection }
   // What goes up: the season or episode chosen in step 0, not the series or season the wizard was opened on.

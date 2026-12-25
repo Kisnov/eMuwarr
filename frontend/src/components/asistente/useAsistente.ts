@@ -200,13 +200,15 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     }).catch(() => { /* quedan los de siempre */ })
   }, [])
   const {
-    trackersParaSubir, trackersElegidos, setTrackersElegidos, elegirTracker: elegirDestino, destinos, destinoSubida,
-    hayOtros, listo: destinosListos,
-  } = useDestinos()
+    trackersParaSubir, principal, trackersElegidos, setTrackersElegidos, elegirTracker: elegirDestino, destinos, destinoSubida,
+    hayOtros, listo: destinosListos, sinLista, leyendo: leyendoTrackers, leerTrackers,
+  } = useDestinos(preselect?.tracker)
   // The item whose Resumen was typed in (description, trailer, trackers): it is kept for the next opening of the
   // wizard on it (utils/borradorSubida.ts). Not for a batch, which has no description of its own.
   const borradorDe = useRef<number | null>(null)
   const trackersTocados = useRef(false)
+  // Ticked or unticked here, not restored from a draft: an answer that arrives later doesn't change it.
+  const elegidosAMano = useRef(false)
   // The draft's trackers are what a partial queue left to upload (BorradorSubida.pendientes).
   const colaParcial = useRef(false)
   const esTandaAhora = useRef(false)
@@ -222,7 +224,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     escritoEnResumen.current = true
   }
   const elegirTracker = (id: string, si: boolean) => {
-    tocarBorrador(); trackersTocados.current = true
+    tocarBorrador(); trackersTocados.current = true; elegidosAMano.current = true
     elegirDestino(id, si)
   }
   // The trackers chosen last time for this item, if they were changed by hand, less those its rules no longer admit
@@ -244,7 +246,10 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const [elegibilidad, setElegibilidad] = useState<ElegibilidadSubida | null>(null)
   // It answered (or failed: then eMuwarez's rule, as always).
   const [elegibilidadMirada, setElegibilidadMirada] = useState(false)
+  // Another set of trackers, or another order, is asked again: a key or the principal can change in Ajustes meanwhile.
+  const trackersMirados = trackersParaSubir.map(d => d.id).join(',')
   useEffect(() => {
+    setElegibilidad(null); setElegibilidadMirada(false)
     // Una serie se sube en tanda de temporadas: lo que un tracker no admite lo salta el servidor al encolar.
     if (!hayOtros || isSeries) return
     let vigente = true
@@ -253,14 +258,15 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       .catch(() => { /* sin respuesta, la regla de eMuwarez, como siempre */ })
       .finally(() => { if (vigente) setElegibilidadMirada(true) })
     return () => { vigente = false }
-  }, [item.id, hayOtros, isSeries])
+  }, [item.id, hayOtros, isSeries, trackersMirados])
   // A season opened on its own: step 0 waits to know what each tracker accepts, as a series does (temporadasMiradas):
   // its cards and the Resumen's starting trackers come from it, and aren't redone once it arrives.
   const capitulosMirados = isSeries || (destinosListos && (!hayOtros || elegibilidadMirada))
   // Lo de cada temporada de la serie: la tanda deja elegir las que admite alguno.
-  const { reglas: elegibilidadTemporadas, listo: temporadasMiradas } = useElegibilidadLote({
-    activo: hayOtros && isSeries, ids: seasons.map(s => s.id),
+  const { reglas: elegibilidadTemporadas, listo: temporadasLeidas } = useElegibilidadLote({
+    activo: hayOtros && isSeries, ids: seasons.map(s => s.id), trackers: trackersMirados,
   })
+  const temporadasMiradas = destinosListos && temporadasLeidas
   // Las normas de cada tracker para un elemento de este asistente (el abierto, una temporada o un capítulo suyo);
   // undefined si no se sabe (un solo tracker, o aún sin respuesta).
   const reglasDe = (id: number | null): ReglasConNombre[] | undefined => {
@@ -270,14 +276,14 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     if (id === item.id) return elegibilidad.trackers
     return elegibilidad.capitulos.find(c => c.item_id === id)?.trackers
   }
-  // Una película o un capítulo abierto solo: los destinos de entrada en cuanto se sabe qué trackers lo admiten.
+  // A film or an episode opened on its own: its starting trackers once it is known which ones accept it. If that
+  // can't be read, the principal: an earlier answer's could be the one before it was changed in Ajustes.
   useEffect(() => {
-    if (!needsSelection && elegibilidad) {
-      setTrackersElegidos(trackersGuardados(item.id, elegibilidad.trackers)
-        ?? destinosDeEntradaDeVarios([elegibilidad.trackers], preselect?.tracker))
-    }
+    if (needsSelection || !(elegibilidad || elegibilidadMirada) || elegidosAMano.current) return
+    setTrackersElegidos(trackersGuardados(item.id, elegibilidad?.trackers)
+      ?? destinosDeEntradaDeVarios([elegibilidad?.trackers], principal, preselect?.tracker))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the draft is read once, when the eligibility arrives
-  }, [needsSelection, elegibilidad, setTrackersElegidos, preselect?.tracker])
+  }, [needsSelection, elegibilidad, elegibilidadMirada, setTrackersElegidos, preselect?.tracker])
   // La descripción propia (BBCode) del Resumen: la misma para todos los trackers, salvo los que tengan la suya.
   const [descripcion, setDescripcion] = useState('')
   // La plantilla de Configuración: con ella empieza la de cada contenido.
@@ -551,9 +557,9 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       setBatchPhase('idle'); setBatchResults([])
       camposDe.current = null
       cargadoPara.current = null
-      // Los destinos de entrada de lo elegido: si eMuwarez no lo admite, los que sí; de una tanda, los de cada uno.
+      // Los destinos de entrada de lo elegido (ver destinosDeEntrada); de una tanda, los de cada uno.
       setTrackersElegidos((esTanda(nueva) ? null : trackersGuardados(nueva.objetivo, reglasDe(nueva.objetivo)))
-        ?? destinosDeEntradaDeVarios((esTanda(nueva) ? nueva.ids : [nueva.objetivo]).map(reglasDe), preselect?.tracker))
+        ?? destinosDeEntradaDeVarios((esTanda(nueva) ? nueva.ids : [nueva.objetivo]).map(reglasDe), principal, preselect?.tracker))
     }
     setStep(1)
   }
@@ -1218,6 +1224,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // Entering step 2 only stores the edited fields and runs the read-only
   // checks. It does NOT apply the nomenclature nor create an upload job — a job
   // must only appear in "Subidas" once the user actually uploads.
+  // The latest runChecks: after an await, the trackers ticked may no longer be those of the render that called.
+  const comprobarAhora = useRef<(source?: string) => Promise<void>>(async () => {})
   const goToUpload = async () => {
     if (targetId == null) return
     setPreparing(true); setUploadMsg(null)
@@ -1239,7 +1247,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     setBatchPhase('idle'); setBatchResults([])
     // "Subir todos" runs its own per-item checks — no single-target check to
     // kick off here.
-    if (!esTanda(seleccion)) runChecks()
+    if (!esTanda(seleccion)) void comprobarAhora.current()
   }
 
   const tagActual = (fields.tag ?? '').trim().toLowerCase()
@@ -1273,6 +1281,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       ...(idiomas ? { idiomas } : {}) }
     return comprobar(Object.keys(ajustes).length ? ajustes : undefined)
   }
+  comprobarAhora.current = runChecks
   // A pack's Tag for the checks: the chosen one when it isn't the plan's, was chosen by hand or the plan was asked with
   // one, so an unchanged pack reuses the plan from step 1.
   const tagDelPack = (): string | undefined => {
@@ -1294,7 +1303,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       try { await saveNomenclatureFields(targetId, nuevos) } catch { /* «Subir» lo vuelve a guardar */ }
       setTipoGuardado(n => n + 1)
     }
-    await runChecks(source)
+    await comprobarAhora.current(source)
   }
 
   // Las de cada tracker para este elemento, cuando hay dónde elegir (con eMuwarez solo, bastan las comprobaciones): se piden al llegar al paso 2 de una subida suelta, y otra vez al
@@ -1570,7 +1579,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     checks, checksLoading, checksError, liveChecks, checksAnteriores, runChecks, elegirTipo, canUpload, uploading, uploadMsg, doUpload,
     incierta, setIncierta,
     anonimoMarcado, personalReleaseMarcado, marcasMixtas, elegirAnonimo, elegirPersonalRelease, opcionesTracker,
-    trackersParaSubir, hayOtros, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, releerReglas: () => setLecturaDeReglas(n => n + 1), reglasDe,
+    trackersParaSubir, destinosListos, sinLista, leyendoTrackers, leerTrackers, hayOtros, trackersElegidos, elegirTracker, destinos, destinoSubida, reglas, releerReglas: () => setLecturaDeReglas(n => n + 1), reglasDe,
     signedDescriptions, markSigned, descripcion, descripcionDe, escribirDescripcion, descripcionPorTracker, descripcionPropia: elegirDescripcionPropia, editarDescripcionDe,
     trailer, editTrailer, trailerInvalid,
     batchQueue, batchIsEpisodes, batchItemTitle, batchItemLabel, batchPhase, batchResults,

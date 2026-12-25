@@ -16,6 +16,7 @@ import {
 } from '../../utils/lote'
 import type { ProveedoresElegidos } from '../../utils/origenProveedor'
 import { useComprobacionesTanda } from '../asistente/useComprobaciones'
+import { AvisoSinTrackers } from '../asistente/AvisoSinTrackers'
 import { useDestinos } from '../asistente/useDestinos'
 import { Modal } from '../Modal'
 import { PasoContenidoLote } from './PasoContenidoLote'
@@ -43,10 +44,10 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
   const expansion = useExpansionLote(copia)
   const elementos = useMemo(() => expansion.elementos ?? [], [expansion.elementos])
   const [paso, setPaso] = useState<Paso>('contenido')
-  const { trackersParaSubir, trackersElegidos, setTrackersElegidos, elegirTracker, destinos, destinoSubida, hayOtros, listo: destinosListos } = useDestinos()
+  const { trackersParaSubir, principal: principalDeLaApp, trackersElegidos, setTrackersElegidos, elegirTracker, destinos, destinoSubida, hayOtros, listo: destinosListos, sinLista, leyendo: leyendoTrackers, leerTrackers } = useDestinos()
   // Con otro tracker que eMuwarez, qué admite cada uno: entra lo que admita alguno.
   const { reglas: elegibilidad, listo: elegibilidadLista } = useElegibilidadLote({
-    activo: hayOtros, ids: elementos.map(e => e.id),
+    activo: hayOtros, ids: elementos.map(e => e.id), trackers: trackersParaSubir.map(d => d.id).join(','),
   })
   const razon = (e: LibraryItemResponse) => {
     const r = elegibilidad.get(e.id)
@@ -227,18 +228,19 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
         </ol>
       </nav>
 
+      {sinLista && <AvisoSinTrackers leyendo={leyendoTrackers} onReintentar={leerTrackers} pasoActual={pasoActual} />}
       {paso === 'contenido' && (
         <PasoContenidoLote
           elementos={elementos} marcadas={marcadas} onAlternar={alternar} elegibilidad={elegibilidad}
-          comprobandoIdiomas={!destinosListos || !elegibilidadLista}
+          comprobandoIdiomas={!destinosListos || !elegibilidadLista} sinTrackers={sinLista}
           onContinuar={() => {
             // Como el asistente, si cambió lo marcado o su petición: el tracker de la petición de cada uno si lo
-            // admite; si no, eMuwarez, o los que lo admiten.
+            // admite; si no, el principal, o los que lo admiten.
             const clave = enCola.map(e => `${e.id}:${peticionDe(e.id) ?? ''}`).join(',')
             if (colaAlContinuar.current !== clave) {
               colaAlContinuar.current = clave
               setTrackersElegidos([...new Set(enCola.flatMap(e =>
-                destinosDeEntradaDeVarios([elegibilidad.get(e.id)], trackerPedido(e.id))))])
+                destinosDeEntradaDeVarios([elegibilidad.get(e.id)], principalDeLaApp, trackerPedido(e.id))))])
             }
             setPaso('resumen')
           }}
@@ -257,6 +259,7 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
           comprobandoIndice={comprobaciones.batchChecksIndex}
           errorComprobando={comprobaciones.batchChecksError}
           analizando={analisis.analizando}
+          mirandoNormas={!elegibilidadLista}
           paralelo={paralelo}
           enviando={fase === 'processing'}
           rechazo={rechazo}

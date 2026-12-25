@@ -465,7 +465,7 @@ export async function runUploadChecks(
   // Temporada: lo editado a mano en el asistente (Source, Tag, Título e idiomas de las pistas sin idioma), para que el
   // `nombre` del pack sea el que saldrá. Un fichero suelto, los idiomas de «Ver pistas». Sin nada, no viaja nada.
   ajustes?: AjustesComprobacion,
-  // De quién son las normas de idioma (emu, nobs…). Sin él, el principal.
+  // Whose language rules (emu, nobs…). Left out, eMuwarez's, or a 422 once another main tracker is chosen.
   tracker?: string,
   // Every tracker ticked in the Resumen: each gets its own connection check at the end. Without them, only `tracker`'s.
   destinos?: readonly string[],
