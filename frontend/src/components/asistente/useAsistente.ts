@@ -75,6 +75,8 @@ export interface PropsAsistente {
 export type PreseleccionDePeticion = { season?: number | null; episode?: number | null; tracker?: string | null }
 
 // Lo editado en unos campos, tal como se guarda por elemento.
+// A choice of trackers, whatever its order.
+const idsDe = (trackers: readonly { id: string }[]) => trackers.map(d => d.id).sort().join(',')
 const fieldAdjustments = (f: NomenclatureFields): Ajustes =>
   ({ source: f.source, provider: f.provider, tag: f.tag, title: f.title })
 
@@ -236,8 +238,6 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     const borrador = id != null ? leerBorrador(id) : null
     const guardados = valenGuardados(borrador) ? borrador!.trackers : null
     if (!guardados) return null
-    // What was left to upload stays, refused or not (the Resumen says why): the usual ones are already queued.
-    if (borrador!.pendientes) return guardados
     const admitidos = reglas ? guardados.filter(d => reglas.some(r => r.tracker === d && r.permitido)) : guardados
     // All unticked on purpose stays so; all no longer admitted, the usual ones.
     return admitidos.length || !guardados.length ? admitidos : null
@@ -284,7 +284,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // A film or an episode opened on its own: its starting trackers once it is known which ones accept it. Until then,
   // or if that can't be read, the list's principal: never the one before it was changed in Ajustes.
   useEffect(() => {
-    if (needsSelection || !destinosListos || elegidosAMano.current) return
+    if (needsSelection || !destinosListos || elegidosAMano.current || colaParcial.current) return
     setTrackersElegidos(trackersGuardados(item.id, elegibilidad?.trackers)
       ?? destinosDeEntradaDeVarios([elegibilidad?.trackers], principal, preselect?.tracker))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the draft is read once, when the eligibility arrives
@@ -429,8 +429,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const [uploadMsg, setUploadMsg] = useState<string | null>(null)
   // El tracker cuya última subida de esto quedó incierta: se pregunta antes de volver a subir (ConfirmarIncierta).
   // `yaSubido`: its torrent is on the tracker for sure (the dialog says so); `reenviable`: its resend can seed it.
-  const [incierta, setIncierta] = useState<{
-    id: string; nombre: string; titulo: string; yaSubido?: boolean; reenviable?: boolean; jobId?: number | null
+  const [preguntaIncierta, setIncierta] = useState<{
+    id: string; nombre: string; destinos: string; titulo: string; yaSubido?: boolean; reenviable?: boolean; jobId?: number | null
   } | null>(null)
   // Las comprobaciones van con las normas del primero de los elegidos; las de cada uno, en `reglas`.
   const trackerPrincipal = destinos[0]?.id ?? 'emu'
@@ -440,6 +440,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const trackerDelPack = esTanda(seleccion) && targetId != null ? trackerDe(targetId) : trackerPrincipal
   // Every tracker ticked is probed at the end of the checks (one check each); one that isn't ticked isn't asked.
   const destinosIds = destinos.map(d => d.id).join(',')
+  // The answer is about the trackers it was asked with: if they change meanwhile (Ajustes), the question goes.
+  const incierta = preguntaIncierta?.destinos === idsDe(destinos) ? preguntaIncierta : null
   const {
     checks, checksLoading, checksError, liveChecks, runChecks: comprobar, anterior: checksAnteriores,
   } = useComprobaciones(targetId, proveedorElegido, trackerPrincipal, destinosIds)
@@ -573,12 +575,12 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   const destinosDe = (s: Seleccion) => (esTanda(s) ? null : trackersGuardados(s.objetivo, reglasDe(s.objetivo)))
     ?? destinosDeEntradaDeVarios((esTanda(s) ? s.ids : [s.objetivo]).map(reglasDe), principal, preselect?.tracker)
   // Another principal or key set in Ajustes after choosing: the starting trackers follow it, as a film's do, unless
-  // they were ticked by hand or it is already going up.
+  // they were ticked by hand, are what a partial queue left to upload, or it is already going up.
   const trackersVistos = useRef(trackersMirados)
   useEffect(() => {
     if (!needsSelection || mirandoNormas || trackersVistos.current === trackersMirados) return
     trackersVistos.current = trackersMirados
-    if (seleccion && !elegidosAMano.current && batchPhase === 'idle' && !uploading) setTrackersElegidos(destinosDe(seleccion))
+    if (seleccion && !elegidosAMano.current && !colaParcial.current && batchPhase === 'idle' && !uploading) setTrackersElegidos(destinosDe(seleccion))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when another list of trackers has its rules read
   }, [needsSelection, mirandoNormas, trackersMirados])
 
@@ -1423,6 +1425,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
         if (r.status === 'incierta') {
           setUploadMsg(`✗ ${r.errors.join(' ')}${yaEnCola()}`)
           setIncierta({ id: tracker, nombre, titulo: fila?.title ?? item.title,
+            destinos: idsDe(destinos.filter(d => !encolados.some(e => e.id === d.id))),
             yaSubido: !!r.ya_subido, reenviable: !!r.puede_reenviar_qbit, jobId: r.incierta_job_id ?? null })
           return
         }

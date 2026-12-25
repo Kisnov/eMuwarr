@@ -545,7 +545,7 @@ describe('película', () => {
         await esperar(() => boton(button)?.disabled === false)
       })
 
-    it('what a partial queue left to upload stays, refused or not, instead of the usual ones', async () => {
+    it('what a partial queue left to upload stays when the list changes, refused or not', async () => {
       m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
       sessionStorage.setItem(`emuwarr.borradorSubida.${TEMPORADA.id}`, JSON.stringify({
         descripcion: '', descripcionPorTracker: {}, trailer: '', trackers: ['nobs'], pendientes: true }))
@@ -564,6 +564,44 @@ describe('película', () => {
       await esperar(() => m(subidas.fetchElegibilidad).mock.calls.length > asked && !texto().includes('Mirando a qué trackers puedes subir…'))
       expect([box('N.O.B.S').checked, box('eMuwarez').checked, box('Milnueve').checked]).toEqual([true, false, false])
       expect(JSON.parse(sessionStorage.getItem(`emuwarr.borradorSubida.${TEMPORADA.id}`)!).trackers).toEqual(['nobs'])
+    })
+
+    it.each([['a season', TEMPORADA], ['a film', PELICULA]])(
+      'the question about an upload of %s that was cut off goes: its answer would send it to the new one', async (_, item) => {
+        m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+        m(subidas.queueUpload).mockResolvedValue({ status: 'incierta', job: null, errors: ['Se cortó.'], incierta_job_id: 41 } as never)
+        lista('emu', 'nobs'); answer(...BOTH)
+        await abrir(item)
+        if (item === TEMPORADA) {
+          await pulsar(await esperar(() => tarjeta('Temporada entera')))
+          await esperar(() => !boton('Continuar')!.disabled)
+          await pulsar(boton('Continuar'))
+        }
+        await esperar(() => texto().includes(item === TEMPORADA ? 'Serie S01' : 'Dune WEB-DL AMZN [GRP]') && !boton('Continuar')!.disabled)
+        await pulsar(boton('Continuar'))
+        await esperar(() => boton('Subir a eMuwarez')?.disabled === false)
+        await pulsar(boton('Subir a eMuwarez'))
+        await esperar(() => boton('Ya lo he comprobado: subir'))
+        await show(item, false)
+        lista('nobs', 'emu'); answer(...NEW_FIRST)
+        await show(item, true)
+        await esperar(() => boton('Subir a N.O.B.S')?.disabled === false)
+        expect(boton('Ya lo he comprobado: subir')).toBeFalsy()
+        expect(m(subidas.queueUpload).mock.calls.map(c => c[8])).toEqual(['emu'])
+      })
+
+    it('a pack whose leftover tracker refuses it now is not stuck: it starts with the usual ones', async () => {
+      m(biblioteca.getLibrary).mockResolvedValue({ items: [E1, E2], total: 2 } as never)
+      m(temporada.previewSeasonPack).mockImplementation(async (...args) => (args[3] === 'nobs'
+        ? plan({ status: 'blocked', errors: ['No admite sus idiomas.'], pistas_sin_idioma: [] }) : plan()) as never)
+      sessionStorage.setItem(`emuwarr.borradorSubida.${TEMPORADA.id}`, JSON.stringify({
+        descripcion: '', descripcionPorTracker: {}, trailer: '', trackers: ['nobs'], pendientes: true }))
+      lista('emu', 'nobs'); answer(rule('emu', true), rule('nobs', false))
+      await abrir(TEMPORADA)
+      await pulsar(await esperar(() => tarjeta('Temporada entera')))
+      await esperar(() => !boton('Continuar')!.disabled)
+      await pulsar(boton('Continuar'))
+      await esperar(() => texto().includes('Serie S01') && !boton('Continuar')!.disabled)
     })
 
     it('a pack plan refused by the earlier tracker is asked again with the new one', async () => {
