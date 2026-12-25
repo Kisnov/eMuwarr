@@ -67,7 +67,8 @@ LAST = 1000  # `site.order` of a file that doesn't say
 # another service's key (tests/test_tracker_definition.py keeps it complete).
 RESERVED_IDS = frozenset({"ai", "biblioteca", "carpetas", "copias", "dashboard", "estadisticas", "imghost", "library",
                           "mantenimiento", "mcp", "notify", "qbit", "remux", "requests", "scheduler", "seeding",
-                          "series", "subida", "tmdb", "ui", "upload", "uploadrr", "uploads", "widget"})
+                          "series", "subida", "tmdb", "trackers", "ui", "upload", "uploadrr", "uploads",
+                          "widget"})
 
 _SITE_ID = re.compile(r"[a-z][a-z0-9]{1,15}")
 _UPLOADRR_NAME = re.compile(r"[A-Z][A-Z0-9]{1,15}")

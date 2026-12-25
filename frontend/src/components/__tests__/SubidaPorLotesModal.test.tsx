@@ -297,7 +297,7 @@ describe('lo que se manda y lo que vuelve', () => {
     expect(subidas.queueLote).toHaveBeenCalledWith([
       { item_id: 12, checks: merged, campos: { ...CAMPOS, source: 'WEB-DL', provider: 'NF' } },
       { item_id: 11, checks: merged },
-    ])
+    ], ['emu'])
   })
 
   it('«Anónimo» y «Personal release» salen a medias y, tocadas, van con el lote', async () => {
@@ -309,7 +309,7 @@ describe('lo que se manda y lo que vuelve', () => {
     await pulsar(marca('Anónimo'))
     await pulsar(botonSubir())
     await esperar(() => m(subidas.queueLote).mock.calls.length)
-    expect(m(subidas.queueLote).mock.calls[0].slice(1)).toEqual([undefined, { anonimo: true, personalRelease: null }])
+    expect(m(subidas.queueLote).mock.calls[0].slice(1)).toEqual([['emu'], { anonimo: true, personalRelease: null }])
   })
 
   it('con «Subidas en paralelo» a 0 explica que se preparan en cola', async () => {
@@ -670,14 +670,14 @@ describe('a varios trackers', () => {
     }))
   })
 
-  it('con solo eMuwarez no se ve nada nuevo ni se manda el tracker', async () => {
+  it('con solo eMuwarez no se ve nada nuevo y se manda a él', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }])
     await abrir([DUNE])
     await alResumen(1)
     expect(document.querySelector('.lote-trackers')).toBeNull()
     await pulsar(boton('Subir (1)'))
     await esperar(() => texto().includes('1 de 1 encolada'))
-    expect(m(subidas.queueLote).mock.calls[0]).toHaveLength(1)
+    expect(m(subidas.queueLote).mock.calls[0].slice(1)).toEqual([['emu']])
     expect(subidas.fetchElegibilidad).not.toHaveBeenCalled()
   })
 
@@ -776,8 +776,8 @@ describe('a varios trackers', () => {
     await pulsar(casillaTracker('eMuwarez'))
     await esperar(() => boton('Subir (1) a N.O.B.S') && !boton('Subir (1) a N.O.B.S')!.disabled)
     // The environment again with each set of destinations: eMuwarez's rules probing both, then N.O.B.S alone.
-    expect(llamadas('environment').map(c => [c[4], c[5]])).toEqual([[undefined, undefined], ['emu', ['emu', 'nobs']], ['nobs', undefined]])
-    expect(llamadas('content').map(c => c[4])).toEqual([undefined, 'nobs'])
+    expect(llamadas('environment').map(c => [c[4], c[5]])).toEqual([['emu', undefined], ['emu', ['emu', 'nobs']], ['nobs', undefined]])
+    expect(llamadas('content').map(c => c[4])).toEqual(['emu', 'nobs'])
     await pulsar(boton('Subir (1) a N.O.B.S'))
     await esperar(() => m(subidas.queueLote).mock.calls.length)
     expect(m(subidas.queueLote).mock.calls[0][1]).toEqual(['nobs'])
@@ -861,7 +861,7 @@ describe('a varios trackers', () => {
       // De entrada, eMuwarez para Dune y Milnueve para la catalana.
       expect(casillaTracker('eMuwarez').checked).toBe(true)
       expect(casillaTracker('Milnueve').checked).toBe(true)
-      expect(llamadas('content').map(c => [c[0], c[4]])).toEqual([[11, undefined], [15, 'mnv']])
+      expect(llamadas('content').map(c => [c[0], c[4]])).toEqual([[11, 'emu'], [15, 'mnv']])
       expect(fila(15).textContent).toContain('⚠ Solo a Milnueve')
       expect(fila(15).textContent).toContain(`⚠ No va a eMuwarez: ${EMU_NO.motivo}`)
       expect(fila(11).textContent).not.toContain('Solo a')
@@ -932,7 +932,7 @@ describe('a varios trackers', () => {
       expect(fila(15).textContent).not.toContain('No tiene castellano')
       await pulsar(casillaTracker('Milnueve'))
       await esperar(() => fila(15).textContent?.includes('No tiene castellano'))
-      expect(llamadas('content').filter(c => c[0] === 15).map(c => c[4])).toEqual(['mnv', undefined])
+      expect(llamadas('content').filter(c => c[0] === 15).map(c => c[4])).toEqual(['mnv', 'emu'])
       expect(incluir('Catalana').checked).toBe(false)
     })
   })

@@ -55,6 +55,9 @@ export interface SettingsData {
   paused_trackers?: string[]
   // The ones whose site is gone (`site.status` in their file).
   closed_trackers?: string[]
+  // The tracker chosen as the principal ('': none yet) and the one that is now: another while the chosen one can't be used.
+  principal_tracker?: string
+  principal_in_use?: string
   marcas_por_tracker?: Record<string, MarcasTracker>
   emu_username: string | null
   uploadrr_timeout: number
@@ -115,6 +118,7 @@ export interface SettingsUpdatePayload {
   emu_api_key?: string
   // {tracker id: paused}, only the switches that changed.
   tracker_paused?: Record<string, boolean>
+  principal_tracker?: string
   // {tracker id: API key}; an empty one leaves the saved key (removing it is `clear: ['<id>_api_key']`).
   tracker_api_keys?: Record<string, string>
   marcas_por_tracker?: Record<string, MarcasTracker>

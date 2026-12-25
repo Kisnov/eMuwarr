@@ -141,7 +141,8 @@ EMU = TRACKERS[_EMU_ID]
 # `trackers.NOBS`, `trackers.MNV`…: each one also by its Uploadrr name, as when they were written here.
 globals().update({t.uploadrr: t for t in TRACKERS.values() if t.uploadrr not in globals()})
 
-# El de las filas de antes de que hubiera varios, y el de toda llamada que aún no dice cuál.
+# The tracker of a row saved before there were several, forever eMuwarez. A choice nobody has made yet starts with
+# `principal(conn)` instead.
 POR_DEFECTO = EMU.id
 
 
@@ -208,10 +209,17 @@ def no_key_reason(conn) -> str:
     return t("Sin ninguna API key de tracker en Configuración")
 
 
+def in_order(conn) -> list[Tracker]:
+    """Every tracker, the one chosen as the principal first."""
+    from .settings import leer_ajuste
+    chosen = leer_ajuste(conn, "principal_tracker")
+    return sorted(TRACKERS.values(), key=lambda t: t.id != chosen)
+
+
 def with_key(conn) -> list[Tracker]:
-    """The trackers whose account the app can read: those with their key set, not paused nor closed. Unlike para_subir, a
-    tracker whose ids are not checked yet is here, so its existing uploads keep being read."""
-    return [t for t in TRACKERS.values() if tiene_clave(conn, t)]
+    """The trackers whose account the app can read: those with their key set, not paused nor closed, the principal
+    first. Unlike para_subir, a tracker whose ids are not checked yet is here, so its existing uploads keep being read."""
+    return [t for t in in_order(conn) if tiene_clave(conn, t)]
 
 
 def para_subir(conn) -> list[Tracker]:
@@ -221,9 +229,15 @@ def para_subir(conn) -> list[Tracker]:
 
 
 def default_among(options: list[Tracker]) -> Tracker:
-    """The one of `options` a choice starts with: eMuwarez if it is there, else the first; eMuwarez too when there is
-    none, so what follows says whose key is missing."""
-    return EMU if EMU in options or not options else options[0]
+    """The one of `options` (a list of para_subir or with_key, so the principal goes first) a choice starts with;
+    eMuwarez when there is none, so what follows says whose key is missing."""
+    return options[0] if options else EMU
+
+
+def principal(conn) -> Tracker:
+    """The tracker used where only one fits: the one chosen in Configuración (`trackers.principal`) while it can be
+    uploaded to; without it, the first one that can, in the order of the list."""
+    return default_among(para_subir(conn) or with_key(conn))
 
 
 def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
@@ -248,5 +262,5 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
 __all__ = ["Tracker", "EMU_RULES", "SPANISH_RULES", "ENGLISH_RULES", "LATIN_RULES", "NAMING_EMU", "NAMING_UPLOADRR",
            "definitions_dir", "from_definition", "load_trackers", "file_as_read", "files_as_read", "EMU",
            "TRACKERS", "POR_DEFECTO", "obtener", "id_of",
-           "tiene_clave", "with_key", "para_subir", "default_among", "motivo_para_no_subir", "pause_reason", "hold_reason",
+           "tiene_clave", "in_order", "with_key", "para_subir", "default_among", "principal", "motivo_para_no_subir", "pause_reason", "hold_reason",
            "no_key_reason"]

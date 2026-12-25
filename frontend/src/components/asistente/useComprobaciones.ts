@@ -67,11 +67,7 @@ export function useComprobaciones(targetId: number | null, proveedorElegido: Pro
       // Only the tracker whose rules apply is what the server checks without a list: no need to send it.
       resultado = destinos && destinos !== tracker
         ? await runUploadChecks(targetId, undefined, proveedor, ajustes, tracker, destinos.split(','))
-        : tracker !== 'emu'
-        ? await runUploadChecks(targetId, undefined, proveedor, ajustes, tracker)
-        : ajustes
-        ? await runUploadChecks(targetId, undefined, proveedor, ajustes)
-        : await runUploadChecks(targetId, undefined, proveedor)
+        : await runUploadChecks(targetId, undefined, proveedor, ajustes, tracker)
     }
     catch (e: unknown) { fallo = e instanceof Error ? e.message : t('Error comprobando') }
     finally {
@@ -201,9 +197,7 @@ export function useComprobacionesTanda({
         // El item_id da igual para las de entorno, pero el endpoint lo pide.
         const env = entornoVale ? batchEnvChecks : destinos && destinos !== tracker
           ? await runUploadChecks(batchQueue[0], 'environment', undefined, undefined, tracker, destinos.split(','))
-          : tracker !== 'emu'
-          ? await runUploadChecks(batchQueue[0], 'environment', undefined, undefined, tracker)
-          : await runUploadChecks(batchQueue[0], 'environment')
+          : await runUploadChecks(batchQueue[0], 'environment', undefined, undefined, tracker)
         if (!alive) return
         entornoCon.current = entornoClave
         setBatchEnvChecks(env)
@@ -231,11 +225,7 @@ export function useComprobacionesTanda({
           if (dejarDeSeguir) cortes.add(dejarDeSeguir)
           let resultado: UploadChecksResult
           try {
-            resultado = suyo !== 'emu'
-              ? await runUploadChecks(id, 'content', proveedor, ajustes, suyo)
-              : ajustes
-              ? await runUploadChecks(id, 'content', proveedor, ajustes)
-              : await runUploadChecks(id, 'content', proveedor)
+            resultado = await runUploadChecks(id, 'content', proveedor, ajustes, suyo)
           } finally {
             enCurso = false
             if (dejarDeSeguir) { dejarDeSeguir(); cortes.delete(dejarDeSeguir) }

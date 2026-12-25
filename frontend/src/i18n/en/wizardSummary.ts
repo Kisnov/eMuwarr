@@ -107,7 +107,6 @@ export const wizardSummary: Record<string, string> = {
   'No se sabe: elige el Source…': 'Unknown: choose the Source…',
   'El tipo de eMuwarez sale del Source, que también va en el nombre.': 'eMuwarez’s type comes from the Source, which is also part of the name.',
   'Trackers': 'Trackers',
-  'eMuwarez: ✗ no lo admite. {motivo}': 'eMuwarez: ✗ does not accept it. {motivo}',
   'Las comprobaciones de cada uno son las del primero que lo admite; lo que otro no admita se salta solo para él.': 'Each item’s checks are those of the first tracker that accepts it; whatever another tracker does not accept is skipped for it alone.',
   'comprobando sus normas de idioma…': 'checking its language rules…',
   'Elige al menos un tracker.': 'Choose at least one tracker.',

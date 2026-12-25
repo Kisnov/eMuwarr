@@ -1295,7 +1295,9 @@ def _queue_if_still_clear(conn: sqlite3.Connection, row: dict, rules: dict, gree
         if t not in clear:
             left[t] = i18n.t("el catálogo del tracker tiene algo de este título desde que se comprobó")
     targets = clear
-    first = sorted(targets, key=lambda t: t != trackers.POR_DEFECTO)[0]
+    main = trackers.principal(conn).id
+    targets = sorted(targets, key=lambda t: t != main)
+    first = targets[0]  # its checks are the ones the batch carries
     if not rules.get("dispositivo"):
         return [], i18n.t("la carpeta de entrada necesita volver a tomar su lista inicial: súbelo tú")
     if not root or not (device := _device(root)) or device != rules["dispositivo"]:

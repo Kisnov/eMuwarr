@@ -3,6 +3,7 @@ errors, notifications and steps). «eMuwarez» stays where the Spanish has it (f
 tracker) and so do Uploadrr's English fragments in brackets (the batch brake looks for them)."""
 
 uploads: dict[str, str] = {
+    "Recarga la página: falta decir a qué tracker se sube.": "Reload the page: the tracker to upload to is missing.",
     # uploadrr_events: why qBittorrent didn't take the torrent, and what Uploadrr's result means.
     "credenciales incorrectas": "wrong credentials",
     "el torrent ya estaba en qBittorrent": "the torrent was already in qBittorrent",

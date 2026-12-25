@@ -68,7 +68,7 @@ def _saved(conn: sqlite3.Connection) -> dict[str, Any]:
 def read_config(conn: sqlite3.Connection) -> dict[str, Any]:
     """The saved settings over the defaults; anything unreadable is the default."""
     saved = _saved(conn)
-    config = dict(DEFAULTS)
+    config = {**DEFAULTS, "tracker": leer_ajuste(conn, "principal_tracker") or DEFAULTS["tracker"]}
     for key, default in DEFAULTS.items():
         value = saved.get(key)
         if value is not None and isinstance(value, type(default)):

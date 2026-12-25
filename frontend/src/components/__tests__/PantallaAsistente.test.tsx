@@ -248,14 +248,14 @@ describe('película', () => {
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ Todo listo para subir'))
     expect(nom.saveNomenclatureFields).toHaveBeenCalledWith(10, expect.objectContaining({ tag: 'OTRO' }))
-    expect(subidas.runUploadChecks).toHaveBeenCalledWith(10, undefined, undefined)
+    expect(subidas.runUploadChecks).toHaveBeenCalledWith(10, undefined, undefined, undefined, 'emu')
     expect(texto()).toContain('¿Seguro que quieres subir «Dune» a eMuwarez?')
 
     await pulsar(boton('Subir a eMuwarez'))
     await esperar(() => onClose.mock.calls.length > 0)
     expect(subidas.queueUpload).toHaveBeenCalledWith(
       10, {}, LISTO, { ordered_tracks: PISTAS.ordered_tracks }, undefined, undefined, undefined,
-      { anonimo: null, personalRelease: null }, undefined, '', false, undefined, undefined, false)
+      { anonimo: null, personalRelease: null }, 'emu', '', false, undefined, undefined, false)
     expect(onDone).toHaveBeenCalled()
     expect(onNavigate).toHaveBeenCalledWith('uploads')
   })
@@ -278,7 +278,7 @@ describe('película', () => {
     await esperar(() => onClose.mock.calls.length > 0)
     expect(subidas.queueUpload).toHaveBeenCalledWith(
       10, {}, LISTO, { ordered_tracks: PISTAS.ordered_tracks }, undefined, undefined, undefined,
-      { anonimo: true, personalRelease: null }, undefined, '', false, undefined, undefined, false)
+      { anonimo: true, personalRelease: null }, 'emu', '', false, undefined, undefined, false)
   })
 
   it('las casillas siguen las marcas de cada tracker elegido; si no coinciden, cada subida lleva las del suyo', async () => {
@@ -326,7 +326,7 @@ describe('película', () => {
     await pulsar(boton('Subir a eMuwarez y N.O.B.S'))
     await esperar(() => onClose.mock.calls.length > 0)
     const llamadas = m(subidas.queueUpload).mock.calls
-    expect(llamadas.map(c => c[8])).toEqual([undefined, 'nobs'])
+    expect(llamadas.map(c => c[8])).toEqual(['emu', 'nobs'])
     expect(llamadas.every(c => c[0] === 10)).toBe(true)
   })
 
@@ -369,10 +369,11 @@ describe('película', () => {
     expect(biblioteca.getEmuComparisons).toHaveBeenCalledWith([10], { resolution: '1080p', source: 'WEB-DL' }, 'nobs')
   })
 
-  it('el Resumen dice las normas de idioma de cada otro tracker y no sube a uno que no lo admite', async () => {
+  it('el Resumen dice las normas de idioma de cada tracker y no sube a uno que no lo admite', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
-    m(subidas.fetchReglasTracker).mockResolvedValue(
-      { tracker: 'nobs', permitido: false, motivo: 'N.O.B.S no lo admite: el audio (cat) no está en castellano ni latino.', variante: null })
+    m(subidas.fetchReglasTracker).mockImplementation(async (_id, tracker) => (tracker === 'nobs'
+      ? { tracker, permitido: false, motivo: 'N.O.B.S no lo admite: el audio (cat) no está en castellano ni latino.', variante: null }
+      : { tracker, permitido: true, motivo: 'El audio está en castellano.', variante: null }))
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     await pulsar(boton('Continuar'))
@@ -395,9 +396,32 @@ describe('película', () => {
     await esperar(() => pie().textContent === '✗ Elige al menos un tracker.')
   })
 
+  it('con otro principal, eMuwarez marcado también tiene que admitirlo: las comprobaciones son las del primero', async () => {
+    m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'mnv', nombre: 'Milnueve' }, { id: 'emu', nombre: 'eMuwarez' }])
+    m(subidas.fetchReglasTracker).mockImplementation(async (_id, tracker) => (tracker === 'emu'
+      ? { tracker, permitido: false, motivo: 'Ni el audio (jpn) ni los subtítulos están en castellano.', variante: null }
+      : { tracker, permitido: true, motivo: 'Anime.', variante: null }))
+    await abrir(PELICULA)
+    await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
+    await pulsar(boton('Continuar'))
+    const casilla = (nombre: string) => [...document.querySelectorAll<HTMLLabelElement>('.asist-marcas label')]
+      .find(l => l.textContent?.includes(nombre))!.querySelector('input')!
+    await esperar(() => texto().includes('Milnueve: ✓ Anime.'))
+    if (!casilla('Milnueve').checked) await pulsar(casilla('Milnueve'))
+    if (!casilla('eMuwarez').checked) await pulsar(casilla('eMuwarez'))
+    const pie = () => document.querySelector('.asist-pie-estado')!.textContent
+    await esperar(() => pie() === '✗ eMuwarez: Ni el audio (jpn) ni los subtítulos están en castellano.')
+    expect(m(subidas.runUploadChecks).mock.lastCall![4]).toBe('mnv')
+    expect(boton('Subir a Milnueve y eMuwarez')!.disabled).toBe(true)
+    await pulsar(casilla('eMuwarez'))
+    await esperar(() => pie() === '✓ Todo listo para subir')
+    expect(boton('Subir a Milnueve')!.disabled).toBe(false)
+  })
+
   it('el pie no da por lista la subida mientras faltan las normas de un tracker elegido', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
-    m(subidas.fetchReglasTracker).mockReturnValue(new Promise(() => {}))
+    m(subidas.fetchReglasTracker).mockImplementation((_id, tracker) => (tracker === 'nobs'
+      ? new Promise(() => {}) : Promise.resolve({ tracker, permitido: true, motivo: 'Audio en castellano.', variante: null })))
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     await pulsar(boton('Continuar'))
@@ -411,7 +435,11 @@ describe('película', () => {
 
   it('si no se pueden leer las normas de un tracker, el pie lo dice y «Volver a comprobar» las pide otra vez', async () => {
     m(subidas.fetchTrackersParaSubir).mockResolvedValue([{ id: 'emu', nombre: 'eMuwarez' }, { id: 'nobs', nombre: 'N.O.B.S' }])
-    m(subidas.fetchReglasTracker).mockRejectedValueOnce(new Error('503'))
+    let fallos = 1
+    m(subidas.fetchReglasTracker).mockImplementation(async (_id, tracker) => {
+      if (tracker === 'nobs' && fallos-- > 0) throw new Error('503')
+      return { tracker, permitido: true, motivo: 'Admitido.', variante: null }
+    })
     await abrir(PELICULA)
     await esperar(() => texto().includes('Dune WEB-DL AMZN [GRP]'))
     await pulsar(boton('Continuar'))
@@ -528,7 +556,7 @@ describe('película', () => {
 
     await pulsar(boton('Subir a N.O.B.S'))
     await esperar(() => onClose.mock.calls.length > 0)
-    expect(m(subidas.queueUpload).mock.calls.map(c => c[8])).toEqual([undefined, 'nobs', 'nobs'])
+    expect(m(subidas.queueUpload).mock.calls.map(c => c[8])).toEqual(['emu', 'nobs', 'nobs'])
   })
 
   describe('si la última subida a un tracker quedó incierta', () => {
@@ -565,7 +593,7 @@ describe('película', () => {
       await pulsar(boton('Ya lo he comprobado: subir'))
       await esperar(() => onClose.mock.calls.length > 0)
       expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[10]])).toEqual(
-        [[undefined, false], ['nobs', false], ['nobs', true]])
+        [['emu', false], ['nobs', false], ['nobs', true]])
       // The confirmation names the attempt the dialog showed, so a newer one is warned about again.
       expect(m(subidas.queueUpload).mock.calls.map(c => [c[12], c[13]])).toEqual(
         [[undefined, false], [undefined, false], [41, false]])
@@ -615,7 +643,7 @@ describe('película', () => {
       await pulsar(boton('Lo han borrado: subir otra vez'))
       await esperar(() => onClose.mock.calls.length > 0)
       expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[10]])).toEqual(
-        [[undefined, false], ['nobs', false], ['nobs', true]])
+        [['emu', false], ['nobs', false], ['nobs', true]])
       // It confirms the warning it showed: «its torrent is there».
       expect(m(subidas.queueUpload).mock.calls[2][13]).toBe(true)
     })
@@ -653,7 +681,7 @@ describe('película', () => {
     await pulsar(boton('Subir a eMuwarez, N.O.B.S y Milnueve'))
     await esperar(() => onClose.mock.calls.length > 0)
     expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[9]])).toEqual([
-      [undefined, '[b]Común[/b]'], ['nobs', '[b]Común[/b]'], ['mnv', '[b]Solo Milnueve[/b]']])
+      ['emu', '[b]Común[/b]'], ['nobs', '[b]Común[/b]'], ['mnv', '[b]Solo Milnueve[/b]']])
   })
 
   it('reports the screenshot minimum before queuing an upload with a manual description', async () => {
@@ -998,7 +1026,7 @@ describe('película', () => {
     await elegir(tipo, 'BluRay')
     await esperar(() => texto().includes('✓ Todo listo para subir'))
     expect(nom.saveNomenclatureFields).toHaveBeenLastCalledWith(10, expect.objectContaining({ source: 'BluRay', provider: null }))
-    expect(m(subidas.runUploadChecks).mock.calls).toEqual([[10, undefined, undefined], [10, undefined, undefined]])
+    expect(m(subidas.runUploadChecks).mock.calls).toEqual([[10, undefined, undefined, undefined, 'emu'], [10, undefined, undefined, undefined, 'emu']])
     expect(selectorDeTipo()).toBeNull()
     await esperar(() => texto().includes('Dune BluRay [GRP]'))  // el Source va también en el nombre
 
@@ -1014,7 +1042,7 @@ describe('película', () => {
     await elegir(campo('Source'), '')
     await pulsar(boton('Continuar'))
     await esperar(selectorDeTipo)
-    expect(m(subidas.runUploadChecks).mock.calls).toEqual([[10, undefined, undefined, { source: '' }]])
+    expect(m(subidas.runUploadChecks).mock.calls).toEqual([[10, undefined, undefined, { source: '' }, 'emu']])
     expect(boton('Subir a eMuwarez')!.disabled).toBe(true)
   })
 
@@ -1051,7 +1079,7 @@ describe('película', () => {
     await pulsar(boton('Subir a N.O.B.S'))
     await esperar(() => onClose.mock.calls.length > 0)
     expect(m(subidas.queueUpload).mock.calls.map(c => [c[8], c[9]])).toEqual([
-      [undefined, 'Común'], ['nobs', 'Solo N.O.B.S'], ['nobs', 'Solo N.O.B.S']])
+      ['emu', 'Común'], ['nobs', 'Solo N.O.B.S'], ['nobs', 'Solo N.O.B.S']])
     expect(m(subidas.queueUpload).mock.calls.map(c => !!c[7]?.personalSignature)).toEqual([false, true, true])
   })
 
@@ -1249,7 +1277,7 @@ describe('pack de temporada', () => {
     await pulsar(tarjeta('Temporada entera'))
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('Serie S01 WEB-DL DD 5.1 [GRP]'))
-    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(20, undefined, undefined, undefined, undefined)
+    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(20, undefined, undefined, 'emu', undefined)
     expect(texto()).toContain('✓ 2 capítulo(s) listos, coherentes entre sí')
 
     await elegir(campo('Pista de audio 1'), 'spa')
@@ -1260,7 +1288,7 @@ describe('pack de temporada', () => {
     await esperar(() => texto().includes('✓ Todo listo para subir'))
     expect(nom.saveNomenclatureFields).not.toHaveBeenCalled()
     // Las comprobaciones cuentan el idioma elegido: sin él, la pista sin idioma bloquearía.
-    expect(subidas.runUploadChecks).toHaveBeenCalledWith(20, undefined, undefined, { idiomas: { 1: 'spa' } })
+    expect(subidas.runUploadChecks).toHaveBeenCalledWith(20, undefined, undefined, { idiomas: { 1: 'spa' } }, 'emu')
     expect(texto()).toContain('2 capítulos en una carpeta')
 
     await pulsar(boton('Subir a eMuwarez'))
@@ -1268,7 +1296,7 @@ describe('pack de temporada', () => {
     expect(subidas.queueUpload).toHaveBeenCalledWith(
       20, {}, LISTO, null,
       { source: 'WEB-DL', tag: 'GRP', title: 'Serie', provider: undefined, idiomas: { 1: 'spa' } },
-      undefined, undefined, { anonimo: null, personalRelease: null }, undefined, '', false, undefined, undefined, false)
+      undefined, undefined, { anonimo: null, personalRelease: null }, 'emu', '', false, undefined, undefined, false)
   })
 
   it('«Ver nombre de todos los capítulos» pide los nombres con lo elegido', async () => {
@@ -1344,7 +1372,7 @@ describe('pack de temporada', () => {
     await esperar(() => texto().includes('El capítulo 1 no tiene castellano.'))
     await elegir(campo('Pista de audio 1'), 'spa')
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
-    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, { 1: 'spa' }, undefined, undefined)
+    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, { 1: 'spa' }, 'emu', undefined)
     await esperar(() => !boton('Continuar')!.disabled)
   })
 
@@ -1357,7 +1385,7 @@ describe('pack de temporada', () => {
     await esperar(() => texto().includes('Proveedores distintos.'))
     await elegir(campo('Proveedor'), 'NF')
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
-    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, 'NF', undefined, undefined, undefined)
+    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, 'NF', undefined, 'emu', undefined)
   })
 
   it('un plan bloqueado por el grupo se vuelve a pedir con el Tag elegido, que también va a las comprobaciones', async () => {
@@ -1369,12 +1397,12 @@ describe('pack de temporada', () => {
     await esperar(() => texto().includes('grupo no admitido'))
     await elegir(campo('Tag'), 'OTRO')
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
-    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, undefined, undefined, 'OTRO')
+    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, undefined, 'emu', 'OTRO')
     // The detected one is still offered back.
     expect(texto()).toContain('Detectado: GRP')
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ Todo listo para subir'))
-    expect(subidas.runUploadChecks).toHaveBeenCalledWith(20, undefined, undefined, { tag: 'OTRO' })
+    expect(subidas.runUploadChecks).toHaveBeenCalledWith(20, undefined, undefined, { tag: 'OTRO' }, 'emu')
     await pulsar(boton('Subir a eMuwarez'))
     await esperar(() => onClose.mock.calls.length > 0)
     // A pack has no proposal of its own: nothing is saved for the season row.
@@ -1393,7 +1421,7 @@ describe('pack de temporada', () => {
     await elegir(campo('Tag'), 'OTRO')
     await pulsar(await esperar(() => texto().includes('Sin conexión') && boton('↻ Reintentar')))
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
-    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, undefined, undefined, 'OTRO')
+    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, undefined, 'emu', 'OTRO')
   })
 
   it('el Tag detectado elegido a mano también se manda: otro capítulo puede ser el del grupo vetado', async () => {
@@ -1408,7 +1436,7 @@ describe('pack de temporada', () => {
     await esperar(() => m(temporada.previewSeasonPack).mock.calls.length === 2 && !!campo('Tag'))
     await elegir(campo('Tag'), 'GRP')
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
-    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, undefined, undefined, 'GRP')
+    expect(temporada.previewSeasonPack).toHaveBeenLastCalledWith(20, undefined, undefined, 'emu', 'GRP')
   })
 
   it('a pack with its Source emptied tells the checks so, instead of keeping the plan\'s', async () => {
@@ -1420,7 +1448,7 @@ describe('pack de temporada', () => {
     await elegir(campo('Source'), '')
     await pulsar(boton('Continuar'))
     await esperar(selectorDeTipo)
-    expect(m(subidas.runUploadChecks).mock.calls[0]).toEqual([20, undefined, undefined, { source: '' }])
+    expect(m(subidas.runUploadChecks).mock.calls[0]).toEqual([20, undefined, undefined, { source: '' }, 'emu'])
   })
 
   it('sin tipo conocido, el Source elegido en el Resumen va a las comprobaciones y a la cola', async () => {
@@ -1434,7 +1462,7 @@ describe('pack de temporada', () => {
 
     await elegir(await esperar(selectorDeTipo), 'BluRay')
     await esperar(() => texto().includes('✓ Todo listo para subir'))
-    expect(m(subidas.runUploadChecks).mock.calls).toEqual([[20, undefined, undefined], [20, undefined, undefined, { source: 'BluRay' }]])
+    expect(m(subidas.runUploadChecks).mock.calls).toEqual([[20, undefined, undefined, undefined, 'emu'], [20, undefined, undefined, { source: 'BluRay' }, 'emu']])
     expect(nom.saveNomenclatureFields).not.toHaveBeenCalled()
 
     await pulsar(boton('Subir a eMuwarez'))
@@ -1468,7 +1496,7 @@ describe('varios capítulos de una temporada', () => {
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
     expect(m(subidas.runUploadChecks).mock.calls).toEqual([
-      [21, 'environment'], [21, 'content', undefined, { tag: 'G21' }], [22, 'content', undefined, { tag: 'G22' }],
+      [21, 'environment', undefined, undefined, 'emu'], [21, 'content', undefined, { tag: 'G21' }, 'emu'], [22, 'content', undefined, { tag: 'G22' }, 'emu'],
     ])
 
     await pulsar(boton('Subir todos'))
@@ -1562,7 +1590,7 @@ describe('varias temporadas de una serie', () => {
     await pulsar(boton('Temporada 2'))
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
-    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(31, undefined, undefined, undefined, undefined)
+    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(31, undefined, undefined, 'emu', undefined)
 
     await pulsar(filaDeLaTanda('Temporada 2'))
     await esperar(() => m(temporada.previewSeasonPack).mock.calls.some(c => c[0] === 32))
@@ -1590,7 +1618,7 @@ describe('varias temporadas de una serie', () => {
     await pulsar(boton('Temporada 1'))
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
-    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(31, undefined, undefined, undefined, undefined)
+    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(31, undefined, undefined, 'emu', undefined)
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ Todo listo para subir'))
     const peticion = () => [...document.querySelectorAll('.asist-datos dt')].find(d => d.textContent === 'Petición')
@@ -1642,7 +1670,7 @@ describe('varias temporadas de una serie', () => {
     // Un pack se comprueba con lo editado (Source, Tag y el Título de la serie, común a todas) para que su nombre sea el real.
     const pack = { source: 'WEB-DL', tag: 'GRP', title: 'Serie' }
     expect(m(subidas.runUploadChecks).mock.calls).toEqual([
-      [31, 'environment'], [31, 'content', undefined, pack], [32, 'content', undefined, { title: 'Serie' }], [31, 'content', 'NF', pack],
+      [31, 'environment', undefined, undefined, 'emu'], [31, 'content', undefined, pack, 'emu'], [32, 'content', undefined, { title: 'Serie' }, 'emu'], [31, 'content', 'NF', pack, 'emu'],
     ])
   })
 
@@ -1930,7 +1958,7 @@ describe('fallos de red y respuestas tardías', () => {
       await pulsar(await esperar(() => boton('↻ Volver a comprobar')))
       await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
       expect(m(subidas.runUploadChecks).mock.calls).toEqual([
-        [21, 'environment'], [21, 'content', undefined, { tag: 'G21' }], [22, 'content', undefined, { tag: 'G22' }], [21, 'environment'],
+        [21, 'environment', undefined, undefined, 'emu'], [21, 'content', undefined, { tag: 'G21' }, 'emu'], [22, 'content', undefined, { tag: 'G22' }, 'emu'], [21, 'environment', undefined, undefined, 'emu'],
       ])
     })
 
@@ -1977,7 +2005,7 @@ describe('fallos de red y respuestas tardías', () => {
       await pulsar(await esperar(() => boton('↻ Volver a comprobar')))
       await esperar(() => texto().includes('✓ Todo listo: 2 capítulos'))
       expect(m(subidas.runUploadChecks).mock.calls).toEqual([
-        [21, 'environment'], [21, 'content', undefined, { tag: 'G21' }], [22, 'content', undefined, { tag: 'G22' }], [22, 'content', undefined, { tag: 'G22' }],
+        [21, 'environment', undefined, undefined, 'emu'], [21, 'content', undefined, { tag: 'G21' }, 'emu'], [22, 'content', undefined, { tag: 'G22' }, 'emu'], [22, 'content', undefined, { tag: 'G22' }, 'emu'],
       ])
     })
   })
@@ -2879,7 +2907,7 @@ describe('el Resumen de una tanda lista el nombre de cada torrent', () => {
       await esperar(() => texto().includes('✓ Todo listo para subir'))
       expect(document.querySelector('.asist-tabla-tanda')).toBeNull()
       expect(document.querySelector('.asist-nombre-torrent')?.textContent).toBe('Dune WEB-DL AMZN [GRP]')
-      expect(m(subidas.runUploadChecks).mock.calls[0]).toEqual([10, undefined, undefined])
+      expect(m(subidas.runUploadChecks).mock.calls[0]).toEqual([10, undefined, undefined, undefined, 'emu'])
     })
   })
 
@@ -3013,7 +3041,7 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
     expect(casilla('Milnueve').checked).toBe(true)
     expect(casilla('eMuwarez').checked).toBe(false)
     expect(casilla('N.O.B.S').checked).toBe(false)
-    expect(texto()).toContain('eMuwarez: ✗ no lo admite. eMuwarez no lo admite.')
+    expect(texto()).toContain('eMuwarez: ✗ No.')
     expect(texto()).toContain('Milnueve: ✓ Audio en catalán, sin castellano.')
     expect(m(subidas.runUploadChecks).mock.calls.some(c => c[0] === 20 && c[4] === 'mnv')).toBe(true)
     // A pack doesn't save its Tag before uploading: the rules of each tracker get it along.
@@ -3079,7 +3107,7 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
     await pulsar(boton('Temporada 1'))
     await pulsar(boton('Continuar'))
     await esperar(() => texto().includes('✓ 2 capítulo(s) listos'))
-    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(31, undefined, undefined, undefined, undefined)
+    expect(temporada.previewSeasonPack).toHaveBeenCalledWith(31, undefined, undefined, 'emu', undefined)
     expect(m(temporada.previewSeasonPack).mock.calls.some(c => c[0] === 32)).toBe(false)
   })
 
@@ -3116,7 +3144,7 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
       .find(l => l.textContent?.includes(nombre))!.querySelector('input')!
     expect([casilla('eMuwarez').checked, casilla('N.O.B.S').checked, casilla('Milnueve').checked]).toEqual([true, false, true])
     expect(m(subidas.runUploadChecks).mock.calls.filter(c => c[1] === 'content').map(c => [c[0], c[4]]))
-      .toEqual([[31, undefined], [32, 'mnv']])
+      .toEqual([[31, 'emu'], [32, 'mnv']])
     expect(document.querySelectorAll('.asist-tabla-tanda tbody tr')[1].textContent).toContain('Solo a Milnueve')
     expect(document.querySelectorAll('.asist-tabla-tanda tbody tr')[0].textContent).not.toContain('Solo a')
 
@@ -3456,7 +3484,7 @@ describe('cada comprobación fallida lleva a donde se arregla', () => {
       m(temporada.previewSeasonPack).mockClear()
       await pulsar(document.querySelector<HTMLButtonElement>('[aria-label^="Ir a Proveedor de "]')!)
       await esperar(() => document.activeElement?.id.endsWith('-proveedor'))
-      expect(temporada.previewSeasonPack).toHaveBeenCalledWith(32, undefined, undefined, undefined, undefined)
+      expect(temporada.previewSeasonPack).toHaveBeenCalledWith(32, undefined, undefined, 'emu', undefined)
       expect(filaDeLaTanda('Temporada 2')!.getAttribute('aria-current')).toBeTruthy()
     })
   })

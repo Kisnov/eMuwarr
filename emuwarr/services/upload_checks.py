@@ -756,17 +756,16 @@ def check_id_de(tracker: str) -> str:
 
 
 def _destinos(tracker: str, destinos) -> list[str]:
-    """The trackers to probe: the ones chosen in the Resumen, known and without repeats, eMuwarez first like the queue;
+    """The trackers to probe: the ones chosen in the Resumen, known and without repeats, in that order;
     without a list, the one whose rules the checks use."""
-    from .trackers import EMU, obtener
+    from .trackers import obtener
     ids: list[str] = []
     for d in destinos or (tracker,):
         try:
             ids.append(obtener(d).id)
         except ValueError:
             continue
-    ids = list(dict.fromkeys(ids))
-    return sorted(ids, key=lambda i: i != EMU.id) or [tracker]
+    return list(dict.fromkeys(ids)) or [tracker]
 
 
 def _probar_tracker(tracker: str, add, add_skip, conn: sqlite3.Connection) -> None:

@@ -16,6 +16,8 @@ settings_api: dict[str, str] = {
     'marcas_por_tracker: trackers desconocidos: {trackers}': 'marcas_por_tracker: trackers desconeguts: {trackers}',
     'La API key de TMDb es obligatoria: no se puede guardar vacía': "L'API key de TMDb és obligatòria: no es pot desar buida",
     'tracker_paused: trackers desconocidos: {trackers}': 'tracker_paused: trackers desconeguts: {trackers}',
+    '{nombre} no puede ser el tracker principal: hace falta su clave y que se pueda subir allí.':
+        "{nombre} no pot ser el tracker principal: cal la seva clau i que s'hi pugui pujar.",
     'tracker_api_keys: trackers desconocidos: {trackers}': 'tracker_api_keys: trackers desconeguts: {trackers}',
     'No se puede quitar: {nombres}': 'No es pot treure: {nombres}',
     'API key de TMDb inválida: {motivo}': 'API key de TMDb no vàlida: {motivo}',

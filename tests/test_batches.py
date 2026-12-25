@@ -549,7 +549,7 @@ def _el(item_id: int, **extra) -> dict:
 def test_enqueue_batch_in_given_order_with_a_single_label(db_conn, tmp_path, sin_comprobaciones):
     a, b, c = (_peli(db_conn, tmp_path, t) for t in "ABC")
 
-    r = batches.enqueue_batch(db_conn, [_el(c), _el(a), _el(b)])
+    r = batches.enqueue_batch(db_conn, [_el(c), _el(a), _el(b)], ["emu"])
 
     assert (r["encolados"], r["saltados"]) == (3, 0)
     assert batches.is_valid_batch_id(r["lote_id"])
@@ -585,7 +585,7 @@ def test_enqueue_batch_skips_each_invalid_item_without_failing_the_rest(db_conn,
     r = batches.enqueue_batch(db_conn, [
         _el(bueno), _el(bueno), _el(999999), _el(serie), _el(temporada), _el(capitulo), _el(sin_castellano),
         {"item_id": sin_comprobar, "checks": {"checks": [], "ready": False}}, _el(activo), _el(revienta),
-    ])
+    ], ["emu"])
 
     estados = [(x["item_id"], x["status"], (x["errors"] or [""])[0]) for x in r["resultados"]]
     assert estados == [
@@ -605,14 +605,14 @@ def test_enqueue_batch_skips_each_invalid_item_without_failing_the_rest(db_conn,
 
 def test_none_enqueued_leaves_no_batch(db_conn, tmp_path, sin_comprobaciones):
     serie = _item(db_conn, "series", "Serie")
-    r = batches.enqueue_batch(db_conn, [_el(serie)])
+    r = batches.enqueue_batch(db_conn, [_el(serie)], ["emu"])
     assert (r["lote_id"], r["encolados"]) == (None, 0)
 
 
 def test_double_click_skips_all_the_second_time(db_conn, tmp_path, sin_comprobaciones):
     elementos = [_el(_peli(db_conn, tmp_path, t)) for t in "AB"]
-    assert batches.enqueue_batch(db_conn, elementos)["encolados"] == 2
-    segundo = batches.enqueue_batch(db_conn, elementos)
+    assert batches.enqueue_batch(db_conn, elementos, ["emu"])["encolados"] == 2
+    segundo = batches.enqueue_batch(db_conn, elementos, ["emu"])
     assert (segundo["lote_id"], segundo["encolados"]) == (None, 0)
 
 
@@ -621,16 +621,16 @@ def test_missing_key_rejects_whole_batch(db_conn, tmp_path, monkeypatch):
     monkeypatch.setattr(upload_queue, "_season_upload_preconditions",
                         lambda conn, *_tracker: ["API key de TMDb no configurada."])
     with pytest.raises(batches.BatchRejected) as e:
-        batches.enqueue_batch(db_conn, [_el(_peli(db_conn, tmp_path))])
+        batches.enqueue_batch(db_conn, [_el(_peli(db_conn, tmp_path))], ["emu"])
     assert e.value.reasons == ["API key de TMDb no configurada."]
     assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 0
 
 
 def test_batch_size_cap(db_conn):
     with pytest.raises(ValueError):
-        batches.enqueue_batch(db_conn, [])
+        batches.enqueue_batch(db_conn, [], ["emu"])
     with pytest.raises(ValueError):
-        batches.enqueue_batch(db_conn, [_el(1)] * (batches.MAX_BATCH_ITEMS + 1))
+        batches.enqueue_batch(db_conn, [_el(1)] * (batches.MAX_BATCH_ITEMS + 1), ["emu"])
 
 
 def test_each_item_carries_request_checks_and_provider_only_in_packs(
@@ -642,7 +642,7 @@ def test_each_item_carries_request_checks_and_provider_only_in_packs(
     peli = _peli(db_conn, tmp_path)
     temporada = _item(db_conn, "season", "T1", parent_id=_item(db_conn, "series", "S"))
 
-    batches.enqueue_batch(db_conn, [_el(peli, request_item_id=7, provider="AMZN"), _el(temporada, provider="")])
+    batches.enqueue_batch(db_conn, [_el(peli, request_item_id=7, provider="AMZN"), _el(temporada, provider="")], ["emu"])
 
     (p, kw_p), (t, kw_t) = llamadas
     assert (p, kw_p["request_item_id"], kw_p["checks"], kw_p["provider_override"]) == (peli, 7, LISTO, None)
@@ -676,7 +676,7 @@ def test_from_library_links_each_items_open_request(db_conn, tmp_path, sin_compr
     _peticion_compatible(db_conn, "2", ambigua)
     _peticion_compatible(db_conn, "3", ambigua)
 
-    r = batches.enqueue_batch(db_conn, [_el(con_peticion), _el(sin_peticion), _el(ambigua)])
+    r = batches.enqueue_batch(db_conn, [_el(con_peticion), _el(sin_peticion), _el(ambigua)], ["emu"])
 
     a, b, c = (x["job_id"] for x in r["resultados"])
     assert _peticion_del_trabajo(db_conn, a) == (rid, "Petición 1")
@@ -689,7 +689,7 @@ def test_request_chosen_in_panel_wins(db_conn, tmp_path, sin_comprobaciones):
     _peticion_compatible(db_conn, "1", peli)
     elegida = _peticion_compatible(db_conn, "2", _peli(db_conn, tmp_path, "Otra"))
 
-    job = batches.enqueue_batch(db_conn, [_el(peli, request_item_id=elegida)])["resultados"][0]["job_id"]
+    job = batches.enqueue_batch(db_conn, [_el(peli, request_item_id=elegida)], ["emu"])["resultados"][0]["job_id"]
 
     assert _peticion_del_trabajo(db_conn, job) == (elegida, "Petición 2")
 
@@ -726,7 +726,7 @@ def test_if_request_lookup_fails_it_uploads_anyway_without_it(db_conn, tmp_path,
     monkeypatch.setattr(reqs, "peticion_que_enlazar", rota)
     peli = _peli(db_conn, tmp_path)
 
-    r = batches.enqueue_batch(db_conn, [_el(peli)])
+    r = batches.enqueue_batch(db_conn, [_el(peli)], ["emu"])
 
     assert r["encolados"] == 1
     assert _peticion_del_trabajo(db_conn, r["resultados"][0]["job_id"]) == (None, None)
@@ -745,7 +745,7 @@ def test_fields_saved_as_save_fields_and_not_if_item_is_skipped(db_conn, tmp_pat
     activa = _peli(db_conn, tmp_path, "B")
     _encolar(db_conn, activa, lote_id=None)
 
-    batches.enqueue_batch(db_conn, [_el(peli, campos=campos), _el(activa, campos=campos)])
+    batches.enqueue_batch(db_conn, [_el(peli, campos=campos), _el(activa, campos=campos)], ["emu"])
 
     assert guardados == [(peli, campos, {"torrent_name": "X"})]
 
@@ -825,9 +825,9 @@ def test_what_a_tracker_does_not_accept_is_skipped_only_for_it(db_conn, tmp_path
 
     estados = [(x["item_id"], x["tracker"], x["status"]) for x in r["resultados"]]
     assert estados == [(admitida, "emu", "queued"), (admitida, "nobs", "queued"),
-                       (sin_idiomas, "emu", "queued"), (sin_idiomas, "nobs", "blocked")]
+                       (sin_idiomas, "emu", "blocked"), (sin_idiomas, "nobs", "blocked")]
     assert r["resultados"][3]["errors"][0].startswith("N.O.B.S no lo admite")
-    assert (r["encolados"], r["saltados"]) == (3, 1)
+    assert (r["encolados"], r["saltados"]) == (2, 2)
 
 
 @pytest.mark.parametrize("kind", ["movie", "episode"])
@@ -989,7 +989,7 @@ def test_content_is_checked_with_first_trackers_rules(db_conn, tmp_path, monkeyp
     # Sin castellano pero con latino: las comprobaciones con las de Milnueve, y a eMuwarez no va.
     ("es-419", "mnv", [("emu", "blocked"), ("mnv", "queued")]),
     # No lo admite ninguno: con las del primero, que dicen por qué.
-    ("jpn", "emu", [("emu", "queued"), ("mnv", "blocked")]),
+    ("jpn", "emu", [("emu", "blocked"), ("mnv", "blocked")]),
 ])
 def test_checks_go_with_the_first_that_accepts_it(db_conn, tmp_path, monkeypatch, audio, mirado, estados):
     from emuwarr.services import upload_checks, upload_queue
@@ -1033,14 +1033,14 @@ def test_api_enqueues_a_batch_to_several_trackers(client, auth_headers, db_conn,
     assert (resp.status_code, resp.json()["detail"]) == (409, ["Tracker desconocido: 'otro'."])
 
 
-def test_eMuwarez_goes_first_even_if_it_arrives_later(db_conn, tmp_path, sin_comprobaciones):
-    """Como en el Resumen: eMuwarez y luego los demás."""
+def test_the_trackers_keep_the_order_they_are_sent_in(db_conn, tmp_path, sin_comprobaciones):
+    """The checks sent are those of the first one: another order would judge the item by a tracker it wasn't checked for."""
     _clave(db_conn, "nobs")
     peli = _con_castellano(db_conn, _peli(db_conn, tmp_path))
 
     r = batches.enqueue_batch(db_conn, [_el(peli)], ["nobs", "emu"])
 
-    assert [x["tracker"] for x in r["resultados"]] == ["emu", "nobs"]
+    assert [x["tracker"] for x in r["resultados"]] == ["nobs", "emu"]
 
 
 def test_if_enqueue_to_a_tracker_fails_earlier_ones_stay_enqueued(db_conn, tmp_path, sin_comprobaciones,
@@ -1081,7 +1081,7 @@ def test_run_carries_each_packs_edits_and_summary_tags(db_conn, tmp_path, sin_co
 
     batches.enqueue_batch(
         db_conn,
-        [_el(temporada, source="WEB-DL", tag="GRP", title="Serie", idiomas={"2": "spa"}), _el(peli, source="BDRip")],
+        [_el(temporada, source="WEB-DL", tag="GRP", title="Serie", idiomas={"2": "spa"}), _el(peli, source="BDRip")], ["emu"],
         anonymous=True, personal_release=False, description="[b]Hola[/b]")
 
     (t, kw_t), (p, kw_p) = llamadas
@@ -1108,13 +1108,13 @@ def test_content_is_checked_against_the_source_to_be_saved(db_conn, tmp_path, mo
                         lambda item_id, campos, preview, conn=None: None)
     a, b = _peli(db_conn, tmp_path, "A"), _peli(db_conn, tmp_path, "B")
 
-    batches.enqueue_batch(db_conn, [_el(a, campos={"title": "A", "source": "BDRip"}), _el(b)])
+    batches.enqueue_batch(db_conn, [_el(a, campos={"title": "A", "source": "BDRip"}), _el(b)], ["emu"])
 
     assert mirados == [{"source": "BDRip"}, None]
 
 
 def test_batch_does_not_change_tags_or_description(db_conn, tmp_path, sin_comprobaciones):
-    r = batches.enqueue_batch(db_conn, [_el(_peli(db_conn, tmp_path))])
+    r = batches.enqueue_batch(db_conn, [_el(_peli(db_conn, tmp_path))], ["emu"])
 
     fila = db_conn.execute("SELECT anonimo, personal_release, descripcion FROM upload_jobs WHERE id = ?",
                            (r["resultados"][0]["job_id"],)).fetchone()

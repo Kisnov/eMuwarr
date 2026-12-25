@@ -161,9 +161,7 @@ def upsert_request(
 def trackers_to_read(conn: sqlite3.Connection) -> list[tuple[Tracker, str]]:
     """The trackers whose open requests are read now, in order, each with its API key: those with a key and a
     requests API."""
-    keys = ((tr, ajuste_de_tracker(conn, "api_key", tr.id))
-            for tr in TRACKERS.values() if tr.has_requests_api)
-    return [(tr, key) for tr, key in keys if (key or "").strip()]
+    return [(tr, ajuste_de_tracker(conn, "api_key", tr.id) or "") for tr in with_key(conn) if tr.has_requests_api]
 
 
 # Set once every request has been re-matched; without it, the next startup does it again.

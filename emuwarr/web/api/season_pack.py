@@ -26,6 +26,7 @@ from ...services.season_pack import (
 )
 from ..dependencies import open_db, require_auth
 from ..schemas import SeasonPackFieldsPreviewBody, SeasonPackPlanResponse
+from .uploads import named_tracker
 
 router = APIRouter(tags=["season-pack"])
 
@@ -46,7 +47,7 @@ def preview_season_pack(
     provider: str | None = Query(None),
     # {"2": "spa"}: el idioma elegido para la pista de audio 2 de todos los capítulos.
     idiomas: str | None = Query(None),
-    # El tracker de cuyas normas de idioma es el plan (emu, nobs…); sin él, eMuwarez.
+    # El tracker de cuyas normas de idioma es el plan (emu, nobs…); sin él, ver uploads.named_tracker.
     tracker: str | None = Query(None),
     # The Tag chosen in the wizard ("" = «Sin Tag»); without it, the pack's own. It decides the tracker's banned groups.
     tag: str | None = Query(None),
@@ -58,13 +59,14 @@ def preview_season_pack(
     `provider`: el Proveedor elegido en el asistente, sobre todo para salir de
     un plan bloqueado por capítulos con proveedores distintos.
 
-    `tracker`: el primero de los elegidos en el asistente; un pack que solo admite otro tracker no se bloquea por las
-    normas de eMuwarez. Uno desconocido es un 422."""
+    `tracker`: el primero de los elegidos en el asistente; un pack que solo admite otro tracker no
+    se bloquea por las normas de eMuwarez. Uno desconocido es un 422."""
     try:
-        tracker = trackers.obtener(tracker or trackers.POR_DEFECTO).id
+        tracker = trackers.obtener(tracker).id if tracker else None
     except ValueError:
         raise HTTPException(status_code=422, detail=t("Tracker desconocido: {tracker}.", tracker=tracker)) from None
     with open_db() as conn:
+        tracker = named_tracker(conn, tracker)
         # "" (?provider=) es "Sin proveedor" elegido a mano; sin parámetro, se detecta.
         plan = build_season_pack_plan(season_id, conn=conn,
                                       provider_override=None if provider is None else provider.strip(),

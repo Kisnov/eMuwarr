@@ -155,10 +155,12 @@ def test_an_iso_without_stored_languages_passes_the_checks_and_queues_for_nobs(d
     assert uq.queue_upload_for_item(iid, tracker="nobs", conn=db_conn)["status"] == "queued"
 
 
-def test_emuwarez_sigue_encolando_como_siempre(db_conn, tmp_path):
-    """La norma de eMuwarez no se mira al encolar (va en las comprobaciones del asistente): sin cambios."""
-    iid = _peli(db_conn, tmp_path, "cat")
-    assert uq.queue_upload_for_item(iid, conn=db_conn)["status"] == "queued"
+def test_emuwarez_tampoco_encola_lo_que_no_admite(db_conn, tmp_path):
+    """The browser's checks may be another tracker's (the first one ticked), so its rules are judged here too."""
+    r = uq.queue_upload_for_item(_peli(db_conn, tmp_path, "cat"), tracker="emu", conn=db_conn)
+    assert r["status"] == "blocked" and "castellano" in r["errors"][0]
+    iid = _peli(db_conn, tmp_path, "spa", nombre="Otra.2024.1080p.WEB-DL.mkv")
+    assert uq.queue_upload_for_item(iid, tracker="emu", conn=db_conn)["status"] == "queued"
 
 
 # ---------------------------------------------------------------------------

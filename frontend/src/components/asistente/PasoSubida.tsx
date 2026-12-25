@@ -13,17 +13,17 @@ import type { Asistente } from './useAsistente'
 
 // Why the button stays off with the checks passed (canUpload): the ticked trackers and their rules, or the trailer.
 // `error` is false while some tracker's rules haven't arrived. null when nothing is missing.
-function loQueFalta({ destinos, reglas, trailerInvalid }: Asistente): { texto: string; error: boolean } | null {
+function loQueFalta({ destinos, hayOtros, reglas, trailerInvalid }: Asistente): { texto: string; error: boolean } | null {
   if (!destinos.length) return { texto: t('Elige al menos un tracker.'), error: true }
-  const otros = destinos.filter(d => d.id !== 'emu')
-  const rechazos = otros.flatMap(d => {
+  const conReglas = hayOtros ? destinos : []  // with eMuwarez alone, the checks already say it
+  const rechazos = conReglas.flatMap(d => {
     const r = reglas.get(d.id)
     // Most reasons already name the tracker.
     return r && !r.permitido ? [r.motivo.includes(d.nombre) ? r.motivo : `${d.nombre}: ${r.motivo || t('no lo admite.')}`] : []
   })
   if (rechazos.length) return { texto: rechazos.join(' '), error: true }
   if (trailerInvalid) return { texto: t('No es un enlace de YouTube: corrígelo o bórralo para subir.'), error: true }
-  const pendientes = otros.filter(d => !reglas.has(d.id))
+  const pendientes = conReglas.filter(d => !reglas.has(d.id))
   if (pendientes.length) {
     return { texto: `${pendientes.map(d => d.nombre).join(', ')}: ${t('comprobando sus normas de idioma…')}`, error: false }
   }

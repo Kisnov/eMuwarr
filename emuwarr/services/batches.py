@@ -696,13 +696,13 @@ def _enqueue_one(conn: sqlite3.Connection, entry: dict, batch_id: str, seen: set
 
 
 def enqueue_batch(conn: sqlite3.Connection, entries: list[dict],
-                  tracker_ids: Iterable[str] = (trackers.POR_DEFECTO,), *, maximum: int = MAX_BATCH_ITEMS,
+                  tracker_ids: Iterable[str], *, maximum: int = MAX_BATCH_ITEMS,
                   anonymous: bool | None = None, personal_release: bool | None = None,
                   description: str | None = None, personal_signature: bool = False, batch_id: str | None = None,
                   intake_approval: str = "manual") -> dict:
     """Encola varias subidas como un lote, en el orden dado (el de la cola), una por elemento y tracker de
-    `tracker_ids` (eMuwarez primero y los demás en su orden; `checks` son las comprobaciones con las normas del
-    primero que admite el elemento). Cada elemento es `{item_id, request_item_id?, checks, campos?, provider?, omitir?}`:
+    `tracker_ids`, en ese orden (`checks` son las comprobaciones con las normas del primero que admite el elemento).
+    Cada elemento es `{item_id, request_item_id?, checks, campos?, provider?, omitir?}`:
     `request_item_id` la petición que cubre (la que eligió el Panel; sin ella, la abierta del elemento si hay una sola,
     ver requests.peticion_que_enlazar), `checks` el resultado de las comprobaciones que vio el usuario, `campos` el
     juego completo de campos de nomenclatura (película o capítulo, solo si la interfaz sugirió un proveedor),
@@ -724,8 +724,7 @@ def enqueue_batch(conn: sqlite3.Connection, entries: list[dict],
               "personal_signature": personal_signature}
     if intake_approval != "manual":
         common["intake_approval"] = intake_approval
-    # eMuwarez primero, como en el Resumen.
-    tracker_ids = sorted(dict.fromkeys(tracker_ids), key=lambda t: t != trackers.POR_DEFECTO)
+    tracker_ids = list(dict.fromkeys(tracker_ids))
     # Lo que haría fallar a todos en segundos, mirado una vez por tracker antes de crear nada.
     reasons: list[str] = []
     for tracker in tracker_ids:

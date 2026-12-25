@@ -29,8 +29,12 @@ Paths are relative to the repository root. App module paths start in `emuwarr/`.
   English rules read `library_items.original_language` (from Radarr/Sonarr) to know whether content is in English; where
   a rule needs it and it is NULL (until the next sync), it blocks.
 - No tracker is required, eMuwarez included: a tracker is offered as a destination when it has its key and its ids were
-  checked (`trackers.para_subir`), an upload asks for its own tracker's key (`trackers.motivo_para_no_subir`), and what
-  needs one tracker when none was chosen takes `trackers.default_among` (eMuwarez if it is there, else the first).
+  checked (`trackers.para_subir`), and an upload asks for its own tracker's key (`trackers.motivo_para_no_subir`).
+  The order of those lists says which one is first: `trackers.in_order` puts the principal tracker (setting
+  `trackers.principal`, empty until someone chooses) before the rest, and `trackers.principal` is the first that can be
+  uploaded to now. Never sort by eMuwarez. `trackers.POR_DEFECTO` is only the tracker of rows saved before there were
+  several. The browser always names the tracker of checks, plans and uploads; a request without it is eMuwarez's only while no
+  other principal is chosen, and a 422 otherwise (a tab from before an update: `uploads.named_tracker`).
   Removing a key goes through `settings.clear_setting`, which empties the old-name row too: otherwise it would come back.
   «Pausar» (`settings.is_paused`, `<prefix>.paused`) makes `settings.ajuste_de_tracker(..., "api_key")` read as missing,
   so a paused tracker is neither read nor offered anywhere; its key and data stay. Read a tracker's key only through that

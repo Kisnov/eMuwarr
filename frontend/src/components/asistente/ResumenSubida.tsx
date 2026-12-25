@@ -89,8 +89,6 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
   }
   // The chosen trackers that take their own name, not the one shown here (eMuwarez's).
   const nombrePropio = withOwnName(destinosElegidos)
-  // Si eMuwarez no lo admite (sus normas de idioma), se dice junto a su casilla: sale desmarcada de entrada.
-  const emuNoLoAdmite = esTanda ? undefined : reglasDe(targetId)?.find(r => r.tracker === 'emu' && !r.permitido)
   const ids = esTanda ? batchQueue : targetId != null ? [targetId] : []
   const fila = (id: number) => [item, ...seasons, ...episodes].find(x => x.id === id)
   const filas = ids.map(fila)
@@ -183,15 +181,12 @@ export function ResumenSubida({ a, junto }: { a: Asistente; junto?: React.ReactN
           <dd>
             <CasillasTrackers trackers={trackersParaSubir} elegidos={trackersElegidos} onElegir={elegirTracker}
               disabled={uploading || (esTanda && batchChecksLoading)} />
-            {emuNoLoAdmite && (
-              <span className="asist-dato-nota asist-aviso-dato">{t('eMuwarez: ✗ no lo admite. {motivo}', { motivo: emuNoLoAdmite.motivo })}</span>
-            )}
-            {/* Las normas de idioma de cada otro tracker (las de eMuwarez van en las comprobaciones). */}
+            {/* Las normas de cada tracker, junto a su casilla: uno que no lo admite sale desmarcado de entrada. */}
             {esTanda ? (
               <span className="asist-dato-nota">
                 {t('Las comprobaciones de cada uno son las del primero que lo admite; lo que otro no admita se salta solo para él.')}
               </span>
-            ) : trackersParaSubir.filter(d => d.id !== 'emu').map(d => {
+            ) : trackersParaSubir.map(d => {
               const r = reglas.get(d.id)
               return (
                 <span key={d.id} className={`asist-dato-nota${r && !r.permitido ? ' asist-aviso-dato' : ''}`}>

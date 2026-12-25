@@ -150,8 +150,8 @@ def test_crear_un_trabajo_avisa(client, monkeypatch):
     conn = connect(db_path()); init_db(conn)
     try:
         cur = conn.execute(
-            """INSERT INTO library_items (item_type, title, path, local_status)
-               VALUES ('movie', 'Peli', '/x.mkv', 'Disponible')""")
+            """INSERT INTO library_items (item_type, title, path, local_status, audio_languages)
+               VALUES ('movie', 'Peli', '/x.mkv', 'Disponible', 'spa')""")
         conn.commit()
         item = dict(conn.execute("SELECT * FROM library_items WHERE id = ?",
                                  (cur.lastrowid,)).fetchone())

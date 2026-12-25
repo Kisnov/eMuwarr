@@ -65,7 +65,7 @@ export async function queueUpload(
   // Anónimo / Personal release cambiados a mano en el Resumen. Sin ellos (null), lo que digan los grupos de
   // Configuración para el tag de la subida.
   opciones?: OpcionesTracker,
-  // El id del tracker (emu, nobs…). Sin él, eMuwarez. Una subida por tracker: para varios, una llamada por cada uno.
+  // El id del tracker (emu, nobs…), siempre, eMuwarez también. Una subida por tracker: para varios, una llamada por cada uno.
   tracker?: string,
   // La descripción propia (BBCode) de esta subida; vacía, solo la que genera Uploadrr.
   descripcion?: string,
@@ -253,10 +253,10 @@ export interface LoteEncolado {
 // Encola varias subidas como un lote, en este orden (el de la cola). El que no se puede subir se salta con su
 // motivo y el resto sigue. Si falta algo que haría fallar a todos (claves, Uploadrr), 409 con los motivos en
 // `detail` (una lista) y nada encolado. `trackers`: a cuáles, en orden (una subida por elemento y tracker; las
-// comprobaciones son las del primero). Sin ellos, eMuwarez. `opciones`: las marcas del Resumen, para todas.
-export async function queueLote(elementos: ElementoLote[], trackers?: string[], opciones?: OpcionesTracker): Promise<LoteEncolado> {
+// comprobaciones son las del primero). `opciones`: las marcas del Resumen, para todas.
+export async function queueLote(elementos: ElementoLote[], trackers: string[], opciones?: OpcionesTracker): Promise<LoteEncolado> {
   return api.post<LoteEncolado>('/uploads/lote', {
-    elementos, ...(trackers ? { trackers } : {}),
+    elementos, trackers,
     ...(opciones ? { anonimo: opciones.anonimo, personal_release: opciones.personalRelease } : {}),
   })
 }
@@ -465,14 +465,14 @@ export async function runUploadChecks(
   // Temporada: lo editado a mano en el asistente (Source, Tag, Título e idiomas de las pistas sin idioma), para que el
   // `nombre` del pack sea el que saldrá. Un fichero suelto, los idiomas de «Ver pistas». Sin nada, no viaja nada.
   ajustes?: AjustesComprobacion,
-  // De quién son las normas de idioma (emu, nobs…). Sin él, eMuwarez.
+  // De quién son las normas de idioma (emu, nobs…). Sin él, el principal.
   tracker?: string,
   // Every tracker ticked in the Resumen: each gets its own connection check at the end. Without them, only `tracker`'s.
   destinos?: readonly string[],
 ): Promise<UploadChecksResult> {
   const qs = new URLSearchParams()
   if (scope) qs.set('scope', scope)
-  if (tracker && tracker !== 'emu') qs.set('tracker', tracker)
+  if (tracker) qs.set('tracker', tracker)
   if (destinos?.length) qs.set('trackers', destinos.join(','))
   if (provider !== undefined) qs.set('provider', provider)
   // '' is the Source left empty: the server then says the type isn't known instead of deducing one the name won't carry.
