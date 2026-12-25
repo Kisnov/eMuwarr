@@ -29,7 +29,7 @@ export function avanceDe(a: Asistente): Avance | null {
     if (a.batchChecksError) return { texto: t('no se pudo comprobar'), resultado: { total, bloqueadas: 0, incompleta: true } }
     // Por dónde va la pasada, no cuántos resultados hay: al repetirla quedan los de antes hasta que se rehacen.
     if (a.batchChecksLoading) return { texto: t('comprobando {n} de {total}', { n: Math.min(a.batchChecksIndex + 1, total), total }), comprobando: true }
-    if (!a.batchEnvChecks || !batchQueue.every(id => a.batchContentChecks.has(id))) return { texto: t('comprobando'), comprobando: true }
+    if (a.mirandoNormas || !a.batchEnvChecks || !batchQueue.every(id => a.batchContentChecks.has(id))) return { texto: t('comprobando'), comprobando: true }
     // Sin el entorno (qBittorrent, eMuwarez, la carpeta de salida) no se sube ninguna.
     const bloqueadas = a.batchEnvChecks.ready
       ? batchQueue.filter(id => a.batchContentChecks.get(id)?.ready === false).length : total
@@ -41,7 +41,7 @@ export function avanceDe(a: Asistente): Avance | null {
     return { texto, resultado: { total, bloqueadas } }
   }
   if (a.uploading) return { texto: t('encolando') }
-  if (a.checksLoading) return { texto: t('comprobando'), comprobando: true }
+  if (a.checksLoading || a.mirandoNormas) return { texto: t('comprobando'), comprobando: true }
   if (a.checksError) return { texto: t('no se pudo comprobar'), resultado: { total: 1, bloqueadas: 0, incompleta: true } }
   if (!a.checks) return null
   if (!a.checks.ready) return { texto: t('no se puede subir'), resultado: { total: 1, bloqueadas: 1 } }

@@ -13,9 +13,9 @@ import type { Asistente } from './useAsistente'
 
 // Why the button stays off with the checks passed (canUpload): the ticked trackers and their rules, or the trailer.
 // `error` is false while some tracker's rules haven't arrived. null when nothing is missing.
-function loQueFalta({ destinos, destinosListos, sinLista, hayOtros, reglas, trailerInvalid }: Asistente): { texto: string; error: boolean } | null {
+function loQueFalta({ destinos, destinosListos, sinLista, mirandoNormas, hayOtros, reglas, trailerInvalid }: Asistente): { texto: string; error: boolean } | null {
   if (sinLista) return { texto: t('No se pudo leer a qué trackers puedes subir.'), error: true }
-  if (!destinosListos) return { texto: t('Mirando a qué trackers puedes subir…'), error: false }
+  if (!destinosListos || mirandoNormas) return { texto: t('Mirando a qué trackers puedes subir…'), error: false }
   if (!destinos.length) return { texto: t('Elige al menos un tracker.'), error: true }
   const conReglas = hayOtros ? destinos : []  // with eMuwarez alone, the checks already say it
   const rechazos = conReglas.flatMap(d => {

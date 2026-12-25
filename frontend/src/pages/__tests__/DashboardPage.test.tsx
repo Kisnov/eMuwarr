@@ -24,7 +24,7 @@ vi.mock('../../api/eventos', () => ({
   seguirProgreso: vi.fn(() => () => {}),
 }))
 // La cuenta de eMuwarez: sin perfil no pinta nada (como el componente real); con perfil, un hueco reconocible.
-const cuenta = vi.hoisted(() => ({ hayPerfil: false, error: null as string | null, otros: [] as { nombre: string; error: string | null }[] }))
+const cuenta = vi.hoisted(() => ({ hayPerfil: false, error: null as string | null, otros: [] as { tracker?: string; nombre: string; error: string | null }[] }))
 vi.mock('../../components/CuentaEmu', () => ({
   CuentaEmu: () => (cuenta.hayPerfil ? <section data-testid="cuenta">Ratio 17,31</section> : null),
 }))
@@ -429,19 +429,19 @@ describe('Panel', () => {
     expect(banda().querySelector('.panel-punto')!.className).toContain('panel-punto-mala')
 
     const revisar = [...banda().querySelectorAll('a[href]')].find(l => l.textContent === 'Revisar')!
-    expect(revisar.getAttribute('href')).toBe('/settings/emuwarez')
+    expect(revisar.getAttribute('href')).toBe('/settings/tracker-emu')
     await pulsar(revisar)
     expect(navegar).toHaveBeenCalledWith('settings')
   })
 
-  it('otro tracker con la clave rechazada también avisa y lleva a su sección; el que responde, no', async () => {
-    cuenta.otros = [{ nombre: 'N.O.B.S', error: 'N.O.B.S ha rechazado la API key' }, { nombre: 'Milnueve', error: null }]
+  it('otro tracker con la clave rechazada también avisa y lleva a su fila; el que responde, no', async () => {
+    cuenta.otros = [{ tracker: 'nobs', nombre: 'N.O.B.S', error: 'N.O.B.S ha rechazado la API key' }, { nombre: 'Milnueve', error: null }]
     await pagina()
     await esperar(() => banda().querySelector('.panel-aviso'))
     expect(banda().querySelectorAll('.panel-aviso')).toHaveLength(1)
     expect(banda().textContent).toContain('N.O.B.S da error')
     await pulsar([...banda().querySelectorAll('a[href]')].find(l => l.textContent === 'Revisar')!)
-    expect(sessionStorage.getItem('emuwarez_ajustes_seccion')).toBe('otros-trackers')
+    expect(sessionStorage.getItem('emuwarez_ajustes_seccion')).toBe('tracker-nobs')
     expect(navegar).toHaveBeenCalledWith('settings')
   })
 

@@ -253,9 +253,7 @@ def motivo_para_no_subir(conn, tracker_id: str) -> str | None:
     if paused := pause_reason(conn, tracker):
         return paused
     if not tiene_clave(conn, tracker):
-        if tracker is EMU:  # its key has its own area in Configuración
-            return t("Falta la clave de API de {nombre}: ponla en Configuración.", nombre=tracker.nombre)
-        return t("Falta la clave de API de {nombre}: ponla en Configuración → Otros trackers.", nombre=tracker.nombre)
+        return t("Falta la clave de API de {nombre}: ponla en Configuración → Trackers.", nombre=tracker.nombre)
     return None
 
 

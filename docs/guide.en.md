@@ -32,9 +32,9 @@ the allowed paths.
 - **Partial integration**: Lat-Team lets you browse its catalogue and profile. Uploads will be enabled once the
   categories, types and resolutions of its upload form are verified.
 
-eMuwarez is the main tracker and has its own section in Settings. The others are turned on by entering their API key
-in Settings → Other trackers; that is also where each group's marks go (Personal release, anonymous), which start as
-eMuwarez's. Full Blu-ray and DVD uploads are in beta.
+None is required: each one is turned on by entering its API key in Settings → Trackers, where you also choose the main
+one, pause any of them and give a tracker group marks of its own (Personal release, anonymous). Until then it uses the
+general ones, in Settings → Upload, as eMuwarez always does. Full Blu-ray and DVD uploads are in beta.
 
 - **One upload per tracker.** In the upload wizard's Summary and in "Batch upload" you tick which trackers it goes to.
   They all use the same file in the uploads folder, the same name and the same pieces: the file is hashed once and the
@@ -116,9 +116,9 @@ The app talks to each tracker through an adapter, so others can be added.
   again), nightly maintenance with automatic backups and a new-version notice in the bell.
 - **Instances**: your Radarr and Sonarr, and your manual folders.
 - **Logs**: the app's logs and each upload's, with secrets redacted.
-- **Settings**: a section index with search and a save bar that counts the changed fields. TMDb, eMuwarez and image
-  host keys (checked against the provider), the other trackers' with each group's marks (Other trackers),
-  qBittorrent, path mapping, notifications (Discord, Telegram, webhook), a widget for
+- **Settings**: a section index with search and a save bar that counts the changed fields. Every tracker with its key,
+  pause and group marks, and which one is the main one; the TMDb and image host keys, your upload groups, qBittorrent,
+  path mapping, notifications (Discord, Telegram, webhook), a widget for
   [Homepage](https://gethomepage.dev) with its own read-only key, the interface language (Spanish, English or Catalan),
   diagnostics, backup and maintenance. Restoring a backup is refused while uploads are running, and it first saves
   what was there: restoring that copy undoes the restore.

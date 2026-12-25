@@ -1016,7 +1016,7 @@ def test_checks_go_with_the_first_that_accepts_it(db_conn, tmp_path, monkeypatch
 def test_tracker_without_key_rejects_whole_batch(db_conn, tmp_path, sin_comprobaciones):
     with pytest.raises(batches.BatchRejected) as e:
         batches.enqueue_batch(db_conn, [_el(_peli(db_conn, tmp_path))], ["emu", "nobs"])
-    assert e.value.reasons == ["Falta la clave de API de N.O.B.S: ponla en Configuración → Otros trackers."]
+    assert e.value.reasons == ["Falta la clave de API de N.O.B.S: ponla en Configuración → Trackers."]
     assert db_conn.execute("SELECT COUNT(*) FROM upload_jobs").fetchone()[0] == 0
 
 

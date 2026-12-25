@@ -3,15 +3,14 @@ import type { MaintenanceStatus } from '../../api/maintenance'
 import type { SettingsData } from '../../api/settings'
 import { ErrorDeCarga } from './ErrorDeCarga'
 import { FieldLayoutContext, Pill, type StatusTone } from './Campo'
-import { automaticPrincipal, isClosed, isPaused, otherTrackerHasKey, principalOnHold, principalOptions, useConfigForm, type ConfigForm } from './config/useConfigForm'
+import { allTrackers, anyTrackerHasKey, automaticPrincipal, isClosed, isPaused, principalOnHold, principalOptions, useConfigForm, type ConfigForm } from './config/useConfigForm'
 import { BarraGuardado } from './config/BarraGuardado'
 import { AccountCard } from './config/AccountCard'
 import { SessionsCard } from './config/SessionsCard'
 import { WidgetCard } from './config/WidgetCard'
 import { McpCard, McpIcon } from './config/McpCard'
 import { AiCard, AiIcon } from './config/AiCard'
-import { EmuwarezCard } from './config/EmuwarezCard'
-import { OtrosTrackersCard } from './config/OtrosTrackersCard'
+import { TrackersCard } from './config/TrackersCard'
 import { TmdbCard } from './config/TmdbCard'
 import { QbitCard, qbitStatus, isQbitConfigured } from './config/QbitCard'
 import { ProveedoresVideoCard } from './config/ProveedoresVideoCard'
@@ -74,12 +73,11 @@ const GROUPS: { id: GroupId; title: string }[] = [
 const COLUMNS: GroupId[][] = [['conexiones', 'subida'], ['instalacion', 'mantenimiento']]
 
 const AREAS: AreaDef[] = [
-  { id: 'emuwarez', title: 'eMuwarez', group: 'conexiones', words: t('clave api key token tracker usuario'), icon: s => <ServiceIcon type="emu" size={s} /> },
-  { id: 'otros-trackers', title: t('Otros trackers'), group: 'conexiones', words: t('clave api key tracker'), icon: s => <IconoEnchufe size={s} /> },
+  { id: 'trackers', title: 'Trackers', group: 'conexiones', words: t('clave api key token tracker principal usuario pausar'), icon: s => <IconoEnchufe size={s} /> },
   { id: 'tmdb', title: 'TMDb', group: 'conexiones', words: t('clave api key token pais'), icon: s => <ServiceIcon type="tmdb" size={s} /> },
   { id: 'qbittorrent', title: 'qBittorrent', group: 'conexiones', words: t('cliente torrent seeding qui'), icon: s => <ServiceIcon type="qbittorrent" size={s} /> },
   { id: 'asistente-ia', title: t('Asistente de IA'), group: 'conexiones', words: t('ia llm modelo ollama lm studio claude openai openrouter gemini carpeta manual nombres'), icon: s => <AiIcon size={s} /> },
-  { id: 'subida', title: t('Subida'), group: 'subida', words: t('tracker principal pistas remux reflink capturas paralelo plantilla logo'), icon: s => <IconoSubida size={s} /> },
+  { id: 'subida', title: t('Subida'), group: 'subida', words: t('grupos tag anonimo personal release pistas remux reflink capturas paralelo plantilla logo'), icon: s => <IconoSubida size={s} /> },
   { id: 'proveedores-video', title: t('Proveedores de vídeo'), group: 'subida', words: t('plataformas streaming source'), icon: s => <VideoIcon size={s} /> },
   { id: 'proveedores-imagenes', title: t('Proveedores de imágenes'), group: 'subida', words: t('capturas screenshots clave api key imgbox imgbb ptpimg pixhost'), icon: s => <ServiceIcon type="imghost" size={s} /> },
   { id: 'biblioteca', title: t('Biblioteca'), group: 'subida', words: t('rutas permitidas carpeta grupos excluidos especiales'), icon: s => <IconoLibros size={s} /> },
@@ -111,32 +109,34 @@ const PARTS: { area: string; title: string; words: string }[] = [
 // Old section ids (the jump from the upload wizard, links, the former tabs) that now live in another area.
 const ALIASES: Record<string, string> = {
   otros: 'subida', avanzado: 'biblioteca', sesiones: 'cuenta', notifications: 'notificaciones', diagnostics: 'diagnostico',
+  'otros-trackers': 'trackers',
 }
+
+// «tracker-<id>» asks for that tracker's row, as does eMuwarez's old area.
+export const trackerAsked = (id: string) => (id === 'emuwarez' ? 'emu' : /^tracker-(.+)$/.exec(id)?.[1] ?? null)
 
 /** The area an id (or an old section id) opens, or null if there is none. */
 export function validArea(id: string | null | undefined): string | null {
   if (!id) return null
-  const real = ALIASES[id] ?? id
+  const real = trackerAsked(id) ? 'trackers' : ALIASES[id] ?? id
   return BY_ID.has(real) ? real : null
 }
 
 // The form's fields (its signature keys) by the area that shows them: an area with one of them changed says so.
 const FIELD_AREAS: Record<string, string> = {
-  tags: 'emuwarez', gruposPR: 'emuwarez', gruposAnon: 'emuwarez', emuUsername: 'emuwarez', sinGrupo: 'emuwarez', newEmuKey: 'emuwarez',
-  'clearTrackerKey:emu': 'emuwarez', 'pausedTracker:emu': 'emuwarez',
-  marcasTrackers: 'otros-trackers',
+  emuUsername: 'trackers', marcasTrackers: 'trackers', principalTracker: 'trackers',
   newKey: 'tmdb', region: 'tmdb',
   qbitUrl: 'qbittorrent', qbitPublicUrl: 'qbittorrent', qbitTag: 'qbittorrent', qbitUser: 'qbittorrent', qbitPass: 'qbittorrent',
   qbitQui: 'qbittorrent', quitarQui: 'qbittorrent', quitarQbitPass: 'qbittorrent',
   imgEnabled: 'proveedores-imagenes', providerOrder: 'proveedores-video',
-  modoDePistas: 'subida', addLogo: 'subida', plantillaDescripcion: 'subida', templateSignature: 'subida', sinCopiasReflink: 'subida',
-  capturasPorCapitulo: 'subida', uploadMaxConcurrent: 'subida', principalTracker: 'subida',
+  tags: 'subida', gruposPR: 'subida', gruposAnon: 'subida', sinGrupo: 'subida', modoDePistas: 'subida', addLogo: 'subida', plantillaDescripcion: 'subida', templateSignature: 'subida', sinCopiasReflink: 'subida',
+  capturasPorCapitulo: 'subida', uploadMaxConcurrent: 'subida',
   ignoreSpecials: 'biblioteca', excludeGroups: 'biblioteca', excludedGroups: 'biblioteca',
   sincronizarAlVolver: 'biblioteca', recentLimit: 'biblioteca', allowedRoots: 'biblioteca',
   uiLanguage: 'interfaz',
 }
 const areaOfField = (k: string) => FIELD_AREAS[k]
-  ?? (/^(trackerKey|clearTrackerKey|pausedTracker):/.test(k) ? 'otros-trackers' : undefined)
+  ?? (/^(trackerKey|clearTrackerKey|pausedTracker):/.test(k) ? 'trackers' : undefined)
 
 // Areas mounted the first time they open: they ask the server for things (checks, the backup list) that nobody needs
 // before looking. Once open they stay mounted, hidden, like every other area, so their unsaved edits (Diagnóstico's
@@ -203,6 +203,7 @@ export function searchSettings(consulta: string, raiz: ParentNode | null): Searc
     let count = 0
     for (const n of nodo.querySelectorAll<HTMLElement>(BUSCABLE)) {
       if (count >= 6) break
+      if (n.closest('[data-unsearched]')) continue
       if (!normalizar(`${n.textContent ?? ''} ${n.getAttribute('aria-label') ?? ''}`).includes(q)) continue
       // A match in the area's header (its title or what it is for) is the area itself. A safe button named by the
       // search («Ver máximo») is its own hit, so Enter focuses it rather than the field beside it.
@@ -240,18 +241,13 @@ function Fact({ k, children }: { k: string; children: ReactNode }) {
   return <span className="aj-dato"><span className="aj-dato__k">{k}</span> <span className="aj-dato__v">{children}</span></span>
 }
 
-/** What stops every upload today, by the saved settings and the checks the backend runs before one
- *  (`upload_checks.py`, `upload_preflight.errores_de_claves`): a tracker key (a paused tracker's counts: pausing it was
- *  the user's choice), the TMDb key, at least one image host it can use (one that needs an API key counts only with its key: `test_image_host` fails it without one) and the allowed
- *  roots. The eMuwarez key is only on it while no tracker has a key: the backend asks each upload for its
- *  own tracker's key, so with N.O.B.S's an upload there goes ahead without eMuwarez's (its own pill still says so).
- *  qBittorrent is not on it: without it the backend skips that check and the upload goes ahead, only without seeding. */
+/** What stops every upload today, as the backend checks it (`upload_checks.py`): a tracker key (any one, also a paused
+ *  one's: pausing was the user's choice), TMDb's, a usable image host and the allowed roots. Not qBittorrent: without it
+ *  an upload goes ahead, only without seeding. */
 export function missingForUpload(s: SettingsData | null): string[] {
   if (!s) return []
-  const anyTracker = (!!s.emu_api_key_configured && !isClosed(s, 'emu')) || otherTrackerHasKey(s)
   return [
-    // A closed eMuwarez takes no key: it goes in one of the others.
-    !anyTracker && (isClosed(s, 'emu') ? 'otros-trackers' : 'emuwarez'),
+    !anyTrackerHasKey(s) && 'trackers',
     !s.tmdb_api_key_configured && 'tmdb',
     !usableImageHosts(s).length && 'proveedores-imagenes',
     !(s.uploadrr_allowed_roots ?? []).length && 'biblioteca',
@@ -269,9 +265,7 @@ export function usableImageHosts(s: SettingsData): string[] {
 
 // The button of each missing piece in the strip: what to set, not only where.
 const WHAT_IS_MISSING: Record<string, () => string> = {
-  // Any tracker's key clears it (see missingForUpload); eMuwarez's area is where the main one goes.
-  emuwarez: () => t('API key de un tracker'),
-  'otros-trackers': () => t('API key de un tracker'),
+  trackers: () => t('API key de un tracker'),
   tmdb: () => t('API key de TMDb'),
   'proveedores-imagenes': () => t('Un proveedor de imágenes'),
   biblioteca: () => t('Rutas permitidas'),
@@ -287,27 +281,21 @@ function Skeleton() {
 function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | null, errorEstado: string | null): Summary {
   const s = form.settings
   switch (id) {
-    case 'emuwarez': {
-      const user = form.emuUsername.trim()
+    case 'trackers': {
+      const open = allTrackers(s).filter(o => !isClosed(s, o.id))
+      const withKey = open.filter(o => o.configured)
+      const options = principalOptions(s)
+      const onHold = principalOnHold(s, form.principalTracker)
+      const paused = withKey.filter(o => isPaused(s, o.id))
       return {
-        status: isClosed(s, 'emu') ? { tone: 'neutro', text: t('Cerrado') } : s?.emu_api_key_configured
-          ? isPaused(s, 'emu') ? { tone: 'neutro', text: t('En pausa') } : { tone: 'ok', text: t('Configurada') }
-          : { tone: otherTrackerHasKey(s) ? 'neutro' : 'falta', text: t('Sin clave') },
-        facts: <>
-          {user ? <Fact k={t('Usuario')}>{user}</Fact> : <span>{t('Sin tu usuario de eMuwarez')}</span>}
-          <Fact k={t('Grupos')}>{form.tags.join(', ')}</Fact>
-        </>,
-      }
-    }
-    case 'otros-trackers': {
-      const others = (s?.other_trackers ?? []).filter(o => !isClosed(s, o.id))
-      const withKey = others.filter(o => o.configured)
-      const needed = missingForUpload(s).includes('otros-trackers')
-      return {
-        status: { tone: needed ? 'falta' : 'neutro', text: t('{n} de {total} con clave', { n: withKey.length, total: others.length }) },
-        facts: withKey.length
-          ? <span className="aj-logos">{withKey.map(o => <LogoTracker key={o.id} tracker={o.id} nombre={o.nombre} size={14} conNombre />)}</span>
-          : needed ? undefined : t('Opcionales: sin clave no se sube a ese tracker.'),
+        status: onHold && withKey.length ? { tone: 'aviso', text: t('Elige otro tracker principal') }
+          : { tone: !anyTrackerHasKey(s) ? 'falta' : paused.length < withKey.length ? 'ok' : 'neutro', text: t('{n} de {total} con clave', { n: withKey.length, total: open.length }) },
+        facts: withKey.length ? <>
+          {options.length > 1 && <Fact k={t('Principal')}>{options.find(o => o.id === form.principalTracker)?.nombre ?? automaticPrincipal(s)}</Fact>}
+          {onHold && <Fact k={t('Mientras tanto')}>{onHold.inUse ?? t('Ninguno')}</Fact>}
+          {paused.length > 0 && <Fact k={t('En pausa')}>{paused.map(o => o.nombre).join(', ')}</Fact>}
+          <span className="aj-logos">{withKey.map(o => <LogoTracker key={o.id} tracker={o.id} nombre={o.nombre} size={14} conNombre />)}</span>
+        </> : undefined,
       }
     }
     case 'tmdb': {
@@ -348,13 +336,9 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
     }
     case 'subida': {
       const mode = MODOS_PISTAS.find(m => m.value === form.modoDePistas)?.label
-      const options = principalOptions(s)
-      const onHold = principalOnHold(s)
       return {
-        status: onHold ? { tone: 'aviso', text: t('Elige otro tracker principal') } : undefined,
         facts: <>
-          {options.length > 1 && <Fact k={t('Tracker principal')}>{options.find(o => o.id === form.principalTracker)?.nombre ?? automaticPrincipal(s)}</Fact>}
-          {onHold && <Fact k={t('Mientras tanto')}>{onHold.inUse ?? t('Ninguno')}</Fact>}
+          <Fact k={t('Grupos')}>{form.tags.join(', ')}</Fact>
           <Fact k={t('Pistas')}>{mode}</Fact>
           <Fact k={t('Subidas a la vez')}>{form.uploadMaxConcurrent || t('Sin límite')}</Fact>
           <Fact k={t('Capturas de packs')}>{form.capturasPorCapitulo ? t('De todos los capítulos') : t('Solo del primer capítulo')}</Fact>
@@ -798,11 +782,25 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
     })
   }, [area])
 
+  // The tracker asked for when the settings could not be read: its row opens once «Reintentar» brings them.
+  const awaitedTracker = useRef<string | null>(null)
+  const trackerRow = (id: string) => raiz.current?.querySelector<HTMLElement>(`[data-tracker="${CSS.escape(id)}"]`) ?? null
+  useEffect(() => {
+    const tracker = awaitedTracker.current
+    if (!formReady || !tracker) return
+    awaitedTracker.current = null
+    // Not over a search typed meanwhile: the next letters would go into that row's key.
+    if (area === 'trackers' && !consulta) openArea(area, trackerRow(tracker))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the settings arrive
+  }, [formReady])
+
   // A jump asked from another screen (the upload wizard's «Arreglar»): straight to its area.
   useEffect(() => {
     if (!seccionPedida) return
     const id = validArea(seccionPedida)
-    if (id) openArea(id)
+    const tracker = trackerAsked(seccionPedida)
+    awaitedTracker.current = formReady ? null : tracker ?? null
+    if (id) openArea(id, tracker ? trackerRow(tracker) : null)
     onSeccionAtendida?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a request arrives
   }, [seccionPedida])
@@ -1113,8 +1111,7 @@ function SettingsAreas({ form, area, onArea, status, statusError, onRefreshStatu
           </nav>
           {searching && hitList}
           <FieldLayoutContext.Provider value="row">
-            {renderArea('emuwarez', <EmuwarezCard form={form} />)}
-            {renderArea('otros-trackers', <OtrosTrackersCard form={form} />)}
+            {renderArea('trackers', <TrackersCard form={form} />)}
             {renderArea('tmdb', <TmdbCard form={form} />)}
             {renderArea('qbittorrent', <QbitCard form={form} />)}
             {renderArea('asistente-ia', <AiCard open={area === 'asistente-ia'} />)}

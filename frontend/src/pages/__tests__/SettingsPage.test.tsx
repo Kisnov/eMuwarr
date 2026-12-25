@@ -17,7 +17,7 @@ vi.mock('../../api/maintenance', () => ({
   getVersionInfo: vi.fn(), getDiagnosticoRuntime: vi.fn(),
 }))
 vi.mock('../../api/integrationTests', () => ({
-  testTmdbConnection: vi.fn(), testEmuwarezConnection: vi.fn(), testQbitConnection: vi.fn(), testImghostConnection: vi.fn(),
+  testTmdbConnection: vi.fn(), testQbitConnection: vi.fn(), testImghostConnection: vi.fn(),
   testTrackerConnection: vi.fn(),
 }))
 vi.mock('../../api/notifications', () => ({ testDiscordNotification: vi.fn(), testTelegramNotification: vi.fn() }))
@@ -48,7 +48,7 @@ import { fetchSettings, updateSettings } from '../../api/settings'
 import {
   getMaintenanceRuns, getMaintenanceStatus, listBackups, getVersionInfo, getDiagnosticoRuntime, previewVacuum, runVacuum, restoreBackup, createBackup,
 } from '../../api/maintenance'
-import { testEmuwarezConnection, testImghostConnection, testQbitConnection, testTrackerConnection } from '../../api/integrationTests'
+import { testImghostConnection, testQbitConnection, testTrackerConnection } from '../../api/integrationTests'
 import { testDiscordNotification } from '../../api/notifications'
 import { getMe, changeCredentials, getSessions, closeOtherSessions } from '../../api/auth'
 import { getWidgetKeyStatus, generateWidgetKey, removeWidgetKey } from '../../api/widget'
@@ -259,7 +259,7 @@ describe('Configuración: the shared form', () => {
   it('the tour\'s «Configuración» step finds its frame on the overview and in every area', async () => {
     await montar()
     expect(document.querySelectorAll('[data-tour="settings-content"]')).toHaveLength(1)
-    for (const id of ['emuwarez', 'notificaciones', 'diagnostico', 'backup']) {
+    for (const id of ['trackers', 'notificaciones', 'diagnostico', 'backup']) {
       await openArea(id)
       expect(document.querySelectorAll('[data-tour="settings-content"]')).toHaveLength(1)
     }
@@ -342,7 +342,7 @@ describe('Configuración: the shared form', () => {
     vi.mocked(fetchSettings).mockResolvedValue({ ...structuredClone(AJUSTES), other_trackers: [...AJUSTES.other_trackers,
       { id: 'lt', nombre: 'Lat-Team', url: 'https://lat-team.com', configured: false, masked: null }] } as SettingsData)
     await montar()
-    expect(texto()).toContain('Para subir también a N.O.B.S, Milnueve y Lat-Team')
+    expect(texto()).toContain('Lat-Team')
     await escribir(porPlaceholder('API key de Lat-Team'), 'clave-lt')
     await pulsar(boton('Guardar'))
     expect(vi.mocked(updateSettings).mock.calls[0][0].tracker_api_keys).toEqual({ lt: 'clave-lt' })
@@ -354,14 +354,16 @@ describe('Configuración: the shared form', () => {
     expect(state('nobs').className).toContain('aj-estado--ok')
     expect(state('mnv').className).toContain('aj-estado--neutro')
     expect(state('mnv').textContent).toBe('Sin clave')
-    expect(within('otros-trackers').querySelector('.aj-estado--falta')).toBeNull()
+    expect(within('trackers').querySelector('.aj-estado--falta')).toBeNull()
   })
 
-  it('las marcas de un tracker siguen a eMuwarez hasta marcarlas aparte', async () => {
+  it('las marcas de un tracker son las generales hasta marcarlas aparte; las de eMuwarez, siempre', async () => {
     await montar()
     const igual = () => [...document.body.querySelectorAll<HTMLLabelElement>('label')]
-      .filter(l => l.textContent?.trim() === 'Las mismas que en eMuwarez').map(l => l.querySelector('input')!)
-    expect(igual().map(i => i.checked)).toEqual([true, false])  // N.O.B.S las de eMuwarez, Milnueve las suyas
+      .filter(l => l.textContent?.trim() === 'Las generales, que están en Subida').map(l => l.querySelector('input')!)
+    expect(igual().map(i => i.checked)).toEqual([true, false])  // N.O.B.S las generales, Milnueve las suyas
+    expect(document.querySelector('[data-tracker="emu"]')?.textContent).toContain('Usa las generales, que están en Subida.')
+    expect(within('subida').querySelector('.aj-grupos')).not.toBeNull()
     const deMilnueve = document.body.querySelector('[aria-label="Marcas de los grupos en Milnueve"]')!
     expect([...deMilnueve.querySelectorAll('input')].map(i => i.checked)).toEqual([false, false, true, false])
     await pulsar(igual()[0])
@@ -375,9 +377,9 @@ describe('Configuración: the shared form', () => {
 
   it('«Quitar la clave» de N.O.B.S la manda en `clear`; Milnueve, sin clave guardada, no tiene el botón', async () => {
     await montar()
-    const quitar = [...document.querySelectorAll<HTMLButtonElement>('[data-area="otros-trackers"] button')].filter(x => x.textContent?.trim() === 'Quitar la clave')
-    expect(quitar).toHaveLength(1)
-    await pulsar(quitar[0])
+    const quitar = [...document.querySelectorAll<HTMLButtonElement>('[data-area="trackers"] button')].filter(x => x.textContent?.trim() === 'Quitar la clave')
+    expect(quitar).toHaveLength(2)  // eMuwarez's and N.O.B.S's
+    await pulsar(quitar[1])
     expect(campo('API key de N.O.B.S').placeholder).toBe('Se quitará al guardar')
     expect(hayCambios()).toBe(true)
     await pulsar(boton('Guardar'))
@@ -388,14 +390,14 @@ describe('Configuración: the shared form', () => {
 
   it("eMuwarez's key can be removed too; typing a new one takes that back", async () => {
     await montar()
-    const area = document.querySelector('[data-area="emuwarez"]')!
+    const area = document.querySelector('[data-tracker="emu"]')!
     const quitar = () => [...area.querySelectorAll('button')].find(x => /^(Quitar la clave|No quitarla)$/.test(x.textContent!.trim()))
     await pulsar(quitar()!)
     const clave = area.querySelector<HTMLInputElement>('input[type="password"]')!
     expect(clave.placeholder).toBe('Se quitará al guardar')
     expect(hayCambios()).toBe(true)
     const unsaved = (id: string) => !!document.querySelector(`a.aj-lateral__enlace[href="/settings/${id}"] .aj-lateral__cambio`)
-    expect([unsaved('emuwarez'), unsaved('otros-trackers')]).toEqual([true, false])
+    expect([unsaved('trackers'), unsaved('subida')]).toEqual([true, false])
     await escribir(clave, 'nueva')
     expect(quitar()).toBeUndefined()
     await escribir(clave, '')
@@ -408,27 +410,25 @@ describe('Configuración: the shared form', () => {
     expect(payload).not.toHaveProperty('emu_api_key')
   })
 
-  it('«Pausar» of a tracker travels alone, marks its own area, and its state says so', async () => {
+  it('«Pausar» of a tracker travels alone, and its row says so once saved', async () => {
     vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), paused_trackers: ['nobs'] }))
     vi.mocked(updateSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), paused_trackers: ['emu'] }))
     await montar()
-    const pausar = (area: string) => [...document.querySelectorAll<HTMLInputElement>(`[data-area="${area}"] input[role="switch"]`)]
+    const pausar = (id: string) => [...document.querySelectorAll<HTMLInputElement>(`[data-tracker="${id}"] input[role="switch"]`)]
       .filter(x => document.querySelector(`label[for="${x.id}"]`)?.textContent?.startsWith('Pausar'))
-    const unsaved = (id: string) => !!document.querySelector(`a.aj-lateral__enlace[href="/settings/${id}"] .aj-lateral__cambio`)
+    const state = (id: string) => document.querySelector(`[data-tracker="${id}"] .aj-tracker__estado`)?.textContent
     // Milnueve has no key: nothing to pause.
-    expect(pausar('otros-trackers')).toHaveLength(1)
-    expect(pausar('otros-trackers')[0].checked).toBe(true)
-    expect(document.querySelector('.aj-tracker[data-name="N.O.B.S"] .aj-tracker__estado')?.textContent).toBe('En pausa')
+    expect(['emu', 'nobs', 'mnv'].map(id => pausar(id).length)).toEqual([1, 1, 0])
+    expect(pausar('nobs')[0].checked).toBe(true)
+    expect(state('nobs')).toBe('En pausa')
     expect(hayCambios()).toBe(false)
 
-    await pulsar(pausar('otros-trackers')[0])
-    expect([unsaved('emuwarez'), unsaved('otros-trackers')]).toEqual([false, true])
-    await pulsar(pausar('emuwarez')[0])
-    expect(unsaved('emuwarez')).toBe(true)
+    await pulsar(pausar('nobs')[0])
+    expect(document.querySelector('a.aj-lateral__enlace[href="/settings/trackers"] .aj-lateral__cambio')).not.toBeNull()
+    await pulsar(pausar('emu')[0])
     await pulsar(boton('Guardar'))
     expect(vi.mocked(updateSettings).mock.calls[0][0].tracker_paused).toEqual({ emu: true, nobs: false })
-    expect(document.querySelector('[data-area="emuwarez"] .aj-cab .aj-estado')?.textContent).toBe('En pausa')
-    expect(document.querySelector('.aj-tracker[data-name="N.O.B.S"] .aj-tracker__estado')?.textContent).toBe('Configurada')
+    expect([state('emu'), state('nobs')]).toEqual(['En pausa', 'Configurada'])
     expect(hayCambios()).toBe(false)
 
     // Saving anything else leaves the pauses alone: another tab may have changed them since.
@@ -437,16 +437,18 @@ describe('Configuración: the shared form', () => {
     expect(vi.mocked(updateSettings).mock.calls[1][0]).not.toHaveProperty('tracker_paused')
   })
 
-  it('the principal tracker is chosen in Subida, travels only when changed and says when it cannot be used', async () => {
+  it('the principal tracker is chosen in Trackers, travels only when changed and says when it cannot be used', async () => {
     vi.mocked(fetchSettings).mockImplementation(async () => (
       { ...structuredClone(AJUSTES), principal_tracker: '', principal_in_use: 'emu' }))
     vi.mocked(updateSettings).mockImplementation(async () => (
       { ...structuredClone(AJUSTES), principal_tracker: 'nobs', principal_in_use: 'emu', paused_trackers: ['nobs'] }))
     await montar()
-    const principal = () => [...document.querySelectorAll('[data-area="subida"] label')]
+    const principal = () => [...document.querySelectorAll('[data-area="trackers"] label')]
       .find(l => l.textContent?.startsWith('Tracker principal'))!.closest('.form-group')!.querySelector('select')!
     const opciones = () => [...principal().options].map(o => o.textContent)
-    // None chosen yet: it doesn't pass for a choice of eMuwarez.
+    const marked = () => [...document.querySelectorAll('.aj-tracker__principal')].map(m => m.closest('li')!.dataset.tracker)
+    // None chosen yet: it doesn't pass for a choice of eMuwarez, but its row says it is the one in use.
+    expect(marked()).toEqual(['emu'])
     expect(principal().value).toBe('')
     expect(opciones()).toEqual(['Automático (eMuwarez)', 'eMuwarez', 'N.O.B.S'])  // Milnueve has no key
     await escribir(campo('URL del WebUI'), 'http://qbit.local:8080')
@@ -456,25 +458,39 @@ describe('Configuración: the shared form', () => {
     // Another tab chose N.O.B.S and paused it: this form takes it, and says which one stands in.
     expect(principal().value).toBe('nobs')
     expect(opciones()).toEqual(['Automático', 'eMuwarez', 'N.O.B.S (en pausa)'])
-    const area = document.querySelector('[data-area="subida"]')!
+    const area = document.querySelector('[data-area="trackers"]')!
+    expect(marked()).toEqual(['emu'])
     expect(area.querySelector('.aj-campo__aviso')?.textContent)
       .toBe('N.O.B.S no se puede usar ahora (en pausa): mientras tanto se usa eMuwarez. Elige otro si no va a volver.')
     expect(principal().getAttribute('aria-describedby')).toContain(area.querySelector('.aj-campo__aviso')!.id)
-    const overview = () => [...document.querySelectorAll('#aj-fila-subida-datos .aj-dato')].map(d => d.textContent)
-    expect(overview().slice(0, 2)).toEqual(['Tracker principal N.O.B.S', 'Mientras tanto eMuwarez'])
+    const overview = () => [...document.querySelectorAll('#aj-fila-trackers-datos .aj-dato')].map(d => d.textContent)
+    expect(overview().slice(0, 2)).toEqual(['Principal N.O.B.S', 'Mientras tanto eMuwarez'])
     await escribir(principal(), 'emu')
     expect(area.querySelector('.aj-campo__aviso')).toBeNull()
+    // Another one picked: the overview stops talking about the stand-in before saving.
+    expect(overview().slice(0, 2)).toEqual(['Principal eMuwarez', 'En pausa N.O.B.S'])
+    expect(document.getElementById('aj-fila-trackers-estado')?.textContent).toBe('2 de 3 con clave')
     await pulsar(boton('Guardar'))
     expect(vi.mocked(updateSettings).mock.calls[1][0].principal_tracker).toBe('emu')
+  })
+
+  it('the «Principal» mark follows the choice in the form, before saving', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => (
+      { ...structuredClone(AJUSTES), principal_tracker: '', principal_in_use: 'emu' }))
+    await montar()
+    const marked = () => [...document.querySelectorAll('.aj-tracker__principal')].map(m => m.closest('li')!.dataset.tracker)
+    expect(marked()).toEqual(['emu'])
+    await escribir(within('trackers').querySelector('select')!, 'nobs')
+    expect(marked()).toEqual(['nobs'])
   })
 
   it('with every tracker paused, the chosen principal has no stand-in to name', async () => {
     vi.mocked(fetchSettings).mockImplementation(async () => (
       { ...structuredClone(AJUSTES), principal_tracker: 'nobs', principal_in_use: 'emu', paused_trackers: ['emu', 'nobs'] }))
     await montar()
-    expect(document.querySelector('[data-area="subida"] .aj-campo__aviso')?.textContent)
+    expect(document.querySelector('[data-area="trackers"] .aj-campo__aviso')?.textContent)
       .toBe('N.O.B.S no se puede usar ahora (en pausa) y no hay otro que lo sustituya.')
-    expect(document.querySelector('#aj-fila-subida-datos')?.textContent).toContain('Mientras tanto Ninguno')
+    expect(document.querySelector('#aj-fila-trackers-datos')?.textContent).toContain('Mientras tanto Ninguno')
   })
 
   it('with a single tracker there is no principal to choose', async () => {
@@ -483,6 +499,7 @@ describe('Configuración: the shared form', () => {
       ...solo, principal_tracker: '', principal_in_use: 'emu', other_trackers: solo.other_trackers!.map(o => ({ ...o, configured: false })) }))
     await montar()
     expect([...document.querySelectorAll('label')].some(l => l.textContent?.startsWith('Tracker principal'))).toBe(false)
+    expect(document.querySelector('.aj-tracker__principal')).toBeNull()
   })
 
   it('a closed tracker says so and only lets its saved key be removed', async () => {
@@ -490,12 +507,13 @@ describe('Configuración: the shared form', () => {
     await montar()
     const nobs = document.querySelector('.aj-tracker[data-name="N.O.B.S"]')!
     expect(nobs.querySelector('.aj-tracker__estado')?.textContent).toBe('Cerrado')
-    expect(document.querySelector('[data-area="emuwarez"] .aj-cab .aj-estado')?.textContent).toBe('Cerrado')
+    const emu = document.querySelector('[data-tracker="emu"]')!
+    expect(emu.querySelector('.aj-tracker__estado')?.textContent).toBe('Cerrado')
     expect(nobs.querySelector('input')).toBeNull()
     expect(nobs.textContent).toContain('N.O.B.S ha cerrado')
-    // eMuwarez's area keeps what is not its account: the groups you upload with.
-    expect(document.querySelector('[data-area="emuwarez"] input[type="password"]')).toBeNull()
-    expect(document.querySelector('[data-area="emuwarez"] .aj-grupos')).not.toBeNull()
+    // Nothing of eMuwarez's either; the groups you upload with aren't its own and stay.
+    expect(emu.querySelector('input')).toBeNull()
+    expect(within('subida').querySelector('.aj-grupos')).not.toBeNull()
 
     await pulsar([...nobs.querySelectorAll('button')].find(b => b.textContent === 'Quitar la clave')!)
     await pulsar(boton('Guardar'))
@@ -571,14 +589,14 @@ describe('Configuración: the shared form', () => {
   })
 
   it('el resultado de eMuwarez es el de la clave probada: dice lo que no comprueba y se va al cambiarla', async () => {
-    vi.mocked(testEmuwarezConnection).mockResolvedValue({
-      ok: true, service: 'emuwarez', status: 'connected', message: 'Lectura correcta; el permiso de subida no se comprueba',
+    vi.mocked(testTrackerConnection).mockResolvedValue({
+      ok: true, service: 'emu', status: 'connected', message: 'Lectura correcta; el permiso de subida no se comprueba',
       details: { solo_lectura: true },
     })
     await montar()
     await escribir(porPlaceholder('API key de eMuwarez'), ' nueva ')
-    await pulsar(testButtonsIn('emuwarez')[0])
-    expect(testEmuwarezConnection).toHaveBeenCalledWith({ api_key: 'nueva' })
+    await pulsar(testButtonsIn('trackers')[0])
+    expect(testTrackerConnection).toHaveBeenCalledWith('emu', 'nueva')
     expect(texto()).toContain('✓ Lectura correcta; el permiso de subida no se comprueba')
     await escribir(porPlaceholder('API key de eMuwarez'), 'otra')
     expect(texto()).not.toContain('Lectura correcta')
@@ -589,11 +607,11 @@ describe('Configuración: the shared form', () => {
       ok: false, service: 'nobs', status: 'invalid_key', message: 'N.O.B.S no acepta la API key: no es válida o ha caducado',
     })
     await montar()
-    await pulsar(testButtonsIn('otros-trackers')[0])
+    await pulsar(testButtonsIn('trackers')[1])
     expect(testTrackerConnection).toHaveBeenCalledWith('nobs', undefined)
     expect(texto()).toContain('✗ API key inválida')
     // sin espera: se puede volver a probar enseguida
-    expect(testButtonsIn('otros-trackers')[0].disabled).toBe(false)
+    expect(testButtonsIn('trackers')[1].disabled).toBe(false)
     expect(updateSettings).not.toHaveBeenCalled()
   })
 
@@ -604,7 +622,7 @@ describe('Configuración: the shared form', () => {
     await montar()
     // eMuwarez, N.O.B.S, Milnueve, TMDb, qBittorrent and the AI assistant
     expect([...document.body.querySelectorAll('button')].filter(b => b.textContent === 'Probar conexión')).toHaveLength(6)
-    const [nobs, milnueve] = testButtonsIn('otros-trackers')
+    const [, nobs, milnueve] = testButtonsIn('trackers')
     expect(milnueve.disabled).toBe(true)
     await escribir(porPlaceholder('API key de N.O.B.S'), 'escrita')
     await pulsar(nobs)
@@ -621,7 +639,7 @@ describe('Configuración: the shared form', () => {
       details: { solo_lectura: true },
     })
     await montar()
-    await pulsar(testButtonsIn('otros-trackers')[0])
+    await pulsar(testButtonsIn('trackers')[1])
     expect(texto()).toContain('Lectura correcta')
     vi.mocked(updateSettings).mockImplementationOnce(async p => ({
       ...structuredClone(AJUSTES), ...p, clear: undefined,
@@ -671,7 +689,7 @@ describe('Configuración: the shared form', () => {
     let responder!: (r: IntegrationTestResult) => void
     vi.mocked(testTrackerConnection).mockReturnValue(new Promise(r => { responder = r }))
     await montar()
-    await pulsar(testButtonsIn('otros-trackers')[0])
+    await pulsar(testButtonsIn('trackers')[1])
     await escribir(porPlaceholder('API key de N.O.B.S'), 'otra')
     await pulsar(boton('Guardar'))
     expect(porPlaceholder('API key de N.O.B.S').value).toBe('')
@@ -686,7 +704,7 @@ describe('Configuración: the shared form', () => {
     })
     await montar()
     // la guardada (nobs…1234) no vale; se escribe otra con la misma máscara y se guarda
-    await pulsar(testButtonsIn('otros-trackers')[0])
+    await pulsar(testButtonsIn('trackers')[1])
     expect(texto()).toContain('✗ API key inválida')
     await escribir(porPlaceholder('API key de N.O.B.S'), 'nobsBBBB1234')
     await pulsar(boton('Guardar'))  // la máscara sigue siendo nobs…1234
@@ -758,15 +776,15 @@ describe('Configuración: overview, areas and address', () => {
     // Conexiones holds four rows; image hosts sit beside video providers.
     const connections = document.querySelector('[aria-labelledby="aj-grupo-conexiones"]')!
     expect([...connections.querySelectorAll('.aj-fila-area__nombre')].map(n => n.textContent))
-      .toEqual(['eMuwarez', 'Otros trackers', 'TMDb', 'qBittorrent', 'Asistente de IA'])
+      .toEqual(['Trackers', 'TMDb', 'qBittorrent', 'Asistente de IA'])
     const upload = document.querySelector('[aria-labelledby="aj-grupo-subida"]')!
     expect([...upload.querySelectorAll('.aj-fila-area__nombre')].map(n => n.textContent))
       .toEqual(['Subida', 'Proveedores de vídeo', 'Proveedores de imágenes', 'Biblioteca'])
 
-    expect(state('emuwarez')?.textContent).toBe('Configurada')
-    expect(facts('emuwarez')).toContain('gabriel')
-    expect(facts('emuwarez')).toContain('GRUPO, OTRO')
-    expect(state('otros-trackers')?.textContent).toBe('1 de 2 con clave')
+    expect(state('trackers')?.textContent).toBe('2 de 3 con clave')
+    expect(state('trackers')?.className).toContain('aj-estado--ok')
+    expect(facts('trackers')).toContain('N.O.B.S')
+    expect(facts('subida')).toContain('GRUPO, OTRO')
     expect(facts('tmdb')).toContain('(ES)')
     expect(state('qbittorrent')?.textContent).toBe('Configurado')
     expect(facts('qbittorrent')).toContain('http://qbit:8080')
@@ -775,9 +793,9 @@ describe('Configuración: overview, areas and address', () => {
     expect(facts('biblioteca')).toContain('Deja fuera los grupos de otros trackers')
     expect(facts('backup')).toContain('Copias 1')
 
-    const a = fila('emuwarez')
-    expect(document.getElementById(a.getAttribute('aria-labelledby')!)?.textContent).toBe('eMuwarez')
-    expect(a.getAttribute('aria-describedby')!.split(' ')).toEqual(['aj-fila-emuwarez-estado', 'aj-fila-emuwarez-datos'])
+    const a = fila('trackers')
+    expect(document.getElementById(a.getAttribute('aria-labelledby')!)?.textContent).toBe('Trackers')
+    expect(a.getAttribute('aria-describedby')!.split(' ')).toEqual(['aj-fila-trackers-estado', 'aj-fila-trackers-datos'])
     // Everything is set: nothing blocks an upload, so there is no strip.
     expect(franja()).toBeNull()
   })
@@ -791,14 +809,13 @@ describe('Configuración: overview, areas and address', () => {
     await montar()
     expect(franja()?.querySelector('[role="status"]')?.textContent).toBe('Faltan 3 ajustes para poder subir.')
     expect([...franja()!.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')])).toEqual([
-      // Any tracker's key clears it, so the button doesn't ask for eMuwarez's in particular; its area is where it goes.
-      ['API key de un tracker', '/settings/emuwarez'],
+      ['API key de un tracker', '/settings/trackers'],
       ['Un proveedor de imágenes', '/settings/proveedores-imagenes'],
       ['Rutas permitidas', '/settings/biblioteca'],
     ])
     // Only the sentence is announced, not the buttons.
     expect(franja()!.getAttribute('role')).toBeNull()
-    expect(state('emuwarez')?.className).toContain('aj-estado--falta')
+    expect(state('trackers')?.className).toContain('aj-estado--falta')
     // qBittorrent is optional (the backend skips it): a warning, never a missing piece.
     expect(state('qbittorrent')?.textContent).toBe('Sin URL')
     expect(state('qbittorrent')?.className).toContain('aj-estado--aviso')
@@ -810,7 +827,17 @@ describe('Configuración: overview, areas and address', () => {
     expect(qbitHeader.querySelector('.aj-cab__desc')?.textContent).toContain('nada de lo que subes se siembra')
 
     await pulsar(franja()!.querySelector('a')!)
-    expect(openAreas()).toEqual(['emuwarez'])
+    expect(openAreas()).toEqual(['trackers'])
+  })
+
+  it('with no key left at all, the trackers row says so instead of asking for another main one', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => ({
+      ...structuredClone(AJUSTES), principal_tracker: 'nobs', principal_in_use: 'emu', emu_api_key_configured: false, emu_api_key_masked: null,
+      other_trackers: AJUSTES.other_trackers.map(o => ({ ...o, configured: false, masked: null })),
+    }))
+    await montar()
+    expect(state('trackers')?.textContent).toBe('0 de 3 con clave')
+    expect(state('trackers')?.className).toContain('aj-estado--falta')
   })
 
   it('without the eMuwarez key but with another tracker\'s, the strip does not ask for it: that upload goes ahead', async () => {
@@ -821,21 +848,24 @@ describe('Configuración: overview, areas and address', () => {
     await montar()
     expect(franja()).toBeNull()
     // eMuwarez's own row still says it has no key, without red: it is not required.
-    expect(state('emuwarez')?.textContent).toBe('Sin clave')
-    expect(state('emuwarez')?.className).toContain('aj-estado--neutro')
-    expect(within('emuwarez').querySelector('.aj-cab .aj-estado')?.textContent).toBe('Sin clave')
-    expect(document.querySelector('a.aj-lateral__enlace[href="/settings/emuwarez"] .aj-lateral__marca')).toBeNull()
+    expect(state('trackers')?.textContent).toBe('1 de 3 con clave')
+    expect(state('trackers')?.className).toContain('aj-estado--ok')
+    const emu = document.querySelector('[data-tracker="emu"] .aj-tracker__estado')!
+    expect(emu.textContent).toBe('Sin clave')
+    expect(emu.className).toContain('aj-estado--neutro')
+    expect(within('trackers').querySelector('.aj-cab .aj-estado')).toBeNull()
+    expect(document.querySelector('a.aj-lateral__enlace[href="/settings/trackers"] .aj-lateral__marca')).toBeNull()
   })
 
-  it('with eMuwarez closed and no other key, the strip leads to the other trackers, where one can be typed', async () => {
+  it('with eMuwarez closed and no other key, the strip asks for one, and the closed one is not counted', async () => {
     vi.mocked(fetchSettings).mockImplementation(async () => ({
       ...structuredClone(AJUSTES), closed_trackers: ['emu'],
       other_trackers: AJUSTES.other_trackers.map(o => ({ ...o, configured: false })),
     }))
     await montar()
-    expect([...franja()!.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual(['/settings/otros-trackers'])
-    expect(state('otros-trackers')?.className).toContain('aj-estado--falta')
-    expect(texto()).not.toContain('Opcionales: sin clave')
+    expect([...franja()!.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual(['/settings/trackers'])
+    expect(state('trackers')?.className).toContain('aj-estado--falta')
+    expect(state('trackers')?.textContent).toBe('0 de 2 con clave')
   })
 
   it('a key of a tracker that can\'t be uploaded to yet does not replace the eMuwarez one', async () => {
@@ -845,7 +875,7 @@ describe('Configuración: overview, areas and address', () => {
     }))
     await montar()
     expect(franja()).not.toBeNull()
-    expect(state('emuwarez')?.className).toContain('aj-estado--falta')
+    expect(state('trackers')?.className).toContain('aj-estado--falta')
   })
 
   it('qBittorrent with only qui\'s proxy counts as set up, as the backend counts it', async () => {
@@ -929,22 +959,22 @@ describe('Configuración: overview, areas and address', () => {
 
   it('the side list shows one link per area, grouped, and what each one lacks in words', async () => {
     vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), tmdb_api_key_configured: false, qbit_url: null }))
-    await montar(false, '/settings/emuwarez')
+    await montar(false, '/settings/trackers')
     const nav = document.querySelector('nav[aria-label="Áreas de Configuración"]')!
     expect([...nav.querySelectorAll('.aj-lateral__titulo')].map(p => p.textContent))
       .toEqual(['Conexiones', 'Subida y biblioteca', 'Esta instalación', 'Mantenimiento'])
     expect([...nav.querySelectorAll('.aj-lateral__nombre')].map(a => a.textContent)).toEqual([
-      'eMuwarez', 'Otros trackers', 'TMDb', 'qBittorrent', 'Asistente de IA', 'Subida', 'Proveedores de vídeo', 'Proveedores de imágenes',
+      'Trackers', 'TMDb', 'qBittorrent', 'Asistente de IA', 'Subida', 'Proveedores de vídeo', 'Proveedores de imágenes',
       'Biblioteca', 'Notificaciones', 'Interfaz', 'Cuenta', 'Widget para Homepage', 'Integración MCP', 'Diagnóstico', 'Backup',
     ])
     const flag = (id: string) => nav.querySelector(`a[href="/settings/${id}"] .aj-lateral__marca`)?.textContent
     expect(flag('tmdb')).toBe('Sin clave')
     expect(flag('qbittorrent')).toBe('Sin URL')
-    expect(flag('emuwarez')).toBeUndefined()
+    expect(flag('trackers')).toBeUndefined()
     // The narrow-screen picker says the same in its options.
     const options = [...document.querySelectorAll<HTMLOptionElement>('.aj-lateral__selector option')].map(o => o.textContent)
     expect(options).toContain('TMDb (Sin clave)')
-    expect(document.querySelector<HTMLSelectElement>('.aj-lateral__selector select')!.value).toBe('emuwarez')
+    expect(document.querySelector<HTMLSelectElement>('.aj-lateral__selector select')!.value).toBe('trackers')
     // Open, an area's missing state is in its own header: its row doesn't repeat the pill, nor describe itself with it.
     const tmdb = nav.querySelector<HTMLAnchorElement>('a[href="/settings/tmdb"]')!
     await act(async () => { tmdb.click() })
@@ -958,25 +988,23 @@ describe('Configuración: overview, areas and address', () => {
     const nav = document.querySelector('nav[aria-label="Áreas de Configuración"]')!
     const link = (id: string) => nav.querySelector<HTMLAnchorElement>(`a[href="/settings/${id}"]`)!
     const state = (id: string) => link(id).querySelector('.aj-lateral__estado')
-    // A key that works carries the green dot (`--ok`); a count has none.
-    expect(state('emuwarez')?.textContent).toBe('Configurada')
-    expect(state('emuwarez')?.className).toContain('aj-lateral__estado--ok')
-    expect(state('otros-trackers')?.textContent).toBe('1 de 2 con clave')
-    expect(state('otros-trackers')?.className).toContain('aj-lateral__estado--neutro')
+    // With a key that works it carries the green dot (`--ok`).
+    expect(state('trackers')?.textContent).toBe('2 de 3 con clave')
+    expect(state('trackers')?.className).toContain('aj-lateral__estado--ok')
     // What is missing stays the pill, never also a quiet state; an area the overview gives no state says nothing.
     expect(state('qbittorrent')?.textContent).toBe('Configurado')
     expect(link('proveedores-imagenes').querySelector('.aj-lateral__marca')?.textContent).toBe('Falta una clave')
     expect(state('proveedores-imagenes')).toBeNull()
     for (const id of ['subida', 'biblioteca', 'notificaciones', 'interfaz', 'cuenta', 'backup']) expect(state(id)).toBeNull()
     // The name names the link; the state (pill or quiet line) describes it.
-    const emu = link('emuwarez')
-    expect(document.getElementById(emu.getAttribute('aria-labelledby')!)?.textContent).toBe('eMuwarez')
-    expect(emu.getAttribute('aria-describedby')).toBe(state('emuwarez')!.id)
+    const trackers = link('trackers')
+    expect(document.getElementById(trackers.getAttribute('aria-labelledby')!)?.textContent).toBe('Trackers')
+    expect(trackers.getAttribute('aria-describedby')).toBe(state('trackers')!.id)
     expect(document.getElementById(link('proveedores-imagenes').getAttribute('aria-describedby')!)?.textContent).toBe('Falta una clave')
     // The open area's header already says its state: its row doesn't repeat it.
-    await act(async () => { link('emuwarez').click() })
-    expect(state('emuwarez')).toBeNull()
-    expect(link('emuwarez').hasAttribute('aria-describedby')).toBe(false)
+    await act(async () => { link('trackers').click() })
+    expect(state('trackers')).toBeNull()
+    expect(link('trackers').hasAttribute('aria-describedby')).toBe(false)
   })
 
   it('the side list sticks at the top when it fits, and one taller than the room sticks that much higher', async () => {
@@ -988,12 +1016,12 @@ describe('Configuración: overview, areas and address', () => {
     const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get')
       .mockImplementation(function (this: HTMLElement) { return this.classList.contains('aj-cuerpo') ? room : 0 })
     try {
-      await montar(false, '/settings/emuwarez')
+      await montar(false, '/settings/trackers')
       expect(document.querySelector<HTMLElement>('.aj-lateral')!.style.top).toBe('')
       await act(async () => { raiz.unmount() })
       contenedor.remove()
       room = 600
-      await montar(false, '/settings/emuwarez')
+      await montar(false, '/settings/trackers')
       expect(document.querySelector<HTMLElement>('.aj-lateral')!.style.top).toBe('-100px')
       // Nothing moves when the save bar shows.
       await escribir(campo('Tag'), 'Nuevo')
@@ -1028,8 +1056,8 @@ describe('Configuración: overview, areas and address', () => {
       const aside = document.querySelector<HTMLElement>('.aj-lateral')!
       const scroller = document.querySelector<HTMLElement>('.aj-cuerpo')!
       expect(aside.style.top).toBe('-100px')
-      // eMuwarez, the first row, would be at y 70: the list comes down until it is 8 px inside the scroller's top.
-      const first = aside.querySelector<HTMLElement>('a[href="/settings/emuwarez"]')!
+      // Trackers, the first row, would be at y 70: the list comes down until it is 8 px inside the scroller's top.
+      const first = aside.querySelector<HTMLElement>('a[href="/settings/trackers"]')!
       await act(async () => { first.focus() })
       expect(aside.style.top).toBe('-62px')
       expect(first.getBoundingClientRect().top).toBeGreaterThanOrEqual(scroller.getBoundingClientRect().top)
@@ -1085,7 +1113,7 @@ describe('Configuración: overview, areas and address', () => {
           configurable: true, get: () => scrolled, set: (v: number) => { scrolled = Math.max(0, Math.min(250, v)) },
         })
         expect(aside.style.top).toBe('-200px')
-        await act(async () => { aside.querySelector<HTMLElement>('a[href="/settings/emuwarez"]')!.focus() })
+        await act(async () => { aside.querySelector<HTMLElement>('a[href="/settings/trackers"]')!.focus() })
         await act(async () => { scroller.scrollTop = at; scroller.dispatchEvent(new Event('scroll')) })
         const search = aside.querySelector<HTMLElement>('input[type="search"]')!
         await act(async () => { search.focus() })
@@ -1113,18 +1141,18 @@ describe('Configuración: overview, areas and address', () => {
   })
 
   it('a quiet state that doesn\'t fit beside its name is left out of the link\'s description, as it is out of sight', async () => {
-    // jsdom has no layout: each line is 17 px tall at y 0, and only Otros trackers' state falls to the hidden second line.
+    // jsdom has no layout: each line is 17 px tall at y 0, and only Trackers' state falls to the hidden second line.
     const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.classList.contains('aj-lateral__estado') && this.dataset.stateOf === 'otros-trackers' ? 17 : 0
+      return this.classList.contains('aj-lateral__estado') && this.dataset.stateOf === 'trackers' ? 17 : 0
     })
     const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
       .mockImplementation(function (this: HTMLElement) { return this.classList.contains('aj-lateral__linea') ? 17 : 0 })
     try {
       await montar(false, '/settings/tmdb')
       const link = (id: string) => document.querySelector<HTMLAnchorElement>(`nav a[href="/settings/${id}"]`)!
-      expect(link('emuwarez').getAttribute('aria-describedby')).toBe('aj-lateral-emuwarez-estado')
-      expect(link('otros-trackers').querySelector('.aj-lateral__estado')?.textContent).toBe('1 de 2 con clave')
-      expect(link('otros-trackers').hasAttribute('aria-describedby')).toBe(false)
+      expect(link('qbittorrent').getAttribute('aria-describedby')).toBe('aj-lateral-qbittorrent-estado')
+      expect(link('trackers').querySelector('.aj-lateral__estado')?.textContent).toBe('2 de 3 con clave')
+      expect(link('trackers').hasAttribute('aria-describedby')).toBe(false)
       // A pill (what is missing) always shows and is always described.
       expect(document.getElementById(link('proveedores-imagenes').getAttribute('aria-describedby')!)?.textContent).toBe('Falta una clave')
     } finally {
@@ -1134,7 +1162,7 @@ describe('Configuración: overview, areas and address', () => {
   })
 
   it('the phone\'s area picker opens the chosen area and «Vista general» goes back', async () => {
-    await montar(false, '/settings/emuwarez')
+    await montar(false, '/settings/trackers')
     const selector = document.querySelector<HTMLSelectElement>('.aj-lateral__selector select')!
     await escribir(selector, 'backup')
     expect(openAreas()).toEqual(['backup'])
@@ -1197,12 +1225,46 @@ describe('Configuración: overview, areas and address', () => {
     expect(sessionStorage.getItem('emuwarez_ajustes_seccion')).toBeNull()
   })
 
-  it.each([['otros', 'subida'], ['avanzado', 'biblioteca'], ['sesiones', 'cuenta'], ['proveedores-imagenes', 'proveedores-imagenes']])(
+  it.each([['otros', 'subida'], ['avanzado', 'biblioteca'], ['sesiones', 'cuenta'], ['proveedores-imagenes', 'proveedores-imagenes'],
+    ['emuwarez', 'trackers'], ['otros-trackers', 'trackers']])(
     'the old section «%s» opens the area «%s»', async (requested, area) => {
       sessionStorage.setItem('emuwarez_ajustes_seccion', requested)
       await montar()
       expect(openAreas()).toEqual([area])
       expect(window.location.pathname).toBe(`/settings/${area}`)
+    })
+
+  it.each(['emuwarez', 'otros-trackers'])('the old address «/settings/%s» opens Trackers', async old => {
+    await montar(false, `/settings/${old}`)
+    expect(openAreas()).toEqual(['trackers'])
+  })
+
+  it('a tracker\'s own address, as a link opened in another tab, unfolds its row', async () => {
+    await montar(false, '/settings/tracker-nobs')
+    await esperar()
+    expect(openAreas()).toEqual(['trackers'])
+    expect(document.querySelector('[aria-controls="aj-tracker-nobs"]')!.getAttribute('aria-expanded')).toBe('true')
+    expect(document.querySelector('[aria-controls="aj-tracker-emu"]')!.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('a key of a tracker that can\'t be uploaded to yet is not «Sin clave» in the header', async () => {
+    vi.mocked(fetchSettings).mockImplementation(async () => ({
+      ...structuredClone(AJUSTES), emu_api_key_configured: false, emu_api_key_masked: null,
+      other_trackers: AJUSTES.other_trackers.map(o => ({ ...o, ids_checked: false })),
+    }))
+    await montar()
+    expect(within('trackers').querySelector('.aj-cab .aj-estado')).toBeNull()
+  })
+
+  it.each([['emuwarez', ['emu']], ['tracker-nobs', ['nobs']], ['otros-trackers', []], ['tracker-gone', []]])(
+    'asked for «%s», Trackers opens with that tracker\'s row unfolded', async (requested, rows) => {
+      Element.prototype.scrollIntoView = vi.fn()
+      sessionStorage.setItem('emuwarez_ajustes_seccion', requested as string)
+      await montar()
+      await act(async () => { for (let i = 0; i < 3; i++) await new Promise(r => requestAnimationFrame(() => r(null))) })
+      expect(openAreas()).toEqual(['trackers'])
+      const unfolded = [...document.querySelectorAll<HTMLElement>('.aj-tracker')].filter(li => !li.querySelector<HTMLElement>('.aj-tracker__cuerpo')!.hidden)
+      expect(unfolded.map(li => li.dataset.tracker)).toEqual(rows)
     })
 })
 
@@ -1228,7 +1290,7 @@ describe('Configuración: search and save bar', () => {
     expect(fieldsFound('TMDb')).toEqual(['Región'])
     // a tracker by its name alone, not glued to its state
     await buscar('milnueve')
-    expect(fieldsFound('Otros trackers')).toContain('Milnueve')
+    expect(fieldsFound('Trackers')).toContain('Milnueve')
     await buscar('zzz')
     expect(texto()).toContain('Ningún ajuste coincide con «zzz».')
     await buscar('')
@@ -1239,16 +1301,16 @@ describe('Configuración: search and save bar', () => {
   it('the search also reads help texts, buttons and synonyms: «clave», «token» and «imgbox» find their areas', async () => {
     await montar()
     await buscar('clave')
-    expect(areasFound()).toEqual(expect.arrayContaining(['eMuwarez', 'TMDb', 'Proveedores de imágenes', 'Widget para Homepage']))
+    expect(areasFound()).toEqual(expect.arrayContaining(['Trackers', 'TMDb', 'Proveedores de imágenes', 'Widget para Homepage']))
     await buscar('token')
-    expect(areasFound()).toEqual(expect.arrayContaining(['eMuwarez', 'TMDb', 'Widget para Homepage']))
+    expect(areasFound()).toEqual(expect.arrayContaining(['Trackers', 'TMDb', 'Widget para Homepage']))
     await buscar('imgbox')
     expect(areasFound()).toEqual(['Proveedores de imágenes'])
     await buscar('codex')
     expect(areasFound()).toContain('Integración MCP')
-    // una ayuda de campo: «Usada para leer el catálogo y las peticiones de eMuwarez»
+    // the area's description: «…se leen su catálogo y sus peticiones»
     await buscar('catalogo')
-    expect(areasFound()).toContain('eMuwarez')
+    expect(areasFound()).toContain('Trackers')
   })
 
   it('Diagnóstico and Backup are found by their parts even when not mounted', async () => {
@@ -1296,10 +1358,22 @@ describe('Configuración: search and save bar', () => {
     await buscar('API key de Milnueve')
     await enter()
     await frames()
-    expect(openAreas()).toEqual(['otros-trackers'])
+    expect(openAreas()).toEqual(['trackers'])
     expect(cuerpo().hasAttribute('hidden')).toBe(false)
     expect(cabecera().getAttribute('aria-expanded')).toBe('true')
     expect(document.activeElement).toBe(porPlaceholder('API key de Milnueve'))
+  })
+
+  it('a search for the group marks opens a tracker that can change them, not eMuwarez', async () => {
+    await montar()
+    await buscar('marcas de los grupos')
+    expect(fieldsFound('Trackers')).toContain('Marcas de los grupos en Milnueve')
+    expect(fieldsFound('Trackers').some(f => f?.includes('eMuwarez'))).toBe(false)
+    await enter()
+    await frames()
+    const row = document.activeElement!.closest<HTMLElement>('.aj-tracker')!
+    expect(row.dataset.tracker).not.toBe('emu')
+    expect(row.querySelector('.aj-tracker__cuerpo')!.hasAttribute('hidden')).toBe(false)
   })
 
   it('searching does not unmount the areas: what was typed in a hidden one stays', async () => {
@@ -1525,11 +1599,11 @@ describe('Configuración: cuenta y sesiones', () => {
     expect(campo('Nuevo usuario').placeholder).toBe('')
   })
 
-  it('sin clave guardada, el campo se llama «API key» sin la nota de mantener la actual', async () => {
+  it('sin clave guardada, el campo no lleva la nota de mantener la actual', async () => {
     vi.mocked(fetchSettings).mockImplementation(async () => ({ ...structuredClone(AJUSTES), emu_api_key_configured: false, emu_api_key_masked: null }))
     await montar()
     const emu = porPlaceholder('API key de eMuwarez')
-    expect(emu.labels?.[0]?.textContent).toBe('API key')
+    expect(emu.labels?.[0]?.textContent).toBe('API key de eMuwarez')
     expect(emu.getAttribute('aria-describedby') ?? '').not.toContain('-nota')
     const tmdb = porPlaceholder('API key de TMDb')
     expect(tmdb.labels?.[0]?.textContent).toContain('Nueva API key')
@@ -2018,7 +2092,7 @@ describe('Configuración: backup', () => {
     expect(discordToggle().checked).toBe(false)
     expect(hasUnsavedChanges()).toBe(false)
 
-    await escribir(campo('Mi usuario de eMuwarez', 'emuwarez'), 'otro')
+    await escribir(campo('Mi usuario de eMuwarez', 'trackers'), 'otro')
     await pulsar(boton('Guardar'))
     expect(vi.mocked(updateSettings).mock.lastCall![0]).toMatchObject({ qbit_tag: 'Restaurada', emu_username: 'otro' })
     expect(vi.mocked(updateSettings).mock.lastCall![0]).not.toHaveProperty('notify_discord_enabled')
@@ -2117,12 +2191,12 @@ describe('Configuración: backup', () => {
     await restore()
     await esperar()
     // The read is still pending: the form's areas are out of reach, since its answer replaces every field.
-    const emuArea = document.querySelector('[data-area="emuwarez"]')!
-    expect(emuArea.hasAttribute('inert')).toBe(true)
-    expect(emuArea.getAttribute('aria-busy')).toBe('true')
+    const trackersArea = document.querySelector('[data-area="trackers"]')!
+    expect(trackersArea.hasAttribute('inert')).toBe(true)
+    expect(trackersArea.getAttribute('aria-busy')).toBe('true')
     expect(document.querySelector('[data-area="backup"]')!.hasAttribute('inert')).toBe(false)
     // jsdom doesn't enforce inert: an edit that still got in would be saved over the older copy, so «Guardar» refuses.
-    await escribir(campo('Mi usuario de eMuwarez', 'emuwarez'), 'otro')
+    await escribir(campo('Mi usuario de eMuwarez', 'trackers'), 'otro')
     const saveButton = boton('Guardar')
     expect(saveButton.disabled).toBe(true)
     await pulsar(saveButton)
@@ -2131,8 +2205,8 @@ describe('Configuración: backup', () => {
     await act(async () => { answer({ ...structuredClone(AJUSTES), qbit_tag: 'Restaurada' }) })
     await esperar()
     expect(campo('Tag', 'qbittorrent').value).toBe('Restaurada')
-    expect(emuArea.hasAttribute('inert')).toBe(false)
-    expect(emuArea.hasAttribute('aria-busy')).toBe(false)
+    expect(trackersArea.hasAttribute('inert')).toBe(false)
+    expect(trackersArea.hasAttribute('aria-busy')).toBe(false)
   })
 
   it('the form is out of reach while a real restore is sent, and is read again even when the restore fails', async () => {
@@ -2338,11 +2412,11 @@ describe('Configuración: focus, optional states and what an upload needs', () =
   })
 
   it('on the narrow-screen picker the focus stays on it after a change, so the arrows reach every area', async () => {
-    await montar(false, '/settings/emuwarez')
+    await montar(false, '/settings/trackers')
     await frames()  // the area opened by its address takes the focus first
     const selector = document.querySelector<HTMLSelectElement>('.aj-lateral__selector select')!
     selector.focus()
-    for (const id of ['otros-trackers', 'tmdb', 'diagnostico', 'backup']) {
+    for (const id of ['subida', 'tmdb', 'diagnostico', 'backup']) {
       await escribir(selector, id)
       await frames()
       expect(openAreas()).toEqual([id])
@@ -2355,7 +2429,7 @@ describe('Configuración: focus, optional states and what an upload needs', () =
   })
 
   it('areas changed in the picker faster than the screen paints keep the focus on it too', async () => {
-    await montar(false, '/settings/emuwarez')
+    await montar(false, '/settings/trackers')
     await frames()
     const selector = document.querySelector<HTMLSelectElement>('.aj-lateral__selector select')!
     selector.focus()
@@ -2364,7 +2438,7 @@ describe('Configuración: focus, optional states and what an upload needs', () =
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { queued.set(++last, cb); return last })
     const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => { queued.delete(id) })
     try {
-      await escribir(selector, 'otros-trackers')
+      await escribir(selector, 'subida')
       await escribir(selector, 'tmdb')
       await act(async () => { for (const cb of [...queued.values()]) cb(0) })
     } finally {
@@ -2549,8 +2623,8 @@ describe('Configuración: nothing unsaved is lost, and the recovery tools stay r
     await openArea('diagnostico')
     await pulsar(boton('+ Añadir regla'))
     await escribir(porPlaceholder('Ruta de Radarr/Sonarr'), '/data/media')
-    await openArea('emuwarez')
-    expect(openAreas()).toEqual(['emuwarez'])
+    await openArea('trackers')
+    expect(openAreas()).toEqual(['trackers'])
     expect(hasUnsavedChanges()).toBe(true)
     // The main menu's «Configuración» takes you to the overview, like the breadcrumb.
     await act(async () => { returnToSectionStart('settings') })
@@ -2568,7 +2642,7 @@ describe('Configuración: nothing unsaved is lost, and the recovery tools stay r
     expect(document.querySelector('.aj-resumen__error')?.textContent).toContain('sin conexión')
     expect(rowFacts('tmdb')).toContain('No se pudo leer el estado.')
     expect(rowState('tmdb')).toBe('')
-    expect(document.querySelectorAll('a.aj-fila-area')).toHaveLength(16)
+    expect(document.querySelectorAll('a.aj-fila-area')).toHaveLength(15)
 
     await openArea('diagnostico')
     expect(openAreas()).toEqual(['diagnostico'])
@@ -2592,6 +2666,31 @@ describe('Configuración: nothing unsaved is lost, and the recovery tools stay r
     expect(getDiagnosticoRuntime).toHaveBeenCalledTimes(1)
   })
 
+  it('a tracker asked for while the settings could not be read opens its row after «Reintentar»', async () => {
+    vi.mocked(fetchSettings).mockRejectedValue(new Error('sin conexión'))
+    await montar(false, '/settings/tracker-nobs')
+    expect(within('trackers').textContent).toContain('sin conexión')
+    vi.mocked(fetchSettings).mockImplementation(async () => structuredClone(AJUSTES))
+    await pulsar(boton('Reintentar', 'trackers'))
+    await act(async () => { for (let i = 0; i < 3; i++) await new Promise(r => requestAnimationFrame(() => r(null))) })
+    expect(document.querySelector('[aria-controls="aj-tracker-nobs"]')!.getAttribute('aria-expanded')).toBe('true')
+    expect(document.querySelector('[aria-controls="aj-tracker-mnv"]')!.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('that row does not open over a search typed while the settings arrive: the focus stays in the search', async () => {
+    vi.mocked(fetchSettings).mockRejectedValue(new Error('sin conexión'))
+    await montar(false, '/settings/tracker-nobs')
+    let arrive: (s: SettingsData) => void = () => {}
+    vi.mocked(fetchSettings).mockImplementation(() => new Promise(r => { arrive = r }))
+    await pulsar(boton('Reintentar', 'trackers'))
+    await escribir(searchBox(), 'qbit')
+    searchBox().focus()
+    await act(async () => { arrive(structuredClone(AJUSTES)) })
+    await act(async () => { for (let i = 0; i < 3; i++) await new Promise(r => requestAnimationFrame(() => r(null))) })
+    expect(searchBox().value).toBe('qbit')
+    expect(document.activeElement).toBe(searchBox())
+  })
+
   it('«Guardar» saves the notifications first and the form only once they answered, so its answer is the one kept', async () => {
     await montar()
     await escribir(campo('Tag'), 'Nuevo')
@@ -2610,7 +2709,7 @@ describe('Configuración: nothing unsaved is lost, and the recovery tools stay r
     expect(vi.mocked(updateSettings).mock.calls[1][0]).toHaveProperty('qbit_tag', 'Nuevo')
     expect(counter()).toBeUndefined()
     await act(async () => { returnToSectionStart('settings') })
-    expect(rowState('emuwarez')).toBe('Configurada')
+    expect(rowState('trackers')).toBe('2 de 3 con clave')
   })
 
   it('a notifications-only save takes only their own fields from the answer', async () => {
@@ -2619,7 +2718,7 @@ describe('Configuración: nothing unsaved is lost, and the recovery tools stay r
     vi.mocked(updateSettings).mockImplementationOnce(async p => ({ ...structuredClone(AJUSTES), ...p, emu_api_key_configured: false } as unknown as SettingsData))
     await pulsar(boton('Guardar'))
     expect(updateSettings).toHaveBeenCalledTimes(1)
-    expect(rowState('emuwarez')).toBe('Configurada')
+    expect(rowState('trackers')).toBe('2 de 3 con clave')
     expect(rowFacts('notificaciones')).toContain('Discord')
   })
 

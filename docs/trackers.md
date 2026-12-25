@@ -32,7 +32,7 @@ Paths are relative to the repository root. App module paths start in `emuwarr/`.
   checked (`trackers.para_subir`), and an upload asks for its own tracker's key (`trackers.motivo_para_no_subir`).
   The order of those lists says which one is first: `trackers.in_order` puts the principal tracker (setting
   `trackers.principal`, empty until someone chooses) before the rest, and `trackers.principal` is the first that can be
-  uploaded to now. The user chooses it in Configuración → Subida; the browser takes the first of `/upload/trackers` as
+  uploaded to now. The user chooses it in Configuración → Trackers; the browser takes the first of `/upload/trackers` as
   the principal (`utils/elegibilidad.ts`), and the top bar links to its account (`utils/cuentaEmu.ts`). Never sort by
   eMuwarez. `trackers.POR_DEFECTO` is only the tracker of rows saved before there were
   several. The browser always names the tracker of checks, plans and uploads; a request without it is eMuwarez's only while no

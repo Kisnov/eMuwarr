@@ -34,7 +34,7 @@ def test_only_trackers_with_a_key_are_read_and_offered(conn, keys, targets):
 
 
 def test_without_its_key_eMuwarez_says_which_one_is_missing(conn):
-    assert trackers.motivo_para_no_subir(conn, "emu") == "Falta la clave de API de eMuwarez: ponla en Configuración."
+    assert trackers.motivo_para_no_subir(conn, "emu") == "Falta la clave de API de eMuwarez: ponla en Configuración → Trackers."
 
 
 def test_new_choices_start_with_a_tracker_that_can_be_used(conn):
@@ -123,7 +123,7 @@ def test_the_eMuwarez_key_can_be_removed(client, auth_headers):
 def test_an_upload_without_the_key_is_refused_before_it_is_queued(client, auth_headers):
     r = client.post("/api/library/1/upload/queue", json={}, headers=auth_headers)
     assert r.status_code == 422
-    assert r.json()["detail"] == "Falta la clave de API de eMuwarez: ponla en Configuración."
+    assert r.json()["detail"] == "Falta la clave de API de eMuwarez: ponla en Configuración → Trackers."
 
 
 def test_an_intake_folder_names_a_chosen_tracker_without_key(monkeypatch):

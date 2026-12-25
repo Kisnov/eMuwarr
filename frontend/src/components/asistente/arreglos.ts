@@ -17,6 +17,11 @@ export interface Contexto { pack: boolean; tanda: boolean; capitulos: boolean; s
 // Los campos del paso 1 por el final de su id (useId + «-source»…): PasoArchivo y PasoTemporada los nombran igual.
 const SOURCE = { nombre: 'Source', paso: 1, pestana: 'nomenclatura', campo: '[id$="-source"]' } as const
 
+// A destination tracker's connection check: only its key is fixed in Configuración (its row there); a site that is down,
+// slow or blocking the IP isn't.
+const arregloDeTracker = (c: UploadCheck, id: string): Arreglo | null =>
+  c.fix === 'api_key' ? { nombre: t('Trackers en Configuración'), ajustes: `tracker-${id}` } : null
+
 const ARREGLOS: Record<string, (c: UploadCheck, x: Contexto) => Arreglo | null> = {
   // De un fichero suelto, el Resumen ofrece el tipo ahí mismo; en una tanda, el Source del elemento.
   tipo: (_c, x) => x.tanda ? SOURCE : { nombre: t('Tipo'), paso: 2, campo: `select[aria-label="${t('Tipo de la copia')}"]` },
@@ -33,22 +38,17 @@ const ARREGLOS: Record<string, (c: UploadCheck, x: Contexto) => Arreglo | null> 
     : null,
   qbittorrent: () => ({ nombre: t('qBittorrent en Configuración'), ajustes: 'qbittorrent' }),
   imghosts: () => ({ nombre: t('Proveedores de imágenes en Configuración'), ajustes: 'proveedores-imagenes' }),
-  // Solo la clave se arregla en Configuración; caído, lento o bloqueando la IP, no.
-  emuwarez: c => c.fix === 'api_key' ? { nombre: t('eMuwarez en Configuración'), ajustes: 'emuwarez' } : null,
+  emuwarez: c => arregloDeTracker(c, 'emu'),
   // A BDRemux whose video is an encode: a warning (it doesn't block), with the way to change it.
   source: () => SOURCE,
 }
 
-// Another destination tracker's connection check (upload_checks.check_id_de: «tracker_<id>»): its key lives in «Otros
-// trackers».
-const ARREGLO_OTRO_TRACKER = (c: UploadCheck): Arreglo | null =>
-  c.fix === 'api_key' ? { nombre: t('Otros trackers en Configuración'), ajustes: 'otros-trackers' } : null
-
 // A failed check, or a warning that says how to fix it (`fix`).
 export const arregloDe = (c: UploadCheck, x: Contexto): Arreglo | null => {
   if (c.status !== 'fail' && !(c.status === 'skip' && c.fix)) return null
-  const de = ARREGLOS[c.id] ?? (c.id.startsWith('tracker_') ? ARREGLO_OTRO_TRACKER : undefined)
-  return de?.(c, x) ?? null
+  // eMuwarez's check has an id of its own; the rest are «tracker_<id>» (upload_checks.check_id_de).
+  if (c.id.startsWith('tracker_')) return arregloDeTracker(c, c.id.slice('tracker_'.length))
+  return ARREGLOS[c.id]?.(c, x) ?? null
 }
 
 // «Ir a …»: cambia de paso (y de elemento, en una tanda) y enfoca el campo, o abre la sección de Configuración. Va en

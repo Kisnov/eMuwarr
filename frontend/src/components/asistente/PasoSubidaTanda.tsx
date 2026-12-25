@@ -14,7 +14,7 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
   const {
     needsSelection, batchQueue, batchIsEpisodes, batchItemTitle, batchItemLabel, batchPhase, batchResults,
     batchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex,
-    batchChecksError, batchAnterior, repetirComprobacionesTanda,
+    batchChecksError, batchAnterior, repetirComprobacionesTanda, mirandoNormas,
     recalculandoIdioma, setStep, uploadAllEpisodes, uploadAllSeasons, onDone, onNavigate, onClose,
     hayOtros, destinos, destinoSubida, editarElemento, nombresTanda,
   } = a
@@ -39,7 +39,7 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
   const completas = !!batchEnvChecks && batchQueue.every(id => batchContentChecks.has(id))
     && (!batchIsEpisodes || batchQueue.every(id => nombresTanda.has(id)))
   const envReady = batchEnvChecks?.ready === true
-  const resumen = !batchChecksLoading && (completas || !!batchChecksError)
+  const resumen = !batchChecksLoading && !mirandoNormas && (completas || !!batchChecksError)
   // Lo que se enseña: lo de ahora o, mientras se repite, lo de antes.
   const verEnv = previo ? previo.env : batchEnvChecks
   const verContenido = previo ? previo.contenido : batchContentChecks
@@ -60,7 +60,7 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
       <button
         className="btn btn-primary"
         onClick={batchIsEpisodes ? uploadAllEpisodes : uploadAllSeasons}
-        disabled={batchChecksLoading || recalculandoIdioma || !!batchChecksError || !completas || !envReady || blocked.length === batchQueue.length || !destinoSubida}
+        disabled={batchChecksLoading || mirandoNormas || recalculandoIdioma || !!batchChecksError || !completas || !envReady || blocked.length === batchQueue.length || !destinoSubida}
         type="button"
       >
         {batchIsEpisodes ? t('Subir todos') : t('Subir todas')}{hayOtros && destinoSubida ? ` ${t('a {tracker}', { tracker: destinoSubida })}` : ''}
@@ -89,7 +89,7 @@ export function PasoSubidaTanda({ a, irA }: { a: Asistente; irA: (arreglo: Arreg
                 <h3 className="asist-panel-titulo" id="asist-comprobaciones-de">
                   {verEnv ? t('Comprobaciones') : t('Comprobaciones de {title}', { title: batchItemLabel(viewId) })}
                 </h3>
-                {batchChecksLoading
+                {batchChecksLoading || mirandoNormas
                   ? <span className="spinner asist-spinner-14" />
                   : (
                     <button
