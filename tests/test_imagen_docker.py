@@ -242,3 +242,21 @@ def test_un_data_montado_a_mano_se_deja_como_esta(tmp_path):
     assert _foto(uploadrr) == antes
     assert (uploadrr / "data" / "config.yaml").read_text(encoding="utf-8") == "el del usuario\n"
     assert not (estado / "data" / "config.yaml").exists()
+
+
+def test_the_old_start_command_still_works_in_the_image():
+    """A container recreated with its previous command (some NAS managers copy it) asks for emuwarez_uploader.py."""
+    assert 'CMD ["emuwarr", "web", "serve", "--host", "0.0.0.0", "--port", "9494"]' in DOCKERFILE
+    assert 'pip install --no-cache-dir --no-deps -e . \\\n    && ln -s "$(command -v emuwarr)" emuwarez_uploader.py' in DOCKERFILE
+
+
+def test_the_database_and_the_browser_keys_keep_their_old_name():
+    """Renaming the file would start every install empty; renaming the keys signs people out and drops saved views."""
+    from emuwarr import database
+
+    assert database.DB_FILE.name == "emuwarez_uploadrr.db"
+    keys = {"api/client.ts": "token", "components/AppShell.tsx": "tour_seen", "components/Sidebar.tsx": "sidebar_collapsed",
+            "context/PerfilEmuContext.tsx": "hide_username", "pages/LibraryPage.tsx": "library_view",
+            "utils/vistasBiblioteca.ts": "library_views"}
+    for file, key in keys.items():
+        assert f"'emuwarez_uploadrr_{key}'" in (RAIZ / "frontend" / "src" / file).read_text(encoding="utf-8"), file

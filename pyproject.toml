@@ -44,6 +44,7 @@ browser = ["playwright>=1.66.1"]
 
 [project.scripts]
 emuwarr = "emuwarr.cli:main"
+# The old name of the command, for whoever still calls it.
 emuwarez-uploader = "emuwarr.cli:main"
 
 [tool.setuptools.dynamic]

@@ -105,6 +105,10 @@ jobs:
             echo "::error::El commit de ref es demasiado antiguo: no tiene el scripts/paquetes-ci.sh que el CI ejecuta."
             exit 1
           fi
+          if [ -n "$REF" ] && [ ! -f emuwarr/__init__.py ]; then
+            echo "::error::El commit de ref es demasiado antiguo: su paquete aún se llama emuwarez_uploadrr y el CI prueba emuwarr."
+            exit 1
+          fi
           if [ "$RAMA" = multitracker ] && [ "$PRUEBA" != true ] && [ "$EVENTO" != push ]; then
             echo "::error::Desde multitracker solo se construye :multitracker (solo_prueba); las versiones salen de dev."
             exit 1
@@ -128,7 +132,8 @@ jobs:
           # de una rama feat/ o fix/, o el commit feat:/fix: de un squash o un rebase.
           feat='Merge pull request #[0-9]+ from [^/]+/feat/|feat(\([^)]*\))?!?: '
           fix='Merge pull request #[0-9]+ from [^/]+/fix/|fix(\([^)]*\))?!?: '
-          base="$(git log -1 --format=%H -G'^__version__' -- emuwarr/__init__.py)"
+          # Both paths: the last bump can be from before the package was renamed, and the rename is not a bump.
+          base="$(git log -1 --format=%H -G'^__version__' -- emuwarr/__init__.py emuwarez_uploadrr/__init__.py)"
           prs="$(git log --first-parent --format=%s "$base"..HEAD | grep -E "^($feat|$fix)" || true)"
           n="$(printf '%s' "$prs" | grep -c . || true)"
           echo "$n PR feat/fix desde ${base:0:7}"

@@ -236,6 +236,14 @@ else
     docker exec -w /opt/Uploadrr "$CONTAINER_NAME" python -c "import upload" 2>&1 | tail -10 || true
     FAIL=$((FAIL + 1))
 fi
+# The start command until 2.12, which some container managers keep when they update the image.
+if docker exec "$CONTAINER_NAME" python3 emuwarez_uploader.py db path >/dev/null 2>&1; then
+    log_ok "La orden antigua (emuwarez_uploader.py) sigue funcionando"
+    PASS=$((PASS + 1))
+else
+    log_fail "La orden antigua (python3 emuwarez_uploader.py) ya no funciona en la imagen"
+    FAIL=$((FAIL + 1))
+fi
 
 # 8. Resumen
 echo ""

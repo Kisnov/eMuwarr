@@ -246,4 +246,6 @@ pip install -e ".[web]"
 emuwarr web serve --host 0.0.0.0 --port 9494
 ```
 
+After updating the code, run the install and the build again.
+
 The CLI also covers maintenance, the database and the logs: see [`cli.md`](cli.md) (in Spanish).
