@@ -2,6 +2,8 @@ import { Modal } from './Modal'
 import { t } from '../i18n'
 import type { NovedadesVersion } from '../api/maintenance'
 
+const REPO_URL = 'https://github.com/Kisnov/eMuwarr'
+
 // Las novedades por versión (el texto llega del servidor, ya en el idioma de la interfaz). Lo usan el aviso de tras
 // actualizar y el botón «Ver novedades» de Diagnóstico.
 export function NovedadesModal({ versiones, onClose }: { versiones: NovedadesVersion[]; onClose: () => void }) {
@@ -22,6 +24,9 @@ export function NovedadesModal({ versiones, onClose }: { versiones: NovedadesVer
         ))}
         <div className="modal-actions">
           <button type="button" className="btn btn-primary" autoFocus onClick={onClose}>{t('Entendido')}</button>
+          <a className="novedades-estrella" href={REPO_URL} target="_blank" rel="noreferrer">
+            <span aria-hidden="true">★</span> {t('¿Te es útil eMuwarr? Dale una estrella en GitHub')}
+          </a>
         </div>
       </div>
     </Modal>

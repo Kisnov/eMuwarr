@@ -17,6 +17,7 @@ export const shell: Record<string, string> = {
   'Novedades': 'What\'s new',
   'Esta versión no trae novedades que contar.': 'This version has no highlights to tell.',
   'Ver novedades': 'See what\'s new',
+  '¿Te es útil eMuwarr? Dale una estrella en GitHub': 'Is eMuwarr useful to you? Star it on GitHub',
   'La versión {version} trae:': 'Version {version} brings:',
   'No se pudieron cargar las novedades.': 'The highlights could not be loaded.',
   'Trae: {novedades}': 'Brings: {novedades}',

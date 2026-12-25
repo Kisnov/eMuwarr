@@ -17,6 +17,7 @@ export const shell: Record<string, string> = {
   'Novedades': 'Novetats',
   'Esta versión no trae novedades que contar.': 'Aquesta versió no porta cap novetat per explicar.',
   'Ver novedades': 'Mostra les novetats',
+  '¿Te es útil eMuwarr? Dale una estrella en GitHub': 'T\'és útil eMuwarr? Posa-li una estrella a GitHub',
   'La versión {version} trae:': 'La versió {version} porta:',
   'No se pudieron cargar las novedades.': "No s'han pogut carregar les novetats.",
   'Trae: {novedades}': 'Porta: {novedades}',
