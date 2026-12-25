@@ -1289,12 +1289,13 @@ def test_un_corte_justo_al_cambiar_la_base_no_pierde_lo_que_habia(cfg, tmp_path,
     assert "despues" in [_marca_guardada(c, tmp_path) for c in copias]
 
 
-def test_si_no_se_puede_apuntar_el_original_no_se_cambia_nada(cfg, tmp_path, monkeypatch):
+@pytest.mark.parametrize("paso", ["_leer_series", "_escribir_series"])
+def test_si_no_se_puede_apuntar_el_original_no_se_cambia_nada(cfg, tmp_path, monkeypatch, paso):
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     with db() as conn:
         set_state(conn, "marca", "despues")
     with monkeypatch.context() as m:
-        m.setattr(backup_service, "_escribir_series", Mock(side_effect=OSError(28, "No space left on device")))
+        m.setattr(backup_service, paso, Mock(side_effect=OSError(28, "No space left on device")))
         resultado = _aplicar(archivo)
 
     assert not resultado["ok"] and resultado["error"].startswith("No se ha restaurado nada")

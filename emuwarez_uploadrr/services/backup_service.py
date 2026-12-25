@@ -652,10 +652,7 @@ def _escribir_series(carpeta: Path, primeras: list[str], *, abierta: bool) -> No
 
 def _abrir_serie(carpeta: Path, copia: str) -> list[str]:
     """The first copy of each series, *copia* included unless this restore is a retry. OSError if it can't be noted."""
-    try:
-        primeras, seguia = _leer_series(carpeta)
-    except OSError:
-        primeras, seguia = [], False
+    primeras, seguia = _leer_series(carpeta)
     if not seguia:
         primeras.append(copia)
     _escribir_series(carpeta, primeras, abierta=True)
