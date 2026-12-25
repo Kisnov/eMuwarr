@@ -460,6 +460,8 @@ describe('Configuración: the shared form', () => {
     expect(area.querySelector('.aj-campo__aviso')?.textContent)
       .toBe('N.O.B.S no se puede usar ahora (en pausa): mientras tanto se usa eMuwarez. Elige otro si no va a volver.')
     expect(principal().getAttribute('aria-describedby')).toContain(area.querySelector('.aj-campo__aviso')!.id)
+    const overview = () => [...document.querySelectorAll('#aj-fila-subida-datos .aj-dato')].map(d => d.textContent)
+    expect(overview().slice(0, 2)).toEqual(['Tracker principal N.O.B.S', 'Mientras tanto eMuwarez'])
     await escribir(principal(), 'emu')
     expect(area.querySelector('.aj-campo__aviso')).toBeNull()
     await pulsar(boton('Guardar'))
@@ -472,6 +474,7 @@ describe('Configuración: the shared form', () => {
     await montar()
     expect(document.querySelector('[data-area="subida"] .aj-campo__aviso')?.textContent)
       .toBe('N.O.B.S no se puede usar ahora (en pausa) y no hay otro que lo sustituya.')
+    expect(document.querySelector('#aj-fila-subida-datos')?.textContent).not.toContain('Mientras tanto')
   })
 
   it('with a single tracker there is no principal to choose', async () => {

@@ -349,10 +349,12 @@ function summaryOf(id: string, form: ConfigForm, status: MaintenanceStatus | nul
     case 'subida': {
       const mode = MODOS_PISTAS.find(m => m.value === form.modoDePistas)?.label
       const options = principalOptions(s)
+      const onHold = principalOnHold(s)
       return {
-        status: principalOnHold(s) ? { tone: 'aviso', text: t('Elige otro tracker principal') } : undefined,
+        status: onHold ? { tone: 'aviso', text: t('Elige otro tracker principal') } : undefined,
         facts: <>
           {options.length > 1 && <Fact k={t('Tracker principal')}>{options.find(o => o.id === form.principalTracker)?.nombre ?? automaticPrincipal(s)}</Fact>}
+          {onHold?.inUse && <Fact k={t('Mientras tanto')}>{onHold.inUse}</Fact>}
           <Fact k={t('Pistas')}>{mode}</Fact>
           <Fact k={t('Subidas a la vez')}>{form.uploadMaxConcurrent || t('Sin límite')}</Fact>
           <Fact k={t('Capturas de packs')}>{form.capturasPorCapitulo ? t('De todos los capítulos') : t('Solo del primer capítulo')}</Fact>
