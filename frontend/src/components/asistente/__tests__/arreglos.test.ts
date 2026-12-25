@@ -30,15 +30,15 @@ describe('arregloDe', () => {
     expect(arregloDe(fallo('season_pack', 'Season not found.'), CONTEXTO)).toBeNull()
   })
 
-  it('lleva a eMuwarez en Configuración solo con la clave', () => {
+  it('lleva a la fila de eMuwarez en Configuración solo con la clave', () => {
     expect(arregloDe(fallo('emuwarez', 'eMuwarez does not accept the API key', 'api_key'), CONTEXTO))
-      .toMatchObject({ ajustes: 'emuwarez' })
+      .toMatchObject({ nombre: 'Trackers en Configuración', ajustes: 'tracker-emu' })
     expect(arregloDe(fallo('emuwarez', 'Timeout connecting to eMuwarez'), CONTEXTO)).toBeNull()
   })
 
-  it("leads to Otros trackers for another destination's key, and not when it is only down", () => {
+  it("leads to that tracker's row for another destination's key, and not when it is only down", () => {
     expect(arregloDe(fallo('tracker_nobs', 'N.O.B.S does not accept the API key', 'api_key'), CONTEXTO))
-      .toMatchObject({ ajustes: 'otros-trackers' })
+      .toMatchObject({ nombre: 'Trackers en Configuración', ajustes: 'tracker-nobs' })
     expect(arregloDe(fallo('tracker_nobs', 'Timeout connecting to N.O.B.S'), CONTEXTO)).toBeNull()
   })
 

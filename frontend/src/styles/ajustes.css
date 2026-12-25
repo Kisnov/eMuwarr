@@ -905,7 +905,7 @@
   }
 }
 
-/* «Otros trackers»: one collapsed row per tracker; the key and the group marks are set once and live inside. */
+/* «Trackers»: one collapsed row per tracker; the key and the group marks are set once and live inside. */
 .aj-trackers {
   list-style: none;
   margin: 14px 0 0;
@@ -937,7 +937,9 @@
   touch-action: manipulation;
 }
 .aj-tracker__cabecera:hover { background: color-mix(in srgb, var(--text-primary) 5%, transparent); }
-.aj-tracker__estado { margin-left: auto; font-weight: 400; }
+/* On a narrow phone «Principal» goes under a long name, so the state and the arrow keep their place. */
+.aj-tracker__nombre { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.aj-tracker__estado { margin-left: auto; flex-shrink: 0; font-weight: 400; }
 .aj-tracker__flecha { display: flex; color: var(--text-muted); }
 .aj-tracker__cuerpo {
   padding: 4px 12px 12px;

@@ -10,8 +10,8 @@ Cómo desplegar eMuwarr con Docker Compose en un servidor o NAS, y qué mirar cu
   en ella, también edita las pistas de un MKV que no comparte ningún torrent.
 - qBittorrent para sembrar lo que subes. Es opcional: sin él, los torrents se añaden a mano.
 - Las claves: la API key de al menos un tracker (con eMuwarez, también tu usuario), la de TMDb y las de Radarr/Sonarr.
-  Se introducen en el asistente web o en Configuración, nunca en el compose ni en el `.env`. Las de los demás trackers
-  van en Configuración → Otros trackers.
+  Se introducen en el asistente web o en Configuración, nunca en el compose ni en el `.env`. Las de más trackers
+  van en Configuración → Trackers.
 
 ## 2. Las rutas
 

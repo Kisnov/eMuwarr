@@ -306,9 +306,9 @@ export function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
   const avisos = avisosDeAtencion({
     pocoEspacio: s.config_low_space,
     servicios: [
-      ...(perfil?.error ? [{ nombre: 'eMuwarez', error: perfil.error, ajustes: 'emuwarez' }] : []),
+      ...(perfil?.error ? [{ nombre: 'eMuwarez', error: perfil.error, ajustes: 'tracker-emu' }] : []),
       ...(s.tmdb_error ? [{ nombre: 'TMDb', error: s.tmdb_error, ajustes: 'tmdb' }] : []),
-      ...(perfil?.otros ?? []).flatMap(p => p.error ? [{ nombre: p.nombre ?? '', error: p.error, ajustes: 'otros-trackers' }] : []),
+      ...(perfil?.otros ?? []).flatMap(p => p.error ? [{ nombre: p.nombre ?? '', error: p.error, ajustes: p.tracker ? `tracker-${p.tracker}` : 'trackers' }] : []),
     ],
     instancias: s.instancias_caidas ?? [],
     fallidas: fallidasRecientes(todasLasSubidas, idsDe(despidiendose.map(d => d.job))),

@@ -39,7 +39,7 @@ def test_a_tracker_without_its_key_in_english(english, db_conn):
     from emuwarr.services import also_upload
 
     assert trackers.motivo_para_no_subir(db_conn, "nobs") == (
-        "The N.O.B.S API key is missing: set it in Settings → Other trackers.")
+        "The N.O.B.S API key is missing: set it in Settings → Trackers.")
     with pytest.raises(also_upload.AlsoUploadRejected) as rejected:
         also_upload.also_upload(db_conn, [], [])
     assert rejected.value.args[0] == ["Choose at least one upload and one tracker."]

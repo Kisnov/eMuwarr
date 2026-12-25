@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarr.database import db
-from emuwarr.services.settings import set_setting
 from emuwarr.services.upload_execution import _PROCESOS
 from tests.browser.conftest import PASSWORD, USER
 from tests.browser.world import OTHER_TRACKER, RADARR, TITLE, TMDB_ID
@@ -191,11 +189,11 @@ def test_a_setting_is_still_there_after_a_reload(installed):
 
 def test_another_main_tracker_is_where_uploads_start(installed):
     page = installed.page
-    with db() as conn:
-        set_setting(conn, f"{OTHER_TRACKER.id}.api_key", "clave-del-otro")
-        conn.commit()
     section(page, "Configuración")
-    page.get_by_role("link", name="Subida", exact=False).first.click()
+    page.get_by_role("link", name="Trackers", exact=True).click()
+    page.get_by_role("button", name=OTHER_TRACKER.nombre).click()
+    page.get_by_label(f"API key de {OTHER_TRACKER.nombre}").fill("clave-del-otro")
+    page.get_by_role("button", name="Guardar").click()
     page.get_by_role("combobox", name="Tracker principal").select_option(OTHER_TRACKER.nombre)
     page.get_by_role("button", name="Guardar").click()
     expect(page.get_by_text("Guardad")).to_be_visible()

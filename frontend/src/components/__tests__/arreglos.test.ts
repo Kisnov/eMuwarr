@@ -16,7 +16,7 @@ describe('arregloDe de la comprobación de eMuwarez', () => {
     'API key de eMuwarez no configurada',
     'eMuwarez does not accept the API key: it is invalid or has expired',
   ])('lleva a Configuración con «%s»', mensaje => {
-    expect(arregloDe(fallo(mensaje, 'api_key'), contexto)).toMatchObject({ ajustes: 'emuwarez' })
+    expect(arregloDe(fallo(mensaje, 'api_key'), contexto)).toMatchObject({ ajustes: 'tracker-emu' })
   })
 
   it.each([

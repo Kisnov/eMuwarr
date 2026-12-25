@@ -1,0 +1,66 @@
+import { IconoCerrar } from '../../../components/Iconos'
+import { InfoIcon } from '../../../components/InfoIcon'
+import { Campo, Interruptor } from '../Campo'
+import { alternar, type ConfigForm } from './useConfigForm'
+import { t } from '../../../i18n'
+
+// The groups you upload with and their general marks, for every tracker without marks of its own (its row in Trackers).
+export function GruposDeSubida({ form }: { form: ConfigForm }) {
+  const {
+    tags, setTags, sinGrupo, setSinGrupo, nuevoTag, setNuevoTag, borrador, gruposPR, setGruposPR, gruposAnon, setGruposAnon,
+  } = form
+
+  function anadirTag() {
+    const tag = nuevoTag.trim()
+    if (tag && !tags.includes(tag)) setTags([...tags, tag])
+    setNuevoTag('')
+  }
+
+  return (
+    <>
+      <Campo
+        etiqueta={t('Grupos de subida')}
+        ayuda={t('El tag tras el último «-» del nombre; el primero va por defecto.')}
+        wide
+        info={<InfoIcon text={t('El tag que va tras el último «-» en el nombre del torrent (tu grupo/usuario). El primero es el que sale por defecto al subir; los demás se eligen en el asistente. Marca «Personal release» o «Anónimo» en un grupo y sus subidas irán así a todos los trackers que no tengan marcas propias en Trackers; en el Resumen de cada subida se puede cambiar solo para ella.')} />}
+      >
+        {c => (
+          <>
+            <ul className="aj-grupos" aria-label={t('Grupos guardados')}>
+              {tags.map((tag, i) => (
+                <li key={tag} className="aj-grupos__fila">
+                  <span className="aj-grupos__nombre">{tag}</span>
+                  <label className="aj-grupos__marca">
+                    <input type="checkbox" checked={gruposPR.includes(tag)}
+                      onChange={e => setGruposPR(alternar(gruposPR, tag, e.target.checked))} />
+                    {t('Personal release')}
+                  </label>
+                  <label className="aj-grupos__marca">
+                    <input type="checkbox" checked={gruposAnon.includes(tag)}
+                      onChange={e => setGruposAnon(alternar(gruposAnon, tag, e.target.checked))} />
+                    {t('Anónimo')}
+                  </label>
+                  {i === 0
+                    ? <span className="badge status-available">{t('por defecto')}</span>
+                    : <button type="button" className="btn-icon" title={t('Usar por defecto')} aria-label={t('Usar {tag} por defecto', { tag })}
+                        onClick={() => setTags([tag, ...tags.filter(x => x !== tag)])}>☆</button>}
+                  {tags.length > 1 && (
+                    <button type="button" className="btn-icon" aria-label={t('Quitar {tag}', { tag })}
+                      onClick={() => { setTags(tags.filter(x => x !== tag)); if (borrador === tag) setNuevoTag('') }}><IconoCerrar size={14} /></button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <div className="aj-fila-campo">
+              <input {...c} className="form-input" value={nuevoTag} onChange={e => setNuevoTag(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); anadirTag() } }}
+                placeholder={t('Añadir otro grupo')} />
+              <button type="button" className="btn btn-secondary btn-sm" onClick={anadirTag} disabled={!nuevoTag.trim()}>{t('Añadir')}</button>
+            </div>
+          </>
+        )}
+      </Campo>
+      <Interruptor etiqueta={t('Subir sin grupo si el archivo no tiene release group')} ayuda={t('Sin grupo en el archivo, se sube sin tag en vez de con el de por defecto.')} info={<InfoIcon text={t('Cuando los archivos no traen un grupo de release, se suben sin tag en vez de con el primer grupo de la lista. Un tag elegido a mano en el asistente se respeta. Desactivado, se usa el grupo por defecto.')} />} marcado={sinGrupo} onCambio={setSinGrupo} />
+    </>
+  )
+}

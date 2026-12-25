@@ -244,19 +244,20 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   // lo que admite alguno, no solo eMuwarez, y el Resumen marca de entrada los que lo admiten. Solo con eMuwarez no se
   // pide: todo sigue con su regla, como siempre.
   const [elegibilidad, setElegibilidad] = useState<ElegibilidadSubida | null>(null)
-  // It answered (or failed: then eMuwarez's rule, as always).
-  const [elegibilidadMirada, setElegibilidadMirada] = useState(false)
   // Another set of trackers, or another order, is asked again: a key or the principal can change in Ajustes meanwhile.
   const trackersMirados = trackersParaSubir.map(d => d.id).join(',')
+  // The list it answered for (or failed: then eMuwarez's rule, as always): an answer for an earlier list doesn't count.
+  const [miradaDe, setMiradaDe] = useState<string | null>(null)
+  const elegibilidadMirada = miradaDe === trackersMirados
   useEffect(() => {
-    setElegibilidad(null); setElegibilidadMirada(false)
+    setElegibilidad(null); setMiradaDe(null)
     // Una serie se sube en tanda de temporadas: lo que un tracker no admite lo salta el servidor al encolar.
     if (!hayOtros || isSeries) return
     let vigente = true
     fetchElegibilidad(item.id)
       .then(r => { if (vigente) setElegibilidad(r) })
       .catch(() => { /* sin respuesta, la regla de eMuwarez, como siempre */ })
-      .finally(() => { if (vigente) setElegibilidadMirada(true) })
+      .finally(() => { if (vigente) setMiradaDe(trackersMirados) })
     return () => { vigente = false }
   }, [item.id, hayOtros, isSeries, trackersMirados])
   // A season opened on its own: step 0 waits to know what each tracker accepts, as a series does (temporadasMiradas):
@@ -267,6 +268,8 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     activo: hayOtros && isSeries, ids: seasons.map(s => s.id), trackers: trackersMirados,
   })
   const temporadasMiradas = destinosListos && temporadasLeidas
+  // Nothing of a series or a season goes up while its rules are asked again: which tracker takes what isn't known.
+  const mirandoNormas = needsSelection && !(isSeries ? temporadasMiradas : capitulosMirados)
   // Las normas de cada tracker para un elemento de este asistente (el abierto, una temporada o un capítulo suyo);
   // undefined si no se sabe (un solo tracker, o aún sin respuesta).
   const reglasDe = (id: number | null): ReglasConNombre[] | undefined => {
@@ -558,11 +561,22 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
       camposDe.current = null
       cargadoPara.current = null
       // Los destinos de entrada de lo elegido (ver destinosDeEntrada); de una tanda, los de cada uno.
-      setTrackersElegidos((esTanda(nueva) ? null : trackersGuardados(nueva.objetivo, reglasDe(nueva.objetivo)))
-        ?? destinosDeEntradaDeVarios((esTanda(nueva) ? nueva.ids : [nueva.objetivo]).map(reglasDe), principal, preselect?.tracker))
+      elegidosAMano.current = false  // what was ticked was for the earlier choice
+      setTrackersElegidos(destinosDe(nueva))
     }
     setStep(1)
   }
+  const destinosDe = (s: Seleccion) => (esTanda(s) ? null : trackersGuardados(s.objetivo, reglasDe(s.objetivo)))
+    ?? destinosDeEntradaDeVarios((esTanda(s) ? s.ids : [s.objetivo]).map(reglasDe), principal, preselect?.tracker)
+  // Another principal or key set in Ajustes after choosing: the starting trackers follow it, as a film's do, unless
+  // they were ticked by hand or it is already going up.
+  const trackersVistos = useRef(trackersMirados)
+  useEffect(() => {
+    if (!needsSelection || mirandoNormas || trackersVistos.current === trackersMirados) return
+    trackersVistos.current = trackersMirados
+    if (seleccion && !elegidosAMano.current && batchPhase === 'idle' && !uploading) setTrackersElegidos(destinosDe(seleccion))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when another list of trackers has its rules read
+  }, [needsSelection, mirandoNormas, trackersMirados])
 
   const confirmSeasonWhole = () => elegirSeleccion(seleccionUnica(item.id, true))
 
@@ -1338,7 +1352,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
   }, [destinosIds])
 
   // Cada tracker elegido tiene que admitirlo por sus normas: las comprobaciones solo miran las del primero.
-  const canUpload = !!checks?.ready && destinos.length > 0 && !trailerInvalid
+  const canUpload = !!checks?.ready && destinos.length > 0 && !trailerInvalid && !mirandoNormas
     && (!hayOtros || destinos.every(d => reglas.get(d.id)?.permitido === true))
   // Queues the upload and hands off to Subidas immediately — nomenclature
   // rename, track remux, and the actual Uploadrr start all run server-side
@@ -1584,7 +1598,7 @@ export function useAsistente({ item, onClose: onCloseProp, onDone, onNavigate, p
     trailer, editTrailer, trailerInvalid,
     batchQueue, batchIsEpisodes, batchItemTitle, batchItemLabel, batchPhase, batchResults,
     batchViewId, setBatchViewId, batchEnvChecks, batchContentChecks, batchChecksLoading, batchChecksIndex, batchEnCurso, batchProgreso,
-    batchChecksError, batchAnterior, repetirComprobacionesTanda, uploadAllSeasons, uploadAllEpisodes, nombresTanda,
+    batchChecksError, batchAnterior, repetirComprobacionesTanda, mirandoNormas, uploadAllSeasons, uploadAllEpisodes, nombresTanda,
     // Cerrar
     cerrarModal, descartarYCerrar, estadoParaLaSesion, confirmandoCierre, setConfirmandoCierre, aplicarATodas, editarElemento,
   }

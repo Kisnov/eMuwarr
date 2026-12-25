@@ -6,15 +6,16 @@ import {
   type SettingsMsg, type TonoMensaje, type OpcionesMensaje,
 } from './ajustes/mensajes'
 import { CLAVE_IR_A_SECCION } from './ajustes/tipos'
-import { ConfigTab, validArea } from './ajustes/ConfigTab'
+import { ConfigTab, trackerAsked, validArea } from './ajustes/ConfigTab'
 import { registerSectionPath } from '../utils/sectionPaths'
 import { t } from '../i18n'
 
 // The open area lives in the URL (/settings/<area>), so Back returns to the overview and a link can open an area.
-function areaFromPath(): string | null {
+function askedInPath(): string | null {
   const [page, area] = window.location.pathname.replace(/^\/+/, '').split('/')
-  return page === 'settings' ? validArea(area) : null
+  return page === 'settings' ? area ?? null : null
 }
+const areaFromPath = () => validArea(askedInPath())
 const pathOf = (area: string | null) => (area ? `/settings/${area}` : '/settings')
 // The address as it is now, query and fragment included: an alias (/settings/otros) stays as typed.
 const fullAddress = () => window.location.pathname + window.location.search + window.location.hash
@@ -37,6 +38,9 @@ export function SettingsPage() {
     if (window.location.pathname.startsWith('/settings')) address.current = fullAddress()
     let id: string | null = null
     try { id = sessionStorage.getItem(CLAVE_IR_A_SECCION); sessionStorage.removeItem(CLAVE_IR_A_SECCION) } catch { /* ignore */ }
+    // A link opened in another tab brings its tracker in the address.
+    const inPath = askedInPath()
+    id ??= inPath && trackerAsked(inPath) ? inPath : null
     if (id) setSeccionPedida(id)
   })
 

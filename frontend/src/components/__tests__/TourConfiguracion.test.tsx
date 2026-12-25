@@ -10,6 +10,7 @@ vi.mock('../../api/maintenance', () => ({ getMaintenanceStatus: vi.fn(() => Prom
 vi.mock('../../pages/ajustes/ConfigTab', () => ({
   ConfigTab: ({ area }: { area: string | null }) => <div data-open-area={area ?? ''}>configuración</div>,
   validArea: (id: string | undefined) => id || null,
+  trackerAsked: () => null,
 }))
 
 import { SettingsPage } from '../../pages/SettingsPage'

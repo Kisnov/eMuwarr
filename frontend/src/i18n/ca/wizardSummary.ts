@@ -70,8 +70,6 @@ export const wizardSummary: Record<string, string> = {
   'Pistas sin idioma': 'Pistes sense idioma',
   'qBittorrent en Configuración': 'qBittorrent a Configuració',
   'Proveedores de imágenes en Configuración': "Proveïdors d'imatges a Configuració",
-  'eMuwarez en Configuración': 'eMuwarez a Configuració',
-  'Otros trackers en Configuración': 'Altres trackers a Configuració',
   '{n} temporadas': '{n} temporades',
   'Nombre del torrent': 'Nom del torrent',
   '{n} capítulo en una carpeta': '{n} capítol en una carpeta',
@@ -186,4 +184,5 @@ export const wizardSummary: Record<string, string> = {
   'No se puede subir: {label}{more}': 'No es pot pujar: {label}{more}',
   '(y {n} más)': '(i {n} més)',
   'Subida en Configuración': 'Pujada a Configuració',
+  'Trackers en Configuración': 'Trackers a Configuració',
 }

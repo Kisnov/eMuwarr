@@ -15,8 +15,8 @@ trackers: dict[str, str] = {
     "Tracker desconocido: {tracker}.": "Unknown tracker: {tracker}.",
     "Todavía no se sube a {nombre}: faltan por comprobar los ids de su formulario de subida.":
         "Uploads to {nombre} are not enabled yet: the ids of its upload form still have to be checked.",
-    "Falta la clave de API de {nombre}: ponla en Configuración → Otros trackers.":
-        "The {nombre} API key is missing: set it in Settings → Other trackers.",
+    "Falta la clave de API de {nombre}: ponla en Configuración → Trackers.":
+        "The {nombre} API key is missing: set it in Settings → Trackers.",
     # emu_catalog.py: the catalogue sync
     "Iniciando…": "Starting…",
     "Error": "Error",
@@ -115,7 +115,6 @@ trackers: dict[str, str] = {
         "or rejected. Check your messages there.",
     "Esta subida no tiene ficha en eMuwarez": "This upload has no page on eMuwarez",
     # also_upload.py («Subir también a…»)
-    "Falta la clave de API de {nombre}: ponla en Configuración.": "The {nombre} API key is missing: set it in Settings.",
     "Subida no encontrada.": "Upload not found.",
     "La subida #{id} no está completada.": "Upload #{id} is not completed.",
     "La subida #{id} no tiene apuntado el id de su torrent en {tracker}.":
