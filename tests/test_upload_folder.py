@@ -704,6 +704,25 @@ def test_a_folder_swapped_after_the_check_links_the_checked_file(tmp_path, monke
     assert target.stat().st_ino == (library / "old" / "Movie.mkv").stat().st_ino
 
 
+def test_a_folder_swapped_after_the_check_gets_no_symlink_on_another_disk(tmp_path, monkeypatch):
+    library, outside = tmp_path / "library", tmp_path / "private"
+    folder, target = library / "Movie (2024)", tmp_path / "up.mkv"
+    folder.mkdir(parents=True)
+    outside.mkdir()
+    (folder / "Movie.mkv").write_bytes(b"movie")
+    (outside / "Movie.mkv").write_bytes(b"not for upload")
+
+    def swap_then_fail(*_a, **_kw):
+        folder.rename(library / "old")
+        folder.symlink_to(outside)
+        raise OSError(errno.EXDEV, "Invalid cross-device link")
+
+    monkeypatch.setattr(os, "link", swap_then_fail)
+    with pytest.raises(CouldNotPrepare, match="allowed_roots"):
+        plain_link(str(folder / "Movie.mkv"), str(target), roots=[str(library)])
+    assert not os.path.lexists(target)
+
+
 def test_with_roots_a_link_to_a_file_inside_them_gives_a_hard_link_to_the_file(biblioteca, tmp_path):
     alias, target = tmp_path / "alias.mkv", tmp_path / "up.mkv"
     alias.symlink_to(biblioteca["ficheros"][0])

@@ -138,7 +138,12 @@ def _link(source: str, target: str, roots: list[str] | None = None) -> str:
         # EXDEV: distinto sistema de ficheros. EPERM: algunos montajes (CIFS,
         # ciertos NFS) no permiten enlaces duros aunque no crucen nada.
         os.symlink(source, target)
-        return "simbólico"
+        try:
+            with _pinned(target, roots):  # it follows the path again: what it leads to now is what gets uploaded
+                return "simbólico"
+        except (CouldNotPrepare, OSError):
+            os.unlink(target)
+            raise
 
 
 # El ioctl de Linux que usa `cp --reflink=always`.
