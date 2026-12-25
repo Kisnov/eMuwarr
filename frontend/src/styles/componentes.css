@@ -397,3 +397,4 @@
 .novedades-lista { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 10px; }
 .novedades-version-titulo { font-size: 13px; color: var(--text-muted); margin: 12px 0 6px; }
 .novedades-nueva { margin-top: 14px; }
+.novedades-estrella { margin-left: auto; font-size: 12px; color: var(--text-muted); text-align: right; }
