@@ -7,7 +7,7 @@ from __future__ import annotations
 
 def _insert_item(isolated_db, local_status="Disponible", path="/fake/movie.mkv", title="Test Movie"):
     # isolated_db is tmp_path; app uses CONFIG_DIR/emuwarez_uploadrr.db
-    from emuwarez_uploadrr.database import connect
+    from emuwarr.database import connect
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     cursor = conn.execute(
         """INSERT INTO library_items (item_type, title, local_status, request_status, path)
@@ -21,7 +21,7 @@ def _insert_item(isolated_db, local_status="Disponible", path="/fake/movie.mkv",
 
 
 def _job(isolated_db, item_id, status="failed") -> int:
-    from emuwarez_uploadrr.database import connect
+    from emuwarr.database import connect
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     try:
         job_id = conn.execute(
@@ -96,7 +96,7 @@ def test_no_filesystem_modification(isolated_db, monkeypatch):
     monkeypatch.setattr(os, "rename", fake_rename)
     monkeypatch.setattr(os, "remove", fake_remove)
 
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     cursor = conn.execute(
@@ -106,8 +106,8 @@ def test_no_filesystem_modification(isolated_db, monkeypatch):
     conn.commit()
     item_id = cursor.lastrowid
 
-    from emuwarez_uploadrr.services.nomenclature import build_nomenclature_proposal
-    from emuwarez_uploadrr.services.upload_preflight import build_uploadrr_command_preview
+    from emuwarr.services.nomenclature import build_nomenclature_proposal
+    from emuwarr.services.upload_preflight import build_uploadrr_command_preview
     build_nomenclature_proposal(item_id, conn=conn)
     item = dict(conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone())
     build_uploadrr_command_preview(item, conn=conn)

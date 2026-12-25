@@ -11,8 +11,8 @@ import time
 
 from tests.hilos_de_subida import esperar_hilo_de_subida
 
-from emuwarez_uploadrr.database import db_path
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.database import db_path
+from emuwarr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     get_upload_job,
     get_upload_job_logs,

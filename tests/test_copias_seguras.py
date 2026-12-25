@@ -9,11 +9,11 @@ import types
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db, db_path, get_state, init_db, olvidar_esquema, set_state
-from emuwarez_uploadrr.services import backup_service as bs
-from emuwarez_uploadrr.services.notification_center import list_notifications
-from emuwarez_uploadrr.services.settings import get_setting_canonical, set_setting
-from emuwarez_uploadrr.services.scheduler import TASK_BACKUP, run_scheduled_task
+from emuwarr.database import connect, db, db_path, get_state, init_db, olvidar_esquema, set_state
+from emuwarr.services import backup_service as bs
+from emuwarr.services.notification_center import list_notifications
+from emuwarr.services.settings import get_setting_canonical, set_setting
+from emuwarr.services.scheduler import TASK_BACKUP, run_scheduled_task
 
 solo_posix = pytest.mark.skipif(os.name == "nt", reason="los permisos son de POSIX")
 

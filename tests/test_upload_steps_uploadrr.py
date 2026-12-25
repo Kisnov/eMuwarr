@@ -12,8 +12,8 @@ import pytest
 
 from tests.hilos_de_subida import esperar_hilo_de_subida
 
-from emuwarez_uploadrr.services import upload_steps as sp
-from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
+from emuwarr.services import upload_steps as sp
+from emuwarr.services.uploadrr_contract import build_uploadrr_emu_command
 
 
 def _argv(**kw):
@@ -101,7 +101,7 @@ def test_what_a_retry_would_not_repeat(status, parada, crudo, esperado):
 
 
 def test_migration_adds_columns_and_is_repeatable(db_conn):
-    from emuwarez_uploadrr.database import _migrate_upload_jobs_pasos_uploadrr
+    from emuwarr.database import _migrate_upload_jobs_pasos_uploadrr
     columnas = lambda: {f[1] for f in db_conn.execute("PRAGMA table_info(upload_jobs)")}  # noqa: E731
     db_conn.execute("ALTER TABLE upload_jobs DROP COLUMN pasos_uploadrr_json")
     db_conn.execute("ALTER TABLE upload_jobs DROP COLUMN reanuda_uploadrr")
@@ -122,7 +122,7 @@ def test_migration_adds_columns_and_is_repeatable(db_conn):
 # ---------------------------------------------------------------------------
 
 def _preparar_subida(db_conn, tmp_path, uploadrr_dir, python_path, *, reanuda, pasos=None):
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job  # noqa: F401
+    from emuwarr.services.upload_execution import get_upload_job  # noqa: F401
     for k, v in {"uploadrr.path": str(uploadrr_dir), "uploadrr.python_path": python_path,
                  "tmdb.api_key": "tmdb_secret_abc123", "emu.api_key": "emu_secret_xyz789",
                  "uploadrr.timeout": "30"}.items():
@@ -140,7 +140,7 @@ def _preparar_subida(db_conn, tmp_path, uploadrr_dir, python_path, *, reanuda, p
 
 
 def _correr(db_conn, jid):
-    from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN, get_upload_job, start_upload_job
+    from emuwarr.services.upload_execution import CONFIRMATION_TOKEN, get_upload_job, start_upload_job
     start_upload_job(jid, dry_run=False, start=True, confirmation=CONFIRMATION_TOKEN, conn=db_conn)
     limite = time.monotonic() + 15
     while time.monotonic() < limite:

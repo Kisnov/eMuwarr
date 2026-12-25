@@ -6,10 +6,10 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.services import emu_format, mkv_remux
-from emuwarez_uploadrr.services import media_info_service as svc
-from emuwarez_uploadrr.services import upload_checks as uc
-from emuwarez_uploadrr.services.tracker_rules import with_chosen_languages, rules_for
+from emuwarr.services import emu_format, mkv_remux
+from emuwarr.services import media_info_service as svc
+from emuwarr.services import upload_checks as uc
+from emuwarr.services.tracker_rules import with_chosen_languages, rules_for
 
 
 def _mkv(*audio: dict) -> dict:
@@ -75,7 +75,7 @@ def test_con_otro_idioma_zxx_no_cuenta():
 
 
 def test_sin_dialogo_cuenta_como_doblada_en_la_biblioteca():
-    from emuwarez_uploadrr.services.library.castellano import _leaf_audio, _leaf_ok
+    from emuwarr.services.library.castellano import _leaf_audio, _leaf_ok
     fila = {"audio_languages": "ZXX", "subtitle_languages": None}
     assert _leaf_audio(fila, emu_format.has_castellano) == 1
     assert _leaf_ok(fila, emu_format.has_castellano) == 1
@@ -202,14 +202,14 @@ def test_un_mkv_no_dice_nada_de_discos(db_conn, tmp_path):
 
 
 def test_el_aviso_del_nombre_depende_del_contenedor():
-    from emuwarez_uploadrr.services.nomenclature import aviso_pistas_sin_idioma
+    from emuwarr.services.nomenclature import aviso_pistas_sin_idioma
     assert aviso_pistas_sin_idioma([2], "/m/a.mkv").endswith("que sin él no se puede subir.")
     assert "Conviértelo a MKV" in aviso_pistas_sin_idioma([2], "/m/a.mp4")
     assert "Es una imagen de disco" in aviso_pistas_sin_idioma([2], "/m/a.iso")
 
 
 def test_un_pack_en_mp4_avisa_sin_bloquear(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import season_pack
+    from emuwarr.services import season_pack
     monkeypatch.setattr(svc, "build_mediainfo_report",
                         lambda ruta, **k: {"pistas_sin_idioma": [2], "untagged_audio": [2]})
     entradas = [{"episode": {"episode_number": 1, "path": "/s/e01.mkv"}},
@@ -225,12 +225,12 @@ def test_un_pack_en_mp4_avisa_sin_bloquear(tmp_path, monkeypatch):
 
 
 def emu_format_aviso(ruta):
-    from emuwarez_uploadrr.services.tracker_rules import non_mkv_notice
+    from emuwarr.services.tracker_rules import non_mkv_notice
     return non_mkv_notice(ruta)
 
 
 def test_un_pack_custom_con_un_capitulo_sin_dialogo_no_lleva_zxx(monkeypatch):
-    from emuwarez_uploadrr.services import season_pack
+    from emuwarr.services import season_pack
     por_capitulo = {1: {"ZXX": "DD 5.1"}, 2: {"ESP": "DD 5.1"}}
     monkeypatch.setattr(season_pack, "_episode_audio_by_language",
                         lambda ep, conn, idiomas=None: por_capitulo[ep["episode_number"]])
@@ -239,7 +239,7 @@ def test_un_pack_custom_con_un_capitulo_sin_dialogo_no_lleva_zxx(monkeypatch):
 
 
 def test_un_mkv_que_no_se_lee_no_se_da_por_bueno(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services.upload_queue import _sin_idioma_preparado
+    from emuwarr.services.upload_queue import _sin_idioma_preparado
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: {"ok": False, "error": "x"})
     (tmp_path / "a.mkv").write_bytes(b"x")
     (tmp_path / "b.mp4").write_bytes(b"x")
@@ -253,13 +253,13 @@ def test_un_mkv_que_no_se_lee_no_se_da_por_bueno(tmp_path, monkeypatch):
 
 
 def test_antes_de_lanzar_un_mp4_no_se_para(tmp_path):
-    from emuwarez_uploadrr.services.upload_queue import _sin_idioma_preparado
+    from emuwarr.services.upload_queue import _sin_idioma_preparado
     (tmp_path / "a.mp4").write_bytes(b"x")
     assert _sin_idioma_preparado(str(tmp_path / "a.mp4")) is None
 
 
 def test_con_las_pistas_en_ninguno_lo_elegido_no_cuenta(db_conn, tmp_path, pistas):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(db_conn, "remux.track_mode", "ninguno")
     db_conn.commit()
     pistas({"language": "und"})
@@ -316,7 +316,7 @@ def test_con_otro_idioma_zxx_no_entra_en_el_nombre(tmp_path):
 # --- Antes de lanzar Uploadrr: el fichero preparado ------------------------------------------------------------
 
 def test_el_fichero_preparado_sin_idioma_no_se_sube(tmp_path, pistas):
-    from emuwarez_uploadrr.services.upload_queue import _sin_idioma_preparado
+    from emuwarr.services.upload_queue import _sin_idioma_preparado
     pack = tmp_path / "Pack S01"
     pack.mkdir()
     (pack / "e01.mkv").write_text("x")
@@ -436,7 +436,7 @@ def test_zxx_is_a_tag_and_is_never_offered_nor_replaced():
 
 def test_with_the_tracks_in_none_the_name_is_not_a_language(db_conn, tmp_path, pistas):
     """The file would go up as `und`: the check blocks it there, and lets it through where the tag gets written."""
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     pistas(NAMED)
     iid = _pelicula(db_conn, tmp_path, "ESP")
     assert _check(uc.run_upload_checks(db_conn, iid, scope="content"), "idioma_audio")["status"] == "ok"
@@ -449,7 +449,7 @@ def test_with_the_tracks_in_none_the_name_is_not_a_language(db_conn, tmp_path, p
 
 
 def test_a_prepared_file_that_kept_und_is_not_uploaded_whatever_the_name_says(tmp_path, pistas):
-    from emuwarez_uploadrr.services.upload_queue import _sin_idioma_preparado
+    from emuwarr.services.upload_queue import _sin_idioma_preparado
     (tmp_path / "a.mkv").write_bytes(b"x")
     pistas(NAMED)
     assert _sin_idioma_preparado(str(tmp_path / "a.mkv")) == (str(tmp_path / "a.mkv"), [1])
@@ -458,8 +458,8 @@ def test_a_prepared_file_that_kept_und_is_not_uploaded_whatever_the_name_says(tm
 
 
 def test_the_report_and_the_pack_tell_a_named_track_from_a_tagged_one(tmp_path, db_conn, monkeypatch):
-    from emuwarez_uploadrr.services import season_pack
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services import season_pack
+    from emuwarr.services.settings import set_setting
     report = _informe(tmp_path, {"Format": "AC-3", "Channels": "6", "Title": "Castellano"},
                       {"Format": "AC-3", "Channels": "6", "Language": "en", "Title": "English"},
                       {"Format": "AC-3", "Channels": "6"}, idiomas={3: "fra"})

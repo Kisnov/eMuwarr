@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services import batches
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.upload_execution import count_upload_jobs, list_upload_jobs
+from emuwarr.services import batches
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.upload_execution import count_upload_jobs, list_upload_jobs
 
 pytestmark = pytest.mark.usefixtures("emu_key")
 
@@ -19,7 +19,7 @@ OTRO = "ba9876543210"
 
 @pytest.fixture(autouse=True)
 def _biblioteca_en_tmp(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import uploadrr_contract
+    from emuwarr.services import uploadrr_contract
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
 
 
@@ -52,7 +52,7 @@ def _encolar(conn, item: int, lote_id: str | None = LOTE) -> int:
 # ---------------------------------------------------------------------------
 
 def test_migration_adds_column_and_index_and_is_repeatable(db_conn):
-    from emuwarez_uploadrr.database import _migrate_upload_jobs_lote
+    from emuwarr.database import _migrate_upload_jobs_lote
     columnas = lambda: {f[1] for f in db_conn.execute("PRAGMA table_info(upload_jobs)")}  # noqa: E731
     indices = lambda: {f[1] for f in db_conn.execute("PRAGMA index_list(upload_jobs)")}  # noqa: E731
     assert "lote_id" in columnas() and "idx_upload_jobs_lote" in indices()
@@ -74,7 +74,7 @@ def test_migration_adds_column_and_index_and_is_repeatable(db_conn):
 def test_column_survives_schema_version_shortcut(db_conn):
     """init_db se salta la cascada si la versión guardada ya es la actual: la columna tiene que llegar igual a una
     base que la perdió (mismo patrón que la de season_overrides)."""
-    from emuwarez_uploadrr.database import SCHEMA_VERSION, init_db
+    from emuwarr.database import SCHEMA_VERSION, init_db
 
     assert SCHEMA_VERSION >= 52
     db_conn.execute("DROP INDEX idx_upload_jobs_lote")
@@ -239,7 +239,7 @@ def test_batch_summary_counts_each_state_over_heads(db_conn, tmp_path):
 
 
 def test_cancel_pending_leaves_running_alone(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     en_marcha = _encolar(db_conn, _peli(db_conn, tmp_path, "A"))
     pendientes = [_encolar(db_conn, _peli(db_conn, tmp_path, t)) for t in "BC"]
     _poner(db_conn, en_marcha, "running")
@@ -380,7 +380,7 @@ def test_delete_batch_removes_finished_with_chain_and_keeps_running(db_conn, tmp
 
 def test_delete_batch_uses_same_deletion_as_single_row(db_conn, tmp_path, monkeypatch):
     """Ni SQL propio ni otra regla: cada elemento pasa por delete_upload_job con el token de siempre."""
-    from emuwarez_uploadrr.services import upload_execution
+    from emuwarr.services import upload_execution
     llamadas = []
     original = upload_execution.delete_upload_job
 
@@ -446,7 +446,7 @@ def test_api_deletes_the_batch(client, auth_headers, db_conn, tmp_path):
 
 
 def test_gate_reads_limit_once_per_second_and_forgets_it_when_emptied(monkeypatch):
-    from emuwarez_uploadrr.services.upload_execution import concurrencia
+    from emuwarr.services.upload_execution import concurrencia
     lecturas = []
     monkeypatch.setattr(concurrencia, "get_upload_max_concurrent", lambda conn=None: lecturas.append(1) or 1)
     puerta = concurrencia._UploadConcurrencyGate()
@@ -523,7 +523,7 @@ LISTO = {"checks": [{"id": "accesible", "label": "El archivo es accesible", "sta
 @pytest.fixture
 def sin_comprobaciones(monkeypatch):
     """Claves configuradas y contenido apto: cada test decide qué falla."""
-    from emuwarez_uploadrr.services import upload_checks, upload_queue
+    from emuwarr.services import upload_checks, upload_queue
     monkeypatch.setattr(upload_queue, "_season_upload_preconditions", lambda conn, *_tracker: [])
     contenido = {}
     monkeypatch.setattr(upload_checks, "run_upload_checks",
@@ -573,7 +573,7 @@ def test_enqueue_batch_skips_each_invalid_item_without_failing_the_rest(db_conn,
     sin_comprobaciones[sin_castellano] = {
         "checks": [{"id": "spanish", "label": "No tiene castellano", "status": "fail", "message": "Sin pista"}],
         "ready": False}
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     original = upload_queue.queue_upload_for_item
 
     def queue(item_id, **kw):
@@ -617,7 +617,7 @@ def test_double_click_skips_all_the_second_time(db_conn, tmp_path, sin_comprobac
 
 
 def test_missing_key_rejects_whole_batch(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     monkeypatch.setattr(upload_queue, "_season_upload_preconditions",
                         lambda conn, *_tracker: ["API key de TMDb no configurada."])
     with pytest.raises(batches.BatchRejected) as e:
@@ -635,7 +635,7 @@ def test_batch_size_cap(db_conn):
 
 def test_each_item_carries_request_checks_and_provider_only_in_packs(
         db_conn, tmp_path, sin_comprobaciones, monkeypatch):
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     llamadas = []
     monkeypatch.setattr(upload_queue, "queue_upload_for_item",
                         lambda item_id, **kw: llamadas.append((item_id, kw)) or {"status": "queued", "job": {"id": 1}})
@@ -651,9 +651,9 @@ def test_each_item_carries_request_checks_and_provider_only_in_packs(
 
 
 def _peticion_compatible(conn, emu_id: str, cruce: int, tracker: str = "emu") -> int:
-    from emuwarez_uploadrr.models import RequestItem
-    from emuwarez_uploadrr.services.requests import upsert_request
-    from emuwarez_uploadrr.services.trackers import TRACKERS
+    from emuwarr.models import RequestItem
+    from emuwarr.services.requests import upsert_request
+    from emuwarr.services.trackers import TRACKERS
     rid = upsert_request(conn, RequestItem(id=None, emu_id=emu_id, title=f"Petición {emu_id}", emu_status="Sin llenar",
                                            url=f"https://emu-warez.com/requests/{emu_id}"), tracker=TRACKERS[tracker])
     conn.execute("INSERT INTO request_matches (library_item_id, request_item_id, status, confidence) "
@@ -719,7 +719,7 @@ def test_each_upload_links_its_trackers_request(db_conn, tmp_path, sin_comprobac
 
 
 def test_if_request_lookup_fails_it_uploads_anyway_without_it(db_conn, tmp_path, sin_comprobaciones, monkeypatch):
-    from emuwarez_uploadrr.services import requests as reqs
+    from emuwarr.services import requests as reqs
 
     def rota(conn, item_id, tracker):
         raise RuntimeError("boom")
@@ -734,7 +734,7 @@ def test_if_request_lookup_fails_it_uploads_anyway_without_it(db_conn, tmp_path,
 
 def test_fields_saved_as_save_fields_and_not_if_item_is_skipped(db_conn, tmp_path, sin_comprobaciones,
                                                                 monkeypatch):
-    from emuwarez_uploadrr.services import nomenclature, source_assistant
+    from emuwarr.services import nomenclature, source_assistant
     guardados = []
     monkeypatch.setattr(source_assistant, "update_nomenclature_fields_preview",
                         lambda item_id, campos, conn=None: {"torrent_name": "X"})
@@ -780,7 +780,7 @@ def test_api_validates_the_batch(client, auth_headers, db_conn, tmp_path, monkey
                        headers=auth_headers).status_code == 422  # sin comprobaciones
     assert client.post("/api/uploads/lote", json={"elementos": [_el(1)]}).status_code == 401
 
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     monkeypatch.setattr(upload_queue, "_season_upload_preconditions", lambda conn, *_tracker: ["Ruta de Uploadrr no existe: /x"])
     resp = client.post("/api/uploads/lote", json={"elementos": [_el(_peli(db_conn, tmp_path))]}, headers=auth_headers)
     assert (resp.status_code, resp.json()["detail"]) == (409, ["Ruta de Uploadrr no existe: /x"])
@@ -791,7 +791,7 @@ def test_api_validates_the_batch(client, auth_headers, db_conn, tmp_path, monkey
 # ---------------------------------------------------------------------------
 
 def _clave(conn, tracker_id: str) -> None:
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(conn, f"{tracker_id}.api_key", "clave")
     conn.commit()
 
@@ -833,7 +833,7 @@ def test_what_a_tracker_does_not_accept_is_skipped_only_for_it(db_conn, tmp_path
 @pytest.mark.parametrize("kind", ["movie", "episode"])
 def test_tracker_selection_uses_the_pending_source(db_conn, tmp_path, sin_comprobaciones, kind, monkeypatch):
     from dataclasses import replace
-    from emuwarez_uploadrr.services import trackers
+    from emuwarr.services import trackers
 
     site = replace(trackers.obtener("dark"), group_only_types=(("GRUPO", ("webdl",)),))
     monkeypatch.setitem(trackers.TRACKERS, "dark", site)
@@ -876,7 +876,7 @@ def test_what_a_tracker_already_has_is_skipped_only_for_it(db_conn, tmp_path, si
 
 def test_a_tracker_that_already_has_it_does_not_judge_the_content(db_conn, tmp_path, sin_comprobaciones, monkeypatch):
     """Its rules don't matter when it won't get the upload: they blocked it for the tracker that would."""
-    from emuwarez_uploadrr.services import upload_checks
+    from emuwarr.services import upload_checks
     judges = []
     monkeypatch.setattr(upload_checks, "run_upload_checks",
                         lambda *a, tracker, **k: judges.append(tracker) or {"ready": tracker == "nobs", "checks": []})
@@ -890,7 +890,7 @@ def test_a_tracker_that_already_has_it_does_not_judge_the_content(db_conn, tmp_p
 
 
 def test_a_tracker_with_an_uncertain_upload_does_not_judge_the_content(db_conn, tmp_path, sin_comprobaciones, monkeypatch):
-    from emuwarez_uploadrr.services import upload_checks
+    from emuwarr.services import upload_checks
     judges = []
     monkeypatch.setattr(upload_checks, "run_upload_checks",
                         lambda *a, tracker, **k: judges.append(tracker) or {"ready": tracker == "nobs", "checks": []})
@@ -911,7 +911,7 @@ def test_a_tracker_with_an_uncertain_upload_does_not_judge_the_content(db_conn, 
 @pytest.mark.parametrize("already", [True, False])
 def test_a_tracker_stopped_by_the_brake_does_not_judge_the_content(
         db_conn, tmp_path, sin_comprobaciones, monkeypatch, already):
-    from emuwarez_uploadrr.services import upload_checks
+    from emuwarr.services import upload_checks
     judges = []
     monkeypatch.setattr(upload_checks, "run_upload_checks",
                         lambda *a, tracker, **k: judges.append(tracker) or {"ready": tracker == "nobs", "checks": []})
@@ -933,7 +933,7 @@ def test_a_tracker_stopped_by_the_brake_does_not_judge_the_content(
 
 
 def test_what_all_already_have_writes_nothing(db_conn, tmp_path, sin_comprobaciones, monkeypatch):
-    from emuwarez_uploadrr.services import nomenclature
+    from emuwarr.services import nomenclature
     monkeypatch.setattr(nomenclature, "save_manual_nomenclature_fields", lambda *a, **k: pytest.fail("guardó campos"))
     _clave(db_conn, "nobs")
     peli = _con_castellano(db_conn, _peli(db_conn, tmp_path))
@@ -945,7 +945,7 @@ def test_what_all_already_have_writes_nothing(db_conn, tmp_path, sin_comprobacio
 
 
 def test_if_only_accepting_tracker_already_has_it_writes_nothing(db_conn, tmp_path, sin_comprobaciones, monkeypatch):
-    from emuwarez_uploadrr.services import nomenclature
+    from emuwarr.services import nomenclature
     monkeypatch.setattr(nomenclature, "save_manual_nomenclature_fields", lambda *a, **k: pytest.fail("guardó campos"))
     _clave(db_conn, "nobs")
     sin_idiomas = _peli(db_conn, tmp_path, audio=None)  # eMuwarez la admite y N.O.B.S no
@@ -968,7 +968,7 @@ def test_what_is_skipped_for_the_item_is_skipped_for_every_tracker(db_conn, tmp_
 
 
 def test_content_is_checked_with_first_trackers_rules(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_checks, upload_queue
+    from emuwarr.services import upload_checks, upload_queue
     monkeypatch.setattr(upload_queue, "_season_upload_preconditions", lambda conn, *_tracker: [])
     trackers_mirados = []
 
@@ -992,7 +992,7 @@ def test_content_is_checked_with_first_trackers_rules(db_conn, tmp_path, monkeyp
     ("jpn", "emu", [("emu", "queued"), ("mnv", "blocked")]),
 ])
 def test_checks_go_with_the_first_that_accepts_it(db_conn, tmp_path, monkeypatch, audio, mirado, estados):
-    from emuwarez_uploadrr.services import upload_checks, upload_queue
+    from emuwarr.services import upload_checks, upload_queue
     monkeypatch.setattr(upload_queue, "_season_upload_preconditions", lambda conn, *_tracker: [])
     trackers_mirados = []
 
@@ -1045,7 +1045,7 @@ def test_eMuwarez_goes_first_even_if_it_arrives_later(db_conn, tmp_path, sin_com
 
 def test_if_enqueue_to_a_tracker_fails_earlier_ones_stay_enqueued(db_conn, tmp_path, sin_comprobaciones,
                                                                           monkeypatch):
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     _clave(db_conn, "nobs")
     peli = _con_castellano(db_conn, _peli(db_conn, tmp_path))
     original = upload_queue.queue_upload_for_item
@@ -1069,7 +1069,7 @@ def test_if_enqueue_to_a_tracker_fails_earlier_ones_stay_enqueued(db_conn, tmp_p
 
 def test_run_carries_each_packs_edits_and_summary_tags(db_conn, tmp_path, sin_comprobaciones,
                                                                          monkeypatch):
-    from emuwarez_uploadrr.services import tracker_rules, upload_queue
+    from emuwarr.services import tracker_rules, upload_queue
     llamadas, idiomas_mirados = [], []
     monkeypatch.setattr(upload_queue, "queue_upload_for_item",
                         lambda item_id, **kw: llamadas.append((item_id, kw)) or {"status": "queued", "job": {"id": 1}})
@@ -1095,16 +1095,16 @@ def test_run_carries_each_packs_edits_and_summary_tags(db_conn, tmp_path, sin_co
 
 
 def test_content_is_checked_against_the_source_to_be_saved(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_checks, upload_queue
+    from emuwarr.services import upload_checks, upload_queue
     monkeypatch.setattr(upload_queue, "_season_upload_preconditions", lambda conn, *_tracker: [])
     mirados = []
     monkeypatch.setattr(upload_checks, "run_upload_checks",
                         lambda conn, item_id, scope="all", **kw: mirados.append(kw.get("ajustes")) or LISTO)
     monkeypatch.setattr(upload_queue, "queue_upload_for_item",
                         lambda item_id, **kw: {"status": "queued", "job": {"id": 1}})
-    monkeypatch.setattr("emuwarez_uploadrr.services.source_assistant.update_nomenclature_fields_preview",
+    monkeypatch.setattr("emuwarr.services.source_assistant.update_nomenclature_fields_preview",
                         lambda item_id, campos, conn=None: {})
-    monkeypatch.setattr("emuwarez_uploadrr.services.nomenclature.save_manual_nomenclature_fields",
+    monkeypatch.setattr("emuwarr.services.nomenclature.save_manual_nomenclature_fields",
                         lambda item_id, campos, preview, conn=None: None)
     a, b = _peli(db_conn, tmp_path, "A"), _peli(db_conn, tmp_path, "B")
 
@@ -1141,7 +1141,7 @@ def test_api_validates_the_run(client, auth_headers, db_conn, tmp_path, monkeypa
     demasiados = [_el(1)] * (batches.MAX_RUN_ITEMS + 1)
     assert client.post("/api/uploads/tanda", json={"elementos": demasiados}, headers=auth_headers).status_code == 422
 
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     monkeypatch.setattr(upload_queue, "_season_upload_preconditions", lambda conn, *_tracker: ["Ruta de Uploadrr no existe: /x"])
     resp = client.post("/api/uploads/tanda", json={"elementos": [_el(_peli(db_conn, tmp_path))]}, headers=auth_headers)
     assert (resp.status_code, resp.json()["detail"]) == (409, ["Ruta de Uploadrr no existe: /x"])

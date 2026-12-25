@@ -5,10 +5,10 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services import media_info_service, season_pack, source_assistant
-from emuwarez_uploadrr.services.path_mapping import resolve_local_path
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.database import connect, init_db
+from emuwarr.services import media_info_service, season_pack, source_assistant
+from emuwarr.services.path_mapping import resolve_local_path
+from emuwarr.services.settings import set_setting
 
 
 # ---- Windows paths --------------------------------------------------------------------------------------------------
@@ -64,7 +64,7 @@ def test_path_mapping_posix_source_with_a_backslash_keeps_it_literal():
 ])
 def test_path_mapping_rename_keeps_the_arr_folder(raw, expected):
     """After a rename in the uploads folder the stored path stays in Radarr/Sonarr's form, folder included."""
-    from emuwarez_uploadrr.services.nomenclature import destino_arr
+    from emuwarr.services.nomenclature import destino_arr
     assert destino_arr(raw, "Nuevo.mkv") == expected
 
 
@@ -103,7 +103,7 @@ def mapped_to_a_subfolder(isolated_db, monkeypatch):
 
 
 def test_path_mapping_once_for_the_nomenclature_mediainfo(mapped_to_a_subfolder):
-    from emuwarez_uploadrr.services.nomenclature import build_nomenclature_proposal
+    from emuwarr.services.nomenclature import build_nomenclature_proposal
     conn, stored, seen = mapped_to_a_subfolder
     item_id = conn.execute(
         "INSERT INTO library_items (item_type, title, year, local_status, request_status, path) "
@@ -142,7 +142,7 @@ def test_path_mapping_once_for_the_pack_mediainfo_view(mapped_to_a_subfolder, mo
 
 @pytest.fixture
 def integrity_step(mapped_to_a_subfolder, monkeypatch):
-    from emuwarez_uploadrr.services import mkv_remux, upload_execution, upload_queue
+    from emuwarr.services import mkv_remux, upload_execution, upload_queue
     failures: list[str] = []
     monkeypatch.setattr(upload_queue, "_fail", lambda job_id, message, **kw: failures.append(message))
     monkeypatch.setattr(upload_queue, "_fuera_de_raices", lambda path, conn: False)

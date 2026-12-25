@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.i18n import set_language
+from emuwarr.i18n import set_language
 from tests.http_falso import respuesta, tiempo_agotado
 
 
@@ -13,14 +13,14 @@ def english():
 
 
 def test_spanish_stays_the_default():
-    from emuwarez_uploadrr.integrations.base import normalize_base_url, IntegrationError
+    from emuwarr.integrations.base import normalize_base_url, IntegrationError
 
     with pytest.raises(IntegrationError, match="URL vacía"):
         normalize_base_url("")
 
 
 def test_an_integration_error_in_english(english, http_falso):
-    from emuwarez_uploadrr.integrations.base import IntegrationError, normalize_base_url, request_json
+    from emuwarr.integrations.base import IntegrationError, normalize_base_url, request_json
 
     with pytest.raises(IntegrationError, match="Empty URL"):
         normalize_base_url("")
@@ -33,9 +33,9 @@ def test_an_integration_error_in_english(english, http_falso):
 
 
 def test_a_rejection_message_from_the_tracker_in_english(english):
-    from emuwarez_uploadrr.integrations import cliente_unit3d
-    from emuwarez_uploadrr.integrations.base import IntegrationError
-    from emuwarez_uploadrr.integrations.emu import mensaje_de_rechazo
+    from emuwarr.integrations import cliente_unit3d
+    from emuwarr.integrations.base import IntegrationError
+    from emuwarr.integrations.emu import mensaje_de_rechazo
 
     exc = IntegrationError("x", status=401, tipo_respuesta=cliente_unit3d.JSON)
     assert mensaje_de_rechazo(exc, "eMuwarez") == "eMuwarez does not accept the API key: it is invalid or has expired"
@@ -44,7 +44,7 @@ def test_a_rejection_message_from_the_tracker_in_english(english):
 
 
 def test_qbittorrent_wrong_credentials_in_english(english, http_falso):
-    from emuwarez_uploadrr.integrations import qbittorrent as qb
+    from emuwarr.integrations import qbittorrent as qb
 
     http_falso.responde(respuesta(200, cuerpo="Fails."))
     r = qb.qbit_test_connection("http://qbit", "8080", "admin", "bad")
@@ -65,7 +65,7 @@ def test_qbittorrent_wrong_credentials_in_english(english, http_falso):
 
 
 def test_test_connection_results_in_english(english, http_falso):
-    from emuwarez_uploadrr.services.integration_tests import test_arr_connection, test_tmdb_connection
+    from emuwarr.services.integration_tests import test_arr_connection, test_tmdb_connection
 
     assert test_tmdb_connection(api_key="")["message"] == "TMDb API key not configured"
 
@@ -87,13 +87,13 @@ def test_test_connection_results_in_english(english, http_falso):
 def test_arr_connection_error_is_a_timeout_only_when_flagged(english):
     from unittest.mock import patch
 
-    from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError
-    from emuwarez_uploadrr.services.integration_tests import test_arr_connection
+    from emuwarr.integrations.arr_base import ArrConnectionError
+    from emuwarr.services.integration_tests import test_arr_connection
 
-    with patch("emuwarez_uploadrr.integrations.arr_base.arr_request",
+    with patch("emuwarr.integrations.arr_base.arr_request",
                side_effect=ArrConnectionError("Tiempo agotado", tiempo_agotado=True)):
         assert test_arr_connection(kind="radarr", base_url="http://r", api_key="k")["status"] == "timeout"
-    with patch("emuwarez_uploadrr.integrations.arr_base.arr_request", side_effect=ArrConnectionError("Timeout")):
+    with patch("emuwarr.integrations.arr_base.arr_request", side_effect=ArrConnectionError("Timeout")):
         assert test_arr_connection(kind="radarr", base_url="http://r", api_key="k")["status"] == "connection_error"
 
 

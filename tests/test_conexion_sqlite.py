@@ -5,9 +5,9 @@ import sqlite3
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db, set_state
-from emuwarez_uploadrr.services import maintenance_service as mant
-from emuwarez_uploadrr.services import tmdb_titles
+from emuwarr.database import connect, init_db, set_state
+from emuwarr.services import maintenance_service as mant
+from emuwarr.services import tmdb_titles
 
 
 def test_cada_conexion_sale_con_las_pragma_de_la_app(tmp_path):

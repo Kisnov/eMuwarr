@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import json
 import pytest
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services.nomenclature import (
+from emuwarr.database import connect, init_db
+from emuwarr.services.nomenclature import (
     build_nomenclature_proposal,
     validate_nomenclature_preconditions,
     get_latest_nomenclature_proposal,
@@ -19,7 +19,7 @@ def db_conn(tmp_path, monkeypatch):
     # These items point at files that don't exist. With the mediainfo binary installed (CI) such a proposal is one
     # built without MediaInfo and is rebuilt on every call (test_nomenclature_sin_mediainfo.py); here it runs as
     # without the binary, as on a dev machine, so a saved proposal is reused.
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: False)
     db_file = tmp_path / "test.db"
     conn = connect(db_file)
@@ -355,7 +355,7 @@ def test_una_pista_sin_idioma_avisa_y_no_bloquea(db_conn, tmp_path):
     f.write_bytes(b"x")
     item_id = _insert_item(db_conn, path=str(f))
     informe = {"available": True, "rows": [], "audio_summary": "ESP DD 5.1", "pistas_sin_idioma": [2, 3]}
-    with patch("emuwarez_uploadrr.services.media_info_service.build_mediainfo_report", return_value=informe):
+    with patch("emuwarr.services.media_info_service.build_mediainfo_report", return_value=informe):
         prop = build_nomenclature_proposal(item_id, conn=db_conn, guardar=False)
     assert prop["status"] != "blocked"
     assert "Las pistas de audio 2, 3 no tienen idioma" in prop["warnings_json"]
@@ -370,20 +370,20 @@ def test_si_ninguna_pista_tiene_idioma_no_se_cuela_el_de_radarr(db_conn, tmp_pat
     item_id = _insert_item(db_conn, path=str(f))
     db_conn.execute("UPDATE library_items SET audio_codec='AC3', audio_languages='spa' WHERE id=?", (item_id,))
     informe = {"available": True, "rows": [], "audio_summary": None, "pistas_sin_idioma": [1]}
-    with patch("emuwarez_uploadrr.services.media_info_service.build_mediainfo_report", return_value=informe):
+    with patch("emuwarr.services.media_info_service.build_mediainfo_report", return_value=informe):
         prop = build_nomenclature_proposal(item_id, conn=db_conn, guardar=False)
     assert prop["audio_summary"] is None and "ESP" not in prop["proposed_torrent_name"]
 
 
 def test_un_proveedor_solo_en_una_carpeta_es_debil_y_no_se_aplica():
-    from emuwarez_uploadrr.services.nomenclature import detectar_proveedor
+    from emuwarr.services.nomenclature import detectar_proveedor
     item = {"path": "/series/Serie FLMN/Season 1/Serie.S01E01.1080p.WEB-DL.mkv"}
     assert detectar_proveedor(item, "WEB-DL") == ("FLMN", "carpeta")
     assert _infer_provider_from_item(item, "WEB-DL") is None
 
 
 def test_el_proveedor_del_nombre_gana_al_de_la_carpeta():
-    from emuwarez_uploadrr.services.nomenclature import detectar_proveedor
+    from emuwarr.services.nomenclature import detectar_proveedor
     item = {"path": "/mnt/NF/Serie/Serie.S01E01.1080p.FLMN.WEB-DL.mkv"}
     assert detectar_proveedor(item, "WEB-DL") == ("FLMN", "nombre")
 
@@ -402,7 +402,7 @@ def test_la_propuesta_avisa_del_proveedor_que_solo_esta_en_la_carpeta(db_conn):
 
 
 def test_una_propuesta_guardada_con_reglas_viejas_se_rehace(db_conn):
-    from emuwarez_uploadrr.services import nomenclature as nom
+    from emuwarr.services import nomenclature as nom
     cursor = db_conn.execute(
         """INSERT INTO library_items (item_type, title, local_status, request_status, path, quality)
            VALUES ('movie', 'Ad Astra', 'Disponible', 'Sin petición',
@@ -420,7 +420,7 @@ def test_una_propuesta_guardada_con_reglas_viejas_se_rehace(db_conn):
 
 
 def _save_by_hand(conn, item_id, **campos):
-    from emuwarez_uploadrr.services.nomenclature import save_manual_nomenclature_fields
+    from emuwarr.services.nomenclature import save_manual_nomenclature_fields
     fields = {"title": "Peli", "year": 2020, "resolution": "1080p", "source": "WEB-DL", "dynamic_range": "HDR",
               "video_codec": "HEVC", "audio_summary": "ESP DD+ 5.1", "subs": "SUBS", "tag": "GRUPO", **campos}
     save_manual_nomenclature_fields(item_id, fields, {"torrent_name": "Peli a mano", "internal_mkv_title": "Peli.a.mano"},

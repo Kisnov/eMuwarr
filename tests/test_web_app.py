@@ -123,7 +123,7 @@ def test_logs_endpoint_returns_captured_records(client, auth_headers):
 # ---------------------------------------------------------------------------
 
 def test_openapi_schema(isolated_db, monkeypatch):
-    from emuwarez_uploadrr.web.app import create_app
+    from emuwarr.web.app import create_app
     monkeypatch.setenv("EMUWARR_API_DOCS", "1")
     response = TestClient(create_app()).get("/api/openapi.json")
     assert response.status_code == 200
@@ -138,7 +138,7 @@ def test_openapi_schema(isolated_db, monkeypatch):
 def test_health_works_without_frontend_dist(isolated_db):
     """create_app() must not fail if frontend/dist does not exist."""
     import os
-    from emuwarez_uploadrr.web.app import create_app as _create_app
+    from emuwarr.web.app import create_app as _create_app
     # Create app without touching FRONTEND_DIST — it may or may not exist
     app = _create_app()
     os.environ["CONFIG_DIR"] = str(isolated_db)

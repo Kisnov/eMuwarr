@@ -6,10 +6,10 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, get_json_state, init_db
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import emu_torrent_stats, my_torrents, notification_center, upload_followup
-from emuwarez_uploadrr.services.settings import get_setting_raw, set_setting
+from emuwarr.database import connect, db_path, get_json_state, init_db
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import emu_torrent_stats, my_torrents, notification_center, upload_followup
+from emuwarr.services.settings import get_setting_raw, set_setting
 
 START = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
 

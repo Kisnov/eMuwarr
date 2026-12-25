@@ -55,9 +55,9 @@ def test_requests_list_empty(client, auth_headers):
 
 def test_requests_list_with_data(client, auth_headers, isolated_db):
     """Seed a request item and check it appears in the list."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.requests import upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.requests import upsert_request
+    from emuwarr.models import RequestItem
     import os
     os.environ["CONFIG_DIR"] = str(isolated_db)
     conn = connect()
@@ -86,9 +86,9 @@ def test_requests_list_shows_reclamado_with_no_library_match(client, auth_header
     """A request can be Reclamado on eMuwarez with zero library candidates
     (no request_matches row at all) — the tracker's own state must still
     surface instead of silently reading as 'Sin coincidencia'."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.requests import upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.requests import upsert_request
+    from emuwarr.models import RequestItem
     import os
     os.environ["CONFIG_DIR"] = str(isolated_db)
     conn = connect()
@@ -121,9 +121,9 @@ def test_requests_expose_the_origin_instance(client, auth_headers, isolated_db):
     """Columna Origen de la tabla y campo Origen de la ficha: la instancia de
     Radarr/Sonarr del item cruzado. Sin cruce viene en None y la UI pinta un
     guion, que es el caso "No importada"."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.requests import upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.requests import upsert_request
+    from emuwarr.models import RequestItem
     import os
     os.environ["CONFIG_DIR"] = str(isolated_db)
     conn = connect()
@@ -175,9 +175,9 @@ def test_requests_list_no_library_match_is_filterable(client, auth_headers, isol
     by. 'Sin llenar' is the regression case; the others guard the branches
     around it.
     """
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.requests import upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.requests import upsert_request
+    from emuwarr.models import RequestItem
     import os
     os.environ["CONFIG_DIR"] = str(isolated_db)
     conn = connect()
@@ -206,9 +206,9 @@ def test_requests_list_no_library_match_is_filterable(client, auth_headers, isol
 
 
 def test_requests_list_search(client, auth_headers, isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.requests import upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.requests import upsert_request
+    from emuwarr.models import RequestItem
     import os
     os.environ["CONFIG_DIR"] = str(isolated_db)
     conn = connect()
@@ -224,9 +224,9 @@ def test_requests_list_search(client, auth_headers, isolated_db):
 
 
 def test_requests_list_pagination(client, auth_headers, isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.requests import upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.requests import upsert_request
+    from emuwarr.models import RequestItem
     import os
     os.environ["CONFIG_DIR"] = str(isolated_db)
     conn = connect()
@@ -249,9 +249,9 @@ def test_requests_list_column_filters_take_several_values(client, auth_headers, 
     """Los filtros de columna de Peticiones, como los de Biblioteca: varios valores en una columna
     suman (OR), columnas distintas restringen (AND). «Cualquiera» es la petición sin resolución
     o source pedidos, que antes no se podía filtrar, y Origen filtra por la instancia del cruce."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.requests import upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.requests import upsert_request
+    from emuwarr.models import RequestItem
     import os
     os.environ["CONFIG_DIR"] = str(isolated_db)
     conn = connect()
@@ -311,7 +311,7 @@ def test_requests_sync_no_api_key_returns_502(client, auth_headers):
 def test_requests_sync_throttled(client, auth_headers, isolated_db, monkeypatch):
     """After a successful sync, a second sync without force should be throttled."""
     import os, datetime as dt
-    from emuwarez_uploadrr.database import connect, init_db, set_state
+    from emuwarr.database import connect, init_db, set_state
     os.environ["CONFIG_DIR"] = str(isolated_db)
     conn = connect()
     init_db(conn)
@@ -322,7 +322,7 @@ def test_requests_sync_throttled(client, auth_headers, isolated_db, monkeypatch)
     conn.close()
 
     # Now try to sync — should be throttled
-    from emuwarez_uploadrr.services.requests import can_sync_requests
+    from emuwarr.services.requests import can_sync_requests
     conn2 = connect()
     init_db(conn2)
     can, wait = can_sync_requests(conn2, force=False)
@@ -355,9 +355,9 @@ def test_requests_detail_not_found(client, auth_headers):
 def _seed_matched_request(isolated_db, *, title="One Piece", year=1999, req_scope="season", req_season=1):
     """Seed a library item + request + request_matches row linking them —
     same shape as a real request matched against Biblioteca content."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.requests import upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.requests import upsert_request
+    from emuwarr.models import RequestItem
     import os
     os.environ["CONFIG_DIR"] = str(isolated_db)
     conn = connect()
@@ -409,9 +409,9 @@ def test_requests_detail_includes_library_year_and_display_title(client, auth_he
 
 
 def test_requests_detail_found(client, auth_headers, isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.requests import upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.requests import upsert_request
+    from emuwarr.models import RequestItem
     import os
     os.environ["CONFIG_DIR"] = str(isolated_db)
     conn = connect()
@@ -469,7 +469,7 @@ def test_mixed_season_values_against_a_request(pide_res, pide_src, tengo_res, te
 
     Esto funcionaba ya, pero no lo fijaba ningún test y es fácil de romper sin
     querer tocando los comparadores."""
-    from emuwarez_uploadrr.services.compatibility import classify_request_match
+    from emuwarr.services.compatibility import classify_request_match
     req = {"title": "X", "requested_resolution": pide_res, "requested_source": pide_src, "tmdb_id": "1"}
     item = {"title": "X", "resolution": tengo_res, "source": tengo_src,
             "tmdb_id": "1", "local_status": "Disponible"}
@@ -477,10 +477,10 @@ def test_mixed_season_values_against_a_request(pide_res, pide_src, tengo_res, te
 
 
 def test_same_category_can_mean_series_or_both_on_different_trackers(client, auth_headers, isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.models import RequestItem
-    from emuwarez_uploadrr.services.requests import upsert_request
-    from emuwarez_uploadrr.services.trackers import IHD, LT
+    from emuwarr.database import connect, init_db
+    from emuwarr.models import RequestItem
+    from emuwarr.services.requests import upsert_request
+    from emuwarr.services.trackers import IHD, LT
 
     conn = connect()
     init_db(conn)
@@ -499,9 +499,9 @@ def test_same_category_can_mean_series_or_both_on_different_trackers(client, aut
 
 
 def test_requests_dicen_de_que_tracker_son(client, auth_headers, isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.requests import upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.requests import upsert_request
+    from emuwarr.models import RequestItem
     import os
     os.environ["CONFIG_DIR"] = str(isolated_db)
     conn = connect()

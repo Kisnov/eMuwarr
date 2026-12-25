@@ -22,8 +22,8 @@ def _fila(conn, item_type, title, *, parent_id=None, season=None, episode=None, 
 
 def _peticion(conn, emu_id, title, *, author="Gabriel", visible=True, points=1000, scope=None, season=None,
               episode=None, url=None):
-    from emuwarez_uploadrr.models import RequestItem
-    from emuwarez_uploadrr.services.requests import upsert_request
+    from emuwarr.models import RequestItem
+    from emuwarr.services.requests import upsert_request
     return upsert_request(conn, RequestItem(
         id=None, emu_id=emu_id, title=title, points=points, created_at="2026-04-19T10:00:00Z",
         emu_status="Sin llenar", url=url or f"https://emu-warez.com/requests/{emu_id}",
@@ -32,8 +32,8 @@ def _peticion(conn, emu_id, title, *, author="Gabriel", visible=True, points=100
 
 @pytest.fixture
 def base(client, auth_headers):
-    from emuwarez_uploadrr.database import connect, db_path, init_db
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import connect, db_path, init_db
+    from emuwarr.services.settings import set_setting
     conn = connect(db_path())
     init_db(conn)
     set_setting(conn, "emu.username", "gabriel")
@@ -219,7 +219,7 @@ def test_la_lista_no_trae_la_peticion(base):
 def test_el_cruce_guarda_la_de_temporada_en_la_temporada_y_la_serie_la_ve_debajo(base):
     """Por el camino real: _guardar_casamientos escribe la petición de temporada en la fila de la temporada
     (_scoped_library_id), no en la serie; la ficha de la serie la encuentra debajo."""
-    from emuwarez_uploadrr.services.requests import _guardar_casamientos, _scoped_library_id
+    from emuwarr.services.requests import _guardar_casamientos, _scoped_library_id
     conn, client, cab = base
     serie = _fila(conn, "series", "Severance")
     t1 = _fila(conn, "season", "Temporada 1", parent_id=serie, season=1)
@@ -278,7 +278,7 @@ def test_la_lista_dice_de_quien_hereda_la_peticion_una_temporada_o_un_capitulo(b
 
 
 def test_la_peticion_heredada_de_una_pagina_es_una_sola_consulta(base):
-    from emuwarez_uploadrr.services.requests import peticiones_heredadas
+    from emuwarr.services.requests import peticiones_heredadas
     conn, _, _ = base
     rid = _peticion(conn, "650", "Larga")
     serie = _fila(conn, "series", "Larga", request_id=rid, request_status="Compatible")

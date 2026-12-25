@@ -18,8 +18,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from emuwarez_uploadrr import database
-from emuwarez_uploadrr.database import (
+from emuwarr import database
+from emuwarr.database import (
     SCHEMA_VERSION,
     _anadir_columna,
     connect,
@@ -31,7 +31,7 @@ from emuwarez_uploadrr.database import (
     preparar_base,
     set_state,
 )
-from emuwarez_uploadrr.services import backup_service
+from emuwarr.services import backup_service
 
 
 @pytest.fixture(autouse=True)

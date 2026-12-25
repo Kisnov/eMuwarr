@@ -7,8 +7,8 @@ upload, with fewer) doesn't spam.
 """
 from __future__ import annotations
 
-from emuwarez_uploadrr.services.emu_catalog import _notify_if_unique_content_changed
-from emuwarez_uploadrr.services.notification_center import list_notifications
+from emuwarr.services.emu_catalog import _notify_if_unique_content_changed
+from emuwarr.services.notification_center import list_notifications
 
 
 # has_spanish_ok=1 by default: "contenido único" only counts what could
@@ -98,7 +98,7 @@ def test_fewer_unique_items_do_not_notify(db_conn):
 def test_discord_only_notice_commits_before_posting(db_conn, monkeypatch):
     """With the bell not keeping the event and Discord taking it, the caller's pending writes (the stored counts) are
     committed before the post: the write lock is not held during the network call."""
-    from emuwarez_uploadrr.services import notification_center as nc
+    from emuwarr.services import notification_center as nc
 
     in_transaction: list[bool] = []
     monkeypatch.setattr(nc, "_ui_stores", lambda conn, event: False)

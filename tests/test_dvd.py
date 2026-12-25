@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.services import disc_info, full_disc, media_info_service, upload_folder
+from emuwarr.services import disc_info, full_disc, media_info_service, upload_folder
 
 
 pytestmark = pytest.mark.usefixtures("no_english_title")
@@ -75,7 +75,7 @@ def test_a_dvd_is_fdvd_and_a_blu_ray_full_bluray(tmp_path):
     assert full_disc.disc_source("/m/Dune/BDMV/STREAM/00800.m2ts") == "Full BluRay"
     assert full_disc.disc_source(str(tmp_path / "missing.iso")) == "Full BluRay"
     assert full_disc.disc_source("/m/Dune.mkv") is None
-    from emuwarez_uploadrr.services.nomenclature import _infer_source_from_item
+    from emuwarr.services.nomenclature import _infer_source_from_item
     assert _infer_source_from_item({"path": "/m/Amelie.2001.1080p.BluRay/VIDEO_TS/VTS_01_1.VOB"}) == "FDVD"
 
 
@@ -164,7 +164,7 @@ def test_a_dvd_image_is_told_from_a_blu_ray_one(tmp_path):
     assert [full_disc.is_dvd_image(str(p)) for p in (dvd, other, blu_ray, tmp_path / "missing.iso")] == [
         True, False, False, False]
     assert full_disc.disc_source(str(dvd)) == "FDVD"
-    from emuwarez_uploadrr.services.uploadrr_contract import motivo_formato_no_subible
+    from emuwarr.services.uploadrr_contract import motivo_formato_no_subible
     assert motivo_formato_no_subible(str(dvd)).startswith("Es un DVD en ISO")
     assert motivo_formato_no_subible(str(blu_ray)) is None
 
@@ -172,7 +172,7 @@ def test_a_dvd_image_is_told_from_a_blu_ray_one(tmp_path):
 def test_a_blu_ray_image_with_an_iso_9660_bridge_is_held_back(tmp_path):
     # go-bdinfo stops at an ISO 9660 descriptor before the UDF ones (genisoimage -udf writes one), so Uploadrr's BDInfo
     # step would fail after the screenshots: the app says so before the upload instead.
-    from emuwarez_uploadrr.services.uploadrr_contract import motivo_formato_no_subible
+    from emuwarr.services.uploadrr_contract import motivo_formato_no_subible
     bridged, pure = tmp_path / "Dune.iso", tmp_path / "Arrival.iso"
     _iso9660(bridged, ["BDMV", "CERTIFICATE"])
     pure.write_bytes(bytes(16 * 2048) + b"\0BEA01\1".ljust(2048, b"\0") + b"\0NSR02\1".ljust(2048, b"\0"))
@@ -204,7 +204,7 @@ def test_a_name_longer_than_its_record_is_not_read_into_the_next(tmp_path):
 
 
 def test_a_dvd_with_a_lower_case_ifo_is_held_back(tmp_path):
-    from emuwarez_uploadrr.services.uploadrr_contract import motivo_formato_no_subible
+    from emuwarr.services.uploadrr_contract import motivo_formato_no_subible
     vob = _dvd(tmp_path / "Amelie")
     assert motivo_formato_no_subible(str(vob)) is None
     (vob.parent / "VTS_01_0.IFO").rename(vob.parent / "vts_01_0.ifo")
@@ -221,7 +221,7 @@ def test_lower_case_vobs_are_not_a_disc(tmp_path):
 
 @pytest.mark.parametrize("inner", ["VIDEO_TS", "AUDIO_TS"])
 def test_a_manual_folder_set_to_the_disc_s_own_folder(tmp_path, monkeypatch, inner):
-    from emuwarez_uploadrr.services.library import carpeta
+    from emuwarr.services.library import carpeta
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     vob = _dvd(tmp_path / "Amelie")
     found = carpeta._videos(str(tmp_path / "Amelie" / inner))
@@ -235,8 +235,8 @@ def test_a_manual_folder_set_to_the_disc_s_own_folder(tmp_path, monkeypatch, inn
 
 
 def test_a_dvd_uploads_alone_but_never_in_a_pack():
-    from emuwarez_uploadrr.services.tracker_rules import non_mkv_notice
-    from emuwarez_uploadrr.services.uploadrr_contract import motivo_formato_no_subible
+    from emuwarr.services.tracker_rules import non_mkv_notice
+    from emuwarr.services.uploadrr_contract import motivo_formato_no_subible
     vob = "/m/Amelie/VIDEO_TS/VTS_01_1.VOB"
     assert motivo_formato_no_subible(vob) is None
     assert motivo_formato_no_subible(vob, in_pack=True).startswith("Es un DVD completo (carpeta VIDEO_TS)")
@@ -245,7 +245,7 @@ def test_a_dvd_uploads_alone_but_never_in_a_pack():
 
 
 def test_radarr_calls_a_dvd_folder_fdvd():
-    from emuwarez_uploadrr.integrations import radarr
+    from emuwarr.integrations import radarr
     movie = {"id": 1, "title": "Amelie", "year": 2001, "hasFile": True, "tmdbId": 194,
              "movieFile": {"path": "/movies/Amelie (2001)/VIDEO_TS/VTS_01_1.VOB", "size": 1000,
                            "quality": {"quality": {"name": "DVD-R"}}}}
@@ -253,9 +253,9 @@ def test_radarr_calls_a_dvd_folder_fdvd():
 
 
 def test_the_manual_folder_counts_a_dvd_as_one_film(isolated_db, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.models import InstanceConfig
-    from emuwarez_uploadrr.services.library import carpeta
+    from emuwarr.database import connect, init_db
+    from emuwarr.models import InstanceConfig
+    from emuwarr.services.library import carpeta
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: None)
     library = tmp_path / "lib"
@@ -275,9 +275,9 @@ def test_the_manual_folder_counts_a_dvd_as_one_film(isolated_db, tmp_path, monke
 
 
 def test_a_manual_folder_set_to_video_ts_names_the_film_after_the_disc(isolated_db, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.models import InstanceConfig
-    from emuwarez_uploadrr.services.library import carpeta
+    from emuwarr.database import connect, init_db
+    from emuwarr.models import InstanceConfig
+    from emuwarr.services.library import carpeta
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: None)
     vob = _dvd(tmp_path / "Amelie.2001")
@@ -308,10 +308,10 @@ def test_the_dvd_tree_is_linked_under_the_release_name(tmp_path):
 
 @pytest.mark.usefixtures("ficheros_de_mentira")
 def test_the_queue_hands_uploadrr_the_dvd_folder(isolated_db, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import upload_queue as uq, uploadrr_contract
-    from emuwarez_uploadrr.services.settings import set_setting
-    from emuwarez_uploadrr.services.upload_execution import _upload_concurrency_gate, validate_upload_job_start
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import upload_queue as uq, uploadrr_contract
+    from emuwarr.services.settings import set_setting
+    from emuwarr.services.upload_execution import _upload_concurrency_gate, validate_upload_job_start
 
     db_conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(db_conn)
@@ -341,8 +341,8 @@ def test_the_queue_hands_uploadrr_the_dvd_folder(isolated_db, tmp_path, monkeypa
         seen["errors"] = validate_upload_job_start(job_id, conn=db_conn)["errors"]
         return {"error": None}
 
-    with patch("emuwarez_uploadrr.services.upload_execution.start_upload_job", start), \
-         patch("emuwarez_uploadrr.services.nomenclature.build_nomenclature_apply_plan", lambda *a, **k: plan):
+    with patch("emuwarr.services.upload_execution.start_upload_job", start), \
+         patch("emuwarr.services.nomenclature.build_nomenclature_apply_plan", lambda *a, **k: plan):
         uq._run_queued_job(job_id)
     _upload_concurrency_gate.release()  # the queue hands its slot to Uploadrr's thread, which doesn't exist here
     failure = db_conn.execute("SELECT error_message FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()[0]

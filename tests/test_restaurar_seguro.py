@@ -18,9 +18,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from emuwarez_uploadrr.database import SCHEMA_VERSION, db, get_state, olvidar_esquema, set_state
-from emuwarez_uploadrr.services import backup_service
-from emuwarez_uploadrr.services.backup_service import (
+from emuwarr.database import SCHEMA_VERSION, db, get_state, olvidar_esquema, set_state
+from emuwarr.services import backup_service
+from emuwarr.services.backup_service import (
     RESTORE_CONFIRMATION,
     create_config_backup,
     restore_config_backup,
@@ -322,7 +322,7 @@ def test_restaurar_cierra_las_sesiones_y_conserva_la_contrasena_actual(client, a
 
 
 def test_en_una_instalacion_sin_admin_la_copia_trae_sus_usuarios(cfg, tmp_path):
-    from emuwarez_uploadrr.web.services.auth_service import authenticate, create_user
+    from emuwarr.web.services.auth_service import authenticate, create_user
     with db() as conn:
         create_user(conn, "ana", "Clave1!claveclave")
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
@@ -337,9 +337,9 @@ def test_en_una_instalacion_sin_admin_la_copia_trae_sus_usuarios(cfg, tmp_path):
 
 def test_restaurar_no_repite_la_limpieza_de_enlaces_que_traia_la_copia(cfg, tmp_path, monkeypatch):
     """A link the copy still had to remove may be seeded again since, by an upload the copy does not know."""
-    from emuwarez_uploadrr.database import get_json_state, set_json_state
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_POR_QUITAR
+    from emuwarr.database import get_json_state, set_json_state
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_execution.ciclo_de_vida import ENLACES_POR_QUITAR
     subidas = tmp_path / "subidas"
     subidas.mkdir()
     enlace = subidas / "Peli.mkv"
@@ -358,8 +358,8 @@ def test_restaurar_no_repite_la_limpieza_de_enlaces_que_traia_la_copia(cfg, tmp_
 
 def test_una_clave_cambiada_mientras_se_restaura_no_se_pierde(cfg, tmp_path, monkeypatch):
     """The live users are read before the database is published: a password changed in between aborts the restore."""
-    from emuwarez_uploadrr.services import backup_service as bs
-    from emuwarez_uploadrr.web.services.auth_service import AuthError, authenticate, create_user, update_password
+    from emuwarr.services import backup_service as bs
+    from emuwarr.web.services.auth_service import AuthError, authenticate, create_user, update_password
     with db() as conn:
         ana = create_user(conn, "ana", "Clave1!claveclave")
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
@@ -403,7 +403,7 @@ def test_la_api_no_sale_de_la_carpeta_de_copias(client, auth_headers, isolated_d
 
 
 def test_resolver_copia_solo_devuelve_las_de_la_carpeta(cfg, tmp_path):
-    from emuwarez_uploadrr.services.backup_service import resolver_copia
+    from emuwarr.services.backup_service import resolver_copia
 
     nombre = create_config_backup()["archive_name"]
     assert resolver_copia(nombre) == cfg / "backups" / nombre
@@ -426,7 +426,7 @@ def test_un_nombre_no_canonico_se_rechaza_sin_tocar_la_base(cfg, tmp_path, nombr
 
 
 def test_resolver_copia_no_sigue_un_enlace(cfg, tmp_path):
-    from emuwarez_uploadrr.services.backup_service import resolver_copia
+    from emuwarr.services.backup_service import resolver_copia
 
     fuera = tmp_path / "fuera.tar.gz"
     fuera.write_bytes(b"x")
@@ -450,7 +450,7 @@ def test_una_base_que_no_es_sqlite_no_pisa_una_que_si_lo_es(cfg, tmp_path):
 
 
 def test_una_base_sqlite_truncada_se_rechaza(cfg, tmp_path):
-    from emuwarez_uploadrr.database import db_path
+    from emuwarr.database import db_path
     entera = open(db_path(), "rb").read()
     info = tarfile.TarInfo("emuwarez_uploadrr.db")
     datos = entera[: len(entera) // 2]
@@ -524,7 +524,7 @@ def test_con_una_subida_en_marcha_no_se_restaura(cfg, tmp_path, status, reenvio)
 
 def test_con_una_cancelada_que_aun_termina_su_paso_no_se_restaura(cfg, tmp_path, monkeypatch):
     """Cancelar cambia la fila al momento, pero su hilo sigue escribiendo hasta acabar el paso (un remux largo)."""
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
 
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     monkeypatch.setattr(upload_queue, "_EN_CURSO", {_subida("cancelled")})
@@ -545,7 +545,7 @@ def test_una_base_viva_sin_la_columna_del_reenvio_se_puede_restaurar(cfg, tmp_pa
 
 def test_una_subida_encolada_mientras_se_guarda_lo_actual_tampoco_se_pisa(cfg, tmp_path, monkeypatch):
     """La copia de lo actual tarda: lo que se encole entre la comprobación y la restauración se vuelve a mirar."""
-    from emuwarez_uploadrr.services import backup_service
+    from emuwarr.services import backup_service
 
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     with db() as conn:
@@ -615,7 +615,7 @@ def test_una_restauracion_que_falla_a_medias_no_deja_subidas_en_marcha(cfg, tmp_
 
 
 def test_si_no_se_pueden_cerrar_las_subidas_la_restauracion_sigue_hecha(cfg, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
 
     def _falla(*_, **__):
         raise sqlite3.OperationalError("database is locked")
@@ -635,8 +635,8 @@ def test_si_no_se_pueden_cerrar_las_subidas_la_restauracion_sigue_hecha(cfg, tmp
 
 def _en_marcha(monkeypatch, que: str) -> None:
     """Leave one kind of background work running in this process, as its own code marks it."""
-    from emuwarez_uploadrr.services import emu_catalog, requests, scheduler
-    from emuwarez_uploadrr.services.library import sync
+    from emuwarr.services import emu_catalog, requests, scheduler
+    from emuwarr.services.library import sync
 
     if que == "biblioteca":
         monkeypatch.setitem(sync._LIB_SYNC_PROGRESS, "active", True)
@@ -667,7 +667,7 @@ def test_con_una_sincronizacion_o_una_tarea_en_marcha_no_se_restaura(cfg, tmp_pa
 
 def test_una_sincronizacion_de_peticiones_que_aun_arranca_tambien_cuenta(cfg, tmp_path):
     """Its lock is taken before its progress says active."""
-    from emuwarez_uploadrr.services import requests
+    from emuwarr.services import requests
 
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     assert requests._SYNC_EN_CURSO.acquire(blocking=False)
@@ -680,7 +680,7 @@ def test_una_sincronizacion_de_peticiones_que_aun_arranca_tambien_cuenta(cfg, tm
 
 
 def test_una_sincronizacion_que_empieza_mientras_se_guarda_lo_actual_tampoco_se_pisa(cfg, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import backup_service
+    from emuwarr.services import backup_service
 
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     with db() as conn:
@@ -705,7 +705,7 @@ def test_el_recalculo_de_peticiones_tras_una_subida_tambien_cuenta(cfg, tmp_path
     task, no upload marked it, so a restore went ahead under it."""
     import threading
 
-    from emuwarez_uploadrr.services import backup_service, request_readiness
+    from emuwarr.services import backup_service, request_readiness
 
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     with db() as conn:
@@ -735,7 +735,7 @@ def test_el_recalculo_de_peticiones_tras_una_subida_tambien_cuenta(cfg, tmp_path
 
 
 def test_un_escritor_en_segundo_plano_deja_de_contar_aunque_falle(cfg, tmp_path):
-    from emuwarez_uploadrr.services.backup_service import background_db_writer
+    from emuwarr.services.backup_service import background_db_writer
 
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     with pytest.raises(RuntimeError), background_db_writer():
@@ -746,7 +746,7 @@ def test_un_escritor_en_segundo_plano_deja_de_contar_aunque_falle(cfg, tmp_path)
 
 
 def test_terminada_la_sincronizacion_se_restaura(cfg, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import emu_catalog
+    from emuwarr.services import emu_catalog
 
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     monkeypatch.setitem(emu_catalog._SYNC_PROGRESS, "active", False)

@@ -20,11 +20,11 @@ import pytest
 
 from tests.hilos_de_subida import esperar_hilo_de_subida
 
-from emuwarez_uploadrr.database import connect, db_path
-from emuwarez_uploadrr.services import upload_execution as ue
-from emuwarez_uploadrr.services.upload_execution import concurrencia, config as cfg, ejecucion, estado, salida
-from emuwarez_uploadrr.services.upload_result_parser import build_error_summary
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.database import connect, db_path
+from emuwarr.services import upload_execution as ue
+from emuwarr.services.upload_execution import concurrencia, config as cfg, ejecucion, estado, salida
+from emuwarr.services.upload_result_parser import build_error_summary
+from emuwarr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     cancel_upload_job,
     get_upload_job,
@@ -132,7 +132,7 @@ def test_cancelar_mata_tambien_a_los_hijos_de_uploadrr(
 def test_cancelar_marca_la_subida_antes_de_parar_su_proceso(
         db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
     """Si el proceso moría antes de la marca, su hilo daba la subida por fallida y avisaba."""
-    from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
+    from emuwarr.services.upload_execution import ciclo_de_vida
 
     monkeypatch.setenv("FAKE_UPLOADRR_SLEEP", "30")
     jid = _lanzar(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
@@ -439,7 +439,7 @@ def test_cancelar_senala_al_uploadrr_de_otro_proceso(db_conn):
 # --- Apagar el servidor: Uploadrr y mkvmerge ya no caen con el terminal ------------------------
 
 def test_apagar_el_servidor_detiene_a_uploadrr_y_al_remux():
-    from emuwarez_uploadrr.services import mkv_remux
+    from emuwarr.services import mkv_remux
 
     uploadrr, remux = _proceso_ajeno(), _proceso_ajeno()
     ue._PROCESOS[987654] = uploadrr
@@ -461,10 +461,10 @@ def test_apagar_el_servidor_detiene_a_uploadrr_y_al_remux():
 def test_el_apagado_de_la_aplicacion_detiene_los_procesos():
     from fastapi.testclient import TestClient
 
-    from emuwarez_uploadrr.web.app import create_app
+    from emuwarr.web.app import create_app
 
     with patch.object(ue, "detener_procesos_en_marcha") as uploadrr, \
-            patch("emuwarez_uploadrr.services.mkv_remux.detener_remuxes") as remux:
+            patch("emuwarr.services.mkv_remux.detener_remuxes") as remux:
         with TestClient(create_app()):
             uploadrr.assert_not_called()
         uploadrr.assert_called_once()
@@ -495,9 +495,9 @@ def _remux_de_prueba(conn, tmp_path):
     item_id = _insert_library_item(conn, prepared_path=str(mkv))
     _enable_reorder(conn)
     patches = (
-        patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available",
+        patch("emuwarr.services.mkv_remux.check_mkvmerge_available",
               return_value={"available": True, "path": "/usr/bin/mkvmerge"}),
-        patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json",
+        patch("emuwarr.services.mkv_remux.read_tracks_json",
               return_value={"ok": True, "data": _SAMPLE_MKV_JSON}),
     )
     return item_id, patches
@@ -505,14 +505,14 @@ def _remux_de_prueba(conn, tmp_path):
 
 def _aplicar_remux(item_id):
     # Sin conexión: apply_remux abre la suya, en el hilo desde el que se llama.
-    from emuwarez_uploadrr.services.mkv_remux import REMUX_CONFIRMATION_TOKEN, apply_remux
+    from emuwarr.services.mkv_remux import REMUX_CONFIRMATION_TOKEN, apply_remux
     return apply_remux(item_id, dry_run=False, apply=True, confirmation=REMUX_CONFIRMATION_TOKEN)
 
 
 def test_un_remux_que_se_lanza_mientras_se_apaga_no_se_escapa(db_conn, tmp_path):
     """El apagado hacía una foto de los mkvmerge en marcha, y uno lanzado justo
     antes de apuntarse quedaba fuera y seguía escribiendo tras apagar."""
-    from emuwarez_uploadrr.services import mkv_remux
+    from emuwarr.services import mkv_remux
 
     item_id, (p_mkvmerge, p_pistas) = _remux_de_prueba(db_conn, tmp_path)
     real = _proceso_ajeno()
@@ -525,7 +525,7 @@ def test_un_remux_que_se_lanza_mientras_se_apaga_no_se_escapa(db_conn, tmp_path)
 
     resultado = []
     try:
-        with p_mkvmerge, p_pistas, patch("emuwarez_uploadrr.services.mkv_remux.subprocess.Popen", side_effect=lanzar):
+        with p_mkvmerge, p_pistas, patch("emuwarr.services.mkv_remux.subprocess.Popen", side_effect=lanzar):
             remux = threading.Thread(target=lambda: resultado.append(_aplicar_remux(item_id)), daemon=True)
             remux.start()
             assert lanzando.wait(5)
@@ -547,12 +547,12 @@ def test_un_remux_que_se_lanza_mientras_se_apaga_no_se_escapa(db_conn, tmp_path)
 
 
 def test_no_se_lanza_un_remux_una_vez_empezado_el_apagado(db_conn, tmp_path):
-    from emuwarez_uploadrr.services import mkv_remux
+    from emuwarr.services import mkv_remux
 
     item_id, (p_mkvmerge, p_pistas) = _remux_de_prueba(db_conn, tmp_path)
     mkv_remux.detener_remuxes()
 
-    with p_mkvmerge, p_pistas, patch("emuwarez_uploadrr.services.mkv_remux.subprocess.Popen") as popen:
+    with p_mkvmerge, p_pistas, patch("emuwarr.services.mkv_remux.subprocess.Popen") as popen:
         resultado = _aplicar_remux(item_id)
 
     popen.assert_not_called()

@@ -11,8 +11,8 @@ import sys
 import psutil
 import pytest
 
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.upload_states import ACTIVE_JOB_STATUSES
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.upload_states import ACTIVE_JOB_STATUSES
 
 # Estado activo -> fase en que estaba (las que usa el pipeline).
 FASES = {"queued": "queued", "staging": "nomenclature", "preparing": "remux", "running": "running"}

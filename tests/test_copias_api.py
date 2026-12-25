@@ -10,7 +10,7 @@ import tarfile
 
 import pytest
 
-from emuwarez_uploadrr.services import backup_service as bs
+from emuwarr.services import backup_service as bs
 from tests.segundo_plano import lanzar
 
 

@@ -2,8 +2,8 @@
 El asistente, el lote y «Subir también a…» enseñan lo que dice; el navegador no la aplica."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.services.emu_catalog import conclusion_duplicados, get_items_comparison
-from emuwarez_uploadrr.services.trackers import obtener
+from emuwarr.services.emu_catalog import conclusion_duplicados, get_items_comparison
+from emuwarr.services.trackers import obtener
 from tests.test_catalogo_por_tracker import _pelicula, db_conn  # noqa: F401 (fixture)
 
 _FIXTURES_COMPARTIDAS = (db_conn,)
@@ -100,8 +100,8 @@ def test_una_copia_peor_que_aporta_audio_es_una_mejora_y_lo_dice():
 
 
 def test_el_audio_de_la_comparacion_sale_del_catalogo(db_conn):
-    from emuwarez_uploadrr.database import set_state
-    from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY, get_item_comparison
+    from emuwarr.database import set_state
+    from emuwarr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY, get_item_comparison
     peli = _pelicula(db_conn, "1")
     db_conn.execute("UPDATE library_items SET audio_languages = 'spa' WHERE id = ?", (peli,))
     db_conn.execute("INSERT INTO emu_catalog (tracker, category, tmdb_id, resolution, source, has_spanish, name) "
@@ -117,8 +117,8 @@ def test_el_audio_de_la_comparacion_sale_del_catalogo(db_conn):
 
 
 def test_varios_elementos_juntan_sus_torrents_en_una_conclusion(db_conn):
-    from emuwarez_uploadrr.database import set_state
-    from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY
+    from emuwarr.database import set_state
+    from emuwarr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY
     a, b = _pelicula(db_conn, "1"), _pelicula(db_conn, "2")
     for tmdb, res in (("1", "1080p"), ("2", "720p")):
         db_conn.execute("INSERT INTO emu_catalog (tracker, category, tmdb_id, resolution, source, name) "
@@ -185,7 +185,7 @@ def test_the_season_pack_makes_an_episode_of_another_resolution_a_duplicate():
 
 
 def test_which_other_resolution():
-    from emuwarez_uploadrr.services.emu_catalog import _other_resolution
+    from emuwarr.services.emu_catalog import _other_resolution
     otra = lambda mia, suya: _other_resolution({"resolution": mia}, {"resolution": suya})  # noqa: E731
     assert [otra("1080p", "720p"), otra("1080p", "2160p"), otra("720p", "1080p"), otra("576p", "720p"),
             otra("1080p", "1080p"), otra(None, "720p"), otra("720p", "2160p"), otra("720p", "1080i")] == [
@@ -196,8 +196,8 @@ def test_which_other_resolution():
 
 
 def test_a_1080i_against_an_existing_1080p_is_still_compared(db_conn):
-    from emuwarez_uploadrr.database import set_state
-    from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY, get_item_comparison
+    from emuwarr.database import set_state
+    from emuwarr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY, get_item_comparison
     peli = _pelicula(db_conn, "1")
     db_conn.execute("INSERT INTO emu_catalog (tracker, category, tmdb_id, resolution, source, name) "
                     "VALUES ('emu', 'Películas', '1', '1080p', 'WEB-DL', 'Peli 1080p WEB-DL')")
@@ -211,8 +211,8 @@ def test_a_1080i_against_an_existing_1080p_is_still_compared(db_conn):
 
 
 def test_a_higher_resolution_is_what_you_contribute(db_conn):
-    from emuwarez_uploadrr.database import set_state
-    from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY, get_item_comparison
+    from emuwarr.database import set_state
+    from emuwarr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY, get_item_comparison
     peli = _pelicula(db_conn, "1")
     db_conn.execute("INSERT INTO emu_catalog (tracker, category, tmdb_id, resolution, source, name) "
                     "VALUES ('emu', 'Películas', '1', '720p', 'WEB-DL', 'Peli 720p WEB-DL')")
@@ -229,7 +229,7 @@ def test_a_higher_resolution_is_what_you_contribute(db_conn):
 
 
 def test_un_pack_va_en_castellano_si_lo_van_todos_sus_capitulos():
-    from emuwarez_uploadrr.services.emu_catalog import _temporada_en_castellano
+    from emuwarr.services.emu_catalog import _temporada_en_castellano
     cap = lambda audio, size=1: {"audio_languages": audio, "size_bytes": size}  # noqa: E731
     assert _temporada_en_castellano([cap("spa"), cap("spa"), cap(None, size=None)]) is True  # el que falta no cuenta
     assert _temporada_en_castellano([cap("spa"), cap("jpn")]) is False
@@ -248,8 +248,8 @@ def test_nobs_compares_a_series_below_1080_with_its_1080p_but_not_a_film():
 def test_contributions_follow_the_requested_trackers_rule(db_conn):
     """On Milnueve a 1080p still competes with a 720p copy: a BluRay better than the 720p WEB-DL but worse than the
     1080p is mixed there, and contributes nothing, as the conclusion says."""
-    from emuwarez_uploadrr.database import set_state
-    from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY, get_item_comparison
+    from emuwarr.database import set_state
+    from emuwarr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY, get_item_comparison
     peli = _pelicula(db_conn, "1")
     for res in ("720p", "1080p"):
         db_conn.execute("INSERT INTO emu_catalog (tracker, category, tmdb_id, resolution, source, name) "

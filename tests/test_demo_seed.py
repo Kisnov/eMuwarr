@@ -10,13 +10,13 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 
 def test_seed_requires_confirmation(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.demo_seed import seed_demo_data
+    from emuwarr.services.demo_seed import seed_demo_data
     with pytest.raises(ValueError, match="DEMO_SEED"):
         seed_demo_data(db_conn, str(tmp_path / "media"), str(tmp_path / "uploads"), "wrong")
 
 
 def test_seed_requires_confirmation_empty(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.demo_seed import seed_demo_data
+    from emuwarr.services.demo_seed import seed_demo_data
     with pytest.raises(ValueError):
         seed_demo_data(db_conn, str(tmp_path / "media"), str(tmp_path / "uploads"), "")
 
@@ -26,7 +26,7 @@ def test_seed_requires_confirmation_empty(db_conn, tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_seed_creates_library_item(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.demo_seed import seed_demo_data, DEMO_TITLE, DEMO_YEAR
+    from emuwarr.services.demo_seed import seed_demo_data, DEMO_TITLE, DEMO_YEAR
     result = seed_demo_data(db_conn, str(tmp_path / "media"), str(tmp_path / "uploads"), "DEMO_SEED")
     assert result["ok"] is True
     assert result["library_item_id"] is not None
@@ -41,7 +41,7 @@ def test_seed_creates_library_item(db_conn, tmp_path):
 
 
 def test_seed_creates_request_item(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.demo_seed import seed_demo_data, DEMO_EMU_ID
+    from emuwarr.services.demo_seed import seed_demo_data, DEMO_EMU_ID
     result = seed_demo_data(db_conn, str(tmp_path / "media"), str(tmp_path / "uploads"), "DEMO_SEED")
     assert result["request_item_id"] is not None
     row = db_conn.execute(
@@ -53,7 +53,7 @@ def test_seed_creates_request_item(db_conn, tmp_path):
 
 
 def test_seed_creates_request_match(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.demo_seed import seed_demo_data
+    from emuwarr.services.demo_seed import seed_demo_data
     result = seed_demo_data(db_conn, str(tmp_path / "media"), str(tmp_path / "uploads"), "DEMO_SEED")
     lib_id = result["library_item_id"]
     req_id = result["request_item_id"]
@@ -66,7 +66,7 @@ def test_seed_creates_request_match(db_conn, tmp_path):
 
 
 def test_seed_creates_fake_instance_disabled(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.demo_seed import seed_demo_data, DEMO_INSTANCE_NAME
+    from emuwarr.services.demo_seed import seed_demo_data, DEMO_INSTANCE_NAME
     seed_demo_data(db_conn, str(tmp_path / "media"), str(tmp_path / "uploads"), "DEMO_SEED")
     row = db_conn.execute(
         "SELECT * FROM instances WHERE name = ?", (DEMO_INSTANCE_NAME,)
@@ -77,7 +77,7 @@ def test_seed_creates_fake_instance_disabled(db_conn, tmp_path):
 
 
 def test_seed_creates_media_file(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.demo_seed import seed_demo_data
+    from emuwarr.services.demo_seed import seed_demo_data
     result = seed_demo_data(db_conn, str(tmp_path / "media"), str(tmp_path / "uploads"), "DEMO_SEED")
     media_file = Path(result["media_file"])
     assert media_file.exists()
@@ -86,7 +86,7 @@ def test_seed_creates_media_file(db_conn, tmp_path):
 
 
 def test_seed_is_idempotent(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.demo_seed import seed_demo_data
+    from emuwarr.services.demo_seed import seed_demo_data
     r1 = seed_demo_data(db_conn, str(tmp_path / "media"), str(tmp_path / "uploads"), "DEMO_SEED")
     r2 = seed_demo_data(db_conn, str(tmp_path / "media"), str(tmp_path / "uploads"), "DEMO_SEED")
     assert r1["library_item_id"] == r2["library_item_id"]
@@ -99,7 +99,7 @@ def test_seed_is_idempotent(db_conn, tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_seed_does_not_write_outside_tmpdir(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services.demo_seed import seed_demo_data
+    from emuwarr.services.demo_seed import seed_demo_data
     media_root = tmp_path / "media"
     prepared_root = tmp_path / "uploads"
     result = seed_demo_data(db_conn, str(media_root), str(prepared_root), "DEMO_SEED")
@@ -109,7 +109,7 @@ def test_seed_does_not_write_outside_tmpdir(db_conn, tmp_path, monkeypatch):
 
 
 def test_seed_does_not_touch_uploadrr(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.demo_seed import seed_demo_data
+    from emuwarr.services.demo_seed import seed_demo_data
     uploadrr_marker = tmp_path / "Uploadrr" / "sentinel.txt"
     uploadrr_marker.parent.mkdir()
     uploadrr_marker.write_text("should not be touched")
@@ -122,7 +122,7 @@ def test_seed_no_real_api_calls(db_conn, tmp_path, http_falso):
         raise AssertionError("seed_demo_data must not make network calls")
 
     http_falso.responde(no_network)
-    from emuwarez_uploadrr.services.demo_seed import seed_demo_data
+    from emuwarr.services.demo_seed import seed_demo_data
     result = seed_demo_data(db_conn, str(tmp_path / "media"), str(tmp_path / "uploads"), "DEMO_SEED")
     assert result["ok"] is True
     assert http_falso.peticiones == []
@@ -133,13 +133,13 @@ def test_seed_no_real_api_calls(db_conn, tmp_path, http_falso):
 # ---------------------------------------------------------------------------
 
 def test_reset_requires_confirmation(db_conn):
-    from emuwarez_uploadrr.services.demo_seed import reset_demo_data
+    from emuwarr.services.demo_seed import reset_demo_data
     with pytest.raises(ValueError, match="DEMO_RESET"):
         reset_demo_data(db_conn, "wrong")
 
 
 def test_reset_removes_demo_data(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.demo_seed import seed_demo_data, reset_demo_data, DEMO_EMU_ID, DEMO_TITLE, DEMO_YEAR
+    from emuwarr.services.demo_seed import seed_demo_data, reset_demo_data, DEMO_EMU_ID, DEMO_TITLE, DEMO_YEAR
     seed_demo_data(db_conn, str(tmp_path / "media"), str(tmp_path / "uploads"), "DEMO_SEED")
     reset_demo_data(db_conn, "DEMO_RESET")
     assert db_conn.execute("SELECT COUNT(*) FROM request_items WHERE emu_id = ?", (DEMO_EMU_ID,)).fetchone()[0] == 0

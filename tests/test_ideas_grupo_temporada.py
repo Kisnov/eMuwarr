@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.library.panel import get_dashboard_recommendations
-from emuwarez_uploadrr.web.api.dashboard import DashboardRecommendationItem
+from emuwarr.services.library.panel import get_dashboard_recommendations
+from emuwarr.web.api.dashboard import DashboardRecommendationItem
 
 
 def _put(conn, title, item_type="movie", *, parent_id=None, status="Disponible", group=None, season=None,
@@ -153,8 +153,8 @@ def test_capped_recommendations_only_decorate_selected_candidates(conn):
 
 
 def _request_for(conn, scope, special=None):
-    from emuwarez_uploadrr.models import RequestItem
-    from emuwarez_uploadrr.services.requests import match_all_requests, upsert_request
+    from emuwarr.models import RequestItem
+    from emuwarr.services.requests import match_all_requests, upsert_request
     serie = conn.execute("INSERT INTO library_items(item_type,title,local_status,tmdb_id) "
                          "VALUES ('series','Serie','Disponible','88')").lastrowid
     season = conn.execute(
@@ -187,7 +187,7 @@ def test_a_request_row_shows_its_copys_group(conn, scope):
 
 @pytest.mark.parametrize("ignore, expected", [(True, ("GRUPO", ["GRUPO"])), (False, (None, ["ESPECIAL", "GRUPO"]))])
 def test_a_series_request_follows_the_ignore_specials_setting(conn, ignore, expected):
-    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    from emuwarr.services.settings import escribir_ajuste
     escribir_ajuste(conn, "series_ignore_specials", ignore)
     rows = _request_for(conn, "series", special="ESPECIAL")
     assert rows, "the fixture should give a request row"

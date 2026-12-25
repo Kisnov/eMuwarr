@@ -17,7 +17,7 @@ import re
 
 import pytest
 
-from emuwarez_uploadrr.services import events
+from emuwarr.services import events
 
 
 @pytest.fixture(autouse=True)
@@ -162,7 +162,7 @@ def test_still_served_with_a_single_process():
 
     Si algún día hace falta escalar a varios workers, hay que sacar el bus
     fuera (Redis o similar) ANTES, y este test es el que avisa."""
-    fuente = (RAIZ / "emuwarez_uploadrr" / "comandos" / "web.py").read_text()
+    fuente = (RAIZ / "emuwarr" / "comandos" / "web.py").read_text()
     llamada = re.search(r"uvicorn\.run\((.*?)\n    \)", fuente, re.S)
     assert llamada, "no encuentro la llamada a uvicorn.run en comandos/web.py"
     assert "workers" not in llamada.group(1), (
@@ -181,7 +181,7 @@ def test_stopping_server_does_not_wait_for_event_clients(monkeypatch):
 
     import uvicorn
 
-    from emuwarez_uploadrr import cli
+    from emuwarr import cli
 
     recibido = {}
     monkeypatch.setattr(uvicorn, "run", lambda app, **kw: recibido.update(kw))

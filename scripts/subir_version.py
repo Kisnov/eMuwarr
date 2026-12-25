@@ -2,7 +2,7 @@
 """Sube el número de versión del paquete.
 
 Se ejecuta ANTES de construir la imagen, y esto no es un detalle: la imagen
-sella la versión al construirse (`emuwarez_uploadrr/__init__.py` es la fuente y
+sella la versión al construirse (`emuwarr/__init__.py` es la fuente y
 `pyproject.toml` la lee de ahí). Subirla después de publicar dejaría la imagen
 con el número viejo y el manifiesto anunciando otro.
 
@@ -27,7 +27,7 @@ import re
 import sys
 
 RAIZ = pathlib.Path(__file__).resolve().parents[1]
-INIT = RAIZ / "emuwarez_uploadrr" / "__init__.py"
+INIT = RAIZ / "emuwarr" / "__init__.py"
 _PATRON = re.compile(r'^__version__\s*=\s*["\']([^"\']+)["\']', re.M)
 
 

@@ -2,7 +2,7 @@
 enlaces que ya estaban guardados se reescriben al migrar al esquema 39."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.database import connect, db_path, init_db, set_state
+from emuwarr.database import connect, db_path, init_db, set_state
 
 
 def test_los_enlaces_guardados_pasan_al_dominio_nuevo(isolated_db):

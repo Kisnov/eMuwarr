@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services import ajustes_registro as reg
-from emuwarez_uploadrr.services.ajustes_registro import AJUSTES, BOOL, CHOICE, INT, SECRET, STR, TIPOS
+from emuwarr.services import ajustes_registro as reg
+from emuwarr.services.ajustes_registro import AJUSTES, BOOL, CHOICE, INT, SECRET, STR, TIPOS
 
 
 def _campos_del_api() -> tuple[set[str], set[str]]:
-    from emuwarez_uploadrr.web.api.settings import SettingsResponse, SettingsUpdateRequest
+    from emuwarr.web.api.settings import SettingsResponse, SettingsUpdateRequest
     return set(SettingsResponse.model_fields), set(SettingsUpdateRequest.model_fields)
 
 
@@ -34,7 +34,7 @@ def _del_registro_en_respuesta() -> set[str]:
 
 
 def test_cada_campo_del_api_sale_del_registro_o_esta_apartado():
-    from emuwarez_uploadrr.web.api.settings import OUTSIDE_REGISTRY
+    from emuwarr.web.api.settings import OUTSIDE_REGISTRY
     respuesta, peticion = _campos_del_api()
     del_registro = _del_registro_en_respuesta()
 
@@ -73,7 +73,7 @@ def test_cada_ajuste_tiene_tipo_y_defecto_coherentes(ajuste):
 
 def test_los_secretos_son_los_de_siempre():
     """Lo que es_secreto contestaba antes del registro, clave por clave."""
-    from emuwarez_uploadrr.services.settings import es_secreto
+    from emuwarr.services.settings import es_secreto
     antes = {
         "tmdb.api_key", "emu.api_key", "emu.endpoint_url",
         "notify.discord.webhook_url", "notify.telegram.bot_token",
@@ -82,7 +82,7 @@ def test_los_secretos_son_los_de_siempre():
         "nobs.api_key", "mnv.api_key",
     }
     # And the key of every tracker added later.
-    from emuwarez_uploadrr.services.trackers import TRACKERS
+    from emuwarr.services.trackers import TRACKERS
     antes |= {t.clave("api_key") for t in TRACKERS.values()}
     for clave in antes | {"imghost.key.imgbb"}:
         assert es_secreto(clave), clave
@@ -91,15 +91,15 @@ def test_los_secretos_son_los_de_siempre():
 
 
 def test_los_alias_antiguos_son_de_ajustes_conocidos():
-    from emuwarez_uploadrr.database import CANONICAL_SETTING_ALIASES
-    from emuwarez_uploadrr.services.ajustes_registro import POR_CLAVE
+    from emuwarr.database import CANONICAL_SETTING_ALIASES
+    from emuwarr.services.ajustes_registro import POR_CLAVE
     # A list kept as JSON, and two that only an older version stored: the environment sets them now.
     assert set(CANONICAL_SETTING_ALIASES) - set(POR_CLAVE) == {
         "uploadrr.allowed_roots", "uploadrr.path", "uploadrr.python_path"}
 
 
 def test_la_concurrencia_de_subidas_es_la_del_registro():
-    from emuwarez_uploadrr.services.upload_execution import concurrencia as ue
+    from emuwarr.services.upload_execution import concurrencia as ue
     a = AJUSTES["upload_max_concurrent"]
     assert (ue.UPLOAD_MAX_CONCURRENT_SETTING_KEY, ue.UPLOAD_MAX_CONCURRENT_CHOICES,
             ue.UPLOAD_MAX_CONCURRENT_DEFAULT) == (a.clave, a.opciones, a.defecto)
@@ -161,8 +161,8 @@ def _otro_valor(a):
 
 @pytest.mark.parametrize("campo", [c for c, a in AJUSTES.items() if a.tipo != SECRET])
 def test_cada_ajuste_sencillo_se_guarda_en_su_clave_y_se_lee(client, auth_headers, campo):
-    from emuwarez_uploadrr.database import connect, db_path
-    from emuwarez_uploadrr.services.settings import get_setting_canonical
+    from emuwarr.database import connect, db_path
+    from emuwarr.services.settings import get_setting_canonical
 
     a = AJUSTES[campo]
     valor = _otro_valor(a)
@@ -195,7 +195,7 @@ _BOOLEANOS = [a for a in AJUSTES.values() if a.tipo == BOOL]
 
 @pytest.fixture
 def conn_ajustes(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     yield conn
@@ -207,7 +207,7 @@ def test_leer_ajuste_de_un_si_no_usa_el_defecto_del_registro(conn_ajustes, ajust
     """El defecto vive solo en el registro: `leer_ajuste` lo da sin fila, con la
     fila vacía o con un texto que no es "true"/"false"; y solo el contrario
     escrito tal cual lo cambia."""
-    from emuwarez_uploadrr.services.settings import leer_ajuste, set_setting
+    from emuwarr.services.settings import leer_ajuste, set_setting
     assert leer_ajuste(conn_ajustes, ajuste.campo) is ajuste.defecto
     for raro in ("", "False", "TRUE", "1", "no", " false"):
         set_setting(conn_ajustes, ajuste.clave, raro)
@@ -221,8 +221,8 @@ def test_leer_ajuste_de_un_si_no_usa_el_defecto_del_registro(conn_ajustes, ajust
 def test_series_ignore_specials_se_lee_con_el_registro(conn_ajustes):
     """El caso que había en seis sitios a mano: encendido de fábrica, y solo un
     "false" guardado lo apaga."""
-    from emuwarez_uploadrr.services.settings import set_setting
-    from emuwarez_uploadrr.web.api.library import _ignore_specials
+    from emuwarr.services.settings import set_setting
+    from emuwarr.web.api.library import _ignore_specials
     assert _ignore_specials(conn_ajustes) is True
     set_setting(conn_ajustes, "series.ignore_specials", "false")
     assert _ignore_specials(conn_ajustes) is False
@@ -237,7 +237,7 @@ def test_ningun_si_no_del_registro_se_lee_a_mano():
     import pathlib
     import re
 
-    raiz = pathlib.Path(__file__).resolve().parents[1] / "emuwarez_uploadrr"
+    raiz = pathlib.Path(__file__).resolve().parents[1] / "emuwarr"
     lectura = re.compile(r"get_(?:setting\w*|secret_setting)\(\s*\w+\s*,\s*(f?)(['\"])([^'\"]+)\2")
     idioma = re.compile(r"(?:==|!=)\s*['\"](?:true|false)['\"]|\bor\s+['\"](?:true|false)['\"]")
     claves = {a.clave for a in _BOOLEANOS}

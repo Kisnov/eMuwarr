@@ -21,7 +21,7 @@ reviews:
     - path: "**/*"
       instructions: |
         - Textos de la interfaz y títulos de PR en castellano (los usuarios hablan castellano); la interfaz tiene además
-          traducción al inglés (frontend/src/i18n, y emuwarez_uploadrr/i18n para el texto que manda el backend; los
+          traducción al inglés (frontend/src/i18n, y emuwarr/i18n para el texto que manda el backend; los
           registros del servidor y la CLI siguen en castellano; el código que vuelve a leer un mensaje, como las marcas
           del freno del lote, tiene que reconocerlo también en inglés). El código nuevo, sus
           comentarios y los commits van en inglés; no pidas traducir lo que ya está en castellano (se renombra por
@@ -51,17 +51,17 @@ reviews:
             inglés; un texto que el código vuelve a leer se reconoce también en inglés.
           - Evento nuevo: `events.publish` desde el sitio que escribe el dato, y el frontend lo escucha en vez de
             sondear.
-    - path: "emuwarez_uploadrr/services/{library/**,instances.py}"
+    - path: "emuwarr/services/{library/**,instances.py}"
       instructions: |
         Una instancia de Radarr/Sonarr puede estar apagada, reiniciándose o actualizándose (reinicio de la NAS, red,
         migración de su base). Si no responde, da error, está desactivada o devuelve un listado vacío teniendo filas,
         es un ERROR: nunca se poda, nunca se marca Faltante,
         no se notifica "falta" y no se pierden cruces de peticiones ni enlaces de subidas. `[]` solo es válido para
         una instancia sin filas. Un fallo de la cola (/queue) no para la sincronización ni cambia estados.
-    - path: "emuwarez_uploadrr/integrations/{radarr,sonarr,arr_base,base}.py"
+    - path: "emuwarr/integrations/{radarr,sonarr,arr_base,base}.py"
       instructions: |
         Un listado que falla, viene cortado o con forma rara se trata como error, nunca como lista vacía.
-    - path: "emuwarez_uploadrr/services/{upload_queue,upload_folder,mkv_remux,mkv_title,filesystem_apply,season_pack,nomenclature}.py"
+    - path: "emuwarr/services/{upload_queue,upload_folder,mkv_remux,mkv_title,filesystem_apply,season_pack,nomenclature}.py"
       instructions: |
         Los ficheros de la biblioteca suelen compartir inodo con torrents que se siembran:
         - Nunca se renombra un fichero fuera de UPLOADRR_UPLOADS_DIR (la biblioteca de Jellyfin usa los nombres de
@@ -71,25 +71,25 @@ reviews:
           original solo con st_nlink == 1, y el título interno del MKV igual (nunca con las pistas en «Ninguno»).
         - Nunca se borra nada fuera de la carpeta de subidas, ni un enlace que otra subida está sembrando.
         - Rutas comparadas por componentes (commonpath / in_uploads_folder), nunca con startswith.
-    - path: "emuwarez_uploadrr/services/{uploadrr_contract.py,uploadrr_progress.py,upload_result_parser.py,uploadrr_config.py,uploadrr_yaml.py,uploadrr_events.py,upload_steps.py,upload_execution/**}"
+    - path: "emuwarr/services/{uploadrr_contract.py,uploadrr_progress.py,upload_result_parser.py,uploadrr_config.py,uploadrr_yaml.py,uploadrr_events.py,upload_steps.py,upload_execution/**}"
       instructions: |
         Contrato con Uploadrr (uploadrr/): argv, claves de config.yaml y líneas de salida se cambian en los dos
         lados en el mismo PR. Uploadrr sale con 0 solo si subió algo, y el enlace del torrent sale de la línea `Torrent URL:`.
         Cada trabajo lleva su config (--config, config_uploadrr/<job>.yaml); el config.yaml del usuario no se escribe.
         Los subprocesos van en su propio grupo
         y se cancelan con killpg.
-    - path: "emuwarez_uploadrr/database.py"
+    - path: "emuwarr/database.py"
       instructions: |
         Migraciones: subir SCHEMA_VERSION y añadir el `_migrate_*` al final de la cascada de init_db; idempotentes.
         Se ejecutan una vez al arrancar (preparar_base, tras una copia VACUUM INTO), nunca dentro de una petición.
-    - path: "emuwarez_uploadrr/{services/requests,services/request_readiness,services/compatibility,services/emu_catalog,integrations/emu}.py"
+    - path: "emuwarr/{services/requests,services/request_readiness,services/compatibility,services/emu_catalog,integrations/emu}.py"
       instructions: |
         Una sola definición de compatible / "lista para subir": resolución y source iguales o mejores que los
         pedidos, petición abierta (las reclamadas por el propio usuario cuentan como abiertas) y la temporada o
         capítulo correctos. season_number 0 sin capítulo es la serie entera salvo que el nombre diga Especiales.
         La API de eMuwarez admite 30 llamadas por minuto compartidas con Uploadrr; nada de borrar el catálogo ni
         las peticiones con un recorrido incompleto.
-    - path: "emuwarez_uploadrr/services/{emu_format,media_info_service,season_pack}.py"
+    - path: "emuwarr/services/{emu_format,media_info_service,season_pack}.py"
       instructions: |
         Un solo constructor de nombres y un solo resolvedor de idiomas (es-419, es-MX, es-AR, es-US y "Latino" son
         LAT); no se duplica la lógica.

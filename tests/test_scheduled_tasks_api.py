@@ -29,7 +29,7 @@ def test_logs_requires_auth(client):
 def test_list_returns_default_tasks(client, auth_headers):
     """Se compara contra DEFAULT_TASKS, no contra una lista escrita a mano:
     esta prueba llevaba tiempo en rojo por exigir una tarea que se retiró."""
-    from emuwarez_uploadrr.services.scheduler import DEFAULT_TASKS
+    from emuwarr.services.scheduler import DEFAULT_TASKS
 
     resp = client.get("/api/tasks/scheduled", headers=auth_headers)
     assert resp.status_code == 200
@@ -39,7 +39,7 @@ def test_list_returns_default_tasks(client, auth_headers):
 
 def test_la_sincronizacion_de_peticiones_vuelve_a_ser_una_tarea_programada(client, auth_headers):
     """Cada 24 h, y el botón sigue valiendo (con su límite de una por hora, en services/requests.py)."""
-    from emuwarez_uploadrr.services.scheduler import OBSOLETE_TASKS
+    from emuwarr.services.scheduler import OBSOLETE_TASKS
 
     tareas = {t["task_key"]: t for t in client.get("/api/tasks/scheduled", headers=auth_headers).json()}
     assert tareas["sync-emu-requests"]["interval_minutes"] == 1440
@@ -68,7 +68,7 @@ def test_update_interval_unknown_task_returns_404(client, auth_headers):
 
 
 def test_run_library_sync_now(client, auth_headers):
-    with patch("emuwarez_uploadrr.services.library.sync_all") as mock_sync:
+    with patch("emuwarr.services.library.sync_all") as mock_sync:
         mock_sync.return_value = {"imported": 2, "missing": 0, "instances": 1, "errors": []}
         data = lanzar(client, auth_headers, "/api/tasks/scheduled/sync-library/run")["result"]
     assert data["status"] == "completed"
@@ -76,7 +76,7 @@ def test_run_library_sync_now(client, auth_headers):
 
 
 def test_run_emu_sync_now(client, auth_headers):
-    with patch("emuwarez_uploadrr.services.requests.sync_emu_requests") as mock_sync:
+    with patch("emuwarr.services.requests.sync_emu_requests") as mock_sync:
         mock_sync.return_value = {"status": "ok", "imported": 3, "matched": 1}
         data = lanzar(client, auth_headers, "/api/tasks/scheduled/sync-emu-requests/run")["result"]
     assert data["status"] == "completed"
@@ -92,7 +92,7 @@ def test_get_logs_for_known_task(client, auth_headers):
     # Patch list_instances (not sync_all itself) so sync_all()'s own
     # internal task_runs logging still runs for real, with zero instances
     # to iterate — no real network call, but a genuine task_runs row.
-    with patch("emuwarez_uploadrr.services.library.sync.list_instances", return_value=[]):
+    with patch("emuwarr.services.library.sync.list_instances", return_value=[]):
         lanzar(client, auth_headers, "/api/tasks/scheduled/sync-library/run")
 
     resp = client.get("/api/tasks/scheduled/sync-library/logs", headers=auth_headers)
@@ -110,7 +110,7 @@ def test_get_logs_for_unknown_task_returns_404(client, auth_headers):
 
 def test_run_response_never_leaks_secrets(client, auth_headers):
     secret = "super_secret_radarr_key_value"
-    with patch("emuwarez_uploadrr.services.library.sync_all") as mock_sync:
+    with patch("emuwarr.services.library.sync_all") as mock_sync:
         mock_sync.return_value = {"imported": 1, "missing": 0, "instances": 1, "errors": [f"instance error with {secret}"]}
         run = lanzar(client, auth_headers, "/api/tasks/scheduled/sync-library/run")
     # This just documents the contract: summary text is our own constructed
@@ -128,7 +128,7 @@ def _logs(client, auth_headers, task_key):
 
 
 def test_leer_tus_subidas_deja_su_ejecucion_en_ver_logs(client, auth_headers):
-    with patch("emuwarez_uploadrr.services.my_torrents.sync", return_value=("completed", "85 subidas, 0 sin seeders")):
+    with patch("emuwarr.services.my_torrents.sync", return_value=("completed", "85 subidas, 0 sin seeders")):
         lanzar(client, auth_headers, "/api/tasks/scheduled/leer-mis-subidas-emu/run")
     datos = _logs(client, auth_headers, "leer-mis-subidas-emu")
     assert [(r["status"], r["summary"]) for r in datos["logs"]] == [("completed", "85 subidas, 0 sin seeders")]
@@ -136,14 +136,14 @@ def test_leer_tus_subidas_deja_su_ejecucion_en_ver_logs(client, auth_headers):
 
 
 def test_con_una_subida_en_marcha_no_se_apunta_cada_intento(client, auth_headers):
-    with patch("emuwarez_uploadrr.services.my_torrents.sync", return_value=("busy", "Hay una subida en marcha")):
+    with patch("emuwarr.services.my_torrents.sync", return_value=("busy", "Hay una subida en marcha")):
         lanzar(client, auth_headers, "/api/tasks/scheduled/leer-mis-subidas-emu/run")
     assert _logs(client, auth_headers, "leer-mis-subidas-emu")["logs"] == []
 
 
 def test_la_descarga_completa_del_catalogo_ensena_las_lecturas_del_catalogo(client, auth_headers):
-    from emuwarez_uploadrr.database import connect, db_path
-    from emuwarez_uploadrr.services.tasks import finish_task, start_task
+    from emuwarr.database import connect, db_path
+    from emuwarr.services.tasks import finish_task, start_task
     conn = connect(db_path())
     try:
         finish_task(conn, start_task(conn, "sync-emu-catalog", "Sincronizando catálogo eMuwarez (completo)"), "completed",
@@ -156,7 +156,7 @@ def test_la_descarga_completa_del_catalogo_ensena_las_lecturas_del_catalogo(clie
 def test_las_tareas_sin_historial_ensenan_su_ultima_ejecucion(client, auth_headers):
     antes = _logs(client, auth_headers, "vigilar-instancias")
     assert antes == {"task_key": "vigilar-instancias", "logs": [], "sin_historial": True}
-    with patch("emuwarez_uploadrr.services.instance_watch.watch_instances",
+    with patch("emuwarr.services.instance_watch.watch_instances",
                return_value=("completed", "2 instancias responden")):
         lanzar(client, auth_headers, "/api/tasks/scheduled/vigilar-instancias/run")
     datos = _logs(client, auth_headers, "vigilar-instancias")
@@ -168,9 +168,9 @@ def test_las_tareas_sin_historial_ensenan_su_ultima_ejecucion(client, auth_heade
 
 def test_list_says_which_task_is_running_now(client, auth_headers):
     """The page marks a task busy (and offers no second run) while the scheduler or another client runs it."""
-    from emuwarez_uploadrr.services.scheduler import TASK_LIBRARY_SYNC
+    from emuwarr.services.scheduler import TASK_LIBRARY_SYNC
 
-    with patch("emuwarez_uploadrr.services.scheduler.running_task_keys", return_value=frozenset({TASK_LIBRARY_SYNC})):
+    with patch("emuwarr.services.scheduler.running_task_keys", return_value=frozenset({TASK_LIBRARY_SYNC})):
         tasks = client.get("/api/tasks/scheduled", headers=auth_headers).json()
     running = {t["task_key"]: t["running"] for t in tasks}
     assert running[TASK_LIBRARY_SYNC] is True

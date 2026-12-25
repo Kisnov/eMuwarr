@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import requests as reqs
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import requests as reqs
+from emuwarr.services.settings import set_setting
 
 
 def _fila(id_, nombre=None, tmdb=0):
@@ -17,7 +17,7 @@ def _fila(id_, nombre=None, tmdb=0):
 
 @pytest.fixture
 def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     set_setting(conn, "emu.api_key", "clave")
@@ -39,7 +39,7 @@ def _emu_ids(conn):
 
 def test_la_sincronizacion_deja_calculada_la_preparacion_de_cada_peticion(db_conn, sincroniza):
     """Nada la calculaba: abrir una petición real pedía /readiness y daba 404."""
-    from emuwarez_uploadrr.services.request_readiness import get_request_readiness
+    from emuwarr.services.request_readiness import get_request_readiness
     sincroniza([_fila(1), _fila(2)], 2)
     ids = [r[0] for r in db_conn.execute("SELECT id FROM request_items")]
     assert len(ids) == 2 and all(get_request_readiness(i, db_conn) for i in ids)
@@ -47,7 +47,7 @@ def test_la_sincronizacion_deja_calculada_la_preparacion_de_cada_peticion(db_con
 
 def test_una_preparacion_que_falla_sale_en_el_resumen_y_en_el_log(db_conn, sincroniza, monkeypatch, caplog):
     """Se contaba y se callaba: la tarea salía completada sin decir que alguna se había quedado sin calcular."""
-    from emuwarez_uploadrr.services import request_readiness as rr
+    from emuwarr.services import request_readiness as rr
     real = rr.evaluate_request_readiness
     evaluadas = []
 
@@ -82,7 +82,7 @@ def _ultimo_resumen(conn):
 def test_con_la_biblioteca_rota_la_sincronizacion_sigue_valiendo(db_conn, sincroniza, monkeypatch, caplog):
     """Un fallo antes de preparar la primera (al leer la biblioteca) tumbaba la sincronización y devolvía la espera,
     así que reintentar volvía a llamar a eMuwarez."""
-    from emuwarez_uploadrr.services import request_readiness as rr
+    from emuwarr.services import request_readiness as rr
     monkeypatch.setattr(rr, "_biblioteca", _rota)
     assert sincroniza([_fila(1), _fila(2)], 2)["status"] == "ok"
     assert "2 sin preparación" in _ultimo_resumen(db_conn)
@@ -92,7 +92,7 @@ def test_con_la_biblioteca_rota_la_sincronizacion_sigue_valiendo(db_conn, sincro
 
 def test_recalcular_con_la_biblioteca_rota_cuenta_errores_en_vez_de_fallar(db_conn, sincroniza, monkeypatch):
     """La biblioteca se lee una vez fuera del bucle: «Recalcular» y el CLI daban un 500 si fallaba esa lectura."""
-    from emuwarez_uploadrr.services import request_readiness as rr
+    from emuwarr.services import request_readiness as rr
     sincroniza([_fila(1), _fila(2)], 2)
     monkeypatch.setattr(rr, "_biblioteca", _rota)
     assert rr.refresh_request_readiness(db_conn) == {"ok": True, "items_updated": 0, "errors": 2}

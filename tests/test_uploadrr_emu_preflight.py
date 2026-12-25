@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import sys
 
-from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN
-from emuwarez_uploadrr.services.upload_preflight import build_uploadrr_command_preview
+from emuwarr.services.upload_execution import CONFIRMATION_TOKEN
+from emuwarr.services.upload_preflight import build_uploadrr_command_preview
 
 
 def _set(conn, key, value):

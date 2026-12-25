@@ -8,11 +8,11 @@ import time
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.integrations import radarr, sonarr
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import library
-from emuwarez_uploadrr.services.instances import get_instance, remove_instance
+from emuwarr.database import connect, init_db
+from emuwarr.integrations import radarr, sonarr
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import library
+from emuwarr.services.instances import get_instance, remove_instance
 
 RADARR, RADARR_4K, SONARR = 1, 2, 3
 URL = {RADARR: "http://radarr", RADARR_4K: "http://radarr-4k", SONARR: "http://sonarr"}
@@ -168,8 +168,8 @@ def test_un_listado_raro_es_un_error_y_no_una_biblioteca_vacia(monkeypatch, list
 
 def test_la_peticion_pasa_a_casar_con_la_copia_que_queda(conn, arr):
     """La sincronización de peticiones es diaria: hasta entonces, la petición se quedaba sin cruce teniendo la de 4K."""
-    from emuwarez_uploadrr.services.request_readiness import refresh_request_readiness
-    from emuwarez_uploadrr.services.requests import match_all_requests
+    from emuwarr.services.request_readiness import refresh_request_readiness
+    from emuwarr.services.requests import match_all_requests
     arr[RADARR] = [_peli(1, "Matrix", 603), _peli(2, "Dune", 438631)]
     arr[RADARR_4K] = [_peli(3, "Matrix", 603, "WEB-DL-2160p")]
     library.sync_all(conn)
@@ -194,9 +194,9 @@ def test_la_peticion_pasa_a_casar_con_la_copia_que_queda(conn, arr):
 def test_la_peticion_que_se_queda_sin_cruce_trae_el_poster_de_tmdb(conn, arr, monkeypatch):
     """El póster de la biblioteca se va con la película, y el de TMDb solo lo pedía la sincronización de peticiones.
     Se pide solo el suyo: tras actualizar, todas las que no casan esperan aún el primero, una llamada a TMDb cada una."""
-    from emuwarez_uploadrr.integrations import tmdb
-    from emuwarez_uploadrr.services.requests import get_request_detail, match_all_requests
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.integrations import tmdb
+    from emuwarr.services.requests import get_request_detail, match_all_requests
+    from emuwarr.services.settings import set_setting
     set_setting(conn, "tmdb.api_key", "clave")
     monkeypatch.setattr(tmdb, "request_json",
                         lambda _m, url, **kw: {"poster_path": "/matrix.jpg"} if "/movie/603?" in url else {})
@@ -243,7 +243,7 @@ def test_la_subida_sigue_ensenando_lo_que_tenia_de_la_ficha(conn, arr, client, a
 def test_tambien_se_vuelve_a_cruzar_la_peticion_que_llevaba_su_estado_en_lo_borrado(conn):
     """Una petición de temporada casa con la serie y lleva su estado en la temporada: si solo se va la temporada, ni su
     cruce ni sus candidatos están en lo borrado, y se quedaba sin volver a cruzar."""
-    from emuwarez_uploadrr.database import borrar_biblioteca
+    from emuwarr.database import borrar_biblioteca
     peticion = conn.execute("INSERT INTO request_items (emu_id, title) VALUES ('7', 'Serie 20')").lastrowid
     serie = conn.execute("INSERT INTO library_items (item_type, title, instance_id, external_id, local_status)"
                          " VALUES ('series', 'Serie 20', ?, '20', 'Disponible')", (SONARR,)).lastrowid
@@ -338,7 +338,7 @@ def test_una_base_de_datos_anterior_recibe_la_marca_y_el_indice(conn):
 def test_dos_init_db_a_la_vez_no_fallan_por_la_columna_repetida(conn, isolated_db):
     """La primera carga tras actualizar pasa por init_db varias veces a la vez: si otra conexión añade la columna justo
     antes, el ALTER de esta da «duplicate column name»."""
-    from emuwarez_uploadrr.database import _migrate_library_items_last_seen
+    from emuwarr.database import _migrate_library_items_last_seen
     conn.execute("ALTER TABLE library_items DROP COLUMN last_seen_at")
     conn.commit()
     otra = connect(isolated_db / "emuwarez_uploadrr.db")
@@ -360,7 +360,7 @@ def test_dos_init_db_a_la_vez_no_fallan_por_la_columna_repetida(conn, isolated_d
 
 def test_la_migracion_no_se_traga_una_base_de_datos_bloqueada(conn, isolated_db):
     """Tragándose el «database is locked», el esquema quedaría en 43 sin la columna y toda sincronización fallaría."""
-    from emuwarez_uploadrr.database import _migrate_library_items_last_seen
+    from emuwarr.database import _migrate_library_items_last_seen
     conn.execute("ALTER TABLE library_items DROP COLUMN last_seen_at")
     conn.commit()
     otra = connect(isolated_db / "emuwarez_uploadrr.db")

@@ -13,9 +13,9 @@ import time
 
 import pytest
 
-from emuwarez_uploadrr.services import upload_execution as ue
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.services import upload_execution as ue
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.upload_execution import (
     ciclo_de_vida, concurrencia, ejecucion, cancel_upload_job, get_upload_job,
 )
 
@@ -24,7 +24,7 @@ pytestmark = pytest.mark.usefixtures("emu_key")
 
 @pytest.fixture(autouse=True)
 def _biblioteca_en_tmp(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import uploadrr_contract
+    from emuwarr.services import uploadrr_contract
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
 
 
@@ -155,7 +155,7 @@ def test_el_puesto_en_la_cola_sigue_el_orden_de_entrada(db_conn, puerta, monkeyp
 
 
 def test_la_api_devuelve_el_puesto_y_ya_no_el_plazo(client, auth_headers, puerta, monkeypatch):
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
     conn = connect(db_path())
     init_db(conn)
     try:
@@ -449,7 +449,7 @@ def test_si_sale_de_la_cola_mientras_se_cancela_no_se_pisa_el_running(db_conn, t
         return vieja if len(lecturas) == 1 else real(job_id, conn=conn)
 
     retiradas = []
-    import emuwarez_uploadrr.services.upload_queue as uq
+    import emuwarr.services.upload_queue as uq
     monkeypatch.setattr(uq, "retirar_de_la_cola", lambda j: retiradas.append(j))
     monkeypatch.setattr(ue, "get_upload_job", leer)  # upload_queue lo pide al paquete
     monkeypatch.setattr(ciclo_de_vida, "get_upload_job", leer)
@@ -500,7 +500,7 @@ def test_a_second_start_of_a_job_already_waiting_is_refused_before_it_writes(
     popen = MagicMock()
     monkeypatch.setattr("subprocess.Popen", popen)
     escrituras = []
-    import emuwarez_uploadrr.services.upload_states as estados
+    import emuwarr.services.upload_states as estados
     original = estados.escribir_estado
 
     def _anota(job_id, **kw):
@@ -521,7 +521,7 @@ def test_a_start_gives_back_the_stage_the_row_had_when_it_took_the_wait_not_a_st
     """B read the job while A held the wait ('queued'); A then gave it back ('preflight'). B's take succeeds, and when a
     resend blocks it, B must give back 'preflight' (what the row had), not its stale 'queued'."""
     from unittest.mock import MagicMock
-    import emuwarez_uploadrr.services.upload_execution.ejecucion as ejecucion
+    import emuwarr.services.upload_execution.ejecucion as ejecucion
     preparado = tmp_path / "prepared.mkv"
     preparado.write_bytes(b"\x00")
     _ajustes_uploadrr(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
@@ -578,7 +578,7 @@ def test_the_api_answers_409_when_a_resend_blocks_a_direct_start(
 
 def test_upload_api_keeps_waiting_jobs_in_sqlite_and_can_cancel_them(
         client, auth_headers, db_conn, tmp_path, subidas_reales, monkeypatch):
-    from emuwarez_uploadrr.database import connect
+    from emuwarr.database import connect
 
     monkeypatch.setattr(uq, "_MAX_QUEUE_WORKERS", 1)
     first_started = threading.Event()
@@ -620,7 +620,7 @@ def test_upload_api_keeps_waiting_jobs_in_sqlite_and_can_cancel_them(
 
 
 def test_same_source_wait_does_not_take_a_dispatch_worker(db_conn, tmp_path, subidas_reales, monkeypatch):
-    from emuwarez_uploadrr.database import connect
+    from emuwarr.database import connect
 
     monkeypatch.setattr(uq, "_MAX_QUEUE_WORKERS", 2)
     item = _peli(db_conn, tmp_path)
@@ -653,7 +653,7 @@ def test_same_source_wait_does_not_take_a_dispatch_worker(db_conn, tmp_path, sub
 
 def test_pending_work_is_not_started_during_shutdown_or_replayed_on_restart(
         db_conn, tmp_path, subidas_reales, monkeypatch):
-    from emuwarez_uploadrr.database import connect
+    from emuwarr.database import connect
 
     monkeypatch.setattr(uq, "_MAX_QUEUE_WORKERS", 1)
     first, waiting = (_fila_en_cola(db_conn, _peli(db_conn, tmp_path, name)) for name in ("A.mkv", "B.mkv"))
@@ -768,7 +768,7 @@ def test_dispatcher_failure_withdraws_only_the_new_pending_job(db_conn, subidas_
 
 def test_positions_report_gate_first_and_omit_blocked_sources_and_external_cancellations(
         db_conn, tmp_path, puerta, subidas_reales, monkeypatch):
-    from emuwarez_uploadrr.database import connect
+    from emuwarr.database import connect
 
     monkeypatch.setattr(uq, "_MAX_QUEUE_WORKERS", 1)
     item = _peli(db_conn, tmp_path)
@@ -822,7 +822,7 @@ def test_a_gate_exception_fails_the_waiting_job_without_releasing_someone_elses_
 
 def test_worker_construction_failure_keeps_the_pending_job_and_frees_the_worker_count(
         db_conn, subidas_reales, monkeypatch):
-    from emuwarez_uploadrr.database import connect
+    from emuwarr.database import connect
 
     failed, allow_retry = threading.Event(), threading.Event()
     real_thread = threading.Thread
@@ -858,8 +858,8 @@ def test_worker_construction_failure_keeps_the_pending_job_and_frees_the_worker_
 def test_dispatcher_wakes_for_committed_blocker_changes_without_losing_a_signal(
         db_conn, tmp_path, subidas_reales, monkeypatch, blocker):
     from types import SimpleNamespace
-    from emuwarez_uploadrr.database import connect
-    from emuwarez_uploadrr.services.upload_execution import procesos, reenvio_qbit
+    from emuwarr.database import connect
+    from emuwarr.services.upload_execution import procesos, reenvio_qbit
 
     externally_cancelled = blocker == "cli-cancelled-local-upload"
     terminal = "cancelled" if externally_cancelled else "completed"
@@ -926,7 +926,7 @@ def test_dispatcher_wakes_for_committed_blocker_changes_without_losing_a_signal(
 
 @pytest.mark.parametrize("stopping", [False, True])
 def test_full_preparation_pool_waits_for_a_worker_and_does_not_scan(db_conn, subidas_reales, monkeypatch, stopping):
-    from emuwarez_uploadrr.database import connect
+    from emuwarr.database import connect
 
     occupied, next_job = _fila_en_cola(db_conn), _fila_en_cola(db_conn)
     db_conn.execute("UPDATE upload_jobs SET status = 'preparing' WHERE id = ?", (occupied,))
@@ -999,8 +999,8 @@ def test_a_cancel_written_only_in_the_database_unblocks_its_followers_without_th
         db_conn, isolated_db, tmp_path, subidas_reales, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from emuwarez_uploadrr.database import connect
-    from emuwarez_uploadrr.web import app as web_app
+    from emuwarr.database import connect
+    from emuwarr.web import app as web_app
 
     scheduler_started = threading.Event()
 
@@ -1085,7 +1085,7 @@ def test_a_cancel_written_only_in_the_database_unblocks_its_followers_without_th
 @pytest.mark.parametrize("outcome", ["killed", "permission-denied", "process-gone", "already-exited"])
 def test_worker_cleanup_only_waits_for_a_live_child_after_sending_sigkill(monkeypatch, outcome):
     from types import SimpleNamespace
-    from emuwarez_uploadrr.services.upload_execution import procesos
+    from emuwarr.services.upload_execution import procesos
 
     entered_wait, allow_exit, confirmed_exit, woken = (threading.Event() for _ in range(4))
     job_id = 776
@@ -1141,7 +1141,7 @@ def test_worker_cleanup_only_waits_for_a_live_child_after_sending_sigkill(monkey
 @pytest.mark.parametrize("parallel", [0, 2])
 def test_same_content_keeps_its_owner_between_prep_exit_and_running(
         db_conn, tmp_path, puerta, subidas_reales, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch, parallel):
-    from emuwarez_uploadrr.services.upload_execution import procesos
+    from emuwarr.services.upload_execution import procesos
 
     _ajustes_uploadrr(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
     prepared = tmp_path / "shared.mkv"
@@ -1203,7 +1203,7 @@ def test_same_content_keeps_its_owner_between_prep_exit_and_running(
 def test_a_stuck_child_keeps_its_content_but_not_its_slot(db_conn, tmp_path, puerta, monkeypatch, replacement):
     import subprocess
     from types import SimpleNamespace
-    from emuwarez_uploadrr.services.upload_execution import procesos, reenvio_qbit
+    from emuwarr.services.upload_execution import procesos, reenvio_qbit
 
     prepared = tmp_path / "shared.mkv"
     prepared.write_bytes(b"fixture")
@@ -1260,7 +1260,7 @@ def test_a_stuck_child_keeps_its_content_but_not_its_slot(db_conn, tmp_path, pue
 
 def test_launch_failure_withdraws_handoff_without_releasing_preparation_slot(
         db_conn, tmp_path, puerta, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
-    from emuwarez_uploadrr.services.upload_execution import procesos
+    from emuwarr.services.upload_execution import procesos
 
     _ajustes_uploadrr(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
     prepared = tmp_path / "prepared.mkv"
@@ -1289,7 +1289,7 @@ def test_failed_final_intake_validation_only_changes_the_preparations_ready_row(
     import sqlite3
     from types import SimpleNamespace
 
-    from emuwarez_uploadrr.services import intake_folder
+    from emuwarr.services import intake_folder
 
     prepared = tmp_path / "prepared.mkv"
     prepared.write_bytes(b"fixture")
@@ -1343,7 +1343,7 @@ def test_failed_final_intake_validation_only_changes_the_preparations_ready_row(
 def test_failed_reaper_keeps_live_child_then_rechecks_its_exact_identity(monkeypatch, failure, replace):
     from types import SimpleNamespace
 
-    from emuwarez_uploadrr.services.upload_execution import procesos
+    from emuwarr.services.upload_execution import procesos
 
     job = 776
     exited = threading.Event()
@@ -1381,7 +1381,7 @@ def test_failed_reaper_keeps_live_child_then_rechecks_its_exact_identity(monkeyp
 def test_pending_same_source_advances_after_a_failed_reaper(db_conn, tmp_path, subidas_reales, monkeypatch):
     from types import SimpleNamespace
 
-    from emuwarez_uploadrr.services.upload_execution import procesos
+    from emuwarr.services.upload_execution import procesos
 
     path = tmp_path / "shared.mkv"
     path.write_bytes(b"fixture")
@@ -1425,7 +1425,7 @@ def test_pending_same_source_advances_after_a_failed_reaper(db_conn, tmp_path, s
 def test_poll_failure_preserves_one_claim_without_blocking_a_different_source(db_conn, tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from emuwarez_uploadrr.services.upload_execution import procesos
+    from emuwarr.services.upload_execution import procesos
 
     path = tmp_path / "shared.mkv"
     path.write_bytes(b"fixture")
@@ -1456,7 +1456,7 @@ def test_direct_start_and_prepared_handoff_share_one_durable_claim(
         db_conn, tmp_path, puerta, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch, prep_first):
     from contextlib import closing
 
-    from emuwarez_uploadrr.database import connect
+    from emuwarr.database import connect
 
     _ajustes_uploadrr(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
     prepared = tmp_path / "prepared.mkv"

@@ -6,7 +6,7 @@ marked present (1) or not (0) on eMuwarez, and a series rolls up to
 """
 from __future__ import annotations
 
-from emuwarez_uploadrr.services.emu_catalog import _compute_and_store_item_status
+from emuwarr.services.emu_catalog import _compute_and_store_item_status
 
 
 def _series(conn, title, tvdb_id):
@@ -82,7 +82,7 @@ def test_series_mixed_seasons_is_partial(db_conn):
 
 
 def test_missing_specials_ignored_when_setting_on(db_conn):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(db_conn, "series.ignore_specials", "true")
     sid = _series(db_conn, "Complete But Specials", tvdb_id=400)
     _season(db_conn, sid, 400, 0)  # specials, not on eMuwarez
@@ -105,7 +105,7 @@ def test_missing_specials_count_when_setting_off(db_conn):
     # With "Ignorar especiales" explicitly OFF, a missing special counts, so a
     # series complete except its specials is Partial (consistent with
     # Estado/Nomenclatura). Default is ON, so we set it off here.
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(db_conn, "series.ignore_specials", "false")
     sid = _series(db_conn, "Complete But Specials Off", tvdb_id=410)
     _season(db_conn, sid, 410, 0)  # specials, not on eMuwarez
@@ -117,7 +117,7 @@ def test_missing_specials_count_when_setting_off(db_conn):
 
 
 def test_los_torrents_de_otros_valen_con_el_codigo_viejo_y_con_el_internacional():
-    from emuwarez_uploadrr.services.emu_catalog import _has_spanish
+    from emuwarr.services.emu_catalog import _has_spanish
     for codigo in ("ING", "ENG", "JAP", "JPN", "COR", "KOR", "ALE", "GER"):
         assert _has_spanish(f"Pelicula 2024 1080p WEB-DL AVC {codigo} DD+ 5.1-GRP") == 0, codigo
     assert _has_spanish("Pelicula 2024 1080p WEB-DL AVC ESP-JPN DD+ 5.1-GRP") == 1

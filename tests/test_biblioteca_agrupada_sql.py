@@ -14,9 +14,9 @@ import itertools
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services import library as lib
-from emuwarez_uploadrr.services.library import (
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.services import library as lib
+from emuwarr.services.library import (
     TOP_LEVEL_PARENT_FILTER, list_library, list_library_agrupada,
 )
 

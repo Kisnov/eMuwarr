@@ -6,9 +6,9 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command, get_upload_job
-from emuwarez_uploadrr.services.uploadrr_events import duplicate_candidates
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.upload_execution import build_uploadrr_execution_command, get_upload_job
+from emuwarr.services.uploadrr_events import duplicate_candidates
 from tests.test_uploadrr_events import INICIO_G, _crear_job, _lanzar, _mensajes, _poner_ajustes, _terminal, ev, fase
 from tests.test_subida_por_tracker import _fila, _peli, _trabajo
 from tests.test_also_upload import sin_hilos  # noqa: F401 (fixture)

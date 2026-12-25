@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.models import RequestItem
-from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services.request_readiness import (
+from emuwarr.models import RequestItem
+from emuwarr.services import trackers
+from emuwarr.services.request_readiness import (
     READY_STATUSES, evaluate_request_readiness, get_dashboard_readiness_counts, refresh_request_readiness,
     requests_of_upload,
 )
-from emuwarez_uploadrr.services.requests import (
+from emuwarr.services.requests import (
     _compatible_request_ids, match_all_requests, match_single_request, upsert_request,
 )
 
@@ -72,7 +72,7 @@ def test_ready_statuses_are_the_requests_page_ready_group():
 def test_a_season_with_episodes_missing_is_not_recommended_nor_announced(db_conn):
     """Its match says Compatible (what it has meets what was asked), but Requests lists it as «Parcial»: the Panel
     and the «Contenido compatible» notice leave it out too."""
-    from emuwarez_uploadrr.services.library import get_dashboard_recommendations
+    from emuwarr.services.library import get_dashboard_recommendations
     _temporada(db_conn, episodios=("Disponible", "Faltante"))
     req_id = _peticion_de_temporada(db_conn)
     match_all_requests(db_conn)
@@ -85,8 +85,8 @@ def test_a_season_with_episodes_missing_is_not_recommended_nor_announced(db_conn
 
 
 def test_a_complete_season_is_recommended_and_announced(db_conn):
-    from emuwarez_uploadrr.services import notification_center as nc
-    from emuwarez_uploadrr.services.library import get_dashboard_recommendations
+    from emuwarr.services import notification_center as nc
+    from emuwarr.services.library import get_dashboard_recommendations
     _temporada(db_conn)
     req_id = _peticion_de_temporada(db_conn)
     match_all_requests(db_conn)
@@ -99,7 +99,7 @@ def test_a_complete_season_is_recommended_and_announced(db_conn):
 
 
 def test_matching_again_announces_only_the_new_ones(db_conn):
-    from emuwarez_uploadrr.services import notification_center as nc
+    from emuwarr.services import notification_center as nc
 
     def announced():
         return [n["entity_id"] for n in nc.list_notifications(db_conn, limit=50)
@@ -121,8 +121,8 @@ def test_matching_again_announces_only_the_new_ones(db_conn):
 
 def test_the_notice_only_announces_requests_you_can_fill(db_conn):
     """The sync's «Contenido compatible» is computed after the readiness: an incomplete season is not announced."""
-    from emuwarez_uploadrr.services import notification_center as nc
-    from emuwarez_uploadrr.services.requests import volver_a_cruzar_tras_la_biblioteca
+    from emuwarr.services import notification_center as nc
+    from emuwarr.services.requests import volver_a_cruzar_tras_la_biblioteca
     _temporada(db_conn, episodios=("Disponible", "Faltante"))
     _peticion_de_temporada(db_conn)
 
@@ -238,7 +238,7 @@ def test_an_upload_of_a_file_since_replaced_does_not_close_it(db_conn, tmp_path)
     """A 720p upload, then Radarr upgrades that same row to the 2160p asked for: the old upload doesn't fill it."""
     import json
     import os
-    from emuwarez_uploadrr.services.upload_queue import _huella_de
+    from emuwarr.services.upload_queue import _huella_de
     media_file = tmp_path / "a.mkv"
     media_file.write_bytes(b"720p")
     item = _pelicula(db_conn, resolution="2160p", path=str(media_file), prepared_path="/data/prepared/a.mkv")
@@ -299,7 +299,7 @@ def test_an_upload_of_the_series_does_not_close_a_request_for_a_missing_season(d
 def test_an_upload_closes_its_requests_when_it_starts(db_conn, monkeypatch):
     """A readiness pass while the job sat in 'ready' before launching left the request open: waiting for its slot
     and launching refresh it again, not only the end."""
-    from emuwarez_uploadrr.services import request_readiness, upload_states
+    from emuwarr.services import request_readiness, upload_states
     llamadas = []
     monkeypatch.setattr(request_readiness, "refresh_after_upload", llamadas.append)
     monkeypatch.setattr(upload_states, "connect", lambda: _SinCerrar(db_conn))

@@ -1,4 +1,4 @@
-# El total solo informa (su mínimo lo pone pytest en el CI); las líneas nuevas o cambiadas de emuwarez_uploadrr/ deben
+# El total solo informa (su mínimo lo pone pytest en el CI); las líneas nuevas o cambiadas de emuwarr/ deben
 # llevar tests. En uploadrr/ el parche solo informa. El frontend no se mide.
 coverage:
   status:
@@ -8,7 +8,7 @@ coverage:
     patch:
       default:
         target: 70%
-        paths: ["emuwarez_uploadrr/"]
+        paths: ["emuwarr/"]
       uploadrr:
         informational: true
         paths: ["uploadrr/"]

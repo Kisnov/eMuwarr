@@ -9,8 +9,8 @@ import pathlib
 import pytest
 import yaml
 
-from emuwarez_uploadrr.services.uploadrr_yaml import get_block_key, get_child_inline_mapping, set_block_key, set_child_inline_mapping
-from emuwarez_uploadrr.services.uploadrr_config import (
+from emuwarr.services.uploadrr_yaml import get_block_key, get_child_inline_mapping, set_block_key, set_child_inline_mapping
+from emuwarr.services.uploadrr_config import (
     FIRMA_ACTUAL,
     FIRMA_ANONIMA,
     FIRMAS_ANTERIORES,
@@ -237,7 +237,7 @@ def test_never_touches_real_uploadrr_path(tmp_path):
     """Structural guard: config_path is always caller-supplied (tmp_path in
     tests) — nothing in this module hardcodes or defaults to a real
     Uploadrr/ install path."""
-    import emuwarez_uploadrr.services.uploadrr_config as mod
+    import emuwarr.services.uploadrr_config as mod
     import inspect
 
     source = inspect.getsource(mod)
@@ -249,8 +249,8 @@ def test_stage_qbittorrent_splits_the_url_the_way_the_fork_expects():
     """La app guarda una sola url con el puerto dentro; el cliente qBittorrent
     del fork quiere host y puerto en dos claves (src/clients.py:
     host=qbit_url, port=qbit_port)."""
-    from emuwarez_uploadrr.services.uploadrr_config import stage_qbittorrent_config
-    from emuwarez_uploadrr.services.uploadrr_yaml import get_child_inline_mapping
+    from emuwarr.services.uploadrr_config import stage_qbittorrent_config
+    from emuwarr.services.uploadrr_yaml import get_child_inline_mapping
     lines = ["TORRENT_CLIENTS:", "  qbit: {'torrent_client': 'qbit'}"]
     staged, _ = stage_qbittorrent_config(
         lines, url="http://192.168.0.136:8082", username="u", password="p")
@@ -261,8 +261,8 @@ def test_stage_qbittorrent_splits_the_url_the_way_the_fork_expects():
 
 def test_stage_qbittorrent_writes_the_tag_the_fork_reads():
     """qbit_tag es la clave que el fork aplica al torrent (clients.py:634)."""
-    from emuwarez_uploadrr.services.uploadrr_config import stage_qbittorrent_config
-    from emuwarez_uploadrr.services.uploadrr_yaml import get_child_inline_mapping
+    from emuwarr.services.uploadrr_config import stage_qbittorrent_config
+    from emuwarr.services.uploadrr_yaml import get_child_inline_mapping
     lines = ["TORRENT_CLIENTS:", "  qbit: {'torrent_client': 'qbit'}"]
     staged, _ = stage_qbittorrent_config(
         lines, url="http://h:1", username="u", password="p", tag="Subidas")
@@ -272,8 +272,8 @@ def test_stage_qbittorrent_writes_the_tag_the_fork_reads():
 def test_clearing_the_tag_removes_it_from_the_fork_config():
     """Vaciar el campo en Ajustes tiene que quitar la etiqueta de verdad, no
     dejar la anterior puesta para siempre."""
-    from emuwarez_uploadrr.services.uploadrr_config import stage_qbittorrent_config
-    from emuwarez_uploadrr.services.uploadrr_yaml import get_child_inline_mapping
+    from emuwarr.services.uploadrr_config import stage_qbittorrent_config
+    from emuwarr.services.uploadrr_yaml import get_child_inline_mapping
     lines = ["TORRENT_CLIENTS:", "  qbit: {'torrent_client': 'qbit', 'qbit_tag': 'Vieja'}"]
     for tag in ("", None, "   "):
         staged, _ = stage_qbittorrent_config(
@@ -284,8 +284,8 @@ def test_clearing_the_tag_removes_it_from_the_fork_config():
 def test_stage_add_logo_writes_the_key_the_fork_reads():
     """DEFAULT.add_logo es lo que mira src/utils/descgen.py del fork para
     incrustar el logo en la descripción."""
-    from emuwarez_uploadrr.services.uploadrr_config import stage_add_logo
-    from emuwarez_uploadrr.services.uploadrr_yaml import get_block_key
+    from emuwarr.services.uploadrr_config import stage_add_logo
+    from emuwarr.services.uploadrr_yaml import get_block_key
     lines = ["DEFAULT:", "  tmdb: xxx", "  add_logo: true"]
     for enabled, expected in ((False, "false"), (True, "true")):
         staged, _ = stage_add_logo(lines, enabled)
@@ -293,8 +293,8 @@ def test_stage_add_logo_writes_the_key_the_fork_reads():
 
 
 def test_stage_add_logo_creates_the_key_when_the_config_lacks_it():
-    from emuwarez_uploadrr.services.uploadrr_config import stage_add_logo
-    from emuwarez_uploadrr.services.uploadrr_yaml import get_block_key
+    from emuwarr.services.uploadrr_config import stage_add_logo
+    from emuwarr.services.uploadrr_yaml import get_block_key
     staged, _ = stage_add_logo(["DEFAULT:", "  tmdb: xxx"], False)
     assert get_block_key(staged, "DEFAULT", "add_logo") == "false"
 
@@ -302,8 +302,8 @@ def test_stage_add_logo_creates_the_key_when_the_config_lacks_it():
 def test_stage_per_episode_screens_leaves_only_the_first_episode_by_default():
     """SCREENS.per_episode a 0 es lo que hace que el fork solo capture el primer
     capítulo de un pack; con todos se respeta el valor del config."""
-    from emuwarez_uploadrr.services.uploadrr_config import stage_per_episode_screens
-    from emuwarez_uploadrr.services.uploadrr_yaml import get_block_key
+    from emuwarr.services.uploadrr_config import stage_per_episode_screens
+    from emuwarr.services.uploadrr_yaml import get_block_key
     lines = ["SCREENS:", "  per_episode: 3 # for tv will take x screens for every episode"]
     staged, _ = stage_per_episode_screens(lines, False)
     assert get_block_key(staged, "SCREENS", "per_episode") == "0"
@@ -326,7 +326,7 @@ def test_la_subida_captura_solo_el_primer_capitulo_salvo_que_se_pida(tmp_path, m
     ("gone", "true", "3", "500"),  # a tracker without a file keeps the settings
 ])
 def test_the_trackers_description_rules_win_over_the_settings(tmp_path, monkeypatch, tracker, logo, per_episode, width):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect()
     init_db(conn)
     conn.execute("INSERT INTO upload_jobs (id, title, path, tracker, status) VALUES (1, 'Peli', '/m/a.mkv', ?, 'queued')", (tracker,))
@@ -343,9 +343,9 @@ def test_the_trackers_description_rules_win_over_the_settings(tmp_path, monkeypa
 def test_la_subida_no_se_prepara_sin_proveedores_de_imagenes(tmp_path, monkeypatch):
     """Si el usuario quita todos los proveedores entre la comprobación previa y el lanzamiento, Uploadrr no arranca
     con los de su propio config.yaml: el trabajo falla con el motivo y no se escribe nada."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.upload_execution import config as ue
-    from emuwarez_uploadrr.services.image_hosts import set_config
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.upload_execution import config as ue
+    from emuwarr.services.image_hosts import set_config
     config = tmp_path / "Uploadrr" / "data" / "config.yaml"
     config.parent.mkdir(parents=True)
     config.write_text("DEFAULT:\n  tmdb: ''\nSCREENS:\n  img_hosts: [imgbox]\n", encoding="utf-8")
@@ -370,8 +370,8 @@ def test_every_host_that_needs_a_key_gets_it_staged():
 
     Derivarla de IMAGE_HOSTS lo arregla; este test es lo que impide que vuelva
     a separarse cuando se añada el octavo proveedor."""
-    from emuwarez_uploadrr.services.uploadrr_config import SCREENS_API_KEY_HOSTS
-    from emuwarez_uploadrr.services.image_hosts import IMAGE_HOSTS
+    from emuwarr.services.uploadrr_config import SCREENS_API_KEY_HOSTS
+    from emuwarr.services.image_hosts import IMAGE_HOSTS
     esperados = {h["id"] for h in IMAGE_HOSTS if h["needs_key"]}
     assert set(SCREENS_API_KEY_HOSTS) == esperados
     # Y ninguno de los que NO necesitan clave se cuela.
@@ -489,8 +489,8 @@ def test_el_config_de_ejemplo_del_fork_se_sigue_leyendo():
 # --- El config de cada subida: preparar_config_de_la_subida ------------------
 
 def _poner_ajuste(clave, valor):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.settings import set_setting
     conn = connect()
     init_db(conn)
     set_setting(conn, clave, valor)
@@ -504,7 +504,7 @@ def _per_episode(config):
 
 def _preparar(tmp_path, monkeypatch, texto, job_id=1):
     """Prepara el config de una subida con config.yaml = `texto`; devuelve su ruta (el config.yaml no cambia)."""
-    from emuwarez_uploadrr.services.upload_execution import config as ue
+    from emuwarr.services.upload_execution import config as ue
     config = tmp_path / "Uploadrr" / "data" / "config.yaml"
     config.parent.mkdir(parents=True, exist_ok=True)
     config.write_text(texto, encoding="utf-8")
@@ -517,8 +517,8 @@ def _preparar(tmp_path, monkeypatch, texto, job_id=1):
 
 
 def test_stage_keep_quiet_off_replaces_a_true_and_creates_a_missing_key():
-    from emuwarez_uploadrr.services.uploadrr_config import stage_keep_quiet_off
-    from emuwarez_uploadrr.services.uploadrr_yaml import get_block_key
+    from emuwarr.services.uploadrr_config import stage_keep_quiet_off
+    from emuwarr.services.uploadrr_yaml import get_block_key
     staged, _ = stage_keep_quiet_off(["AUTO:", "  keep_quiet: true # silencio"])
     assert get_block_key(staged, "AUTO", "keep_quiet") == "false"
     staged, _ = stage_keep_quiet_off(["DEFAULT:", "  tmdb: x"])
@@ -547,7 +547,7 @@ def test_cada_firma_de_serie_anterior_pasa_a_la_actual_y_una_propia_no_se_toca(a
 def test_signature_job_creates_a_properly_nested_block_if_missing(lines):
     import yaml
 
-    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+    from emuwarr.services.uploadrr_config import stage_job_signature
 
     original = yaml.safe_load("\n".join(lines)) or {}
     for tracker, personal, expected in [
@@ -567,7 +567,7 @@ def test_signature_job_creates_a_properly_nested_block_if_missing(lines):
 def test_signature_job_keeps_four_space_indentation_and_ignores_nested_values():
     import yaml
 
-    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+    from emuwarr.services.uploadrr_config import stage_job_signature
 
     old = next(iter(FIRMAS_ANTERIORES))
     footer = f'[img=400]{old}[/img]'
@@ -623,7 +623,7 @@ def test_al_preparar_la_subida_la_firma_de_serie_queda_al_dia(tmp_path, monkeypa
 
 @pytest.mark.parametrize(("tracker", "modo"), [("emu", "default"), ("nobs", "null"), ("mnv", "null")])
 def test_la_firma_solo_va_en_las_subidas_a_emuwarez(tmp_path, monkeypatch, tracker, modo):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     from tests.test_subida_por_tracker import _peli, _trabajo
     conn = connect()
     init_db(conn)
@@ -634,7 +634,7 @@ def test_la_firma_solo_va_en_las_subidas_a_emuwarez(tmp_path, monkeypatch, track
 
 
 def test_stage_anon_off_neutralises_the_config_so_only_the_flag_decides():
-    from emuwarez_uploadrr.services.uploadrr_config import stage_anon_off
+    from emuwarr.services.uploadrr_config import stage_anon_off
     lines = ["DEFAULT:", "  always_anon: true", "TRACKERS:", "  EMU:", "    api_key: k", "    anon: true"]
     staged, _ = stage_anon_off(lines)
     assert get_block_key(staged, "DEFAULT", "always_anon") == "false"
@@ -654,7 +654,7 @@ def test_la_subida_fuerza_el_anonimato_apagado(tmp_path, monkeypatch):
 
 
 def test_qbit_configurado_es_la_misma_condicion_para_probar_y_stagear():
-    from emuwarez_uploadrr.integrations.qbittorrent import qbit_configurado
+    from emuwarr.integrations.qbittorrent import qbit_configurado
     assert qbit_configurado("http://qbit:8080", None)
     assert qbit_configurado("", "http://qui/proxy/k")
     assert not qbit_configurado("  ", None)
@@ -668,8 +668,8 @@ def test_la_subida_pone_qbit_con_solo_la_url(tmp_path, monkeypatch):
 
 
 def test_stage_oxipng_on_activa_oxipng_con_nivel_2():
-    from emuwarez_uploadrr.services.uploadrr_config import stage_oxipng_on
-    from emuwarez_uploadrr.services.uploadrr_yaml import get_block_key
+    from emuwarr.services.uploadrr_config import stage_oxipng_on
+    from emuwarr.services.uploadrr_yaml import get_block_key
     staged, _ = stage_oxipng_on(["SCREENS:", "  use_oxipng: false", "  oxipng_level: 4"])
     assert get_block_key(staged, "SCREENS", "use_oxipng") == "true"
     assert get_block_key(staged, "SCREENS", "oxipng_level") == "2"
@@ -689,7 +689,7 @@ def test_la_subida_fuerza_oxipng(tmp_path, monkeypatch):
 
 def test_un_comentario_dentro_del_bloque_del_tracker_no_lo_corta():
     import yaml
-    from emuwarez_uploadrr.services.uploadrr_yaml import set_tracker_config
+    from emuwarr.services.uploadrr_yaml import set_tracker_config
     lines = ["TRACKERS:", "  EMU:", "    api_key: old", "  # nota: otros", "    anon: true", "  BLU:", "    useAPI: true"]
     set_tracker_config(lines, "EMU", api_key="nueva", anon=False)
     leido = yaml.safe_load("\n".join(lines))["TRACKERS"]
@@ -707,7 +707,7 @@ def test_un_comentario_dentro_del_bloque_del_tracker_no_lo_corta():
 ], ids=["sangria-de-4", "trackers-en-una-linea", "tracker-en-una-linea", "claves-con-sangria-de-6",
         "entre-comillas-en-una-linea", "entre-comillas-con-sangria-de-4"])
 def test_un_bloque_de_tracker_con_otra_forma_falla_en_vez_de_escribir(texto, tracker):
-    from emuwarez_uploadrr.services.uploadrr_yaml import set_tracker_config
+    from emuwarr.services.uploadrr_yaml import set_tracker_config
     lines = texto.splitlines()
     with pytest.raises(ValueError, match=f"TRACKERS.{tracker} del config.yaml"):
         set_tracker_config(lines, tracker, api_key="nueva", anon=False)
@@ -715,7 +715,7 @@ def test_un_bloque_de_tracker_con_otra_forma_falla_en_vez_de_escribir(texto, tra
 
 
 def test_a_quoted_tracker_is_written_in_its_own_block():
-    from emuwarez_uploadrr.services.uploadrr_yaml import set_tracker_config
+    from emuwarr.services.uploadrr_yaml import set_tracker_config
     lines = ["TRACKERS:", '  "EMU":', "    api_key: old", "    anon: true", "  BLU:", "    useAPI: true"]
     set_tracker_config(lines, "EMU", api_key="nueva", anon=False)
     assert yaml.safe_load("\n".join(lines))["TRACKERS"] == {
@@ -726,7 +726,7 @@ def test_a_quoted_tracker_is_written_in_its_own_block():
 def test_una_clave_entre_comillas_se_sustituye_en_vez_de_repetirse():
     """`"anon": true` es YAML válido: sin reconocerla quedaba detrás del `anon: false` nuevo, y se lee el último."""
     import yaml
-    from emuwarez_uploadrr.services.uploadrr_yaml import set_tracker_config
+    from emuwarr.services.uploadrr_yaml import set_tracker_config
     lines = ["TRACKERS:", "  EMU:", "    'api_key': old", '    "anon": true']
     set_tracker_config(lines, "EMU", api_key="nueva", anon=False)
     assert yaml.safe_load("\n".join(lines))["TRACKERS"] == {"EMU": {"api_key": "nueva", "anon": False}}
@@ -734,7 +734,7 @@ def test_una_clave_entre_comillas_se_sustituye_en_vez_de_repetirse():
 
 
 def test_la_subida_no_se_prepara_con_un_bloque_de_tracker_que_no_entiende(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services.upload_execution.config import ConfigNoPreparada
+    from emuwarr.services.upload_execution.config import ConfigNoPreparada
     with pytest.raises(ConfigNoPreparada, match="TRACKERS.EMU del config.yaml"):
         _preparar(tmp_path, monkeypatch, "TRACKERS:\n    EMU:\n        anon: true\n")
 
@@ -749,7 +749,7 @@ def test_un_comentario_tras_un_mapa_en_linea_sigue_fuera_de_el():
 
 
 def test_la_firma_enlaza_a_github_y_no_se_envuelve_dos_veces():
-    from emuwarez_uploadrr.services.uploadrr_config import ENLACE_FIRMA, stage_firma_actual
+    from emuwarr.services.uploadrr_config import ENLACE_FIRMA, stage_firma_actual
     linea = f'  signature: "[center][img=400]{FIRMA_ACTUAL}[/img][/center]"'
     staged, _ = stage_firma_actual(["SIGNATURES:", linea])
     assert staged[1] == f'  signature: "[center][url={ENLACE_FIRMA}][img=400]{FIRMA_ACTUAL}[/img][/url][/center]"'
@@ -769,9 +769,9 @@ def test_previous_global_defaults_in_job_config(tmp_path, monkeypatch):
 
 
 def test_signature_modes_are_persistent_and_isolated_per_job(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import uploadrr_config as config
-    from emuwarez_uploadrr.services.upload_execution import config as ue
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import uploadrr_config as config
+    from emuwarr.services.upload_execution import config as ue
     from tests.test_subida_por_tracker import _peli, _trabajo
 
     monkeypatch.setattr(config, "APPROVED_BANNER_URL", "https://example.test/four.webp")
@@ -810,7 +810,7 @@ def test_signature_modes_are_persistent_and_isolated_per_job(tmp_path, monkeypat
 
 @pytest.mark.parametrize("mode", ["none", "typo", "text", "banner"])
 def test_signature_prohibitions_and_unavailable_assets_fail_closed(monkeypatch, mode):
-    from emuwarez_uploadrr.services import uploadrr_config as config
+    from emuwarr.services import uploadrr_config as config
 
     lines = ["SIGNATURES:", f"  mode_NOBS: {mode}", "  _job_signature: {tracker: NOBS, value: stale}"]
     monkeypatch.setattr(config, "APPROVED_BANNER_URL", None)
@@ -830,7 +830,7 @@ def test_signature_prohibitions_and_unavailable_assets_fail_closed(monkeypatch, 
 def test_explicit_global_disable_wins_over_tracker_text(disabled, key):
     import yaml
 
-    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+    from emuwarr.services.uploadrr_config import stage_job_signature
 
     lines = ["SIGNATURES:", f"  {key}: {disabled}", "  mode_NOBS: text", "  mode_EMU: text"]
     for tracker in ("NOBS", "EMU"):
@@ -851,7 +851,7 @@ def test_explicit_global_disable_wins_over_tracker_text(disabled, key):
 def test_staging_respects_the_parsed_signature_opt_out(signature_config, tracker):
     import yaml
 
-    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+    from emuwarr.services.uploadrr_config import stage_job_signature
 
     staged = stage_job_signature(signature_config.splitlines(), tracker, personal=True)
     signatures = yaml.safe_load("\n".join(staged))["SIGNATURES"]
@@ -860,7 +860,7 @@ def test_staging_respects_the_parsed_signature_opt_out(signature_config, tracker
 
 
 def test_staging_refuses_an_unremovable_job_override_for_an_opted_out_config():
-    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+    from emuwarr.services.uploadrr_config import stage_job_signature
 
     lines = ["SIGNATURES: {use_global_sigs: null, _job_signature: {tracker: NOBS, value: stale}}"]
     with pytest.raises(ValueError):
@@ -875,7 +875,7 @@ def test_staging_refuses_an_unremovable_job_override_for_an_opted_out_config():
 def test_staging_uses_the_effective_yaml_mode_and_selection(setting, selection, tracker):
     import yaml
 
-    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+    from emuwarr.services.uploadrr_config import stage_job_signature
 
     lines = ["SIGNATURES:", f"  use_global_sigs: {setting}", f'  "mode_{tracker}": "text"',
              '  signature: "[custom]"']
@@ -893,7 +893,7 @@ def test_staging_uses_the_effective_yaml_mode_and_selection(setting, selection, 
     ("true", "", "EMU", False),
 ])
 def test_flow_signatures_stay_unchanged_when_no_staging_is_needed(setting, mode, tracker, personal):
-    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+    from emuwarr.services.uploadrr_config import stage_job_signature
 
     lines = [f'SIGNATURES: {{use_global_sigs: {setting}{mode}, signature: "[custom]"}}']
     assert stage_job_signature(lines, tracker, personal=personal) == lines
@@ -903,7 +903,7 @@ def test_flow_signatures_stay_unchanged_when_no_staging_is_needed(setting, mode,
 def test_explicit_non_banner_signature_mode_does_not_restore_default(value):
     import yaml
 
-    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+    from emuwarr.services.uploadrr_config import stage_job_signature
 
     lines = ["SIGNATURES:", f"  mode_EMU: {value}"]
     staged = yaml.safe_load("\n".join(stage_job_signature(lines, "EMU")))
@@ -923,7 +923,7 @@ def test_explicit_non_banner_signature_mode_does_not_restore_default(value):
 ])
 @pytest.mark.parametrize("personal", [False, True])
 def test_default_off_signature_accepts_empty_flow_and_aliases(section, personal):
-    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+    from emuwarr.services.uploadrr_config import stage_job_signature
 
     lines = section.splitlines()
     assert stage_job_signature(lines, "NOBS", personal=personal) == lines
@@ -934,7 +934,7 @@ def test_default_off_signature_accepts_empty_flow_and_aliases(section, personal)
     ('SIGNATURES: {use_global_sigs: default, signature: "[custom]"}', "NOBS"),
 ])
 def test_editing_a_flow_signature_reports_how_to_avoid_a_duplicate_section(section, tracker):
-    from emuwarez_uploadrr.services.uploadrr_config import stage_job_signature
+    from emuwarr.services.uploadrr_config import stage_job_signature
 
     lines = [section]
     with pytest.raises(ValueError, match=r"SIGNATURES.+config\.yaml"):
@@ -950,8 +950,8 @@ def test_editing_a_flow_signature_reports_how_to_avoid_a_duplicate_section(secti
     ("none", True, False, ""),
 ])
 def test_personal_description_per_destination(tmp_path, monkeypatch, mode, signed, no_text, expected):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import uploadrr_config as config
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import uploadrr_config as config
     from tests.test_subida_por_tracker import _peli, _trabajo
 
     monkeypatch.setattr(config, "APPROVED_BANNER_URL", "https://example.test/four.webp")

@@ -7,12 +7,12 @@ import dataclasses
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.integrations import radarr, sonarr
-from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services.library.sync import upsert_library_item
-from emuwarez_uploadrr.services.tracker_rules import rules_for
-from emuwarez_uploadrr.services.season_pack import variante_del_pack
+from emuwarr.database import connect, init_db
+from emuwarr.integrations import radarr, sonarr
+from emuwarr.services import trackers
+from emuwarr.services.library.sync import upsert_library_item
+from emuwarr.services.tracker_rules import rules_for
+from emuwarr.services.season_pack import variante_del_pack
 
 ENG = dataclasses.replace(trackers.NOBS, id="eng", nombre="Inglés", prefijo_ajustes="eng", uploadrr="ENG",
                           language_rules=trackers.ENGLISH_RULES)
@@ -123,7 +123,7 @@ def test_the_bundled_files_say_each_trackers_rule():
 
 
 def test_castilian_audio_is_no_trump_on_an_english_tracker():
-    from emuwarez_uploadrr.services.emu_catalog import conclusion_duplicados
+    from emuwarr.services.emu_catalog import conclusion_duplicados
     hay = [{"veredicto": "igual", "aporta_audio": True}]
     assert conclusion_duplicados(hay, trackers.NOBS)["nivel"] == "trump"
     assert conclusion_duplicados(hay, ENG)["nivel"] != "trump"

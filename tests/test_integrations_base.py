@@ -17,8 +17,8 @@ import time
 
 import pytest
 
-from emuwarez_uploadrr.integrations import http_cliente
-from emuwarez_uploadrr.integrations.base import (
+from emuwarr.integrations import http_cliente
+from emuwarr.integrations.base import (
     IntegrationError, build_url, lleva_credenciales, request_json, url_ilegible, url_sin_claves,
 )
 from tests.http_falso import falla_conexion, respuesta, tiempo_agotado
@@ -166,7 +166,7 @@ def test_ni_el_log_ni_la_traza_llevan_la_clave(http_falso, caplog):
     try:
         request_json("GET", _URL_CON_CLAVE)
     except IntegrationError:
-        logging.getLogger("emuwarez_uploadrr.prueba").exception("falló la petición")
+        logging.getLogger("emuwarr.prueba").exception("falló la petición")
     assert "falló la petición" in caplog.text
     assert "CLAVESECRETA123" not in caplog.text
 

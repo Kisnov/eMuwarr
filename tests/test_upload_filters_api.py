@@ -1,7 +1,7 @@
 """Tests for upload Phase 6D API endpoints: filters, dashboard counts."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.database import connect, init_db
+from emuwarr.database import connect, init_db
 
 
 def _insert_job_db(conn, *, status="ready", source_path="/fake/movie.mkv"):
@@ -25,7 +25,7 @@ def test_upload_list_requires_auth(client):
 
 
 def test_upload_list_filter_by_status(client, auth_headers, isolated_db):
-    from emuwarez_uploadrr.database import db_path
+    from emuwarr.database import db_path
     conn = connect(db_path())
     init_db(conn)
     _insert_job_db(conn, status="ready")
@@ -41,7 +41,7 @@ def test_upload_list_filter_by_status(client, auth_headers, isolated_db):
 
 
 def test_upload_list_filter_by_limit(client, auth_headers, isolated_db):
-    from emuwarez_uploadrr.database import db_path
+    from emuwarr.database import db_path
     conn = connect(db_path())
     init_db(conn)
     for _ in range(5):
@@ -54,7 +54,7 @@ def test_upload_list_filter_by_limit(client, auth_headers, isolated_db):
 
 
 def test_upload_list_all_statuses(client, auth_headers, isolated_db):
-    from emuwarez_uploadrr.database import db_path
+    from emuwarr.database import db_path
     conn = connect(db_path())
     init_db(conn)
     _insert_job_db(conn, status="ready")
@@ -71,7 +71,7 @@ def test_upload_list_all_statuses(client, auth_headers, isolated_db):
 # ---------------------------------------------------------------------------
 
 def test_dashboard_summary_has_upload_counts(client, auth_headers, isolated_db):
-    from emuwarez_uploadrr.database import db_path
+    from emuwarr.database import db_path
     conn = connect(db_path())
     init_db(conn)
     _insert_job_db(conn, status="ready")

@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services.library import list_library
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.services.library import list_library
 
 
 @pytest.fixture

@@ -11,7 +11,7 @@ def _fresh_app(tmp_path, monkeypatch):
     """Create a fresh FastAPI app instance with CWD set to tmp_path."""
     monkeypatch.chdir(tmp_path)
     # Re-import app module to pick up any path changes
-    import emuwarez_uploadrr.web.app as app_mod
+    import emuwarr.web.app as app_mod
     importlib.reload(app_mod)
     return app_mod.create_app()
 
@@ -45,7 +45,7 @@ def test_config_dir_env_var_respected(tmp_path, monkeypatch):
     config_path.mkdir()
     monkeypatch.setenv("CONFIG_DIR", str(config_path))
 
-    import emuwarez_uploadrr.database as db_mod
+    import emuwarr.database as db_mod
     resolved = db_mod.db_path()
     assert str(config_path) in str(resolved)
 
@@ -54,7 +54,7 @@ def test_config_dir_default_is_home_based(monkeypatch):
     """Without CONFIG_DIR env var, db_path uses home-based default."""
     monkeypatch.delenv("CONFIG_DIR", raising=False)
 
-    import emuwarez_uploadrr.database as db_mod
+    import emuwarr.database as db_mod
     resolved = db_mod.db_path()
     # Default is ~/.config/emuwarez-renamer/...
     assert "emuwarez" in str(resolved).lower() or ".config" in str(resolved)
@@ -94,7 +94,7 @@ def test_dockerfile_does_not_copy_uploadrr():
     dockerfile = os.path.join(repo_root, "Dockerfile")
     content = open(dockerfile).read()
     # No COPY instruction should reference the standalone Uploadrr/ tool directory.
-    # Note: "emuwarez_uploadrr/" is our Python package and is fine to COPY.
+    # Note: "emuwarr/" is our Python package and is fine to COPY.
     # We check for COPY that starts with "Uploadrr" (the external tool), not our package.
     import re
     copy_uploadrr = re.findall(r"^COPY\s+Uploadrr[/\s]", content, re.MULTILINE)
@@ -115,7 +115,7 @@ def test_env_example_exists_without_secrets():
 
 def test_web_info_contains_docker_section(tmp_path, monkeypatch, capsys):
     """CLI web info must output a Docker section."""
-    import emuwarez_uploadrr.cli as cli_mod
+    import emuwarr.cli as cli_mod
     cli_mod.cmd_web_info()
     captured = capsys.readouterr()
     assert "Docker" in captured.out

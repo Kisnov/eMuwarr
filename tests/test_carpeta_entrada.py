@@ -10,14 +10,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.integrations import tmdb
-from emuwarez_uploadrr.services import (batches, emu_catalog, intake_folder, media_info_service, scheduler,
-                                        source_assistant, upload_checks)
-from emuwarez_uploadrr.services.instances import add_instance, get_instance, remove_instance
-from emuwarez_uploadrr.services.library import carpeta
-from emuwarez_uploadrr.services.notification_center import list_notifications
-from emuwarez_uploadrr.services.settings import get_setting_raw, set_setting_canonical
+from emuwarr.database import connect, init_db
+from emuwarr.integrations import tmdb
+from emuwarr.services import (batches, emu_catalog, intake_folder, media_info_service, scheduler,
+                              source_assistant, upload_checks)
+from emuwarr.services.instances import add_instance, get_instance, remove_instance
+from emuwarr.services.library import carpeta
+from emuwarr.services.notification_center import list_notifications
+from emuwarr.services.settings import get_setting_raw, set_setting_canonical
 
 pytestmark = pytest.mark.usefixtures("emu_key")
 
@@ -157,7 +157,7 @@ def test_un_fichero_se_toma_cuando_no_cambia_en_dos_vistazos(conn, raiz, instanc
     assert _marca(conn, "Oppenheimer")["estado"] == "listo"
     assert falsos["encolados"] == []   # «Subir sola» is off by default
     # Nothing new: no second notice, not after a scan either (the mark survives it).
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
     library.sync_instance(conn, get_instance(conn, instancia.id))
     _vigilar(conn)
     assert len(_avisos(conn)) == 1
@@ -166,7 +166,7 @@ def test_un_fichero_se_toma_cuando_no_cambia_en_dos_vistazos(conn, raiz, instanc
 def test_videos_retenidos_en_el_escaneo_no_paran_la_comprobacion(conn, raiz, instancia, falsos, monkeypatch):
     """A scan that holds back videos it can't see (library.RemovalsHeld, for the user to confirm in Instancias) did
     scan the rest: a new file is still announced."""
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
     real = library.sync_instance_con_candado
 
     def con_retenidos(c, instance_id, *a):
@@ -186,7 +186,7 @@ def test_videos_retenidos_en_el_escaneo_no_paran_la_comprobacion(conn, raiz, ins
 def test_lo_que_vuelve_tras_activarla_con_el_disco_fuera_no_es_nuevo(conn, raiz, instancia, falsos, tmp_path, todo_fuera):
     """Turned on while the storage of videos the library has is out (a pool: same root): they come back later and are
     not new, nor is one the library never saw. With none to be seen, what was there is still to be recorded."""
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
     dentro = "Pack/" + SIN_ID
     f = _dejar(raiz, dentro)
     if not todo_fuera:
@@ -215,8 +215,8 @@ def test_lo_que_vuelve_tras_activarla_con_el_disco_fuera_no_es_nuevo(conn, raiz,
 
 def _con_el_disco_fuera(conn, raiz, instancia, tmp_path, todo_fuera):
     """A video the library holds (Faltante) because its storage is out; with `todo_fuera`, the only one it has."""
-    from emuwarez_uploadrr.models import LocalStatus
-    from emuwarez_uploadrr.services import library
+    from emuwarr.models import LocalStatus
+    from emuwarr.services import library
     f = _dejar(raiz, "Pack/" + SIN_ID)
     if not todo_fuera:
         _dejar(raiz, "Dune.2021.1080p.WEB-DL.H.264-GRUPO.mkv")
@@ -270,7 +270,7 @@ def test_el_disco_que_vuelve_antes_del_primer_vistazo_no_trae_nada_nuevo(
 def test_lo_que_la_biblioteca_aun_daba_por_disponible_y_no_se_veia_al_activarla_no_es_nuevo(
         conn, raiz, instancia, falsos, tmp_path, earlier_intake_clock, todo_fuera):
     """Its storage went out with no sync since, so nothing was held, and it is back before the first check."""
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
     _dejar(raiz, "Pack/" + SIN_ID)
     (raiz / "leeme.txt").write_text("x")
     if not todo_fuera:
@@ -292,7 +292,7 @@ def test_lo_que_llega_tras_activarla_y_se_va_antes_del_primer_vistazo_es_nuevo_a
         conn, raiz, instancia, falsos, tmp_path, earlier_intake_clock, vacia):
     """An ordinary sync saw it arrive, and its storage was out at the first check: held by the library, but not there
     when the folder was turned on. An empty folder may have been an unmounted share: announced, never uploaded alone."""
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
     dune = "Dune (2021) {tmdb-438631}/Dune.2021.1080p.WEB-DL.mkv"
     if vacia:
         (raiz / "leeme.txt").unlink()
@@ -335,7 +335,7 @@ def test_lo_que_seguia_fuera_al_volver_a_montar_la_raiz_no_es_nuevo_cuando_vuelv
 
 
 def test_al_mover_la_carpeta_no_cuentan_los_retenidos_de_la_ruta_anterior(conn, raiz, instancia, falsos, tmp_path):
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     _con_el_disco_fuera(conn, raiz, instancia, tmp_path, True)
     intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
     otra = tmp_path / "entrada2"
@@ -346,7 +346,7 @@ def test_al_mover_la_carpeta_no_cuentan_los_retenidos_de_la_ruta_anterior(conn, 
 
 
 def test_lo_que_ya_habia_al_activarla_no_se_anuncia(conn, raiz, instancia, falsos):
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
     _dejar(raiz, CON_ID)
     library.sync_instance(conn, instancia)
     _dejar(raiz, "Dune (2021) {tmdb-438631}/Dune.2021.1080p.WEB-DL.mkv")   # there, but the library hasn't seen it yet
@@ -372,7 +372,7 @@ def test_lo_que_ya_habia_al_activarla_no_se_anuncia(conn, raiz, instancia, falso
 
 
 def test_si_la_carpeta_apunta_a_otra_ruta_lo_que_hay_alli_no_es_nuevo(conn, raiz, tmp_path, instancia, falsos):
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     _activar(conn, instancia, auto_upload=True)
     otra = tmp_path / "pelis"
     _dejar(otra, CON_ID)
@@ -505,8 +505,8 @@ _AVISOS = "tiene avisos en las comprobaciones, falta leer el catálogo del track
 
 @pytest.mark.parametrize("targets", [["emu"], ["emu", "nobs"]])   # N.O.B.S has no key: it can't take it either
 def test_what_was_blocked_by_a_pause_is_judged_again_once_resumed(conn, raiz, instancia, falsos, targets):
-    from emuwarez_uploadrr.services import trackers
-    from emuwarez_uploadrr.services.settings import set_paused, set_setting
+    from emuwarr.services import trackers
+    from emuwarr.services.settings import set_paused, set_setting
     set_setting(conn, "emu.api_key", "clave")
     _activar(conn, instancia, auto_upload=True, trackers=targets)
     set_paused(conn, trackers.EMU, True)
@@ -526,8 +526,8 @@ def test_what_was_blocked_by_a_pause_is_judged_again_once_resumed(conn, raiz, in
 
 
 def test_a_pause_that_comes_during_the_check_does_not_block_the_file_for_good(conn, raiz, instancia, falsos, monkeypatch):
-    from emuwarez_uploadrr.services import intake_folder, trackers
-    from emuwarez_uploadrr.services.settings import set_paused, set_setting
+    from emuwarr.services import intake_folder, trackers
+    from emuwarr.services.settings import set_paused, set_setting
     set_setting(conn, "emu.api_key", "clave")
     _activar(conn, instancia, auto_upload=True, trackers=["emu"])
     _dejar(raiz, CON_ID)
@@ -667,8 +667,8 @@ def test_api_lee_y_guarda_las_reglas(client, auth_headers, raiz):
 
 
 def test_la_migracion_activa_el_aviso_en_la_campana_de_quien_ya_guardo_sus_eventos(conn):
-    from emuwarez_uploadrr.database import _migrate_ui_receives_intake_notice
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import _migrate_ui_receives_intake_notice
+    from emuwarr.services.settings import set_setting
     campana = lambda: [f["value"] for f in conn.execute("SELECT value FROM settings WHERE key = 'notify.ui.events'")]
     _migrate_ui_receives_intake_notice(conn)
     assert campana() == []                                       # not configured: it gets everything already
@@ -695,7 +695,7 @@ def test_un_capitulo_toma_la_identificacion_y_el_poster_de_su_serie(conn, raiz, 
 
 
 def test_lo_guardado_mientras_se_toma_la_base_no_se_pisa(conn, raiz, instancia, falsos, monkeypatch):
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
     real = library.sync_instance_con_candado
     _dejar(raiz, CON_ID)
     intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
@@ -711,7 +711,7 @@ def test_lo_guardado_mientras_se_toma_la_base_no_se_pisa(conn, raiz, instancia, 
 
 
 def test_si_la_carpeta_se_mueve_mientras_se_toma_la_base_se_vuelve_a_tomar(conn, raiz, instancia, falsos, monkeypatch):
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
     real = library.sync_instance_con_candado
     intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
 
@@ -801,7 +801,7 @@ def test_dos_vigilancias_a_la_vez_no_anuncian_dos_veces(conn):
 
 
 def test_una_carpeta_desactivada_no_se_vigila(conn, raiz, instancia, falsos):
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     _activar(conn, instancia)
     update_instance(conn, instancia.id, enabled=False)
     _dejar(raiz, CON_ID)
@@ -831,7 +831,7 @@ def test_un_aviso_que_no_llego_a_guardarse_se_da_en_la_siguiente(conn, raiz, ins
 
 
 def test_el_aviso_de_la_carpeta_de_entrada_no_va_a_los_bots_por_defecto(conn):
-    from emuwarez_uploadrr.services.notification_center import channel_events
+    from emuwarr.services.notification_center import channel_events
     assert "intake_ready" in channel_events(conn, "ui")
     assert "intake_ready" not in channel_events(conn, "discord")
 
@@ -872,7 +872,7 @@ def test_guardar_las_reglas_espera_a_que_la_base_acabe_de_escribirse(conn, raiz,
 def test_mover_la_carpeta_retiene_las_reglas_hasta_guardar(conn, raiz, instancia, tmp_path, monkeypatch):
     """A rules save can't read them between the move rewriting them and its commit (it would undo the move)."""
     import threading
-    from emuwarez_uploadrr.services import instances
+    from emuwarr.services import instances
     intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
     real, esperas = intake_folder.folder_moved, []
 
@@ -892,7 +892,7 @@ def test_mover_la_carpeta_retiene_las_reglas_hasta_guardar(conn, raiz, instancia
 
 def test_si_falla_un_aviso_los_ya_dados_no_se_repiten(conn, raiz, instancia, falsos, monkeypatch):
     """Each notice clears its file's pending flag in its own commit: a later one failing doesn't bring it back."""
-    from emuwarez_uploadrr.services import notification_center
+    from emuwarr.services import notification_center
     _activar(conn, instancia)
     _dejar(raiz, CON_ID)
     _dejar(raiz, "Dune (2021) {tmdb-438631}/Dune.2021.1080p.WEB-DL.mkv")
@@ -981,8 +981,8 @@ def test_el_aviso_agrupado_cuenta_los_encolados_y_los_que_no_se_subieron_solos(c
 
 def test_con_una_sincronizacion_en_marcha_el_aviso_espera_entero(conn, raiz, instancia, falsos, monkeypatch):
     """A notice whose pending flag can't be cleared isn't given: the next check gives it, once."""
-    from emuwarez_uploadrr.services import library
-    from emuwarez_uploadrr.services.library import SyncAlreadyRunning
+    from emuwarr.services import library
+    from emuwarr.services.library import SyncAlreadyRunning
     _activar(conn, instancia)
     _dejar(raiz, CON_ID)
     real_notify, real_guard, avisando = intake_folder._notify, library._sin_sincronizar, []
@@ -1025,7 +1025,7 @@ def _marcado_sin_avisar(conn, raiz, instancia, monkeypatch):
 
 def test_el_aviso_se_ve_y_la_marca_se_limpia_antes_de_publicarlo(conn, raiz, instancia, falsos, monkeypatch,
                                                                  isolated_db):
-    from emuwarez_uploadrr.services import notification_center
+    from emuwarr.services import notification_center
     done = _marcado_sin_avisar(conn, raiz, instancia, monkeypatch)
     vistos = []
 
@@ -1082,14 +1082,14 @@ def test_borrar_la_carpeta_mientras_se_encola_espera_sin_bloquearse(conn, raiz, 
 
 
 def test_pausar_o_renombrar_la_carpeta_no_lee_el_disco(conn, raiz, instancia, monkeypatch):
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     _activar(conn, instancia)
     monkeypatch.setattr(intake_folder, "snapshot", lambda url: pytest.fail("walked the folder"))
     assert update_instance(conn, instancia.id, name="Otra", url=instancia.url, enabled=False)
 
 
 def test_moverla_a_una_ruta_que_no_se_puede_leer_no_deja_lista_vacia(conn, raiz, instancia, tmp_path):
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     _activar(conn, instancia)
     assert intake_folder.snapshot(str(tmp_path / "no-existe")) is None
     update_instance(conn, instancia.id, url=str(tmp_path / "no-existe"))
@@ -1120,7 +1120,7 @@ def test_un_enlace_a_un_archivo_de_fuera_no_se_sube_solo(conn, raiz, instancia, 
 
 def test_lo_que_ya_estaba_y_no_se_leyo_al_activar_no_es_nuevo_cuando_aparece(conn, raiz, instancia, falsos,
                                                                               monkeypatch):
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
     _dejar(raiz, CON_ID)   # there when it is turned on, in its list
     real, veces = library.sync_instance_con_candado, []
 
@@ -1167,7 +1167,7 @@ def test_lo_de_un_recurso_que_vuelve_a_montarse_no_es_nuevo(conn, raiz, instanci
 
 def test_lo_que_aun_espera_su_busqueda_en_tmdb_no_se_anuncia_sin_identificar(conn, raiz, instancia, falsos,
                                                                               monkeypatch):
-    from emuwarez_uploadrr.services.library import carpeta as carpeta_mod
+    from emuwarr.services.library import carpeta as carpeta_mod
     real, cortada = carpeta_mod.identificar_pendientes, [True]
     monkeypatch.setattr(carpeta_mod, "BUSQUEDAS_POR_ESCANEO", 0)   # the scan leaves its search to the passes
     monkeypatch.setattr(carpeta_mod, "identificar_pendientes",
@@ -1185,7 +1185,7 @@ def test_lo_que_aun_espera_su_busqueda_en_tmdb_no_se_anuncia_sin_identificar(con
 
 
 def test_la_campana_se_entera_despues_del_commit(conn, monkeypatch):
-    from emuwarez_uploadrr.services import notification_center
+    from emuwarr.services import notification_center
     avisos = []
     monkeypatch.setattr(notification_center, "publish", lambda *a, **k: avisos.append(a))
     notification_center.emit(conn, "intake_ready", "T", "B", dispatch=False, commit=False, announce=False)
@@ -1280,7 +1280,7 @@ def test_no_se_encola_si_el_catalogo_lo_tiene_desde_la_comprobacion(conn, raiz, 
 
 
 def test_el_error_de_una_carpeta_no_se_esconde_tras_otra_aplazada(conn, raiz, instancia, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services.library import SyncAlreadyRunning
+    from emuwarr.services.library import SyncAlreadyRunning
     otra = tmp_path / "otra"
     otra.mkdir()
     segunda = get_instance(conn, add_instance(conn, "carpeta", "Otra", str(otra), ""))
@@ -1300,7 +1300,7 @@ def test_el_error_de_una_carpeta_no_se_esconde_tras_otra_aplazada(conn, raiz, in
 def test_una_carpeta_aplazada_se_vuelve_a_mirar_al_minuto(conn, raiz, instancia, tmp_path, monkeypatch):
     """A folder a library sync put off is looked at again a minute later, not at the task's next turn."""
     import datetime as dt
-    from emuwarez_uploadrr.services.library import SyncAlreadyRunning
+    from emuwarr.services.library import SyncAlreadyRunning
     otra = tmp_path / "otra"
     otra.mkdir()
     segunda = get_instance(conn, add_instance(conn, "carpeta", "Otra", str(otra), ""))
@@ -1327,8 +1327,8 @@ def test_lo_juzgado_con_reglas_viejas_no_se_anuncia_aunque_no_se_pudiera_desmarc
                                                                                   monkeypatch):
     """Rules saved while a file was being queued, and a library sync stops the unmarking: the next check judges it
     again with the new rules instead of announcing the old result."""
-    from emuwarez_uploadrr.services import library
-    from emuwarez_uploadrr.services.library import SyncAlreadyRunning
+    from emuwarr.services import library
+    from emuwarr.services.library import SyncAlreadyRunning
     _activar(conn, instancia, auto_upload=True)
     _dejar(raiz, CON_ID)
     real_campos, real_guard, real_evaluate = (source_assistant.build_editable_nomenclature_fields,
@@ -1391,8 +1391,8 @@ def test_el_catalogo_no_se_escribe_entre_su_lectura_y_la_cola(conn, raiz, instan
 
 
 def test_la_identificacion_de_una_carpeta_de_entrada_no_toca_las_demas(conn, raiz, instancia, falsos):
-    from emuwarez_uploadrr.services import library
-    from emuwarez_uploadrr.services.library.carpeta import identificar_pendientes
+    from emuwarr.services import library
+    from emuwarr.services.library.carpeta import identificar_pendientes
     _dejar(raiz, SIN_ID)
     library.sync_instance(conn, instancia)
     conn.execute("UPDATE library_items SET tmdb_id = NULL, raw_json = '{}' WHERE item_type = 'movie'")   # still to do
@@ -1404,7 +1404,7 @@ def test_la_identificacion_de_una_carpeta_de_entrada_no_toca_las_demas(conn, rai
 def test_apagar_la_carpeta_espera_a_la_comprobacion_que_va_a_encolar(conn, instancia, isolated_db):
     """Switching the folder off takes the rules' lock: a check holding it to queue finishes first."""
     import threading
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     hecho = threading.Event()
 
     def apagar():
@@ -1425,7 +1425,7 @@ def test_apagar_la_carpeta_espera_a_la_comprobacion_que_va_a_encolar(conn, insta
 
 def test_si_la_ruta_cambia_mientras_se_activa_lo_de_la_nueva_no_es_nuevo(conn, raiz, instancia, falsos, tmp_path,
                                                                          isolated_db, monkeypatch):
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     nueva = tmp_path / "nueva"
     _dejar(nueva, CON_ID)   # already in the folder it moves to
     real, movida = intake_folder.snapshot, []
@@ -1555,7 +1555,7 @@ def test_la_lista_al_activar_incluye_lo_que_no_se_pudo_mirar(raiz, monkeypatch):
 
 
 def test_no_se_sube_solo_si_la_subida_leeria_otro_fichero(conn, raiz, instancia, falsos, monkeypatch, tmp_path):
-    from emuwarez_uploadrr.services import path_mapping
+    from emuwarr.services import path_mapping
     fuera = tmp_path / "otra"
     monkeypatch.setattr(path_mapping, "get_path_mappings", lambda conn=None: [{"from": str(raiz), "to": str(fuera)}])
     _activar(conn, instancia, auto_upload=True)
@@ -1593,7 +1593,7 @@ def test_si_la_cola_lo_tomo_aunque_diga_que_no_se_anuncia_encolado(conn, raiz, i
 def test_mover_la_carpeta_cancela_lo_que_encolo_sola_y_no_empezo(conn, raiz, instancia, falsos, tmp_path):
     """Only its own attempt's jobs (by batch id) and only those still waiting, in the move's own commit. A job the user
     queued for the same file stays."""
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     _activar(conn, instancia, auto_upload=True)
     _dejar(raiz, CON_ID)
     _vigilar(conn)
@@ -1612,7 +1612,7 @@ def test_mover_la_carpeta_cancela_lo_que_encolo_sola_y_no_empezo(conn, raiz, ins
 
 
 def test_mover_la_carpeta_no_cancela_lo_que_ya_empezo(conn, raiz, instancia, falsos, tmp_path):
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     _activar(conn, instancia, auto_upload=True)
     _dejar(raiz, CON_ID)
     _vigilar(conn)
@@ -1826,7 +1826,7 @@ def test_un_trabajo_que_no_pudo_arrancar_no_cuenta_como_encolado(conn, raiz, ins
 
 def test_la_carpeta_no_cuenta_como_encolado_si_el_despachador_se_ha_cerrado(
         conn, raiz, instancia, falsos, subidas_reales, monkeypatch):
-    from emuwarez_uploadrr.services import nomenclature, trackers, upload_queue
+    from emuwarr.services import nomenclature, trackers, upload_queue
 
     monkeypatch.setattr(batches, "enqueue_batch", _REAL_BATCH)
     monkeypatch.setattr(trackers, "motivo_para_no_subir", lambda *a: None)
@@ -1860,7 +1860,7 @@ def test_la_lista_al_activar_conserva_un_video_que_no_se_puede_medir(raiz, monke
 
 
 def test_la_lista_al_activar_no_entra_en_las_carpetas_de_un_disco(raiz, monkeypatch):
-    from emuwarez_uploadrr.services.library import carpeta
+    from emuwarr.services.library import carpeta
     _dejar(raiz, "Peli (2020)/BDMV/BACKUP/STREAM/00001.m2ts")
     monkeypatch.setattr(carpeta, "_videos", lambda root: [])
     assert intake_folder._video_names(str(raiz)) == set()
@@ -1895,7 +1895,7 @@ def test_moverla_mientras_otro_la_mueve_toma_la_lista_de_su_destino(conn, raiz, 
                                                                       monkeypatch):
     """The path was read before the lock; another edit moved the folder meanwhile. Going back to the first path still
     lists what is there, instead of leaving no list (everything there judged by date)."""
-    from emuwarez_uploadrr.services import instances
+    from emuwarr.services import instances
     intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
     _dejar(raiz, CON_ID)
     otra_ruta = tmp_path / "otra"
@@ -1939,7 +1939,7 @@ def test_si_el_lote_dice_encolado_solo_para_uno_cuenta_lo_que_de_verdad_tomo(con
 
 def test_cancelar_al_mover_cierra_el_aviso_del_lote(conn, raiz, instancia, falsos, tmp_path, monkeypatch):
     """«Una por lote»: the job the move cancels may be the batch's last live one, so its notice is asked for."""
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     pedidos = []
     monkeypatch.setattr(batches, "notify_if_its_batch_finishes", lambda job_id: pedidos.append(job_id) or False)
     _activar(conn, instancia, auto_upload=True)
@@ -2015,7 +2015,7 @@ def test_borrar_la_carpeta_cancela_lo_que_encolo_sola(conn, raiz, instancia, fal
 def test_reactivarla_no_pierde_de_quien_es_lo_encolado(conn, raiz, instancia, falsos, tmp_path):
     """Switched off and on again: its files are «already there» now, but a job it queued earlier is still its own, so a
     move still cancels it."""
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     _activar(conn, instancia, auto_upload=True)
     _dejar(raiz, CON_ID)
     _vigilar(conn)
@@ -2067,8 +2067,8 @@ def test_el_aviso_no_nombra_el_tracker_cuya_subida_se_cancelo(conn, raiz, instan
 
 
 def test_lo_que_queda_por_identificar_es_de_esa_carpeta(conn, raiz, instancia, falsos, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import library
-    from emuwarez_uploadrr.services.library import carpeta as carpeta_mod
+    from emuwarr.services import library
+    from emuwarr.services.library import carpeta as carpeta_mod
     _dejar(raiz, SIN_ID)
     library.sync_instance(conn, instancia)
     conn.execute("UPDATE library_items SET tmdb_id = NULL, raw_json = '{}' WHERE item_type = 'movie'")   # still to do
@@ -2182,9 +2182,9 @@ def test_mover_la_carpeta_cancela_lo_que_encolo_sola_aunque_la_cola_lo_enlace_a_
         conn, raiz, instancia, falsos, tmp_path):
     """The queue links a new job to an earlier failed one of the same item (`retry_of_job_id`): it is still the
     attempt's own, and a move cancels it."""
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     _activar(conn, instancia, auto_upload=True)
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
     _dejar(raiz, CON_ID)
     library.sync_instance(conn, instancia)
     item = conn.execute("SELECT id FROM library_items WHERE item_type = 'movie'").fetchone()[0]
@@ -2201,8 +2201,8 @@ def test_mover_la_carpeta_cancela_lo_que_encolo_sola_aunque_la_cola_lo_enlace_a_
 
 
 def test_si_el_registro_falla_la_cancelacion_se_anuncia_igual(conn, raiz, instancia, falsos, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import events, upload_execution
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services import events, upload_execution
+    from emuwarr.services.instances import update_instance
     _activar(conn, instancia, auto_upload=True)
     _dejar(raiz, CON_ID)
     _vigilar(conn)
@@ -2222,7 +2222,7 @@ def test_si_el_registro_falla_la_cancelacion_se_anuncia_igual(conn, raiz, instan
 def test_otro_fichero_puesto_donde_estaba_uno_que_no_se_leyo_al_activar_es_nuevo(conn, raiz, instancia, falsos,
                                                                                  monkeypatch):
     """The list kept the missed file's identity: another file at that path when it shows up is new."""
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
     f = _dejar(raiz, CON_ID)
     real, veces = library.sync_instance_con_candado, []
 
@@ -2293,8 +2293,8 @@ def test_mover_la_carpeta_antes_de_apuntar_el_intento_cancela_lo_suyo(conn, raiz
                                                                        monkeypatch):
     """A move right after the queue took the job, before the check stored what it took: the job, linked by the queue
     to an earlier failure of the item, is still cancelled (its id went into the mark under the locks)."""
-    from emuwarez_uploadrr.services import library
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services import library
+    from emuwarr.services.instances import update_instance
     _activar(conn, instancia, auto_upload=True)
     _dejar(raiz, CON_ID)
     library.sync_instance(conn, instancia)
@@ -2320,8 +2320,8 @@ def test_mover_la_carpeta_antes_de_apuntar_el_intento_cancela_lo_suyo(conn, raiz
 def test_un_reintento_del_usuario_en_el_mismo_lote_no_es_del_intento(conn, raiz, instancia, falsos, tmp_path):
     """A mark that only names its batch: a retry the user made of the attempt's job keeps that batch, and a move
     doesn't cancel it; the attempt's own job, even one linked to an earlier failure, is cancelled."""
-    from emuwarez_uploadrr.services import library
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services import library
+    from emuwarr.services.instances import update_instance
     _activar(conn, instancia, auto_upload=True)
     _dejar(raiz, CON_ID)
     library.sync_instance(conn, instancia)
@@ -2347,7 +2347,7 @@ def test_un_reintento_del_usuario_en_el_mismo_lote_no_es_del_intento(conn, raiz,
 def test_el_lote_guardado_por_la_carpeta_no_cancela_un_reintento_del_usuario(conn, raiz, instancia, falsos, tmp_path):
     """By the batch ids the folder stored, with no row left: its own job is cancelled, the user's retry isn't, and the
     key goes with the move."""
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     _activar(conn, instancia, auto_upload=True)
     nuevo = "INSERT INTO upload_jobs (library_item_id, title, path, tracker, status, lote_id, retry_of_job_id) " \
             "VALUES (NULL, 'x', 'x', ?, ?, ?, ?)"
@@ -2419,7 +2419,7 @@ def test_otra_pelicula_en_la_misma_ruta_no_hereda_la_identificacion(conn, raiz, 
 def test_otra_pelicula_puesta_mientras_responde_tmdb_no_hereda_la_identificacion(conn, raiz, instancia, falsos,
                                                                                 monkeypatch):
     """The file is read before TMDb answers: one put at its path during that call is not the one identified."""
-    from emuwarez_uploadrr.services.library.carpeta import huella_de_fichero, otro_fichero
+    from emuwarr.services.library.carpeta import huella_de_fichero, otro_fichero
     _activar(conn, instancia)
     f = _dejar(raiz, SIN_ID)
     for _ in range(2):
@@ -2470,7 +2470,7 @@ def test_el_resumen_no_cuenta_como_encolado_lo_que_ya_no_sigue_en_cola(conn, rai
 
 
 def test_mover_cancela_lo_encolado_aunque_la_biblioteca_haya_quitado_su_fila(conn, raiz, instancia, falsos, tmp_path):
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     _activar(conn, instancia, auto_upload=True)
     _dejar(raiz, CON_ID)
     _vigilar(conn)
@@ -2488,7 +2488,7 @@ def test_mover_cancela_lo_encolado_aunque_no_se_apuntara_al_encolarlo(conn, raiz
                                                                        monkeypatch):
     """The ids couldn't be stored right after the queue took them (a failed write): settling the attempt stores them,
     so a move after the library dropped the row still cancels them."""
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     monkeypatch.setattr(intake_folder, "_note_jobs", lambda *a, **k: None)
     _activar(conn, instancia, auto_upload=True)
     _dejar(raiz, CON_ID)
@@ -2507,7 +2507,7 @@ def test_mover_cancela_lo_encolado_aunque_la_fila_se_fuera_antes_de_apuntarlo(co
                                                                               tmp_path, monkeypatch):
     """Its ids weren't stored and the library dropped the row before the attempt was settled: the batch id the folder
     kept before queuing still finds the job."""
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
 
     def se_va_la_fila(conn_, row, *a, **k):
         conn_.execute("UPDATE upload_jobs SET library_item_id = NULL")
@@ -2525,7 +2525,7 @@ def test_mover_cancela_lo_encolado_aunque_la_fila_se_fuera_antes_de_apuntarlo(co
 
 
 def test_un_nombre_con_dos_ids_distintos_no_cuenta_como_identificado(tmp_path):
-    from emuwarez_uploadrr.services.library import carpeta as c
+    from emuwarr.services.library import carpeta as c
     assert c._ids(["Film [tmdb-100]/Film [tmdb-200].mkv"], [], "movie", str(tmp_path)) == {}
 
 
@@ -2539,7 +2539,7 @@ def test_la_tabla_de_montajes_solo_se_corta_por_saltos_de_linea(monkeypatch, tmp
 def test_un_inodo_nuevo_con_el_mismo_tamano_y_hora_es_el_mismo_fichero():
     """Some shares give the same file a new inode (CIFS without server inodes, FUSE after a restart): only a new inode
     with another size or time is another file; a record from before this was kept trusts the file."""
-    from emuwarez_uploadrr.services.library import carpeta as c
+    from emuwarr.services.library import carpeta as c
     assert not c.otro_fichero({"ino": 1, "firma": "10:5"}, {"ino": 2, "firma": "10:5"})
     assert not c.otro_fichero({"ino": 1, "firma": "10:5"}, {"ino": 1, "firma": "12:6"})   # written while identified
     assert c.otro_fichero({"ino": 1, "firma": "10:5"}, {"ino": 2, "firma": "12:6"})
@@ -2711,12 +2711,12 @@ def test_una_temporada_que_llega_cuando_ya_no_queda_la_confirmada_cuenta_su_id(c
                                   "no_clone", "disabled_clone", "title_error", "copy_changed", "mode_changed", "before_edit", "unreadable", "copy_rejected", "cancelled"])
 def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia, falsos, monkeypatch, caplog):
     """The UI's save, scheduled observations, batch, persisted queue and worker. Only local test media."""
-    from emuwarez_uploadrr import database
-    from emuwarez_uploadrr.services import (mkv_remux, nomenclature, trackers, upload_execution, upload_folder,
-                                            upload_queue as queue, uploadrr_contract)
+    from emuwarr import database
+    from emuwarr.services import (mkv_remux, nomenclature, trackers, upload_execution, upload_folder,
+                                  upload_queue as queue, uploadrr_contract)
 
     from pathlib import Path
-    from emuwarez_uploadrr.services import mkv_title
+    from emuwarr.services import mkv_title
 
     edits = []
     edit_cases = {"solo_renombrar", "solo_reordenar", "reordenar_y_renombrar"}
@@ -2856,7 +2856,7 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
     assert file.read_bytes() == b"x" * 10
     assert intake_folder._fingerprint(file.stat()) == json.loads(job["intake_approval"])["file"]
     if case in edit_cases:
-        from emuwarez_uploadrr.services.upload_execution import ejecucion
+        from emuwarr.services.upload_execution import ejecucion
         assert starts == [job_id] and not links and not notices, result["error_message"]
         assert edits == ["tracks", "title"]
         assert Path(result["prepared_path"]).read_bytes() == file.read_bytes() + b"trackstitle"
@@ -2877,12 +2877,12 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
         return
     assert not edits
     if case == "cancelled":
-        from emuwarez_uploadrr.services.upload_execution import ejecucion
+        from emuwarr.services.upload_execution import ejecucion
         assert not ejecucion._intake_ready(result, {"source_path": result["prepared_path"]})
         assert upload_execution.get_upload_job(job_id)["status"] == "cancelled" and not starts and not notices
         return
     if case == "at_launch":
-        from emuwarez_uploadrr.services.upload_execution import ejecucion
+        from emuwarr.services.upload_execution import ejecucion
         assert starts == [job_id]
         advance = ejecucion._avanzar_job
 
@@ -2902,7 +2902,7 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
     assert starts == ([job_id] if case == "approved" else []), result["error_message"]
     assert len(links) == int(case in ("approved", "before_start"))
     if case == "approved":
-        from emuwarez_uploadrr.services.upload_execution import ejecucion
+        from emuwarr.services.upload_execution import ejecucion
         assert not notices
         assert os.path.samefile(file, links[0])
         assert ejecucion._intake_ready(result, {"source_path": links[0]})
@@ -2914,7 +2914,7 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
 
 
 def test_un_escaneo_tras_actualizar_no_relee_lo_que_no_cambio():
-    from emuwarez_uploadrr.services.library import carpeta as c
+    from emuwarr.services.library import carpeta as c
     row = {"path": "/x.mkv", "size_bytes": 10, "raw_json": json.dumps({"mtime": 5})}
     assert c._sin_cambios(row, "/x.mkv", 5_000_000_007, 10)
     assert not c._sin_cambios(row, "/x.mkv", 6_000_000_007, 10)
@@ -2923,7 +2923,7 @@ def test_un_escaneo_tras_actualizar_no_relee_lo_que_no_cambio():
 
 
 def test_intake_upgrades_second_precision_without_replaying_notices(conn, raiz, instancia, falsos):
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
     _activar(conn, instancia)
     file = _dejar(raiz, CON_ID)
     _vigilar(conn)
@@ -2943,7 +2943,7 @@ def test_intake_upgrades_second_precision_without_replaying_notices(conn, raiz, 
 
 @pytest.mark.usefixtures("earlier_intake_clock")
 def test_intake_missing_device_takes_fresh_baseline(conn, raiz, instancia, falsos):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     _activar(conn, instancia, auto_upload=True)
     original_rules = intake_folder.get_rules(conn, instancia.id)
     set_setting(conn, intake_folder._key(instancia.id), json.dumps({**original_rules, "dispositivo": None}))

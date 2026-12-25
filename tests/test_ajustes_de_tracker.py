@@ -5,11 +5,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from emuwarez_uploadrr.database import db
-from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services.settings import ajuste_de_tracker, set_setting
+from emuwarr.database import db
+from emuwarr.services import trackers
+from emuwarr.services.settings import ajuste_de_tracker, set_setting
 
-PAQUETE = Path(__file__).resolve().parents[1] / "emuwarez_uploadrr"
+PAQUETE = Path(__file__).resolve().parents[1] / "emuwarr"
 
 # Donde la clave tiene que estar escrita: el registro de ajustes la declara y database.py guarda su alias antiguo.
 PERMITIDOS = {"services/ajustes_registro.py", "database.py"}

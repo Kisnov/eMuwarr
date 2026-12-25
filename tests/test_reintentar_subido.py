@@ -8,16 +8,16 @@ import stat
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.database import connect, db_path
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     cancel_upload_job,
     get_upload_job,
     retry_upload_job,
 )
-from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida, ejecucion
-from emuwarez_uploadrr.services.uploadrr_events import events_path, prepare_file
+from emuwarr.services.upload_execution import ciclo_de_vida, ejecucion
+from emuwarr.services.uploadrr_events import events_path, prepare_file
 from tests.test_uploadrr_events import (  # noqa: F401
     CLIENTE_OK, HASTA_EL_POST, RESULTADO_OK, SUBIDO_G, _esperar, _fase, _lanzar, _mensajes,
 )
@@ -81,7 +81,7 @@ def test_the_legacy_retry_refuses_it(db_conn, tmp_path):
 
 
 def test_retrying_a_batch_skips_it_with_its_reason(db_conn, tmp_path, sin_hilos):
-    from emuwarez_uploadrr.services import batches
+    from emuwarr.services import batches
     jid = _subida_con_torrent(db_conn, tmp_path, lote_id="0123456789ab")
     r = batches.retry_failed(db_conn, "0123456789ab")
     assert r["reintentadas"] == 0 and r["saltadas"][0]["job_id"] == jid and YA_ESTA in r["saltadas"][0]["errors"][0]
@@ -168,9 +168,9 @@ def test_the_legacy_retry_rechecks_the_tracker_where_it_inserts(db_conn, tmp_pat
 def test_after_the_tracker_deleted_it_the_steps_given_free_its_file(db_conn, tmp_path, sin_hilos):
     """The message says to take the torrent and its data out of qBittorrent and delete the upload: then nothing owns
     the prepared file any more, so «Subir» can prepare it again."""
-    from emuwarez_uploadrr.database import get_json_state
-    from emuwarez_uploadrr.services.upload_execution import delete_upload_job
-    from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
+    from emuwarr.database import get_json_state
+    from emuwarr.services.upload_execution import delete_upload_job
+    from emuwarr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
     jid = _subida_con_torrent(db_conn, tmp_path, result_torrent_id=None)
     preparado = _fila(db_conn, jid)["prepared_path"]
     assert "borra esta subida de la lista" in uq.queue_retry_for_job(jid, conn=db_conn)["errors"][0]
@@ -227,7 +227,7 @@ def test_a_batch_skips_an_item_whose_last_upload_has_its_torrent(db_conn, tmp_pa
 
 
 def test_the_intake_folder_counts_it_as_sent(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.intake_folder import _sent_to
+    from emuwarr.services.intake_folder import _sent_to
     iid = _fila(db_conn, _subida_con_torrent(db_conn, tmp_path, post_iniciado_at=None))["library_item_id"]
     assert _sent_to(db_conn, iid, "emu") is True
     otra = _peli(db_conn, str(tmp_path / "b.mkv"))
@@ -265,7 +265,7 @@ def test_the_legacy_retry_refuses_a_job_deleted_meanwhile(db_conn):
 
 def test_a_refused_legacy_start_keeps_a_job_another_start_claimed(db_conn):
     """Another /start may own the new row (ready, waiting for its turn): the refused legacy start leaves it alone."""
-    from emuwarez_uploadrr.services.upload_execution.comun import ETAPA_ESPERANDO_TURNO
+    from emuwarr.services.upload_execution.comun import ETAPA_ESPERANDO_TURNO
     reclamado = _trabajo(db_conn, None, status="ready", stage=ETAPA_ESPERANDO_TURNO)
     ciclo_de_vida._fail_unstarted_retry(reclamado, "no")
     assert (_fila(db_conn, reclamado)["status"], _fila(db_conn, reclamado)["stage"]) == ("ready", ETAPA_ESPERANDO_TURNO)
@@ -400,7 +400,7 @@ def test_an_events_folder_that_is_a_link_is_not_used(tmp_path):
 
 def test_a_refused_events_path_is_not_passed_to_uploadrr():
     """Both spellings of the flag go, and nothing else."""
-    from emuwarez_uploadrr.services.uploadrr_events import without_events
+    from emuwarr.services.uploadrr_events import without_events
     assert without_events(["-tk", "EMU", "--eventos", "/x/1.jsonl", "--config", "/c.yaml"]) == [
         "-tk", "EMU", "--config", "/c.yaml"]
     assert without_events(["--eventos=/x/1.jsonl", "--youtube=abc"]) == ["--youtube=abc"]

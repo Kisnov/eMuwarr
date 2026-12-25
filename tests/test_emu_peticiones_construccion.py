@@ -7,8 +7,8 @@ import urllib.parse
 
 import pytest
 
-from emuwarez_uploadrr.integrations import cliente_unit3d, emu
-from emuwarez_uploadrr.integrations.base import IntegrationError
+from emuwarr.integrations import cliente_unit3d, emu
+from emuwarr.integrations.base import IntegrationError
 from tests.http_falso import respuesta as respuesta_falsa
 
 

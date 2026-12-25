@@ -10,12 +10,12 @@ import time
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db, set_json_state, set_state
-from emuwarez_uploadrr.services import emu_catalog, external_uploads as eu, seeding_qbit
-from emuwarez_uploadrr.services.settings import set_setting
-from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
-from emuwarez_uploadrr.services.trackers import obtener
-from emuwarez_uploadrr.services import upload_queue as _uq
+from emuwarr.database import connect, db_path, init_db, set_json_state, set_state
+from emuwarr.services import emu_catalog, external_uploads as eu, seeding_qbit
+from emuwarr.services.settings import set_setting
+from emuwarr.services.tracker_rules import rules_for_upload
+from emuwarr.services.trackers import obtener
+from emuwarr.services import upload_queue as _uq
 
 _REAL_LAUNCH = _uq._lanzar_trabajo  # kept before any fixture replaces it
 
@@ -341,7 +341,7 @@ def test_a_season_pack_of_the_librarys_own_files_is_not_to_review(conn, monkeypa
     of them a copy (or missing), it may be another release. The report never lists the folder itself: it takes the last
     look's answer and has another taken in the background, which tells the open view only when something changed. A
     send looks for itself."""
-    from emuwarez_uploadrr.services import events
+    from emuwarr.services import events
     told, looked = [], []
     is_linked = eu._is_linked
     monkeypatch.setattr(events, "publish", lambda kind, data=None: told.append(kind))
@@ -621,7 +621,7 @@ def test_several_library_items_for_one_file_say_so(conn, monkeypatch, tmp_path):
 
 def test_season_destinations_read_no_video(conn, monkeypatch, tmp_path):
     """The report promises the library's languages: a season's episodes are never handed to MediaInfo."""
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
 
     def no_read(*_a, **_k):
         raise AssertionError("the report read a video")
@@ -644,7 +644,7 @@ def enqueue(conn, monkeypatch, tmp_path):
     """Allowed roots that hold the test files, jobs that are created but don't start, and MKVs whose audio is Spanish."""
     import json
 
-    from emuwarez_uploadrr.services import mkv_remux, upload_queue
+    from emuwarr.services import mkv_remux, upload_queue
     set_setting(conn, "uploadrr.allowed_roots", json.dumps([str(tmp_path)]))
     conn.commit()
     monkeypatch.setattr(upload_queue, "_lanzar_trabajo", lambda job_id: None)
@@ -731,7 +731,7 @@ def test_content_outside_the_allowed_roots_does_not_go(conn, monkeypatch, tmp_pa
 
 
 def test_a_tracker_without_its_key_or_only_the_own_one_rejects_everything(conn, monkeypatch, tmp_path, enqueue):
-    from emuwarez_uploadrr.services.also_upload import AlsoUploadRejected
+    from emuwarr.services.also_upload import AlsoUploadRejected
     _ready(conn, monkeypatch, tmp_path)
     with pytest.raises(AlsoUploadRejected):
         eu.also_upload(conn, [("emu", 101)], ["mnv"])
@@ -746,8 +746,8 @@ def test_a_tracker_without_its_key_or_only_the_own_one_rejects_everything(conn, 
 def test_uploads_of_a_tracker_not_read_now_stay_and_go_to_another(conn, monkeypatch, tmp_path, enqueue, gone):
     """The tracker is paused, or closed and its key removed: its uploads are still seeded, so they can go elsewhere,
     from the torrent qBittorrent has."""
-    from emuwarez_uploadrr.services.settings import set_paused
-    from emuwarez_uploadrr.services.upload_execution.consultas import base_desde_para
+    from emuwarr.services.settings import set_paused
+    from emuwarr.services.upload_execution.consultas import base_desde_para
     from tests.test_also_upload import _uploadrr_con_varias_fuentes
     uploadrr = _uploadrr_con_varias_fuentes(conn, tmp_path)
     _ready(conn, monkeypatch, tmp_path)
@@ -817,7 +817,7 @@ def test_several_go_as_one_batch_and_a_later_request_stays_in_it(conn, monkeypat
 
 
 def test_the_copy_of_an_adopted_upload_takes_its_name_except_on_emuwarez(conn, monkeypatch, tmp_path, enqueue):
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     set_setting(conn, "nobs.api_key", "clave")
     _ready(conn, monkeypatch, tmp_path)
     eu.also_upload(conn, [("emu", 101)], ["nobs"])
@@ -860,7 +860,7 @@ def test_the_copy_of_an_adopted_upload_takes_its_name_except_on_emuwarez(conn, m
 
 def test_the_base_of_the_copy_comes_from_the_torrent_qbittorrent_seeds(conn, monkeypatch, tmp_path, enqueue):
     """The new torrent must have the same pieces: Uploadrr builds it from the adopted torrent (`QBIT:<hash>`) first."""
-    from emuwarez_uploadrr.services.upload_execution.consultas import base_desde_para
+    from emuwarr.services.upload_execution.consultas import base_desde_para
     from tests.test_also_upload import _uploadrr_con_varias_fuentes
     uploadrr = _uploadrr_con_varias_fuentes(conn, tmp_path)
     _ready(conn, monkeypatch, tmp_path)
@@ -895,7 +895,7 @@ def test_the_base_of_the_copy_comes_from_the_torrent_qbittorrent_seeds(conn, mon
 def test_endpoint_enqueues_the_chosen_ones(client, auth_headers, monkeypatch, tmp_path):
     import json
 
-    from emuwarez_uploadrr.services import mkv_remux, upload_queue
+    from emuwarr.services import mkv_remux, upload_queue
     c = connect(db_path())
     for prefix in ("emu", "nobs"):
         set_setting(c, f"{prefix}.api_key", "clave")
@@ -975,14 +975,14 @@ def test_each_upload_goes_to_its_own_trackers_and_one_unusable_does_not_stop_the
     out, results = send(t1=["nobs"], t2=["ttr", "mnv"])  # T.T.R. has no key
     assert results == {(1, "nobs", "queued"), (2, "mnv", "queued"), (2, "ttr", "blocked")}
     assert out["lote_id"] and {j["lote_id"] for j in _jobs(conn) if j["copia_de_job_id"]} == {out["lote_id"]}
-    from emuwarez_uploadrr.services.also_upload import AlsoUploadRejected
+    from emuwarr.services.also_upload import AlsoUploadRejected
     with pytest.raises(AlsoUploadRejected):
         send(t2=["ttr"])
 
 
 def test_migration_adds_the_adopted_hash_to_a_previous_database(isolated_db):
     """Schema 71: `upload_jobs.adoptada_qbit_hash`, NULL on every existing upload; running it twice is harmless."""
-    from emuwarez_uploadrr.database import _migrate_upload_jobs_adoptada, db, olvidar_esquema
+    from emuwarr.database import _migrate_upload_jobs_adoptada, db, olvidar_esquema
     with db() as c:
         c.execute("INSERT INTO upload_jobs (title, path, status) VALUES ('X', '', 'completed')")
         c.execute("ALTER TABLE upload_jobs DROP COLUMN adoptada_qbit_hash")
@@ -1005,7 +1005,7 @@ def test_migration_adds_the_adopted_hash_to_a_previous_database(isolated_db):
 def test_one_every_copy_check_blocks_is_not_left_recorded(conn, monkeypatch, tmp_path, enqueue):
     """The copy's own checks (here an audio track without language in the seeding file) run after recording it: with
     nothing queued the record goes, and the report offers it again."""
-    from emuwarez_uploadrr.services import mkv_remux
+    from emuwarr.services import mkv_remux
     _ready(conn, monkeypatch, tmp_path)
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
         {"id": 0, "type": "audio", "properties": {"language": "und"}}]}})
@@ -1034,8 +1034,8 @@ def test_the_record_keeps_the_library_fingerprints_and_a_replaced_release_stops_
     import json
     import os
 
-    from emuwarez_uploadrr.services import also_upload as also
-    from emuwarez_uploadrr.services.upload_queue import original_cambiado
+    from emuwarr.services import also_upload as also
+    from emuwarr.services.upload_queue import original_cambiado
     _item, path = _ready(conn, monkeypatch, tmp_path)
     eu.also_upload(conn, [("emu", 101)], ["nobs"])
     source = _jobs(conn)[0]
@@ -1056,7 +1056,7 @@ def test_the_record_keeps_the_library_fingerprints_and_a_replaced_release_stops_
 def test_a_season_record_keys_its_fingerprints_by_the_episode_names_in_the_pack(conn, tmp_path):
     import json
 
-    from emuwarez_uploadrr.services.upload_queue import library_fingerprints, original_cambiado
+    from emuwarr.services.upload_queue import library_fingerprints, original_cambiado
     library, pack = tmp_path / "lib", tmp_path / "seed" / "Serie.S01.GRUPO"
     library.mkdir()
     pack.mkdir(parents=True)
@@ -1085,7 +1085,7 @@ def test_a_season_pack_with_extras_named_by_the_episode_keeps_the_videos(conn, t
     """A .nfo or .srt with the episode's SxxEyy sorts after its .mkv: the episode is still the video."""
     import json
 
-    from emuwarez_uploadrr.services.upload_queue import library_fingerprints, pack_names_missing
+    from emuwarr.services.upload_queue import library_fingerprints, pack_names_missing
     library, pack = tmp_path / "lib", tmp_path / "seed" / "Serie.S01.GRUPO"
     library.mkdir()
     pack.mkdir(parents=True)
@@ -1252,7 +1252,7 @@ def test_an_error_while_queuing_keeps_the_copies_already_queued_and_says_why_for
         conn, monkeypatch, tmp_path, enqueue):
     """«Subir también a…» fails on the second copy: the first, already written, is returned as queued with its record;
     the second is reported with the error and its record, which nothing copies, goes."""
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     a, b = (_file(tmp_path, f"{n}.mkv") for n in ("A", "B"))
     _movie(conn, a, GiB)
     _movie(conn, b, 2 * GiB)
@@ -1282,7 +1282,7 @@ def test_an_error_while_queuing_keeps_the_copies_already_queued_and_says_why_for
 def test_an_error_after_a_copy_was_written_still_reports_it_as_queued(conn, monkeypatch, tmp_path, enqueue):
     """The second copy is written and committed, then something raises before its result comes back: it is reported as
     queued with its id, and its record stays."""
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     a, b = (_file(tmp_path, f"{n}.mkv") for n in ("A", "B"))
     _movie(conn, a, GiB)
     _movie(conn, b, 2 * GiB)
@@ -1334,7 +1334,7 @@ def test_a_record_adopted_again_by_another_request_before_the_copy_is_not_copied
 def test_a_copy_whose_thread_started_counts_as_queued_even_if_it_failed_before_its_result_was_read(
         conn, monkeypatch, tmp_path, enqueue):
     """Its thread started and failed at once; then reading its row back raised: it was queued all the same."""
-    from emuwarez_uploadrr.services import upload_execution, upload_queue
+    from emuwarr.services import upload_execution, upload_queue
     _ready(conn, monkeypatch, tmp_path)
 
     def starts_and_fails(job_id):
@@ -1373,7 +1373,7 @@ def test_queued_copies_are_returned_even_if_closing_their_record_fails(conn, mon
 
 def test_a_record_with_no_copy_is_not_named_if_closing_it_fails(conn, monkeypatch, tmp_path, enqueue):
     """Another request that uses it can still delete it."""
-    from emuwarez_uploadrr.services import mkv_remux
+    from emuwarr.services import mkv_remux
     _ready(conn, monkeypatch, tmp_path)
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
         {"id": 0, "type": "audio", "properties": {"language": "und"}}]}})
@@ -1393,7 +1393,7 @@ def test_a_copy_whose_thread_never_started_keeps_its_id_but_is_not_counted_as_qu
     id and the reason, not as queued, and its record stays (a copy points at it)."""
     import threading
 
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     _ready(conn, monkeypatch, tmp_path)
     monkeypatch.setattr(upload_queue, "_lanzar_trabajo", _REAL_LAUNCH)
 
@@ -1421,7 +1421,7 @@ def test_a_record_already_deleted_by_another_request_is_settled_without_error(co
 
 
 def test_a_failing_provenance_line_does_not_hide_the_queued_copies(conn, monkeypatch, tmp_path, enqueue):
-    from emuwarez_uploadrr.services import upload_execution
+    from emuwarr.services import upload_execution
     _ready(conn, monkeypatch, tmp_path)
 
     def broken(*a, **k):
@@ -1434,7 +1434,7 @@ def test_a_failing_provenance_line_does_not_hide_the_queued_copies(conn, monkeyp
 def test_a_reused_record_with_its_line_is_deleted_whole_when_nothing_goes(conn, monkeypatch, tmp_path, enqueue):
     """A record left with its provenance line (its only copy was deleted) and offered again: when every destination
     blocks this time, it goes with its line (they point at it), and the send still answers with the reasons."""
-    from emuwarez_uploadrr.services import mkv_remux
+    from emuwarr.services import mkv_remux
     _ready(conn, monkeypatch, tmp_path)
     eu.also_upload(conn, [("emu", 101)], ["nobs"])
     source, copy = _jobs(conn)
@@ -1443,7 +1443,7 @@ def test_a_reused_record_with_its_line_is_deleted_whole_when_nothing_goes(conn, 
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
         {"id": 0, "type": "audio", "properties": {"language": "und"}}]}})
 
-    from emuwarez_uploadrr.services import events
+    from emuwarr.services import events
     seen = []
     monkeypatch.setattr(events, "publish", lambda name, data: seen.append((name, data)))
 
@@ -1457,7 +1457,7 @@ def test_a_reused_record_with_its_line_is_deleted_whole_when_nothing_goes(conn, 
 
 
 def test_an_adopted_record_with_copies_is_not_deleted_before_them(conn, monkeypatch, tmp_path, enqueue):
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
     _ready(conn, monkeypatch, tmp_path)
     eu.also_upload(conn, [("emu", 101)], ["nobs"])
     source, copy = _jobs(conn)
@@ -1472,7 +1472,7 @@ def test_an_adopted_record_with_copies_is_not_deleted_before_them(conn, monkeypa
 def test_a_copy_of_an_adopted_record_with_its_own_copies_is_not_deleted_before_them(
         conn, monkeypatch, tmp_path, enqueue):
     """Deleting the copy between the record and a copy of it would cut that one off from the record it checks against."""
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
     _ready(conn, monkeypatch, tmp_path)
     eu.also_upload(conn, [("emu", 101)], ["nobs"])
     source, copy = _jobs(conn)
@@ -1492,7 +1492,7 @@ def test_a_copy_of_an_adopted_record_with_its_own_copies_is_not_deleted_before_t
 
 def test_a_copy_queued_while_its_adopted_record_is_being_deleted_keeps_it(conn, monkeypatch, tmp_path, enqueue):
     """The copy check runs again under the write lock where the rows go: a copy queued after the first check wins."""
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, ciclo_de_vida, delete_upload_job
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, ciclo_de_vida, delete_upload_job
     _ready(conn, monkeypatch, tmp_path)
     job_id, _status, _why = eu._adopt_row(conn, _only(eu.report(conn)))
     real, calls = ciclo_de_vida._copy_of_adopted, []
@@ -1608,7 +1608,7 @@ def test_a_record_left_without_copies_is_settled_once_by_the_send_that_reuses_it
 
 def test_without_a_date_from_the_tracker_the_record_has_none_and_is_not_uploaded_today(
         conn, monkeypatch, tmp_path, enqueue):
-    from emuwarez_uploadrr.services.widget import contadores
+    from emuwarr.services.widget import contadores
     _ready(conn, monkeypatch, tmp_path)
     eu.also_upload(conn, [("emu", 101)], ["nobs"])
     source = _jobs(conn)[0]
@@ -1618,7 +1618,7 @@ def test_without_a_date_from_the_tracker_the_record_has_none_and_is_not_uploaded
 
 def test_the_copy_of_an_adopted_upload_needs_that_very_torrent_whole(conn, monkeypatch, tmp_path, enqueue):
     """qBittorrent still seeds the file, but under another torrent (other pieces): the copy would not match it."""
-    from emuwarez_uploadrr.services import also_upload as also
+    from emuwarr.services import also_upload as also
     _item, path = _ready(conn, monkeypatch, tmp_path)
     eu.also_upload(conn, [("emu", 101)], ["nobs"])
     source = _jobs(conn)[0]
@@ -1649,7 +1649,7 @@ def test_the_copy_of_an_adopted_upload_needs_that_very_torrent_whole(conn, monke
 def test_subir_tambien_from_an_adopted_upload_keeps_the_reports_duplicate_checks(conn, monkeypatch, tmp_path, enqueue):
     """From Subidas, an adopted upload (or a copy of it) isn't offered to a tracker qBittorrent already seeds that
     content for, or where one of your uploads has its size and name; one made with eMuwarr is not asked this."""
-    from emuwarez_uploadrr.services import also_upload as also
+    from emuwarr.services import also_upload as also
     _item, path = _ready(conn, monkeypatch, tmp_path)
     eu.also_upload(conn, [("emu", 101)], ["nobs"])
     source, copy = _jobs(conn)
@@ -1690,7 +1690,7 @@ def test_subir_tambien_from_an_adopted_upload_keeps_the_reports_duplicate_checks
 def test_already_yours_on_reads_qbittorrent_once_per_request(conn, monkeypatch, tmp_path, enqueue):
     """«Subir también a…» asks this for every upload and tracker: with one memo, qBittorrent's list is read and
     indexed by content once, and each upload's record looked up once, however many pairs are asked."""
-    from emuwarez_uploadrr.services import seeding_qbit
+    from emuwarr.services import seeding_qbit
     _item, path = _ready(conn, monkeypatch, tmp_path)
     eu.also_upload(conn, [("emu", 101)], ["nobs"])
     source, copy = _jobs(conn)
@@ -1718,7 +1718,7 @@ def test_already_yours_on_reads_qbittorrent_once_per_request(conn, monkeypatch, 
     # Your upload made outside, and your uploads on Torrenteros, read once each for the whole request.
     assert len(queries) == 2, queries
     # And the callers share one: the list of «Subir también a…» and a send to several trackers.
-    from emuwarez_uploadrr.services import also_upload as also
+    from emuwarr.services import also_upload as also
     for tracker in ("ttr", "mnv"):
         set_setting(conn, f"{tracker}.api_key", "clave")
     conn.commit()
@@ -1733,7 +1733,7 @@ def test_already_yours_on_reads_qbittorrent_once_per_request(conn, monkeypatch, 
 def test_two_requests_that_adopt_the_same_upload_do_not_delete_it_from_each_other(conn, monkeypatch, tmp_path, enqueue):
     """The other request adopts the record with the very same values between this one's adoption and its end: this one
     finishes first, queues nothing and must not delete it; the last to finish does."""
-    from emuwarez_uploadrr.services import mkv_remux
+    from emuwarr.services import mkv_remux
     _ready(conn, monkeypatch, tmp_path)
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda path: {"ok": True, "data": {"tracks": [
         {"id": 0, "type": "audio", "properties": {"language": "und"}}]}})

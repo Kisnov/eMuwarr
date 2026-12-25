@@ -58,7 +58,7 @@ jobs:
       - run: ruff check --select E9,F --output-format github .
       # Sin red (tests/conftest.py). Cobertura mínima del 78 %. Un proceso por núcleo del runner (4).
       - if: steps.alcance.outputs.solo_frontend != 'true'
-        run: pytest -q -n 4 --cov=emuwarez_uploadrr --cov-report=term-missing --cov-report=xml --cov-fail-under=78 --junitxml=junit.xml -o junit_family=legacy
+        run: pytest -q -n 4 --cov=emuwarr --cov-report=term-missing --cov-report=xml --cov-fail-under=78 --junitxml=junit.xml -o junit_family=legacy
       - if: steps.alcance.outputs.solo_frontend == 'true'
         run: pytest -q -n 4 $(grep -l frontend tests/test_*.py) --junitxml=junit.xml -o junit_family=legacy
       # Codecov solo informa (continue-on-error): sin CODECOV_TOKEN (Dependabot, workflow_call) la subida falla sin tumbar el CI.

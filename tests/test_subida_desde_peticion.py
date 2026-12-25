@@ -10,8 +10,8 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.database import init_db, set_state
-from emuwarez_uploadrr.services import upload_queue as uq
+from emuwarr.database import init_db, set_state
+from emuwarr.services import upload_queue as uq
 
 pytestmark = pytest.mark.usefixtures("emu_key")
 
@@ -64,7 +64,7 @@ def test_al_encolar_desde_una_peticion_se_guardan_su_titulo_y_su_enlace(db_conn,
 
 def test_la_subida_a_otro_tracker_no_se_enlaza_a_la_peticion_de_emuwarez(db_conn, tmp_path):
     """El asistente manda la misma petición a cada tracker elegido: solo la cubre la subida al suyo."""
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(db_conn, "nobs.api_key", "clave")
     item, peticion = _peli(db_conn, tmp_path), _peticion(db_conn)
     db_conn.execute("UPDATE library_items SET audio_languages = 'spa' WHERE id = ?", (item,))
@@ -107,8 +107,8 @@ def test_el_reintento_conserva_la_peticion_aunque_su_fila_ya_no_exista(db_conn, 
 
 
 def test_el_reintento_con_confirmacion_tambien_la_conserva(db_conn):
-    from emuwarez_uploadrr.services import upload_execution as ex
-    from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
+    from emuwarr.services import upload_execution as ex
+    from emuwarr.services.upload_execution import ciclo_de_vida
 
     cur = db_conn.execute(
         """INSERT INTO upload_jobs (title, path, status, stage, request_item_id, request_title, request_url,

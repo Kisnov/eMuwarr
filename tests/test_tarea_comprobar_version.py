@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services import scheduler
-from emuwarez_uploadrr.services.notification_center import (
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.services import scheduler
+from emuwarr.services.notification_center import (
     EVENT_TYPES, SOLO_UI_POR_DEFECTO, channel_events, list_notifications,
 )
 
@@ -27,7 +27,7 @@ def db_conn(isolated_db):
 
 def _version(monkeypatch, estado, commit="nuevo111", notas="algo nuevo"):
     monkeypatch.setattr(
-        "emuwarez_uploadrr.services.version_info.estado_de_version",
+        "emuwarr.services.version_info.estado_de_version",
         lambda **kw: {
             "version": "0.2.0", "commit": "viejo000", "commit_corto": "viejo00",
             "construida": "2026-08-01", "digest": None, "estado": estado, "motivo":
@@ -45,7 +45,7 @@ def test_la_tarea_existe_y_corre_cada_hora(db_conn):
 
 
 def test_aparece_en_ultimas_tareas_ejecutadas(db_conn, monkeypatch):
-    from emuwarez_uploadrr.services.tasks import list_tasks_by_name
+    from emuwarr.services.tasks import list_tasks_by_name
 
     _version(monkeypatch, "al_dia")
     scheduler.run_scheduled_task(db_conn, scheduler.TASK_CHECK_VERSION, manual=True)
@@ -99,7 +99,7 @@ def test_por_defecto_va_a_la_campana_pero_no_a_los_bots(db_conn):
 def test_quien_ya_tenia_notificaciones_configuradas_lo_recibe_en_la_campana(db_conn):
     """La migración del esquema 38: una lista guardada es cerrada, y el evento
     nuevo se habría quedado fuera."""
-    from emuwarez_uploadrr.database import _migrate_ui_recibe_aviso_de_version
+    from emuwarr.database import _migrate_ui_recibe_aviso_de_version
 
     db_conn.execute("INSERT OR REPLACE INTO settings(key,value) "
                     "VALUES ('notify.ui.events','upload_completed,upload_failed')")

@@ -13,13 +13,13 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.mkv_remux import (build_remux_plan, idiomas_elegidos, idiomas_por_posicion,
-                                                  overrides_de_idiomas)
-from emuwarez_uploadrr.services.season_pack import (build_season_pack_plan, get_season_episode_names,
-                                                    get_season_episode_remux_previews, recalcular_audio_del_pack)
-from emuwarez_uploadrr.services.source_assistant import aviso_source_encode
+from emuwarr.database import connect, init_db
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.mkv_remux import (build_remux_plan, idiomas_elegidos, idiomas_por_posicion,
+                                        overrides_de_idiomas)
+from emuwarr.services.season_pack import (build_season_pack_plan, get_season_episode_names,
+                                          get_season_episode_remux_previews, recalcular_audio_del_pack)
+from emuwarr.services.source_assistant import aviso_source_encode
 
 from .mkv_sinteticos import hacer_mkv, requiere_herramientas
 
@@ -119,7 +119,7 @@ def test_el_idioma_elegido_llega_al_nombre_del_pack_y_a_cada_capitulo(isolated_d
 
 @requiere_herramientas
 def test_el_idioma_elegido_no_se_guarda_como_propuesta_del_capitulo(isolated_db, tmp_path):
-    from emuwarez_uploadrr.services.nomenclature import get_latest_nomenclature_proposal
+    from emuwarr.services.nomenclature import get_latest_nomenclature_proposal
     conn = _open(isolated_db)
     audios = ({"lang": "und"}, {"lang": "en"})
     temporada, capitulos = _temporada(conn, tmp_path, [audios])
@@ -163,7 +163,7 @@ def test_los_idiomas_viajan_con_los_ajustes_del_pack(isolated_db):
 
 
 def test_el_endpoint_del_audio_del_pack(client, auth_headers, isolated_db, monkeypatch):
-    from emuwarez_uploadrr.web.api import season_pack as api
+    from emuwarr.web.api import season_pack as api
     visto = {}
 
     def falso(season_id, idiomas, conn=None):
@@ -184,7 +184,7 @@ def test_el_endpoint_del_audio_del_pack(client, auth_headers, isolated_db, monke
 
 @requiere_herramientas
 def test_el_asistente_devuelve_el_aviso_de_source(isolated_db, tmp_path):
-    from emuwarez_uploadrr.services.source_assistant import build_editable_nomenclature_fields
+    from emuwarr.services.source_assistant import build_editable_nomenclature_fields
     conn = _open(isolated_db)
     ruta = hacer_mkv(tmp_path / "Peli.2024.1080p.BDRemux.mkv", audios=({"lang": "es"},))
     cur = conn.execute(
@@ -198,7 +198,7 @@ def test_el_asistente_devuelve_el_aviso_de_source(isolated_db, tmp_path):
 
 
 def test_el_pack_lleva_el_aviso_de_source_del_capitulo_representativo(isolated_db, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import source_assistant
+    from emuwarr.services import source_assistant
     conn = _open(isolated_db)
     cur = conn.execute(
         """INSERT INTO library_items (item_type, title, year, local_status, request_status, nomenclature_status,
@@ -228,7 +228,7 @@ def test_el_pack_lleva_el_aviso_de_source_del_capitulo_representativo(isolated_d
 def test_el_idioma_elegido_no_pisa_una_pista_que_ya_lo_trae(tmp_path):
     """Como el remux (build_track_plan): el nombre solo cambia las pistas sin idioma."""
     from unittest.mock import patch
-    from emuwarez_uploadrr.services import media_info_service as svc
+    from emuwarr.services import media_info_service as svc
     f = tmp_path / "cap.mkv"
     f.write_bytes(b"x" * 100)
     info = {"media": {"track": [
@@ -276,13 +276,13 @@ def test_sin_contradiccion_no_hay_aviso_de_encode(source, encoder):
     ({"Writing_library": "ATEME Titan File"}, None),
 ])
 def test_la_huella_del_encoder(video, esperado):
-    from emuwarez_uploadrr.services import media_probe
+    from emuwarr.services import media_probe
     assert media_probe.encoder_fingerprint(video) == esperado
     assert media_probe.looks_reencoded(video) is (esperado is not None)
 
 
 def test_read_encoder_lee_la_pista_de_video_y_nunca_lanza(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import media_info_service as svc
+    from emuwarr.services import media_info_service as svc
     f = tmp_path / "m.mkv"
     f.write_bytes(b"x")
     monkeypatch.setattr(svc, "mediainfo_available", lambda: True)
@@ -318,7 +318,7 @@ def test_a_pack_choice_keeps_the_language_a_track_name_says(isolated_db, tmp_pat
     settings = {"idiomas": {"2": "spa"}}
     assert uq._overrides_de_pack(episodes[0][1], settings) is None
     assert [ov["language"] for ov in uq._overrides_de_pack(episodes[1][1], settings).values()] == ["spa"]
-    from emuwarez_uploadrr.services.season_pack import _con_idiomas, _get_season_episodes
+    from emuwarr.services.season_pack import _con_idiomas, _get_season_episodes
     judged = _con_idiomas([{"episode": e} for e in _get_season_episodes(season, conn=conn)], {2: "spa"})
     assert ["ESP" in e["episode"]["audio_languages"] for e in judged] == [False, True]
     conn.close()
@@ -327,7 +327,7 @@ def test_a_pack_choice_keeps_the_language_a_track_name_says(isolated_db, tmp_pat
 @requiere_herramientas
 def test_a_pack_choice_is_judged_on_the_file_the_pack_is_prepared_from(isolated_db, tmp_path):
     """An episode's own upload left a tagged copy, and then its library file was replaced by an untagged one."""
-    from emuwarez_uploadrr.services.season_pack import _con_idiomas, _get_season_episodes
+    from emuwarr.services.season_pack import _con_idiomas, _get_season_episodes
     conn = _open(isolated_db)
     season, [(episode, _path)] = _temporada(conn, tmp_path, [({"lang": "en"}, {"lang": "und"})])
     copy = hacer_mkv(tmp_path / "copy.mkv", audios=({"lang": "en"}, {"lang": "es"}))
@@ -346,8 +346,8 @@ def test_a_failed_pack_does_not_make_its_own_episodes_look_shared(isolated_db, t
     import os
     from pathlib import Path
 
-    from emuwarez_uploadrr.services import upload_folder, upload_queue
-    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    from emuwarr.services import upload_folder, upload_queue
+    from emuwarr.services.upload_checks import run_upload_checks
 
     def no_reflink(*_a, **_k):
         raise OSError(errno.EOPNOTSUPP, "Operation not supported")
@@ -383,8 +383,8 @@ def test_a_failed_pack_does_not_make_its_own_episodes_look_shared(isolated_db, t
 def test_a_failed_link_probe_is_said_without_a_remedy_for_the_file(isolated_db, tmp_path, monkeypatch):
     import errno
 
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_checks import run_upload_checks
 
     def full(*_a, **_k):
         raise OSError(errno.ENOSPC, "No space left on device")
@@ -408,8 +408,8 @@ def test_a_pack_that_cannot_be_tagged_is_blocked_before_queueing(isolated_db, tm
     import errno
     import os
 
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_checks import run_upload_checks
 
     def no_reflink(*_a, **_k):
         raise OSError(errno.EOPNOTSUPP, "Operation not supported")

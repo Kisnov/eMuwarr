@@ -12,10 +12,10 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from emuwarez_uploadrr.database import _migrate_auth_sessions_last_used, connect, init_db
-from emuwarez_uploadrr.web.app import create_app
-from emuwarez_uploadrr.web.services import auth_service
-from emuwarez_uploadrr.web.services.auth_service import (
+from emuwarr.database import _migrate_auth_sessions_last_used, connect, init_db
+from emuwarr.web.app import create_app
+from emuwarr.web.services import auth_service
+from emuwarr.web.services.auth_service import (
     LOCKOUT_SECONDS,
     MAX_FAILURES,
     MAX_IP_FAILURES,
@@ -105,7 +105,7 @@ def test_un_usuario_que_no_existe_tambien_se_bloquea(client):
 
 def test_un_usuario_que_no_existe_tarda_lo_mismo_que_una_clave_mala(client, monkeypatch):
     """Without a PBKDF2 run for an unknown name, the response time would tell which users exist."""
-    from emuwarez_uploadrr.web.security import DUMMY_PASSWORD_HASH, verify_password
+    from emuwarr.web.security import DUMMY_PASSWORD_HASH, verify_password
     vistos = []
 
     def espia(clave, guardado):
@@ -120,7 +120,7 @@ def test_un_usuario_que_no_existe_tarda_lo_mismo_que_una_clave_mala(client, monk
 
 def test_restablecer_la_clave_desde_la_cli_quita_el_bloqueo(client, admin_token, reloj, monkeypatch, isolated_db):
     """`web reset-password` runs in another process: the server's failure counts must not lock out the new password."""
-    from emuwarez_uploadrr.comandos.web import cmd_web_reset_password
+    from emuwarr.comandos.web import cmd_web_reset_password
     # Created long ago, so the reset never lands in the same second (timestamps have whole seconds).
     _sql(isolated_db, "UPDATE users SET created_at = datetime('now', '-1 day'), updated_at = datetime('now', '-1 day')")
     for _ in range(MAX_FAILURES):
@@ -141,7 +141,7 @@ def test_restablecer_la_clave_desde_la_cli_quita_el_bloqueo(client, admin_token,
 
 def test_cambiar_la_clave_no_quita_el_bloqueo_de_la_ip(client, admin_token, reloj, monkeypatch, isolated_db):
     """A password change forgets only that user's failures: an IP spraying many names stays locked out."""
-    from emuwarez_uploadrr.comandos.web import cmd_web_reset_password
+    from emuwarr.comandos.web import cmd_web_reset_password
     _sql(isolated_db, "UPDATE users SET created_at = datetime('now', '-1 day'), updated_at = datetime('now', '-1 day')")
     for i in range(MAX_IP_FAILURES):
         assert _login(client, usuario=f"nadie{i}", clave="Incorrecta1!").status_code == 401
@@ -207,8 +207,8 @@ def test_el_bloqueo_de_la_clave_actual_es_por_sesion_aunque_cambie_la_ip(client,
 def test_cada_intento_de_clave_actual_cuenta_antes_de_comprobarse(client, admin_token, monkeypatch):
     """Parallel requests cannot get past the limit: an attempt is counted before its (slow) check, so when the check
     runs the count already includes it, and once MAX_FAILURES are under way the rest are refused unchecked."""
-    from emuwarez_uploadrr.web import security
-    from emuwarez_uploadrr.web.security import hash_token
+    from emuwarr.web import security
+    from emuwarr.web.security import hash_token
     clave_sesion = hash_token(admin_token)
     vistos = []
 
@@ -388,7 +388,7 @@ def test_un_fallo_de_la_base_al_entrar_es_503_no_500(client, admin_token, monkey
     def _bloqueada(*_a, **_k):
         raise sqlite3.OperationalError("database is locked")
 
-    monkeypatch.setattr("emuwarez_uploadrr.web.api.auth.db", _bloqueada)
+    monkeypatch.setattr("emuwarr.web.api.auth.db", _bloqueada)
     resp = _login(client)
     assert resp.status_code == 503
     assert resp.headers["retry-after"]

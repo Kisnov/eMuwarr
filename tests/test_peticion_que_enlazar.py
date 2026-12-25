@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.requests import peticion_que_enlazar
+from emuwarr.services.requests import peticion_que_enlazar
 
 
 def _fila(conn, item_type, title, *, parent_id=None, season=None, episode=None):
@@ -22,8 +22,8 @@ def _fila(conn, item_type, title, *, parent_id=None, season=None, episode=None):
 
 def _peticion(conn, emu_id, cruce, *, estado="Compatible", confianza=0.9, scope=None, season=None, episode=None):
     """Una petición guardada y su cruce con la fila `cruce` (la que encontró el emparejador)."""
-    from emuwarez_uploadrr.models import RequestItem
-    from emuwarez_uploadrr.services.requests import upsert_request
+    from emuwarr.models import RequestItem
+    from emuwarr.services.requests import upsert_request
     rid = upsert_request(conn, RequestItem(
         id=None, emu_id=emu_id, title=f"Petición {emu_id}", emu_status="Sin llenar", req_scope=scope,
         req_season=season, req_episode=episode))

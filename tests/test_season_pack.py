@@ -13,9 +13,9 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.database import init_db, connect
-from emuwarez_uploadrr.services import media_info_service
-from emuwarez_uploadrr.services.season_pack import (
+from emuwarr.database import init_db, connect
+from emuwarr.services import media_info_service
+from emuwarr.services.season_pack import (
     build_season_pack_plan,
     get_season_plan_progress,
     get_season_episode_names,
@@ -271,7 +271,7 @@ def test_plan_includes_source_comparison_from_first_episode(isolated_db, tmp_pat
         _seed_episode(conn, season_id, number=i, title=f"One Piece S01E0{i}", path=str(src), quality="WEBDL-1080p")
 
     fake_comparison = {"from_name": "WEB-DL", "from_radarr": "WEB-DL", "encoder": None, "agree": True}
-    with patch("emuwarez_uploadrr.services.source_assistant.build_editable_nomenclature_fields",
+    with patch("emuwarr.services.source_assistant.build_editable_nomenclature_fields",
                return_value={"source_comparison": fake_comparison}) as mocked:
         plan = build_season_pack_plan(season_id, conn=conn)
 
@@ -477,7 +477,7 @@ def test_get_season_episode_mediainfo_computes_source_comparison_once_and_shares
     fake_comparison = {"from_name": "BluRay", "from_radarr": "BluRay", "encoder": None, "agree": True}
     info = {"media": {"track": [{"@type": "Video", "Format": "AVC"}]}}
     with (
-        patch("emuwarez_uploadrr.services.source_assistant.build_editable_nomenclature_fields",
+        patch("emuwarr.services.source_assistant.build_editable_nomenclature_fields",
               return_value={"source_comparison": fake_comparison}) as mocked_fields,
         patch.object(media_info_service, "mediainfo_available", return_value=True),
         patch.object(media_info_service.media_probe, "run_mediainfo_json", return_value=info),
@@ -533,7 +533,7 @@ def test_episode_names_selector_uses_the_short_canonical_title(isolated_db, tmp_
     """El desplegable de "Ver nombre de todos los capítulos" usa el mismo
     título que las cabeceras de Ver MediaInfo y Ver Pistas, para que las tres
     pantallas nombren igual al mismo capítulo."""
-    from emuwarez_uploadrr.services.season_pack import get_season_episode_names
+    from emuwarr.services.season_pack import get_season_episode_names
     conn = _open(isolated_db)
     _series_id, season_id = _seed_series_season(conn, series_title="One Piece", year=1999)
     src = tmp_path / "S01E05.mkv"
@@ -594,7 +594,7 @@ def test_un_pack_con_fuentes_distintas_avisa_y_se_puede_subir(isolated_db, tmp_p
 
 
 def test_los_capitulos_de_un_pack_bloqueado_se_pueden_subir_uno_a_uno(isolated_db, tmp_path):
-    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    from emuwarr.services.upload_checks import run_upload_checks
     conn = _open(isolated_db)
     season_id = _pack_de_dos(conn, tmp_path, dynamic_range=["HDR10", None], subtitle_languages=["spa", "spa"])
     assert build_season_pack_plan(season_id, conn=conn)["status"] == "blocked"
@@ -607,7 +607,7 @@ def test_los_capitulos_de_un_pack_bloqueado_se_pueden_subir_uno_a_uno(isolated_d
 
 
 def test_la_fuente_del_pack_es_la_de_mas_capitulos():
-    from emuwarez_uploadrr.services.season_pack import _fuente_del_pack
+    from emuwarr.services.season_pack import _fuente_del_pack
     caps = [{"episode": {"episode_number": n}, "proposal": {"source": s}}
             for n, s in ((1, "WEB-DL"), (2, "BluRay"), (3, "BluRay"), (4, None))]
     fuente, aviso = _fuente_del_pack(caps)
@@ -854,7 +854,7 @@ def test_latin_only_subtitles_satisfy_the_rule(isolated_db, tmp_path):
 
 def test_a_pack_needs_the_subtitles_its_files_really_have(isolated_db, tmp_path, monkeypatch):
     """Sonarr still lists English subtitles that one episode's file no longer has: InfinityHD needs them in all."""
-    from emuwarez_uploadrr.services.season_pack import reglas_del_pack
+    from emuwarr.services.season_pack import reglas_del_pack
     conn = _open(isolated_db)
     season_id = _seed_pack(conn, tmp_path, ["eng", "eng"], audio="jpn")
     conn.execute("UPDATE library_items SET original_language = 'Japanese'")
@@ -884,7 +884,7 @@ def test_an_episode_whose_file_has_latin_audio_blocks_the_pack(isolated_db, tmp_
 
 def test_pack_rules_without_reading_keep_sonarr_s_audio(isolated_db, tmp_path, monkeypatch):
     """A list judged without reading any video (also_upload.candidates) doesn't run MediaInfo on every episode."""
-    from emuwarez_uploadrr.services.season_pack import reglas_del_pack
+    from emuwarr.services.season_pack import reglas_del_pack
     conn = _open(isolated_db)
     season_id = _seed_pack(conn, tmp_path, [None, None], audio="spa")
     monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: pytest.fail("no video is read"))
@@ -900,7 +900,7 @@ def test_pack_rules_without_reading_keep_sonarr_s_audio(isolated_db, tmp_path, m
 def test_plan_stops_early_when_cancelled(isolated_db, tmp_path, monkeypatch):
     """Building a plan is one real nomenclature proposal per episode. Closing
     the wizard has to stop that work, not just stop waiting for it."""
-    import emuwarez_uploadrr.services.season_pack as sp
+    import emuwarr.services.season_pack as sp
 
     conn = _open(isolated_db)
     season_id = _seed_pack(conn, tmp_path, ["spa"] * 6)
@@ -929,7 +929,7 @@ def test_plan_stops_early_when_cancelled(isolated_db, tmp_path, monkeypatch):
 def test_cancel_flag_does_not_leak_into_the_next_plan(isolated_db, tmp_path):
     """A stale flag would make the next season the user opens return
     'cancelled' immediately, for no visible reason."""
-    from emuwarez_uploadrr.services.season_pack import (
+    from emuwarr.services.season_pack import (
         build_season_pack_plan, request_season_plan_cancel,
     )
     conn = _open(isolated_db)
@@ -1034,7 +1034,7 @@ def test_rollup_all_sums_what_the_episodes_have(isolated_db, tmp_path):
     """La ficha de una temporada enseña TODO lo que hay debajo ("x264, x265"),
     no un guion. Las columnas de la fila siguen guardando el valor único o
     NULL."""
-    from emuwarez_uploadrr.services.library import rollup_all_values
+    from emuwarr.services.library import rollup_all_values
     conn = _open(isolated_db)
     _series_id, season_id = _seed_series_season(conn)
     for i, (codec, source) in enumerate([("x264", "WEB-DL"), ("x265", "BluRay"), ("x264", "WEB-DL")], start=1):
@@ -1063,7 +1063,7 @@ def test_rollup_all_merges_languages_instead_of_listing_them(isolated_db, tmp_pa
     """Un capítulo ya guarda varios idiomas en un mismo campo ("jpn/spa"), así
     que tratarlos como un valor entero daba "jpn/spa, jpn/spa/eng": el mismo
     idioma repetido y nada legible. Se funden en una sola lista."""
-    from emuwarez_uploadrr.services.library import rollup_all_values
+    from emuwarr.services.library import rollup_all_values
     conn = _open(isolated_db)
     _series_id, season_id = _seed_series_season(conn)
     for i, (audio, subs) in enumerate([("jpn/spa", "spa"), ("jpn/spa/eng", "spa/eng")], start=1):
@@ -1085,7 +1085,7 @@ def test_rollup_all_merges_languages_instead_of_listing_them(isolated_db, tmp_pa
 
 def test_rollup_all_is_none_for_a_movie(isolated_db, tmp_path):
     """Una película no resume nada: sus valores son los suyos."""
-    from emuwarez_uploadrr.services.library import rollup_all_values
+    from emuwarr.services.library import rollup_all_values
     conn = _open(isolated_db)
     assert rollup_all_values(conn, {"id": 1, "item_type": "movie"}) is None
     conn.close()
@@ -1094,7 +1094,7 @@ def test_rollup_all_is_none_for_a_movie(isolated_db, tmp_path):
 def test_the_dashboard_only_counts_seasons_that_could_really_be_packed(isolated_db, tmp_path):
     """La tarjeta Contenido único y Recomendaciones no pueden ofrecer una
     temporada que la subida va a rechazar."""
-    from emuwarez_uploadrr.services.library import get_dashboard_summary
+    from emuwarr.services.library import get_dashboard_summary
     conn = _open(isolated_db)
     conn.execute("INSERT INTO library_items (title, item_type, local_status, emu_in_catalog) "
                  "VALUES ('Serie', 'series', 'Disponible', 1)")
@@ -1120,7 +1120,7 @@ def test_rollup_all_returns_provider_codes_not_a_joined_string(isolated_db, tmp_
     """La ficha pinta un ProviderTag por proveedor, con su icono y su nombre
     completo, y para eso necesita los códigos sueltos. Pegarlos en "AMZN, NF"
     obligaba a enseñarlos en texto pelado, sin icono."""
-    from emuwarez_uploadrr.services.library import rollup_all_values
+    from emuwarr.services.library import rollup_all_values
     conn = _open(isolated_db)
     _series_id, season_id = _seed_series_season(conn)
     for i, ruta in enumerate(["/data/S01E01.AMZN.WEB-DL.mkv", "/data/S01E02.NF.WEB-DL.mkv"], start=1):
@@ -1143,7 +1143,7 @@ def test_rollup_all_returns_provider_codes_not_a_joined_string(isolated_db, tmp_
 # de texto costaría minutos y no probaría nada más.
 
 def _audios(monkeypatch, capitulos: list[dict]):
-    from emuwarez_uploadrr.services import season_pack as sp
+    from emuwarr.services import season_pack as sp
     monkeypatch.setattr(sp, "_episode_audio_by_language", lambda ep, conn, idiomas=None: ep)
     return sp._aggregate_pack_audio([{"episode": c} for c in capitulos])
 
@@ -1217,7 +1217,7 @@ def test_the_progress_names_the_episode_being_worked_on(isolated_db, tmp_path, m
     todo el primero (el más lento: es el que paga la consulta del título a
     TMDb) se quedaba en "0 de N" y sin ningún nombre, y a partir de ahí
     enseñaba el capítulo YA TERMINADO mientras trabajaba en el siguiente."""
-    from emuwarez_uploadrr.services import season_pack as sp
+    from emuwarr.services import season_pack as sp
 
     conn = _open(isolated_db)
     _series_id, season_id = _seed_series_season(conn)
@@ -1267,7 +1267,7 @@ def _renombrar_capitulo(conn, tmp_path, numero, nombre):
 def test_el_proveedor_sugerido_para_el_pack_llega_a_todos_los_capitulos(isolated_db, tmp_path, monkeypatch):
     """El fallo real: la carpeta salía "... FLMN WEB-DL ..." (sugerido por TMDb) y
     los capítulos sin FLMN, porque cada uno decidía su proveedor por separado."""
-    from emuwarez_uploadrr.services import source_assistant
+    from emuwarr.services import source_assistant
     monkeypatch.setattr(source_assistant, "suggest_provider_for_item",
                         lambda item_id, conn=None: {"suggested": "FLMN", "tmdb_providers": ["FLMN"]})
     conn = _open(isolated_db)
@@ -1297,7 +1297,7 @@ def test_el_proveedor_de_un_capitulo_se_aplica_a_todo_el_pack(isolated_db, tmp_p
 
 def test_el_proveedor_impuesto_por_el_pack_no_se_guarda_en_el_capitulo(isolated_db, tmp_path):
     """Es una decisión del pack: la propuesta guardada del capítulo 2 no cambia."""
-    from emuwarez_uploadrr.services.nomenclature import get_latest_nomenclature_proposal
+    from emuwarr.services.nomenclature import get_latest_nomenclature_proposal
     conn = _open(isolated_db)
     season_id = _pack_de_dos(conn, tmp_path)
     _renombrar_capitulo(conn, tmp_path, 1, "S01E01.FLMN.WEB-DL.mkv")
@@ -1310,7 +1310,7 @@ def test_el_proveedor_impuesto_por_el_pack_no_se_guarda_en_el_capitulo(isolated_
 
 def test_el_proveedor_elegido_a_mano_para_el_pack_no_se_guarda_en_los_capitulos(isolated_db, tmp_path):
     """Con NF elegido a mano para el pack, las propuestas guardadas de los capítulos no lo llevan."""
-    from emuwarez_uploadrr.services.nomenclature import get_latest_nomenclature_proposal
+    from emuwarr.services.nomenclature import get_latest_nomenclature_proposal
     conn = _open(isolated_db)
     season_id = _pack_de_dos(conn, tmp_path)
     plan = build_season_pack_plan(season_id, conn=conn, provider_override="NF")
@@ -1323,7 +1323,7 @@ def test_el_proveedor_elegido_a_mano_para_el_pack_no_se_guarda_en_los_capitulos(
 
 def test_sin_proveedor_elegido_para_el_pack_no_caduca_la_propuesta_del_capitulo(isolated_db, tmp_path):
     """«Sin proveedor» también es una decisión del pack: la propuesta guardada del capítulo 1 sigue."""
-    from emuwarez_uploadrr.services.nomenclature import get_latest_nomenclature_proposal
+    from emuwarr.services.nomenclature import get_latest_nomenclature_proposal
     conn = _open(isolated_db)
     season_id = _pack_de_dos(conn, tmp_path)
     _renombrar_capitulo(conn, tmp_path, 1, "S01E01.FLMN.WEB-DL.mkv")
@@ -1468,7 +1468,7 @@ def test_sin_proveedor_elegido_a_mano_desbloquea_proveedores_distintos(isolated_
 def test_las_comprobaciones_usan_el_proveedor_elegido(isolated_db, tmp_path):
     """Con proveedores distintos, las comprobaciones bloqueaban aunque el
     usuario ya hubiera elegido uno: no recibían su elección."""
-    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    from emuwarr.services.upload_checks import run_upload_checks
     conn = _open(isolated_db)
     season_id = _pack_con_proveedores_distintos(conn, tmp_path)
 
@@ -1484,7 +1484,7 @@ def test_las_comprobaciones_usan_el_proveedor_elegido(isolated_db, tmp_path):
 def test_las_comprobaciones_de_un_pack_listo_dan_el_nombre_del_torrent(isolated_db, tmp_path):
     """«Subir por lotes» enseña el nombre de cada pack sin abrir el asistente: sale
     del plan que las comprobaciones ya calculan. Un pack bloqueado no lo da."""
-    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    from emuwarr.services.upload_checks import run_upload_checks
     conn = _open(isolated_db)
     season_id = _pack_con_proveedores_distintos(conn, tmp_path)
 
@@ -1501,7 +1501,7 @@ def test_las_comprobaciones_de_un_pack_listo_dan_el_nombre_del_torrent(isolated_
 
 
 def test_las_comprobaciones_de_un_pack_dicen_si_tiene_audio_sin_idioma(isolated_db, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import image_hosts, integration_tests, season_pack, upload_checks
+    from emuwarr.services import image_hosts, integration_tests, season_pack, upload_checks
     # El ámbito «environment» no debe salir a la red aunque haya carpeta de Uploadrr.
     monkeypatch.setattr(image_hosts, "test_image_host", lambda *a, **k: {"ok": True})
     monkeypatch.setattr(integration_tests, "test_emuwarez_connection", lambda *a, **k: {"ok": True})
@@ -1543,7 +1543,7 @@ def test_con_proveedores_distintos_el_aviso_no_dice_que_el_pack_lo_lleva(isolate
 
 
 def test_un_pack_sin_castellano_da_una_linea_por_motivo_y_no_una_por_capitulo():
-    from emuwarez_uploadrr.services.season_pack import _spanish_errors
+    from emuwarr.services.season_pack import _spanish_errors
     caps = [{"episode": {"episode_number": n, "audio_languages": "cat/jpn", "subtitle_languages": "cat"}}
             for n in range(1, 29)]
     caps.append({"episode": {"episode_number": 30, "audio_languages": "eng", "subtitle_languages": ""}})
@@ -1557,14 +1557,14 @@ def test_un_pack_sin_castellano_da_una_linea_por_motivo_y_no_una_por_capitulo():
 
 
 def test_numeros_de_capitulo_juntan_las_tiradas_de_tres_o_mas():
-    from emuwarez_uploadrr.services.season_pack import _numeros
+    from emuwarr.services.season_pack import _numeros
     assert _numeros([1, 2]) == "1, 2"
     assert _numeros([2, 4, 6, 7, 8, 9]) == "2, 4, 6-9"
     assert _numeros([1, 2, None, 3]) == "1, 2, None, 3"
 
 
 def _by_hand(conn, episode_id, **campos):
-    from emuwarez_uploadrr.services.nomenclature import save_manual_nomenclature_fields
+    from emuwarr.services.nomenclature import save_manual_nomenclature_fields
     fields = {"title": "One Piece", "season_episode": "S01E01", "year": 1999, "resolution": "1080p",
               "source": "WEB-DL", "dynamic_range": "HDR", "video_codec": "x264", "audio_summary": "ESP DD",
               "subs": "SUBS", "tag": "GRUPO", **campos}
@@ -1583,7 +1583,7 @@ def test_hand_edited_episode_keeps_the_pack_hdr(isolated_db, tmp_path):
 
     # One saved before it kept raw_json: the HDR is among its fields. Clearing raw_json leaves the plan's fingerprint
     # as it was, so the cached plan is dropped by hand.
-    from emuwarez_uploadrr.services.season_pack import olvidar_planes
+    from emuwarr.services.season_pack import olvidar_planes
     conn.execute("UPDATE nomenclature_proposals SET raw_json = NULL WHERE library_item_id = ?", (ep1,))
     conn.commit()
     olvidar_planes()
@@ -1606,7 +1606,7 @@ def test_hand_edited_resolution_matches_the_automatic_one(isolated_db, tmp_path)
 
 def test_without_mediainfo_episode_audio_uses_tracker_tokens():
     """«EAC3» with 6 channels is «DD+ 5.1», as MediaInfo says it; raw, the pack was marked CUSTOM for nothing."""
-    from emuwarez_uploadrr.services.season_pack import _episode_audio_by_language
+    from emuwarr.services.season_pack import _episode_audio_by_language
     ep = {"path": None, "audio_codec": "EAC3", "audio_channels": "6", "audio_languages": "spa / eng"}
     assert _episode_audio_by_language(ep, None) == {"ESP": "DD+ 5.1", "ENG": "DD+ 5.1"}
     # Channels without a codec are not a track: "5.1" alone would be named as if it were the codec.
@@ -1657,7 +1657,7 @@ def test_a_pack_whose_episodes_have_different_subtitles_warns(isolated_db, tmp_p
 
 
 def test_the_subtitles_compared_are_the_file_s_and_an_unknown_episode_is_left_out(monkeypatch):
-    from emuwarez_uploadrr.services import media_info_service, season_pack
+    from emuwarr.services import media_info_service, season_pack
     leidos = {"a": {"audio_languages": "ESP", "subtitle_languages": "ENG / ESP"},
               "b": {"audio_languages": "ESP", "subtitle_languages": "ESP"}}
     monkeypatch.setattr(media_info_service, "read_media_info_summary", leidos.get)

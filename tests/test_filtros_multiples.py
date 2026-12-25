@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services.library import NOT_AVAILABLE_STATUS_FILTER, count_library, list_library
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.services.library import NOT_AVAILABLE_STATUS_FILTER, count_library, list_library
 
 FILAS = [
     # id, tipo, instancia, estado, audio, subs

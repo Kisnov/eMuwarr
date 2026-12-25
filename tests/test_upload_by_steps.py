@@ -11,16 +11,16 @@ import json
 import os
 import pytest
 
-from emuwarez_uploadrr.services import upload_steps as sp
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.upload_states import escribir_estado
+from emuwarr.services import upload_steps as sp
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.upload_states import escribir_estado
 
 pytestmark = pytest.mark.usefixtures("emu_key")
 
 
 @pytest.fixture(autouse=True)
 def _biblioteca_en_tmp(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import uploadrr_contract
+    from emuwarr.services import uploadrr_contract
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
 
 
@@ -38,7 +38,7 @@ def test_steps_have_name_and_order():
 
 
 def test_each_pipeline_phase_falls_into_a_step():
-    from emuwarez_uploadrr.services.upload_states import ETAPAS_DE_PARADA
+    from emuwarr.services.upload_states import ETAPAS_DE_PARADA
     assert [sp.phase_index(f) is not None for f in ETAPAS_DE_PARADA] == [True] * len(ETAPAS_DE_PARADA)
     assert sp.phase_index("queued") is None and sp.phase_index(None) is None
 
@@ -473,7 +473,7 @@ def test_retry_from_the_start_always_prepares(db_conn, pipeline):
 # ---------------------------------------------------------------------------
 
 def test_migration_adds_columns_and_is_repeatable(db_conn):
-    from emuwarez_uploadrr.database import _migrate_upload_jobs_pasos
+    from emuwarr.database import _migrate_upload_jobs_pasos
     columnas = lambda: {f[1] for f in db_conn.execute("PRAGMA table_info(upload_jobs)")}  # noqa: E731
     db_conn.execute("ALTER TABLE upload_jobs DROP COLUMN etapa_parada")
     db_conn.execute("ALTER TABLE upload_jobs DROP COLUMN reutiliza_preparacion")

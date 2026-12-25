@@ -8,10 +8,10 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.services import notification_center as nc
-from emuwarez_uploadrr.services import request_digest as resumen
-from emuwarez_uploadrr.services import requests as reqs
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.services import notification_center as nc
+from emuwarr.services import request_digest as resumen
+from emuwarr.services import requests as reqs
+from emuwarr.services.settings import set_setting
 
 APP = "http://nas.local:8080"
 
@@ -23,7 +23,7 @@ def _fila(id_, nombre, tmdb):
 
 @pytest.fixture
 def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     set_setting(conn, "emu.api_key", "clave-emu")
@@ -97,7 +97,7 @@ def test_ajustes_guarda_y_valida_la_direccion_y_el_modo(client, auth_headers):
     def put(**datos):
         return client.put("/api/settings", json=datos, headers=auth_headers)
 
-    from emuwarez_uploadrr.services.ajustes_registro import ERROR_URL_APP
+    from emuwarr.services.ajustes_registro import ERROR_URL_APP
     for mala in ("ftp://nas", "http://nas:8080/?x=1"):
         respuesta = put(notify_app_url=mala)
         assert (respuesta.status_code, respuesta.json()["detail"]) == (422, ERROR_URL_APP)
@@ -195,12 +195,12 @@ def test_lo_apuntado_no_se_repite_y_tiene_tope(db_conn, monkeypatch):
     monkeypatch.setattr(resumen, "MAX_PENDIENTES", 3)
     resumen.apuntar(db_conn, [1, 2])
     resumen.apuntar(db_conn, [2, 3, 4])
-    from emuwarez_uploadrr.database import get_state
+    from emuwarr.database import get_state
     assert json.loads(get_state(db_conn, resumen.PENDIENTES_KEY)) == [2, 3, 4]
 
 
 def test_el_resumen_es_una_tarea_diaria(db_conn):
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.services import scheduler
     tarea = scheduler.get_scheduled_task(db_conn, scheduler.TASK_RESUMEN_PETICIONES)
     assert (tarea["interval_minutes"], tarea["run_at"]) == (1440, "10:00")
     assert scheduler.TASK_RESUMEN_PETICIONES in scheduler._EXECUTORS
@@ -225,7 +225,7 @@ def test_un_resumen_largo_cabe_en_un_mensaje_de_discord(db_conn, enviados, monke
 
 
 def test_discord_recorta_un_mensaje_demasiado_largo(monkeypatch):
-    from emuwarez_uploadrr.services import notifications
+    from emuwarr.services import notifications
     enviado = {}
 
     class Respuesta:

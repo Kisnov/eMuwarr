@@ -6,10 +6,10 @@ import logging
 
 import pytest
 
-from emuwarez_uploadrr.i18n import set_language
-from emuwarez_uploadrr.integrations.arr_base import ArrApiError, ArrConnectionError, arr_request
-from emuwarez_uploadrr.integrations.base import IntegrationError, request_json
-from emuwarez_uploadrr.integrations.error_messages import (
+from emuwarr.i18n import set_language
+from emuwarr.integrations.arr_base import ArrApiError, ArrConnectionError, arr_request
+from emuwarr.integrations.base import IntegrationError, request_json
+from emuwarr.integrations.error_messages import (
     connection_error_message, http_error_message, is_public, site_of,
 )
 from tests.http_falso import falla_conexion, respuesta, tiempo_agotado
@@ -116,7 +116,7 @@ def test_the_log_gets_one_line_and_no_header_key(http_falso, caplog):
 
 
 def test_radarr_connection_test_shows_the_sentence_alone(http_falso):
-    from emuwarez_uploadrr.integrations.radarr import radarr_test_connection
+    from emuwarr.integrations.radarr import radarr_test_connection
     http_falso.responde(falla_conexion())
     r = radarr_test_connection({"url": "http://radarr:7878", "api_key": "KEY"})
     assert r == {"ok": False, "error": "radarr:7878 rechaza la conexión: ¿está encendido y en ese puerto?"}
@@ -131,7 +131,7 @@ def test_a_key_across_the_cut_is_masked_before_cutting(http_falso, caplog):
 
 
 def test_qbittorrent_log_hides_the_bare_qui_proxy_key(http_falso, caplog):
-    from emuwarez_uploadrr.integrations import qbittorrent as qb
+    from emuwarr.integrations import qbittorrent as qb
     http_falso.responde(respuesta(502, cuerpo="upstream failed for /proxy/CLAVEQUI777/api/v2/auth/login"))
     with caplog.at_level(logging.INFO):
         r = qb.qbit_test_connection("http://qui.lan:7476/proxy/CLAVEQUI777", "7476", "admin", "x")
@@ -139,7 +139,7 @@ def test_qbittorrent_log_hides_the_bare_qui_proxy_key(http_falso, caplog):
 
 
 def test_discord_log_hides_a_bare_webhook_token(http_falso, caplog):
-    from emuwarez_uploadrr.services.notifications import send_discord
+    from emuwarr.services.notifications import send_discord
     http_falso.responde(respuesta(500, cuerpo="bad token TOKENDISCORD123"))
     with caplog.at_level(logging.INFO):
         send_discord("https://discord.com/api/webhooks/123/TOKENDISCORD123", "hola")
@@ -148,7 +148,7 @@ def test_discord_log_hides_a_bare_webhook_token(http_falso, caplog):
 
 @pytest.mark.parametrize("antes", [0, 280])  # the whole key, and a key across the 300-byte cut
 def test_connection_test_logs_mask_the_key_before_cutting(http_falso, caplog, antes):
-    from emuwarez_uploadrr.services.integration_tests import test_tmdb_connection
+    from emuwarr.services.integration_tests import test_tmdb_connection
     clave = "f0e1d2c3" * 4
     http_falso.responde(respuesta(503, cuerpo="x" * antes + " " + clave))
     with caplog.at_level(logging.INFO):
@@ -159,7 +159,7 @@ def test_connection_test_logs_mask_the_key_before_cutting(http_falso, caplog, an
 
 @pytest.mark.parametrize("antes", [0, 280])
 def test_telegram_logs_mask_the_token_before_cutting(http_falso, caplog, antes):
-    from emuwarez_uploadrr.services.notifications import send_telegram
+    from emuwarr.services.notifications import send_telegram
     token = "123456:" + "AbCdEfGh" * 4
     http_falso.responde(respuesta(500, cuerpo="x" * antes + " " + token))
     with caplog.at_level(logging.INFO):
@@ -168,7 +168,7 @@ def test_telegram_logs_mask_the_token_before_cutting(http_falso, caplog, antes):
 
 
 def test_qbittorrent_log_hides_a_short_qui_proxy_key(http_falso, caplog):
-    from emuwarez_uploadrr.integrations import qbittorrent as qb
+    from emuwarr.integrations import qbittorrent as qb
     http_falso.responde(respuesta(502, cuerpo="upstream failed for /proxy/k9z/api/v2/auth/login"))
     with caplog.at_level(logging.INFO):
         qb.qbit_test_connection("http://qui.lan:7476/proxy/k9z", "7476", "admin", "x")

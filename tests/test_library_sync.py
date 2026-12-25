@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.models import LocalStatus
+from emuwarr.database import connect, init_db
+from emuwarr.models import LocalStatus
 
 
 
@@ -103,15 +103,15 @@ def sonarr_conn():
 
 
 def test_sync_radarr_available_movie(mem_conn):
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     movies = [_fake_movie(1, "Inception", has_file=True)]
 
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         imported, missing = sync_instance(mem_conn, instance)
 
@@ -125,15 +125,15 @@ def test_sync_radarr_available_movie(mem_conn):
 
 
 def test_sync_radarr_missing_movie(mem_conn):
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     movies = [_fake_movie(2, "Missing Film", has_file=False)]
 
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         imported, missing = sync_instance(mem_conn, instance)
 
@@ -144,16 +144,16 @@ def test_sync_radarr_missing_movie(mem_conn):
 
 
 def test_sync_radarr_queued_movie(mem_conn):
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     movies = [_fake_movie(3, "Downloading Film", has_file=False)]
     queue = [{"movieId": 3, "status": "downloading", "statusMessages": []}]
 
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=queue),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=queue),
     ):
         imported, missing = sync_instance(mem_conn, instance)
 
@@ -164,21 +164,21 @@ def test_sync_radarr_queued_movie(mem_conn):
 
 def test_sync_radarr_upsert_updates(mem_conn):
     """Running sync twice should update the item, not create a duplicate."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     movie = [_fake_movie(4, "Cached Film", has_file=False)]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movie),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movie),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 
     movie2 = [_fake_movie(4, "Cached Film", has_file=True)]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movie2),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movie2),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 
@@ -194,15 +194,15 @@ def test_sync_radarr_upsert_updates(mem_conn):
 def test_first_sync_missing_movie_does_not_notify(mem_conn):
     """Instance's very first sync — a bulk backfill, not a fresh request —
     must never fire content_missing_new even though the movie is Faltante."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.notification_center import list_notifications
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.notification_center import list_notifications
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     movies = [_fake_movie(50, "Brand New Instance Film", has_file=False)]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 
@@ -212,16 +212,16 @@ def test_first_sync_missing_movie_does_not_notify(mem_conn):
 def test_incremental_sync_new_missing_movie_notifies(mem_conn):
     """A movie added to Radarr AFTER the instance already has other rows —
     the real 'just requested it, not found' scenario — must notify."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.notification_center import list_notifications
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.notification_center import list_notifications
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     # Seed the instance with one existing, available movie so it's no longer
     # a first sync.
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=[_fake_movie(60, "Existing Film", has_file=True)]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=[_fake_movie(60, "Existing Film", has_file=True)]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
     assert list_notifications(mem_conn) == []
@@ -229,8 +229,8 @@ def test_incremental_sync_new_missing_movie_notifies(mem_conn):
     # Now a brand-new movie shows up, already missing.
     movies = [_fake_movie(60, "Existing Film", has_file=True), _fake_movie(61, "Just Requested Film", has_file=False)]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 
@@ -246,23 +246,23 @@ def test_new_missing_notification_explains_when_not_released_yet(mem_conn):
     gate get_dashboard_recommendations' "Faltante" group already applies.
     The notification must say so instead of unconditionally suggesting
     "you may want to create a request"."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.notification_center import list_notifications
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.notification_center import list_notifications
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=[_fake_movie(90, "Seed Film", has_file=True)]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=[_fake_movie(90, "Seed Film", has_file=True)]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 
     in_cinemas_movie = _fake_movie(91, "Still In Cinemas", has_file=False)
     in_cinemas_movie["status"] = "inCinemas"
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies",
+        patch("emuwarr.integrations.radarr.get_movies",
               return_value=[_fake_movie(90, "Seed Film", has_file=True), in_cinemas_movie]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 
@@ -275,23 +275,23 @@ def test_new_missing_notification_explains_when_not_released_yet(mem_conn):
 def test_new_missing_notification_suggests_request_when_released(mem_conn):
     """The default wording (suggesting a request) still applies once Radarr
     marks the movie 'released' — this must not regress."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.notification_center import list_notifications
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.notification_center import list_notifications
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=[_fake_movie(92, "Seed Film 2", has_file=True)]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=[_fake_movie(92, "Seed Film 2", has_file=True)]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 
     released_movie = _fake_movie(93, "Released Missing Film", has_file=False)
     released_movie["status"] = "released"
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies",
+        patch("emuwarr.integrations.radarr.get_movies",
               return_value=[_fake_movie(92, "Seed Film 2", has_file=True), released_movie]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 
@@ -303,29 +303,29 @@ def test_new_missing_notification_suggests_request_when_released(mem_conn):
 def test_resyncing_already_missing_movie_does_not_renotify(mem_conn):
     """Syncing again while a movie is STILL Faltante (no status change) must
     not fire a second notification."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.notification_center import list_notifications
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.notification_center import list_notifications
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=[_fake_movie(70, "Seed Film", has_file=True)]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=[_fake_movie(70, "Seed Film", has_file=True)]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 
     movies = [_fake_movie(70, "Seed Film", has_file=True), _fake_movie(71, "Still Missing Film", has_file=False)]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
     assert len(list_notifications(mem_conn)) == 1
 
     # Re-sync with the exact same data — still Faltante, no transition.
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
     assert len(list_notifications(mem_conn)) == 1
@@ -334,28 +334,28 @@ def test_resyncing_already_missing_movie_does_not_renotify(mem_conn):
 def test_movie_becoming_available_does_not_notify(mem_conn):
     """The reverse transition (Faltante -> Disponible) is not what this event
     is for — must never fire content_missing_new."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.notification_center import list_notifications
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.notification_center import list_notifications
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=[_fake_movie(80, "Seed Film", has_file=True)]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=[_fake_movie(80, "Seed Film", has_file=True)]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=[_fake_movie(80, "Seed Film", has_file=True), _fake_movie(81, "Now Missing", has_file=False)]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=[_fake_movie(80, "Seed Film", has_file=True), _fake_movie(81, "Now Missing", has_file=False)]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
     assert len(list_notifications(mem_conn)) == 1
 
     # It gets downloaded — status flips back to Disponible.
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=[_fake_movie(80, "Seed Film", has_file=True), _fake_movie(81, "Now Missing", has_file=True)]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=[_fake_movie(80, "Seed Film", has_file=True), _fake_movie(81, "Now Missing", has_file=True)]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
     assert len(list_notifications(mem_conn)) == 1  # unchanged
@@ -364,22 +364,22 @@ def test_movie_becoming_available_does_not_notify(mem_conn):
 def test_incremental_sync_new_missing_movie_notification_includes_poster(mem_conn):
     """The notification should carry the movie's own poster_url through, for
     the UI thumbnail / Discord-Telegram full-size image."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.notification_center import list_notifications
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.notification_center import list_notifications
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=[_fake_movie(90, "Seed Film", has_file=True)]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=[_fake_movie(90, "Seed Film", has_file=True)]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 
     movie_with_poster = _fake_movie(91, "Poster Film", has_file=False)
     movie_with_poster["images"] = [{"coverType": "poster", "remoteUrl": "https://image.tmdb.org/t/p/original/poster.jpg"}]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=[_fake_movie(90, "Seed Film", has_file=True), movie_with_poster]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=[_fake_movie(90, "Seed Film", has_file=True), movie_with_poster]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 
@@ -389,15 +389,15 @@ def test_incremental_sync_new_missing_movie_notification_includes_poster(mem_con
 
 
 def test_sync_sonarr_available_series(sonarr_conn):
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(sonarr_conn)[0]
 
     series = [_fake_series(10, "Peaky Blinders", has_episodes=True)]
 
     with (
-        patch("emuwarez_uploadrr.integrations.sonarr.get_series", return_value=series),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.sonarr.get_series", return_value=series),
+        patch("emuwarr.integrations.sonarr.get_queue", return_value=[]),
     ):
         imported, missing = sync_instance(sonarr_conn, instance, include_episodes=False)
 
@@ -410,15 +410,15 @@ def test_sync_sonarr_available_series(sonarr_conn):
 
 
 def test_sync_sonarr_missing_series(sonarr_conn):
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(sonarr_conn)[0]
 
     series = [_fake_series(11, "Missing Show", has_episodes=False)]
 
     with (
-        patch("emuwarez_uploadrr.integrations.sonarr.get_series", return_value=series),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.sonarr.get_series", return_value=series),
+        patch("emuwarr.integrations.sonarr.get_queue", return_value=[]),
     ):
         imported, missing = sync_instance(sonarr_conn, instance, include_episodes=False)
 
@@ -428,8 +428,8 @@ def test_sync_sonarr_missing_series(sonarr_conn):
 
 
 def test_sync_sonarr_with_episodes(sonarr_conn):
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(sonarr_conn)[0]
 
     series_data = [_fake_series(20, "Miniseries", has_episodes=False)]
@@ -437,10 +437,10 @@ def test_sync_sonarr_with_episodes(sonarr_conn):
     ep_files = [_fake_ep_file(1)]
 
     with (
-        patch("emuwarez_uploadrr.integrations.sonarr.get_series", return_value=series_data),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_queue", return_value=[]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episodes", return_value=episodes),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episode_files", return_value=ep_files),
+        patch("emuwarr.integrations.sonarr.get_series", return_value=series_data),
+        patch("emuwarr.integrations.sonarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.sonarr.get_episodes", return_value=episodes),
+        patch("emuwarr.integrations.sonarr.get_episode_files", return_value=ep_files),
     ):
         imported, missing = sync_instance(sonarr_conn, instance, include_episodes=True)
 
@@ -463,8 +463,8 @@ def test_sync_sonarr_with_episodes(sonarr_conn):
 def test_sync_sonarr_creates_season_rows_from_seasons_array(sonarr_conn):
     """When Sonarr's own series["seasons"] carries per-season statistics,
     trust them directly instead of the bottom-up fallback."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(sonarr_conn)[0]
 
     series_data = _fake_series(21, "Full Statistics Show", has_episodes=True)
@@ -475,10 +475,10 @@ def test_sync_sonarr_creates_season_rows_from_seasons_array(sonarr_conn):
     ep_files = [_fake_ep_file(1), _fake_ep_file(2)]
 
     with (
-        patch("emuwarez_uploadrr.integrations.sonarr.get_series", return_value=[series_data]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_queue", return_value=[]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episodes", return_value=episodes),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episode_files", return_value=ep_files),
+        patch("emuwarr.integrations.sonarr.get_series", return_value=[series_data]),
+        patch("emuwarr.integrations.sonarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.sonarr.get_episodes", return_value=episodes),
+        patch("emuwarr.integrations.sonarr.get_episode_files", return_value=ep_files),
     ):
         imported, missing = sync_instance(sonarr_conn, instance, include_episodes=True)
 
@@ -496,8 +496,8 @@ def test_sync_sonarr_creates_season_rows_from_seasons_array(sonarr_conn):
 def test_sync_sonarr_partial_series_and_season(sonarr_conn):
     """A series/season with some but not all episode files must be Parcial,
     not squeezed into the old binary Disponible/Faltante rollup."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(sonarr_conn)[0]
 
     series_data = _fake_series(22, "Partial Show", has_episodes=True)
@@ -506,10 +506,10 @@ def test_sync_sonarr_partial_series_and_season(sonarr_conn):
     ep_files = [_fake_ep_file(1)]
 
     with (
-        patch("emuwarez_uploadrr.integrations.sonarr.get_series", return_value=[series_data]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_queue", return_value=[]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episodes", return_value=episodes),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episode_files", return_value=ep_files),
+        patch("emuwarr.integrations.sonarr.get_series", return_value=[series_data]),
+        patch("emuwarr.integrations.sonarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.sonarr.get_episodes", return_value=episodes),
+        patch("emuwarr.integrations.sonarr.get_episode_files", return_value=ep_files),
     ):
         imported, missing = sync_instance(sonarr_conn, instance, include_episodes=True)
 
@@ -533,8 +533,8 @@ def test_sync_sonarr_season_rollup_set_when_episodes_agree(sonarr_conn):
     never happened at all before (season_to_library_item unconditionally
     left these None), so the wizard's "Información técnica"/consistency
     checks always saw a blank field regardless of real agreement."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(sonarr_conn)[0]
 
     series_data = _fake_series(30, "Rollup Show", has_episodes=False)
@@ -546,10 +546,10 @@ def test_sync_sonarr_season_rollup_set_when_episodes_agree(sonarr_conn):
     ]
 
     with (
-        patch("emuwarez_uploadrr.integrations.sonarr.get_series", return_value=[series_data]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_queue", return_value=[]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episodes", return_value=episodes),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episode_files", return_value=ep_files),
+        patch("emuwarr.integrations.sonarr.get_series", return_value=[series_data]),
+        patch("emuwarr.integrations.sonarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.sonarr.get_episodes", return_value=episodes),
+        patch("emuwarr.integrations.sonarr.get_episode_files", return_value=ep_files),
     ):
         sync_instance(sonarr_conn, instance, include_episodes=True)
 
@@ -570,8 +570,8 @@ def test_sync_sonarr_season_rollup_none_when_episodes_disagree(sonarr_conn):
     on subtitles (one has SUBS, the other doesn't) — the season row's
     subtitle_languages must stay None (not silently pick one episode's
     value), while the fields that DO agree still roll up normally."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(sonarr_conn)[0]
 
     series_data = _fake_series(31, "Disagreement Show", has_episodes=False)
@@ -587,10 +587,10 @@ def test_sync_sonarr_season_rollup_none_when_episodes_disagree(sonarr_conn):
     ]
 
     with (
-        patch("emuwarez_uploadrr.integrations.sonarr.get_series", return_value=[series_data]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_queue", return_value=[]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episodes", return_value=episodes),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episode_files", return_value=ep_files),
+        patch("emuwarr.integrations.sonarr.get_series", return_value=[series_data]),
+        patch("emuwarr.integrations.sonarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.sonarr.get_episodes", return_value=episodes),
+        patch("emuwarr.integrations.sonarr.get_episode_files", return_value=ep_files),
     ):
         sync_instance(sonarr_conn, instance, include_episodes=True)
 
@@ -605,8 +605,8 @@ def test_sync_sonarr_progress_total_counts_seasons(sonarr_conn):
     "total" partway through a real sync (seasons were missing from the
     total entirely before, since series["seasons"] is on the series
     response Sonarr already returns, not a separate per-season fetch)."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(sonarr_conn)[0]
 
     series_data = _fake_series(40, "Two Season Show", has_episodes=True)
@@ -626,10 +626,10 @@ def test_sync_sonarr_progress_total_counts_seasons(sonarr_conn):
     done_values: list[int] = []
 
     with (
-        patch("emuwarez_uploadrr.integrations.sonarr.get_series", return_value=[series_data]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_queue", return_value=[]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episodes", return_value=episodes),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episode_files", return_value=ep_files),
+        patch("emuwarr.integrations.sonarr.get_series", return_value=[series_data]),
+        patch("emuwarr.integrations.sonarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.sonarr.get_episodes", return_value=episodes),
+        patch("emuwarr.integrations.sonarr.get_episode_files", return_value=ep_files),
     ):
         imported, _missing = sync_instance(
             sonarr_conn, instance, include_episodes=True,
@@ -647,7 +647,7 @@ def test_sync_sonarr_progress_total_counts_seasons(sonarr_conn):
 # ---------------------------------------------------------------------------
 
 def test_dashboard_summary_empty(mem_conn):
-    from emuwarez_uploadrr.services.library import get_dashboard_summary
+    from emuwarr.services.library import get_dashboard_summary
     summary = get_dashboard_summary(mem_conn)
     assert summary["library_total"] == 0
     assert summary["available"] == 0
@@ -656,8 +656,8 @@ def test_dashboard_summary_empty(mem_conn):
 
 
 def test_dashboard_summary_after_sync(mem_conn):
-    from emuwarez_uploadrr.services.library import sync_instance, get_dashboard_summary
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance, get_dashboard_summary
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     movies = [
@@ -666,8 +666,8 @@ def test_dashboard_summary_after_sync(mem_conn):
     ]
 
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 
@@ -686,9 +686,9 @@ def test_dashboard_summary_after_sync(mem_conn):
 # ---------------------------------------------------------------------------
 
 def test_sync_all_recomputes_emu_status_for_new_movie(mem_conn):
-    from emuwarez_uploadrr.database import set_state
-    from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY
-    from emuwarez_uploadrr.services.library import sync_all
+    from emuwarr.database import set_state
+    from emuwarr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY
+    from emuwarr.services.library import sync_all
 
     movie = _fake_movie(20, "Missing Film", has_file=False)
     mem_conn.execute(
@@ -699,8 +699,8 @@ def test_sync_all_recomputes_emu_status_for_new_movie(mem_conn):
     mem_conn.commit()
 
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=[movie]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=[movie]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_all(mem_conn, include_episodes=False)
 
@@ -714,12 +714,12 @@ def test_sync_all_leaves_emu_status_null_before_any_emu_sync(mem_conn):
     """No eMuwarez catalog sync has ever completed — recompute must no-op
     instead of confidently marking everything "not on eMuwarez" against an
     empty catalog table."""
-    from emuwarez_uploadrr.services.library import sync_all
+    from emuwarr.services.library import sync_all
 
     movie = _fake_movie(21, "Another Missing Film", has_file=False)
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=[movie]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=[movie]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_all(mem_conn, include_episodes=False)
 
@@ -734,14 +734,14 @@ def test_upsert_sets_missing_since_only_on_transition_into_faltante(mem_conn):
     Faltante, kept unchanged while it stays Faltante across resyncs (so an
     old missing item never looks freshly-missing just because it was
     resynced), and left alone on a resync that doesn't change status."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     movie = _fake_movie(30, "Becomes Missing", has_file=True)
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=[movie]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=[movie]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
     row = mem_conn.execute(
@@ -751,8 +751,8 @@ def test_upsert_sets_missing_since_only_on_transition_into_faltante(mem_conn):
 
     missing_movie = _fake_movie(30, "Becomes Missing", has_file=False)
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=[missing_movie]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=[missing_movie]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
     row = mem_conn.execute(
@@ -763,8 +763,8 @@ def test_upsert_sets_missing_since_only_on_transition_into_faltante(mem_conn):
 
     # Resyncing while still missing must not bump missing_since.
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=[missing_movie]),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=[missing_movie]),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
     row = mem_conn.execute(
@@ -775,15 +775,15 @@ def test_upsert_sets_missing_since_only_on_transition_into_faltante(mem_conn):
 
 def test_missing_since_se_borra_cuando_vuelve_a_estar_disponible(mem_conn):
     """Sin esto, Recomendaciones ordenaba lo disponible por cuándo faltó una vez, y no por cuándo se añadió."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     for tiene_fichero, esperado in ((False, True), (True, False)):
         with (
-            patch("emuwarez_uploadrr.integrations.radarr.get_movies",
+            patch("emuwarr.integrations.radarr.get_movies",
                   return_value=[_fake_movie(31, "Vuelve", has_file=tiene_fichero)]),
-            patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+            patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
         ):
             sync_instance(mem_conn, instance)
         fila = mem_conn.execute("SELECT missing_since FROM library_items WHERE title = 'Vuelve'").fetchone()
@@ -797,7 +797,7 @@ def test_faltante_group_orders_by_missing_since_not_arr_added(mem_conn):
     unrelated reason (e.g. a fresh request) shouldn't outrank one that
     genuinely became missing more recently but was added long ago."""
     import json
-    from emuwarez_uploadrr.services.library import get_dashboard_recommendations
+    from emuwarr.services.library import get_dashboard_recommendations
 
     old_add_new_missing = json.dumps({"monitored": True, "status": "released", "added": "2020-01-01T00:00:00Z"})
     new_add_old_missing = json.dumps({"monitored": True, "status": "released", "added": "2026-01-01T00:00:00Z"})
@@ -823,7 +823,7 @@ def test_unique_content_excludes_season_without_castilian(mem_conn):
     build_season_pack_plan would block anyway: one with an episode without
     Castilian. Episodes that differ in codec, resolution or subtitles (rollup
     NULL) only warn, so those seasons are recommended."""
-    from emuwarez_uploadrr.services.library import get_dashboard_recommendations
+    from emuwarr.services.library import get_dashboard_recommendations
 
     mem_conn.execute(
         "INSERT INTO library_items (title, item_type, local_status, emu_in_catalog) "
@@ -896,7 +896,7 @@ def test_unique_content_lists_seasons_not_whole_series(mem_conn):
     unit, and each season can have its own readiness independent of its
     siblings. Even when the whole series is unique, each of its seasons
     must still show up as its own row — never a combined "series" row."""
-    from emuwarez_uploadrr.services.library import get_dashboard_recommendations
+    from emuwarr.services.library import get_dashboard_recommendations
 
     mem_conn.execute(
         "INSERT INTO library_items (title, item_type, local_status, emu_in_catalog) "
@@ -953,7 +953,7 @@ def test_peticiones_compatibles_por_recompensa_y_sin_las_de_sin_castellano(mem_c
     una que aún no se ha evaluado (readiness NULL) o cuyo castellano no se ha leído se queda. Los grupos 2 y 3 siguen
     detrás, en su orden de siempre (lo más nuevo primero), aunque sean más nuevos que las peticiones."""
     import json
-    from emuwarez_uploadrr.services.library import get_dashboard_recommendations
+    from emuwarr.services.library import get_dashboard_recommendations
 
     ids = {
         "Sin puntos": _peticion_compatible(mem_conn, "Sin puntos", puntos=None, creada="2026-10-05",
@@ -1008,8 +1008,8 @@ def test_recommendations_leave_out_closed_requests(mem_conn, status):
     """A request that is no longer open to fill (claimed by someone else, awaiting approval, filled, already on the
     tracker or already uploaded) is not recommended, even though its best match still says Compatible: Requests shows
     it under «Cerradas». An open one next to it stays."""
-    from emuwarez_uploadrr.services.library import get_dashboard_recommendations
-    from emuwarez_uploadrr.services.request_readiness import CLOSED_STATUSES
+    from emuwarr.services.library import get_dashboard_recommendations
+    from emuwarr.services.request_readiness import CLOSED_STATUSES
 
     assert status in CLOSED_STATUSES
     open_id = _peticion_compatible(mem_conn, "Abierta", puntos=100, creada="2026-10-01",
@@ -1028,7 +1028,7 @@ def test_recommendations_leave_out_closed_requests(mem_conn, status):
 def test_recommendations_check_the_tracker_state_before_readiness_is_refreshed(mem_conn, emu_status, shown):
     """The sync stored the tracker's new state but the readiness is still the old, open one: a filled or pending
     request is left out anyway; an open one stays."""
-    from emuwarez_uploadrr.services.library import get_dashboard_recommendations
+    from emuwarr.services.library import get_dashboard_recommendations
 
     req_id = _peticion_compatible(mem_conn, "Recien llena", puntos=500, creada="2026-10-01",
                                   preparacion="ready_to_upload", has_spanish_ok=1)
@@ -1044,7 +1044,7 @@ def test_closed_statuses_match_the_requests_page_closed_group():
     frontend), so the Panel never recommends a request that Requests shows as closed."""
     import re
     from pathlib import Path
-    from emuwarez_uploadrr.services.request_readiness import CLOSED_STATUSES
+    from emuwarr.services.request_readiness import CLOSED_STATUSES
 
     source = (Path(__file__).resolve().parents[1] / "frontend" / "src" / "utils" / "peticiones.ts").read_text("utf-8")
     block = source.split("const GRUPO_POR_PREPARACION", 1)[1].split("}", 1)[0]
@@ -1057,7 +1057,7 @@ def test_dashboard_summary_unique_seasons_excludes_those_without_castilian(mem_c
     build_season_pack_plan would block: one with an episode without Castilian.
     Episodes that differ in codec or subtitles (rollup NULL) only warn, so
     those seasons count."""
-    from emuwarez_uploadrr.services.library import get_dashboard_summary
+    from emuwarr.services.library import get_dashboard_summary
 
     mem_conn.execute(
         "INSERT INTO library_items (title, item_type, local_status, emu_in_catalog) "
@@ -1127,7 +1127,7 @@ def test_missing_since_backfilled_from_added_at_on_migration(mem_conn):
     not be stuck at NULL forever (falling back to Radarr/Sonarr's own
     "added" date) — the one-time migration backfill uses added_at (when we
     first synced this row) as its best available proxy."""
-    from emuwarez_uploadrr.database import init_db
+    from emuwarr.database import init_db
 
     mem_conn.execute(
         "INSERT INTO library_items (title, item_type, local_status, added_at) VALUES (?,?,?,?)",
@@ -1156,7 +1156,7 @@ def test_missing_since_backfill_runs_even_when_column_already_exists(mem_conn):
     version has the column but every Faltante row still stuck at NULL — the
     backfill must not skip itself just because the ALTER TABLE now fails
     (column already there)."""
-    from emuwarez_uploadrr.database import init_db
+    from emuwarr.database import init_db
 
     mem_conn.execute(
         "INSERT INTO library_items (title, item_type, local_status, added_at) VALUES (?,?,?,?)",
@@ -1192,12 +1192,12 @@ def _fake_episode_in(ep_id: int, series_id: int, season: int, number: int, has_f
 
 
 def _sync_sonarr(conn, instance, series_data, episodes, ep_files):
-    from emuwarez_uploadrr.services.library import sync_instance
+    from emuwarr.services.library import sync_instance
     with (
-        patch("emuwarez_uploadrr.integrations.sonarr.get_series", return_value=series_data),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_queue", return_value=[]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episodes", return_value=episodes),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episode_files", return_value=ep_files),
+        patch("emuwarr.integrations.sonarr.get_series", return_value=series_data),
+        patch("emuwarr.integrations.sonarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.sonarr.get_episodes", return_value=episodes),
+        patch("emuwarr.integrations.sonarr.get_episode_files", return_value=ep_files),
     ):
         return sync_instance(conn, instance, include_episodes=True)
 
@@ -1205,8 +1205,8 @@ def _sync_sonarr(conn, instance, series_data, episodes, ep_files):
 def test_a_whole_missing_season_sends_one_notification_not_one_per_episode(sonarr_conn):
     """Adding a season with nothing downloaded used to fire one notification
     per episode, burying the bell. One per season says the same thing."""
-    from emuwarez_uploadrr.services.notification_center import list_notifications
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.notification_center import list_notifications
+    from emuwarr.services.instances import list_instances
     instance = list_instances(sonarr_conn)[0]
 
     # First sync (a bulk backfill) never notifies — seed the instance with an
@@ -1231,8 +1231,8 @@ def test_a_whole_missing_season_sends_one_notification_not_one_per_episode(sonar
 def test_a_partially_missing_season_still_notifies_per_episode(sonarr_conn):
     """The season notification only replaces the episode ones when the WHOLE
     season is missing — otherwise it would claim more than it knows."""
-    from emuwarez_uploadrr.services.notification_center import list_notifications
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.notification_center import list_notifications
+    from emuwarr.services.instances import list_instances
     instance = list_instances(sonarr_conn)[0]
 
     seeded = [_fake_episode_in(1, 20, 1, 1, True)]
@@ -1256,8 +1256,8 @@ def test_a_partially_missing_season_still_notifies_per_episode(sonarr_conn):
 def test_an_already_missing_season_does_not_re_notify(sonarr_conn):
     """Nothing NEW turned missing on the second pass, so the season must stay
     quiet instead of re-announcing itself on every sync."""
-    from emuwarez_uploadrr.services.notification_center import list_notifications
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.notification_center import list_notifications
+    from emuwarr.services.instances import list_instances
     instance = list_instances(sonarr_conn)[0]
 
     seeded = [_fake_episode_in(1, 20, 1, 1, True)]
@@ -1275,8 +1275,8 @@ def test_an_already_missing_season_does_not_re_notify(sonarr_conn):
 def test_single_episode_season_keeps_the_episode_notification(sonarr_conn):
     """"Temporada 3" and "S03E01" would say the same thing for a one-episode
     season, and the episode one is the more precise of the two."""
-    from emuwarez_uploadrr.services.notification_center import list_notifications
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.notification_center import list_notifications
+    from emuwarr.services.instances import list_instances
     instance = list_instances(sonarr_conn)[0]
 
     seeded = [_fake_episode_in(1, 20, 1, 1, True)]
@@ -1293,7 +1293,7 @@ def test_single_episode_season_keeps_the_episode_notification(sonarr_conn):
 def test_unique_content_counts_a_dubbed_season_without_subtitles(mem_conn):
     """Castilian audio makes subtitles unnecessary, so a dubbed season with no
     subtitle tracks at all is uploadable and must be counted."""
-    from emuwarez_uploadrr.services.library import get_dashboard_summary, get_dashboard_recommendations
+    from emuwarr.services.library import get_dashboard_summary, get_dashboard_recommendations
 
     mem_conn.execute(
         "INSERT INTO library_items (title, item_type, local_status, emu_in_catalog) "
@@ -1318,7 +1318,7 @@ def test_unique_content_counts_a_dubbed_season_without_subtitles(mem_conn):
 def test_unique_content_excludes_a_film_without_castilian(mem_conn):
     """A film without Castilian is blocked by the pre-upload checks the same as
     a season, so counting it as ready to go would be a lie."""
-    from emuwarez_uploadrr.services.library import get_dashboard_summary, get_dashboard_recommendations
+    from emuwarr.services.library import get_dashboard_summary, get_dashboard_recommendations
 
     mem_conn.execute(
         "INSERT INTO library_items (title, item_type, local_status, emu_in_catalog, has_spanish_ok) "
@@ -1343,7 +1343,7 @@ def test_unique_content_counts_a_vose_film(mem_conn):
     """A film that was never dubbed but carries Castilian subtitles IS
     uploadable, so it must count — "sin castellano" means neither audio nor
     subtitles, not "not dubbed"."""
-    from emuwarez_uploadrr.services.library import get_dashboard_summary, get_dashboard_recommendations
+    from emuwarr.services.library import get_dashboard_summary, get_dashboard_recommendations
 
     mem_conn.execute(
         "INSERT INTO library_items (title, item_type, local_status, emu_in_catalog, "
@@ -1360,8 +1360,8 @@ def test_unique_content_counts_a_vose_film(mem_conn):
 def test_a_whole_missing_series_sends_one_notification_not_one_per_season(sonarr_conn):
     """The "just added an 8 season show" case: ~150 notifications before any
     grouping, 8 with only the per-season one, 1 now."""
-    from emuwarez_uploadrr.services.notification_center import list_notifications
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.notification_center import list_notifications
+    from emuwarr.services.instances import list_instances
     instance = list_instances(sonarr_conn)[0]
 
     # Seed an unrelated available series so the next pass isn't a first sync.
@@ -1375,15 +1375,15 @@ def test_a_whole_missing_series_sends_one_notification_not_one_per_season(sonarr
         for s in (1, 2, 3) for e in (1, 2, 3, 4)
     ]
     with (
-        patch("emuwarez_uploadrr.integrations.sonarr.get_series",
+        patch("emuwarr.integrations.sonarr.get_series",
               return_value=[_fake_series(20, "Ya tengo"), _fake_series(21, "Serie Nueva")]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_queue", return_value=[]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episodes",
+        patch("emuwarr.integrations.sonarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.sonarr.get_episodes",
               side_effect=lambda url, key, sid: seeded if sid == 20 else nueva),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episode_files",
+        patch("emuwarr.integrations.sonarr.get_episode_files",
               side_effect=lambda url, key, sid: [_fake_ep_file(1)] if sid == 20 else []),
     ):
-        from emuwarez_uploadrr.services.library import sync_instance
+        from emuwarr.services.library import sync_instance
         sync_instance(sonarr_conn, instance, include_episodes=True)
 
     notes = list_notifications(sonarr_conn)
@@ -1397,8 +1397,8 @@ def test_a_whole_missing_series_sends_one_notification_not_one_per_season(sonarr
 def test_a_series_with_one_season_downloaded_falls_back_to_the_season_notification(sonarr_conn):
     """Not the whole series → the series notification would overstate it, so
     the per-season grouping takes over."""
-    from emuwarez_uploadrr.services.notification_center import list_notifications
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.notification_center import list_notifications
+    from emuwarr.services.instances import list_instances
     instance = list_instances(sonarr_conn)[0]
 
     have = [_fake_episode_in(1 + i, 20, 1, 1 + i, True) for i in range(2)]
@@ -1419,7 +1419,7 @@ def test_a_series_with_one_season_downloaded_falls_back_to_the_season_notificati
 def test_mejoras_posibles_son_lo_que_ya_esta_en_emuwarez_y_tu_copia_mejora(mem_conn):
     """Grupo 4 de Recomendaciones: disponible, ya en eMuwarez (emu_in_catalog = 1) y con aportes. Sin aportes, sin
     castellano o sin tener el fichero no entra, y el grupo 2 (contenido único) sigue sin repetirlo."""
-    from emuwarez_uploadrr.services.library import get_dashboard_recommendations
+    from emuwarr.services.library import get_dashboard_recommendations
 
     def peli(titulo, estado="Disponible", en_catalogo=1, aportes='[{"dim": "resolucion", "detail": "2160p"}]', es=1):
         mem_conn.execute(
@@ -1448,7 +1448,7 @@ def test_mejoras_posibles_son_lo_que_ya_esta_en_emuwarez_y_tu_copia_mejora(mem_c
 def test_mejoras_posibles_de_temporada_exigen_lo_mismo_que_el_pack(mem_conn):
     """Una temporada con aportes solo es una mejora si sus capítulos llevan castellano y coinciden en códec de
     vídeo: con códecs mezclados el aporte sale del mejor capítulo y el pack lleva el de más."""
-    from emuwarez_uploadrr.services.library import get_dashboard_recommendations
+    from emuwarr.services.library import get_dashboard_recommendations
 
     mem_conn.execute("INSERT INTO library_items (title, item_type, local_status, emu_in_catalog) "
                      "VALUES ('Serie', 'series', 'Disponible', 1)")
@@ -1469,8 +1469,8 @@ def test_mejoras_posibles_de_temporada_exigen_lo_mismo_que_el_pack(mem_conn):
 
 def test_el_tope_de_recomendaciones_no_deja_sin_sitio_a_las_mejoras(mem_conn):
     """Con muchas peticiones, únicos y faltantes, el tope sigue reservando sitio para las «Mejoras posibles»."""
-    from emuwarez_uploadrr.services.library import get_dashboard_recommendations
-    from emuwarez_uploadrr.services.library.panel import _repartir_cupo
+    from emuwarr.services.library import get_dashboard_recommendations
+    from emuwarr.services.library.panel import _repartir_cupo
 
     assert _repartir_cupo([[1, 2, 3, 4], [5], [6, 7, 8]], 6) == [[1, 2, 3], [5], [6, 7]]
     assert _repartir_cupo([[1, 2, 3], [], [4]], 10) == [[1, 2, 3], [], [4]]
@@ -1490,14 +1490,14 @@ def test_el_tope_de_recomendaciones_no_deja_sin_sitio_a_las_mejoras(mem_conn):
 
 def test_added_at_is_the_first_read_and_tells_a_row_inserted_missing_from_one_that_lost_its_file(mem_conn):
     """«Para pedir» counts a row read already missing from Radarr's own date: `added_at` == `missing_since` says so."""
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     def sync(*movies):
         with (
-            patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=list(movies)),
-            patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+            patch("emuwarr.integrations.radarr.get_movies", return_value=list(movies)),
+            patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
         ):
             sync_instance(mem_conn, instance)
 

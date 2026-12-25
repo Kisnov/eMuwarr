@@ -75,7 +75,7 @@ def http_falso():
 def _sin_listas_de_anime(monkeypatch):
     """Cada sincronización de biblioteca intenta bajar anime-list-full.json de
     GitHub; en los tests falla igual que sin red (ensure_anime_id_map lo tolera)."""
-    from emuwarez_uploadrr.services import anime_lists
+    from emuwarr.services import anime_lists
 
     def _sin_red(*_a, **_k):
         raise RuntimeError("sin red en los tests")
@@ -87,7 +87,7 @@ def _sin_listas_de_anime(monkeypatch):
 def _sin_manifiesto_de_version(monkeypatch):
     """El planificador y el arranque comprueban la versión contra GitHub: en
     los tests, a un puerto cerrado de loopback (falla al instante)."""
-    from emuwarez_uploadrr.services import version_info
+    from emuwarr.services import version_info
 
     monkeypatch.setattr(version_info, "URL_MANIFIESTO", "http://127.0.0.1:9/latest.json")
 
@@ -95,7 +95,7 @@ def _sin_manifiesto_de_version(monkeypatch):
 @pytest.fixture(autouse=True)
 def _en_castellano():
     """The backend language is per process: a test that switches to English must not leak it into the next one."""
-    from emuwarez_uploadrr.i18n import set_language
+    from emuwarr.i18n import set_language
 
     set_language("es")
     yield
@@ -130,14 +130,14 @@ def tareas_siempre_con_trabajo(monkeypatch):
     """A scheduled task isn't run when it has nothing to do (no instance, no key, no intake folder: `_SIN_TRABAJO`).
     Tests that call an executor through `run_scheduled_task` on an empty database want it run: the checks are off,
     except in `test_tareas_sin_trabajo.py`, which puts them back."""
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.services import scheduler
     monkeypatch.setattr(scheduler, "_SIN_TRABAJO", {})
 
 
 @pytest.fixture(autouse=True)
 def sin_claves_rechazadas(monkeypatch):
     """A key one test got rejected (emu.clave_rechazada) doesn't stop the next test's walks."""
-    from emuwarez_uploadrr.integrations import emu
+    from emuwarr.integrations import emu
     monkeypatch.setattr(emu, "_RECHAZADAS", set())
 
 
@@ -145,7 +145,7 @@ def sin_claves_rechazadas(monkeypatch):
 def limitador_emuwarez(monkeypatch):
     """Cada test tiene su propio limitador de eMuwarez con un reloj falso: nada duerme de verdad, no se arrastra
     lo pedido por otro test y se puede comprobar lo que habría esperado (`limitador_emuwarez.reloj.dormidas`)."""
-    from emuwarez_uploadrr.integrations import emu_limitador
+    from emuwarr.integrations import emu_limitador
 
     reloj = RelojFalso()
     limitador = emu_limitador.Limitador(reloj=reloj, dormir=reloj.dormir)
@@ -161,7 +161,7 @@ def ficheros_de_mentira(monkeypatch):
     comprobación de integridad; aquí se lee sin mkvmerge y con un MediaInfo
     que no encuentra nada (lo que contesta el real a esos bytes), esté o no
     instalado."""
-    from emuwarez_uploadrr.services import media_info_service, media_probe, mkv_remux
+    from emuwarr.services import media_info_service, media_probe, mkv_remux
     monkeypatch.setattr(mkv_remux, "check_mkvmerge_available", lambda: {"available": False, "path": None})
     monkeypatch.setattr(media_info_service, "mediainfo_available", lambda: True)
 
@@ -177,18 +177,18 @@ def ficheros_de_mentira(monkeypatch):
 def _sin_caches_de_otra_prueba():
     """Las cachés en memoria del servidor (plataformas de TMDb, planes de pack) no pasan de una prueba a la siguiente:
     cada una tiene su base de datos, y los ids se repiten."""
-    from emuwarez_uploadrr.services import season_pack, source_assistant, upload_folder
+    from emuwarr.services import season_pack, source_assistant, upload_folder
     source_assistant.olvidar_proveedores_tmdb()
     season_pack.olvidar_planes()
     upload_folder._LIBRARY_CHECK.clear()
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     media_info_service.forget_summaries()
 
 
 @pytest.fixture(autouse=True)
 def _limitador_sin_memoria():
     """What the API limiter counted in memory while its file failed doesn't pass from one test to the next."""
-    from emuwarez_uploadrr.integrations import limitador_compartido
+    from emuwarr.integrations import limitador_compartido
     limitador_compartido._locales.clear()
     yield
     limitador_compartido._locales.clear()
@@ -199,9 +199,9 @@ def _procesos_sin_apagado():
     """Apagar la aplicación (lifespan) deja de admitir procesos nuevos; en el
     mismo proceso de pytest hay que volver a admitirlos para el test siguiente."""
     yield
-    from emuwarez_uploadrr.services import mkv_remux
-    from emuwarez_uploadrr.services import upload_queue
-    from emuwarez_uploadrr.services.upload_execution import procesos
+    from emuwarr.services import mkv_remux
+    from emuwarr.services import upload_queue
+    from emuwarr.services.upload_execution import procesos
     upload_queue.start_dispatching_uploads()
     mkv_remux._apagando = False
     procesos._apagando = False
@@ -211,7 +211,7 @@ def _procesos_sin_apagado():
 def emu_key(monkeypatch):
     """eMuwarez with its API key, for tests that queue uploads there and are not about keys: no tracker is a
     destination without its own (`trackers.motivo_para_no_subir`)."""
-    from emuwarez_uploadrr.services import trackers
+    from emuwarr.services import trackers
     has_key = trackers.tiene_clave
     monkeypatch.setattr(trackers, "tiene_clave", lambda conn, tracker: tracker is trackers.EMU or has_key(conn, tracker))
 
@@ -228,14 +228,14 @@ def _subidas_sin_hilo(request, monkeypatch):
     que el test pida `subidas_reales` (o llame a _run_queued_job él mismo)."""
     if "subidas_reales" in request.fixturenames:
         return
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     monkeypatch.setattr(upload_queue, "_lanzar_trabajo", lambda job_id: None)
 
 
 @pytest.fixture(autouse=True)
 def _login_sin_memoria():
     """El bloqueo del login y el apunte de uso de las sesiones viven en memoria: que no pasen de un test a otro."""
-    from emuwarez_uploadrr.web.services import auth_service
+    from emuwarr.web.services import auth_service
     auth_service._attempts_in_flight.clear()
     auth_service._failures.clear()
     auth_service._password_check_failures.clear()
@@ -257,7 +257,7 @@ def isolated_db(tmp_path, monkeypatch):
 @pytest.fixture
 def db_conn(isolated_db):
     """The database the services open (connect() with no path), empty and with its schema."""
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
 
     conn = connect()
     init_db(conn)
@@ -289,7 +289,7 @@ def _carpeta_de_subidas_de_la_prueba(tmp_path, monkeypatch):
     """La carpeta de subidas de serie (/config/Uploadrr/uploads) no se puede crear en CI, y sin poder probar el enlace
     no se edita ningún original: cada prueba tiene la suya, en su temporal (las que la necesitan en otro sitio la
     cambian ellas)."""
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
 
 
@@ -302,7 +302,7 @@ def _default_instance_connection_ok(monkeypatch):
     wins). Only affects the create flow; per-instance /test endpoints mock the
     real *arr client separately."""
     try:
-        import emuwarez_uploadrr.services.instances as _inst
+        import emuwarr.services.instances as _inst
     except Exception:
         return
     monkeypatch.setattr(
@@ -314,7 +314,7 @@ def _default_instance_connection_ok(monkeypatch):
 @pytest.fixture
 def client(isolated_db):
     """TestClient with a freshly created app (DB is already isolated)."""
-    from emuwarez_uploadrr.web.app import create_app
+    from emuwarr.web.app import create_app
     return TestClient(create_app())
 
 
@@ -393,7 +393,7 @@ def guion_uploadrr(tmp_path, monkeypatch):
 @pytest.fixture
 def no_english_title(monkeypatch):
     """TMDb gives no English title, so a generated file name takes the library's own (services/shared_file_name.py)."""
-    from emuwarez_uploadrr.services import tmdb_titles
+    from emuwarr.services import tmdb_titles
     monkeypatch.setattr(tmdb_titles, "resolve_english_title", lambda _conn, _kind, _id, fallback: fallback)
 
 
@@ -414,8 +414,8 @@ def pipeline(db_conn, tmp_path, monkeypatch, ficheros_de_mentira):
     Returns the original, the destination and the files that were really prepared."""
     import os
 
-    from emuwarez_uploadrr.services import nomenclature, shared_file_name, upload_execution, upload_folder
-    from emuwarez_uploadrr.services import upload_queue as uq
+    from emuwarr.services import nomenclature, shared_file_name, upload_execution, upload_folder
+    from emuwarr.services import upload_queue as uq
 
     subidas = tmp_path / "subidas"
     subidas.mkdir()

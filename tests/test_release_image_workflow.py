@@ -209,7 +209,7 @@ def decide(tmp_path):
 
     def commit(message, version=None, extra=None):
         if version:
-            (repo / "emuwarez_uploadrr" / "__init__.py").write_text(f'__version__ = "{version}"\n')
+            (repo / "emuwarr" / "__init__.py").write_text(f'__version__ = "{version}"\n')
         if extra:
             (repo / extra).write_text(message)
         git("add", ".")
@@ -217,7 +217,7 @@ def decide(tmp_path):
         return git("rev-parse", "HEAD")
 
     (repo / "scripts").mkdir(parents=True)
-    (repo / "emuwarez_uploadrr").mkdir()
+    (repo / "emuwarr").mkdir()
     # The step only greps it for the manifest branch and runs its preflight, which here does nothing.
     (repo / "scripts" / "publicar_version.py").write_text('RAMA = "version"\n')
     (repo / "scripts" / "paquetes-ci.sh").touch()
@@ -269,6 +269,24 @@ def test_a_ref_older_than_a_script_the_ci_runs_stops_before_it(decide):
     assert "accion" not in output
 
 
+def test_the_package_rename_neither_counts_as_a_version_nor_publishes_older_commits(decide):
+    decide.git("mv", "emuwarr", "emuwarez_uploadrr")
+    (decide.repo / "emuwarez_uploadrr" / "__init__.py").write_text('__version__ = "1.1.0"\n')
+    before = decide.commit("chore: versión 1.1.0")
+    decide.commit("feat: novedad", extra="a.txt")
+    decide.git("mv", "emuwarez_uploadrr", "emuwarr")
+    renamed = decide.commit("refactor: el paquete pasa a llamarse emuwarr")
+    decide.git("push", "-q", "origin", "dev")
+
+    result, output = decide.run(renamed)
+    assert result.returncode == 0, result.stderr
+    assert f"1 PR feat/fix desde {before[:7]}" in result.stdout and "escala=minor" in output
+
+    result, output = decide.run(before)
+    assert result.returncode == 1
+    assert "su paquete aún se llama emuwarez_uploadrr" in result.stdout and "accion" not in output
+
+
 def test_resuming_a_ref_release_accepts_only_its_version_commit(decide):
     base = decide.commit("fix: arreglo", extra="a.txt")
     decide.git("push", "-q", "origin", "dev")
@@ -289,10 +307,10 @@ def test_resuming_a_ref_release_accepts_only_its_version_commit(decide):
     # Nor is one that changes another line of __init__.py besides __version__.
     decide.git("checkout", "-q", "--detach", base)
     init = decide.commit("chore: versión 1.0.1", version="1.0.1")
-    path = Path(decide.git("rev-parse", "--show-toplevel")) / "emuwarez_uploadrr" / "__init__.py"
+    path = Path(decide.git("rev-parse", "--show-toplevel")) / "emuwarr" / "__init__.py"
     path.write_text(path.read_text() + "import os\n")
     decide.git("commit", "-q", "--amend", "-a", "--no-edit")
-    assert decide.git("diff", "--name-only", "HEAD^", "HEAD") == "emuwarez_uploadrr/__init__.py"
+    assert decide.git("diff", "--name-only", "HEAD^", "HEAD") == "emuwarr/__init__.py"
     assert init != decide.git("rev-parse", "HEAD")
     result, _ = decide.run(decide.git("rev-parse", "HEAD"))
     assert result.returncode == 1
@@ -302,13 +320,13 @@ def test_resuming_a_ref_release_accepts_only_its_version_commit(decide):
 def test_resuming_a_ref_release_rejects_code_hidden_on_the_version_line(decide):
     base = decide.commit("fix: arreglo", extra="a.txt")
     decide.git("push", "-q", "origin", "dev")
-    init = decide.repo / "emuwarez_uploadrr" / "__init__.py"
+    init = decide.repo / "emuwarr" / "__init__.py"
     for line in ('__version__ = "1.0.1"; import os', '__version__ = "1.0.1" if True else 0',
                  '__version__ = "1.0.1"\n__version__ = "1.0.2"'):
         decide.git("checkout", "-q", "--detach", base)
         init.write_text(line + "\n")
         decide.git("commit", "-qam", "chore: versión 1.0.1")
-        assert decide.git("diff", "--name-only", "HEAD^", "HEAD") == "emuwarez_uploadrr/__init__.py"
+        assert decide.git("diff", "--name-only", "HEAD^", "HEAD") == "emuwarr/__init__.py"
         result, output = decide.run(decide.git("rev-parse", "HEAD"))
         assert result.returncode == 1, line
         assert "::error::El commit de ref no está en dev: solo se publican versiones de commits de dev." in (

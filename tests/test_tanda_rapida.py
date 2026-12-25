@@ -9,9 +9,9 @@ import threading
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services import media_probe
-from emuwarez_uploadrr.services.season_pack import build_season_pack_plan
+from emuwarr.database import connect, init_db
+from emuwarr.services import media_probe
+from emuwarr.services.season_pack import build_season_pack_plan
 from tests.test_season_pack import _seed_episode, _seed_series_season
 
 pytestmark = pytest.mark.usefixtures("ficheros_de_mentira")
@@ -91,7 +91,7 @@ def test_el_plan_de_un_pack_no_abre_conexiones_propias(isolated_db, tmp_path, co
 @pytest.fixture
 def tmdb_simulado(monkeypatch):
     """TMDb con clave y sin red: contesta que la serie está en Netflix y apunta cada petición de plataformas."""
-    from emuwarez_uploadrr.integrations import tmdb
+    from emuwarr.integrations import tmdb
     pedidas = []
 
     def _request_json(metodo, url, **k):
@@ -116,7 +116,7 @@ def test_una_tanda_pregunta_a_tmdb_por_las_plataformas_una_sola_vez(isolated_db,
 
 
 def test_las_plataformas_guardadas_caducan(tmdb_simulado, monkeypatch):
-    from emuwarez_uploadrr.services import source_assistant as sa
+    from emuwarr.services import source_assistant as sa
     reloj = [1000.0]
     monkeypatch.setattr(sa.time, "monotonic", lambda: reloj[0])
 
@@ -133,7 +133,7 @@ def test_las_plataformas_guardadas_caducan(tmdb_simulado, monkeypatch):
 
 
 def test_lo_que_devuelve_la_cache_de_plataformas_no_se_puede_estropear(tmdb_simulado):
-    from emuwarez_uploadrr.services import source_assistant as sa
+    from emuwarr.services import source_assistant as sa
     sa.get_tmdb_available_providers(8, "tv").append("AMZN")
     sa.get_tmdb_available_providers(8, "tv").append("AMZN")
     assert sa.get_tmdb_available_providers(8, "tv") == ["NF"]
@@ -141,9 +141,9 @@ def test_lo_que_devuelve_la_cache_de_plataformas_no_se_puede_estropear(tmdb_simu
 
 
 def test_un_fallo_de_tmdb_o_no_tener_clave_no_se_guarda_como_sin_plataformas(tmdb_simulado, monkeypatch):
-    from emuwarez_uploadrr.integrations import tmdb
-    from emuwarez_uploadrr.services import transient_failures
-    from emuwarez_uploadrr.services import source_assistant as sa
+    from emuwarr.integrations import tmdb
+    from emuwarr.services import transient_failures
+    from emuwarr.services import source_assistant as sa
     real = tmdb.request_json
     antes = transient_failures.count()
 
@@ -168,7 +168,7 @@ def test_un_fallo_de_tmdb_o_no_tener_clave_no_se_guarda_como_sin_plataformas(tmd
 @pytest.fixture
 def calculos(monkeypatch):
     """Los planes que se calculan de verdad (los que no salen de los ya calculados): [(temporada, ajustes)]."""
-    from emuwarez_uploadrr.services import season_pack as sp
+    from emuwarr.services import season_pack as sp
     hechos = []
     real = sp._calcular_plan
 
@@ -180,7 +180,7 @@ def calculos(monkeypatch):
 
 
 def test_la_comprobacion_tras_la_vista_previa_no_recalcula_el_plan(isolated_db, tmp_path, calculos, lecturas):
-    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    from emuwarr.services.upload_checks import run_upload_checks
     conn = _abrir(isolated_db)
     temporada, = _sembrar_tanda(conn, tmp_path, 1, 4)
     plan = build_season_pack_plan(temporada, conn=conn)
@@ -189,7 +189,7 @@ def test_la_comprobacion_tras_la_vista_previa_no_recalcula_el_plan(isolated_db, 
     assert comprobado["nombre"] == plan["season_pack_title"]
     assert len(calculos) == 1 and len(lecturas) == leidos
     # Y lo que pide la cola con los mismos ajustes, tampoco.
-    from emuwarez_uploadrr.services.upload_queue import _ajustes_de_pack
+    from emuwarr.services.upload_queue import _ajustes_de_pack
     assert build_season_pack_plan(temporada, conn=conn, **_ajustes_de_pack(None)) == plan
     assert len(calculos) == 1
     conn.close()
@@ -245,7 +245,7 @@ def test_un_fichero_que_cambia_recalcula_el_plan(isolated_db, tmp_path, calculos
 
 
 def test_un_ajuste_guardado_o_un_capitulo_que_cambia_recalculan_el_plan(isolated_db, tmp_path, calculos):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     conn = _abrir(isolated_db)
     temporada, = _sembrar_tanda(conn, tmp_path, 1, 2)
     build_season_pack_plan(temporada, conn=conn)
@@ -280,7 +280,7 @@ def test_una_propuesta_editada_a_mano_recalcula_el_plan(isolated_db, tmp_path, c
 
 
 def test_sincronizar_la_biblioteca_olvida_los_planes(isolated_db, tmp_path, calculos):
-    from emuwarez_uploadrr.services.library import sync
+    from emuwarr.services.library import sync
     conn = _abrir(isolated_db)
     temporada, = _sembrar_tanda(conn, tmp_path, 1, 2)
     build_season_pack_plan(temporada, conn=conn)
@@ -292,7 +292,7 @@ def test_sincronizar_la_biblioteca_olvida_los_planes(isolated_db, tmp_path, calc
 
 
 def test_un_plan_guardado_caduca(isolated_db, tmp_path, calculos, monkeypatch):
-    from emuwarez_uploadrr.services import season_pack as sp
+    from emuwarr.services import season_pack as sp
     conn = _abrir(isolated_db)
     temporada, = _sembrar_tanda(conn, tmp_path, 1, 2)
     reloj = [50.0]
@@ -322,7 +322,7 @@ def test_tocar_el_plan_recibido_no_estropea_el_guardado(isolated_db, tmp_path, c
 
 
 def test_un_plan_bloqueado_tambien_se_guarda_y_uno_cancelado_no(isolated_db, tmp_path, calculos, monkeypatch):
-    from emuwarez_uploadrr.services import season_pack as sp
+    from emuwarr.services import season_pack as sp
     conn = _abrir(isolated_db)
     temporada, = _sembrar_tanda(conn, tmp_path, 1, 3)
     conn.execute("UPDATE library_items SET local_status = 'Faltante' WHERE parent_id = ? AND episode_number = 2",
@@ -350,7 +350,7 @@ def test_un_plan_bloqueado_tambien_se_guarda_y_uno_cancelado_no(isolated_db, tmp
 def test_un_plan_calculado_con_tmdb_caido_no_se_guarda(isolated_db, tmp_path, calculos, tmdb_simulado, monkeypatch):
     """Sin esto, el plan sin proveedor de un mal momento de TMDb se serviría hasta caducar, por mucho que se
     reabriera el asistente."""
-    from emuwarez_uploadrr.integrations import tmdb
+    from emuwarr.integrations import tmdb
     conn = _abrir(isolated_db)
     temporada, = _sembrar_tanda(conn, tmp_path, 1, 2, source="WEB-DL")
     real = tmdb.request_json
@@ -406,7 +406,7 @@ class _PlanLento:
     """Deja el primer plan parado dentro de su primer capítulo hasta que se le suelta, y apunta cuántos hay a la vez."""
 
     def __init__(self, monkeypatch):
-        from emuwarez_uploadrr.services import season_pack as sp
+        from emuwarr.services import season_pack as sp
         self.dentro = threading.Event()
         self.soltar = threading.Event()
         self.a_la_vez = self.maximo = 0
@@ -504,7 +504,7 @@ def test_los_planes_de_temporadas_distintas_no_se_esperan(isolated_db, tmp_path,
 def test_cancelar_alcanza_al_plan_que_espera_y_no_al_siguiente(isolated_db, tmp_path, calculos, monkeypatch):
     """La bandera de cancelación era por temporada y se bajaba al empezar cada plan: cancelar el abandonado podía
     cancelar el nuevo, o perderse."""
-    from emuwarez_uploadrr.services import season_pack as sp
+    from emuwarr.services import season_pack as sp
     conn = _abrir(isolated_db)
     temporada, = _sembrar_tanda(conn, tmp_path, 1, 3)
     lento = _PlanLento(monkeypatch)
@@ -525,7 +525,7 @@ def test_cancelar_alcanza_al_plan_que_espera_y_no_al_siguiente(isolated_db, tmp_
 
 
 def test_cerrar_el_asistente_no_cancela_el_plan_de_un_trabajo_de_la_cola(isolated_db, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import season_pack as sp
+    from emuwarr.services import season_pack as sp
     conn = _abrir(isolated_db)
     temporada, = _sembrar_tanda(conn, tmp_path, 1, 3)
     conn.close()
@@ -563,8 +563,8 @@ def test_una_tanda_de_31_temporadas_no_repite_trabajo(isolated_db, tmp_path, cal
     nombre), otra pasada de comprobaciones y, al subir, el plan que pide la cola dos veces por temporada. Antes eran
     cuatro planes por temporada, con todos los ficheros leídos otra vez en cada pasada (no cabían en la caché de
     MediaInfo), unas doce conexiones SQLite por capítulo y dos consultas a TMDb por temporada."""
-    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
-    from emuwarez_uploadrr.services.upload_queue import _ajustes_de_pack
+    from emuwarr.services.upload_checks import run_upload_checks
+    from emuwarr.services.upload_queue import _ajustes_de_pack
     temporadas_n, capitulos_n = 31, 12
     conn = _abrir(isolated_db)
     temporadas = _sembrar_tanda(conn, tmp_path, temporadas_n, capitulos_n, source="WEB-DL")

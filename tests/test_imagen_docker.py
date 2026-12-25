@@ -59,7 +59,7 @@ def test_uploadrr_and_the_app_pin_the_same_version_of_what_they_share():
 
 def test_las_dependencias_van_antes_que_el_codigo_en_el_dockerfile():
     deps = DOCKERFILE.index("pip install --no-cache-dir -c constraints.txt")
-    assert deps < DOCKERFILE.index("COPY emuwarez_uploadrr/")
+    assert deps < DOCKERFILE.index("COPY emuwarr/")
     assert "pip install --no-cache-dir --no-deps -e ." in DOCKERFILE
 
 
@@ -96,11 +96,11 @@ def test_la_tabla_de_ids_llega_a_la_imagen():
 def test_the_app_carries_its_own_copy_of_the_tracker_files():
     """The tracker list comes from `./uploadrr/data/trackers`, next to the app's code: an old compose that mounts its
     own /opt/Uploadrr/data (without that folder) doesn't keep the app from starting; only its uploads aren't launched."""
-    from emuwarez_uploadrr.services import trackers
+    from emuwarr.services import trackers
 
     assert "COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/" in DOCKERFILE
     # No start without the tracker files next to the package: both under /app (`-e`), kept in by .dockerignore.
-    steps = ["WORKDIR /app", "COPY emuwarez_uploadrr/ ./emuwarez_uploadrr/",
+    steps = ["WORKDIR /app", "COPY emuwarr/ ./emuwarr/",
              "COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/", "RUN pip install --no-cache-dir --no-deps -e ."]
     lines = [line.removesuffix("\\").rstrip() for line in DOCKERFILE.splitlines()]
     at = [lines.index(step) for step in steps]
@@ -242,3 +242,21 @@ def test_un_data_montado_a_mano_se_deja_como_esta(tmp_path):
     assert _foto(uploadrr) == antes
     assert (uploadrr / "data" / "config.yaml").read_text(encoding="utf-8") == "el del usuario\n"
     assert not (estado / "data" / "config.yaml").exists()
+
+
+def test_the_old_start_command_still_works_in_the_image():
+    """A container recreated with its previous command (some NAS managers copy it) asks for emuwarez_uploader.py."""
+    assert 'CMD ["emuwarr", "web", "serve", "--host", "0.0.0.0", "--port", "9494"]' in DOCKERFILE
+    assert 'pip install --no-cache-dir --no-deps -e . \\\n    && ln -s "$(command -v emuwarr)" emuwarez_uploader.py' in DOCKERFILE
+
+
+def test_the_database_and_the_browser_keys_keep_their_old_name():
+    """Renaming the file would start every install empty; renaming the keys signs people out and drops saved views."""
+    from emuwarr import database
+
+    assert database.DB_FILE.name == "emuwarez_uploadrr.db"
+    keys = {"api/client.ts": "token", "components/AppShell.tsx": "tour_seen", "components/Sidebar.tsx": "sidebar_collapsed",
+            "context/PerfilEmuContext.tsx": "hide_username", "pages/LibraryPage.tsx": "library_view",
+            "utils/vistasBiblioteca.ts": "library_views"}
+    for file, key in keys.items():
+        assert f"'emuwarez_uploadrr_{key}'" in (RAIZ / "frontend" / "src" / file).read_text(encoding="utf-8"), file

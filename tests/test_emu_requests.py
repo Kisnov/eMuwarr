@@ -1,4 +1,4 @@
-"""Tests for emuwarez_uploadrr/integrations/emu.py: las peticiones reales de eMuwarez."""
+"""Tests for emuwarr/integrations/emu.py: las peticiones reales de eMuwarez."""
 from __future__ import annotations
 
 import json
@@ -6,13 +6,13 @@ import sqlite3
 
 import pytest
 
-from emuwarez_uploadrr.integrations import emu
-from emuwarez_uploadrr.integrations.emu import (
+from emuwarr.integrations import emu
+from emuwarr.integrations.emu import (
     normalize_request,
     normalize_requests,
     EMU_BASE_URL,
 )
-from emuwarez_uploadrr.models import RequestItem
+from emuwarr.models import RequestItem
 
 
 # Una fila tal como la devuelve /api/requests/filter (plana, con ids numéricos).
@@ -159,21 +159,21 @@ def test_normalize_requests_empty():
 
 
 def _con_clave(conn, clave="configured-key-123"):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(conn, "emu.api_key", clave)
 
 
 @pytest.fixture
 def sin_cruce(monkeypatch):
     """Estas pruebas son de lo que se importa, no de cruzarlo con la biblioteca."""
-    from emuwarez_uploadrr.services import requests as reqs
+    from emuwarr.services import requests as reqs
     monkeypatch.setattr(reqs, "_cruzar_todas", lambda conn: (0, set()))
 
 
 def test_sync_requests_reads_key_from_db_settings(db_conn, monkeypatch, sin_cruce):
     """The key configured in the Settings UI (settings.emu.api_key) must be
     used — regression for the task reporting 'No hay API Key' when it was set."""
-    from emuwarez_uploadrr.services import requests as reqs
+    from emuwarr.services import requests as reqs
     _con_clave(db_conn)
 
     seen = {}
@@ -188,7 +188,7 @@ def test_sync_requests_reads_key_from_db_settings(db_conn, monkeypatch, sin_cruc
 
 
 def test_la_sync_guarda_las_filas_reales_de_una_vez(db_conn, monkeypatch, sin_cruce):
-    from emuwarez_uploadrr.services import requests as reqs
+    from emuwarr.services import requests as reqs
     _con_clave(db_conn)
     filas = [FILA, {**FILA, "id": 1235, "name": "Los Tudor", "category_id": 2, "season_number": 2,
                     "user": "anonymous", "tmdb": 0}]
@@ -212,7 +212,7 @@ def test_la_sync_guarda_las_filas_reales_de_una_vez(db_conn, monkeypatch, sin_cr
 
 
 def test_volver_a_sincronizar_actualiza_el_alcance_y_el_autor(db_conn, monkeypatch, sin_cruce):
-    from emuwarez_uploadrr.services import requests as reqs
+    from emuwarr.services import requests as reqs
     _con_clave(db_conn)
     respuestas = [[FILA], [{**FILA, "season_number": 3, "user": "anonymous"}]]
     monkeypatch.setattr(reqs.emu, "emu_fetch_all_pages", lambda *a, **kw: (respuestas.pop(0), 1))
@@ -225,9 +225,9 @@ def test_volver_a_sincronizar_actualiza_el_alcance_y_el_autor(db_conn, monkeypat
 
 
 def test_si_el_recorrido_falla_no_se_toca_nada_y_se_devuelve_el_turno(db_conn, monkeypatch, sin_cruce):
-    from emuwarez_uploadrr.database import get_state
-    from emuwarez_uploadrr.integrations.base import IntegrationError
-    from emuwarez_uploadrr.services import requests as reqs
+    from emuwarr.database import get_state
+    from emuwarr.integrations.base import IntegrationError
+    from emuwarr.services import requests as reqs
     _con_clave(db_conn)
     monkeypatch.setattr(reqs.emu, "emu_fetch_all_pages", lambda *a, **kw: ([FILA], 1))
     reqs.sync_emu_requests(db_conn, force=True)
@@ -280,8 +280,8 @@ def _add_compatible_request(conn, *, title, library_item_id, scope=None,
 
 
 def _notify_and_read(conn):
-    from emuwarez_uploadrr.services.requests import _compatible_request_ids, _notify_new_compatible_matches
-    from emuwarez_uploadrr.services.notification_center import list_notifications
+    from emuwarr.services.requests import _compatible_request_ids, _notify_new_compatible_matches
+    from emuwarr.services.notification_center import list_notifications
     _notify_new_compatible_matches(conn, _compatible_request_ids(conn))
     return list_notifications(conn)
 
@@ -356,8 +356,8 @@ def test_a_season_request_marks_the_season_not_the_series(db_conn):
     emparejador cruza contra la SERIE (todas las temporadas comparten su
     tmdb_id), así que el estado aterrizaba allí y la ficha de la temporada
     seguía diciendo "Sin petición"."""
-    from emuwarez_uploadrr.services.requests import match_all_requests, upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.services.requests import match_all_requests, upsert_request
+    from emuwarr.models import RequestItem
 
     cur = db_conn.execute(
         "INSERT INTO library_items(item_type,title,year,local_status,tmdb_id) "
@@ -388,8 +388,8 @@ def test_a_season_request_marks_the_season_not_the_series(db_conn):
 
 def test_una_temporada_que_no_tienes_no_sale_compatible(db_conn):
     """La petición de la Temporada 3 casa con la serie; si la serie estaba «Disponible», salía «Compatible»."""
-    from emuwarez_uploadrr.services.requests import match_all_requests, upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.services.requests import match_all_requests, upsert_request
+    from emuwarr.models import RequestItem
     serie = db_conn.execute("INSERT INTO library_items(item_type,title,year,local_status,tmdb_id) "
                             "VALUES ('series','Serie',2019,'Disponible','555')").lastrowid
     temporada = db_conn.execute("INSERT INTO library_items(item_type,title,local_status,parent_id,season_number) "
@@ -408,7 +408,7 @@ def test_una_temporada_que_no_tienes_no_sale_compatible(db_conn):
 
 def test_una_peticion_de_serie_con_temporada_0_se_cruza_con_la_serie_y_no_con_los_especiales(db_conn):
     """F3: la serie completa tiene su fila de Especiales y la petición de toda la serie (season_number 0) caía allí."""
-    from emuwarez_uploadrr.services.requests import match_all_requests, upsert_request
+    from emuwarr.services.requests import match_all_requests, upsert_request
     serie = db_conn.execute("INSERT INTO library_items(item_type,title,year,local_status,tmdb_id) "
                             "VALUES ('series','Serie',2019,'Disponible','77')").lastrowid
     ids = {}
@@ -450,8 +450,8 @@ def _temporada_con_capitulos(conn, capitulos, tmdb="88"):
 
 
 def _estado_del_casamiento(conn, **pide):
-    from emuwarez_uploadrr.services.requests import match_all_requests, upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.services.requests import match_all_requests, upsert_request
+    from emuwarr.models import RequestItem
     conn.execute("DELETE FROM request_items")
     upsert_request(conn, RequestItem(id=None, emu_id="t1", title="Serie", category="Series", tmdb_id="88",
                                      req_scope="season", req_season=1, **pide))
@@ -481,8 +481,8 @@ def test_una_temporada_con_un_capitulo_de_menos_resolucion_no_cumple(db_conn):
 def test_el_casamiento_guardado_baja_a_parcial_si_el_pack_no_se_puede_armar(db_conn):
     """PET-9: solo el detalle bajaba a Parcial la temporada sin pack posible; la lista, el Panel y los avisos
     leían el «Compatible» guardado y prometían lo que la ficha desmentía."""
-    from emuwarez_uploadrr.services.requests import dashboard_request_counters, match_all_requests, upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.services.requests import dashboard_request_counters, match_all_requests, upsert_request
+    from emuwarr.models import RequestItem
     serie = db_conn.execute("INSERT INTO library_items(item_type,title,local_status,tmdb_id) "
                             "VALUES ('series','Serie','Disponible','88')").lastrowid
     # Algún capítulo no tiene castellano: has_spanish_ok = 0 en la fila de la temporada.
@@ -508,8 +508,8 @@ def test_el_casamiento_guardado_baja_a_parcial_si_el_pack_no_se_puede_armar(db_c
 
 def test_mis_peticiones_no_distinguen_mayusculas_como_la_ficha(db_conn):
     """PET-9: el Panel comparaba el autor con `=` y la ficha sin mayúsculas: «Gabriel» y «gabriel» eran dos."""
-    from emuwarez_uploadrr.services.requests import dashboard_request_counters
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.requests import dashboard_request_counters
+    from emuwarr.services.settings import set_setting
     set_setting(db_conn, "emu.username", "Gabriel")
     db_conn.execute("INSERT INTO request_items(emu_id,title,author,author_visible) VALUES ('m1','A',' gabriel ',1)")
     db_conn.execute("INSERT INTO request_items(emu_id,title,author,author_visible) VALUES ('m2','B','otro',1)")
@@ -519,8 +519,8 @@ def test_mis_peticiones_no_distinguen_mayusculas_como_la_ficha(db_conn):
 
 def _dos_peliculas_y_sus_peticiones(conn):
     """Dos películas con su petición cada una, ya cruzadas una vez: lo que hay que conservar si un recálculo falla."""
-    from emuwarez_uploadrr.services.requests import match_all_requests, upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.services.requests import match_all_requests, upsert_request
+    from emuwarr.models import RequestItem
     for n in (1, 2):
         conn.execute("INSERT INTO library_items(item_type,title,local_status,tmdb_id,resolution,source) "
                      "VALUES ('movie',?, 'Disponible', ?, '1080p', 'WEB-DL')", (f"Peli {n}", str(n)))
@@ -539,7 +539,7 @@ def _estado_guardado(conn):
 
 def test_si_el_recalculo_falla_a_mitad_no_se_pierde_lo_que_habia(db_conn, monkeypatch):
     """PET-12: se borraban los cruces y el estado de la biblioteca antes de recalcular; un fallo a mitad los dejaba vacíos."""
-    from emuwarez_uploadrr.services import requests as reqs
+    from emuwarr.services import requests as reqs
     _dos_peliculas_y_sus_peticiones(db_conn)
     antes = _estado_guardado(db_conn)
     assert len(antes[0]) == 2
@@ -560,7 +560,7 @@ def test_si_el_recalculo_falla_a_mitad_no_se_pierde_lo_que_habia(db_conn, monkey
 
 
 def test_si_falla_al_escribir_se_deshace_todo(db_conn, monkeypatch):
-    from emuwarez_uploadrr.services import requests as reqs
+    from emuwarr.services import requests as reqs
     _dos_peliculas_y_sus_peticiones(db_conn)
     antes = _estado_guardado(db_conn)
     monkeypatch.setattr(reqs, "_INSERTAR_CASAMIENTO", "INSERT INTO tabla_que_no_existe VALUES (?)")
@@ -572,7 +572,7 @@ def test_si_falla_al_escribir_se_deshace_todo(db_conn, monkeypatch):
 
 def test_el_recalculo_confirma_una_sola_vez(db_conn, monkeypatch):
     """PET-12: había un COMMIT por petición (update_request_status) y otro al limpiar: los demás lectores veían a medias."""
-    from emuwarez_uploadrr.services import requests as reqs
+    from emuwarr.services import requests as reqs
     _dos_peliculas_y_sus_peticiones(db_conn)
     monkeypatch.setattr(reqs, "_notify_new_compatible_matches", lambda *a: None)
     # The readiness that follows the matching commits per request on purpose; this is about the matching itself.
@@ -586,7 +586,7 @@ def test_el_recalculo_confirma_una_sola_vez(db_conn, monkeypatch):
 
 def test_la_biblioteca_para_cruzar_no_trae_el_raw_json(db_conn):
     """PET-12: SELECT * leía el raw_json de cada fila no capítulo en cada recálculo."""
-    from emuwarez_uploadrr.services.request_readiness import _biblioteca
+    from emuwarr.services.request_readiness import _biblioteca
     db_conn.execute("INSERT INTO library_items(item_type,title,local_status,raw_json) VALUES ('movie','X','Disponible','{}')")
     db_conn.commit()
     assert "raw_json" not in _biblioteca(db_conn)[0]
@@ -595,7 +595,7 @@ def test_la_biblioteca_para_cruzar_no_trae_el_raw_json(db_conn):
 def _peticiones_reclamadas(conn):
     """Una película y tres peticiones suyas, todas «claimed»: por Gabriel, por Ana y sin saber por quién."""
     import json
-    from emuwarez_uploadrr.database import set_json_state
+    from emuwarr.database import set_json_state
     conn.execute("INSERT INTO library_items(item_type,title,local_status,tmdb_id,resolution,source) "
                  "VALUES ('movie','Peli','Disponible','1','1080p','WEB-DL')")
     ids = {}
@@ -611,7 +611,7 @@ def _peticiones_reclamadas(conn):
 
 def test_el_cruce_guardado_no_marca_reclamado_lo_que_reclamaste_tu(db_conn):
     """Lista, Panel y avisos leen el cruce guardado: la reclamada por ti sale Compatible y cuenta; las demás, Reclamado."""
-    from emuwarez_uploadrr.services.requests import dashboard_request_counters, match_all_requests
+    from emuwarr.services.requests import dashboard_request_counters, match_all_requests
     ids = _peticiones_reclamadas(db_conn)
     match_all_requests(db_conn)
     estados = {r["request_item_id"]: r["status"] for r in db_conn.execute("SELECT * FROM request_matches")}
@@ -622,7 +622,7 @@ def test_el_cruce_guardado_no_marca_reclamado_lo_que_reclamaste_tu(db_conn):
 
 
 def test_la_lista_y_la_ficha_dicen_quien_la_reclamo(db_conn):
-    from emuwarez_uploadrr.services.requests import get_request_detail, list_request_items, match_all_requests
+    from emuwarr.services.requests import get_request_detail, list_request_items, match_all_requests
     ids = _peticiones_reclamadas(db_conn)
     match_all_requests(db_conn)
     lista = {i["id"]: i for i in list_request_items(db_conn)["items"]}
@@ -635,10 +635,10 @@ def test_la_lista_y_la_ficha_dicen_quien_la_reclamo(db_conn):
 def test_en_otro_tracker_cuenta_tu_usuario_de_alli(db_conn):
     """Con otro nombre en N.O.B.S: lo reclamado y lo pedido allí se reconoce con ese nombre, no con el de eMuwarez."""
     import json
-    from emuwarez_uploadrr.database import set_json_state
-    from emuwarez_uploadrr.services.requests import dashboard_request_counters, list_request_items, usuarios_de_ajustes
-    from emuwarez_uploadrr.services.settings import set_setting
-    from emuwarez_uploadrr.web.api.requests import _row_to_item
+    from emuwarr.database import set_json_state
+    from emuwarr.services.requests import dashboard_request_counters, list_request_items, usuarios_de_ajustes
+    from emuwarr.services.settings import set_setting
+    from emuwarr.web.api.requests import _row_to_item
     set_json_state(db_conn, "emu.perfil", {"perfil": {"username": "Gabriel"}})
     set_setting(db_conn, "emu.username", "Gabriel")
     set_setting(db_conn, "nobs.username", "Gabi")
@@ -663,7 +663,7 @@ def test_en_otro_tracker_cuenta_tu_usuario_de_alli(db_conn):
 
 def test_una_reclamada_por_ti_sin_cruce_no_sale_como_reclamado_en_el_filtro(db_conn):
     """Sin ningún cruce el estado sale del emu_status; la tuya cae en «Sin coincidencia», como una abierta."""
-    from emuwarez_uploadrr.services.requests import list_request_items
+    from emuwarr.services.requests import list_request_items
     ids = _peticiones_reclamadas(db_conn)
     db_conn.execute("DELETE FROM library_items")
     db_conn.commit()
@@ -679,8 +679,8 @@ def test_una_reclamada_por_ti_sin_cruce_no_sale_como_reclamado_en_el_filtro(db_c
 def test_el_filtro_entiende_el_claimed_by_con_name_igual_que_la_lista(db_conn):
     """reclamante() acepta {"username"} y {"name"}; el SQL del filtro también, o la fila no salía donde la lista la pinta."""
     import json
-    from emuwarez_uploadrr.database import set_json_state
-    from emuwarez_uploadrr.services.requests import list_request_items
+    from emuwarr.database import set_json_state
+    from emuwarr.services.requests import list_request_items
     set_json_state(db_conn, "emu.perfil", {"perfil": {"username": "Gabriel"}})
     for nombre, quien in (("con-name", {"name": "gabriel"}), ("con-username", {"username": "Gabriel"}),
                           ("de-otro", {"name": "Ana"})):
@@ -702,7 +702,7 @@ def test_el_endpoint_de_la_lista_trae_reclamada_por(client, auth_headers, db_con
 def test_recalcular_borra_el_casamiento_que_ya_no_vale(db_conn):
     """El «Compatible» de antes (Dune de 1984 para la petición de la de 2021) se quedaba en request_matches y la
     lista lo seguía enseñando."""
-    from emuwarez_uploadrr.services.requests import match_all_requests, match_single_request
+    from emuwarr.services.requests import match_all_requests, match_single_request
     peli = db_conn.execute("INSERT INTO library_items(item_type,title,local_status,request_status,request_id,tmdb_id) "
                            "VALUES ('movie','Dune','Disponible','Compatible',1,'841')").lastrowid
     rid = db_conn.execute("INSERT INTO request_items(emu_id,title,category,tmdb_id) "
@@ -727,8 +727,8 @@ def test_recalcular_borra_el_casamiento_que_ya_no_vale(db_conn):
 def test_con_dos_instancias_gana_la_copia_que_atiende_la_peticion(db_conn):
     """Con Radarr y Radarr 4K la película sale dos veces con el mismo tmdb y ganaba la primera de la tabla: una
     petición de 2160p quedaba «Parcial» contra la copia de 1080p aunque la de 4K la atendiera."""
-    from emuwarez_uploadrr.services.requests import match_all_requests, match_single_request, upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.services.requests import match_all_requests, match_single_request, upsert_request
+    from emuwarr.models import RequestItem
     fila = ("INSERT INTO library_items(item_type,title,local_status,tmdb_id,resolution,source) "
             "VALUES ('movie','Dune','Disponible','438631',?,'WEB-DL')")
     db_conn.execute(fila, ("1080p",))
@@ -747,8 +747,8 @@ def test_con_dos_instancias_gana_la_copia_que_atiende_la_peticion(db_conn):
 def test_la_temporada_pedida_compite_con_la_serie(db_conn):
     """La serie va primero, pero si no tiene la temporada pedida y la fila de esa temporada sí la atiende, gana la
     temporada: antes solo competían las series entre sí."""
-    from emuwarez_uploadrr.services.requests import match_all_requests, upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.services.requests import match_all_requests, upsert_request
+    from emuwarr.models import RequestItem
     db_conn.execute("INSERT INTO library_items(item_type,title,local_status,tmdb_id) "
                     "VALUES ('series','Serie','Disponible','77')")
     temporada = db_conn.execute(
@@ -764,8 +764,8 @@ def test_la_temporada_pedida_compite_con_la_serie(db_conn):
 
 def test_un_capitulo_que_no_esta_no_sale_compatible_por_su_temporada(db_conn):
     """Con las temporadas compitiendo, una temporada «Disponible» sin el capítulo pedido salía «Compatible»."""
-    from emuwarez_uploadrr.services.requests import match_all_requests, upsert_request
-    from emuwarez_uploadrr.models import RequestItem
+    from emuwarr.services.requests import match_all_requests, upsert_request
+    from emuwarr.models import RequestItem
     db_conn.execute("INSERT INTO library_items(item_type,title,local_status,tmdb_id) "
                     "VALUES ('series','Serie','Disponible','77')")
     db_conn.execute("INSERT INTO library_items(item_type,title,local_status,tmdb_id,season_number,resolution,source) "
@@ -780,7 +780,7 @@ def test_un_capitulo_que_no_esta_no_sale_compatible_por_su_temporada(db_conn):
 def test_rematching_clears_a_status_left_on_the_wrong_row(db_conn):
     """Recalcular limpia antes: si no, un estado escrito una vez se quedaba
     pegado en esa fila para siempre, porque nadie lo volvía a tocar."""
-    from emuwarez_uploadrr.services.requests import match_all_requests
+    from emuwarr.services.requests import match_all_requests
     cur = db_conn.execute(
         "INSERT INTO library_items(item_type,title,local_status,request_status,request_id) "
         "VALUES ('movie','Peli','Disponible','Compatible',999)")
@@ -802,7 +802,7 @@ def test_rematching_clears_a_status_left_on_the_wrong_row(db_conn):
 def test_cruzar_peticiones_no_llama_a_emuwarez(db_conn, monkeypatch):
     """Cada petición sin cruce hacía una llamada en vivo a la API, sin pausa: con cientos de
     peticiones eran cientos de llamadas seguidas contra las 30 por minuto de la clave."""
-    from emuwarez_uploadrr.services.requests import match_all_requests, match_single_request
+    from emuwarr.services.requests import match_all_requests, match_single_request
     _con_clave(db_conn)
     llamadas = []
     monkeypatch.setattr(emu, "request_json", lambda *a, **kw: llamadas.append(a) or {})
@@ -822,7 +822,7 @@ def test_cruzar_peticiones_no_llama_a_emuwarez(db_conn, monkeypatch):
 
 def test_una_sync_entera_solo_pide_las_paginas_de_peticiones(db_conn, monkeypatch):
     """Con peticiones que no cruzan con nada, lo único que sale a la red son las páginas del listado."""
-    from emuwarez_uploadrr.services import requests as reqs
+    from emuwarr.services import requests as reqs
     _con_clave(db_conn)
     paginas = [
         {"data": [{"id": i, "name": f"Peli {i}", "category_id": 1, "tmdb": 500 + i} for i in (1, 2)],
@@ -841,7 +841,7 @@ def test_una_sync_entera_solo_pide_las_paginas_de_peticiones(db_conn, monkeypatc
 
 def test_el_filtro_de_estado_del_tracker_separa_las_llenas(db_conn):
     """«Llenas» y «Abiertas» usan los mismos FILLED_STATUSES que «Para pedir» (cualquier mayúscula)."""
-    from emuwarez_uploadrr.services.requests import list_request_items
+    from emuwarr.services.requests import list_request_items
     for emu_id, estado in (("a", "Filled"), ("b", "1"), ("c", "open"), ("d", None)):
         db_conn.execute("INSERT INTO request_items(tracker,emu_id,title,emu_status) VALUES ('emu', ?, 'Peli', ?)",
                         (emu_id, estado))
@@ -852,7 +852,7 @@ def test_el_filtro_de_estado_del_tracker_separa_las_llenas(db_conn):
 
 
 def test_descripcion_de_la_peticion_es_texto_plano_y_acotado():
-    from emuwarez_uploadrr.services.requests import MAX_DESCRIPCION, descripcion_de_la_peticion
+    from emuwarr.services.requests import MAX_DESCRIPCION, descripcion_de_la_peticion
     import json as _json
 
     def leer(raw_json):
@@ -869,8 +869,8 @@ def test_descripcion_de_la_peticion_es_texto_plano_y_acotado():
 
 
 def test_la_ficha_lleva_la_descripcion_y_la_lista_no(db_conn):
-    from emuwarez_uploadrr.models import RequestItem
-    from emuwarez_uploadrr.services.requests import get_request_detail, upsert_request
+    from emuwarr.models import RequestItem
+    from emuwarr.services.requests import get_request_detail, upsert_request
 
     upsert_request(db_conn, RequestItem(id=None, emu_id="req-desc", title="Dune", category="Movies",
                                         raw_json='{"description": "[b]Audio latino[/b]"}'))

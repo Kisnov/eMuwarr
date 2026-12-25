@@ -1,8 +1,8 @@
 """Tests for Phase 8B request readiness API endpoints."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.database import db, db_path
-from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness, refresh_request_readiness
+from emuwarr.database import db, db_path
+from emuwarr.services.request_readiness import evaluate_request_readiness, refresh_request_readiness
 
 
 def _with_db(run):
@@ -11,7 +11,7 @@ def _with_db(run):
 
 
 def _create_request(client, auth_headers, emu_id="test-api-1", title="Test API Movie"):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     import os
     from pathlib import Path
     db_path = Path(os.environ["CONFIG_DIR"]) / "emuwarez_uploadrr.db"

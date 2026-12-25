@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import time
 
-from emuwarez_uploadrr.database import set_state
-from emuwarez_uploadrr.services.anime_lists import get_mal_id
-from emuwarez_uploadrr.services.library import upsert_library_item
-from emuwarez_uploadrr.models import LibraryItem
+from emuwarr.database import set_state
+from emuwarr.services.anime_lists import get_mal_id
+from emuwarr.services.library import upsert_library_item
+from emuwarr.models import LibraryItem
 
 
 def _seed(conn, *, tvdb_id=None, season_number=None, tmdb_movie_id=None, mal_id="12345"):
@@ -96,7 +96,7 @@ def test_upsert_library_item_self_corrects_when_entry_removed(db_conn, monkeypat
     # The table is now empty, so ensure_anime_id_map() would try a real
     # download on the next upsert — force that attempt to fail (best-effort,
     # never raises) instead of hitting the real network in a test.
-    import emuwarez_uploadrr.services.anime_lists as anime_lists
+    import emuwarr.services.anime_lists as anime_lists
     monkeypatch.setattr(anime_lists, "request_json", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("no network in tests")))
     upsert_library_item(db_conn, item, notify_missing=False)
     row = db_conn.execute("SELECT mal_id FROM library_items WHERE id = ?", (item_id,)).fetchone()
@@ -105,7 +105,7 @@ def test_upsert_library_item_self_corrects_when_entry_removed(db_conn, monkeypat
 
 def test_una_lista_vacia_o_recortada_no_borra_la_tabla(db_conn, monkeypatch):
     """Si GitHub devuelve una lista vacía o a medias, la tabla que había se queda."""
-    from emuwarez_uploadrr.services import anime_lists
+    from emuwarr.services import anime_lists
     for i in range(10):
         _seed(db_conn, tmdb_movie_id=str(i), mal_id=str(100 + i))
     for respuesta in ([], [{"mal_id": 1, "themoviedb_id": {"movie": [1]}}]):

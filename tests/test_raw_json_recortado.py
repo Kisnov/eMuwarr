@@ -10,15 +10,15 @@ from pathlib import Path
 
 import pytest
 
-import emuwarez_uploadrr
-from emuwarez_uploadrr import database
-from emuwarez_uploadrr.database import init_db, set_state
-from emuwarez_uploadrr.integrations.radarr import movie_to_library_item
-from emuwarez_uploadrr.integrations.sonarr import (
+import emuwarr
+from emuwarr import database
+from emuwarr.database import init_db, set_state
+from emuwarr.integrations.radarr import movie_to_library_item
+from emuwarr.integrations.sonarr import (
     episode_to_library_item, season_to_library_item, series_to_library_item,
 )
-from emuwarez_uploadrr.services.library import get_dashboard_recommendations
-from emuwarez_uploadrr.services.nomenclature import anio_de_temporada
+from emuwarr.services.library import get_dashboard_recommendations
+from emuwarr.services.nomenclature import anio_de_temporada
 
 _RELLENO = "x" * 4000  # lo que pesa de verdad una ficha de *Arr: sinopsis, imágenes, estadísticas…
 
@@ -231,7 +231,7 @@ def test_la_lista_blanca_cubre_todo_lo_que_el_codigo_lee_de_raw_json():
         guardado |= set(_caminos(json.loads(item.raw_json)))
 
     leido_sql, leido_py = set(), set()
-    for fichero in Path(emuwarez_uploadrr.__file__).parent.rglob("*.py"):
+    for fichero in Path(emuwarr.__file__).parent.rglob("*.py"):
         if fichero.name == "shared_file_name.py":
             continue  # releaseName, which only the files that have one carry (test_shared_file_name.py)
         if fichero.name in ("carpeta.py", "intake_folder.py"):

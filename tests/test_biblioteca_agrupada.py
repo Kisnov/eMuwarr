@@ -15,7 +15,7 @@ import pytest
 
 @pytest.fixture
 def biblioteca(client, auth_headers):
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
 
     conn = connect(db_path()); init_db(conn)
     conn.execute("""INSERT INTO library_items (id, item_type, title, local_status, instance_type, resolution)
@@ -52,7 +52,7 @@ def test_la_serie_sale_sola_y_no_sus_capitulos(biblioteca):
 
 def test_un_capitulo_que_cumple_trae_su_serie_aunque_ella_no_cumpla(biblioteca):
     """El caso real: la serie está Parcial y sus capítulos, Disponibles."""
-    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarr.database import connect, db_path
 
     conn = connect(db_path())
     conn.execute("UPDATE library_items SET local_status = 'Parcial' WHERE id IN (2, 11, 12)")
@@ -68,7 +68,7 @@ def test_con_un_tipo_elegido_sale_ese_tipo_tal_cual(biblioteca):
 
 
 def test_un_especial_no_trae_la_serie_si_se_ignoran(biblioteca):
-    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarr.database import connect, db_path
 
     conn = connect(db_path())
     conn.execute("""INSERT INTO library_items (id, item_type, title, local_status, instance_type)
@@ -85,7 +85,7 @@ def test_un_especial_no_trae_la_serie_si_se_ignoran(biblioteca):
 
 def test_la_temporada_que_no_cumple_no_descuelga_sus_capitulos(biblioteca):
     """La serie cumple, la T1 no y sus capítulos sí: sale la serie sola."""
-    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarr.database import connect, db_path
 
     conn = connect(db_path())
     conn.execute("UPDATE library_items SET local_status = 'Parcial' WHERE id = 11")
@@ -94,7 +94,7 @@ def test_la_temporada_que_no_cumple_no_descuelga_sus_capitulos(biblioteca):
 
 
 def test_tambien_con_los_filtros_por_lo_que_se_ve(biblioteca):
-    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarr.database import connect, db_path
 
     conn = connect(db_path())
     conn.execute("UPDATE library_items SET local_status = 'Parcial' WHERE id = 11")
@@ -104,7 +104,7 @@ def test_tambien_con_los_filtros_por_lo_que_se_ve(biblioteca):
 
 def test_el_tope_y_el_desplazamiento_van_despues_de_agrupar(biblioteca):
     """Paginando antes de agrupar, la segunda página traería la T1 de Serie."""
-    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarr.database import connect, db_path
 
     conn = connect(db_path())
     conn.execute("""INSERT INTO library_items (id, item_type, title, local_status, instance_type)

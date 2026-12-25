@@ -16,8 +16,8 @@ import asyncio
 
 import pytest
 
-from emuwarez_uploadrr.services import events
-from emuwarez_uploadrr.web.api import events as endpoint
+from emuwarr.services import events
+from emuwarr.web.api import events as endpoint
 
 
 @pytest.fixture(autouse=True)
@@ -145,7 +145,7 @@ def test_library_sync_end_publishes_a_notice(monkeypatch):
     pasan las tres formas de lanzar una sincronización (el botón, la tarea
     programada y el asistente de setup). En cualquier otro sitio se dejaría
     alguna fuera."""
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
 
     avisos: list[tuple] = []
     monkeypatch.setattr(library.sync, "publish",
@@ -163,7 +163,7 @@ def test_library_sync_end_publishes_a_notice(monkeypatch):
 def test_failed_sync_also_publishes_a_notice(monkeypatch):
     """Una sincronización que revienta a la mitad deja datos a medio importar,
     así que lo que hubiera cargado tampoco vale: hay que avisar igual."""
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
 
     avisos: list[tuple] = []
     monkeypatch.setattr(library.sync, "publish",

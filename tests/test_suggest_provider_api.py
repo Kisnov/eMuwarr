@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 
 def _insert_movie(tmdb_id="1234", path=None, source=None):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.web.runtime import _db_path
+    from emuwarr.database import connect, init_db
+    from emuwarr.web.runtime import _db_path
     conn = connect(_db_path())
     init_db(conn)
     try:
@@ -39,7 +39,7 @@ def test_suggest_provider_uses_priority(client, auth_headers):
     # TMDb says the title is on Netflix and Disney+; the default priority
     # (AMZN, NF, DSNP, …) prefers NF over DSNP, so NF must win.
     with patch(
-        "emuwarez_uploadrr.services.source_assistant.get_tmdb_available_providers",
+        "emuwarr.services.source_assistant.get_tmdb_available_providers",
         return_value=["DSNP", "NF"],
     ):
         resp = client.get(f"/api/library/{item_id}/suggest-provider", headers=auth_headers)
@@ -52,7 +52,7 @@ def test_suggest_provider_uses_priority(client, auth_headers):
 def test_suggest_provider_none_when_no_tmdb_providers(client, auth_headers):
     item_id = _insert_movie()
     with patch(
-        "emuwarez_uploadrr.services.source_assistant.get_tmdb_available_providers",
+        "emuwarr.services.source_assistant.get_tmdb_available_providers",
         return_value=[],
     ):
         resp = client.get(f"/api/library/{item_id}/suggest-provider", headers=auth_headers)
@@ -77,7 +77,7 @@ def test_suggest_provider_prefers_filename_over_tmdb_no_network_call(client, aut
         source="WEB-DL",
     )
     with patch(
-        "emuwarez_uploadrr.services.source_assistant.get_tmdb_available_providers",
+        "emuwarr.services.source_assistant.get_tmdb_available_providers",
     ) as mock_tmdb:
         resp = client.get(f"/api/library/{item_id}/suggest-provider", headers=auth_headers)
     assert resp.status_code == 200
@@ -93,7 +93,7 @@ def test_suggest_provider_falls_back_to_tmdb_when_filename_has_no_provider(clien
         source="WEB-DL",
     )
     with patch(
-        "emuwarez_uploadrr.services.source_assistant.get_tmdb_available_providers",
+        "emuwarr.services.source_assistant.get_tmdb_available_providers",
         return_value=["NF"],
     ) as mock_tmdb:
         resp = client.get(f"/api/library/{item_id}/suggest-provider", headers=auth_headers)

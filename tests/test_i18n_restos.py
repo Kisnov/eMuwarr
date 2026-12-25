@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import logging
 
-from emuwarez_uploadrr.i18n import set_language
+from emuwarr.i18n import set_language
 
 
 def _name(season=2, scope="season", episode=None):
-    from emuwarez_uploadrr.services.requests import _comparison_content_name
+    from emuwarr.services.requests import _comparison_content_name
 
     lib = {"item_type": "series", "title": "Shogun", "year": 2024}
     req = {"req_scope": scope, "req_season": season, "req_episode": episode}
@@ -22,7 +22,7 @@ def test_the_comparison_name_follows_the_language():
 
 
 def test_the_unexpected_error_reason_in_english_and_the_log_in_spanish(caplog):
-    from emuwarez_uploadrr.integrations.base import error_inesperado
+    from emuwarr.integrations.base import error_inesperado
 
     set_language("en")
     with caplog.at_level(logging.ERROR):
@@ -34,7 +34,7 @@ def test_the_unexpected_error_reason_in_english_and_the_log_in_spanish(caplog):
 
 
 def test_reading_your_uploads_logs_the_reason_in_spanish(caplog, monkeypatch):
-    from emuwarez_uploadrr.services import my_torrents
+    from emuwarr.services import my_torrents
 
     def falla(*_args):
         raise RuntimeError("boom")

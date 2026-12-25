@@ -7,19 +7,19 @@ import sqlite3
 
 import pytest
 
-from emuwarez_uploadrr.integrations import emu, tmdb
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.models import RequestItem
-from emuwarez_uploadrr.services import requests as reqs
-from emuwarez_uploadrr.services.settings import set_setting
-from emuwarez_uploadrr.services.trackers import IHD, LT
+from emuwarr.integrations import emu, tmdb
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.models import RequestItem
+from emuwarr.services import requests as reqs
+from emuwarr.services.settings import set_setting
+from emuwarr.services.trackers import IHD, LT
 
 IMG = "https://image.tmdb.org/t/p/original"
 
 
 @pytest.fixture
 def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     set_setting(conn, "tmdb.api_key", "clave")
@@ -202,7 +202,7 @@ def test_si_tmdb_falla_no_se_guarda_y_se_para_al_tercer_fallo(db_conn, tmdb_fals
 def test_mientras_espera_a_tmdb_no_bloquea_la_base_de_datos(db_conn, isolated_db, monkeypatch):
     """La primera vez son unos 300 pósters: con la base de datos bloqueada hasta el final, lo que escribiera a la vez
     (una subida) fallaría con «database is locked»."""
-    from emuwarez_uploadrr.database import connect
+    from emuwarr.database import connect
     ids = [_peticion(db_conn, str(i), tmdb_id=str(100 + i)) for i in range(2)]
     otra = connect(isolated_db / "emuwarez_uploadrr.db")
     otra.execute("PRAGMA busy_timeout = 0")
@@ -229,7 +229,7 @@ def test_mientras_espera_a_tmdb_no_bloquea_la_base_de_datos(db_conn, isolated_db
 def test_stale_tmdb_response_is_discarded(db_conn, isolated_db, monkeypatch, changes, artwork):
     from contextlib import closing
 
-    from emuwarez_uploadrr.database import connect
+    from emuwarr.database import connect
 
     request_id = _peticion(db_conn, "1", tmdb_id="603")
 
@@ -267,7 +267,7 @@ def test_la_sincronizacion_trae_los_posters(db_conn, tmdb_falso, monkeypatch):
 
 def test_la_migracion_no_se_traga_una_base_de_datos_bloqueada(db_conn, isolated_db):
     """Tragándose el «database is locked», el esquema quedaría en 42 sin las columnas y la lista fallaría siempre."""
-    from emuwarez_uploadrr.database import _migrate_request_items_posters, connect
+    from emuwarr.database import _migrate_request_items_posters, connect
     for col in ("tmdb_poster_url", "tmdb_backdrop_url"):
         db_conn.execute(f"ALTER TABLE request_items DROP COLUMN {col}")
     db_conn.commit()
@@ -287,7 +287,7 @@ def test_la_migracion_no_se_traga_una_base_de_datos_bloqueada(db_conn, isolated_
 def test_dos_init_db_a_la_vez_no_fallan_por_la_columna_repetida(db_conn, isolated_db):
     """La primera carga tras actualizar lanza varias peticiones y cada una pasa por init_db: si otra conexión añade la
     columna justo antes, el ALTER de esta da «duplicate column name», que en require_auth sería un 401."""
-    from emuwarez_uploadrr.database import _migrate_request_items_posters, connect
+    from emuwarr.database import _migrate_request_items_posters, connect
     for col in ("tmdb_poster_url", "tmdb_backdrop_url"):
         db_conn.execute(f"ALTER TABLE request_items DROP COLUMN {col}")
     db_conn.commit()

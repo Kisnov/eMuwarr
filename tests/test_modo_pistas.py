@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.mkv_remux import (
+from emuwarr.services.mkv_remux import (
     ETIQUETAS_MODO_PISTAS, MODOS_PISTAS, MODO_PISTAS_POR_DEFECTO,
     MODO_NINGUNO, MODO_REORDENAR_Y_RENOMBRAR, MODO_SOLO_RENOMBRAR, MODO_SOLO_REORDENAR,
     build_track_plan, modo_pistas, renombra, reordena, toca_el_fichero,
@@ -135,7 +135,7 @@ class TestLaPistaPredeterminada:
 class TestElAjusteGuardado:
     @pytest.fixture
     def conn(self, isolated_db):
-        from emuwarez_uploadrr.database import connect, init_db
+        from emuwarr.database import connect, init_db
         conn = connect(isolated_db / "emuwarez_uploadrr.db")
         init_db(conn)
         return conn
@@ -181,16 +181,16 @@ class TestLasEdicionesAMano:
     def test_sin_renombrar_se_descarta_el_nombre_escrito(self):
         """Un nombre escrito ANTES de cambiar el ajuste sigue guardado en el
         trabajo encolado, y sin esto se colaría por detrás."""
-        from emuwarez_uploadrr.services.mkv_remux import _sin_nombres
+        from emuwarr.services.mkv_remux import _sin_nombres
         assert _sin_nombres({3: {"new_name": "Lo que sea"}}) == {}
 
     def test_pero_la_predeterminada_elegida_a_mano_se_respeta(self):
-        from emuwarez_uploadrr.services.mkv_remux import _sin_nombres
+        from emuwarr.services.mkv_remux import _sin_nombres
         assert _sin_nombres({3: {"new_name": "X", "default_after": False}}) == {
             3: {"default_after": False}}
 
     def test_sin_ediciones_no_inventa_ninguna(self):
-        from emuwarez_uploadrr.services.mkv_remux import _sin_nombres
+        from emuwarr.services.mkv_remux import _sin_nombres
         assert _sin_nombres(None) is None
         assert _sin_nombres({}) == {}
 

@@ -11,7 +11,7 @@ Read `docs/upload-jobs.md` and `docs/uploadrr.md` alongside root `AGENTS.md` ("C
 `uploadrr/AGENTS.md` ("Contract with the app").
 
 ## 1. Build the real argv with the app's code
-`build_uploadrr_emu_command(...)` in `emuwarez_uploadrr/services/uploadrr_contract.py`, for a movie and for a series
+`build_uploadrr_emu_command(...)` in `emuwarr/services/uploadrr_contract.py`, for a movie and for a series
 episode or pack (and another tracker if the change reaches it). Never write the argv by hand.
 - A value that can start with `-` goes as `--flag=value`.
 - `--variante` only for a non-plain category of `tracker_rules.py`, never for eMuwarez; `-avbc` only for EMU.

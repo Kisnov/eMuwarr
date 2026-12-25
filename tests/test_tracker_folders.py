@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.services import path_mapping, seeding_qbit, upload_folder
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.upload_execution import capturas_alojadas as ca
-from emuwarez_uploadrr.services.upload_execution import get_upload_job
-from emuwarez_uploadrr.services.upload_execution.consultas import (
+from emuwarr.services import path_mapping, seeding_qbit, upload_folder
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.upload_execution import capturas_alojadas as ca
+from emuwarr.services.upload_execution import get_upload_job
+from emuwarr.services.upload_execution.consultas import (
     base_desde_para, paths_with_same_content, tmp_es_del_fichero, uploads_with_same_file,
 )
 from tests.test_subida_por_tracker import _fila, _logs, _peli, _subida_a_emu_hecha, _trabajo
@@ -21,7 +21,7 @@ from tests.test_subida_por_tracker import _fila, _logs, _peli, _subida_a_emu_hec
 
 @pytest.fixture(autouse=True)
 def _allowed(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import uploadrr_contract
+    from emuwarr.services import uploadrr_contract
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
 
 
@@ -281,8 +281,8 @@ def test_only_the_links_of_a_failed_pack_are_removed(db_conn, uploads, tmp_path,
 def test_a_pack_from_before_named_like_a_tracker_is_not_deleted_once_it_holds_uploads(
         db_conn, uploads, name):
     """Its deletion was left pending; since then that folder is the one of that tracker's uploads."""
-    from emuwarez_uploadrr.database import get_json_state, set_json_state
-    from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
+    from emuwarr.database import get_json_state, set_json_state
+    from emuwarr.services.upload_execution import ciclo_de_vida
     pack, free = uploads / name.split("/")[0], uploads / "Free"
     seeded = _file(uploads / name / "Movie.mkv")
     if name != "DARK":  # where DARK's folder leads
@@ -298,8 +298,8 @@ def test_a_pack_from_before_named_like_a_tracker_is_not_deleted_once_it_holds_up
 @pytest.mark.parametrize("where", ["alias", "alias with another name", "symlink", "deeper", "mapped", "mapped by name", "windows"])
 def test_deleting_an_upload_leaves_the_librarys_files_however_they_are_written(
         db_conn, uploads, tmp_path, monkeypatch, where):
-    from emuwarez_uploadrr.database import set_json_state
-    from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
+    from emuwarr.database import set_json_state
+    from emuwarr.services.upload_execution import ciclo_de_vida
     (tmp_path / "alias").symlink_to(uploads)
     if where == "alias":
         prepared = original = _file(uploads / "Movie.mkv")
@@ -331,7 +331,7 @@ def test_deleting_an_upload_leaves_the_librarys_files_however_they_are_written(
 
 @pytest.mark.parametrize("sent", [True, False])
 def test_deleting_a_failed_upload_leaves_the_file_of_one_that_may_be_on_its_tracker(db_conn, uploads, sent):
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
     shared = _file(uploads / "Movie.mkv")
     item = _peli(db_conn, "/elsewhere/Movie.mkv")
     failed = _trabajo(db_conn, item, status="failed", prepared_path=str(shared))
@@ -361,7 +361,7 @@ def test_preparing_an_upload_never_redoes_another_that_may_be_on_the_tracker(
 def test_an_item_that_is_in_the_uploads_folder_goes_to_another_tracker_after_a_cut_one(
         db_conn, pipeline, monkeypatch):
     """Its file is the same for every tracker, and nothing replaces it."""
-    from emuwarez_uploadrr.services import nomenclature
+    from emuwarr.services import nomenclature
     pipeline.destino.write_bytes(b"the library's")
     monkeypatch.setattr(nomenclature, "build_nomenclature_apply_plan", lambda *a, **k: {
         "status": "ready", "source_path": str(pipeline.destino), "nombre": pipeline.destino.name, "proposal": None,
@@ -519,7 +519,7 @@ def test_what_a_deleted_upload_may_seed_in_the_trackers_folder_is_not_taken(db_c
 
 
 def test_deleting_one_upload_leaves_the_other_trackers_file(db_conn, pipeline):
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
     iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
     row = _run(db_conn, iid, "nobs")
     db_conn.execute("UPDATE upload_jobs SET status = 'failed' WHERE id = ?", (row["id"],))

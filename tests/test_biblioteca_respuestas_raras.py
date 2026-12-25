@@ -6,12 +6,12 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from emuwarez_uploadrr.integrations import radarr, sonarr, tmdb
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import library
-from emuwarez_uploadrr.services.instances import last_syncs
-from emuwarez_uploadrr.services.notification_center import list_notifications
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.integrations import radarr, sonarr, tmdb
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import library
+from emuwarr.services.instances import last_syncs
+from emuwarr.services.notification_center import list_notifications
+from emuwarr.services.settings import set_setting
 
 from tests import arr_falso
 from tests.arr_falso import (

@@ -7,10 +7,10 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.services import media_info_service, season_pack, upload_folder
-from emuwarez_uploadrr.services import upload_checks as uc
-from emuwarez_uploadrr.services.settings import set_setting
-from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess, get_upload_job
+from emuwarr.services import media_info_service, season_pack, upload_folder
+from emuwarr.services import upload_checks as uc
+from emuwarr.services.settings import set_setting
+from emuwarr.services.upload_execution import _run_uploadrr_subprocess, get_upload_job
 from tests.test_audio_sin_idioma import _check, _pelicula, pistas  # noqa: F401 (fixture)
 from tests.test_spam_signatures import FINDINGS
 from tests.test_upload_execution import _insert_job, _make_mock_proc

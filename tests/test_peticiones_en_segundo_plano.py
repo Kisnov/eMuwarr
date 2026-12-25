@@ -7,11 +7,11 @@ import time
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, get_state, init_db, set_state
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import emu_catalog
-from emuwarez_uploadrr.services import requests as reqs
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.database import connect, db_path, get_state, init_db, set_state
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import emu_catalog
+from emuwarr.services import requests as reqs
+from emuwarr.services.settings import set_setting
 
 FILA = {"id": 1, "name": "Dune", "category_id": 1, "tmdb": 438631, "status": "unfilled"}
 

@@ -14,7 +14,7 @@ import pytest
 @pytest.fixture
 def con_datos(client, auth_headers):
     """Una serie con temporada y dos capítulos, más una película."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
 
     conn = connect(db_path()); init_db(conn)
     cur = conn.execute(
@@ -86,7 +86,7 @@ def test_la_ficha_de_una_temporada_responde(con_datos):
 
 
 def test_filtro_de_audio_catalan_usa_solo_etiquetas_de_copias_locales(con_datos):
-    from emuwarez_uploadrr.database import db
+    from emuwarr.database import db
 
     cliente, cab = con_datos
     with db() as conn:

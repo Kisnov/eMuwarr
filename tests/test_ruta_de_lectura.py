@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.path_mapping import ruta_de_lectura
+from emuwarr.services.path_mapping import ruta_de_lectura
 
 
 @pytest.fixture
@@ -116,7 +116,7 @@ class TestConMapeoDeRutas:
     @pytest.fixture
     def conn(self, isolated_db, tmp_path):
         import json
-        from emuwarez_uploadrr.database import connect, init_db
+        from emuwarr.database import connect, init_db
         conn = connect(isolated_db / "emuwarez_uploadrr.db")
         init_db(conn)
         conn.execute(

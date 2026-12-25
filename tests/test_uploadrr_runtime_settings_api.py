@@ -14,8 +14,8 @@ def test_get_settings_returns_uploadrr_defaults(client, auth_headers):
 
 def test_the_api_cannot_choose_which_program_is_run(client, auth_headers):
     """The path and the Python of Uploadrr come from the environment: a stolen session can't point them elsewhere."""
-    from emuwarez_uploadrr.database import db
-    from emuwarez_uploadrr.services.uploadrr_contract import get_runtime_settings
+    from emuwarr.database import db
+    from emuwarr.services.uploadrr_contract import get_runtime_settings
     with db() as conn:
         before = get_runtime_settings(conn)
     client.put("/api/settings", json={"uploadrr_path": "/tmp/x", "uploadrr_python_path": "/tmp/y"}, headers=auth_headers)
@@ -24,9 +24,9 @@ def test_the_api_cannot_choose_which_program_is_run(client, auth_headers):
 
 
 def test_the_environment_wins_over_a_stored_path(isolated_db, monkeypatch):
-    from emuwarez_uploadrr.database import db
-    from emuwarez_uploadrr.services.settings import set_setting
-    from emuwarez_uploadrr.services.uploadrr_contract import get_runtime_settings
+    from emuwarr.database import db
+    from emuwarr.services.settings import set_setting
+    from emuwarr.services.uploadrr_contract import get_runtime_settings
     monkeypatch.delenv("UPLOADRR_PATH", raising=False)
     monkeypatch.delenv("UPLOADRR_PYTHON", raising=False)
     with db() as conn:

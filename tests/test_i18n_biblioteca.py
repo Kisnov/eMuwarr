@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.i18n import set_language
-from emuwarez_uploadrr.integrations.base import IntegrationError
+from emuwarr.i18n import set_language
+from emuwarr.integrations.base import IntegrationError
 from tests import arr_falso
 from tests.arr_falso import RADARR, _externos, _peli, _sincroniza
 
@@ -18,7 +18,7 @@ def english():
 
 
 def test_adding_an_instance_explains_in_english(english, conn, monkeypatch):
-    from emuwarez_uploadrr.services import instances
+    from emuwarr.services import instances
 
     with pytest.raises(ValueError, match=r"^Invalid instance type\. Use radarr, sonarr or carpeta\.$"):
         instances.add_instance(conn, "lidarr", "Lidarr", "http://lidarr", "clave")
@@ -30,7 +30,7 @@ def test_adding_an_instance_explains_in_english(english, conn, monkeypatch):
 
 
 def test_checking_a_manual_folder_in_english(english, tmp_path):
-    from emuwarez_uploadrr.services.library.carpeta import probar_carpeta
+    from emuwarr.services.library.carpeta import probar_carpeta
 
     (tmp_path / "peli.mkv").write_bytes(b"x")
     assert probar_carpeta(str(tmp_path))["message"] == "1 video in the folder"
@@ -50,7 +50,7 @@ def test_an_empty_listing_deletes_nothing_and_says_so_in_english(english, conn, 
 
 
 def test_the_upload_log_after_renaming_is_english_and_the_app_log_stays_spanish(english, conn, monkeypatch):
-    from emuwarez_uploadrr.services.library import refresh_arr_and_resync, resync
+    from emuwarr.services.library import refresh_arr_and_resync, resync
 
     upload_log, app_log = [], []
     monkeypatch.setattr(resync.logger, "warning", app_log.append)
@@ -62,7 +62,7 @@ def test_the_upload_log_after_renaming_is_english_and_the_app_log_stays_spanish(
 
 
 def test_renaming_outside_the_uploads_folder_is_refused_in_english(english, tmp_path):
-    from emuwarez_uploadrr.services.filesystem_apply import apply_rename_plan, build_safe_rename_plan
+    from emuwarr.services.filesystem_apply import apply_rename_plan, build_safe_rename_plan
 
     plan = build_safe_rename_plan(str(tmp_path / "falta.mkv"), str(tmp_path / "nuevo.mkv"))
     assert plan["errors"] == [
@@ -80,7 +80,7 @@ def test_renaming_outside_the_uploads_folder_is_refused_in_english(english, tmp_
 
 
 def test_a_season_display_title_in_english(english, conn):
-    from emuwarez_uploadrr.services.library import content_display_title
+    from emuwarr.services.library import content_display_title
 
     row = {"item_type": "season", "title": "Shogun", "year": 2024, "season_number": 1}
     assert content_display_title(conn, row) == "Shogun (2024) - Season 1"

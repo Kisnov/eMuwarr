@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.integrations import http_cliente
-from emuwarez_uploadrr.integrations.arr_base import ArrClientError, join_api_path
-from emuwarez_uploadrr.integrations.base import ERROR_URL_CON_PARAMETROS, has_query_or_fragment
-from emuwarez_uploadrr.services.settings import get_setting_canonical, set_setting_canonical
+from emuwarr.integrations import http_cliente
+from emuwarr.integrations.arr_base import ArrClientError, join_api_path
+from emuwarr.integrations.base import ERROR_URL_CON_PARAMETROS, has_query_or_fragment
+from emuwarr.services.settings import get_setting_canonical, set_setting_canonical
 
 MALAS = ["http://servicio:7878/#", "http://servicio:7878/#/ruta", "http://servicio:7878?x=1", "http://servicio/base?"]
 
@@ -47,7 +47,7 @@ def test_testing_a_connection_refuses_it(client, auth_headers, no_requests, mala
 
 @pytest.mark.parametrize("mala", MALAS)
 def test_saving_it_is_refused(client, auth_headers, conn, no_requests, mala):
-    from emuwarez_uploadrr.web.services.setup_service import SetupError, setup_qbit
+    from emuwarr.web.services.setup_service import SetupError, setup_qbit
     for field in ("qbit_url", "qbit_qui_proxy_url"):
         resp = client.put("/api/settings", json={field: mala}, headers=auth_headers)
         assert (resp.status_code, resp.json()["detail"]) == (422, ERROR_URL_CON_PARAMETROS)
@@ -62,7 +62,7 @@ def test_saving_it_is_refused(client, auth_headers, conn, no_requests, mala):
 
 
 def test_editing_an_instance_refuses_it_but_a_stored_one_can_still_be_edited(conn):
-    from emuwarez_uploadrr.services.instances import add_instance, get_instance, update_instance
+    from emuwarr.services.instances import add_instance, get_instance, update_instance
     iid = add_instance(conn, "radarr", "Radarr", "http://radarr:7878", "k")
     with pytest.raises(ValueError) as info:
         update_instance(conn, iid, url=MALAS[0])

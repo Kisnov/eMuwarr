@@ -17,8 +17,8 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.database import db
-from emuwarez_uploadrr.services import instances
+from emuwarr.database import db
+from emuwarr.services import instances
 from tests.browser.world import RADARR, World
 
 DIST = Path(__file__).parents[2] / "frontend" / "dist" / "index.html"
@@ -85,7 +85,7 @@ class Live:
 @pytest.fixture
 def live(request, tmp_path, monkeypatch, http_falso, browser, fake_uploadrr_emu_dir, movie_file, subidas_reales):
     import uvicorn
-    from emuwarez_uploadrr.web.app import create_app
+    from emuwarr.web.app import create_app
 
     monkeypatch.setenv("EMUWAREZ_DISABLE_SCHEDULER", "1")
     monkeypatch.setattr(instances, "test_connection_params", _REAL_CONNECTION_TEST)
@@ -137,9 +137,9 @@ def live(request, tmp_path, monkeypatch, http_falso, browser, fake_uploadrr_emu_
 def installed(live, fake_uploadrr_emu_dir, fake_uploadrr_python_path):
     """`live` past its setup, signed in, with the library of its Radarr already read."""
     from playwright.sync_api import expect
-    from emuwarez_uploadrr.services.library import sync_all
-    from emuwarez_uploadrr.services.settings import set_setting
-    from emuwarez_uploadrr.web.services import setup_service as setup
+    from emuwarr.services.library import sync_all
+    from emuwarr.services.settings import set_setting
+    from emuwarr.web.services import setup_service as setup
 
     (fake_uploadrr_emu_dir / "tmp").mkdir()  # the wizard checks that it can be written
     with db() as conn:

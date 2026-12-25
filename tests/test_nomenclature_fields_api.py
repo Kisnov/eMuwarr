@@ -19,8 +19,8 @@ _MI_OK = {
 
 def _seed_item(client, auth_headers, title="Dune", path=None):
     """Insert a library item via DB directly (no sync endpoint needed)."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.web.runtime import _db_path
+    from emuwarr.database import connect, init_db
+    from emuwarr.web.runtime import _db_path
     from datetime import datetime, timezone
     now = datetime.now(timezone.utc).isoformat()
     with connect(_db_path()) as conn:
@@ -84,8 +84,8 @@ def test_get_fields_not_found(client, auth_headers):
 @pytest.mark.usefixtures("ficheros_de_mentira")
 def test_get_fields_found(client, auth_headers, tmp_path):
     f = tmp_path / "dune.mkv"; f.write_bytes(b"x" * 2048)
-    with patch("emuwarez_uploadrr.services.source_assistant._get_tmdb_available_providers_raw", return_value=[]), \
-         patch("emuwarez_uploadrr.services.media_info_service.build_mediainfo_report", return_value=_MI_OK):
+    with patch("emuwarr.services.source_assistant._get_tmdb_available_providers_raw", return_value=[]), \
+         patch("emuwarr.services.media_info_service.build_mediainfo_report", return_value=_MI_OK):
         item_id = _seed_item(client, auth_headers, title="Dune", path=str(f))
         resp = client.get(f"/api/library/{item_id}/nomenclature/fields", headers=auth_headers)
     assert resp.status_code == 200
@@ -101,7 +101,7 @@ def test_preview_fields_requires_auth(client):
 
 
 def test_preview_fields_webdl(client, auth_headers):
-    with patch("emuwarez_uploadrr.services.source_assistant._get_tmdb_available_providers_raw", return_value=["NF", "AMZN"]):
+    with patch("emuwarr.services.source_assistant._get_tmdb_available_providers_raw", return_value=["NF", "AMZN"]):
         item_id = _seed_item(client, auth_headers, title="Pelicula")
         fields = {
             "title": "Pelicula",
@@ -137,7 +137,7 @@ def _preview_webdl(client, auth_headers, item_id, query=""):
 
 def test_preview_fields_pide_proveedores_a_tmdb_por_defecto(client, auth_headers):
     item_id = _seed_item(client, auth_headers, title="Pelicula")
-    with patch("emuwarez_uploadrr.web.api.nomenclature.get_tmdb_available_providers",
+    with patch("emuwarr.web.api.nomenclature.get_tmdb_available_providers",
                return_value=["NF"]) as tmdb:
         resp = _preview_webdl(client, auth_headers, item_id)
     assert resp.status_code == 200
@@ -148,7 +148,7 @@ def test_preview_fields_pide_proveedores_a_tmdb_por_defecto(client, auth_headers
 def test_preview_fields_sin_proveedores_no_llama_a_tmdb(client, auth_headers):
     """El asistente de subida llama en cada edición y no usa los proveedores."""
     item_id = _seed_item(client, auth_headers, title="Pelicula")
-    with patch("emuwarez_uploadrr.web.api.nomenclature.get_tmdb_available_providers",
+    with patch("emuwarr.web.api.nomenclature.get_tmdb_available_providers",
                return_value=["NF"]) as tmdb:
         resp = _preview_webdl(client, auth_headers, item_id, "?provider_options=false")
     assert resp.status_code == 200
@@ -164,7 +164,7 @@ def test_save_fields_requires_auth(client):
 
 
 def test_save_fields_creates_proposal(client, auth_headers):
-    with patch("emuwarez_uploadrr.services.source_assistant._get_tmdb_available_providers_raw", return_value=[]):
+    with patch("emuwarr.services.source_assistant._get_tmdb_available_providers_raw", return_value=[]):
         item_id = _seed_item(client, auth_headers, title="SaveTest")
         fields = {
             "title": "SaveTest",
@@ -195,8 +195,8 @@ def test_save_fields_creates_proposal(client, auth_headers):
     # even though the user had just filled them in. It also wrote `source`
     # into a `source_final` column nobody reads instead of the real `source`
     # column build_nomenclature_proposal()/the job detail page both use.
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.web.runtime import _db_path
+    from emuwarr.database import connect, init_db
+    from emuwarr.web.runtime import _db_path
     with connect(_db_path()) as conn:
         init_db(conn)
         row = conn.execute(
@@ -224,7 +224,7 @@ def test_get_fields_pasa_el_idioma_elegido_para_una_pista(client, auth_headers):
     def _campos(item_id, conn=None, idiomas_audio=None, **_):
         visto["idiomas"] = idiomas_audio
         return {"library_item_id": item_id, "fields": {}}
-    with patch("emuwarez_uploadrr.web.api.nomenclature.build_editable_nomenclature_fields", side_effect=_campos):
+    with patch("emuwarr.web.api.nomenclature.build_editable_nomenclature_fields", side_effect=_campos):
         r = client.get('/api/library/1/nomenclature/fields?idiomas={"2":"spa","3":"xx"}', headers=auth_headers)
         assert r.status_code == 200 and visto["idiomas"] == {2: "spa"}
         client.get("/api/library/1/nomenclature/fields?idiomas=no-es-json", headers=auth_headers)
@@ -233,15 +233,15 @@ def test_get_fields_pasa_el_idioma_elegido_para_una_pista(client, auth_headers):
 
 def test_guardar_sin_tag_deja_el_nombre_sin_grupo(client, auth_headers):
     """«Sin Tag» en el asistente manda tag vacío: ni el nombre ni la propuesta guardada llevan grupo."""
-    with patch("emuwarez_uploadrr.services.source_assistant._get_tmdb_available_providers_raw", return_value=[]):
+    with patch("emuwarr.services.source_assistant._get_tmdb_available_providers_raw", return_value=[]):
         item_id = _seed_item(client, auth_headers, title="SinTag")
         fields = {"title": "SinTag", "year": "2024", "resolution": "1080p", "source": "BluRay", "provider": None,
                   "video_codec": "H.265", "audio_summary": "DTS-HD", "subs": "SUBS", "tag": ""}
         data = client.post(f"/api/library/{item_id}/nomenclature/save-fields",
                            json={"fields": fields}, headers=auth_headers).json()
     assert data["torrent_name"].endswith(" SUBS")
-    from emuwarez_uploadrr.database import connect
-    from emuwarez_uploadrr.web.runtime import _db_path
+    from emuwarr.database import connect
+    from emuwarr.web.runtime import _db_path
     with connect(_db_path()) as conn:
         fila = conn.execute("SELECT release_tag, proposed_filename FROM nomenclature_proposals "
                             "WHERE library_item_id = ? ORDER BY id DESC LIMIT 1", (item_id,)).fetchone()

@@ -25,7 +25,7 @@ def _insert(conn, title, **kwargs):
 
 
 def test_count_matches_list_length_with_nomenclature_filter(db_conn):
-    from emuwarez_uploadrr.services.library import list_library, count_library
+    from emuwarr.services.library import list_library, count_library
     _insert(db_conn, "Adapted", nomenclature_status="Correcta")
     _insert(db_conn, "Not adapted", nomenclature_status="No adaptada")
     _insert(db_conn, "Also not adapted", nomenclature_status="No adaptada")
@@ -37,7 +37,7 @@ def test_count_matches_list_length_with_nomenclature_filter(db_conn):
 
 
 def test_count_matches_list_length_with_request_filter(db_conn):
-    from emuwarez_uploadrr.services.library import list_library, count_library
+    from emuwarr.services.library import list_library, count_library
     _insert(db_conn, "Has request", request_status="Compatible")
     _insert(db_conn, "No request", request_status="Sin petición")
 
@@ -48,7 +48,7 @@ def test_count_matches_list_length_with_request_filter(db_conn):
 
 
 def test_count_matches_list_length_with_origin_filter(db_conn):
-    from emuwarez_uploadrr.services.library import list_library, count_library
+    from emuwarr.services.library import list_library, count_library
     _insert(db_conn, "Radarr item", instance_type="radarr")
     _insert(db_conn, "Sonarr item 1", instance_type="sonarr")
     _insert(db_conn, "Sonarr item 2", instance_type="sonarr")
@@ -60,7 +60,7 @@ def test_count_matches_list_length_with_origin_filter(db_conn):
 
 
 def test_count_matches_list_length_with_instance_id_filter(db_conn):
-    from emuwarez_uploadrr.services.library import list_library, count_library
+    from emuwarr.services.library import list_library, count_library
     _insert(db_conn, "Instance 1 item", instance_id=1)
     _insert(db_conn, "Instance 2 item A", instance_id=2)
     _insert(db_conn, "Instance 2 item B", instance_id=2)
@@ -72,7 +72,7 @@ def test_count_matches_list_length_with_instance_id_filter(db_conn):
 
 
 def test_not_available_sentinel_matches_all_missing_statuses(db_conn):
-    from emuwarez_uploadrr.services.library import list_library, count_library, NOT_AVAILABLE_STATUS_FILTER
+    from emuwarr.services.library import list_library, count_library, NOT_AVAILABLE_STATUS_FILTER
     _insert(db_conn, "Available", local_status="Disponible")
     _insert(db_conn, "Missing", local_status="Faltante")
     _insert(db_conn, "Queued", local_status="En cola")
@@ -87,7 +87,7 @@ def test_not_available_sentinel_matches_all_missing_statuses(db_conn):
 
 
 def test_count_matches_list_length_with_combined_filters(db_conn):
-    from emuwarez_uploadrr.services.library import list_library, count_library
+    from emuwarr.services.library import list_library, count_library
     _insert(db_conn, "Match", item_type="movie", nomenclature_status="No adaptada", instance_type="radarr")
     _insert(db_conn, "Wrong type", item_type="series", nomenclature_status="No adaptada", instance_type="radarr")
     _insert(db_conn, "Wrong nomenclature", item_type="movie", nomenclature_status="Correcta", instance_type="radarr")
@@ -110,7 +110,7 @@ def _insert_with_parent(conn, title, item_type, parent_id=None):
 
 
 def test_parent_id_top_level_sentinel_excludes_children(db_conn):
-    from emuwarez_uploadrr.services.library import list_library, count_library, TOP_LEVEL_PARENT_FILTER
+    from emuwarr.services.library import list_library, count_library, TOP_LEVEL_PARENT_FILTER
     _insert_with_parent(db_conn, "Movie", "movie")
     series_id = _insert_with_parent(db_conn, "Series", "series")
     _insert_with_parent(db_conn, "Season 1", "season", parent_id=series_id)
@@ -126,7 +126,7 @@ def test_parent_id_zero_sentinel_is_not_treated_as_no_filter(db_conn):
     """Regression guard: parent_id=0 must mean 'top level only', never
     'no filter at all' (which a bare `if parent_id:` check would wrongly
     do, since 0 is falsy in Python)."""
-    from emuwarez_uploadrr.services.library import count_library, TOP_LEVEL_PARENT_FILTER
+    from emuwarr.services.library import count_library, TOP_LEVEL_PARENT_FILTER
     _insert_with_parent(db_conn, "Movie", "movie")
     series_id = _insert_with_parent(db_conn, "Series", "series")
     _insert_with_parent(db_conn, "Season 1", "season", parent_id=series_id)
@@ -138,7 +138,7 @@ def test_parent_id_zero_sentinel_is_not_treated_as_no_filter(db_conn):
 
 
 def test_parent_id_filter_returns_only_children(db_conn):
-    from emuwarez_uploadrr.services.library import list_library, count_library
+    from emuwarr.services.library import list_library, count_library
     series_id = _insert_with_parent(db_conn, "Series", "series")
     season_id = _insert_with_parent(db_conn, "Season 1", "season", parent_id=series_id)
     _insert_with_parent(db_conn, "Episode 1", "episode", parent_id=season_id)

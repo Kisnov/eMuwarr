@@ -14,10 +14,10 @@ import httpx
 
 import pytest
 
-from emuwarez_uploadrr.i18n import set_language
-from emuwarez_uploadrr.integrations import http_cliente
-from emuwarez_uploadrr.services import screenshot_health as sh
-from emuwarez_uploadrr.services.upload_execution import capturas_alojadas as ca
+from emuwarr.i18n import set_language
+from emuwarr.integrations import http_cliente
+from emuwarr.services import screenshot_health as sh
+from emuwarr.services.upload_execution import capturas_alojadas as ca
 from tests.test_capturas_alojadas import _nobs, _peli_subida, _sembrado
 
 PUBLIC_IP = "93.184.216.34"
@@ -379,7 +379,7 @@ def test_the_task_warns_once_about_new_ones(db_conn, tmp_path, monkeypatch):
 
 
 def test_the_bell_note_is_written_with_the_rows(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import notification_center
+    from emuwarr.services import notification_center
     _saved(db_conn, tmp_path)
     forwarded = []
     monkeypatch.setattr(notification_center, "forward", lambda conn, kind, *a, **kw: forwarded.append(
@@ -409,7 +409,7 @@ def test_a_second_run_while_one_asks_skips(db_conn, tmp_path):
 
 
 def test_the_task_is_scheduled_weekly():
-    from emuwarez_uploadrr.services.scheduler import DEFAULT_TASKS, TASK_SCREENSHOTS, _EXECUTORS
+    from emuwarr.services.scheduler import DEFAULT_TASKS, TASK_SCREENSHOTS, _EXECUTORS
     row = next(r for r in DEFAULT_TASKS if r[0] == TASK_SCREENSHOTS)
     assert row[3] == 10080 and TASK_SCREENSHOTS in _EXECUTORS
 
@@ -471,7 +471,7 @@ def test_a_kept_preparation_loses_only_its_dead_screenshots(db_conn, tmp_path):
 
 
 def test_the_open_detail_is_told_when_its_screenshots_change(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import events
+    from emuwarr.services import events
     _u, _r, _i, job = _saved(db_conn, tmp_path)
     seen = []
     monkeypatch.setattr(events, "publish", lambda kind, data=None: seen.append((kind, data)))
@@ -482,7 +482,7 @@ def test_the_open_detail_is_told_when_its_screenshots_change(db_conn, tmp_path, 
 
 
 def test_the_bell_note_stays_out_of_the_chats_by_default():
-    from emuwarez_uploadrr.services.notification_center import SOLO_UI_POR_DEFECTO
+    from emuwarr.services.notification_center import SOLO_UI_POR_DEFECTO
     assert "capturas_caidas" in SOLO_UI_POR_DEFECTO
 
 
@@ -670,7 +670,7 @@ def test_an_upload_deleted_while_asking_is_skipped(db_conn, tmp_path):
     _u, _r, _i, job = _saved(db_conn, tmp_path)
 
     def gone_and_deleted(url, direct):
-        from emuwarez_uploadrr.database import db
+        from emuwarr.database import db
         with db() as other:  # the user deletes it from the page while the check asks
             other.execute("DELETE FROM upload_artifacts WHERE upload_job_id = ?", (job,))
             other.execute("DELETE FROM upload_jobs WHERE id = ?", (job,))
@@ -681,7 +681,7 @@ def test_an_upload_deleted_while_asking_is_skipped(db_conn, tmp_path):
 
 
 def test_a_failed_note_keeps_nothing(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import notification_center
+    from emuwarr.services import notification_center
     _saved(db_conn, tmp_path)
 
     def broken(*a, **kw):
@@ -699,7 +699,7 @@ def _cursor(conn):
 
 
 def test_a_failed_pass_keeps_the_cursor_where_it_was(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import notification_center
+    from emuwarr.services import notification_center
     _saved(db_conn, tmp_path)
     _one_url_each(db_conn)
     clock = itertools.count()  # each request one second: only the first two fit in the budget
@@ -733,7 +733,7 @@ def test_the_summary_counts_this_run_only(db_conn, tmp_path):
 
 
 def test_a_saved_bell_selection_gets_the_note_once(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services.settings import get_setting_raw, set_setting
+    from emuwarr.services.settings import get_setting_raw, set_setting
     set_setting(db_conn, "notify.ui.events", "version_available")
     db_conn.commit()
     sh.bell_takes_the_note_once(db_conn)  # at startup, before Settings can save anything
@@ -747,7 +747,7 @@ def test_a_saved_bell_selection_gets_the_note_once(db_conn, tmp_path, monkeypatc
 
 
 def test_the_app_start_turns_the_note_on():
-    from emuwarez_uploadrr.web import app as web_app
+    from emuwarr.web import app as web_app
     assert "_bell_defaults()" in inspect.getsource(web_app._lifespan)
 
 
@@ -936,8 +936,8 @@ def test_a_host_that_answered_with_an_error_isnt_a_host_that_doesnt_answer(db_co
 
 
 def test_the_bell_keeps_a_selection_saved_meanwhile(db_conn):
-    from emuwarez_uploadrr import database
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr import database
+    from emuwarr.services.settings import set_setting
     set_setting(db_conn, "notify.ui.events", "version_available")
     db_conn.commit()
     real_execute = db_conn.execute
@@ -1163,7 +1163,7 @@ def test_a_screenshot_cut_by_the_time_is_asked_whole_next_run(db_conn, tmp_path,
 
 def test_the_scan_runs_last_in_its_tick(isolated_db, monkeypatch):
     # It waits on outside hosts for up to its budget: a backup or maintenance due in the same tick goes first.
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.services import scheduler
     order: list[str] = []
     monkeypatch.setattr(scheduler, "claim_due_tasks",
                         lambda conn: [scheduler.TASK_SCREENSHOTS, scheduler.TASK_BACKUP, scheduler.TASK_MAINTENANCE])
@@ -1301,8 +1301,8 @@ def test_a_shared_link_asked_by_two_threads_is_one_request(db_conn, tmp_path, mo
 
 def test_an_overlapping_run_leaves_the_schedule_alone(isolated_db, monkeypatch):
     # "Run now" while the weekly scan is going: the second caller must not retire the first one's claim.
-    from emuwarez_uploadrr.database import connect, db_path, init_db
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.database import connect, db_path, init_db
+    from emuwarr.services import scheduler
     conn = connect(db_path())
     init_db(conn)
     try:

@@ -1,8 +1,8 @@
 """The source assistant's warnings, and TMDb's, in English."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.i18n import set_language
-from emuwarez_uploadrr.services.source_assistant import aviso_source_encode
+from emuwarr.i18n import set_language
+from emuwarr.services.source_assistant import aviso_source_encode
 
 _ENCODE = {"from_name": "BDRemux", "from_radarr": "BluRay", "encoder": "x264"}
 
@@ -14,8 +14,8 @@ def test_spanish_stays_the_default():
 
 
 def test_the_source_assistant_warnings_in_english(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.tmdb_titles import resolve_localized_title
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.tmdb_titles import resolve_localized_title
 
     set_language("en")
     assert aviso_source_encode(_ENCODE, "BDRemux") == (

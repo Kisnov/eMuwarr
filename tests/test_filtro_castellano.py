@@ -14,8 +14,8 @@ import itertools
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services.library import list_library, library_filter_values
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.services.library import list_library, library_filter_values
 
 # Los 9 estados posibles: cada lado puede ser sí, no, o sin leer.
 COMBINACIONES = list(itertools.product([1, 0, None], repeat=2))

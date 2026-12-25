@@ -7,9 +7,9 @@ import subprocess
 
 import pytest
 
-from emuwarez_uploadrr.i18n import set_language
-from emuwarez_uploadrr.services import spam_signatures as ss
-from emuwarez_uploadrr.services import upload_checks as uc
+from emuwarr.i18n import set_language
+from emuwarr.services import spam_signatures as ss
+from emuwarr.services import upload_checks as uc
 
 
 # ---- what is a signature -------------------------------------------------------------------------------------------
@@ -168,8 +168,8 @@ def test_english_text():
 
 @pytest.fixture
 def db_conn(isolated_db, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import upload_folder
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
@@ -187,7 +187,7 @@ def _movie(conn, path) -> int:
 
 
 def test_upload_checks_show_a_yellow_check(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
     monkeypatch.setattr(media_info_service, "cached_track_notices", lambda path: {"spam_signatures": FINDINGS})
@@ -201,7 +201,7 @@ def test_upload_checks_show_a_yellow_check(db_conn, tmp_path, monkeypatch):
 
 
 def test_outside_an_mkv_the_title_and_names_stay(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     f = tmp_path / "movie.mp4"
     f.write_bytes(b"x" * 2048)
     monkeypatch.setattr(media_info_service, "cached_track_notices", lambda path: {"spam_signatures": FINDINGS[:1]})
@@ -211,7 +211,7 @@ def test_outside_an_mkv_the_title_and_names_stay(db_conn, tmp_path, monkeypatch)
 
 
 def test_an_explicit_empty_tag_is_no_group(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
     monkeypatch.setattr(media_info_service, "cached_track_notices", lambda path: {"spam_signatures": FINDINGS[2:3]})
@@ -224,7 +224,7 @@ def test_an_explicit_empty_tag_is_no_group(db_conn, tmp_path, monkeypatch):
 
 
 def test_through_a_symbolic_link_the_title_and_names_stay(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
     monkeypatch.setattr(media_info_service, "cached_track_notices", lambda path: {"spam_signatures": FINDINGS[:1]})
@@ -257,7 +257,7 @@ def test_odd_line_counts_are_no_advert(count):
 
 
 def test_upload_checks_say_nothing_for_a_clean_file(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
     monkeypatch.setattr(media_info_service, "cached_track_notices", lambda path: {})
@@ -288,7 +288,7 @@ def test_a_real_mkv(tmp_path):
     kinds = sorted(f["kind"] for f in ss.findings(info))
     assert kinds == ["ad_subtitle", "attachment", "tag", "title", "track_name"]
     # The report keeps them, and the upload checks read them back from the notice cache without reading the file.
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     report = media_info_service.build_mediainfo_report(str(out))
     assert sorted(f["kind"] for f in report["spam_signatures"]) == kinds
     assert media_info_service.cached_track_notices(str(out))["spam_signatures"] == report["spam_signatures"]
@@ -297,7 +297,7 @@ def test_a_real_mkv(tmp_path):
 def test_a_pack_names_the_episodes_and_skips_each_one_s_own_group(db_conn, tmp_path, monkeypatch):
     """A season pack gets the same yellow check, each sentence once with its episodes; an episode's own group in a
     credit is not someone else's signature, and neither is the Tag chosen for the pack."""
-    from emuwarez_uploadrr.services import media_info_service, season_pack
+    from emuwarr.services import media_info_service, season_pack
     files = [tmp_path / f"S01E0{n}.mkv" for n in (1, 2, 3)]
     for f in files:
         f.write_bytes(b"x" * 2048)

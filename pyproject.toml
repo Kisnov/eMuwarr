@@ -1,6 +1,6 @@
 [project]
 name = "emuwarr"
-# La versión la declara el paquete (emuwarez_uploadrr/__init__.py) y aquí se
+# La versión la declara el paquete (emuwarr/__init__.py) y aquí se
 # lee de ahí: estaba escrita en tres sitios con dos valores distintos, así que
 # /api/health decía 0.1.0 mientras el código decía 0.2.0.
 dynamic = ["version"]
@@ -43,16 +43,17 @@ dev = [
 browser = ["playwright>=1.66.1"]
 
 [project.scripts]
-emuwarr = "emuwarez_uploadrr.cli:main"
-emuwarez-uploader = "emuwarez_uploadrr.cli:main"
+emuwarr = "emuwarr.cli:main"
+# The old name of the command, for whoever still calls it.
+emuwarez-uploader = "emuwarr.cli:main"
 
 [tool.setuptools.dynamic]
-version = {attr = "emuwarez_uploadrr.__version__"}
+version = {attr = "emuwarr.__version__"}
 
 # Sin esto, en un clon setuptools ve también frontend/ como paquete y se niega
 # a instalar ("Multiple top-level packages discovered in a flat-layout").
 [tool.setuptools.packages.find]
-include = ["emuwarez_uploadrr*"]
+include = ["emuwarr*"]
 
 # Los tests de la app. Los de Uploadrr se pasan desde uploadrr/, con su propio conftest (job uploadrr del CI).
 [tool.pytest.ini_options]

@@ -1,4 +1,4 @@
-"""Unit tests for emuwarez_uploadrr/services/notifications.py (Phase 11A).
+"""Unit tests for emuwarr/services/notifications.py (Phase 11A).
 
 All HTTP calls are mocked — no real Discord/Telegram traffic.
 """
@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 
-from emuwarez_uploadrr.services.notifications import send_discord, send_discord_test, send_telegram, send_telegram_test
+from emuwarr.services.notifications import send_discord, send_discord_test, send_telegram, send_telegram_test
 from tests.http_falso import falla_conexion, respuesta, servidor_falso, tiempo_agotado
 
 
@@ -220,7 +220,7 @@ def test_discord_no_menciona_a_nadie_aunque_el_texto_lleve_everyone():
 
 def test_discord_429_reintenta_una_vez_tras_la_espera(monkeypatch):
     esperas: list[float] = []
-    monkeypatch.setattr("emuwarez_uploadrr.services.notifications.time.sleep", esperas.append)
+    monkeypatch.setattr("emuwarr.services.notifications.time.sleep", esperas.append)
     with servidor_falso(respuesta(429, headers={"Retry-After": "1.5"}), _mock_response(204)) as servidor:
         r = send_discord("https://discord.com/api/webhooks/123/abc", "hola")
     assert r["ok"] is True
@@ -230,7 +230,7 @@ def test_discord_429_reintenta_una_vez_tras_la_espera(monkeypatch):
 
 def test_telegram_429_reintenta_con_la_espera_del_cuerpo(monkeypatch):
     esperas: list[float] = []
-    monkeypatch.setattr("emuwarez_uploadrr.services.notifications.time.sleep", esperas.append)
+    monkeypatch.setattr("emuwarr.services.notifications.time.sleep", esperas.append)
     limite = respuesta(429, json={"ok": False, "error_code": 429, "parameters": {"retry_after": 3}})
     with servidor_falso(limite, _mock_response(200, b'{"ok": true}')) as servidor:
         r = send_telegram("123456:ABC", "-100123", "hola")
@@ -241,7 +241,7 @@ def test_telegram_429_reintenta_con_la_espera_del_cuerpo(monkeypatch):
 
 def test_429_con_una_espera_larga_no_se_queda_esperando(monkeypatch):
     esperas: list[float] = []
-    monkeypatch.setattr("emuwarez_uploadrr.services.notifications.time.sleep", esperas.append)
+    monkeypatch.setattr("emuwarr.services.notifications.time.sleep", esperas.append)
     with servidor_falso(respuesta(429, json={"retry_after": 60})) as servidor:
         r = send_discord("https://discord.com/api/webhooks/123/abc", "hola")
     assert r["ok"] is False
@@ -251,7 +251,7 @@ def test_429_con_una_espera_larga_no_se_queda_esperando(monkeypatch):
 
 def test_429_solo_se_reintenta_una_vez(monkeypatch):
     esperas: list[float] = []
-    monkeypatch.setattr("emuwarez_uploadrr.services.notifications.time.sleep", esperas.append)
+    monkeypatch.setattr("emuwarr.services.notifications.time.sleep", esperas.append)
     with servidor_falso(respuesta(429, headers={"Retry-After": "1"})) as servidor:
         r = send_discord("https://discord.com/api/webhooks/123/abc", "hola")
     assert r["ok"] is False

@@ -8,10 +8,10 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.integrations.base import extract_backdrop_url, extract_poster_url
-from emuwarez_uploadrr.integrations.radarr import movie_to_library_item
-from emuwarez_uploadrr.integrations.sonarr import episode_to_library_item, series_to_library_item
+from emuwarr.database import connect, init_db
+from emuwarr.integrations.base import extract_backdrop_url, extract_poster_url
+from emuwarr.integrations.radarr import movie_to_library_item
+from emuwarr.integrations.sonarr import episode_to_library_item, series_to_library_item
 
 
 # ---------------------------------------------------------------------------
@@ -129,8 +129,8 @@ def mem_conn():
 
 
 def test_sync_radarr_persists_poster_url(mem_conn):
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     movies = [{
@@ -141,8 +141,8 @@ def test_sync_radarr_persists_poster_url(mem_conn):
     }]
 
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 
@@ -151,15 +151,15 @@ def test_sync_radarr_persists_poster_url(mem_conn):
 
 
 def test_sync_radarr_without_images_leaves_poster_null(mem_conn):
-    from emuwarez_uploadrr.services.library import sync_instance
-    from emuwarez_uploadrr.services.instances import list_instances
+    from emuwarr.services.library import sync_instance
+    from emuwarr.services.instances import list_instances
     instance = list_instances(mem_conn)[0]
 
     movies = [{"id": 2, "title": "No Poster", "year": 2020}]
 
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         sync_instance(mem_conn, instance)
 

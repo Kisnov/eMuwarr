@@ -4,8 +4,8 @@ from __future__ import annotations
 import pathlib
 from unittest.mock import patch
 
-from emuwarez_uploadrr.i18n import set_language
-from emuwarez_uploadrr.services import media_info_service as svc
+from emuwarr.i18n import set_language
+from emuwarr.services import media_info_service as svc
 
 _INFO = {"media": {"track": [
     {"@type": "General"},
@@ -67,8 +67,8 @@ def test_the_cached_report_follows_the_language(tmp_path):
 
 def test_the_nomenclature_reads_the_rows_in_english_too(tmp_path):
     """nomenclature.py looks the codec and subtitle rows up by their label: it must find them in either language."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.nomenclature import build_nomenclature_proposal
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.nomenclature import build_nomenclature_proposal
 
     f = _file(tmp_path)
     conn = connect(tmp_path / "t.db")

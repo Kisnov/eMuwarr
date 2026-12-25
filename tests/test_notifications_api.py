@@ -19,7 +19,7 @@ def test_telegram_test_requires_auth(client):
 
 
 def test_discord_not_configured(client, auth_headers):
-    with patch("emuwarez_uploadrr.services.notifications.send_discord_test") as mock_svc:
+    with patch("emuwarr.services.notifications.send_discord_test") as mock_svc:
         mock_svc.return_value = {"ok": False, "service": "discord", "status": "not_configured", "message": "No webhook", "details": {}}
         resp = client.post("/api/notifications/test/discord", json={}, headers=auth_headers)
     assert resp.status_code == 200
@@ -29,7 +29,7 @@ def test_discord_not_configured(client, auth_headers):
 
 
 def test_discord_uses_body_webhook_when_provided(client, auth_headers):
-    with patch("emuwarez_uploadrr.services.notifications.send_discord_test") as mock_svc:
+    with patch("emuwarr.services.notifications.send_discord_test") as mock_svc:
         mock_svc.return_value = {"ok": True, "service": "discord", "status": "sent", "message": "OK", "details": {}}
         resp = client.post(
             "/api/notifications/test/discord",
@@ -43,7 +43,7 @@ def test_discord_uses_body_webhook_when_provided(client, auth_headers):
 
 def test_discord_falls_back_to_stored_webhook(client, auth_headers):
     client.put("/api/settings", json={"notify_discord_webhook_url": "https://discord.com/api/webhooks/2/xyz"}, headers=auth_headers)
-    with patch("emuwarez_uploadrr.services.notifications.send_discord_test") as mock_svc:
+    with patch("emuwarr.services.notifications.send_discord_test") as mock_svc:
         mock_svc.return_value = {"ok": True, "service": "discord", "status": "sent", "message": "OK", "details": {}}
         resp = client.post("/api/notifications/test/discord", json={}, headers=auth_headers)
     assert resp.status_code == 200
@@ -51,7 +51,7 @@ def test_discord_falls_back_to_stored_webhook(client, auth_headers):
 
 
 def test_telegram_not_configured(client, auth_headers):
-    with patch("emuwarez_uploadrr.services.notifications.send_telegram_test") as mock_svc:
+    with patch("emuwarr.services.notifications.send_telegram_test") as mock_svc:
         mock_svc.return_value = {"ok": False, "service": "telegram", "status": "not_configured", "message": "No token", "details": {}}
         resp = client.post("/api/notifications/test/telegram", json={}, headers=auth_headers)
     assert resp.status_code == 200
@@ -59,7 +59,7 @@ def test_telegram_not_configured(client, auth_headers):
 
 
 def test_telegram_uses_body_values_when_provided(client, auth_headers):
-    with patch("emuwarez_uploadrr.services.notifications.send_telegram_test") as mock_svc:
+    with patch("emuwarr.services.notifications.send_telegram_test") as mock_svc:
         mock_svc.return_value = {"ok": True, "service": "telegram", "status": "sent", "message": "OK", "details": {}}
         resp = client.post(
             "/api/notifications/test/telegram",
@@ -76,7 +76,7 @@ def test_telegram_falls_back_to_stored_values(client, auth_headers):
         json={"notify_telegram_bot_token": "999:STORED", "notify_telegram_chat_id": "-100111"},
         headers=auth_headers,
     )
-    with patch("emuwarez_uploadrr.services.notifications.send_telegram_test") as mock_svc:
+    with patch("emuwarr.services.notifications.send_telegram_test") as mock_svc:
         mock_svc.return_value = {"ok": True, "service": "telegram", "status": "sent", "message": "OK", "details": {}}
         resp = client.post("/api/notifications/test/telegram", json={}, headers=auth_headers)
     assert resp.status_code == 200
@@ -84,7 +84,7 @@ def test_telegram_falls_back_to_stored_values(client, auth_headers):
 
 
 def test_discord_response_never_contains_full_secret(client, auth_headers):
-    with patch("emuwarez_uploadrr.services.notifications.send_discord_test") as mock_svc:
+    with patch("emuwarr.services.notifications.send_discord_test") as mock_svc:
         mock_svc.return_value = {"ok": True, "service": "discord", "status": "sent", "message": "OK", "details": {}}
         resp = client.post(
             "/api/notifications/test/discord",
@@ -112,9 +112,9 @@ def test_feed_empty_by_default(client, auth_headers):
 
 def _emit(event_type="upload_completed", title="Subida completada", body="x"):
     """Store a notification directly via the service (no external dispatch)."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.web.runtime import _db_path
-    from emuwarez_uploadrr.services import notification_center as nc
+    from emuwarr.database import connect, init_db
+    from emuwarr.web.runtime import _db_path
+    from emuwarr.services import notification_center as nc
     conn = connect(_db_path())
     init_db(conn)
     try:
@@ -147,7 +147,7 @@ def test_feed_mark_all_read(client, auth_headers):
 
 
 def test_settings_expose_event_types_and_default_all_enabled(client, auth_headers):
-    from emuwarez_uploadrr.services.notification_center import SOLO_UI_POR_DEFECTO
+    from emuwarr.services.notification_center import SOLO_UI_POR_DEFECTO
 
     s = client.get("/api/settings", headers=auth_headers).json()
     codes = {e["code"] for e in s["notify_event_types"]}
@@ -164,8 +164,8 @@ def test_settings_expose_event_types_and_default_all_enabled(client, auth_header
 
 def test_el_aviso_de_version_llega_a_la_campana_pero_no_a_los_bots(client, auth_headers):
     """Lo pedido: activado por defecto en la interfaz, no en los bots."""
-    from emuwarez_uploadrr.services.notification_center import channel_events
-    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarr.services.notification_center import channel_events
+    from emuwarr.database import connect, db_path
 
     conn = connect(db_path())
     try:
@@ -178,8 +178,8 @@ def test_el_aviso_de_version_llega_a_la_campana_pero_no_a_los_bots(client, auth_
 
 def test_una_seleccion_vacia_guardada_no_recibe_eventos(client, auth_headers):
     """Vaciar todas las casillas de un canal es una elección: no se lee como «sin configurar»."""
-    from emuwarez_uploadrr.services.notification_center import channel_events
-    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarr.services.notification_center import channel_events
+    from emuwarr.database import connect, db_path
 
     resp = client.put("/api/settings", json={"notify_ui_events": [], "notify_discord_events": []}, headers=auth_headers)
     assert resp.status_code == 200
@@ -245,9 +245,9 @@ def test_subida_preparada_de_una_tanda_de_mas_de_mil_capitulos(client, auth_head
 
 def test_subida_preparada_es_solo_para_la_campana(client, auth_headers):
     """Que el asistente haya terminado solo le sirve a quien tiene la aplicación abierta: no va a Discord ni Telegram."""
-    from emuwarez_uploadrr.database import connect
-    from emuwarez_uploadrr.services.notification_center import channel_events
-    from emuwarez_uploadrr.web.runtime import _db_path
+    from emuwarr.database import connect
+    from emuwarr.services.notification_center import channel_events
+    from emuwarr.web.runtime import _db_path
 
     conn = connect(_db_path())
     try:
@@ -268,8 +268,8 @@ def test_subida_preparada_con_la_pasada_cortada_lo_dice(client, auth_headers):
 
 def test_quien_ya_guardo_sus_eventos_de_la_campana_recibe_el_de_subida_preparada(isolated_db):
     """Una selección guardada es una lista cerrada: sin la migración, el aviso nuevo no llegaría nunca a la campana."""
-    from emuwarez_uploadrr.database import connect, init_db, set_state
-    from emuwarez_uploadrr.services.notification_center import channel_events
+    from emuwarr.database import connect, init_db, set_state
+    from emuwarr.services.notification_center import channel_events
 
     conn = connect()
     init_db(conn)
@@ -285,9 +285,9 @@ def test_quien_ya_guardo_sus_eventos_de_la_campana_recibe_el_de_subida_preparada
 
 
 def test_saved_bell_selection_receives_intake_notice(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db, set_state
-    from emuwarez_uploadrr.services.notification_center import channel_events
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import connect, init_db, set_state
+    from emuwarr.services.notification_center import channel_events
+    from emuwarr.services.settings import set_setting
 
     conn = connect()
     init_db(conn)

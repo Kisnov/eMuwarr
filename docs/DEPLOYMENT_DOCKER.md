@@ -327,8 +327,8 @@ ficheros, por ejemplo para pasar la instalación a otra máquina; al restaurarlo
 tengas. Guárdalo donde guardarías esas claves.
 
 ```bash
-docker exec emuwarr python3 emuwarez_uploader.py maintenance backup
-docker exec emuwarr python3 emuwarez_uploader.py maintenance backup --include-secrets --confirm RESTAURAR_CONFIG
+docker exec emuwarr emuwarr maintenance backup
+docker exec emuwarr emuwarr maintenance backup --include-secrets --confirm RESTAURAR_CONFIG
 ```
 
 ## 9. Problemas frecuentes
@@ -441,7 +441,7 @@ docker compose up -d
 ### He olvidado la contraseña
 
 ```bash
-docker exec -it emuwarr python3 emuwarez_uploader.py web reset-password --username admin
+docker exec -it emuwarr emuwarr web reset-password --username admin
 ```
 
 Sin terminal (un script), la contraseña nueva puede ir en la variable `EMUWAREZ_ADMIN_PASSWORD`, y entonces no se
@@ -453,8 +453,8 @@ la lee igual.
 
 ```bash
 docker logs emuwarr --tail 50
-docker exec emuwarr python3 emuwarez_uploader.py web doctor
-docker exec emuwarr python3 emuwarez_uploader.py web setup-status
+docker exec emuwarr emuwarr web doctor
+docker exec emuwarr emuwarr web setup-status
 ```
 
 `web doctor` revisa que `/config` sea escribible, la base de datos, el frontend, Uploadrr, las rutas permitidas,

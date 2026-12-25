@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.services.nomenclature import anio_de_temporada, build_nomenclature_proposal
+from emuwarr.services.nomenclature import anio_de_temporada, build_nomenclature_proposal
 
 
 def _serie(conn, *, temporada=17, year=2000):

@@ -18,7 +18,7 @@ import pathlib
 import re
 import tokenize
 
-RAIZ = pathlib.Path(__file__).resolve().parents[1] / "emuwarez_uploadrr"
+RAIZ = pathlib.Path(__file__).resolve().parents[1] / "emuwarr"
 
 # Los únicos que pueden tocar la tabla: la puerta y la capa de base de datos
 # (que implementa la resolución de alias sobre la que se apoya la puerta).
@@ -81,7 +81,7 @@ def test_nadie_consulta_la_tabla_settings_por_su_cuenta():
 
 def test_la_puerta_ofrece_lo_que_hace_falta():
     """Si a la puerta le falta una operación, el siguiente la esquivará."""
-    from emuwarez_uploadrr.services import settings
+    from emuwarr.services import settings
 
     for nombre in ("get_setting_canonical", "get_setting_raw", "set_setting",
                    "set_setting_canonical", "get_configured", "all_settings",
@@ -90,7 +90,7 @@ def test_la_puerta_ofrece_lo_que_hace_falta():
 
 
 def _importa_de_la_web(src: str, paquete: str) -> bool:
-    """Any import of emuwarez_uploadrr.web from module code in `paquete`: absolute, relative at any depth, nested in a
+    """Any import of emuwarr.web from module code in `paquete`: absolute, relative at any depth, nested in a
     function, `import x.web` or `from .. import web`."""
     for nodo in ast.walk(ast.parse(src)):
         if isinstance(nodo, ast.Import):
@@ -103,20 +103,20 @@ def _importa_de_la_web(src: str, paquete: str) -> bool:
             nombres = [base] + [f"{base}.{alias.name}" for alias in nodo.names]
         else:
             continue
-        if any(n == "emuwarez_uploadrr.web" or n.startswith("emuwarez_uploadrr.web.") for n in nombres):
+        if any(n == "emuwarr.web" or n.startswith("emuwarr.web.") for n in nombres):
             return True
     return False
 
 
 def test_la_guarda_de_imports_ve_todas_las_formas():
-    paquete = "emuwarez_uploadrr.services.library"
+    paquete = "emuwarr.services.library"
     for src in ("from ...web.services import x", "from ...web import auth", "from ... import web",
-                "import emuwarez_uploadrr.web", "import emuwarez_uploadrr.web.app as app",
-                "from emuwarez_uploadrr.web.dependencies import require_auth",
+                "import emuwarr.web", "import emuwarr.web.app as app",
+                "from emuwarr.web.dependencies import require_auth",
                 "def f():\n    from ...web.runtime import _db_path\n"):
         assert _importa_de_la_web(src, paquete), src
     for src in ("from ..settings import get_setting_canonical", "from ...webhooks import x",
-                "import emuwarez_uploadrr.webhooks", "from .web import x"):
+                "import emuwarr.webhooks", "from .web import x"):
         assert not _importa_de_la_web(src, paquete), src
 
 
@@ -139,8 +139,8 @@ def test_la_capa_de_dominio_no_importa_de_la_web():
 def test_el_alias_antiguo_se_sigue_resolviendo(isolated_db):
     """La puerta no puede romper una instalación que venga del CLI: sus claves
     están escritas con guion bajo."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
-    from emuwarez_uploadrr.services.settings import get_setting_canonical, get_setting_raw
+    from emuwarr.database import connect, db_path, init_db
+    from emuwarr.services.settings import get_setting_canonical, get_setting_raw
 
     conn = connect(db_path()); init_db(conn)
     try:

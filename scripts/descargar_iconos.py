@@ -26,10 +26,10 @@ from typing import Optional
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
-from emuwarez_uploadrr.constants import EMU_BASE_URL  # noqa: E402
-from emuwarez_uploadrr.integrations import http_cliente  # noqa: E402
-from emuwarez_uploadrr.services.image_hosts import IMAGE_HOSTS  # noqa: E402
-from emuwarez_uploadrr.services.source_assistant import PROVIDER_DOMAINS  # noqa: E402
+from emuwarr.constants import EMU_BASE_URL  # noqa: E402
+from emuwarr.integrations import http_cliente  # noqa: E402
+from emuwarr.services.image_hosts import IMAGE_HOSTS  # noqa: E402
+from emuwarr.services.source_assistant import PROVIDER_DOMAINS  # noqa: E402
 
 CARPETA = RAIZ / "frontend" / "src" / "assets" / "iconos"
 

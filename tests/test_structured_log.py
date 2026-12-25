@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.services.structured_log import MAX_VALUE, format_event, log_event, operation
+from emuwarr.services.structured_log import MAX_VALUE, format_event, log_event, operation
 
 LOGGER = logging.getLogger("emuwarez.test_structured_log")
 SECRET = "abcd1234secretvalue"
@@ -105,7 +105,7 @@ def _task_lines(caplog) -> list[str]:
 
 
 def test_a_scheduled_task_logs_start_and_end(db_conn, caplog):
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.services import scheduler
 
     caplog.set_level(logging.INFO, logger="emuwarez.scheduler")
     tarea = scheduler.TASK_LIBRARY_SYNC
@@ -117,10 +117,10 @@ def test_a_scheduled_task_logs_start_and_end(db_conn, caplog):
 
 
 def test_a_failed_scheduled_task_logs_fail_with_its_masked_error(db_conn, caplog):
-    from emuwarez_uploadrr.services.scheduler import TASK_LIBRARY_SYNC, run_scheduled_task
+    from emuwarr.services.scheduler import TASK_LIBRARY_SYNC, run_scheduled_task
 
     caplog.set_level(logging.INFO, logger="emuwarez.scheduler")
-    with patch("emuwarez_uploadrr.services.library.sync_all",
+    with patch("emuwarr.services.library.sync_all",
                side_effect=RuntimeError(f"GET http://radarr/api?apikey={SECRET}")):
         assert run_scheduled_task(db_conn, TASK_LIBRARY_SYNC)["status"] == "failed"
     fail = _task_lines(caplog)[-1]
@@ -129,7 +129,7 @@ def test_a_failed_scheduled_task_logs_fail_with_its_masked_error(db_conn, caplog
 
 
 def test_frequent_tasks_log_at_debug_unless_they_fail(db_conn, caplog):
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.services import scheduler
 
     caplog.set_level(logging.INFO, logger="emuwarez.scheduler")
     with patch.dict(scheduler._EXECUTORS, {scheduler.TASK_INSTANCE_WATCH: lambda conn: ("completed", "ok")}):
@@ -179,7 +179,7 @@ def test_an_explicit_fail_overrides_an_error_field(caplog):
 
 
 def test_a_busy_task_logs_its_retries_at_debug(db_conn, caplog):
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.services import scheduler
 
     caplog.set_level(logging.INFO, logger="emuwarez.scheduler")
     tarea = scheduler.TASK_EMU_SYNC
@@ -196,7 +196,7 @@ def test_a_busy_task_logs_its_retries_at_debug(db_conn, caplog):
 
 
 def test_a_task_whose_result_cant_be_saved_logs_fail_not_end(db_conn, caplog, monkeypatch):
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.services import scheduler
 
     caplog.set_level(logging.INFO, logger="emuwarez.scheduler")
     tarea = scheduler.TASK_LIBRARY_SYNC
@@ -225,7 +225,7 @@ def _upload_lines(caplog) -> list[str]:
 def test_preparation_end_line_says_how_it_ended(db_conn, job, caplog):
     import time
 
-    from emuwarez_uploadrr.services.upload_queue import _log_fin_de_preparacion
+    from emuwarr.services.upload_queue import _log_fin_de_preparacion
 
     caplog.set_level(logging.INFO, logger="emuwarez.upload")
     _log_fin_de_preparacion(db_conn, job, True, "iniciar", time.monotonic())
@@ -245,7 +245,7 @@ def test_preparation_end_line_says_how_it_ended(db_conn, job, caplog):
 def test_preparation_end_line_never_raises(caplog):
     import time
 
-    from emuwarez_uploadrr.services.upload_queue import _log_fin_de_preparacion
+    from emuwarr.services.upload_queue import _log_fin_de_preparacion
 
     class Cerrada:
         def execute(self, *a):
@@ -255,7 +255,7 @@ def test_preparation_end_line_never_raises(caplog):
 
 
 def test_upload_status_for_the_log_never_raises(job, monkeypatch):
-    from emuwarez_uploadrr.services.upload_execution import ejecucion
+    from emuwarr.services.upload_execution import ejecucion
 
     assert ejecucion._estado_para_el_log(job) == "queued"
     monkeypatch.setattr(ejecucion, "get_upload_job", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
@@ -265,7 +265,7 @@ def test_upload_status_for_the_log_never_raises(job, monkeypatch):
 def _run_upload(tmp_path, jid, *, returncode, stdout):
     from unittest.mock import MagicMock
 
-    from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess
+    from emuwarr.services.upload_execution import _run_uploadrr_subprocess
 
     proc = MagicMock()
     proc.pid = 4242
@@ -279,7 +279,7 @@ def _run_upload(tmp_path, jid, *, returncode, stdout):
 
 
 def test_an_upload_gets_one_closing_line_even_if_a_later_step_fails(db_conn, job, tmp_path, caplog):
-    from emuwarez_uploadrr.services.upload_execution import ejecucion
+    from emuwarr.services.upload_execution import ejecucion
 
     db_conn.execute("UPDATE upload_jobs SET status = 'ready', stage = 'ready' WHERE id = ?", (job,))
     db_conn.commit()
@@ -291,14 +291,14 @@ def test_an_upload_gets_one_closing_line_even_if_a_later_step_fails(db_conn, job
 
 
 def test_a_failed_upload_logs_fail_even_if_the_db_write_fails(db_conn, job, tmp_path, caplog):
-    from emuwarez_uploadrr.services.upload_execution import ejecucion
+    from emuwarr.services.upload_execution import ejecucion
 
     db_conn.execute("UPDATE upload_jobs SET status = 'ready', stage = 'ready' WHERE id = ?", (job,))
     db_conn.commit()
     caplog.set_level(logging.INFO, logger="emuwarez.upload")
     with patch("subprocess.Popen", side_effect=FileNotFoundError("python3")), \
             patch.object(ejecucion, "_finalize_job_status", side_effect=RuntimeError("database is locked")):
-        from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess
+        from emuwarr.services.upload_execution import _run_uploadrr_subprocess
         with pytest.raises(RuntimeError):
             _run_uploadrr_subprocess(job, {"executable": "/nope", "args": [], "cwd": str(tmp_path),
                                            "command_preview": "x"}, [])
@@ -310,7 +310,7 @@ def test_a_cancelled_upload_still_closes_its_line(db_conn, job, tmp_path, caplog
     db_conn.execute("UPDATE upload_jobs SET status = 'cancelled', stage = 'cancelled' WHERE id = ?", (job,))
     db_conn.commit()
     caplog.set_level(logging.INFO, logger="emuwarez.upload")
-    from emuwarez_uploadrr.services.upload_execution.ejecucion import _run_uploadrr_subprocess_body
+    from emuwarr.services.upload_execution.ejecucion import _run_uploadrr_subprocess_body
 
     _run_uploadrr_subprocess_body(job, {"executable": "/usr/bin/python3", "args": [], "cwd": str(tmp_path),
                                         "command_preview": "x"}, [])
@@ -318,7 +318,7 @@ def test_a_cancelled_upload_still_closes_its_line(db_conn, job, tmp_path, caplog
 
 
 def test_a_failed_account_task_doesnt_log_the_other_trackers_stats(db_conn, caplog):
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.services import scheduler
 
     caplog.set_level(logging.INFO, logger="emuwarez.scheduler")
     tarea = scheduler.TASK_EMU_CUENTA
@@ -330,7 +330,7 @@ def test_a_failed_account_task_doesnt_log_the_other_trackers_stats(db_conn, capl
 
 
 def test_a_resend_logs_end_only_once_its_state_is_saved(job, monkeypatch, caplog):
-    from emuwarez_uploadrr.services.upload_execution import reenvio_qbit
+    from emuwarr.services.upload_execution import reenvio_qbit
 
     caplog.set_level(logging.INFO, logger="emuwarez.upload")
     monkeypatch.setattr(reenvio_qbit, "_lanzar", lambda *a, **k: (reenvio_qbit.OK, "hecho"))

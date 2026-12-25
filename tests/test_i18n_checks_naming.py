@@ -2,9 +2,9 @@
 season_pack.py). The Spanish text is covered by test_season_pack.py and the nomenclature tests."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.i18n import set_language
-from emuwarez_uploadrr.services.season_pack import (
+from emuwarr.database import connect, init_db
+from emuwarr.i18n import set_language
+from emuwarr.services.season_pack import (
     _fuente_del_pack, _spanish_errors, aviso_audio_sin_idioma_del_pack, build_season_pack_plan,
 )
 from tests.test_season_pack import _pack_con_proveedores_distintos, _seed_episode, _seed_series_season

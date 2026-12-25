@@ -1,7 +1,7 @@
 """Tests for secrets redaction in upload execution logs."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.services.upload_execution import redact_secrets
+from emuwarr.services.upload_execution import redact_secrets
 
 
 def test_redact_api_token_param():

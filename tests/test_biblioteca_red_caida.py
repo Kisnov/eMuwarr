@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import time
 
-from emuwarez_uploadrr.database import get_state, set_state
-from emuwarez_uploadrr.integrations import tmdb
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import anime_lists, tmdb_titles
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.database import get_state, set_state
+from emuwarr.integrations import tmdb
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import anime_lists, tmdb_titles
+from emuwarr.services.settings import set_setting
 
 from tests import arr_falso
 from tests.arr_falso import RADARR, _o_falla, _peli, _sincroniza

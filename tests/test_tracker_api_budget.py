@@ -7,12 +7,12 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, get_state, init_db, set_state
-from emuwarez_uploadrr.integrations import cliente_unit3d, emu
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import emu_profile
-from emuwarez_uploadrr.services import requests as reqs
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.database import connect, db_path, get_state, init_db, set_state
+from emuwarr.integrations import cliente_unit3d, emu
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import emu_profile
+from emuwarr.services import requests as reqs
+from emuwarr.services.settings import set_setting
 
 CLAVE = "clave-de-prueba"
 

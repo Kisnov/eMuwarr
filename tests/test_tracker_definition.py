@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr import constants
-from emuwarez_uploadrr.services import tracker_definition as td
-from emuwarez_uploadrr.services import trackers
+from emuwarr import constants
+from emuwarr.services import tracker_definition as td
+from emuwarr.services import trackers
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / "uploadrr" / "data" / "trackers"
@@ -115,12 +115,12 @@ def test_what_uploadrr_does_differently_per_tracker_is_in_the_file_too():
 def test_no_tracker_id_can_be_one_of_the_apps_settings_namespaces():
     """A tracker's settings are `<id>.api_key`, `<id>.username`… and its state `<id>.perfil`: an id like `tmdb` would
     share TMDb's key. The keys outside the settings registry are named by each service's own constant."""
-    from emuwarez_uploadrr.services import (
+    from emuwarr.services import (
         account_goals, ai_assistant, maintenance_service, mcp_tokens, path_mapping, scheduler,
         seeding_watch, settings, widget,
     )
-    from emuwarez_uploadrr.services.ajustes_registro import POR_CLAVE
-    from emuwarez_uploadrr.services.library import carpeta
+    from emuwarr.services.ajustes_registro import POR_CLAVE
+    from emuwarr.services.library import carpeta
     keys = {
         *POR_CLAVE, *settings._OTROS_SECRETOS, *settings._PREFIJOS_SECRETOS, *maintenance_service.OPCIONES,
         ai_assistant.ENABLED_SETTING, ai_assistant.API_TYPE_SETTING, ai_assistant.BASE_URL_SETTING,
@@ -151,7 +151,7 @@ def test_a_file_that_does_not_say_its_ids_were_checked_uploads_nothing(tmp_path)
 
 def _installed_at(tmp_path, monkeypatch) -> Path:
     """The app as a package under `tmp_path`: the folder of tracker files it then reads (not made here)."""
-    package = tmp_path / "site-packages" / "emuwarez_uploadrr" / "services"
+    package = tmp_path / "site-packages" / "emuwarr" / "services"
     package.mkdir(parents=True)
     monkeypatch.setattr(trackers, "__file__", str(package / "trackers.py"))
     return tmp_path / "site-packages" / "uploadrr" / "data" / "trackers"
@@ -181,7 +181,7 @@ def test_the_apps_own_copy_is_the_only_one_read(tmp_path, monkeypatch):
 
 def test_the_id_labels_come_from_the_same_bytes_as_the_rows(tmp_path, monkeypatch):
     """Not from the file on disk: one edited while the app runs changes neither the rows nor their labels."""
-    from emuwarez_uploadrr.integrations import emu
+    from emuwarr.integrations import emu
     assert emu._tracker_file("NOBS") == trackers.file_as_read(trackers.NOBS)
     table = json.loads(trackers.file_as_read(trackers.NOBS))
     monkeypatch.setattr(trackers, "definitions_dir", lambda: tmp_path)  # nothing there

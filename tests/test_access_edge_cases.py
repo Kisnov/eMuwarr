@@ -6,9 +6,9 @@ import hashlib
 
 import pytest
 
-from emuwarez_uploadrr.services import backup_service, mcp_tokens
-from emuwarez_uploadrr.web import security
-from emuwarez_uploadrr.web.services import auth_service
+from emuwarr.services import backup_service, mcp_tokens
+from emuwarr.web import security
+from emuwarr.web.services import auth_service
 
 PASSWORD = "TestPass1!secret"
 

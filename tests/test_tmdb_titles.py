@@ -1,11 +1,11 @@
 """Tests for TMDb series-title localization (services/tmdb_titles)."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.services import tmdb_titles
+from emuwarr.services import tmdb_titles
 
 
 def test_localized_default_on_and_toggle(db_conn):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     assert tmdb_titles.series_titles_localized(db_conn) is True  # default ON
     set_setting(db_conn, "tmdb.localize_series_titles", "false")
     assert tmdb_titles.series_titles_localized(db_conn) is False

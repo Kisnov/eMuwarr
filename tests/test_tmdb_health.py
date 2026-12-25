@@ -5,10 +5,10 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, get_json_state, init_db, set_json_state
-from emuwarez_uploadrr.services import tmdb_health
-from emuwarez_uploadrr.services.tmdb_health import STATE_KEY, tmdb_error
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.database import connect, db_path, get_json_state, init_db, set_json_state
+from emuwarr.services import tmdb_health
+from emuwarr.services.tmdb_health import STATE_KEY, tmdb_error
+from emuwarr.services.settings import set_setting
 
 
 @pytest.fixture
@@ -79,7 +79,7 @@ def test_a_stuck_probe_does_not_hold_another_panel_load(conn, monkeypatch):
     import threading
     import time
 
-    from emuwarez_uploadrr.database import connect
+    from emuwarr.database import connect
 
     dentro, seguir = threading.Event(), threading.Event()
     hechas: list[int] = []

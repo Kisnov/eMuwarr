@@ -1,8 +1,8 @@
 """Tests for the Series/Season/Episode hierarchy data model (Phase 1)."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.database import connect, init_db, get_state, SCHEMA_VERSION
-from emuwarez_uploadrr.models import LocalStatus
+from emuwarr.database import connect, init_db, get_state, SCHEMA_VERSION
+from emuwarr.models import LocalStatus
 
 
 def test_library_items_has_hierarchy_columns():

@@ -1,7 +1,7 @@
 """Tests for trailer_check service — post-upload trailer verification."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.services.trailer_check import (
+from emuwarr.services.trailer_check import (
     check_trailer_for_job,
     extract_youtube_trailer_url,
     find_emu_description_file,

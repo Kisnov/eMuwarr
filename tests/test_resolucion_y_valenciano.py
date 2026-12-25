@@ -11,9 +11,9 @@ import pathlib
 
 import pytest
 
-from emuwarez_uploadrr.services.emu_format import (build_audio_string, format_language,
-                                                   format_resolution)
-from emuwarez_uploadrr.services.mkv_remux import lang_display_name
+from emuwarr.services.emu_format import (build_audio_string, format_language,
+                                         format_resolution)
+from emuwarr.services.mkv_remux import lang_display_name
 
 RAIZ = pathlib.Path(__file__).resolve().parents[1]
 
@@ -128,11 +128,11 @@ def test_y_sigue_distinguiendo_el_latino():
     (None, None, None, "UND"),
 ])
 def test_un_solo_traductor_de_idiomas(lang, ietf, titulo, esperado):
-    from emuwarez_uploadrr.services.emu_format import resolve_language
+    from emuwarr.services.emu_format import resolve_language
     assert resolve_language(lang, ietf, titulo) == esperado
 
 
 @pytest.mark.parametrize("raw", ["es-MX", "es-AR / eng", "es-US", "spa-lat"])
 def test_el_latino_no_da_castellano(raw):
-    from emuwarez_uploadrr.services.emu_format import has_castellano
+    from emuwarr.services.emu_format import has_castellano
     assert has_castellano(raw) == 0

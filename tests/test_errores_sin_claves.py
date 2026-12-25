@@ -13,8 +13,8 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.integrations.base import IntegrationError, error_inesperado, tapar_claves, texto_de_error
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.integrations.base import IntegrationError, error_inesperado, tapar_claves, texto_de_error
 from tests.http_falso import falla_conexion
 from tests.segundo_plano import lanzar
 
@@ -110,7 +110,7 @@ def test_el_anillo_de_logs_de_la_interfaz_no_lleva_claves(client, auth_headers):
 def test_el_500_generico_no_devuelve_ni_registra_la_url(client, auth_headers, caplog):
     caplog.set_level(logging.DEBUG)
     cliente = TestClient(client.app, raise_server_exceptions=False)
-    with patch("emuwarez_uploadrr.services.instances.list_instance_rows",
+    with patch("emuwarr.services.instances.list_instance_rows",
                side_effect=RuntimeError(f"fallo en {URL_CON_CLAVE}")):
         resp = cliente.get("/api/instances", headers=auth_headers)
     assert resp.status_code == 500
@@ -136,7 +136,7 @@ def _crear_instancia(client, auth_headers, *, tipo="radarr", nombre="R1", clave=
 def test_sync_de_una_instancia_que_falla_no_devuelve_la_clave(client, auth_headers, caplog):
     caplog.set_level(logging.DEBUG)
     inst = _crear_instancia(client, auth_headers)
-    with patch("emuwarez_uploadrr.services.library.sync._sync_guarded_instance",
+    with patch("emuwarr.services.library.sync._sync_guarded_instance",
                side_effect=RuntimeError(f"fallo en {URL_CON_CLAVE}")):
         run = lanzar(client, auth_headers, f"/api/instances/{inst['id']}/sync")
     assert run["error"] == "Error en sync: fallo en https://host/x?apikey=***"
@@ -144,11 +144,11 @@ def test_sync_de_una_instancia_que_falla_no_devuelve_la_clave(client, auth_heade
 
 
 def test_sync_parcial_de_una_instancia_no_devuelve_la_clave(client, auth_headers, caplog):
-    from emuwarez_uploadrr.services.library import SincronizacionParcial
+    from emuwarr.services.library import SincronizacionParcial
     caplog.set_level(logging.DEBUG)
     inst = _crear_instancia(client, auth_headers)
     parcial = SincronizacionParcial(f"1 serie falló: {URL_CON_CLAVE}", 3, 1)
-    with patch("emuwarez_uploadrr.services.library.sync._sync_guarded_instance", side_effect=parcial):
+    with patch("emuwarr.services.library.sync._sync_guarded_instance", side_effect=parcial):
         run = lanzar(client, auth_headers, f"/api/instances/{inst['id']}/sync")
     assert run["result"]["imported"] == 3
     _limpio(client.get("/api/instances", headers=auth_headers), caplog)
@@ -189,7 +189,7 @@ def test_probar_una_instancia_caida_no_deja_la_clave_en_la_respuesta_ni_en_la_ba
 
 def test_crear_una_instancia_que_no_conecta_no_devuelve_la_clave(client, auth_headers, caplog):
     caplog.set_level(logging.DEBUG)
-    with patch("emuwarez_uploadrr.services.instances.test_connection_params",
+    with patch("emuwarr.services.instances.test_connection_params",
                return_value={"ok": False, "error": f"No se pudo conectar: {URL_CON_CLAVE}"}):
         resp = client.post("/api/instances", headers=auth_headers,
                            json={"type": "radarr", "name": "R2", "url": "http://x:7878", "api_key": SECRETO})
@@ -201,7 +201,7 @@ def test_crear_una_instancia_que_no_conecta_no_devuelve_la_clave(client, auth_he
 def test_editar_una_instancia_con_un_error_no_devuelve_la_clave(client, auth_headers, caplog):
     caplog.set_level(logging.DEBUG)
     inst = _crear_instancia(client, auth_headers)
-    with patch("emuwarez_uploadrr.services.instances.update_instance",
+    with patch("emuwarr.services.instances.update_instance",
                side_effect=ValueError(f"no se pudo guardar {SECRETO}")):
         resp = client.put(f"/api/instances/{inst['id']}", headers=auth_headers,
                           json={"name": "R1", "api_key": SECRETO})
@@ -250,7 +250,7 @@ def test_setup_emu_con_la_red_caida_no_devuelve_la_clave(client, auth_headers, h
 
 def test_setup_instancia_con_un_fallo_inesperado_no_devuelve_la_clave(client, auth_headers, caplog):
     caplog.set_level(logging.DEBUG)
-    with patch("emuwarez_uploadrr.web.services.setup_service.setup_add_instance",
+    with patch("emuwarr.web.services.setup_service.setup_add_instance",
                side_effect=RuntimeError(f"fallo en {URL_CON_CLAVE} con la clave {SECRETO}")):
         resp = client.post("/api/setup/instances", headers=auth_headers,
                            json={"type": "radarr", "name": "R9", "url": "http://x:7878", "api_key": SECRETO})
@@ -297,7 +297,7 @@ def test_probar_radarr_con_la_red_caida_no_devuelve_la_clave(client, auth_header
 
 def test_sync_de_peticiones_con_un_error_de_integracion_no_devuelve_la_clave(client, auth_headers, caplog):
     caplog.set_level(logging.DEBUG)
-    with patch("emuwarez_uploadrr.services.requests.start_requests_sync_background",
+    with patch("emuwarr.services.requests.start_requests_sync_background",
                side_effect=IntegrationError(f"HTTP 500 en {URL_CON_CLAVE}")):
         resp = client.post("/api/requests/sync", headers=auth_headers, json={})
     assert resp.status_code == 502
@@ -307,7 +307,7 @@ def test_sync_de_peticiones_con_un_error_de_integracion_no_devuelve_la_clave(cli
 
 def test_sync_de_biblioteca_con_un_error_no_devuelve_la_clave(client, auth_headers, caplog):
     caplog.set_level(logging.DEBUG)
-    with patch("emuwarez_uploadrr.services.library.sync_all", side_effect=RuntimeError(f"fallo en {URL_CON_CLAVE}")):
+    with patch("emuwarr.services.library.sync_all", side_effect=RuntimeError(f"fallo en {URL_CON_CLAVE}")):
         resp = client.post("/api/sync", headers=auth_headers, json={})
     assert resp.status_code == 500
     assert resp.json()["detail"] == "Error en sync: fallo en https://host/x?apikey=***"
@@ -316,7 +316,7 @@ def test_sync_de_biblioteca_con_un_error_no_devuelve_la_clave(client, auth_heade
 
 def test_sync_de_peticiones_apunta_el_error_sin_la_clave(isolated_db, caplog):
     """El error que se enseña en la barra de progreso y se guarda en task_runs."""
-    from emuwarez_uploadrr.services import requests as servicio
+    from emuwarr.services import requests as servicio
 
     caplog.set_level(logging.DEBUG)
     conn = connect(db_path())

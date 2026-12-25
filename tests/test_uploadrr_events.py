@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.services import upload_steps as sp
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.services import upload_steps as sp
+from emuwarr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     build_uploadrr_execution_command,
     get_upload_job,
@@ -22,11 +22,11 @@ from emuwarez_uploadrr.services.upload_execution import (
     puede_reenviar_qbit,
     start_upload_job,
 )
-from emuwarez_uploadrr.services import uploadrr_events
-from emuwarez_uploadrr.services.upload_execution.comun import QBIT_LOGIN_INCORRECTO
-from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
-from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
-from emuwarez_uploadrr.services.uploadrr_events import (
+from emuwarr.services import uploadrr_events
+from emuwarr.services.upload_execution.comun import QBIT_LOGIN_INCORRECTO
+from emuwarr.services.upload_queue import reconcile_interrupted_jobs
+from emuwarr.services.uploadrr_contract import build_uploadrr_emu_command
+from emuwarr.services.uploadrr_events import (
     EventState,
     EventFollower,
     supports_events,
@@ -34,7 +34,7 @@ from emuwarez_uploadrr.services.uploadrr_events import (
     state_record,
     events_path,
 )
-from emuwarez_uploadrr.services.uploadrr_progress import RUNNING_DISPLAY_ORDER, PHASE_KEY_ALIASES
+from emuwarr.services.uploadrr_progress import RUNNING_DISPLAY_ORDER, PHASE_KEY_ALIASES
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CONTRATO = FIXTURES / "contrato_eventos.json"
@@ -161,7 +161,7 @@ def test_failure_after_uploaded_keeps_the_sheet():
 ])
 def test_per_item_failures_stay_per_item_for_batches(codigo, marca):
     """batches.failure_reason decide por estas marcas si un fallo frena el lote entero: no pueden perderse."""
-    from emuwarez_uploadrr.services.batches import failure_reason
+    from emuwarr.services.batches import failure_reason
     veredicto = classify_with_events(_estado(INICIO, {"ev": "resultado", "ok": False, "codigo": codigo}), 1)
     assert marca in veredicto["error_summary"]
     if codigo != "busqueda_caida":
@@ -169,18 +169,18 @@ def test_per_item_failures_stay_per_item_for_batches(codigo, marca):
 
 
 def test_every_contract_result_code_has_a_message():
-    from emuwarez_uploadrr.services.uploadrr_events import RESULT_MESSAGES
+    from emuwarr.services.uploadrr_events import RESULT_MESSAGES
     codigos = json.loads(CONTRATO.read_text(encoding="utf-8"))["valores"]["codigo_resultado"]
     assert sorted(set(codigos) - set(RESULT_MESSAGES) - {"subido", "cliente_ok"}) == []
 
 
 def test_every_contract_client_reason_has_a_message():
-    from emuwarez_uploadrr.services.uploadrr_events import CLIENT_REASONS
+    from emuwarr.services.uploadrr_events import CLIENT_REASONS
     assert sorted(set(json.loads(CONTRATO.read_text(encoding="utf-8"))["valores"]["motivo"]) - set(CLIENT_REASONS)) == []
 
 
 def test_incomplete_pack_notice_matches_the_text():
-    from emuwarez_uploadrr.services.upload_result_parser import season_pack_warning
+    from emuwarr.services.upload_result_parser import season_pack_warning
     estado = _estado({"ev": "aviso", "codigo": "pack_incompleto", "datos": {"temporada": 2, "faltan": [3, 5]}})
     assert estado.pack_notice == season_pack_warning("Incomplete season pack: season 2, missing episodes 3, 5")
     sin_temporada = _estado({"ev": "aviso", "codigo": "pack_incompleto", "datos": {"temporada": None, "faltan": []}})
@@ -207,7 +207,7 @@ def test_the_trackers_own_notices_reach_the_verdict(codigo, datos, texto):
 
 
 def test_every_contract_notice_is_known():
-    from emuwarez_uploadrr.services import upload_result_parser, uploadrr_events
+    from emuwarr.services import upload_result_parser, uploadrr_events
     valores = json.loads(CONTRATO.read_text(encoding="utf-8"))["valores"]
     assert set(valores["codigo_aviso"]) == {"pack_incompleto", *uploadrr_events._TRACKER_NOTICES}
     assert set(valores["campo_nombre"]) == set(upload_result_parser.NAME_FIELDS)
@@ -413,7 +413,7 @@ def test_an_upload_whose_events_file_is_refused_launches_uploadrr_without_it(
         db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
     """With its events path refused (a linked folder), Uploadrr doesn't get `--eventos`: it would write there with its
     own umask. The text decides, as without events."""
-    from emuwarez_uploadrr.services.upload_execution import ejecucion
+    from emuwarr.services.upload_execution import ejecucion
     monkeypatch.setattr(ejecucion, "prepare_file", lambda _ruta: False)
     lanzados, lanzar = [], ejecucion._lanzar_uploadrr
 
@@ -642,8 +642,8 @@ def test_follower_runs_alongside_the_process(
 
 def test_failure_of_upload_to_other_tracker_names_that_tracker():
     """Un duplicado en N.O.B.S no dice «en eMuwarez», y el fragmento que buscan los frenos del lote sigue ahí."""
-    from emuwarez_uploadrr.services import batches
-    from emuwarez_uploadrr.services.uploadrr_events import failure_message
+    from emuwarr.services import batches
+    from emuwarr.services.uploadrr_events import failure_message
     duplicado = {"ok": False, "codigo": "duplicado", "detalle": "Potential duplicate on NOBS"}
     assert failure_message(duplicado, "N.O.B.S", "NOBS") == "Ya hay un torrent igual en N.O.B.S (Potential duplicate on NOBS)"
     assert batches.failure_reason(failure_message(duplicado, "N.O.B.S", "NOBS")) is None
@@ -653,8 +653,8 @@ def test_failure_of_upload_to_other_tracker_names_that_tracker():
 
 def test_unresponsive_tracker_is_not_treated_as_rejection():
     """Caído no es «rechazó la subida», y cuenta para el freno del lote: las siguientes también fallarían."""
-    from emuwarez_uploadrr.services import batches
-    from emuwarez_uploadrr.services.uploadrr_events import failure_message
+    from emuwarr.services import batches
+    from emuwarr.services.uploadrr_events import failure_message
     mensaje = failure_message({"ok": False, "codigo": "sin_respuesta"})
     assert mensaje.startswith("eMuwarez no ha respondido") and "rechaz" not in mensaje
     assert batches.failure_reason(mensaje) == mensaje
@@ -662,7 +662,7 @@ def test_unresponsive_tracker_is_not_treated_as_rejection():
 
 
 def test_qbittorrent_notices_name_the_upload_tracker():
-    from emuwarez_uploadrr.services.upload_execution.comun import mensaje_qbit_fallo
+    from emuwarr.services.upload_execution.comun import mensaje_qbit_fallo
     assert mensaje_qbit_fallo("no_aceptado").endswith("La subida a eMuwarez sí se completó.")
     assert mensaje_qbit_fallo("no_aceptado", nombre="Milnueve").endswith("La subida a Milnueve sí se completó.")
     assert "eMuwarez" not in mensaje_qbit_fallo("sin_torrent", nombre="Milnueve")
@@ -684,7 +684,7 @@ def test_client_already_present_counts_as_added_and_says_so():
     ("error_ficheros", "da error al leer los ficheros en «/downloads/Peli.mkv»"),
 ])
 def test_unreadable_files_message_says_where_and_what_to_do(motivo, fragmento):
-    from emuwarez_uploadrr.services.upload_execution.comun import mensaje_qbit_fallo
+    from emuwarr.services.upload_execution.comun import mensaje_qbit_fallo
     texto = mensaje_qbit_fallo(motivo, nombre="N.O.B.S", ruta="/downloads/Peli.mkv")
     assert fragmento in texto and "fuerza una comprobación" in texto
     assert texto.endswith("La subida a N.O.B.S sí se completó.")

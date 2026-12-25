@@ -10,7 +10,7 @@ from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddle
 def test_las_respuestas_grandes_van_comprimidas(isolated_db, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from emuwarez_uploadrr.web.app import create_app
+    from emuwarr.web.app import create_app
     monkeypatch.setenv("EMUWARR_API_DOCS", "1")  # the schema is the large response at hand
     r = TestClient(create_app()).get("/api/openapi.json", headers={"Accept-Encoding": "gzip"})
     assert r.status_code == 200

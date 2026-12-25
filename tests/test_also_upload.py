@@ -13,9 +13,9 @@ import time
 
 import pytest
 
-from emuwarez_uploadrr.services import seeding_qbit, also_upload as st
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
+from emuwarr.services import seeding_qbit, also_upload as st
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.uploadrr_contract import build_uploadrr_emu_command
 from tests.test_subida_por_tracker import (  # noqa: F401 (fixtures)
     _biblioteca_en_tmp, _clave, _fila, _logs, _peli, _subida_a_emu_hecha, _trabajo,
 )
@@ -24,7 +24,7 @@ from tests.test_subida_por_tracker import (  # noqa: F401 (fixtures)
 @pytest.fixture(autouse=True)
 def _pistas_con_idioma(monkeypatch):
     """Los MKV de estos tests son de mentira: para mkvmerge, una pista de audio en castellano."""
-    from emuwarez_uploadrr.services import mkv_remux
+    from emuwarr.services import mkv_remux
     monkeypatch.setattr(mkv_remux, "check_mkvmerge_available", lambda: {"available": True, "path": "mkvmerge"})
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: {"ok": True, "data": {"tracks": [
         {"id": 0, "type": "audio", "properties": {"language": "spa"}}]}})
@@ -38,7 +38,7 @@ def sin_hilos(monkeypatch):
 
 def _qbit(monkeypatch, conn, torrents):
     """qBittorrent configurado y con esta lista (ya resumida, como la deja seeding_qbit._resumir)."""
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(conn, "qbit.url", "http://qbit.local:8080")
     conn.commit()
     lista = [{"hash": "h", "name": "", "save_path": "", "tags": "", "ratio": 0.0, "uploaded": 0,
@@ -77,14 +77,14 @@ def test_argv_carries_base_from_and_resume():
 
 
 def _comando(conn, job_id):
-    from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command, get_upload_job
+    from emuwarr.services.upload_execution import build_uploadrr_execution_command, get_upload_job
     job = get_upload_job(job_id, conn=conn)
     job["uploadrr_command_json"] = json.dumps({"runtime_type": "uploadrr_emu", "category": "movie", "title": "Peli"})
     return build_uploadrr_execution_command(job, conn=conn)["args"]
 
 
 def test_base_from_only_when_base_torrent_is_gone(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     uploadrr = tmp_path / "Uploadrr"
     uploadrr.mkdir()
     set_setting(db_conn, "uploadrr.path", str(uploadrr))
@@ -116,7 +116,7 @@ def test_base_from_only_when_base_torrent_is_gone(db_conn, tmp_path):
 def test_base_from_also_with_a_base_torrent_without_the_tag(db_conn, tmp_path, meta):
     """Uploadrr no reutiliza un BASE.torrent sin el paso `torrent` en su meta.json: lo borra y, sin --base-desde,
     lo volvería a hashear (otras piezas que las del torrent de eMuwarez)."""
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     uploadrr = tmp_path / "Uploadrr"
     base = uploadrr / "tmp" / "Peli.mkv" / "BASE.torrent"
     base.parent.mkdir(parents=True)
@@ -139,7 +139,7 @@ def test_without_completed_upload_with_id_there_is_no_base_from(db_conn, tmp_pat
 
 
 def test_base_from_with_nobs_torrent_to_upload_to_emuwarez(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(db_conn, "uploadrr.path", str(tmp_path / "Uploadrr"))
     db_conn.commit()
     iid, _nobs, ruta = _emu_completada(db_conn, tmp_path, tracker="nobs")
@@ -150,7 +150,7 @@ def test_base_from_with_nobs_torrent_to_upload_to_emuwarez(db_conn, tmp_path):
 
 def test_base_from_with_chosen_uploads_torrent(db_conn, tmp_path):
     """Con el mismo fichero en eMuwarez y N.O.B.S, las piezas salen de la que se eligió en «Subir también a…»."""
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(db_conn, "uploadrr.path", str(tmp_path / "Uploadrr"))
     db_conn.commit()
     iid, _emu, ruta = _emu_completada(db_conn, tmp_path)
@@ -164,7 +164,7 @@ def _uploadrr_con_varias_fuentes(conn, tmp_path):
     """An Uploadrr checkout whose contract takes several `--base-desde`, QBIT:<hash> among them (the image's)."""
     from pathlib import Path
 
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     uploadrr = tmp_path / "Uploadrr"
     uploadrr.mkdir(exist_ok=True)
     contrato = Path(__file__).resolve().parents[1] / "uploadrr" / "contrato_eventos.json"
@@ -215,7 +215,7 @@ def test_base_from_without_qbittorrent_still_lists_every_tracker(db_conn, tmp_pa
 
     def caido(*_a, **_k):
         raise RuntimeError("qBittorrent down")
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(db_conn, "qbit.url", "http://qbit.local:8080")
     db_conn.commit()
     monkeypatch.setattr(seeding_qbit, "_torrents", caido)
@@ -225,10 +225,10 @@ def test_base_from_without_qbittorrent_still_lists_every_tracker(db_conn, tmp_pa
 @pytest.mark.parametrize("withheld", ["paused", "key removed"])
 def test_a_withheld_tracker_is_not_a_source_and_alone_it_stops_the_upload(db_conn, tmp_path, monkeypatch, withheld):
     """Without any source Uploadrr would hash the file again, into other pieces: the upload stops and says why."""
-    from emuwarez_uploadrr.services import trackers
-    from emuwarez_uploadrr.services.settings import set_paused, set_setting
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
-    from emuwarez_uploadrr.services.upload_execution.consultas import base_only_in_withheld
+    from emuwarr.services import trackers
+    from emuwarr.services.settings import set_paused, set_setting
+    from emuwarr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution.consultas import base_only_in_withheld
     uploadrr = _uploadrr_con_varias_fuentes(db_conn, tmp_path)
     iid, _emu, ruta = _emu_completada(db_conn, tmp_path)
     mnv = _trabajo(db_conn, iid, tracker="mnv", status="completed", prepared_path=str(ruta), result_torrent_id="7")
@@ -248,7 +248,7 @@ def test_a_withheld_tracker_is_not_a_source_and_alone_it_stops_the_upload(db_con
     db_conn.execute("DELETE FROM upload_jobs WHERE id = ?", (mnv,))
     db_conn.commit()
     assert _fuentes(_comando(db_conn, nobs)) == [] and "eMuwarez, en pausa" in reason()
-    from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
+    from emuwarr.services.upload_execution import validate_upload_job_start
     assert reason() in validate_upload_job_start(nobs, conn=db_conn)["errors"]
     # qBittorrent has it whole: no tracker needed.
     _qbit(monkeypatch, db_conn, [{**_entero(ruta), "hash": HASH_EMU}])
@@ -259,9 +259,9 @@ def test_a_withheld_tracker_is_not_a_source_and_alone_it_stops_the_upload(db_con
 def test_the_sources_are_those_of_the_launch_not_of_the_wait(db_conn, tmp_path, monkeypatch, resumed):
     """eMuwarez is paused while the upload waits its turn: it takes Milnueve's torrent if that one was resumed
     meanwhile, and isn't launched if not (without a source Uploadrr would hash the file again)."""
-    from emuwarez_uploadrr.services import trackers
-    from emuwarez_uploadrr.services.settings import set_paused, set_setting
-    from emuwarez_uploadrr.services.upload_execution import ejecucion, get_upload_job
+    from emuwarr.services import trackers
+    from emuwarr.services.settings import set_paused, set_setting
+    from emuwarr.services.upload_execution import ejecucion, get_upload_job
     _uploadrr_con_varias_fuentes(db_conn, tmp_path)
     iid, _emu, ruta = _emu_completada(db_conn, tmp_path)
     _trabajo(db_conn, iid, tracker="mnv", status="completed", prepared_path=str(ruta), result_torrent_id="7")
@@ -299,10 +299,10 @@ def test_the_sources_are_those_of_the_launch_not_of_the_wait(db_conn, tmp_path, 
 
 def test_a_closed_tracker_is_not_a_source_and_does_not_stop_the_upload(db_conn, tmp_path, monkeypatch):
     """Nobody can resume it: the file is hashed again, unless qBittorrent still has that torrent."""
-    from emuwarez_uploadrr.services import trackers
-    from emuwarez_uploadrr.services.settings import set_setting
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
-    from emuwarez_uploadrr.services.upload_execution.consultas import base_only_in_withheld
+    from emuwarr.services import trackers
+    from emuwarr.services.settings import set_setting
+    from emuwarr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution.consultas import base_only_in_withheld
     uploadrr = _uploadrr_con_varias_fuentes(db_conn, tmp_path)
     iid, _emu, ruta = _emu_completada(db_conn, tmp_path)
     nobs = _trabajo(db_conn, iid, tracker="nobs", status="ready", prepared_path=str(ruta), reanuda_uploadrr=1)
@@ -322,7 +322,7 @@ def test_a_closed_tracker_is_not_a_source_and_does_not_stop_the_upload(db_conn, 
 
 def test_old_uploadrr_gets_a_single_tracker_source(db_conn, tmp_path, monkeypatch):
     """A checkout without `base_desde_varias` takes one TRACKER:ID (a second one, or QBIT:, would fail its argv)."""
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(db_conn, "uploadrr.path", str(tmp_path / "Uploadrr"))
     db_conn.commit()
     iid, _emu, ruta = _emu_completada(db_conn, tmp_path)
@@ -407,7 +407,7 @@ def test_copy_carries_languages_chosen_in_the_source(db_conn, monkeypatch, tmp_p
 
 def test_seeding_file_with_untagged_audio_language_is_not_copied(db_conn, monkeypatch, tmp_path, sin_hilos):
     """Una subida de antes de exigir idioma en cada pista: retocar su archivo rompería el torrent que siembra."""
-    from emuwarez_uploadrr.services import mkv_remux
+    from emuwarr.services import mkv_remux
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: {"ok": True, "data": {"tracks": [
         {"id": 0, "type": "audio", "properties": {"language": "spa"}},
         {"id": 1, "type": "audio", "properties": {"language": "und"}}]}})
@@ -421,7 +421,7 @@ def test_seeding_file_with_untagged_audio_language_is_not_copied(db_conn, monkey
 
 
 def test_seeding_file_that_cannot_be_read_is_not_copied(db_conn, monkeypatch, tmp_path, sin_hilos):
-    from emuwarez_uploadrr.services import mkv_remux
+    from emuwarr.services import mkv_remux
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: {"ok": False, "error": "x"})
     _clave(db_conn, "nobs")
     _iid, emu, ruta = _emu_completada(db_conn, tmp_path)
@@ -438,7 +438,7 @@ def test_already_uploaded_to_that_tracker_is_not_offered_again(db_conn, monkeypa
     _qbit(monkeypatch, db_conn, [_entero(ruta)])
     fallida = _trabajo(db_conn, iid, tracker="nobs", status="failed", stage="failed")
 
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution import get_upload_job
     assert [t.id for t in st.offered(db_conn, get_upload_job(emu, conn=db_conn))[0]] == ["mnv"]
     r = st.also_upload(db_conn, [emu], ["nobs"])
     assert r["encolados"] == 0 and f"(#{fallida})" in r["resultados"][0]["motivo"]
@@ -450,9 +450,9 @@ def test_already_uploaded_to_that_tracker_is_not_offered_again(db_conn, monkeypa
 
 def _en_el_catalogo(conn, iid, tracker_id, resolution):
     """La película `iid` (1080p WEB-DL) y un torrent suyo en el catálogo local leído de `tracker_id`."""
-    from emuwarez_uploadrr.database import set_state
-    from emuwarez_uploadrr.services import emu_catalog
-    from emuwarez_uploadrr.services.trackers import obtener
+    from emuwarr.database import set_state
+    from emuwarr.services import emu_catalog
+    from emuwarr.services.trackers import obtener
     conn.execute("UPDATE library_items SET tmdb_id = '7', resolution = '1080p', source = 'WEB-DL' WHERE id = ?", (iid,))
     conn.execute("INSERT INTO emu_catalog (tracker, category, tmdb_id, resolution, source, name) "
                  "VALUES (?, 'Películas', '7', ?, 'WEB-DL', ?)", (tracker_id, resolution, f"X {resolution} WEB-DL"))
@@ -467,7 +467,7 @@ def test_what_other_trackers_catalog_already_has_is_not_offered(db_conn, monkeyp
     _qbit(monkeypatch, db_conn, [_entero(ruta)])
     _en_el_catalogo(db_conn, iid, "nobs", "1080p")  # subida a mano: la misma calidad
 
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution import get_upload_job
     libres, avisos = st.offered(db_conn, get_upload_job(emu, conn=db_conn))
     ya = "Ya hay uno igual o mejor en N.O.B.S (catálogo local)."
     assert [t.id for t in libres] == ["mnv"]
@@ -487,7 +487,7 @@ def test_compares_the_quality_it_was_uploaded_with(db_conn, tmp_path):
     db_conn.execute("UPDATE library_items SET resolution = '2160p' WHERE id = ?", (iid,))  # Radarr la mejoró después
     db_conn.commit()
 
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution import get_upload_job
     assert st.offered(db_conn, get_upload_job(emu, conn=db_conn))[0] == []
 
 
@@ -501,7 +501,7 @@ def test_compares_the_audio_it_was_uploaded_with(db_conn, tmp_path):
     db_conn.commit()
 
     # El catálogo no lo frena (aporta el castellano con que se subió); las normas sí, por el audio de ahora.
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution import get_upload_job
     assert st._catalog_reason(db_conn, get_upload_job(emu, conn=db_conn), "nobs") is None
 
 
@@ -512,7 +512,7 @@ def test_what_a_tracker_does_not_accept_is_not_offered_and_says_why(db_conn, tmp
     db_conn.execute("UPDATE library_items SET audio_languages = 'cat' WHERE id = ?", (iid,))  # película solo en catalán
     db_conn.commit()
 
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution import get_upload_job
     libres, avisos = st.offered(db_conn, get_upload_job(emu, conn=db_conn))
     assert libres == [] and [a.split(":")[0] for a in avisos] == ["No va a N.O.B.S", "No va a Milnueve"]
     assert st.candidates(db_conn) == []
@@ -524,11 +524,11 @@ def test_offer_judges_the_languages_of_the_file_the_copy_uploads(db_conn, monkey
     _clave(db_conn, "emu")
     _iid, nobs, ruta = _emu_completada(db_conn, tmp_path, tracker="nobs")
     leidos = []
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     monkeypatch.setattr(media_info_service, "read_media_info_summary",
                         lambda p: leidos.append(p) or {"audio_languages": "LAT", "subtitle_languages": None})
 
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution import get_upload_job
     libres, avisos = st.offered(db_conn, get_upload_job(nobs, conn=db_conn))
     assert "emu" not in [t.id for t in libres]
     assert avisos == ["No va a eMuwarez: Ni el audio (LAT) ni los subtítulos (sin detectar) están en castellano."], avisos
@@ -540,7 +540,7 @@ def test_list_does_not_reread_video_of_one_with_chosen_languages(db_conn, monkey
     elegidos = {"1": {"new_name": None, "default_after": None, "language": "spa"}}
     _emu_completada(db_conn, tmp_path, remux_overrides_json=json.dumps(elegidos))
     leidas = []
-    monkeypatch.setattr("emuwarez_uploadrr.services.mkv_remux.read_tracks_json",
+    monkeypatch.setattr("emuwarr.services.mkv_remux.read_tracks_json",
                         lambda ruta: leidas.append(ruta) or {"ok": False})
 
     [fila] = st.candidates(db_conn)
@@ -568,7 +568,7 @@ def test_a_trump_is_offered(db_conn, tmp_path):
     iid, emu, _ruta = _emu_completada(db_conn, tmp_path)
     _en_el_catalogo(db_conn, iid, "nobs", "720p")
 
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution import get_upload_job
     libres, avisos = st.offered(db_conn, get_upload_job(emu, conn=db_conn))
     assert ([t.id for t in libres], avisos) == (["nobs"], [])
 
@@ -598,7 +598,7 @@ def test_from_nobs_to_emuwarez_and_milnueve(db_conn, monkeypatch, tmp_path, sin_
     iid, nobs, ruta = _emu_completada(db_conn, tmp_path, tracker="nobs")
     _qbit(monkeypatch, db_conn, [_entero(ruta)])
 
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution import get_upload_job
     assert [t.id for t in st.offered(db_conn, get_upload_job(nobs, conn=db_conn))[0]] == ["emu", "mnv"]
     # Con todos marcados, su propio tracker no cuenta: ni se encola ni sale como saltada.
     r = st.also_upload(db_conn, [nobs], ["emu", "nobs", "mnv"])
@@ -622,7 +622,7 @@ def test_without_emuwarez_key_it_is_neither_offered_nor_enqueued(db_conn, tmp_pa
     _clave(db_conn, "nobs")
     _clave(db_conn, "mnv")
     _iid, nobs, _ruta = _emu_completada(db_conn, tmp_path, tracker="nobs")
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution import get_upload_job
     assert [t.id for t in st.offered(db_conn, get_upload_job(nobs, conn=db_conn))[0]] == ["mnv"]
     with pytest.raises(st.AlsoUploadRejected) as e:
         st.also_upload(db_conn, [nobs], ["emu"])
@@ -656,7 +656,7 @@ def test_the_copy_enqueue_judges_the_source_s_prepared_file(db_conn, monkeypatch
     _clave(db_conn, "nobs")
     _iid, nobs, ruta = _emu_completada(db_conn, tmp_path, tracker="nobs")
     _qbit(monkeypatch, db_conn, [_entero(ruta)])
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     leidos = []
     monkeypatch.setattr(media_info_service, "read_media_info_summary",
                         lambda p: leidos.append(p) or ({"audio_languages": "LAT", "subtitle_languages": None}
@@ -675,7 +675,7 @@ def test_the_list_offers_what_it_could_not_check_without_reading(db_conn, monkey
     iid, emu, _ruta = _emu_completada(db_conn, tmp_path)
     db_conn.execute("UPDATE library_items SET audio_languages = NULL WHERE id = ?", (iid,))
     db_conn.commit()
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: pytest.fail("a list reads no video"))
 
     [fila] = st.candidates(db_conn)
@@ -702,7 +702,7 @@ def test_the_list_reads_no_episode_of_a_season(db_conn, monkeypatch, tmp_path):
     pack.mkdir()
     _trabajo(db_conn, season, status="completed", stage="completed", torrent_subido=1, prepared_path=str(pack),
              result_torrent_id="42")
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: pytest.fail("a list reads no video"))
 
     st.candidates(db_conn)
@@ -756,7 +756,7 @@ def test_candidates_are_completed_ones_missing_from_another(db_conn, tmp_path):
 
 
 def test_candidate_view_reuses_local_media_and_returns_the_poster(db_conn, tmp_path, monkeypatch, client, auth_headers):
-    from emuwarez_uploadrr.services import emu_catalog
+    from emuwarr.services import emu_catalog
 
     for tracker in ("emu", "nobs", "mnv"):
         _clave(db_conn, tracker)
@@ -790,7 +790,7 @@ def test_candidate_view_reuses_local_media_and_returns_the_poster(db_conn, tmp_p
 
 
 def test_a_season_is_read_once_for_all_its_destinations(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import season_pack, trackers
+    from emuwarr.services import season_pack, trackers
     for tracker in trackers.TRACKERS.values():
         _clave(db_conn, tracker.id)
     item, _job, _ = _emu_completada(db_conn, tmp_path, "Serie")
@@ -805,7 +805,7 @@ def test_a_season_is_read_once_for_all_its_destinations(db_conn, tmp_path, monke
     monkeypatch.setattr(season_pack, "_get_season_episodes",
                         lambda season_id, conn: reads.append(season_id) or episodes(season_id, conn=conn))
 
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution import get_upload_job
     free, notes = st._split(db_conn, get_upload_job(_job, conn=db_conn), st.targets(db_conn), {(item, "emu"): _job},
                             unread=True)
 
@@ -818,7 +818,7 @@ def test_a_season_is_read_once_for_all_its_destinations(db_conn, tmp_path, monke
 
 
 def test_every_tracker_can_be_chosen_at_once(client, auth_headers):
-    from emuwarez_uploadrr.services import trackers
+    from emuwarr.services import trackers
     everything = list(trackers.TRACKERS)
     r = client.post("/api/uploads/subir-tambien", headers=auth_headers, json={"job_ids": [1], "trackers": everything})
     assert r.status_code == 422 and isinstance(r.json()["detail"], str)  # refused for its keys, not for how many
@@ -878,7 +878,7 @@ def _banned_group(conn, monkeypatch, item_id: int, *, uploaded: str, now: str) -
     """N.O.B.S refuses GRUPOMALO. Returns the snapshot of an upload named with the group `uploaded`; `now` is the one of
     the proposal saved since."""
     from dataclasses import replace
-    from emuwarez_uploadrr.services import trackers
+    from emuwarr.services import trackers
     monkeypatch.setitem(trackers.TRACKERS, "nobs", replace(trackers.obtener("nobs"), banned_groups=("GRUPOMALO",)))
     conn.execute("INSERT INTO nomenclature_proposals (library_item_id, status, release_tag, created_at) "
                  "VALUES (?, 'valid', ?, '9999')", (item_id, now))
@@ -934,7 +934,7 @@ def test_the_name_a_copy_of_an_outside_upload_is_judged_by(db_conn, tmp_path):
 @pytest.mark.parametrize("outside", [False, True])
 def test_a_copy_keeps_the_snapshot_of_the_name_it_goes_out_with(db_conn, pipeline, monkeypatch, outside):
     """A copy to eMuwarez of an outside upload keeps its own name's, which a later copy of it is judged by."""
-    from emuwarez_uploadrr.services import nomenclature
+    from emuwarr.services import nomenclature
     own, sources = {"proposed_torrent_name": "Peli 2024"}, {"proposed_torrent_name": "Peli 2022"}
     monkeypatch.setattr(nomenclature, "build_nomenclature_apply_plan", lambda *a, **k: {
         "status": "ready", "source_path": str(pipeline.origen), "nombre": "Peli.2024.mkv", "proposal": own,
@@ -955,7 +955,7 @@ def test_a_copy_keeps_the_snapshot_of_the_name_it_goes_out_with(db_conn, pipelin
 
 def test_copy_publishes_with_the_sources_title(db_conn, tmp_path):
     """El `-mt` (el nombre en el tracker) es el de la subida de origen, no el de la nomenclatura de ahora."""
-    from emuwarez_uploadrr.services.uploadrr_contract import RUNTIME_EMU
+    from emuwarr.services.uploadrr_contract import RUNTIME_EMU
     iid, emu, _ruta = _emu_completada(db_conn, tmp_path, uploadrr_command_json=json.dumps({"title": "Peli 2022 JAP"}))
     nobs = _trabajo(db_conn, iid, tracker="nobs", copia_de_job_id=emu)
     args = ["python", "upload.py", "/x", "-mt", "Peli 2026 JPN", "-tk", "NOBS"]
@@ -1191,7 +1191,7 @@ def test_queued_copy_whose_original_changed_while_waiting_for_a_slot_fails(db_co
     """The slot can take as long as the uploads ahead: the source is checked again once it has it."""
     iid, emu = _subida_a_emu_hecha(db_conn, pipeline)
     nobs = _trabajo(db_conn, iid, tracker="nobs", copia_de_job_id=emu)
-    from emuwarez_uploadrr.services.upload_execution import _upload_concurrency_gate as gate
+    from emuwarr.services.upload_execution import _upload_concurrency_gate as gate
     acquire = gate.acquire
 
     def replaced_while_waiting(job_id, **kw):

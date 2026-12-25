@@ -51,8 +51,8 @@ def test_una_version_rara_se_rechaza_en_vez_de_inventar(mala):
 
 
 def test_lee_la_version_del_paquete():
-    from emuwarez_uploadrr import __version__
-    texto = (RAIZ / "emuwarez_uploadrr" / "__init__.py").read_text()
+    from emuwarr import __version__
+    texto = (RAIZ / "emuwarr" / "__init__.py").read_text()
     assert subir.leer_version(texto) == __version__
 
 
@@ -60,7 +60,7 @@ def test_la_version_del_paquete_es_la_que_publica_el_manifiesto():
     """Las dos leen el mismo sitio: si se separan, la imagen diría una cosa y
     el manifiesto otra."""
     publicar = _cargar("publicar_version")
-    from emuwarez_uploadrr import __version__
+    from emuwarr import __version__
     assert publicar._leer_version() == __version__
 
 

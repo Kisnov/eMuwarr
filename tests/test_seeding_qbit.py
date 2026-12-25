@@ -6,9 +6,9 @@ import types
 
 import pytest
 
-from emuwarez_uploadrr.database import db
-from emuwarez_uploadrr.services import seeding_qbit as sq
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.database import db
+from emuwarr.services import seeding_qbit as sq
+from emuwarr.services.settings import set_setting
 from tests.http_falso import falla_conexion, respuesta
 
 RAIZ = "/data/uploads"
@@ -33,7 +33,7 @@ def _indices(*torrents):
 # --- casamiento ---------------------------------------------------------------------------------------------
 
 def test_una_url_con_el_puerto_mal_escrito_es_un_error_de_qbit_y_no_un_500():
-    from emuwarez_uploadrr.integrations.qbittorrent import ErrorQbit, qbit_listar_torrents
+    from emuwarr.integrations.qbittorrent import ErrorQbit, qbit_listar_torrents
     with pytest.raises(ErrorQbit, match="no es válida"):
         qbit_listar_torrents("http://qbit:bad", None, "usuario", "clave")
 
@@ -228,7 +228,7 @@ def test_cache_de_60_segundos_y_refrescar_se_la_salta(http_falso, reloj):
 
 
 def test_una_subida_que_termina_no_se_lee_con_la_lista_de_antes(http_falso, reloj):
-    from emuwarez_uploadrr.services.upload_execution import _finalize_job_status
+    from emuwarr.services.upload_execution import _finalize_job_status
 
     _config()
     _subida(ruta=f"{RAIZ}/A")

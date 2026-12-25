@@ -20,7 +20,7 @@ import tokenize
 
 # All of web/, not just the endpoints: a web service is the same front door. web/services/auth_service.py is the one
 # exception on purpose: the `users` table belongs to the web layer (sessions and login), not to the media domain.
-WEB = pathlib.Path(__file__).resolve().parents[1] / "emuwarez_uploadrr" / "web"
+WEB = pathlib.Path(__file__).resolve().parents[1] / "emuwarr" / "web"
 ALLOWED = {"web/services/auth_service.py"}
 
 _SQL = re.compile(r"\b(SELECT|INSERT\s+INTO|UPDATE|DELETE\s+FROM)\b", re.I)

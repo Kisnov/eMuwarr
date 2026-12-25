@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.integrations import radarr
-from emuwarez_uploadrr.services import tmdb_titles
-from emuwarez_uploadrr.services.settings import set_setting_canonical
+from emuwarr.integrations import radarr
+from emuwarr.services import tmdb_titles
+from emuwarr.services.settings import set_setting_canonical
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ def tmdb_falso(monkeypatch, db_conn):
 def test_sonarr_no_pierde_el_titulo_que_manda(db_conn, tmdb_falso):
     """El inglés viene gratis en el payload de Sonarr: se guarda antes de que
     la traducción lo pise."""
-    from emuwarez_uploadrr.services.library import _sync_one_series
+    from emuwarr.services.library import _sync_one_series
 
     class _Inst:
         id, name, type, url, api_key = 1, "Sonarr", "sonarr", "http://x", "k"
@@ -63,7 +63,7 @@ def test_sonarr_no_pierde_el_titulo_que_manda(db_conn, tmdb_falso):
 def test_un_titulo_que_no_cambia_no_ofrece_dos_opciones_iguales(db_conn):
     """One Piece se llama igual en los dos idiomas: guardar el inglés haría que
     el desplegable enseñara la misma cadena dos veces."""
-    from emuwarez_uploadrr.services.library import _sync_one_series
+    from emuwarr.services.library import _sync_one_series
 
     class _Inst:
         id, name, type, url, api_key = 1, "Sonarr", "sonarr", "http://x", "k"
@@ -92,7 +92,7 @@ def test_el_ingles_de_una_pelicula_no_es_su_titulo_original(db_conn, tmdb_falso)
 def test_tras_sincronizar_la_nomenclatura_no_sale_a_la_red(db_conn, tmdb_falso, tmp_path):
     """La prueba del objetivo: con los títulos ya guardados, construir las
     opciones del desplegable no hace ni una consulta."""
-    from emuwarez_uploadrr.services.source_assistant import build_title_options
+    from emuwarr.services.source_assistant import build_title_options
 
     db_conn.execute(
         """INSERT INTO library_items (item_type, title, english_title, tmdb_id, local_status,
@@ -111,8 +111,8 @@ def test_generar_la_nomenclatura_no_consulta_a_tmdb(db_conn, tmdb_falso, tmp_pat
     """El objetivo entero, de punta a punta: se sincroniza una serie (una
     consulta, la del español) y a partir de ahí el plan de temporada no sale a
     la red ni una vez."""
-    from emuwarez_uploadrr.services.library import _sync_one_series
-    from emuwarez_uploadrr.services.season_pack import build_season_pack_plan
+    from emuwarr.services.library import _sync_one_series
+    from emuwarr.services.season_pack import build_season_pack_plan
 
     base = tmp_path / "Season1"
     base.mkdir()

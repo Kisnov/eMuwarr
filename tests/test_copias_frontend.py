@@ -38,7 +38,7 @@ def _cadenas_del_set(fuente: str, nombre: str) -> set[str]:
 def test_los_estados_de_preparacion_de_peticiones_tienen_etiqueta_en_castellano():
     """La ficha de la petición enseña el estado de preparación con la etiqueta de utils/status.ts: un estado nuevo
     del backend sin etiqueta saldría en inglés y con el nombre interno."""
-    from emuwarez_uploadrr.services import request_readiness as rr
+    from emuwarr.services import request_readiness as rr
 
     fuente = _texto("utils/status.ts")
     bloque = lambda nombre: re.search(rf"{nombre}[^=]*=\s*\{{(.*?)\n\}}", fuente, re.S).group(1)
@@ -56,7 +56,7 @@ def test_el_vocabulario_de_estados_coincide():
 
     Hasta la Fase 4 tres de ellos ni siquiera tenían nombre en el backend: eran
     literales sueltos dentro de consultas, así que no había con qué comparar."""
-    from emuwarez_uploadrr.services import upload_states as st
+    from emuwarr.services import upload_states as st
 
     casos = [
         ("utils/uploadStatus.ts", "ACTIVE_JOB_STATUSES", st.ACTIVE_JOB_STATUSES),
@@ -77,11 +77,11 @@ def test_los_tokens_de_confirmacion_coinciden():
     """Cada acción destructiva pide escribir un token. Están declarados en su
     servicio y repetidos como literal en el frontend; cambiar uno en el backend
     rompía su botón con un "Confirmación requerida" que no explica nada."""
-    from emuwarez_uploadrr.services.backup_service import RESTORE_CONFIRMATION
-    from emuwarez_uploadrr.services.maintenance_service import (
+    from emuwarr.services.backup_service import RESTORE_CONFIRMATION
+    from emuwarr.services.maintenance_service import (
         VACUUM_CONFIRMATION,
     )
-    from emuwarez_uploadrr.services.upload_execution import (
+    from emuwarr.services.upload_execution import (
         CONFIRMATION_TOKEN as UPLOAD_TOKEN, DELETE_CONFIRMATION_TOKEN,
     )
 
@@ -106,7 +106,7 @@ def test_el_frontend_conoce_todas_las_fases_de_la_subida():
     """PHASE_LABEL traduce la fase a texto. Una fase que no conozca se enseña
     con su clave interna cruda ("hash_torrent"), y eso pasa justo cuando no hay
     progreso legible: con un trabajo atascado, que es el peor momento."""
-    from emuwarez_uploadrr.services.uploadrr_progress import PHASE_ORDER
+    from emuwarr.services.uploadrr_progress import PHASE_ORDER
 
     fuente = _texto("utils/uploadStatus.ts")
     m = re.search(r"PHASE_LABEL:\s*Record<string, string>\s*=\s*\{(.*?)\n\}", fuente, re.S)
@@ -122,7 +122,7 @@ def test_el_frontend_conoce_todas_las_fases_de_la_subida():
 def test_la_linea_de_tiempo_nombra_todas_las_fases_de_la_subida():
     """«Dónde se fue el tiempo» pone un nombre corto a cada fase. Sin el de una,
     esa fila saldría con la etiqueta larga de la tabla de fases."""
-    from emuwarez_uploadrr.services.uploadrr_progress import PHASE_ORDER
+    from emuwarr.services.uploadrr_progress import PHASE_ORDER
 
     fuente = _texto("utils/lineaDeTiempo.ts")
     m = re.search(r"NOMBRE_CORTO_FASE:\s*Record<string, string>\s*=\s*\{(.*?)\n\}", fuente, re.S)
@@ -144,7 +144,7 @@ def test_las_fases_de_la_ficha_dicen_lo_mismo_que_el_backend():
     aplicación no sabe lo que hace. Pasó al renombrar esa fase: son dos
     literales en dos lenguajes distintos y solo se cambió uno.
     """
-    from emuwarez_uploadrr.services.uploadrr_progress import PHASES
+    from emuwarr.services.uploadrr_progress import PHASES
 
     fuente = _texto("components/UploadJobDetailPage.tsx")
     m = re.search(r"const DEFAULT_PHASES: UploadProgressPhase\[\] = \[(.*?)\n\]", fuente, re.S)
@@ -177,7 +177,7 @@ def test_los_estados_de_castellano_coinciden():
     assert m, "no se encontró EstadoCastellano"
     delFront = set(re.findall(r"'(\w+)'", m.group(1)))
 
-    from emuwarez_uploadrr.services.library import _CASTELLANO_SQL
+    from emuwarr.services.library import _CASTELLANO_SQL
     delBack = set(_CASTELLANO_SQL)
 
     assert delFront == delBack, (
@@ -191,7 +191,7 @@ def test_los_modos_de_pistas_coinciden():
     el servidor los valida con un 422. Si una lista se adelanta a la otra, el
     desplegable ofrece un valor que no se puede guardar, y el error que ve el
     usuario es un 422 sin explicación."""
-    from emuwarez_uploadrr.services.mkv_remux import ETIQUETAS_MODO_PISTAS
+    from emuwarr.services.mkv_remux import ETIQUETAS_MODO_PISTAS
 
     fuente = _texto("utils/modoPistas.ts")
     m = re.search(r"MODOS_PISTAS[^=]*=\s*\[(.*?)\n\]", fuente, re.S)
@@ -207,8 +207,8 @@ def test_los_modos_de_aviso_de_lote_coinciden():
     """Ajustes → Notificaciones ofrece cómo avisa un lote y el servidor lo valida con un 422; la campana reconoce
     el aviso del lote por su tipo. Si se separan, el desplegable ofrece un valor que no se puede guardar o la
     campana enseña el aviso sin icono y sin llevar al lote."""
-    from emuwarez_uploadrr.services.ajustes_registro import AJUSTES, MODOS_AVISO_LOTE
-    from emuwarez_uploadrr.services.notification_center import EVENT_TYPES
+    from emuwarr.services.ajustes_registro import AJUSTES, MODOS_AVISO_LOTE
+    from emuwarr.services.notification_center import EVENT_TYPES
 
     fuente = _texto("utils/lote.ts")
     m = re.search(r"MODOS_AVISO_LOTE[^=]*=\s*\[(.*?)\n\]", fuente, re.S)
@@ -226,7 +226,7 @@ def test_los_modos_de_aviso_de_lote_coinciden():
 def test_los_modos_de_aviso_de_peticiones_coinciden():
     """Ajustes → Notificaciones ofrece cómo avisan las peticiones fuera de la app y el servidor lo valida con un 422:
     si se separan, el desplegable ofrece un valor que no se puede guardar."""
-    from emuwarez_uploadrr.services.ajustes_registro import AJUSTES, MODOS_AVISO_PETICIONES
+    from emuwarr.services.ajustes_registro import AJUSTES, MODOS_AVISO_PETICIONES
 
     fuente = _texto("utils/avisoPeticiones.ts")
     m = re.search(r"MODOS_AVISO_PETICIONES[^=]*=\s*\[(.*?)\n\]", fuente, re.S)
@@ -242,7 +242,7 @@ def test_las_dos_mitades_de_cada_modo_coinciden():
     """`reordena`/`renombra` deciden en Python lo que se aplica y en TypeScript
     si la columna del nombre se puede editar. Descuadradas, la tabla ofrece
     escribir un nombre que el servidor va a descartar."""
-    from emuwarez_uploadrr.services import mkv_remux
+    from emuwarr.services import mkv_remux
 
     fuente = _texto("utils/modoPistas.ts")
     for funcion in ("reordena", "renombra"):
@@ -259,7 +259,7 @@ def test_las_categorias_de_la_peticion_coinciden():
     escrito a mano en utils/peticionEmu.ts, y RequestFormModal.tsx su nombre; la
     tabla es uploadrr/data/trackers/EMU.json. Se compara cada clave con su id,
     no solo el conjunto: cambiar movie por tv también tiene que fallar."""
-    from emuwarez_uploadrr.services.uploadrr_contract import VALID_CATEGORIES
+    from emuwarr.services.uploadrr_contract import VALID_CATEGORIES
 
     tabla = json.loads((RAIZ / "uploadrr/data/trackers/EMU.json").read_text(encoding="utf-8"))["categories"]
     m = re.search(r"CATEGORY_IDS[^=]*=\s*\{(.*?)\}", _texto("utils/peticionEmu.ts"), re.S)
@@ -277,7 +277,7 @@ def test_las_categorias_de_la_peticion_coinciden():
 def test_los_dominios_de_proveedor_coinciden():
     """El icono y el enlace de cada proveedor salen del dominio de components/ProviderIcon.tsx, copia de
     PROVIDER_DOMAINS. Animebox apuntaba a animebox.es, una app de imágenes que no tiene nada que ver."""
-    from emuwarez_uploadrr.services.source_assistant import PROVIDER_DOMAINS
+    from emuwarr.services.source_assistant import PROVIDER_DOMAINS
 
     fuente = _texto("components/ProviderIcon.tsx")
     m = re.search(r"const DOMAINS[^=]*=\s*\{(.*?)\n\}", fuente, re.S)
@@ -288,7 +288,7 @@ def test_los_dominios_de_proveedor_coinciden():
 
 def test_el_tope_de_un_lote_coincide():
     """utils/lote.ts repite cuántos elementos admite un lote (services/batches.py)."""
-    from emuwarez_uploadrr.services.batches import MAX_BATCH_ITEMS
+    from emuwarr.services.batches import MAX_BATCH_ITEMS
 
     m = re.search(r"MAX_ELEMENTOS_LOTE\s*=\s*(\d+)", _texto("utils/lote.ts"))
     assert m, "no se encontró MAX_ELEMENTOS_LOTE en utils/lote.ts"
@@ -298,8 +298,8 @@ def test_el_tope_de_un_lote_coincide():
 def test_the_frontend_takes_the_other_trackers_from_the_settings_api():
     """The list lives in services/trackers.py and reaches the frontend through GET /settings (`other_trackers`): no
     copy of it, and no field per tracker, in the web API or the frontend."""
-    from emuwarez_uploadrr.services.trackers import EMU, TRACKERS
-    api_web = (RAIZ / "emuwarez_uploadrr/web/api/settings.py").read_text("utf-8")
+    from emuwarr.services.trackers import EMU, TRACKERS
+    api_web = (RAIZ / "emuwarr/web/api/settings.py").read_text("utf-8")
     api_frontend = _texto("api/settings.ts")
     for texto in (api_web, api_frontend):
         assert "other_trackers" in texto and "tracker_api_keys" in texto
@@ -315,7 +315,7 @@ def test_los_arreglos_de_las_comprobaciones_siguen_al_backend():
     fuente = _texto("components/asistente/arreglos.ts")
     bloque = re.search(r"const ARREGLOS[^{]*\{(.*?)\n\}", fuente, re.S).group(1)
     ids = set(re.findall(r"^  (\w+):", bloque, re.M))
-    checks = (RAIZ / "emuwarez_uploadrr/services/upload_checks.py").read_text(encoding="utf-8")
+    checks = (RAIZ / "emuwarr/services/upload_checks.py").read_text(encoding="utf-8")
     del_backend = set(re.findall(r'\badd(?:_skip)?\("(\w+)"', checks))
     # The destination trackers' probe ids come from check_id_de: eMuwarez's by name, the rest by a prefix.
     del_backend |= set(re.findall(r'return "(\w+)" if tracker == EMU\.id', checks))
@@ -323,7 +323,7 @@ def test_los_arreglos_de_las_comprobaciones_siguen_al_backend():
     assert f"c.id.startsWith('{prefijo}')" in fuente, "arreglos.ts no reconoce las comprobaciones de los otros trackers"
     assert ids <= del_backend, f"ids que el backend ya no da: {sorted(ids - del_backend)}"
 
-    servicios = RAIZ / "emuwarez_uploadrr"
+    servicios = RAIZ / "emuwarr"
     # The fix offered for a check follows its `fix` code, not the language of its message.
     codigos = {
         "tracks_mode_none": "services/upload_checks.py",
@@ -346,9 +346,9 @@ def test_the_wizard_copies_of_the_checks_and_the_sources_match():
     """The upload wizard repeats three backend lists: the environment checks in run order (the «Comprobando…» line,
     components/asistente/constantes.tsx), the sources that take a provider (the Proveedor field, same file) and the
     category variants on other trackers (utils/elegibilidad.ts). A change on one side used to go unnoticed."""
-    from emuwarez_uploadrr.services.source_assistant import PROVIDER_SOURCES
-    from emuwarez_uploadrr.services.tracker_rules import VARIANTS
-    from emuwarez_uploadrr.services.upload_checks import ENVIRONMENT_CHECK_IDS
+    from emuwarr.services.source_assistant import PROVIDER_SOURCES
+    from emuwarr.services.tracker_rules import VARIANTS
+    from emuwarr.services.upload_checks import ENVIRONMENT_CHECK_IDS
 
     constantes = _texto("components/asistente/constantes.tsx")
     m = re.search(r"ENVIRONMENT_CHECK_ORDER\s*=\s*\[(.*?)\]", constantes, re.S)
@@ -363,11 +363,11 @@ def test_the_wizard_copies_of_the_checks_and_the_sources_match():
 
 def test_los_dias_sin_aparecer_en_el_tracker_coinciden():
     """El chip de «Sin aparecer» dice los días que espera el servidor antes de avisar."""
-    from emuwarez_uploadrr.services.upload_followup import DAYS_WITHOUT_LISTING
+    from emuwarr.services.upload_followup import DAYS_WITHOUT_LISTING
     assert f"Han pasado más de {DAYS_WITHOUT_LISTING} días" in _texto("utils/estadoDeSubida.ts")
 
 
 def test_el_aviso_de_la_carpeta_de_subidas_que_qbittorrent_no_ve_coincide():
     """«Probar conexión» lo pinta como aviso por su estado: con otro nombre saldría en verde."""
-    from emuwarez_uploadrr.services.integration_tests import UPLOADS_FOLDER_NOT_SEEN
+    from emuwarr.services.integration_tests import UPLOADS_FOLDER_NOT_SEEN
     assert f"UPLOADS_FOLDER_NOT_SEEN = '{UPLOADS_FOLDER_NOT_SEEN}'" in _texto("utils/integrationResult.ts")

@@ -12,21 +12,21 @@ import threading
 
 import pytest
 
-from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
+from emuwarr.services import trackers
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.uploadrr_contract import build_uploadrr_emu_command
 
 pytestmark = pytest.mark.usefixtures("emu_key")
 
 
 @pytest.fixture(autouse=True)
 def _biblioteca_en_tmp(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import uploadrr_contract
+    from emuwarr.services import uploadrr_contract
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
 
 
 def _clave(conn, tracker_id, valor="clave"):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(conn, f"{trackers.obtener(tracker_id).prefijo_ajustes}.api_key", valor)
     conn.commit()
 
@@ -84,7 +84,7 @@ def test_el_argv_de_otro_tracker_lleva_su_tk_y_no_el_aviso_de_emuwarez(tracker):
 
 
 def test_el_comando_de_la_ejecucion_sale_del_tracker_del_trabajo(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command
+    from emuwarr.services.upload_execution import build_uploadrr_execution_command
     comando = {"runtime_type": "uploadrr_emu", "category": "movie", "title": "Peli", "resolution": "480p",
                # Lo que guardó una vista previa: no manda, manda la columna.
                "tracker": "EMU"}
@@ -100,7 +100,7 @@ def test_el_comando_de_la_ejecucion_sale_del_tracker_del_trabajo(db_conn, tmp_pa
 
 
 def test_reenviar_a_qbittorrent_de_una_subida_a_nobs_pide_el_torrent_a_nobs(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command
+    from emuwarr.services.upload_execution import build_uploadrr_execution_command
     job = {"id": 1, "tracker": "nobs", "prepared_path": str(tmp_path / "Peli.mkv"),
            "uploadrr_command_json": json.dumps({"runtime_type": "uploadrr_emu", "title": "Peli"})}
     args = build_uploadrr_execution_command(job, conn=db_conn, solo_cliente="77")["args"]
@@ -217,7 +217,7 @@ def test_la_api_dice_a_que_trackers_se_puede_subir(client, auth_headers, db_conn
     ("", None, True),
 ])
 def test_la_api_dice_cuantas_capturas_hace_uploadrr(client, auth_headers, db_conn, tmp_path, config, capturas, por_capitulo):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     (tmp_path / "data").mkdir()
     (tmp_path / "data" / "config.yaml").write_text(config, encoding="utf-8")
     set_setting(db_conn, "uploadrr.path", str(tmp_path))
@@ -341,8 +341,8 @@ def test_cancelled_only_in_the_database_while_waiting_for_a_slot_leaves_the_queu
     """The gate reads the row on each turn: a cancel that couldn't withdraw the job from it still counts."""
     from unittest.mock import patch
 
-    from emuwarez_uploadrr.services import upload_execution
-    from emuwarez_uploadrr.services.upload_execution import concurrencia
+    from emuwarr.services import upload_execution
+    from emuwarr.services.upload_execution import concurrencia
 
     gate = concurrencia._UploadConcurrencyGate()
     monkeypatch.setattr(upload_execution, "_upload_concurrency_gate", gate)
@@ -377,7 +377,7 @@ def test_si_la_espera_falla_la_subida_queda_fallida_sin_tocar_la_plaza(db_conn, 
     """Un fallo de la base durante la espera no puede dejar la fila en 'queued' sin hilo que la lleve."""
     import sqlite3
 
-    from emuwarez_uploadrr.services import upload_execution
+    from emuwarr.services import upload_execution
     jid = _trabajo(db_conn, _peli(db_conn, str(tmp_path / "a.mkv")), tracker="nobs")
 
     def _revienta(_job_id):
@@ -459,7 +459,7 @@ def test_una_copia_sd_se_prepara_tambien_para_un_tracker_sin_ese_tipo(db_conn, p
 
 @pytest.mark.parametrize("tracker, falla", [("emu", False), ("nobs", True), ("mnv", True)])
 def test_una_copia_no_se_prepara_para_un_tracker_sin_su_tipo_ni_otro_que_lo_sustituya(db_conn, pipeline, tracker, falla, monkeypatch):
-    from emuwarez_uploadrr.integrations import emu
+    from emuwarr.integrations import emu
     monkeypatch.setattr(emu, "tiene_tipo", lambda nombre, tipo: nombre == "EMU" or tipo != "hdtv")
     iid = _peli(db_conn, str(pipeline.origen))
     db_conn.execute("UPDATE library_items SET source = 'HDTV' WHERE id = ?", (iid,))
@@ -491,7 +491,7 @@ def test_la_misma_subida_al_mismo_tracker_sigue_bloqueada(db_conn, pipeline):
 # ---------------------------------------------------------------------------
 
 def test_los_pasos_dicen_a_que_tracker_se_sube():
-    from emuwarez_uploadrr.services.upload_steps import steps_for_upload
+    from emuwarr.services.upload_steps import steps_for_upload
     (subida,) = [p for p in steps_for_upload("completed", "completed", None, None, "N.O.B.S") if p["clave"] == "subida"]
     assert subida["subpasos"][-1]["nombre"] == "Subida a N.O.B.S"
     (subida,) = [p for p in steps_for_upload("completed", "completed", None) if p["clave"] == "subida"]
@@ -501,7 +501,7 @@ def test_los_pasos_dicen_a_que_tracker_se_sube():
 def test_la_moderacion_de_una_subida_sale_de_la_lectura_de_su_tracker():
     from datetime import datetime, timedelta, timezone
 
-    from emuwarez_uploadrr.services.my_torrents import pending_moderation
+    from emuwarr.services.my_torrents import pending_moderation
     ayer = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     lectura = (datetime.now(timezone.utc), frozenset())
     job = {"status": "completed", "result_torrent_id": "7", "finished_at": ayer, "anonimo": 0}
@@ -513,7 +513,7 @@ def test_la_moderacion_de_una_subida_sale_de_la_lectura_de_su_tracker():
 def test_retirar_si_espera_only_withdraws_a_waiting_job():
     from unittest.mock import patch
 
-    from emuwarez_uploadrr.services.upload_execution import concurrencia
+    from emuwarr.services.upload_execution import concurrencia
 
     puerta = concurrencia._UploadConcurrencyGate()
     puerta.retirar_si_espera(5)  # not at the gate yet: nothing is left recorded

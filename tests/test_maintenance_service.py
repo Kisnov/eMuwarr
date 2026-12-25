@@ -5,7 +5,7 @@ import sqlite3
 
 import pytest
 
-from emuwarez_uploadrr.services.maintenance_service import (
+from emuwarr.services.maintenance_service import (
     VACUUM_CONFIRMATION,
     get_database_maintenance_status,
     run_database_integrity_check,

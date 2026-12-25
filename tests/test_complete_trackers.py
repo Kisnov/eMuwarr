@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.services import tracker_definition
-from emuwarez_uploadrr.services.trackers import TRACKERS, definitions_dir
+from emuwarr.services import tracker_definition
+from emuwarr.services.trackers import TRACKERS, definitions_dir
 
 ROOT = Path(__file__).resolve().parents[1]
 UPLOADRR = ROOT / "uploadrr"

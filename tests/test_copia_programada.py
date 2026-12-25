@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services import backup_service as bs
-from emuwarez_uploadrr.services.maintenance_service import guardar_opciones
-from emuwarez_uploadrr.services.scheduler import TASK_BACKUP, get_scheduled_task, run_scheduled_task
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.services import backup_service as bs
+from emuwarr.services.maintenance_service import guardar_opciones
+from emuwarr.services.scheduler import TASK_BACKUP, get_scheduled_task, run_scheduled_task
+from emuwarr.services.settings import set_setting
 
 CLAVE = "clave-secreta-de-tmdb"
 solo_posix = pytest.mark.skipif(os.name == "nt", reason="los permisos 0600 son de POSIX")
@@ -57,12 +57,12 @@ def test_la_tarea_programada_crea_la_copia_y_aplica_la_retencion(isolated_db):
     (5 * 1024 * 1024, "5,0\u00a0MB"),
 ])
 def test_el_tamano_del_resumen_lleva_la_unidad_que_le_toca(n_bytes, esperado):
-    from emuwarez_uploadrr.services.scheduler import _tamano_legible
+    from emuwarr.services.scheduler import _tamano_legible
     assert _tamano_legible(n_bytes) == esperado
 
 
 def test_la_tarea_programada_respeta_cuantas_copias_se_guardan(isolated_db):
-    from emuwarez_uploadrr.services.maintenance_service import guardar_opciones
+    from emuwarr.services.maintenance_service import guardar_opciones
     carpeta = isolated_db / "backups"
     carpeta.mkdir()
     for dia in range(1, 5):
@@ -78,7 +78,7 @@ def test_la_tarea_programada_respeta_cuantas_copias_se_guardan(isolated_db):
 
 
 def test_la_copia_de_la_tarea_programada_lleva_la_base_sin_claves(isolated_db):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     conn = connect(db_path())
     init_db(conn)
     try:

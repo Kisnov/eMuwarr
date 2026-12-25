@@ -5,8 +5,8 @@ import logging
 
 import pytest
 
-from emuwarez_uploadrr import cli
-from emuwarez_uploadrr.web import logging_setup
+from emuwarr import cli
+from emuwarr.web import logging_setup
 
 
 @pytest.fixture

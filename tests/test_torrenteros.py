@@ -4,9 +4,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from emuwarez_uploadrr.services.tracker_rules import rules_for
-from emuwarez_uploadrr.services.trackers import TRACKERS, obtener
-from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
+from emuwarr.services.tracker_rules import rules_for
+from emuwarr.services.trackers import TRACKERS, obtener
+from emuwarr.services.uploadrr_contract import build_uploadrr_emu_command
 
 TABLA = Path(__file__).resolve().parents[1] / "uploadrr" / "data" / "trackers" / "TTR.json"
 

@@ -14,7 +14,7 @@ from starlette.applications import Starlette
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.routing import Mount
 
-from emuwarez_uploadrr.web.app import ASSETS_CACHE, _ImmutableAssets, _accepted_encodings
+from emuwarr.web.app import ASSETS_CACHE, _ImmutableAssets, _accepted_encodings
 
 RAIZ = Path(__file__).resolve().parent.parent
 JS = ("console.log('hola');\n" * 200).encode()  # pasa de 1 kB: el GZipMiddleware lo comprimiría

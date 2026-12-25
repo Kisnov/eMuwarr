@@ -3,7 +3,7 @@ import importlib
 
 
 def test_get_runtime_diagnostics_returns_checks():
-    from emuwarez_uploadrr.services.runtime_diagnostics import get_runtime_diagnostics
+    from emuwarr.services.runtime_diagnostics import get_runtime_diagnostics
     result = get_runtime_diagnostics()
     assert "ok" in result
     assert "checks" in result
@@ -12,7 +12,7 @@ def test_get_runtime_diagnostics_returns_checks():
 
 
 def test_each_check_has_required_fields():
-    from emuwarez_uploadrr.services.runtime_diagnostics import get_runtime_diagnostics
+    from emuwarr.services.runtime_diagnostics import get_runtime_diagnostics
     result = get_runtime_diagnostics()
     for check in result["checks"]:
         assert "name" in check
@@ -22,7 +22,7 @@ def test_each_check_has_required_fields():
 
 
 def test_result_has_ok_warnings_errors():
-    from emuwarez_uploadrr.services.runtime_diagnostics import get_runtime_diagnostics
+    from emuwarr.services.runtime_diagnostics import get_runtime_diagnostics
     result = get_runtime_diagnostics()
     assert isinstance(result["ok"], bool)
     assert isinstance(result["warnings"], list)
@@ -31,7 +31,7 @@ def test_result_has_ok_warnings_errors():
 
 def test_config_dir_check_with_existing_temp(tmp_path, monkeypatch):
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
-    import emuwarez_uploadrr.services.runtime_diagnostics as rd
+    import emuwarr.services.runtime_diagnostics as rd
     importlib.reload(rd)
     result = rd.check_config_dir()
     assert result["status"] == "ok"
@@ -40,7 +40,7 @@ def test_config_dir_check_with_existing_temp(tmp_path, monkeypatch):
 def test_config_dir_missing_returns_warning(tmp_path, monkeypatch):
     missing = str(tmp_path / "nonexistent_dir")
     monkeypatch.setenv("CONFIG_DIR", missing)
-    import emuwarez_uploadrr.services.runtime_diagnostics as rd
+    import emuwarr.services.runtime_diagnostics as rd
     importlib.reload(rd)
     result = rd.check_config_dir()
     assert result["status"] == "warning"
@@ -51,7 +51,7 @@ def test_config_dir_not_writable(tmp_path, monkeypatch):
     locked.mkdir()
     locked.chmod(0o444)
     monkeypatch.setenv("CONFIG_DIR", str(locked))
-    import emuwarez_uploadrr.services.runtime_diagnostics as rd
+    import emuwarr.services.runtime_diagnostics as rd
     importlib.reload(rd)
     result = rd.check_config_dir()
     # Should be error or warning depending on root access
@@ -61,7 +61,7 @@ def test_config_dir_not_writable(tmp_path, monkeypatch):
 
 def test_database_check_no_db_returns_warning(tmp_path, monkeypatch):
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
-    import emuwarez_uploadrr.services.runtime_diagnostics as rd
+    import emuwarr.services.runtime_diagnostics as rd
     importlib.reload(rd)
     result = rd.check_database_path()
     assert result["status"] == "warning"
@@ -74,14 +74,14 @@ def test_database_check_with_db_returns_ok(tmp_path, monkeypatch):
     conn = sqlite3.connect(str(db_path))
     conn.close()
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
-    import emuwarez_uploadrr.services.runtime_diagnostics as rd
+    import emuwarr.services.runtime_diagnostics as rd
     importlib.reload(rd)
     result = rd.check_database_path()
     assert result["status"] == "ok"
 
 
 def test_frontend_check_returns_check_dict():
-    from emuwarez_uploadrr.services.runtime_diagnostics import check_frontend_dist
+    from emuwarr.services.runtime_diagnostics import check_frontend_dist
     result = check_frontend_dist()
     assert result["status"] in ("ok", "warning")
     assert "message" in result
@@ -93,7 +93,7 @@ def test_frontend_check_ok_when_dist_exists(tmp_path, monkeypatch):
     dist.mkdir(parents=True)
     (dist / "index.html").write_text("<html></html>")
     # Patch the candidates list by monkeypatching Path
-    import emuwarez_uploadrr.services.runtime_diagnostics as rd
+    import emuwarr.services.runtime_diagnostics as rd
     importlib.reload(rd)
     # Direct call with known good path — test the helper logic
     from pathlib import Path
@@ -104,7 +104,7 @@ def test_frontend_check_ok_when_dist_exists(tmp_path, monkeypatch):
 
 def test_uploadrr_not_mounted_returns_warning(monkeypatch):
     monkeypatch.setenv("UPLOADRR_PATH", "/nonexistent/uploadrr")
-    import emuwarez_uploadrr.services.runtime_diagnostics as rd
+    import emuwarr.services.runtime_diagnostics as rd
     importlib.reload(rd)
     result = rd.check_uploadrr_mount()
     # If /opt/Uploadrr doesn't exist in CI, must be warning
@@ -113,7 +113,7 @@ def test_uploadrr_not_mounted_returns_warning(monkeypatch):
 
 def test_allowed_roots_warning_without_db(tmp_path, monkeypatch):
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path / "empty_config"))
-    import emuwarez_uploadrr.services.runtime_diagnostics as rd
+    import emuwarr.services.runtime_diagnostics as rd
     importlib.reload(rd)
     result = rd.check_allowed_roots_setting()
     assert result["status"] == "warning"
@@ -127,14 +127,14 @@ def test_allowed_roots_warning_when_not_configured(tmp_path, monkeypatch):
     conn.commit()
     conn.close()
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
-    import emuwarez_uploadrr.services.runtime_diagnostics as rd
+    import emuwarr.services.runtime_diagnostics as rd
     importlib.reload(rd)
     result = rd.check_allowed_roots_setting()
     assert result["status"] == "warning"
 
 
 def test_environment_check_ok():
-    from emuwarez_uploadrr.services.runtime_diagnostics import check_environment
+    from emuwarr.services.runtime_diagnostics import check_environment
     result = check_environment()
     assert result["status"] == "ok"
     assert "CONFIG_DIR" in result.get("details", {})
@@ -142,7 +142,7 @@ def test_environment_check_ok():
 
 
 def test_diagnostics_no_secrets_in_output():
-    from emuwarez_uploadrr.services.runtime_diagnostics import get_runtime_diagnostics
+    from emuwarr.services.runtime_diagnostics import get_runtime_diagnostics
     result = get_runtime_diagnostics()
     all_text = str(result).lower()
     # API keys should never appear in diagnostics
@@ -156,7 +156,7 @@ def test_errors_list_populated_on_error(tmp_path, monkeypatch):
     bad_path = tmp_path / "notadir"
     bad_path.write_text("not a directory")
     monkeypatch.setenv("CONFIG_DIR", str(bad_path))
-    import emuwarez_uploadrr.services.runtime_diagnostics as rd
+    import emuwarr.services.runtime_diagnostics as rd
     importlib.reload(rd)
     result = rd.get_runtime_diagnostics()
     # ok should be False when there's an error
@@ -174,12 +174,12 @@ def _instancia(conn, nombre, enabled):
 
 def test_instancia_habilitada_no_da_aviso(tmp_path, monkeypatch):
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect()
     init_db(conn)
     _instancia(conn, "Radarr", 1)
     conn.close()
-    from emuwarez_uploadrr.services.runtime_diagnostics import get_runtime_diagnostics
+    from emuwarr.services.runtime_diagnostics import get_runtime_diagnostics
     result = get_runtime_diagnostics()
     arr = [c for c in result["checks"] if c["name"] == "arr_health_config"]
     assert [c["status"] for c in arr] == ["ok"]
@@ -190,12 +190,12 @@ def test_instancia_habilitada_no_da_aviso(tmp_path, monkeypatch):
 
 def test_instancias_apagadas_dan_aviso(tmp_path, monkeypatch):
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path))
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect()
     init_db(conn)
     _instancia(conn, "Radarr", 0)
     conn.close()
-    from emuwarez_uploadrr.services.runtime_diagnostics import check_arr_health_configuration
+    from emuwarr.services.runtime_diagnostics import check_arr_health_configuration
     result = check_arr_health_configuration()
     assert result["status"] == "warning"
     assert result["details"]["radarr_total"] == 1
@@ -204,9 +204,9 @@ def test_instancias_apagadas_dan_aviso(tmp_path, monkeypatch):
 
 def test_allowed_roots_avisa_si_la_carpeta_de_subidas_la_contiene(tmp_path, monkeypatch):
     """UPLOADRR_UPLOADS_DIR=/data con la ruta permitida /data: la biblioteca entera contaría como carpeta de subidas."""
-    from emuwarez_uploadrr.services import upload_folder, uploadrr_contract
+    from emuwarr.services import upload_folder, uploadrr_contract
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path / "empty_config"))
-    import emuwarez_uploadrr.services.runtime_diagnostics as rd
+    import emuwarr.services.runtime_diagnostics as rd
     importlib.reload(rd)
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path / "data")])
     (tmp_path / "data").mkdir()
@@ -223,7 +223,7 @@ def test_allowed_roots_avisa_si_la_carpeta_de_subidas_la_contiene(tmp_path, monk
 
 def _herramientas(monkeypatch, instaladas, salidas=None, fallan=()):
     """`instaladas`: las que encuentra `which`; `salidas`: stdout por (herramienta, primer argumento)."""
-    from emuwarez_uploadrr.services.runtime_diagnostics import proc
+    from emuwarr.services.runtime_diagnostics import proc
     salidas = salidas or {}
     llamadas = []
 
@@ -254,7 +254,7 @@ def _por_nombre(result):
 
 
 def test_herramientas_con_su_version_y_sin_ruta(monkeypatch):
-    from emuwarez_uploadrr.services.runtime_diagnostics import get_runtime_diagnostics
+    from emuwarr.services.runtime_diagnostics import get_runtime_diagnostics
     _herramientas(monkeypatch, {"ffmpeg", "mediainfo", "mkvmerge", "mkbrr"}, _SALIDAS)
     checks = _por_nombre(get_runtime_diagnostics())
     assert checks["herramienta_ffmpeg"]["message"] == "ffmpeg 7.1.5"
@@ -269,7 +269,7 @@ def test_herramientas_con_su_version_y_sin_ruta(monkeypatch):
 
 
 def test_sin_ffmpeg_ni_mediainfo_es_un_error_y_sin_mkbrr_un_aviso(monkeypatch):
-    from emuwarez_uploadrr.services.runtime_diagnostics import get_runtime_diagnostics
+    from emuwarr.services.runtime_diagnostics import get_runtime_diagnostics
     _herramientas(monkeypatch, {"mkvmerge"}, _SALIDAS)
     result = get_runtime_diagnostics()
     checks = _por_nombre(result)
@@ -283,7 +283,7 @@ def test_sin_ffmpeg_ni_mediainfo_es_un_error_y_sin_mkbrr_un_aviso(monkeypatch):
 
 
 def test_una_herramienta_que_no_responde_a_tiempo(monkeypatch):
-    from emuwarez_uploadrr.services.runtime_diagnostics import _TIEMPO_LIMITE, check_herramienta
+    from emuwarr.services.runtime_diagnostics import _TIEMPO_LIMITE, check_herramienta
     llamadas = _herramientas(monkeypatch, {"mkbrr"}, fallan={"mkbrr"})
     r = check_herramienta("mkbrr", ("version",), "warning", "el .torrent se crea con torf, más lento")
     assert r["status"] == "warning"
@@ -292,14 +292,14 @@ def test_una_herramienta_que_no_responde_a_tiempo(monkeypatch):
 
 
 def test_version_que_no_se_entiende(monkeypatch):
-    from emuwarez_uploadrr.services.runtime_diagnostics import check_herramienta
+    from emuwarr.services.runtime_diagnostics import check_herramienta
     _herramientas(monkeypatch, {"mkbrr"}, {("mkbrr", "version"): "dev build\n"})
     r = check_herramienta("mkbrr", ("version",), "warning", "x")
     assert (r["status"], r["message"]) == ("ok", "mkbrr instalado (versión desconocida)")
 
 
 def test_dolby_vision_sin_libplacebo(monkeypatch):
-    from emuwarez_uploadrr.services.runtime_diagnostics import check_dolby_vision
+    from emuwarr.services.runtime_diagnostics import check_dolby_vision
     llamadas = _herramientas(monkeypatch, {"ffmpeg"}, {("ffmpeg", "-hide_banner"): " ... zscale  V->V\n"})
     r = check_dolby_vision()
     assert r["status"] == "warning"
@@ -308,7 +308,7 @@ def test_dolby_vision_sin_libplacebo(monkeypatch):
 
 
 def test_dolby_vision_prueba_vulkan_como_las_capturas(monkeypatch):
-    from emuwarez_uploadrr.services.runtime_diagnostics import _TIEMPO_LIMITE_VULKAN, check_dolby_vision
+    from emuwarr.services.runtime_diagnostics import _TIEMPO_LIMITE_VULKAN, check_dolby_vision
     salidas = {("ffmpeg", "-hide_banner"): _SALIDAS[("ffmpeg", "-hide_banner")]}
 
     llamadas = _herramientas(monkeypatch, {"ffmpeg"}, salidas)
@@ -319,7 +319,7 @@ def test_dolby_vision_prueba_vulkan_como_las_capturas(monkeypatch):
     assert any(a.startswith("libplacebo") for a in prueba[1])
     assert prueba[2] == _TIEMPO_LIMITE_VULKAN
 
-    from emuwarez_uploadrr.services.runtime_diagnostics import proc
+    from emuwarr.services.runtime_diagnostics import proc
     original = proc.run
     monkeypatch.setattr(proc, "run", lambda tool, args, *, timeout: (
         proc.ToolResult(tool=tool, ok=False, returncode=237, duration_s=0.1, error="No such device")
@@ -331,9 +331,9 @@ def test_dolby_vision_prueba_vulkan_como_las_capturas(monkeypatch):
 
 def test_avisa_al_arrancar_si_no_hay_administrador(isolated_db, caplog):
     import logging
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.web.app import _warn_no_admin
-    from emuwarez_uploadrr.web.services.auth_service import create_user
+    from emuwarr.database import connect, init_db
+    from emuwarr.web.app import _warn_no_admin
+    from emuwarr.web.services.auth_service import create_user
     conn = connect()
     init_db(conn)
     conn.close()
@@ -353,7 +353,7 @@ def test_avisa_al_arrancar_si_no_hay_administrador(isolated_db, caplog):
 
 
 def test_ffmpeg_que_no_responde_no_alarga_la_espera_con_vulkan(monkeypatch):
-    from emuwarez_uploadrr.services.runtime_diagnostics import get_runtime_diagnostics
+    from emuwarr.services.runtime_diagnostics import get_runtime_diagnostics
     llamadas = _herramientas(monkeypatch, {"ffmpeg", "mediainfo", "mkvmerge", "mkbrr"}, _SALIDAS, fallan={"ffmpeg"})
     checks = _por_nombre(get_runtime_diagnostics())
     assert checks["herramienta_ffmpeg"]["message"].startswith("ffmpeg no responde")
@@ -362,7 +362,7 @@ def test_ffmpeg_que_no_responde_no_alarga_la_espera_con_vulkan(monkeypatch):
 
 
 def test_dolby_vision_con_ffmpeg_que_no_lista_los_filtros(monkeypatch):
-    from emuwarez_uploadrr.services.runtime_diagnostics import check_dolby_vision
+    from emuwarr.services.runtime_diagnostics import check_dolby_vision
     _herramientas(monkeypatch, {"ffmpeg"}, fallan={("ffmpeg", "-hide_banner")})
     r = check_dolby_vision()
     assert r["status"] == "warning"

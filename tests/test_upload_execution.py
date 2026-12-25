@@ -10,8 +10,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from emuwarez_uploadrr.database import connect
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.database import connect
+from emuwarr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     DELETE_CONFIRMATION_TOKEN,
     append_upload_log,
@@ -146,7 +146,7 @@ def test_start_real_validation_fails_when_no_config(db_conn):
     assert result["error"] == "validation_failed"
 
 
-@patch("emuwarez_uploadrr.services.upload_execution.ejecucion._run_uploadrr_subprocess")
+@patch("emuwarr.services.upload_execution.ejecucion._run_uploadrr_subprocess")
 def test_start_real_with_valid_setup_starts_thread(mock_run, db_conn, tmp_path):
     uploadrr_path = tmp_path / "Uploadrr"
     uploadrr_path.mkdir()
@@ -170,7 +170,7 @@ def test_start_real_with_valid_setup_starts_thread(mock_run, db_conn, tmp_path):
 
 def test_subprocess_never_called_with_shell_true(db_conn, tmp_path):
     """Verify our wrapper never passes shell=True to Popen."""
-    from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess as _real_run
+    from emuwarr.services.upload_execution import _run_uploadrr_subprocess as _real_run
     src = tmp_path / "movie.mkv"
     src.write_bytes(b"\x00" * 10)
     jid = _insert_job(db_conn, source_path=str(src))
@@ -201,7 +201,7 @@ def test_run_subprocess_success_sets_completed(db_conn, tmp_path):
     mock_proc = _make_mock_proc(returncode=0, stdout_lines=["Upload successful"])
 
     with patch("subprocess.Popen", return_value=mock_proc):
-        from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess
+        from emuwarr.services.upload_execution import _run_uploadrr_subprocess
         _run_uploadrr_subprocess(
             jid,
             {
@@ -227,7 +227,7 @@ def test_run_subprocess_failure_sets_failed(db_conn, tmp_path):
     mock_proc = _make_mock_proc(returncode=1, stderr_lines=["Error: upload failed"])
 
     with patch("subprocess.Popen", return_value=mock_proc):
-        from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess
+        from emuwarr.services.upload_execution import _run_uploadrr_subprocess
         _run_uploadrr_subprocess(
             jid,
             {
@@ -257,7 +257,7 @@ def test_run_subprocess_qbittorrent_success_logs_and_marks_done(db_conn, tmp_pat
     ])
 
     with patch("subprocess.Popen", return_value=mock_proc):
-        from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess
+        from emuwarr.services.upload_execution import _run_uploadrr_subprocess
         _run_uploadrr_subprocess(
             jid,
             {
@@ -294,7 +294,7 @@ def test_run_subprocess_qbittorrent_bad_login_logs_and_skips_done(db_conn, tmp_p
     ])
 
     with patch("subprocess.Popen", return_value=mock_proc):
-        from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess
+        from emuwarr.services.upload_execution import _run_uploadrr_subprocess
         _run_uploadrr_subprocess(
             jid,
             {
@@ -332,7 +332,7 @@ def test_run_subprocess_qbittorrent_unreachable_logs_reason_and_skips_done(db_co
     ])
 
     with patch("subprocess.Popen", return_value=mock_proc):
-        from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess
+        from emuwarr.services.upload_execution import _run_uploadrr_subprocess
         _run_uploadrr_subprocess(
             jid,
             {
@@ -369,7 +369,7 @@ def test_run_subprocess_client_add_failed_with_secret_words(db_conn, tmp_path):
     ])
 
     with patch("subprocess.Popen", return_value=mock_proc):
-        from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess
+        from emuwarr.services.upload_execution import _run_uploadrr_subprocess
         _run_uploadrr_subprocess(
             jid,
             {
@@ -404,7 +404,7 @@ def test_run_subprocess_torrent_redownload_403_logs_and_skips_done(db_conn, tmp_
     ])
 
     with patch("subprocess.Popen", return_value=mock_proc):
-        from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess
+        from emuwarr.services.upload_execution import _run_uploadrr_subprocess
         _run_uploadrr_subprocess(
             jid,
             {
@@ -440,7 +440,7 @@ def test_run_subprocess_torrent_redownload_403_logs_and_skips_done(db_conn, tmp_
 # ---------------------------------------------------------------------------
 
 def test_run_subprocess_pre_gated_does_not_double_acquire(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess, _upload_concurrency_gate
+    from emuwarr.services.upload_execution import _run_uploadrr_subprocess, _upload_concurrency_gate
     src = tmp_path / "movie.mkv"
     src.write_bytes(b"\x00" * 10)
     jid = _insert_job(db_conn, source_path=str(src))
@@ -482,7 +482,7 @@ def test_gate_admits_waiting_jobs_in_id_order(db_conn, tmp_path):
     to exist for the FK on upload_job_logs."""
     import threading
     import time
-    from emuwarez_uploadrr.services.upload_execution import _UploadConcurrencyGate
+    from emuwarr.services.upload_execution import _UploadConcurrencyGate
 
     src = tmp_path / "movie.mkv"
     src.write_bytes(b"\x00" * 10)
@@ -495,7 +495,7 @@ def test_gate_admits_waiting_jobs_in_id_order(db_conn, tmp_path):
     admitted: list[int] = []
     admitted_lock = threading.Lock()
 
-    with patch("emuwarez_uploadrr.services.upload_execution.concurrencia.get_upload_max_concurrent", return_value=1):
+    with patch("emuwarr.services.upload_execution.concurrencia.get_upload_max_concurrent", return_value=1):
         gate.acquire(j_holder)  # holds the only slot so j_c/j_b/j_a all queue up behind it
 
         def worker(jid):
@@ -534,7 +534,7 @@ def _notification_bodies(conn, job_id: int) -> list[str]:
 
 
 def test_notify_upload_completed_flags_requiere_trailer_when_not_found(db_conn):
-    from emuwarez_uploadrr.services.upload_execution import _notify_upload_completed
+    from emuwarr.services.upload_execution import _notify_upload_completed
     jid = _insert_job(db_conn, status="completed")
 
     _notify_upload_completed(jid, "https://emu-warez.com/torrents/1")
@@ -545,7 +545,7 @@ def test_notify_upload_completed_flags_requiere_trailer_when_not_found(db_conn):
 
 
 def test_notify_upload_completed_no_flag_when_trailer_artifact_present(db_conn):
-    from emuwarez_uploadrr.services.upload_execution import _notify_upload_completed
+    from emuwarr.services.upload_execution import _notify_upload_completed
     jid = _insert_job(db_conn, status="completed")
     create_upload_artifact(jid, "trailer_url", name="Trailer", url="https://youtube.com/watch?v=abc123", conn=db_conn)
 
@@ -557,7 +557,7 @@ def test_notify_upload_completed_no_flag_when_trailer_artifact_present(db_conn):
 
 
 def test_notify_upload_completed_appends_season_pack_warning(db_conn):
-    from emuwarez_uploadrr.services.upload_execution import _notify_upload_completed
+    from emuwarr.services.upload_execution import _notify_upload_completed
     jid = _insert_job(db_conn, status="completed")
     aviso = "Pack de temporada posiblemente incompleto (temporada 1): faltan los episodios 3 y 5."
 
@@ -569,7 +569,7 @@ def test_notify_upload_completed_appends_season_pack_warning(db_conn):
 
 
 def test_check_trailer_and_log_records_artifact_and_logs(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution import _check_trailer_and_log, get_upload_job_artifacts
+    from emuwarr.services.upload_execution import _check_trailer_and_log, get_upload_job_artifacts
     jid = _insert_job(db_conn)
     _insert_settings(db_conn, uploadrr_path=str(tmp_path))
     db_conn.execute(
@@ -593,7 +593,7 @@ def test_check_trailer_and_log_records_artifact_and_logs(db_conn, tmp_path):
 
 
 def test_check_trailer_and_log_warns_when_not_found(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution import _check_trailer_and_log, get_upload_job_artifacts
+    from emuwarr.services.upload_execution import _check_trailer_and_log, get_upload_job_artifacts
     jid = _insert_job(db_conn)
     _insert_settings(db_conn, uploadrr_path=str(tmp_path))
     db_conn.execute(
@@ -625,7 +625,7 @@ def test_stdout_saved_as_logs(db_conn, tmp_path):
     mock_proc = _make_mock_proc(returncode=0, stdout_lines=["Processing file", "Done"])
 
     with patch("subprocess.Popen", return_value=mock_proc):
-        from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess
+        from emuwarr.services.upload_execution import _run_uploadrr_subprocess
         _run_uploadrr_subprocess(
             jid,
             {"executable": "/usr/bin/python3", "args": [], "cwd": str(tmp_path), "command_preview": ""},
@@ -650,7 +650,7 @@ def test_secrets_redacted_in_logs(db_conn, tmp_path):
     )
 
     with patch("subprocess.Popen", return_value=mock_proc):
-        from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess
+        from emuwarr.services.upload_execution import _run_uploadrr_subprocess
         _run_uploadrr_subprocess(
             jid,
             {"executable": "/usr/bin/python3", "args": [], "cwd": str(tmp_path), "command_preview": ""},
@@ -866,7 +866,7 @@ def test_delete_cancelled_job_removes_row_logs_and_artifacts(db_conn):
 
 
 def test_no_se_borra_una_cancelada_cuyo_hilo_sigue_preparando(db_conn, monkeypatch):
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
 
     jid = _insert_job(db_conn, status="cancelled")
     monkeypatch.setattr(upload_queue, "_EN_CURSO", {jid})
@@ -922,7 +922,7 @@ def test_a_hidden_preparatory_attempt_does_not_block_deleting_its_chain(db_conn)
 
 
 def test_a_direct_start_waiting_for_its_slot_still_blocks_deleting(db_conn):
-    from emuwarez_uploadrr.services.upload_execution.comun import ETAPA_ESPERANDO_TURNO
+    from emuwarr.services.upload_execution.comun import ETAPA_ESPERANDO_TURNO
 
     jid = _insert_job(db_conn, status="failed")
     esperando = _insert_retry(db_conn, jid, status="ready")
@@ -938,7 +938,7 @@ def test_a_direct_start_waiting_for_its_slot_still_blocks_deleting(db_conn):
 def test_a_retry_committed_while_deleting_is_checked_again_under_the_write_lock(db_conn, monkeypatch):
     """The checks ran before the write transaction: a retry queued in between was left pointing at a deleted row
     (or deleted mid-run if it was in the chain already)."""
-    from emuwarez_uploadrr import database
+    from emuwarr import database
 
     jid = _insert_job(db_conn, status="failed")
     nueva = []
@@ -1043,7 +1043,7 @@ def test_la_completada_se_borra_entrando_por_ella_con_sus_intentos_fallidos(db_c
 def test_a_self_referencing_row_does_not_hang_the_chain_walk(db_conn):
     """Datos corruptos (una fila apuntándose a sí misma) no pueden colgar el
     bucle que resuelve la cadena."""
-    from emuwarez_uploadrr.services.upload_execution import retry_chain_ids
+    from emuwarr.services.upload_execution import retry_chain_ids
     jid = _insert_job(db_conn, status="failed")
     db_conn.execute("UPDATE upload_jobs SET retry_of_job_id = id WHERE id = ?", (jid,))
     db_conn.commit()
@@ -1060,7 +1060,7 @@ def test_a_failure_after_a_cancel_does_not_overwrite_the_cancel(db_conn):
     preparación, no tenía ninguna. Cancelas mientras prepara, falla algo justo
     después (un fichero que ya no está, mkvmerge que devuelve error) y la fila
     acababa en Fallido: el usuario no veía lo que hizo, veía otra cosa."""
-    from emuwarez_uploadrr.services.upload_queue import _fail
+    from emuwarr.services.upload_queue import _fail
 
     jid = _insert_job(db_conn, status="cancelled")
 
@@ -1072,7 +1072,7 @@ def test_a_failure_after_a_cancel_does_not_overwrite_the_cancel(db_conn):
 
 def test_a_failure_still_lands_on_a_job_that_was_running(db_conn):
     """Y lo normal sigue funcionando: un trabajo vivo que falla se marca."""
-    from emuwarez_uploadrr.services.upload_queue import _fail
+    from emuwarr.services.upload_queue import _fail
 
     jid = _insert_job(db_conn, status="running")
     _fail(jid, "mkvmerge devolvió error")
@@ -1085,10 +1085,10 @@ def test_a_failure_still_lands_on_a_job_that_was_running(db_conn):
 def test_a_cancelled_job_does_not_notify_that_the_upload_failed(db_conn, monkeypatch):
     """Y tampoco se avisa por Discord/Telegram de una subida "fallida" que en
     realidad canceló el usuario: el aviso llegaba igual."""
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
 
     avisos = []
-    import emuwarez_uploadrr.services.upload_execution as ue
+    import emuwarr.services.upload_execution as ue
     monkeypatch.setattr(ue, "_notify_upload_failed", lambda *a, **kw: avisos.append(a))
 
     jid = _insert_job(db_conn, status="cancelled")
@@ -1101,8 +1101,8 @@ def test_a_cancelled_job_does_not_notify_that_the_upload_failed(db_conn, monkeyp
 
 
 def test_collect_secrets_includes_qbittorrent_password_and_qui(db_conn):
-    from emuwarez_uploadrr.services.settings import set_setting
-    from emuwarez_uploadrr.services.upload_execution import _collect_secrets
+    from emuwarr.services.settings import set_setting
+    from emuwarr.services.upload_execution import _collect_secrets
     set_setting(db_conn, "qbit.password", "contrasena-qbit")
     set_setting(db_conn, "qbit.qui_proxy_url", "http://qui:7476/proxy/clave-de-qui")
     assert {"contrasena-qbit", "http://qui:7476/proxy/clave-de-qui"} <= set(_collect_secrets(db_conn))
@@ -1110,8 +1110,8 @@ def test_collect_secrets_includes_qbittorrent_password_and_qui(db_conn):
 
 def test_collect_secrets_tapa_las_claves_de_nobs_y_milnueve(db_conn):
     """Fase B: también van en el config.yaml de la subida, así que un error de Uploadrr puede escribirlas."""
-    from emuwarez_uploadrr.services.settings import set_setting
-    from emuwarez_uploadrr.services.upload_execution import _collect_secrets, redact_secrets
+    from emuwarr.services.settings import set_setting
+    from emuwarr.services.upload_execution import _collect_secrets, redact_secrets
     set_setting(db_conn, "nobs.api_key", "clave0de0nobs")
     set_setting(db_conn, "mnv.api_key", "clave0de0mnv")
     limpia = redact_secrets("NOBS: 401 con clave0de0nobs; MNV: 401 con clave0de0mnv", _collect_secrets(db_conn))
@@ -1119,8 +1119,8 @@ def test_collect_secrets_tapa_las_claves_de_nobs_y_milnueve(db_conn):
 
 
 def test_collect_secrets_tapa_la_clave_de_qui_sin_host_y_las_de_imagenes(db_conn):
-    from emuwarez_uploadrr.services.settings import set_setting
-    from emuwarez_uploadrr.services.upload_execution import _collect_secrets, redact_secrets
+    from emuwarr.services.settings import set_setting
+    from emuwarr.services.upload_execution import _collect_secrets, redact_secrets
     set_setting(db_conn, "qbit.qui_proxy_url", "http://qui:7476/proxy/clave0de0qui/")
     set_setting(db_conn, "imghost.key.lensdump", "clave0de0lensdump")
     # La línea tal cual la escribe Uploadrr cuando qui no responde.
@@ -1133,7 +1133,7 @@ def test_collect_secrets_tapa_la_clave_de_qui_sin_host_y_las_de_imagenes(db_conn
 
 
 def _lanzar_sin_added_to(db_conn, tmp_path, configurar_qbit):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     if configurar_qbit:
         set_setting(db_conn, "qbit.url", "http://qbit.local:8080")
         db_conn.commit()
@@ -1142,7 +1142,7 @@ def _lanzar_sin_added_to(db_conn, tmp_path, configurar_qbit):
     jid = _insert_job(db_conn, source_path=str(src))
     mock_proc = _make_mock_proc(returncode=0, stdout_lines=["Torrent uploaded successfully"])
     with patch("subprocess.Popen", return_value=mock_proc):
-        from emuwarez_uploadrr.services.upload_execution import _run_uploadrr_subprocess
+        from emuwarr.services.upload_execution import _run_uploadrr_subprocess
         _run_uploadrr_subprocess(
             jid,
             {"executable": "/usr/bin/python3", "args": ["/fake/upload.py", str(src)],
@@ -1170,7 +1170,7 @@ def test_run_subprocess_unreadable_qbittorrent_settings_do_not_mark_the_add_done
     configured, so with no `Added to:` the phase is failed and the warning logged instead of a green «done»."""
     import sqlite3
 
-    from emuwarez_uploadrr.services.upload_execution import ejecucion
+    from emuwarr.services.upload_execution import ejecucion
 
     with patch.object(ejecucion, "qbit_configurado", side_effect=sqlite3.OperationalError("database is locked")):
         jid, fase = _lanzar_sin_added_to(db_conn, tmp_path, True)
@@ -1189,7 +1189,7 @@ def test_advancing_the_running_phase_from_two_threads_loses_no_update(db_conn, m
     write the phase rolls back to 10 %."""
     import threading
 
-    from emuwarez_uploadrr.services.upload_execution import progreso
+    from emuwarr.services.upload_execution import progreso
 
     jid = _insert_job(db_conn, status="running")
     real_read = progreso._read_progress_state

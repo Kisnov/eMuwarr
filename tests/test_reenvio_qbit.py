@@ -14,9 +14,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from emuwarez_uploadrr.database import _migrate_upload_jobs_reenvio_qbit
-from emuwarez_uploadrr.services import events, seeding_qbit, trackers
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.database import _migrate_upload_jobs_reenvio_qbit
+from emuwarr.services import events, seeding_qbit, trackers
+from emuwarr.services.upload_execution import (
     DELETE_CONFIRMATION_TOKEN,
     QBIT_AÑADIDO,
     _PROCESOS,
@@ -29,12 +29,12 @@ from emuwarez_uploadrr.services.upload_execution import (
     puede_reenviar_qbit,
     reenviar_a_qbittorrent,
 )
-from emuwarez_uploadrr.services.upload_execution import reenvio_qbit
-from emuwarez_uploadrr.services.upload_execution.comun import QBIT_LOGIN_INCORRECTO
-from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
-from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
+from emuwarr.services.upload_execution import reenvio_qbit
+from emuwarr.services.upload_execution.comun import QBIT_LOGIN_INCORRECTO
+from emuwarr.services.upload_queue import reconcile_interrupted_jobs
+from emuwarr.services.uploadrr_contract import build_uploadrr_emu_command
 
-POPEN = "emuwarez_uploadrr.services.upload_execution.ejecucion.subprocess.Popen"
+POPEN = "emuwarr.services.upload_execution.ejecucion.subprocess.Popen"
 CLAVE_EMU = "clave_emu_secreta_123"
 
 
@@ -162,7 +162,7 @@ def test_no_se_reenvia_sin_lo_necesario(db_conn, tmp_path, uploadrr, cambios, er
 
 def test_a_paused_tracker_is_not_asked_for_the_torrent(db_conn, tmp_path, uploadrr):
     """The resend downloads the .torrent from the tracker, which is paused: it says so and works once resumed."""
-    from emuwarez_uploadrr.services.settings import set_paused
+    from emuwarr.services.settings import set_paused
     jid = _job(db_conn, tmp_path)
     set_paused(db_conn, trackers.EMU, True)
     db_conn.commit()
@@ -177,7 +177,7 @@ def test_a_paused_tracker_is_not_asked_for_the_torrent(db_conn, tmp_path, upload
 
 
 def test_a_tracker_whose_key_was_removed_is_not_asked_for_the_torrent(db_conn, tmp_path, uploadrr):
-    from emuwarez_uploadrr.services.settings import clear_setting
+    from emuwarr.services.settings import clear_setting
     jid = _job(db_conn, tmp_path)
     clear_setting(db_conn, "emu.api_key")
     db_conn.commit()
@@ -503,7 +503,7 @@ def test_reenvio_con_contrato_pero_sin_eventos_lee_el_texto(db_conn, tmp_path, u
 
 
 def test_los_mensajes_del_reenvio_no_hablan_de_subir():
-    from emuwarez_uploadrr.services.upload_execution.comun import mensaje_qbit_fallo
+    from emuwarr.services.upload_execution.comun import mensaje_qbit_fallo
     assert "justo después de subir" in mensaje_qbit_fallo("sin_torrent")
     reenvio = mensaje_qbit_fallo("sin_torrent", reenvio=True)
     assert "subir" not in reenvio and "más arriba" not in reenvio
@@ -595,7 +595,7 @@ def test_losing_the_race_names_the_other_upload(db_conn, tmp_path, uploadrr, mon
 
 
 def test_a_direct_retry_waits_for_a_resend_of_the_same_content(db_conn, tmp_path, uploadrr):
-    from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
+    from emuwarr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
     failed = _job(db_conn, tmp_path, status="failed")
     _other(db_conn, _in_library_item(db_conn, failed), status="completed", stage="finished",
            reenvio_qbit_estado="en_curso")
@@ -604,7 +604,7 @@ def test_a_direct_retry_waits_for_a_resend_of_the_same_content(db_conn, tmp_path
 
 
 def test_a_direct_retry_waits_for_its_own_resend(db_conn, tmp_path, uploadrr):
-    from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
+    from emuwarr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
     failed = _job(db_conn, tmp_path, status="failed", estado="en_curso")
     result = retry_upload_job(failed, dry_run=False, start=True, confirmation=CONFIRMATION_TOKEN)
     assert result["ok"] is False and result["error"] == "blocked"
@@ -612,7 +612,7 @@ def test_a_direct_retry_waits_for_its_own_resend(db_conn, tmp_path, uploadrr):
 
 def test_a_queued_upload_waits_for_a_resend_of_an_unlinked_upload_with_the_same_file(db_conn, tmp_path, uploadrr):
     """The library item was deleted and synced again: the old upload has no item, but the same prepared file."""
-    from emuwarez_uploadrr.services import upload_queue as uq
+    from emuwarr.services import upload_queue as uq
     old = _job(db_conn, tmp_path, estado="en_curso")
     preparado = _fila(db_conn, old)["prepared_path"]
     new = _other(db_conn, _in_library_item(db_conn, _job(db_conn, tmp_path, status="failed")),
@@ -621,7 +621,7 @@ def test_a_queued_upload_waits_for_a_resend_of_an_unlinked_upload_with_the_same_
 
 
 def test_a_blocked_retry_names_the_resend(db_conn, tmp_path, uploadrr):
-    from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
+    from emuwarr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
     failed = _job(db_conn, tmp_path, status="failed", estado="en_curso")
     result = retry_upload_job(failed, dry_run=False, start=True, confirmation=CONFIRMATION_TOKEN)
     assert "se está reenviando a qBittorrent" in result["message"] and f"#{failed}" in result["message"]
@@ -774,7 +774,7 @@ def test_with_an_uploadrr_that_does_not_take_the_tracker_files_the_resend_fails(
 
 def test_a_resend_that_leaves_the_torrent_stopped_says_what_to_do():
     """--solo-cliente leaves it stopped short of 100 %; the next resend finds it and leaves it alone (`ya_estaba`)."""
-    from emuwarez_uploadrr.services.upload_execution.comun import mensaje_qbit_fallo
+    from emuwarr.services.upload_execution.comun import mensaje_qbit_fallo
     already = mensaje_qbit_fallo("ya_estaba", reenvio=True)
     assert "quítalo de qBittorrent" in already and "sí se completó" not in already
     stopped = mensaje_qbit_fallo("no_arrancado", reenvio=True)
@@ -785,7 +785,7 @@ def test_a_resend_that_leaves_the_torrent_stopped_says_what_to_do():
 
 @pytest.mark.parametrize("reason", ["no_aceptado", "no_parado", "solo_cliente_no_qbit", "error", "otro_nuevo"])
 def test_other_resend_failures_do_not_say_it_was_uploaded(reason):
-    from emuwarez_uploadrr.services.upload_execution.comun import mensaje_qbit_fallo
+    from emuwarr.services.upload_execution.comun import mensaje_qbit_fallo
     text = mensaje_qbit_fallo(reason, reenvio=True, nombre="Milnueve")
     assert text.startswith("qBittorrent: falló al añadir el torrent (") and "sí se completó" not in text
 

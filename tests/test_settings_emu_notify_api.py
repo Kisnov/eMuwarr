@@ -8,11 +8,11 @@ import json
 
 def _mock_emu_ok(monkeypatch):
     """emu_api_key is live-tested before being saved in
-    PUT /settings (emuwarez_uploadrr/web/api/settings.py imports the probe
+    PUT /settings (emuwarr/web/api/settings.py imports the probe
     at module load time, so patch it there, not just in integration_tests)."""
     ok = lambda *a, **k: {"ok": True, "service": "emuwarez", "status": "connected", "message": "Conexión correcta"}
-    monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection", ok)
-    monkeypatch.setattr("emuwarez_uploadrr.web.api.settings.test_emuwarez_connection", ok)
+    monkeypatch.setattr("emuwarr.services.integration_tests.test_emuwarez_connection", ok)
+    monkeypatch.setattr("emuwarr.web.api.settings.test_emuwarez_connection", ok)
 
 
 # ---------------------------------------------------------------------------

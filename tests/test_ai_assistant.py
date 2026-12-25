@@ -7,13 +7,13 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.integrations import ai_chat, tmdb
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import ai_assistant, library, media_info_service, scheduler
-from emuwarez_uploadrr.services.instances import add_instance, get_instance
-from emuwarez_uploadrr.services.library import carpeta
-from emuwarez_uploadrr.services.settings import set_setting_canonical
+from emuwarr.database import connect, init_db
+from emuwarr.integrations import ai_chat, tmdb
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import ai_assistant, library, media_info_service, scheduler
+from emuwarr.services.instances import add_instance, get_instance
+from emuwarr.services.library import carpeta
+from emuwarr.services.settings import set_setting_canonical
 from tests.http_falso import respuesta, tiempo_agotado
 
 OLLAMA = ai_chat.Provider(ai_chat.OPENAI_CHAT, "http://ollama:11434/v1", "qwen3:8b")
@@ -226,7 +226,7 @@ def test_guardar_valida_antes_de_escribir(db):
 
 
 def test_la_clave_es_un_secreto(db):
-    from emuwarez_uploadrr.services import settings
+    from emuwarr.services import settings
     assert "ai.api_key" in settings._OTROS_SECRETOS
 
 
@@ -583,7 +583,7 @@ def test_cambiar_de_servidor_olvida_la_clave(db):
 
 
 def test_una_sincronizacion_a_media_pasada_cuenta_lo_sugerido(conn, raiz, tmdb_falso, http_falso, monkeypatch):
-    from emuwarez_uploadrr.services.library.sync import SyncAlreadyRunning
+    from emuwarr.services.library.sync import SyncAlreadyRunning
     _escanear(conn, raiz, RARO, "Pelis/zz9.otra.2020.mkv")
     _encender(conn)
     http_falso.responde(respuesta(200, json=_openai(json.dumps(GUESS))))
@@ -624,7 +624,7 @@ def test_el_cambio_de_cuerpo_respeta_el_presupuesto(http_falso, monkeypatch):
 
 
 def test_ajustes_de_una_sola_lectura(db):
-    from emuwarez_uploadrr.services.settings import read_settings
+    from emuwarr.services.settings import read_settings
     set_setting_canonical(db, "ai.model", "m")
     assert read_settings(db, ["ai.model", "ai.base_url"]) == {"ai.model": "m", "ai.base_url": None}
 

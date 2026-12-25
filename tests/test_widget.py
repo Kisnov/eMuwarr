@@ -12,9 +12,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services import widget as svc
-from emuwarez_uploadrr.services.settings import all_settings, es_secreto
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.services import widget as svc
+from emuwarr.services.settings import all_settings, es_secreto
 
 CAMPOS = {"peticiones_listas", "subidas_hoy", "subidas_fallidas", "en_cola", "subiendo"}
 

@@ -7,10 +7,10 @@ from datetime import datetime, timezone
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services import media_info_service
-from emuwarez_uploadrr.services import nomenclature as nom
-from emuwarez_uploadrr.services import upload_queue as uq
+from emuwarr.database import connect, init_db
+from emuwarr.services import media_info_service
+from emuwarr.services import nomenclature as nom
+from emuwarr.services import upload_queue as uq
 
 _INFO = {"media": {"track": [
     {"@type": "General"},
@@ -111,7 +111,7 @@ def test_nomenclature_queue_step_refuses_a_name_without_mediainfo(movie, monkeyp
     proposal = {"id": 5, "raw_json": json.dumps({"mediainfo_ok": False}), "fields_json": None}
     monkeypatch.setattr(nom, "build_nomenclature_apply_plan", lambda *a, **k: {
         "status": "ready", "proposal": proposal, "source_path": "/m/F.mkv", "nombre": "F.mkv"})
-    from emuwarez_uploadrr.services import upload_execution
+    from emuwarr.services import upload_execution
     monkeypatch.setattr(upload_execution, "append_upload_log", lambda *a, **k: None)
     monkeypatch.setattr(uq, "_fail", lambda job_id, message, **k: failed.append(message))
     job_id = _trabajo_fijado(conn, item_id, None)
@@ -144,7 +144,7 @@ def test_nomenclature_queue_step_applies_the_proposal_pinned_after_the_job_was_l
         return {"status": "parada", "errors": ["parada aquí"]}  # stop before the files are touched
 
     monkeypatch.setattr(nom, "build_nomenclature_apply_plan", apply_plan)
-    from emuwarez_uploadrr.services import upload_execution
+    from emuwarr.services import upload_execution
     monkeypatch.setattr(upload_execution, "append_upload_log", lambda *a, **k: None)
     failed: list[str] = []
     monkeypatch.setattr(uq, "_fail", lambda job_id, message, **k: failed.append(message))
@@ -183,7 +183,7 @@ def test_nomenclature_of_a_disc_image_is_not_judged_by_mediainfo(isolated_db, mo
 
 def test_nomenclature_of_a_disc_folder_on_a_windows_arr_is_not_judged_by_mediainfo(isolated_db, monkeypatch):
     """A Windows Radarr's `D:\\…\\BDMV\\STREAM\\00000.m2ts` is a disc once mapped: BDInfo reads it at upload time."""
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     stream = isolated_db / "media" / "Peli (2020)" / "BDMV" / "STREAM"
     stream.mkdir(parents=True)
     (stream / "00000.m2ts").write_bytes(b"\x00" * 4096)

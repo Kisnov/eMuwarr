@@ -83,11 +83,11 @@ jobs:
             probado=HEAD
             # And within that file only the `__version__ =` line may change, to exactly one plain X.Y.Z line.
             if git log -1 --format=%s | grep -q '^chore: versión ' &&
-               [ "$(git diff --name-only HEAD^ HEAD)" = emuwarez_uploadrr/__init__.py ] &&
-               [ "$(git show HEAD:emuwarez_uploadrr/__init__.py | grep -c '^__version__ =')" = 1 ] &&
-               git show HEAD:emuwarez_uploadrr/__init__.py | grep -qxE '__version__ = "[0-9]+\.[0-9]+\.[0-9]+"' &&
-               cmp -s <(git show HEAD^:emuwarez_uploadrr/__init__.py | grep -v '^__version__ =') \
-                      <(git show HEAD:emuwarez_uploadrr/__init__.py | grep -v '^__version__ ='); then
+               [ "$(git diff --name-only HEAD^ HEAD)" = emuwarr/__init__.py ] &&
+               [ "$(git show HEAD:emuwarr/__init__.py | grep -c '^__version__ =')" = 1 ] &&
+               git show HEAD:emuwarr/__init__.py | grep -qxE '__version__ = "[0-9]+\.[0-9]+\.[0-9]+"' &&
+               cmp -s <(git show HEAD^:emuwarr/__init__.py | grep -v '^__version__ =') \
+                      <(git show HEAD:emuwarr/__init__.py | grep -v '^__version__ ='); then
               probado=HEAD^
             fi
             if ! git merge-base --is-ancestor "$probado" origin/dev; then
@@ -103,6 +103,10 @@ jobs:
           # The CI that tests it is this branch's, and runs this script from the chosen commit.
           if [ -n "$REF" ] && [ ! -f scripts/paquetes-ci.sh ]; then
             echo "::error::El commit de ref es demasiado antiguo: no tiene el scripts/paquetes-ci.sh que el CI ejecuta."
+            exit 1
+          fi
+          if [ -n "$REF" ] && [ ! -f emuwarr/__init__.py ]; then
+            echo "::error::El commit de ref es demasiado antiguo: su paquete aún se llama emuwarez_uploadrr y el CI prueba emuwarr."
             exit 1
           fi
           if [ "$RAMA" = multitracker ] && [ "$PRUEBA" != true ] && [ "$EVENTO" != push ]; then
@@ -128,7 +132,8 @@ jobs:
           # de una rama feat/ o fix/, o el commit feat:/fix: de un squash o un rebase.
           feat='Merge pull request #[0-9]+ from [^/]+/feat/|feat(\([^)]*\))?!?: '
           fix='Merge pull request #[0-9]+ from [^/]+/fix/|fix(\([^)]*\))?!?: '
-          base="$(git log -1 --format=%H -G'^__version__' -- emuwarez_uploadrr/__init__.py)"
+          # Both paths: the last bump can be from before the package was renamed, and the rename is not a bump.
+          base="$(git log -1 --format=%H -G'^__version__' -- emuwarr/__init__.py emuwarez_uploadrr/__init__.py)"
           prs="$(git log --first-parent --format=%s "$base"..HEAD | grep -E "^($feat|$fix)" || true)"
           n="$(printf '%s' "$prs" | grep -c . || true)"
           echo "$n PR feat/fix desde ${base:0:7}"
@@ -243,7 +248,7 @@ jobs:
             if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ] && anterior="$(git rev-parse -q --verify "refs/tags/v$version^{commit}")"; then
               destino=origin/dev
               if [ -n "$REF" ]; then destino="origin/release/v$version"; fi
-              git add -- emuwarez_uploadrr/__init__.py
+              git add -- emuwarr/__init__.py
               if [ "$(git show -s --format=%P "$anterior")" != "$(git rev-parse HEAD)" ] ||
                  [ "$(git rev-parse "$anterior^{tree}")" != "$(git write-tree)" ] ||
                  ! git merge-base --is-ancestor "$anterior" "$destino"; then

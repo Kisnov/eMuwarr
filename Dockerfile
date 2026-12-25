@@ -81,7 +81,7 @@ RUN set -eu; \
 
 WORKDIR /app
 
-# Dependencias web antes que el código: un cambio en emuwarez_uploadrr/ no las reinstala.
+# Dependencias web antes que el código: un cambio en emuwarr/ no las reinstala.
 # Salen del extra `web` de pyproject.toml, con las versiones fijadas en constraints.txt.
 COPY pyproject.toml constraints.txt ./
 RUN python -c "import tomllib; print(*tomllib.load(open('pyproject.toml', 'rb'))['project']['optional-dependencies']['web'], sep='\n')" > /tmp/web.txt \
@@ -116,14 +116,16 @@ RUN rm -rf /opt/Uploadrr/data/cookies /opt/Uploadrr/tmp \
 # solo lectura. Los destinos de los enlaces los crea docker-entrypoint.sh.
 
 # El código de la app, después de lo que casi no cambia.
-COPY emuwarez_uploader.py ./
-COPY emuwarez_uploadrr/ ./emuwarez_uploadrr/
+COPY emuwarr/ ./emuwarr/
 # The app's own copy of the tracker files (services/trackers.py reads ./uploadrr/data/trackers, no other): its tracker
 # list never depends on what is mounted over /opt/Uploadrr. Each upload hands Uploadrr a copy of these (--tracker-files).
 COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/
 
 # pip and ensurepip are build tooling, not runtime dependencies.
+# emuwarez_uploader.py was the start command until 2.12: a container manager that copies the old one, or a saved
+# `docker exec`, still works.
 RUN pip install --no-cache-dir --no-deps -e . \
+    && ln -s "$(command -v emuwarr)" emuwarez_uploader.py \
     && python -m pip uninstall -y pip \
     && rm -r "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')/ensurepip"
 
@@ -132,7 +134,7 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # Copy built frontend — app.py resolves frontend/dist relative to its own
 # location: Path(__file__).parent.parent.parent / "frontend" / "dist"
-# With WORKDIR=/app and app.py at /app/emuwarez_uploadrr/web/app.py,
+# With WORKDIR=/app and app.py at /app/emuwarr/web/app.py,
 # _REPO_ROOT = /app, so frontend/dist must be at /app/frontend/dist.
 COPY --from=frontend-builder /build/frontend/dist ./frontend/dist
 
@@ -162,4 +164,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9494/api/health', timeout=5).read()" || exit 1
 
 ENTRYPOINT ["docker-entrypoint.sh"]
-CMD ["python3", "emuwarez_uploader.py", "web", "serve", "--host", "0.0.0.0", "--port", "9494"]
+CMD ["emuwarr", "web", "serve", "--host", "0.0.0.0", "--port", "9494"]

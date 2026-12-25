@@ -7,13 +7,13 @@ import os
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.integrations import tmdb
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import library, media_info_service, scheduler
-from emuwarez_uploadrr.services.instances import add_instance, get_instance
-from emuwarez_uploadrr.services.library import carpeta
-from emuwarez_uploadrr.services.settings import set_setting_canonical
+from emuwarr.database import connect, init_db
+from emuwarr.integrations import tmdb
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import library, media_info_service, scheduler
+from emuwarr.services.instances import add_instance, get_instance
+from emuwarr.services.library import carpeta
+from emuwarr.services.settings import set_setting_canonical
 from tests.segundo_plano import lanzar
 
 MEDIA = {"video_codec": "H.264", "audio_codec": "EAC3", "audio_languages": "ESP / ENG", "subtitle_languages": "ESP"}
@@ -478,7 +478,7 @@ def test_si_un_escaneo_cambia_la_ficha_durante_la_busqueda_se_descarta(conn, rai
 
 
 def test_una_carpeta_apagada_no_se_identifica_en_segundo_plano(conn, raiz, lecturas, llamadas):
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     _crear(raiz, PELI_ID)
     instancia = _instancia(conn, raiz)
     library.sync_instance(conn, instancia)
@@ -500,7 +500,7 @@ def test_un_nfo_fuera_de_la_carpeta_o_que_no_es_un_fichero_no_se_lee(tmp_path):
 
 
 def test_lo_que_quedo_por_recalcular_se_recalcula_en_la_siguiente_pasada(conn, monkeypatch):
-    from emuwarez_uploadrr.database import get_state, set_state
+    from emuwarr.database import get_state, set_state
     hechos = []
     monkeypatch.setattr(carpeta, "recompute_after_sync", lambda c: hechos.append(1))
     set_state(conn, carpeta._RECALCULO_PENDIENTE, "1")   # a pass that identified titles and was cut before it
@@ -560,7 +560,7 @@ def test_lo_pedido_durante_una_ejecucion_ya_vencida_no_se_pierde(conn, monkeypat
     ("normal", "sigue en segundo plano con 1"),
 ])
 def test_el_escaneo_dice_si_la_tarea_va_a_poder_seguir(client, auth_headers, tmp_path, monkeypatch, como, frase):
-    from emuwarez_uploadrr.database import connect as conectar
+    from emuwarr.database import connect as conectar
     monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda ruta: dict(MEDIA))
     _crear(tmp_path / "m", PELI_ID)
     c = conectar()

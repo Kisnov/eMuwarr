@@ -11,8 +11,8 @@ configurar" en la pestaña Diagnóstico teniendo las dos claves puestas.
 """
 from __future__ import annotations
 
-from emuwarez_uploadrr.services.runtime_diagnostics import check_required_secrets
-from emuwarez_uploadrr.services.settings import set_setting_canonical
+from emuwarr.services.runtime_diagnostics import check_required_secrets
+from emuwarr.services.settings import set_setting_canonical
 
 
 def test_ve_las_claves_que_escribe_la_interfaz(db_conn):
@@ -64,7 +64,7 @@ def test_the_key_of_any_tracker_is_enough(db_conn):
 
 
 def test_a_key_that_can_not_upload_yet_is_not_enough(db_conn):
-    from emuwarez_uploadrr.services.trackers import TRACKERS
+    from emuwarr.services.trackers import TRACKERS
 
     unchecked = next(t for t in TRACKERS.values() if not t.ids_checked)
     set_setting_canonical(db_conn, "tmdb.api_key", "clave-tmdb")

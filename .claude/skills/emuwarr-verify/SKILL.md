@@ -15,7 +15,7 @@ A new guard test goes into the script's `guardas` list.
 
 ## 1. Pick the suites from the diff
 `git diff --name-only origin/dev...HEAD`:
-- `emuwarez_uploadrr/`, `tests/`, `pyproject.toml`, `constraints.txt` -> full backend suite.
+- `emuwarr/`, `tests/`, `pyproject.toml`, `constraints.txt` -> full backend suite.
 - `frontend/` only -> frontend checks + `grep -l frontend tests/test_*.py` (what CI runs for such a PR).
 - A page, the wizard, the queue or what they call -> also the browser journeys (`tests/browser`, ~30 s).
 - `uploadrr/` -> Uploadrr suite, plus the backend tests that read it (`test_contrato_uploadrr_real.py`,
@@ -55,7 +55,7 @@ Keep local images on CI's versions: Python 3.15, Node 26.
 - `test_media_info_congelado.py` after an intended change: `python -m tests.test_media_info_congelado --regenerar`,
   then review the JSON diff.
 - Coverage: CI's backend job fails below 78 % total (`--cov-fail-under=78`); `codecov/patch` fails below 70 % on changed
-  `emuwarez_uploadrr/` lines; the `uploadrr` job fails below 55 %. A new module needs its own tests.
+  `emuwarr/` lines; the `uploadrr` job fails below 55 %. A new module needs its own tests.
 - Known flaky: `SettingsPage.test.tsx` narrow-screen focus test. In CI, re-run failed jobs once before digging.
 - A UI change is also looked at at 390, 1440 and 2460 px wide.
 

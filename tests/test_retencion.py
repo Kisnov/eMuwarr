@@ -10,12 +10,12 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from emuwarez_uploadrr.database import db_path, set_state
-from emuwarez_uploadrr.services import maintenance_service as mant
-from emuwarez_uploadrr.services import uploadrr_contract
-from emuwarez_uploadrr.services import uploadrr_events
-from emuwarez_uploadrr.services.settings import set_setting
-from emuwarez_uploadrr.services.tasks import cerrar_tareas_interrumpidas
+from emuwarr.database import db_path, set_state
+from emuwarr.services import maintenance_service as mant
+from emuwarr.services import uploadrr_contract
+from emuwarr.services import uploadrr_events
+from emuwarr.services.settings import set_setting
+from emuwarr.services.tasks import cerrar_tareas_interrumpidas
 
 AHORA = datetime(2026, 11, 1, 4, 0, tzinfo=timezone.utc)
 
@@ -246,7 +246,7 @@ def test_al_arrancar_se_borran_los_eventos_de_subidas_que_murieron(conn):
 def test_el_arranque_de_la_aplicacion_cierra_lo_interrumpido(conn):
     from fastapi.testclient import TestClient
 
-    from emuwarez_uploadrr.web.app import create_app
+    from emuwarr.web.app import create_app
 
     conn.execute("INSERT INTO task_runs(name, status) VALUES ('sync-library', 'running')")
     conn.commit()

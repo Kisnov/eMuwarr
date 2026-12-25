@@ -5,9 +5,9 @@ import sqlite3
 
 import pytest
 
-from emuwarez_uploadrr import i18n
-from emuwarez_uploadrr.database import init_db
-from emuwarez_uploadrr.services import novedades
+from emuwarr import i18n
+from emuwarr.database import init_db
+from emuwarr.services import novedades
 
 
 @pytest.fixture
@@ -22,7 +22,7 @@ def conn():
 
 def test_update_from_before_the_feature_shows_the_running_version(conn):
     est = novedades.estado(conn)
-    from emuwarez_uploadrr import __version__
+    from emuwarr import __version__
     # Entries of a version not published yet stay hidden: the newest listed one is the running version.
     assert est["pendiente"] and est["versiones"][0]["version"] == __version__
 
@@ -66,8 +66,8 @@ def test_api_pending_then_seen(client, auth_headers):
 
 
 def test_setup_complete_marks_a_new_install_but_not_a_repeat(conn, monkeypatch):
-    from emuwarez_uploadrr.database import set_state
-    from emuwarez_uploadrr.web.services import setup_service
+    from emuwarr.database import set_state
+    from emuwarr.web.services import setup_service
     monkeypatch.setattr(setup_service, "get_setup_state",
                         lambda _c: {"admin_configured": True, "tracker_configured": True, "tmdb_configured": True})
     setup_service.setup_complete(conn)               # first completion: a new install has nothing new to read

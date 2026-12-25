@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import dataclasses
 
-from emuwarez_uploadrr.i18n import set_language
-from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services.tracker_rules import rules_for, tracker_reason
+from emuwarr.i18n import set_language
+from emuwarr.services import trackers
+from emuwarr.services.tracker_rules import rules_for, tracker_reason
 
 
 def _item(audio, subs=None, original="English"):
@@ -37,7 +37,7 @@ def test_tracker_limits_in_english():
 
 
 def test_a_season_pack_limit_in_english():
-    from emuwarez_uploadrr.services.season_pack import _limites_del_tracker
+    from emuwarr.services.season_pack import _limites_del_tracker
 
     set_language("en")
     entries = [{"episode": {"episode_number": n, "resolution": "720p"}, "proposal": {}} for n in (1, 2)]

@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.services import upload_checks as uc
-from emuwarez_uploadrr.services.tracker_rules import VARIANTS, Rules, is_anime, rules_for
-from emuwarez_uploadrr.services.uploadrr_contract import argv_variante, build_uploadrr_emu_command
+from emuwarr.services import upload_checks as uc
+from emuwarr.services.tracker_rules import VARIANTS, Rules, is_anime, rules_for
+from emuwarr.services.uploadrr_contract import argv_variante, build_uploadrr_emu_command
 
 TABLAS = Path(__file__).resolve().parents[1] / "uploadrr" / "data" / "trackers"
 
@@ -172,7 +172,7 @@ def _comprobacion(conn, iid, **kw):
 
 def test_sd_copy_is_accepted_in_trackers_without_that_type(db_conn, tmp_path):
     """N.O.B.S y Milnueve no tienen «SD», pero un DVDRip va allí como «Encode»: no es motivo para no subirlo."""
-    from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
+    from emuwarr.services.tracker_rules import rules_for_upload
     iid = _pelicula(db_conn, str(tmp_path / "peli.mkv"), "spa")
     db_conn.execute("UPDATE library_items SET source = 'SD' WHERE id = ?", (iid,))
     item = dict(db_conn.execute("SELECT * FROM library_items WHERE id = ?", (iid,)).fetchone())
@@ -182,8 +182,8 @@ def test_sd_copy_is_accepted_in_trackers_without_that_type(db_conn, tmp_path):
 
 def test_tracker_without_copy_type_or_substitute_does_not_accept_it(db_conn, tmp_path, monkeypatch):
     """Va con sus normas: es lo que miran el asistente, los lotes, «Subir también» y la cola antes de crear la subida."""
-    from emuwarez_uploadrr.integrations import emu
-    from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
+    from emuwarr.integrations import emu
+    from emuwarr.services.tracker_rules import rules_for_upload
     iid = _pelicula(db_conn, str(tmp_path / "peli.mkv"), "spa")
     db_conn.execute("UPDATE library_items SET source = 'HDTV' WHERE id = ?", (iid,))
     item = dict(db_conn.execute("SELECT * FROM library_items WHERE id = ?", (iid,)).fetchone())

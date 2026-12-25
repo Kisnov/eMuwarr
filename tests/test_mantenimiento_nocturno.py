@@ -11,9 +11,9 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path
-from emuwarez_uploadrr.services import maintenance_service as mant
-from emuwarez_uploadrr.services.scheduler import (
+from emuwarr.database import connect, db_path
+from emuwarr.services import maintenance_service as mant
+from emuwarr.services.scheduler import (
     DEFAULT_TASKS,
     TASK_MAINTENANCE,
     get_scheduled_task,

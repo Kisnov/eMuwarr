@@ -1,7 +1,7 @@
 """Tests for upload preflight service (Phase 6A)."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.services.upload_preflight import (
+from emuwarr.services.upload_preflight import (
     validate_upload_preconditions,
     build_uploadrr_command_preview,
 )

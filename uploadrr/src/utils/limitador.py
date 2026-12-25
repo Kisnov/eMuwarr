@@ -23,7 +23,7 @@ de cada (tracker, huella de la key) vive en `<dir>/<TRACKER>-<huella16>.json`, q
   response said it. What it counted there goes into the file the next time the file works. With no directory in the
   environment at all (Uploadrr run by hand, its tests) nothing is limited: eMuwarr always sets one.
 
-Este fichero existe dos veces, idéntico: emuwarez_uploadrr/integrations/limitador_compartido.py (la app) y
+Este fichero existe dos veces, idéntico: emuwarr/integrations/limitador_compartido.py (la app) y
 uploadrr/src/utils/limitador.py (Uploadrr, que no importa la app). Solo stdlib y Python 3.9.
 """
 from __future__ import annotations

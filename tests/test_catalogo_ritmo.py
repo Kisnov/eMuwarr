@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.integrations import emu
-from emuwarez_uploadrr.integrations.base import IntegrationError
+from emuwarr.integrations import emu
+from emuwarr.integrations.base import IntegrationError
 
 
 def _pagina(ids):

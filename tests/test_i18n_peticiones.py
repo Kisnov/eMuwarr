@@ -3,17 +3,17 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.i18n import set_language
-from emuwarez_uploadrr.services import notification_center as nc
-from emuwarez_uploadrr.services import requests as reqs
-from emuwarez_uploadrr.services.compatibility import classify_request_match
-from emuwarez_uploadrr.services.request_readiness import score_request_candidate
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.i18n import set_language
+from emuwarr.services import notification_center as nc
+from emuwarr.services import requests as reqs
+from emuwarr.services.compatibility import classify_request_match
+from emuwarr.services.request_readiness import score_request_candidate
+from emuwarr.services.settings import set_setting
 
 
 @pytest.fixture
 def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     set_setting(conn, "emu.api_key", "clave")

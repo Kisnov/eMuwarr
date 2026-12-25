@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.upload_execution import _PROCESOS
+from emuwarr.services.upload_execution import _PROCESOS
 from tests.browser.conftest import PASSWORD, USER
 from tests.browser.world import RADARR, TITLE, TMDB_ID
 

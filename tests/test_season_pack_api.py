@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect
+from emuwarr.database import connect
 
 pytestmark = pytest.mark.usefixtures("emu_key")
 
@@ -219,7 +219,7 @@ def test_pack_preview_con_provider_vacio_es_sin_proveedor(client, auth_headers, 
 
 
 def test_las_comprobaciones_reciben_el_proveedor(client, auth_headers, isolated_db, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_checks
+    from emuwarr.services import upload_checks
     visto = {}
 
     def falso(conn, item_id, *, scope="all", provider_override=None):
@@ -237,7 +237,7 @@ def test_las_comprobaciones_reciben_el_proveedor(client, auth_headers, isolated_
 
 def test_las_comprobaciones_reciben_lo_editado_a_mano(client, auth_headers, isolated_db, tmp_path, monkeypatch):
     """Source, Tag, Título e idiomas del asistente llegan como `ajustes`; sin ellos no se manda nada (compatibilidad)."""
-    from emuwarez_uploadrr.services import upload_checks
+    from emuwarr.services import upload_checks
     visto = {}
 
     def falso(conn, item_id, *, scope="all", provider_override=None, ajustes=None):
