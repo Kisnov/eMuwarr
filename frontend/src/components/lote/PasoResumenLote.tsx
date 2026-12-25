@@ -48,7 +48,7 @@ const CLASE_NIVEL: Record<string, string> = {
 }
 
 export function PasoResumenLote({
-  filas, entorno, comprobando, comprobandoIndice, errorComprobando, analizando, paralelo, enviando, rechazo,
+  filas, entorno, comprobando, comprobandoIndice, errorComprobando, analizando, mirandoNormas, paralelo, enviando, rechazo,
   falloEnvio, trackersParaSubir, hayOtros, trackersElegidos, onElegirTracker, destinoSubida, marcas, onMarcar, onIncluir, onRepetir,
   onVolver, onSubir,
 }: {
@@ -58,6 +58,8 @@ export function PasoResumenLote({
   comprobandoIndice: number
   errorComprobando: string | null
   analizando: boolean
+  // What each tracker accepts is being asked again (their list changed): until then some rows can be missing.
+  mirandoNormas: boolean
   // «Subidas en paralelo»; null si no se pudo leer.
   paralelo: number | null
   enviando: boolean
@@ -90,7 +92,7 @@ export function PasoResumenLote({
   const porComprobar = filas.filter(f => !f.salto && f.pendiente).length
   // Con alguna aún por comprobar no se sube: quedaría fuera sin saber si era un duplicado.
   const puedeSubir = !comprobando && !errorComprobando && completas && envReady && !analizando && incluidas > 0 && !enviando
-    && !!destinoSubida && porComprobar === 0
+    && !!destinoSubida && porComprobar === 0 && !mirandoNormas
   return (
     <div className="modal-body">
       {/* Lo que va a pasar con el lote, de un vistazo y sin tener que leer la tabla fila a fila. */}
@@ -194,7 +196,7 @@ export function PasoResumenLote({
       <div className="detail-card asist-tarjeta asist-mt-12">
         <div className="asist-fila-titulo">
           <div className="asist-etiqueta">{t('Comunes a todo el lote')}</div>
-          {(comprobando || analizando) && <span className="spinner asist-spinner-14" />}
+          {(comprobando || analizando || mirandoNormas) && <span className="spinner asist-spinner-14" />}
         </div>
         {entorno
           ? entorno.checks.map(c => <CheckRow key={c.id} c={c} />)
@@ -204,7 +206,7 @@ export function PasoResumenLote({
         )}
         {/* La región existe siempre: así el lector anuncia el veredicto cuando llega. */}
         <div role="status">
-          {resumen && !analizando && (
+          {resumen && !analizando && !mirandoNormas && (
             <div className={!errorComprobando && envReady && incluidas > 0 ? 'asist-mt-14 asist-negrita asist-ok' : 'asist-mt-14 asist-negrita asist-error'}>
               {errorComprobando
                 ? t('✗ No se pudieron completar las comprobaciones: {error}', { error: errorComprobando })
@@ -216,7 +218,7 @@ export function PasoResumenLote({
             </div>
           )}
         </div>
-        {resumen && !analizando && (!!errorComprobando || !envReady || fallidas > 0) && (
+        {resumen && !analizando && !mirandoNormas && (!!errorComprobando || !envReady || fallidas > 0) && (
           <button className="btn btn-secondary btn-sm asist-mt-12 asist-t12" onClick={onRepetir} type="button" disabled={enviando}>
             {t('↻ Volver a comprobar')}
           </button>

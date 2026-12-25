@@ -474,7 +474,7 @@ describe('Configuración: the shared form', () => {
     await montar()
     expect(document.querySelector('[data-area="subida"] .aj-campo__aviso')?.textContent)
       .toBe('N.O.B.S no se puede usar ahora (en pausa) y no hay otro que lo sustituya.')
-    expect(document.querySelector('#aj-fila-subida-datos')?.textContent).not.toContain('Mientras tanto')
+    expect(document.querySelector('#aj-fila-subida-datos')?.textContent).toContain('Mientras tanto Ninguno')
   })
 
   it('with a single tracker there is no principal to choose', async () => {

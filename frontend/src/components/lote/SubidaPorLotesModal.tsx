@@ -259,6 +259,7 @@ export function SubidaPorLotesModal({ entradas, onClose, onDone, onNavigate }: {
           comprobandoIndice={comprobaciones.batchChecksIndex}
           errorComprobando={comprobaciones.batchChecksError}
           analizando={analisis.analizando}
+          mirandoNormas={!elegibilidadLista}
           paralelo={paralelo}
           enviando={fase === 'processing'}
           rechazo={rechazo}

@@ -3256,6 +3256,16 @@ describe('varios trackers con clave: el paso «Contenido» mira las normas de ca
       expect(texto()).toContain('1 de 2 seleccionado')
     })
 
+    it('a whole season nobody takes any more can no longer continue', async () => {
+      await abrir(TEMPORADA_CAT)
+      await pulsar(await esperar(() => tarjeta('Temporada entera')))
+      await esperar(() => !boton('Continuar')!.disabled)
+      m(subidas.fetchElegibilidad).mockResolvedValue({ trackers: reglas({}), capitulos: [] })
+      await comeBack(TEMPORADA_CAT)
+      await esperar(() => tarjeta('Temporada entera')?.disabled)
+      expect(boton('Continuar')!.disabled).toBe(true)
+    })
+
     it('keeps the seasons too', async () => {
       const seasons = [T1, T2].map(s => elemento({ ...s, ...SIN_CASTELLANO }))
       m(biblioteca.getLibrary).mockResolvedValue({ items: seasons, total: 2 } as never)

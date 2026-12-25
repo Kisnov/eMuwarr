@@ -35,7 +35,7 @@ export function EmuwarezCard({ form }: { form: ConfigForm }) {
         titulo="eMuwarez"
         lateral={<EstadoSecreto configurado={configurada} enmascarado={settings?.emu_api_key_masked} optional={otherTrackerHasKey(settings)}
           paused={isPaused(settings, 'emu')} closed={closed} />}
-        descripcion={t('El tracker principal: su clave para subir y leer peticiones, tu usuario y los grupos con los que subes.')}
+        descripcion={t('Su clave para subir y leer peticiones, tu usuario y los grupos con los que subes.')}
       />
       {closed ? (
         <TrackerCerrado nombre="eMuwarez" configurado={configurada} enmascarado={settings?.emu_api_key_masked} quitar={quitar} setQuitar={setQuitar} />

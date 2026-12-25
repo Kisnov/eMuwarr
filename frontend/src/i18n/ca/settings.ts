@@ -237,7 +237,7 @@ export const settings: Record<string, string> = {
   'Personal release o anónimo, por grupo, en las subidas a este tracker.': 'Personal release o anònim, per grup, a les pujades a aquest tracker.',
   'El cliente que siembra lo que subes. Sin él la subida sigue, pero nada de lo que subes se siembra.': 'El client que sembra el que puges. Sense ell la pujada continua, però no es sembra res del que puges.',
   'Los datos de las películas y las series: el título en español y los proveedores de cada país.': 'Les dades de les pel·lícules i les sèries: el títol en castellà i els proveïdors de cada país.',
-  'El tracker principal: su clave para subir y leer peticiones, tu usuario y los grupos con los que subes.': 'El tracker principal: la seva clau per pujar i llegir peticions, el teu usuari i els grups amb què puges.',
+  'Su clave para subir y leer peticiones, tu usuario y los grupos con los que subes.': 'La seva clau per pujar i llegir peticions, el teu usuari i els grups amb què puges.',
   'Donde la app llega al WebUI de qBittorrent.': "On l'aplicació arriba al WebUI de qBittorrent.",
   'La etiqueta que lleva en qBittorrent lo que subes.': "L'etiqueta que porta a qBittorrent el que puges.",
   'El del WebUI; vacío si no pide iniciar sesión.': 'El del WebUI; buit si no demana iniciar la sessió.',

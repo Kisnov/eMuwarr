@@ -338,7 +338,8 @@ export function PasoSeleccion({ a }: { a: Asistente }) {
           // De una serie, tampoco hasta saber qué admite cada tracker: de ahí salen los de entrada del Resumen.
           disabled={allowMultiSeason
             ? multiSelected.size === 0 || !temporadasMiradas
-            : !capitulosMirados || seasonUploadMode === null || (seasonUploadMode === 'episodes' && episodeSelected.size === 0)}
+            : !capitulosMirados || seasonUploadMode === null
+              || (seasonUploadMode === 'episodes' ? episodeSelected.size === 0 : !!seasonPackReason)}
           onClick={
             allowMultiSeason ? confirmMultiSelection
             : seasonUploadMode === 'episodes' ? confirmEpisodeSelection : confirmSeasonWhole
