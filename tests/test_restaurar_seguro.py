@@ -1251,17 +1251,36 @@ def test_las_copias_de_los_reintentos_no_se_acumulan_sin_limite(cfg, tmp_path, m
 
 
 @pytest.mark.usefixtures("un_minuto_por_copia")
-def test_una_restauracion_que_no_llego_a_cambiar_nada_no_cuenta_como_el_primer_intento(cfg, tmp_path, monkeypatch):
+@pytest.mark.parametrize("fallo, mensaje", [
+    (backup_service._AjustesCambiaron, "los ajustes cambiaron"),
+    (sqlite3.OperationalError("database or disk is full"), "database or disk is full"),
+])
+def test_una_restauracion_que_no_llego_a_cambiar_nada_no_cuenta_como_el_primer_intento(
+        cfg, tmp_path, monkeypatch, fallo, mensaje):
     archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
     carpeta = backup_service.get_backup_dir()
     with monkeypatch.context() as m:
-        m.setattr(backup_service, "_colocar_base", Mock(side_effect=backup_service._AjustesCambiaron))
-        assert "los ajustes cambiaron" in _aplicar(archivo)["error"]
+        m.setattr(backup_service, "_colocar_base", Mock(side_effect=fallo))
+        assert mensaje in _aplicar(archivo)["error"]
     with db() as conn:
         set_state(conn, "marca", "despues")
     _restauraciones_que_fallan(archivo, monkeypatch, 8)
 
     assert _aplicar(archivo)["ok"]
+
+    copias = carpeta.glob("emuwarez_config_antes_de_restaurar_*")
+    assert "despues" in [_marca_guardada(c, tmp_path) for c in copias]
+
+
+@pytest.mark.usefixtures("un_minuto_por_copia")
+def test_con_el_apunte_estropeado_no_se_pierde_lo_que_habia(cfg, tmp_path, monkeypatch):
+    archivo = create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
+    carpeta = backup_service.get_backup_dir()
+    with db() as conn:
+        set_state(conn, "marca", "despues")
+    _restauraciones_que_fallan(archivo, monkeypatch, 1)
+    (carpeta / backup_service._SERIES).write_text("")
+    _restauraciones_que_fallan(archivo, monkeypatch, 8)
 
     copias = carpeta.glob("emuwarez_config_antes_de_restaurar_*")
     assert "despues" in [_marca_guardada(c, tmp_path) for c in copias]

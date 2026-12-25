@@ -639,14 +639,20 @@ def _leer_series(carpeta: Path) -> tuple[list[str], bool]:
         datos = json.loads((carpeta / _SERIES).read_text(encoding="utf-8"))
         reciente = time.time() - (carpeta / _SERIES).stat().st_mtime < _DIAS_REINTENTOS * 86400
         return [str(n) for n in datos["primeras"]], bool(datos["abierta"]) and reciente
-    except (FileNotFoundError, ValueError, KeyError, TypeError):
+    except FileNotFoundError:
         return [], False
+    except (ValueError, KeyError, TypeError):  # half written: any of the copies may be an original
+        return sorted(c.name for prefijo in (PREFIJO_ANTES_DE_RESTAURAR, PREFIJO_NO_RESTAURABLE)
+                      for c in carpeta.glob(f"{prefijo}*.tar.gz")), False
 
 
 def _escribir_series(carpeta: Path, primeras: list[str], *, abierta: bool) -> None:
     parcial = carpeta / f"{_SERIES}.part"
     parcial.unlink(missing_ok=True)  # a restored archive may have left a link here
-    parcial.write_text(json.dumps({"primeras": primeras, "abierta": abierta}), encoding="utf-8")
+    with parcial.open("w", encoding="utf-8") as fichero:
+        json.dump({"primeras": primeras, "abierta": abierta}, fichero)
+        fichero.flush()
+        os.fsync(fichero.fileno())
     parcial.replace(carpeta / _SERIES)
 
 
@@ -654,7 +660,7 @@ def _abrir_serie(carpeta: Path, copia: str) -> list[str]:
     """The first copy of each series, *copia* included unless this restore is a retry. OSError if it can't be noted."""
     primeras, seguia = _leer_series(carpeta)
     if not seguia:
-        primeras.append(copia)
+        primeras = [*(p for p in primeras if p != copia), copia]
     _escribir_series(carpeta, primeras, abierta=True)
     return primeras
 
@@ -1067,8 +1073,10 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                 raise _SinApuntar from exc
 
     def nada_ha_cambiado() -> None:
+        nonlocal primeras
         if guardada and primeras and primeras[-1] == guardada.name:
             _cerrar_serie(guardada.parent, primeras[:-1])
+        primeras = []
 
     base_colocada = sesiones_cerradas = False
     usuarios_previos = None
@@ -1126,8 +1134,12 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
                             usuarios_previos = _conservar_usuarios(copia, viva)
                             copia.commit()
                     abrir_serie()
-                    _colocar_base(restaurada, viva, en_crudo=en_crudo, ajustes_previos=ajustes_previos,
-                                  usuarios_previos=usuarios_previos)
+                    try:
+                        _colocar_base(restaurada, viva, en_crudo=en_crudo, ajustes_previos=ajustes_previos,
+                                      usuarios_previos=usuarios_previos)
+                    except Exception:  # all or nothing: the live database is still the one there was
+                        nada_ha_cambiado()
+                        raise
                     base_colocada = True
                     sesiones_cerradas = es_sqlite
             abrir_serie()
@@ -1145,12 +1157,10 @@ def _aplicar_restauracion(path: Path, config_dir: Path, members: list[str]) -> d
             "No se ha restaurado nada: no se pudo guardar antes la configuración actual ({motivo})",
             motivo=texto_de_error(exc.__cause__))}
     except _UsuariosCambiaron:
-        nada_ha_cambiado()
         return {"ok": False, "dry_run": False, "error": t(
             "No se ha restaurado nada: un usuario cambió durante la restauración (por ejemplo, su contraseña). "
             "Vuelve a intentarlo.")}
     except _AjustesCambiaron:
-        nada_ha_cambiado()
         return {"ok": False, "dry_run": False, "error": t(
             "No se ha restaurado nada: los ajustes cambiaron durante la restauración. Vuelve a intentarlo.")}
     except Exception as exc:
