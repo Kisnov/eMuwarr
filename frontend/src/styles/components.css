@@ -228,24 +228,12 @@
   .btn-sm { min-height: 40px; }
 }
 
-/* No custom appearance/chevron here on purpose: a hand-drawn SVG chevron
-   (tried previously) always rendered fainter than the browser's own native
-   <select> arrow, no matter the stroke color — the native arrow (kept via
-   `color-scheme: dark` below, already global on `select`) is what Source/
-   Proveedor looked like before .form-select existed, and is the visible
-   reference the rest of the selects (Región, Otros, Orden, etc.) should match. */
-.form-select {
-  color-scheme: dark;
-}
+/* No custom chevron on purpose: a hand-drawn one always rendered fainter than the browser's own <select> arrow. That
+   arrow follows `color-scheme`, inherited from the theme (dark ones and the light one). */
 
 /* Chrome/Blink render the native <option> popup against the select's own
-   background — our translucent --bg-input composites to light-gray there,
-   hiding the light text. Force an opaque dark background + light text on every
-   option/select (Firefox was already fine). */
-select {
-  color-scheme: dark;
-}
-
+   background: with our translucent --bg-input the text was unreadable there.
+   Force an opaque background on every option (Firefox was already fine). */
 option,
 optgroup {
   background-color: var(--bg-surface);
@@ -870,7 +858,7 @@ dl.detail-card-rows dd { margin: 0; }
  * accent blue) instead of an opacity pulse, so it reads as "clickable" without
  * an extra icon. Hovering freezes it solid blue. */
 @keyframes source-link-blink {
-  0%, 100% { color: var(--text-on-color); }
+  0%, 100% { color: var(--source-link-rest, var(--text-on-color)); }
   50%      { color: var(--text-accent); }
 }
 .source-bitrate-link {

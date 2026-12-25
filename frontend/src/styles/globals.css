@@ -105,10 +105,11 @@
   --color-primary-hover: #1d4ed8;
 
   /* Bases para velos y sombras: se usan mezcladas con transparencia
-     (color-mix). El blanco tal cual solo va de placa tras los logos de los
-     proveedores, que están pensados sobre blanco. */
+     (color-mix). El tema claro les da la vuelta. */
   --overlay-light: #ffffff;
   --overlay-dark:  #000000;
+  /* Placa tras los logos de los proveedores, pensados sobre blanco: igual en todos los temas. */
+  --logo-plate: #ffffff;
 
   /* Fondos oscuros sueltos: velo del tour, modal elevado, aviso grave. */
   --scrim:          #04101f;

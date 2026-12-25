@@ -253,7 +253,8 @@ lateral) no llevan esquinas. Bordes de 1 px; el acento lateral de 2 px solo en l
 
 ### Don't:
 - **Don't** cambiar de tipografía ni añadir una de display: Inter se queda.
-- **Don't** introducir un estilo nuevo, un segundo acento o una paleta distinta: el HUD oscuro azul/cian se evoluciona.
+- **Don't** introducir un estilo nuevo, un segundo acento o una paleta distinta: el HUD oscuro azul/cian se evoluciona. Otra
+  paleta solo entra como tema elegible (`styles/themes.css`), que cambia los colores y nada más.
 - **Don't** usar esquinas cortadas o rectas en tarjetas y controles.
 - **Don't** añadir brillo a títulos, cifras o decoración estática.
 - **Don't** usar `window.confirm`, `100vh` ni nada que dependa solo del hover.

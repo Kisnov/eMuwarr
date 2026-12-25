@@ -986,7 +986,7 @@ export function SetupWizard({ setupStatus, onComplete }: SetupWizardProps) {
                     <label className="setup-host-etiqueta">
                       <input type="checkbox" aria-label={t('Usar {name}', { name: h.label })} checked={enabled}
                         onChange={() => setImgEnabled(p => p.includes(h.id) ? p.filter(x => x !== h.id) : [h.id, ...p])} />
-                      <Favicon domain={domainOf(h.url)} size={14} background="var(--overlay-light)" fallback={<ServiceIcon type="imghost" size={14} />} />
+                      <Favicon domain={domainOf(h.url)} size={14} background="var(--logo-plate)" fallback={<ServiceIcon type="imghost" size={14} />} />
                       <span className="setup-t13">{h.label}</span>
                     </label>
                     {h.needs_key && <span className="badge nom-na">API key</span>}
