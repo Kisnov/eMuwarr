@@ -13,13 +13,13 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services.image_hosts import set_config
-from emuwarez_uploadrr.services.settings import set_setting
-from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command, get_upload_job
-from emuwarez_uploadrr.services.upload_execution import config as ue
-from emuwarez_uploadrr.services.uploadrr_events import supports_config, events_path
-from emuwarez_uploadrr.web.app import _prepare_uploadrr_configs
+from emuwarr.database import connect, init_db
+from emuwarr.services.image_hosts import set_config
+from emuwarr.services.settings import set_setting
+from emuwarr.services.upload_execution import build_uploadrr_execution_command, get_upload_job
+from emuwarr.services.upload_execution import config as ue
+from emuwarr.services.uploadrr_events import supports_config, events_path
+from emuwarr.web.app import _prepare_uploadrr_configs
 from tests.test_uploadrr_events import CONTRATO, _crear_job, _esperar, _lanzar, _poner_ajustes, _terminal
 
 DORADOS = Path(__file__).parent / "fixtures" / "config_uploadrr_por_subida"
@@ -156,7 +156,7 @@ def test_las_claves_de_nobs_y_milnueve_van_en_su_bloque(tmp_path, sin_registro):
     trackers = yaml.safe_load(ue.ruta_config(9).read_text(encoding="utf-8"))["TRACKERS"]
     assert trackers["MNV"]["api_key"] == "" and trackers["NOBS"] == {"api_key": "", "anon": False}
 
-    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarr.database import connect, db_path
     with connect(db_path()) as conn:
         conn.execute("DELETE FROM settings WHERE key = 'nobs.api_key'")
     ue.preparar_config_de_la_subida(10, str(uploadrr), ue.ruta_config(10))
@@ -387,7 +387,7 @@ def test_the_upload_takes_the_tracker_files_the_app_read_and_deletes_them(
         db_conn, tmp_path, monkeypatch, fake_uploadrr_emu_dir, fake_uploadrr_python_path):
     """Whatever the checkout has in its own data/trackers (here another EMU.json, and no other file): Uploadrr is told
     to read this upload's folder, with every file as the app read it."""
-    from emuwarez_uploadrr.services import trackers
+    from emuwarr.services import trackers
     copy = _what_uploadrr_got(tmp_path, monkeypatch)
     its_own = fake_uploadrr_emu_dir / "data" / "trackers"
     its_own.mkdir()
@@ -410,7 +410,7 @@ def test_the_upload_takes_the_tracker_files_the_app_read_and_deletes_them(
 
 def test_the_files_are_the_ones_the_app_read_not_the_ones_on_disk_now(fake_uploadrr_emu_dir, monkeypatch):
     """The app keeps the rules of the file it read when it started; a file edited since is not what it checked with."""
-    from emuwarez_uploadrr.services import trackers
+    from emuwarr.services import trackers
     on_disk = (trackers.definitions_dir() / "EMU.json").read_bytes()
     monkeypatch.setitem(trackers._FILES, "EMU.json", on_disk + b"\n")
     folder = ue.tracker_files_path("7-reenvio-abc")
@@ -429,7 +429,7 @@ def test_the_files_are_the_ones_the_app_read_not_the_ones_on_disk_now(fake_uploa
 @pytest.mark.skipif(os.name == "nt", reason="POSIX links and modes")
 @pytest.mark.parametrize("leftover", ["folder", "link", "file"])
 def test_what_an_earlier_attempt_left_is_replaced_and_a_link_is_not_followed(tmp_path, fake_uploadrr_emu_dir, leftover):
-    from emuwarez_uploadrr.services import trackers
+    from emuwarr.services import trackers
     folder = ue.tracker_files_path(7)
     folder.parent.mkdir(mode=0o755)
     elsewhere = tmp_path / "elsewhere"
@@ -481,7 +481,7 @@ def test_an_uploadrr_that_reads_tracker_files_another_way_gets_no_folder_and_is_
     came from its file (no `tracker_files` in its contract) kept the rules in its own code, the next one (1) read its
     own data/trackers whatever it was told, and a later one may read keys this app doesn't write. The contract says
     which reader it is; only this app's gets the flag, and without the flag nothing is launched."""
-    from emuwarez_uploadrr.services import uploadrr_events
+    from emuwarr.services import uploadrr_events
     _poner_ajustes(db_conn, fake_uploadrr_emu_dir, fake_uploadrr_python_path)
     job = get_upload_job(_crear_job(db_conn, tmp_path), conn=db_conn)
     assert uploadrr_events.reads_tracker_files(fake_uploadrr_emu_dir)
@@ -567,7 +567,7 @@ def test_migrar_con_un_bak_distinto_lo_pone_en_config_y_lo_aparta(tmp_path):
 def test_migrar_si_falla_a_medias_no_deja_el_config_cortado(tmp_path, monkeypatch, donde):
     """Se escribe aparte y se renombra: un fallo (disco lleno) a media escritura o al sustituir deja config.yaml y
     el .bak como estaban."""
-    from emuwarez_uploadrr.services.upload_execution import config as cfg
+    from emuwarr.services.upload_execution import config as cfg
 
     uploadrr = _uploadrr(tmp_path, "completo")
     _uploadrr_en_ajustes(uploadrr)

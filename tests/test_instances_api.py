@@ -9,9 +9,9 @@ import sqlite3
 
 from unittest.mock import patch
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.integrations import radarr, sonarr
-from emuwarez_uploadrr.services import instances
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.integrations import radarr, sonarr
+from emuwarr.services import instances
 
 # Antes de que el autouse de conftest la sustituya por un OK.
 _COMPROBACION_REAL = instances.test_connection_params
@@ -65,7 +65,7 @@ def test_create_invalid_type_rejected(client, auth_headers):
 
 def test_create_rejects_unreachable_instance_and_does_not_persist(client, auth_headers):
     with patch(
-        "emuwarez_uploadrr.services.instances.test_connection_params",
+        "emuwarr.services.instances.test_connection_params",
         return_value={"ok": False, "error": "401 Unauthorized"},
     ):
         resp = client.post(
@@ -81,7 +81,7 @@ def test_create_rejects_unreachable_instance_and_does_not_persist(client, auth_h
 
 def test_create_succeeds_when_connection_ok(client, auth_headers):
     with patch(
-        "emuwarez_uploadrr.services.instances.test_connection_params",
+        "emuwarr.services.instances.test_connection_params",
         return_value={"ok": True, "version": "5.2.6"},
     ) as mock_test:
         resp = client.post(
@@ -99,7 +99,7 @@ def test_create_duplicate_name_reports_name_error_before_connection_test(client,
     duplicate name reports the name error even if the connection would fail."""
     _add_instance(client, auth_headers, type="radarr", name="Dup")
     with patch(
-        "emuwarez_uploadrr.services.instances.test_connection_params",
+        "emuwarr.services.instances.test_connection_params",
         return_value={"ok": False, "error": "should not be reached"},
     ) as mock_test:
         resp = client.post(
@@ -273,7 +273,7 @@ def test_update_instance_after_edit_can_be_tested_again(client, auth_headers):
     client.put(f"/api/instances/{inst['id']}", json={"url": "http://edited-host:7878", "api_key": "edited-key"},
                headers=auth_headers)
 
-    with patch("emuwarez_uploadrr.services.instances.radarr.radarr_test_connection") as mock_test:
+    with patch("emuwarr.services.instances.radarr.radarr_test_connection") as mock_test:
         mock_test.return_value = {"ok": True, "version": "5.0.0"}
         resp = client.post(f"/api/instances/{inst['id']}/test", headers=auth_headers)
     assert resp.status_code == 200

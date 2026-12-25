@@ -1,6 +1,6 @@
 # Upload jobs in eMuwarr
 
-Paths are relative to the repository root. App module paths start in `emuwarez_uploadrr/`. For subprocess behavior see the [Uploadrr reference](uploadrr.md).
+Paths are relative to the repository root. App module paths start in `emuwarr/`. For subprocess behavior see the [Uploadrr reference](uploadrr.md).
 
 ## Launch and configuration
 

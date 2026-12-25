@@ -20,8 +20,8 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from emuwarez_uploadrr import database
-from emuwarez_uploadrr.database import (
+from emuwarr import database
+from emuwarr.database import (
     SCHEMA_VERSION,
     BaseMasNuevaError,
     connect,
@@ -147,7 +147,7 @@ def test_cada_carpeta_de_config_se_prepara_por_separado(tmp_path):
 
 
 def test_restaurar_una_copia_de_otro_esquema_la_migra_en_el_acto(tmp_path):
-    from emuwarez_uploadrr.services.backup_service import (
+    from emuwarr.services.backup_service import (
         RESTORE_CONFIRMATION,
         create_config_backup,
         restore_config_backup,
@@ -167,7 +167,7 @@ def test_restaurar_una_copia_de_otro_esquema_la_migra_en_el_acto(tmp_path):
 
 
 def test_failed_staged_migration_leaves_live_database_and_settings_untouched(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import backup_service as bs
+    from emuwarr.services import backup_service as bs
 
     ruta = db_path()
     settings = ruta.parent / "settings.json"
@@ -201,9 +201,9 @@ def test_failed_staged_migration_leaves_live_database_and_settings_untouched(tmp
 
 
 def test_staged_old_restore_preserves_keys_and_revokes_tokens(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import backup_service as bs
-    from emuwarez_uploadrr.services import mcp_tokens
-    from emuwarez_uploadrr.services.settings import get_setting_canonical, set_setting
+    from emuwarr.services import backup_service as bs
+    from emuwarr.services import mcp_tokens
+    from emuwarr.services.settings import get_setting_canonical, set_setting
 
     ruta = db_path()
     with db() as conn:
@@ -244,7 +244,7 @@ def test_staged_old_restore_preserves_keys_and_revokes_tokens(tmp_path, monkeypa
 
 
 def test_an_upload_started_during_staging_is_not_overwritten(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import backup_service as bs
+    from emuwarr.services import backup_service as bs
 
     ruta = db_path()
     with db() as conn:
@@ -275,7 +275,7 @@ def test_an_upload_started_during_staging_is_not_overwritten(tmp_path, monkeypat
 
 
 def test_same_second_undo_uses_prior_archive_without_overwriting_it(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import backup_service as bs
+    from emuwarr.services import backup_service as bs
 
     class FrozenDatetime(datetime.datetime):
         @classmethod
@@ -306,7 +306,7 @@ def test_same_second_undo_uses_prior_archive_without_overwriting_it(tmp_path, mo
 
 
 def test_old_archive_restores_into_a_new_config_directory(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import backup_service as bs
+    from emuwarr.services import backup_service as bs
 
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path / "existing config"))
     ruta = db_path()
@@ -330,7 +330,7 @@ def test_old_archive_restores_into_a_new_config_directory(tmp_path, monkeypatch)
 
 
 def test_failed_raw_restore_publication_does_not_truncate_live_file(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import backup_service as bs
+    from emuwarr.services import backup_service as bs
 
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path / "legacy config"))
     ruta = db_path()
@@ -360,7 +360,7 @@ def test_failed_raw_restore_publication_does_not_truncate_live_file(tmp_path, mo
 
 @pytest.mark.parametrize("fallo", [None, "copiar", "sincronizar", "publicar"])
 def test_raw_restore_across_mounts_publishes_only_a_synced_private_file(tmp_path, monkeypatch, fallo):
-    from emuwarez_uploadrr.services import backup_service as bs
+    from emuwarr.services import backup_service as bs
 
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path / "legacy config"))
     ruta = db_path()
@@ -422,7 +422,7 @@ def test_raw_restore_across_mounts_publishes_only_a_synced_private_file(tmp_path
 
 
 def test_raw_backup_is_rejected_if_live_database_is_created_after_preview(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import backup_service as bs
+    from emuwarr.services import backup_service as bs
 
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path / "live config"))
     ruta = db_path()
@@ -456,8 +456,8 @@ def test_raw_backup_is_rejected_if_live_database_is_created_after_preview(tmp_pa
 
 @pytest.mark.parametrize("fase", ["migrar", "publicar"])
 def test_restore_refuses_concurrent_settings_change_and_keeps_undo(tmp_path, monkeypatch, fase):
-    from emuwarez_uploadrr.services import backup_service as bs
-    from emuwarez_uploadrr.services.settings import get_setting_raw, set_setting
+    from emuwarr.services import backup_service as bs
+    from emuwarr.services.settings import get_setting_raw, set_setting
 
     monkeypatch.setenv("CONFIG_DIR", str(tmp_path / "live config"))
     ruta = db_path()
@@ -515,8 +515,8 @@ def test_restore_refuses_concurrent_settings_change_and_keeps_undo(tmp_path, mon
 
 @pytest.mark.parametrize("cambio", ["configuration", "remove_keyless", "health"])
 def test_restore_distinguishes_instance_configuration_changes_from_health(tmp_path, monkeypatch, cambio):
-    from emuwarez_uploadrr.services import backup_service as bs
-    from emuwarez_uploadrr.services.instances import (
+    from emuwarr.services import backup_service as bs
+    from emuwarr.services.instances import (
         add_instance, get_instance, mark_instance_test_result, remove_instance, update_instance,
     )
 
@@ -566,7 +566,7 @@ def test_restore_distinguishes_instance_configuration_changes_from_health(tmp_pa
 
 
 def test_restore_compares_supported_legacy_instance_columns(tmp_path):
-    from emuwarez_uploadrr.services import backup_service as bs
+    from emuwarr.services import backup_service as bs
 
     ruta = tmp_path / "legacy.db"
     with closing(sqlite3.connect(ruta)) as conn:
@@ -590,7 +590,7 @@ def test_restore_compares_supported_legacy_instance_columns(tmp_path):
 
 @pytest.mark.parametrize("journal", ["wal", "delete"])
 def test_restore_observes_committed_settings_under_the_backup_write_lock(tmp_path, monkeypatch, journal):
-    from emuwarez_uploadrr.services import backup_service as bs
+    from emuwarr.services import backup_service as bs
 
     viva, restaurada = tmp_path / "live.db", tmp_path / "stage.db"
     for ruta, value in ((viva, "live"), (restaurada, "archive")):
@@ -622,7 +622,7 @@ def test_restore_observes_committed_settings_under_the_backup_write_lock(tmp_pat
 
 
 def test_restore_rejects_a_source_too_small_for_a_guarded_backup(tmp_path):
-    from emuwarez_uploadrr.services import backup_service as bs
+    from emuwarr.services import backup_service as bs
 
     viva, restaurada = tmp_path / "live.db", tmp_path / "stage.db"
     with closing(sqlite3.connect(viva)) as conn:
@@ -655,7 +655,7 @@ def test_una_base_mas_nueva_se_rechaza_sin_tocarla():
 
 
 def test_la_aplicacion_no_arranca_con_una_base_mas_nueva(caplog):
-    from emuwarez_uploadrr.web.app import create_app
+    from emuwarr.web.app import create_app
 
     with db() as conn:
         set_state(conn, "schema_version", str(SCHEMA_VERSION + 1))
@@ -668,14 +668,14 @@ def test_la_aplicacion_no_arranca_con_una_base_mas_nueva(caplog):
 
 
 def test_el_arranque_de_la_aplicacion_prepara_la_base():
-    from emuwarez_uploadrr.web.app import create_app
+    from emuwarr.web.app import create_app
 
     with TestClient(create_app()):
         assert str(db_path()) in database._esquema_listo
 
 
 def test_web_serve_rechaza_una_base_mas_nueva_con_un_mensaje(capsys):
-    from emuwarez_uploadrr.cli import modern_main
+    from emuwarr.cli import modern_main
 
     with db() as conn:
         set_state(conn, "schema_version", str(SCHEMA_VERSION + 1))
@@ -754,7 +754,7 @@ def test_un_arranque_en_bucle_no_borra_la_copia_limpia():
 
 
 def test_backup_permission_failure_prevents_cli_startup(capsys):
-    from emuwarez_uploadrr.cli import modern_main
+    from emuwarr.cli import modern_main
 
     with db() as conn:
         set_state(conn, "schema_version", str(SCHEMA_VERSION - 1))

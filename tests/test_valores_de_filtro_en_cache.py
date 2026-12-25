@@ -7,7 +7,7 @@ nuevo (una subida acabada) también cambia la lista.
 """
 from __future__ import annotations
 
-from emuwarez_uploadrr.services import library as lib
+from emuwarr.services import library as lib
 
 
 def _poner(conn, title, status="Disponible") -> None:

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.uploadrr_contract import (
+from emuwarr.services.uploadrr_contract import (
     DEFAULT_ALLOWED_ROOTS,
     build_uploadrr_emu_command,
     get_allowed_roots,
@@ -223,15 +223,15 @@ def test_path_within_allowed_roots_empty_roots_never_grants_access():
 # ---------------------------------------------------------------------------
 
 def test_get_allowed_roots_defaults_to_data_when_never_set(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db, db_path
+    from emuwarr.database import connect, init_db, db_path
     conn = connect(db_path())
     init_db(conn)
     assert get_allowed_roots(conn) == DEFAULT_ALLOWED_ROOTS
 
 
 def test_get_allowed_roots_respects_explicit_empty_list(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db, db_path
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import connect, init_db, db_path
+    from emuwarr.services.settings import set_setting
     conn = connect(db_path())
     init_db(conn)
     set_setting(conn, "uploadrr.allowed_roots", "[]")
@@ -239,8 +239,8 @@ def test_get_allowed_roots_respects_explicit_empty_list(isolated_db):
 
 
 def test_get_allowed_roots_respects_explicit_value(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db, db_path
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import connect, init_db, db_path
+    from emuwarr.services.settings import set_setting
     conn = connect(db_path())
     init_db(conn)
     set_setting(conn, "uploadrr.allowed_roots", '["/movies", "/tv"]')

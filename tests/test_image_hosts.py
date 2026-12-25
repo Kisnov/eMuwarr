@@ -1,7 +1,7 @@
 """Tests for image-host config (services/image_hosts) + settings roundtrip."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.services import image_hosts as ih
+from emuwarr.services import image_hosts as ih
 from tests.http_falso import falla_conexion, respuesta
 
 
@@ -36,8 +36,8 @@ def test_imgbox_is_an_ordinary_host_now(db_conn):
 def test_migration_swaps_the_hidden_imgbox_for_pixhost(db_conn):
     """Quien ya tenía lista guardada tenía imgbox de último sin verlo: pasa a terminar en Pixhost."""
     import json
-    from emuwarez_uploadrr.database import _migrate_imgbox_a_pixhost
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import _migrate_imgbox_a_pixhost
+    from emuwarr.services.settings import set_setting
     set_setting(db_conn, "imghost.enabled", json.dumps(["imgbb", "imgbox"]))
     _migrate_imgbox_a_pixhost(db_conn)
     assert ih.get_enabled_hosts(db_conn) == ["imgbb", "pixhost"]
@@ -49,8 +49,8 @@ def test_migration_swaps_the_hidden_imgbox_for_pixhost(db_conn):
 def test_un_salto_de_esquema_posterior_no_vuelve_a_poner_pixhost(isolated_db):
     """init_db repetía todas las migraciones en cada salto: quien quitaba Pixhost lo recuperaba en cada versión."""
     import json
-    from emuwarez_uploadrr.database import SCHEMA_VERSION, connect, init_db, olvidar_esquema, set_state
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import SCHEMA_VERSION, connect, init_db, olvidar_esquema, set_state
+    from emuwarr.services.settings import set_setting
     olvidar_esquema()
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
@@ -69,14 +69,14 @@ def test_un_salto_de_esquema_posterior_no_vuelve_a_poner_pixhost(isolated_db):
 
 
 def test_migration_leaves_a_fresh_install_alone(db_conn):
-    from emuwarez_uploadrr.database import _migrate_imgbox_a_pixhost
-    from emuwarez_uploadrr.services.settings import setting_exists
+    from emuwarr.database import _migrate_imgbox_a_pixhost
+    from emuwarr.services.settings import setting_exists
     _migrate_imgbox_a_pixhost(db_conn)
     assert not setting_exists(db_conn, "imghost.enabled")
 
 
 def test_setup_skipped_keeps_pixhost(db_conn):
-    from emuwarez_uploadrr.web.services.setup_service import setup_imghosts
+    from emuwarr.web.services.setup_service import setup_imghosts
     setup_imghosts(db_conn, None, {})
     assert ih.get_enabled_hosts(db_conn) == ["pixhost"]
 
@@ -100,7 +100,7 @@ def test_settings_roundtrip_image_hosts(client, auth_headers):
 
 
 def test_imghost_test_endpoint(client, auth_headers, monkeypatch):
-    monkeypatch.setattr("emuwarez_uploadrr.services.image_hosts.test_image_host",
+    monkeypatch.setattr("emuwarr.services.image_hosts.test_image_host",
                         lambda host_id, api_key=None, **k: {"ok": True})
     r = client.post("/api/integrations/test/imghost", json={"host": "imgbox"}, headers=auth_headers)
     assert r.status_code == 200 and r.json()["ok"] is True
@@ -112,7 +112,7 @@ def test_a_retired_host_left_in_the_settings_is_ignored(db_conn):
     guardado en la base: tiene que caerse solo, no colarse en el orden de
     subida ni reventar nada."""
     import json
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(db_conn, "imghost.enabled", json.dumps(["ptpimg", "imgbb", "hamster"]))
     assert ih.get_enabled_hosts(db_conn) == ["imgbb"]
     assert ih.fallback_order(db_conn) == ["imgbb"]
@@ -185,7 +185,7 @@ def test_un_403_de_cloudflare_en_la_portada_no_es_caido(http_falso):
 def test_una_clave_sin_comprobar_no_se_guarda_como_buena(monkeypatch, http_falso):
     """La API no contesta y la portada da 403: responde, pero la clave no está
     comprobada, así que Ajustes no puede darla por buena."""
-    from emuwarez_uploadrr.services.integration_tests import test_imghost_connection
+    from emuwarr.services.integration_tests import test_imghost_connection
     monkeypatch.setattr(ih, "validate_image_host_key",
                         lambda *a, **k: {"ok": False, "error": "No se pudo comprobar: timeout", "checked": False})
 

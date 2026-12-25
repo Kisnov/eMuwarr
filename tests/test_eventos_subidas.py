@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services import events, upload_states
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.services import events, upload_states
 
 pytestmark = pytest.mark.usefixtures("emu_key")
 
@@ -96,8 +96,8 @@ def test_avisar_no_puede_romper_una_escritura_de_estado(trabajo, monkeypatch):
 def test_el_registro_avisa_agrupado(trabajo, monkeypatch):
     """Cientos de líneas por segundo, un aviso por segundo. Y el aviso NO lleva
     las líneas: solo dice que las hay."""
-    from emuwarez_uploadrr.services import upload_execution
-    from emuwarez_uploadrr.services.upload_execution import registro
+    from emuwarr.services import upload_execution
+    from emuwarr.services.upload_execution import registro
 
     avisos: list = []
     monkeypatch.setattr(registro, "publish_throttled",
@@ -118,7 +118,7 @@ def test_el_registro_de_verdad_se_agrupa(trabajo):
     import asyncio
 
     async def escenario():
-        from emuwarez_uploadrr.services import upload_execution
+        from emuwarr.services import upload_execution
         sus = events.subscribe()
         try:
             for i in range(20):
@@ -138,8 +138,8 @@ def test_crear_un_trabajo_avisa(client, monkeypatch):
     que darlo aquí. Sin él, pulsar Subir te llevaba a la tabla de Subidas y no
     aparecía nada hasta que recargabas (reportado el 2026-08-03).
     """
-    from emuwarez_uploadrr.database import connect, db_path, init_db
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.database import connect, db_path, init_db
+    from emuwarr.services import upload_queue
 
     avisos: list = []
     monkeypatch.setattr(upload_queue, "publish",
@@ -167,7 +167,7 @@ def test_crear_un_trabajo_avisa(client, monkeypatch):
 def test_cerrar_una_fase_avisa_con_la_fase_ya_escrita(trabajo, monkeypatch):
     """El aviso de estado del job sale antes que las dos últimas fases: sin uno propio, la tabla podía quedarse con
     la de qBittorrent «En curso»."""
-    from emuwarez_uploadrr.services import upload_execution as ue
+    from emuwarr.services import upload_execution as ue
 
     vistos = []
 
@@ -176,7 +176,7 @@ def test_cerrar_una_fase_avisa_con_la_fase_ya_escrita(trabajo, monkeypatch):
         vistos.append((tipo, datos["phase"], fases[datos["phase"]]))
         return 0
 
-    from emuwarez_uploadrr.services.upload_execution import progreso
+    from emuwarr.services.upload_execution import progreso
     monkeypatch.setattr(progreso, "publish", espia)
     ue.mark_phase_done(trabajo, "uploading_emu")
     ue.mark_phase_failed(trabajo, "qbittorrent_add")
@@ -186,7 +186,7 @@ def test_cerrar_una_fase_avisa_con_la_fase_ya_escrita(trabajo, monkeypatch):
 
 def test_borrar_una_subida_avisa_despues_de_borrarla(trabajo, monkeypatch):
     """Otra pestaña con Subidas abierta quita la fila sin esperar a su sondeo."""
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, ciclo_de_vida, delete_upload_job
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, ciclo_de_vida, delete_upload_job
 
     upload_states.escribir_estado(trabajo, salvo=(), status="failed")
     vistos = []
@@ -209,7 +209,7 @@ def test_una_subida_cuyo_hilo_no_arranca_queda_fallida(trabajo, subidas_reales, 
     """Sin hilo nadie la recogería: no puede quedarse «En cola» ni seguir contando como viva."""
     import threading
 
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
 
     def sin_hilos(self):
         raise RuntimeError("can't start new thread")

@@ -20,7 +20,7 @@ def _meta(argv, config=None):
         (["-c", "tv", "-season", "S00", "-episode", "E02"], {"category": "TV", "manual_season": "S00", "manual_episode": "E02"}),
     ],
 )
-def test_el_argv_de_emuwarez_uploadrr_llega_al_meta(tmp_path, extra, esperado):
+def test_el_argv_de_emuwarr_llega_al_meta(tmp_path, extra, esperado):
     # El mismo orden que build_uploadrr_emu_command en eMuwarr.
     video = tmp_path / "Peli.mkv"
     video.write_bytes(b"")

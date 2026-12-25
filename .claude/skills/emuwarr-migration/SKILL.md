@@ -7,7 +7,7 @@ description: Write an eMuwarr SQLite schema migration (new column, table or data
 A wrong migration loses users' data. Follow every step.
 
 ## 1. Write it
-- Bump `SCHEMA_VERSION` in `emuwarez_uploadrr/database.py`. Check `origin/dev` and open PRs first: two branches bumping
+- Bump `SCHEMA_VERSION` in `emuwarr/database.py`. Check `origin/dev` and open PRs first: two branches bumping
   to the same number show no conflict on that line, only in the cascade.
 - Add a `_migrate_*` call at the **end** of the cascade in `init_db`.
 - New columns only through `_anadir_columna` (quiet only when the column already exists).

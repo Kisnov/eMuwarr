@@ -12,8 +12,8 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services.library import refresh_arr_and_resync, resync_single_item
+from emuwarr.database import connect, init_db
+from emuwarr.services.library import refresh_arr_and_resync, resync_single_item
 
 
 @pytest.fixture
@@ -57,9 +57,9 @@ def _movie_payload(movie_id=42, title="Una Película"):
     }
 
 
-@patch("emuwarez_uploadrr.integrations.radarr.get_command_status")
-@patch("emuwarez_uploadrr.integrations.radarr.refresh_movie")
-@patch("emuwarez_uploadrr.integrations.radarr.get_movie")
+@patch("emuwarr.integrations.radarr.get_command_status")
+@patch("emuwarr.integrations.radarr.refresh_movie")
+@patch("emuwarr.integrations.radarr.get_movie")
 def test_refresh_movie_waits_then_resyncs(mock_get_movie, mock_refresh, mock_status, conn):
     instance_id = _insert_instance(conn, type_="radarr", url="http://radarr:7878", api_key="rkey")
     item_id = _insert_item(
@@ -85,9 +85,9 @@ def test_refresh_movie_waits_then_resyncs(mock_get_movie, mock_refresh, mock_sta
     assert not any(level == "warning" for level, _ in logs)
 
 
-@patch("emuwarez_uploadrr.integrations.radarr.get_command_status")
-@patch("emuwarez_uploadrr.integrations.radarr.refresh_movie")
-@patch("emuwarez_uploadrr.integrations.radarr.get_movie")
+@patch("emuwarr.integrations.radarr.get_command_status")
+@patch("emuwarr.integrations.radarr.refresh_movie")
+@patch("emuwarr.integrations.radarr.get_movie")
 def test_refresh_movie_logs_warning_when_radarr_never_confirms(mock_get_movie, mock_refresh, mock_status, conn):
     instance_id = _insert_instance(conn, type_="radarr")
     item_id = _insert_item(
@@ -120,7 +120,7 @@ def test_refresh_item_without_instance_is_non_fatal(conn):
     assert result["ok"] is False
 
 
-@patch("emuwarez_uploadrr.integrations.radarr.refresh_movie", side_effect=RuntimeError("boom"))
+@patch("emuwarr.integrations.radarr.refresh_movie", side_effect=RuntimeError("boom"))
 def test_refresh_swallows_api_errors(mock_refresh, conn):
     instance_id = _insert_instance(conn, type_="radarr")
     item_id = _insert_item(
@@ -132,7 +132,7 @@ def test_refresh_swallows_api_errors(mock_refresh, conn):
     assert "boom" in result["message"]
 
 
-@patch("emuwarez_uploadrr.integrations.sonarr.get_series_by_id")
+@patch("emuwarr.integrations.sonarr.get_series_by_id")
 def test_resync_series_walks_up_from_episode(mock_get_series, conn):
     instance_id = _insert_instance(conn, type_="sonarr", url="http://sonarr:8989", api_key="skey")
     series_id = _insert_item(
@@ -154,8 +154,8 @@ def test_resync_series_walks_up_from_episode(mock_get_series, conn):
     }
     # Sonarr sigue teniendo el capítulo (sin archivo): una lista vacía, con uno guardado, no se tomaría por buena.
     capitulos = [{"id": 1, "seasonNumber": 1, "episodeNumber": 1, "episodeFileId": 0}]
-    with patch("emuwarez_uploadrr.integrations.sonarr.get_episode_files", return_value=[]), \
-         patch("emuwarez_uploadrr.integrations.sonarr.get_episodes", return_value=capitulos):
+    with patch("emuwarr.integrations.sonarr.get_episode_files", return_value=[]), \
+         patch("emuwarr.integrations.sonarr.get_episodes", return_value=capitulos):
         result = resync_single_item(conn, episode_id)
 
     assert result["ok"] is True

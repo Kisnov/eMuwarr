@@ -1,4 +1,4 @@
-"""The backend's English and Catalan dictionaries (emuwarez_uploadrr/i18n): every key used has an entry in each and
+"""The backend's English and Catalan dictionaries (emuwarr/i18n): every key used has an entry in each and
 every entry is used."""
 from __future__ import annotations
 
@@ -6,10 +6,10 @@ import ast
 import re
 from pathlib import Path
 
-from emuwarez_uploadrr import i18n
-from emuwarez_uploadrr.i18n import N_, set_language, t
-from emuwarez_uploadrr.i18n.ca import CA, CA_PARTS
-from emuwarez_uploadrr.i18n.en import EN, EN_PARTS
+from emuwarr import i18n
+from emuwarr.i18n import N_, set_language, t
+from emuwarr.i18n.ca import CA, CA_PARTS
+from emuwarr.i18n.en import EN, EN_PARTS
 
 PACKAGE = Path(i18n.__file__).parent.parent
 
@@ -146,14 +146,14 @@ def test_the_tasks_page_in_english(client, auth_headers):
 
 
 def test_restoring_a_backup_takes_its_language(isolated_db, tmp_path):
-    from emuwarez_uploadrr.database import db, preparar_base
-    from emuwarez_uploadrr.i18n import language
-    from emuwarez_uploadrr.services.backup_service import (
+    from emuwarr.database import db, preparar_base
+    from emuwarr.i18n import language
+    from emuwarr.services.backup_service import (
         RESTORE_CONFIRMATION,
         create_config_backup,
         restore_config_backup,
     )
-    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    from emuwarr.services.settings import escribir_ajuste
 
     preparar_base()
     with db() as conn:
@@ -169,8 +169,8 @@ def test_restoring_a_backup_takes_its_language(isolated_db, tmp_path):
 
 
 def test_an_english_duplicate_still_stops_only_its_own_item():
-    from emuwarez_uploadrr.services.batches import failure_reason
-    from emuwarez_uploadrr.services.uploadrr_events import failure_message
+    from emuwarr.services.batches import failure_reason
+    from emuwarr.services.uploadrr_events import failure_message
     set_language("en")
     message = failure_message({"codigo": "duplicado"}, "N.O.B.S", "NOBS")
     assert message == "There is already a matching torrent on N.O.B.S (Potential duplicate on NOBS)"
@@ -179,8 +179,8 @@ def test_an_english_duplicate_still_stops_only_its_own_item():
 
 
 def test_the_english_qbittorrent_line_still_marks_the_torrent_as_sent():
-    from emuwarez_uploadrr.services.upload_execution.comun import QBIT_AÑADIDO
-    from emuwarez_uploadrr.services.upload_execution.registro import _marca_torrent_subido
+    from emuwarr.services.upload_execution.comun import QBIT_AÑADIDO
+    from emuwarr.services.upload_execution.registro import _marca_torrent_subido
     set_language("en")
     assert _marca_torrent_subido("qBittorrent: torrent added successfully.")
     assert not _marca_torrent_subido("qBittorrent: adding the torrent failed (wrong credentials).")
@@ -188,8 +188,8 @@ def test_the_english_qbittorrent_line_still_marks_the_torrent_as_sent():
 
 
 def test_the_catalan_qbittorrent_line_still_marks_the_torrent_as_sent():
-    from emuwarez_uploadrr.services.upload_execution.comun import QBIT_AÑADIDO
-    from emuwarez_uploadrr.services.upload_execution.registro import _marca_torrent_subido
+    from emuwarr.services.upload_execution.comun import QBIT_AÑADIDO
+    from emuwarr.services.upload_execution.registro import _marca_torrent_subido
     set_language("ca")
     added = t(QBIT_AÑADIDO)
     assert added == CA[QBIT_AÑADIDO] and added != QBIT_AÑADIDO
@@ -197,7 +197,7 @@ def test_the_catalan_qbittorrent_line_still_marks_the_torrent_as_sent():
 
 
 def test_a_catalan_per_item_failure_skips_the_brake():
-    from emuwarez_uploadrr.services.batches import failure_reason
+    from emuwarr.services.batches import failure_reason
     set_language("ca")
     gone = i18n.t("El elemento ya no existe en la biblioteca.")
     assert gone == CA["El elemento ya no existe en la biblioteca."] and "biblioteca" in gone
@@ -205,7 +205,7 @@ def test_a_catalan_per_item_failure_skips_the_brake():
 
 
 def test_the_upload_steps_in_english():
-    from emuwarez_uploadrr.services.upload_steps import steps_for_upload
+    from emuwarr.services.upload_steps import steps_for_upload
     set_language("en")
     steps = steps_for_upload("completed", None, None, tracker="N.O.B.S")
     assert [s["nombre"] for s in steps] == [
@@ -216,7 +216,7 @@ def test_the_upload_steps_in_english():
 def test_the_batch_brake_markers_match_the_translated_messages():
     """A per-item failure written in English or Catalan must still skip the brake: wherever a Spanish key has the
     marker, its English and Catalan have their markers."""
-    from emuwarez_uploadrr.services.batches import _APP_MARKERS
+    from emuwarr.services.batches import _APP_MARKERS
     for es, en, ca in _APP_MARKERS:
         for key, english in EN.items():
             if es.casefold() in key.casefold():
@@ -225,7 +225,7 @@ def test_the_batch_brake_markers_match_the_translated_messages():
 
 
 def test_an_english_preparation_failure_still_counts_per_item():
-    from emuwarez_uploadrr.services.batches import failure_reason
+    from emuwarr.services.batches import failure_reason
     set_language("en")
     gone = i18n.t("El elemento ya no existe en la biblioteca.")
     interrupted = i18n.t("Interrumpido al pararse la aplicación. {next}", next=i18n.t("Puedes reintentar la subida."))
@@ -236,7 +236,7 @@ def test_an_english_preparation_failure_still_counts_per_item():
 
 
 def test_one_synced_instance_is_singular():
-    from emuwarez_uploadrr.web.api.library import _sync_message
+    from emuwarr.web.api.library import _sync_message
     set_language("en")
     assert _sync_message({"instances": 1, "imported": 3, "missing": 0}) == "Synced 1 instance: 3 items, 0 not available"
     assert _sync_message({"instances": 2, "imported": 3, "missing": 1}) == "Synced 2 instances: 3 items, 1 not available"

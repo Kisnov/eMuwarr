@@ -81,7 +81,7 @@ RUN set -eu; \
 
 WORKDIR /app
 
-# Dependencias web antes que el código: un cambio en emuwarez_uploadrr/ no las reinstala.
+# Dependencias web antes que el código: un cambio en emuwarr/ no las reinstala.
 # Salen del extra `web` de pyproject.toml, con las versiones fijadas en constraints.txt.
 COPY pyproject.toml constraints.txt ./
 RUN python -c "import tomllib; print(*tomllib.load(open('pyproject.toml', 'rb'))['project']['optional-dependencies']['web'], sep='\n')" > /tmp/web.txt \
@@ -117,7 +117,7 @@ RUN rm -rf /opt/Uploadrr/data/cookies /opt/Uploadrr/tmp \
 
 # El código de la app, después de lo que casi no cambia.
 COPY emuwarez_uploader.py ./
-COPY emuwarez_uploadrr/ ./emuwarez_uploadrr/
+COPY emuwarr/ ./emuwarr/
 # The app's own copy of the tracker files (services/trackers.py reads ./uploadrr/data/trackers, no other): its tracker
 # list never depends on what is mounted over /opt/Uploadrr. Each upload hands Uploadrr a copy of these (--tracker-files).
 COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/
@@ -132,7 +132,7 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # Copy built frontend — app.py resolves frontend/dist relative to its own
 # location: Path(__file__).parent.parent.parent / "frontend" / "dist"
-# With WORKDIR=/app and app.py at /app/emuwarez_uploadrr/web/app.py,
+# With WORKDIR=/app and app.py at /app/emuwarr/web/app.py,
 # _REPO_ROOT = /app, so frontend/dist must be at /app/frontend/dist.
 COPY --from=frontend-builder /build/frontend/dist ./frontend/dist
 

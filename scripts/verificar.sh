@@ -108,7 +108,7 @@ else
   procesos=""
   if tiene_python_mod xdist; then procesos="-n logical"; fi
   if tiene_python_mod pytest && tiene_python_mod pytest_cov && tiene_python_mod fastapi; then
-    paso "pytest backend" "$python_bin" -m pytest tests -q $procesos -p no:cacheprovider --ignore=tests/browser --cov=emuwarez_uploadrr \
+    paso "pytest backend" "$python_bin" -m pytest tests -q $procesos -p no:cacheprovider --ignore=tests/browser --cov=emuwarr \
       --cov-report= --cov-fail-under=78
   else
     falta "pytest backend" "pip install -c constraints.txt -e \".[web,dev]\""

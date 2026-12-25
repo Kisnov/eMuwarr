@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.library import (
+from emuwarr.services.library import (
     TOP_LEVEL_PARENT_FILTER, count_library, list_library,
 )
 

@@ -10,15 +10,15 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.database import _migrate_upload_jobs_trailer_estado
-from emuwarez_uploadrr.services import events
-from emuwarez_uploadrr.services.trailer_check import (
+from emuwarr.database import _migrate_upload_jobs_trailer_estado
+from emuwarr.services import events
+from emuwarr.services.trailer_check import (
     TRAILER_A_MANO,
     TRAILER_FALTA,
     TRAILER_INCLUIDO,
     marcar_trailer_a_mano,
 )
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.services.upload_execution import (
     _check_trailer_and_log,
     append_upload_log,
     count_upload_jobs,
@@ -52,7 +52,7 @@ def _descripcion(conn, tmp_path, nombre: str, texto: str):
 @pytest.fixture
 def avisos(monkeypatch):
     publicados: list[tuple[str, dict]] = []
-    from emuwarez_uploadrr.services import upload_states
+    from emuwarr.services import upload_states
     monkeypatch.setattr(upload_states, "publish", lambda tipo, datos=None: publicados.append((tipo, datos or {})) or 1)
     return publicados
 
@@ -76,8 +76,8 @@ def test_con_trailer_queda_incluido_con_su_enlace(db_conn, tmp_path, avisos):
 def test_el_artefacto_del_trailer_y_su_estado_se_guardan_juntos(db_conn, tmp_path, monkeypatch):
     """An interruption between the artifact and the verdict (here the verdict write fails) leaves neither: with two
     commits the job kept a trailer artifact and a NULL `trailer_estado`, which no startup repair fixes."""
-    from emuwarez_uploadrr.services import upload_states
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job_artifacts
+    from emuwarr.services import upload_states
+    from emuwarr.services.upload_execution import get_upload_job_artifacts
 
     jid = _job(db_conn)
     _descripcion(db_conn, tmp_path, "Peli.2024-EMUWAREZ", "[center][youtube]xyz987[/youtube][/center]")

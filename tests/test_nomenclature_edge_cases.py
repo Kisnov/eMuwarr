@@ -6,9 +6,9 @@ import sqlite3
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services import media_info_service, tmdb_titles, upload_folder
-from emuwarez_uploadrr.services import nomenclature as nom
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.services import media_info_service, tmdb_titles, upload_folder
+from emuwarr.services import nomenclature as nom
 from tests.test_nomenclature_sin_mediainfo import movie  # noqa: F401 (fixture)
 
 _SHARED_FIXTURES = (movie,)

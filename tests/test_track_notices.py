@@ -8,9 +8,9 @@ import subprocess
 
 import pytest
 
-from emuwarez_uploadrr.i18n import set_language
-from emuwarez_uploadrr.services import track_notices as tn
-from emuwarez_uploadrr.services import upload_checks as uc
+from emuwarr.i18n import set_language
+from emuwarr.services import track_notices as tn
+from emuwarr.services import upload_checks as uc
 
 
 def _info(*tracks: dict) -> dict:
@@ -155,8 +155,8 @@ def test_english_text():
 
 @pytest.fixture
 def db_conn(isolated_db, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import upload_folder
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
@@ -178,7 +178,7 @@ PAL_FILE = _info(VIDEO, _audio("es", 5760), _sub("es", 1200, forced=True), _sub(
 
 def _read_in_the_wizard(path, info, monkeypatch, **asked):
     """What the wizard's name does first: build the file's report (here from a canned MediaInfo), which stays cached."""
-    from emuwarez_uploadrr.services import media_info_service as mis
+    from emuwarr.services import media_info_service as mis
     monkeypatch.setattr(mis, "mediainfo_available", lambda: True)
     monkeypatch.setattr(mis.media_probe, "run_mediainfo_json", lambda _p: info)
     return mis.build_mediainfo_report(str(path), **asked)
@@ -189,7 +189,7 @@ def test_upload_checks_show_them_as_yellow_checks(db_conn, tmp_path, monkeypatch
     f.write_bytes(b"x" * 2048)
     # Asked with a source and chosen languages: the notices depend on neither, so the checks find them anyway.
     _read_in_the_wizard(f, PAL_FILE, monkeypatch, radarr_source="WEB-DL", idiomas_audio={1: "spa"})
-    from emuwarez_uploadrr.services import media_info_service as mis
+    from emuwarr.services import media_info_service as mis
     monkeypatch.setattr(mis.media_probe, "run_mediainfo_json",
                         lambda _p: (_ for _ in ()).throw(AssertionError("the checks read nothing")))
     r = uc.run_upload_checks(db_conn, _movie(db_conn, f), scope="content")
@@ -204,7 +204,7 @@ def test_upload_checks_show_them_as_yellow_checks(db_conn, tmp_path, monkeypatch
 
 def test_upload_checks_say_nothing_when_the_file_was_not_read(db_conn, tmp_path, monkeypatch):
     """A batch's enqueue re-check of a file nobody named: no MediaInfo read just for a notice."""
-    from emuwarez_uploadrr.services import media_info_service as mis
+    from emuwarr.services import media_info_service as mis
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
     monkeypatch.setattr(mis.media_probe, "run_mediainfo_json",
@@ -214,7 +214,7 @@ def test_upload_checks_say_nothing_when_the_file_was_not_read(db_conn, tmp_path,
 
 
 def test_a_changed_file_or_another_language_does_not_reuse_them(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import media_info_service as mis
+    from emuwarr.services import media_info_service as mis
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
     _read_in_the_wizard(f, PAL_FILE, monkeypatch)
@@ -231,7 +231,7 @@ def test_a_changed_file_or_another_language_does_not_reuse_them(tmp_path, monkey
 
 def test_a_report_left_out_of_the_cache_still_leaves_its_notices(db_conn, tmp_path, monkeypatch):
     """A language changed meanwhile keeps the report out of its cache; the notices, which don't depend on it, stay."""
-    from emuwarez_uploadrr.services import media_info_service as mis
+    from emuwarr.services import media_info_service as mis
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
     monkeypatch.setattr(mis, "_guardar_informe", lambda *a: None)
@@ -242,7 +242,7 @@ def test_a_report_left_out_of_the_cache_still_leaves_its_notices(db_conn, tmp_pa
 
 def test_a_replacement_in_the_same_second_does_not_reuse_them(tmp_path, monkeypatch):
     import os
-    from emuwarez_uploadrr.services import media_info_service as mis
+    from emuwarr.services import media_info_service as mis
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
     os.utime(f, ns=(1_700_000_000_100_000_000, 1_700_000_000_100_000_000))
@@ -296,7 +296,7 @@ def test_a_real_mkv(tmp_path):
 # ---- in a season pack's checks -------------------------------------------------------------------------------------
 
 def _pack(conn, tmp_path, monkeypatch, files: list) -> int:
-    from emuwarez_uploadrr.services import season_pack
+    from emuwarr.services import season_pack
     monkeypatch.setattr(season_pack, "build_season_pack_plan", lambda item_id, **kw: {
         "status": "valid", "errors": [], "pack_folder": str(tmp_path), "source": "WEB-DL",
         "episodes": [{"source_path": str(f), "episode_number": n} for n, f in enumerate(files, 1)]})
@@ -317,7 +317,7 @@ def test_a_pack_gets_each_episode_s_notices_once_with_its_episodes(db_conn, tmp_
     _read_in_the_wizard(files[1], PAL_FILE, monkeypatch)
     _read_in_the_wizard(files[2], _info(VIDEO, _audio("es", 6000), _sub("es", 1200), _sub("es", 40, forced=True)),
                         monkeypatch)
-    from emuwarez_uploadrr.services import media_info_service as mis
+    from emuwarr.services import media_info_service as mis
     monkeypatch.setattr(mis.media_probe, "run_mediainfo_json",
                         lambda _p: (_ for _ in ()).throw(AssertionError("the checks read nothing")))
     r = uc.run_upload_checks(db_conn, _pack(db_conn, tmp_path, monkeypatch, files), scope="content")

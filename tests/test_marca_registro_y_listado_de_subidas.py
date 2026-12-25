@@ -4,8 +4,8 @@ from __future__ import annotations
 import os
 import threading
 
-from emuwarez_uploadrr.database import _migrate_upload_jobs_torrent_subido, connect, db_path, init_db
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.database import _migrate_upload_jobs_torrent_subido, connect, db_path, init_db
+from emuwarr.services.upload_execution import (
     DELETE_CONFIRMATION_TOKEN,
     QBIT_AÑADIDO,
     append_upload_log,
@@ -60,7 +60,7 @@ def _enlace(tmp_path):
 
 def test_borrar_un_fallo_interrumpido_tras_subir_deja_el_enlace(db_conn, tmp_path, monkeypatch):
     """Cortado por el tiempo o por un reinicio entre subir el torrent y leer «Added to:»: qBittorrent ya lo siembra."""
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
 
     raiz, enlace = _enlace(tmp_path)
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", raiz)
@@ -72,7 +72,7 @@ def test_borrar_un_fallo_interrumpido_tras_subir_deja_el_enlace(db_conn, tmp_pat
 
 
 def test_borrar_un_fallo_que_no_llego_a_subir_quita_el_enlace(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
 
     raiz, enlace = _enlace(tmp_path)
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", raiz)
@@ -117,7 +117,7 @@ def test_la_migracion_completa_el_relleno_si_una_pasada_cayo_tras_anadir_la_colu
 
 def test_una_base_del_esquema_43_se_migra_al_arrancar_con_copia_previa(isolated_db):
     """Como la deja la versión anterior: sin la columna ni el índice, con una subida que ya subió el torrent."""
-    from emuwarez_uploadrr.database import SCHEMA_VERSION, olvidar_esquema, preparar_base
+    from emuwarr.database import SCHEMA_VERSION, olvidar_esquema, preparar_base
 
     olvidar_esquema()
     ruta = db_path()
@@ -157,7 +157,7 @@ def test_la_migracion_se_puede_repetir(db_conn):
 def test_el_texto_de_la_migracion_es_el_del_aviso_de_qbittorrent():
     import inspect
 
-    from emuwarez_uploadrr import database
+    from emuwarr import database
     assert QBIT_AÑADIDO in inspect.getsource(database._migrate_upload_jobs_torrent_subido)
 
 
@@ -306,7 +306,7 @@ def test_la_api_lista_cuenta_y_lee_el_registro_por_partes(client, auth_headers, 
 
 def test_los_campos_de_adorno_dicen_la_serie_de_una_temporada_y_de_un_capitulo(db_conn):
     """Subidas pliega bajo su serie las de sus temporadas y capítulos; una película o la serie misma no tienen."""
-    from emuwarez_uploadrr.services.library import library_display_fields
+    from emuwarr.services.library import library_display_fields
     nuevo = lambda sql, *a: db_conn.execute(sql, a).lastrowid  # noqa: E731
     pelicula = nuevo("INSERT INTO library_items (item_type, title, local_status) VALUES ('movie', 'Peli', 'Disponible')")
     serie = nuevo("INSERT INTO library_items (item_type, title, local_status) VALUES ('series', 'Serie', 'Disponible')")

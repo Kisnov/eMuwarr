@@ -9,7 +9,7 @@ import pytest
 
 
 def _make_conn(tmp_path):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     os.environ["CONFIG_DIR"] = str(tmp_path)
     conn = connect(str(tmp_path / "db.sqlite3"))
     init_db(conn)
@@ -54,7 +54,7 @@ _SAMPLE_MKV_JSON = {
 # ---------------------------------------------------------------------------
 
 def test_lang_priority_castilian_first():
-    from emuwarez_uploadrr.services.mkv_remux import lang_priority
+    from emuwarr.services.mkv_remux import lang_priority
     assert lang_priority("spa") == 0
     assert lang_priority("cat") == 1
     assert lang_priority("eng") == 2
@@ -62,7 +62,7 @@ def test_lang_priority_castilian_first():
 
 
 def test_lang_priority_latin_spanish_is_not_castilian():
-    from emuwarez_uploadrr.services.mkv_remux import lang_priority
+    from emuwarr.services.mkv_remux import lang_priority
     # Plain 639-2 "spa" has no regional variant — only language_ietf or an
     # existing track name can signal Latin American Spanish.
     assert lang_priority("spa", lang_ietf="es-419") == 3
@@ -75,7 +75,7 @@ def test_lang_priority_x_private_use_suffix_is_not_latin():
     some Spanish tracks 'es-x-01'..'es-x-09' (a private-use BCP47 subtag, not
     a region) — even on natively Castilian-Spanish content (e.g. a
     Spanish-produced sitcom). Must stay Castilian priority, not be demoted."""
-    from emuwarez_uploadrr.services.mkv_remux import lang_priority, lang_display_name
+    from emuwarr.services.mkv_remux import lang_priority, lang_display_name
     assert lang_priority("spa", lang_ietf="es-x-02") == 0
     assert lang_display_name("spa", lang_ietf="es-x-02") == "Español (Castellano)"
     # A real Latin American region code still works.
@@ -83,7 +83,7 @@ def test_lang_priority_x_private_use_suffix_is_not_latin():
 
 
 def test_lang_display_name():
-    from emuwarez_uploadrr.services.mkv_remux import lang_display_name
+    from emuwarr.services.mkv_remux import lang_display_name
     assert lang_display_name("spa") == "Español (Castellano)"
     assert lang_display_name("spa", lang_ietf="es-419") == "Español (Latinoamérica)"
     assert lang_display_name("cat") == "Català"
@@ -95,7 +95,7 @@ def test_lang_display_name():
 def test_lang_display_name_covers_audit_gaps():
     """Norwegian Bokmål and Filipino, both found in a real-library audit and
     missing from the map at the time."""
-    from emuwarez_uploadrr.services.mkv_remux import lang_display_name
+    from emuwarr.services.mkv_remux import lang_display_name
     assert lang_display_name("nb") == "Noruego (Bokmål)"
     assert lang_display_name("nob") == "Noruego (Bokmål)"
     assert lang_display_name("fil") == "Filipino"
@@ -104,7 +104,7 @@ def test_lang_display_name_covers_audit_gaps():
 def test_audio_codec_label_recognizes_mlp():
     """MediaInfo/mkvmerge can report TrueHD's underlying codec as 'MLP FBA
     16-ch' with no 'TrueHD' substring at all — found on real files."""
-    from emuwarez_uploadrr.services.mkv_remux import _audio_codec_label
+    from emuwarr.services.mkv_remux import _audio_codec_label
     assert _audio_codec_label("MLP FBA 16-ch") == "MLP"
     assert _audio_codec_label("TrueHD Atmos") == "TrueHD"
 
@@ -114,7 +114,7 @@ def test_audio_codec_label_recognizes_mlp():
 # ---------------------------------------------------------------------------
 
 def test_build_track_plan_orders_audio_and_subs_by_priority():
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
     plan = build_track_plan(_SAMPLE_MKV_JSON)
 
     audio_ids_in_order = [t["id"] for t in plan["ordered_tracks"] if t["type"] == "audio"]
@@ -129,7 +129,7 @@ def test_build_track_plan_orders_audio_and_subs_by_priority():
 
 
 def test_build_track_plan_names_are_professional():
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
     plan = build_track_plan(_SAMPLE_MKV_JSON)
     by_id = {t["id"]: t for t in plan["ordered_tracks"]}
 
@@ -142,7 +142,7 @@ def test_build_track_plan_names_are_professional():
 
 
 def test_subtitle_codec_label():
-    from emuwarez_uploadrr.services.mkv_remux import _subtitle_codec_label
+    from emuwarr.services.mkv_remux import _subtitle_codec_label
     assert _subtitle_codec_label("HDMV PGS") == "PGS"
     assert _subtitle_codec_label("SubRip/SRT") == "SRT"
     assert _subtitle_codec_label("SubStationAlpha") == "ASS"
@@ -152,7 +152,7 @@ def test_subtitle_codec_label():
 
 
 def test_el_mismo_subtitulo_en_dos_formatos_lleva_el_formato_en_el_nombre():
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
 
     def sub(id_, codec, **props):
         return {"id": id_, "type": "subtitles", "codec": codec, "properties": {"language": "spa", **props}}
@@ -177,7 +177,7 @@ def test_el_mismo_subtitulo_en_dos_formatos_lleva_el_formato_en_el_nombre():
 
 
 def test_build_track_plan_default_flags():
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
     plan = build_track_plan(_SAMPLE_MKV_JSON)
     by_id = {t["id"]: t for t in plan["ordered_tracks"]}
 
@@ -193,7 +193,7 @@ def test_build_track_plan_subtitle_default_follows_language_priority_not_forced_
     un idioma de mayor prioridad. Con audio castellano el activado sería el
     castellano forzado, pero aquí no hay ninguno (el forzado es inglés), así
     que no se activa ninguno: ves la peli doblada y sin subtítulos."""
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
     mkv_json = {
         "tracks": [
             {"id": 0, "type": "video", "codec": "AVC/H.264/MPEG-4p10",
@@ -219,7 +219,7 @@ def test_build_track_plan_forced_track_loses_default_tie_to_regular_same_languag
     El forzado va primero en el orden, y como el fichero TIENE audio castellano
     es además el activado: ves el doblaje y se te traducen los carteles y los
     diálogos en otro idioma, que es justo para lo que existe un forzado."""
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
     mkv_json = {
         "tracks": [
             {"id": 0, "type": "video", "codec": "AVC/H.264/MPEG-4p10",
@@ -242,7 +242,7 @@ def test_build_track_plan_forced_track_loses_default_tie_to_regular_same_languag
 
 
 def test_apply_track_overrides_name_and_default():
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan, apply_track_overrides
+    from emuwarr.services.mkv_remux import build_track_plan, apply_track_overrides
     plan = build_track_plan(_SAMPLE_MKV_JSON)
     overrides = {
         2: {"new_name": "Español (mi nombre a mano)"},
@@ -258,7 +258,7 @@ def test_apply_track_overrides_name_and_default():
 
 def test_apply_track_overrides_ignores_video_default():
     """Video's default flag is never touched, even via override."""
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan, apply_track_overrides
+    from emuwarr.services.mkv_remux import build_track_plan, apply_track_overrides
     plan = build_track_plan(_SAMPLE_MKV_JSON)
     patched = apply_track_overrides(plan, {0: {"default_after": True}})
     video = [t for t in patched["ordered_tracks"] if t["type"] == "video"][0]
@@ -266,7 +266,7 @@ def test_apply_track_overrides_ignores_video_default():
 
 
 def test_apply_track_overrides_blank_name_is_ignored():
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan, apply_track_overrides
+    from emuwarr.services.mkv_remux import build_track_plan, apply_track_overrides
     plan = build_track_plan(_SAMPLE_MKV_JSON)
     patched = apply_track_overrides(plan, {2: {"new_name": "   "}})
     by_id = {t["id"]: t for t in patched["ordered_tracks"]}
@@ -274,13 +274,13 @@ def test_apply_track_overrides_blank_name_is_ignored():
 
 
 def test_apply_track_overrides_none_is_noop():
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan, apply_track_overrides
+    from emuwarr.services.mkv_remux import build_track_plan, apply_track_overrides
     plan = build_track_plan(_SAMPLE_MKV_JSON)
     assert apply_track_overrides(plan, None) is plan
 
 
 def test_build_track_plan_no_change_when_already_ordered():
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
     already_ok = {
         "tracks": [
             {"id": 0, "type": "video", "codec": "AVC/H.264", "properties": {"pixel_dimensions": "1920x1080"}},
@@ -304,7 +304,7 @@ def test_build_track_plan_prefers_known_resolution_over_pixel_height():
     nominal resolution (e.g. 1920x800 for an actual 1080p master, confirmed on
     a real file) — known_resolution (from Radarr/Sonarr) must win over the
     pixel-height heuristic."""
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
     cropped = {
         "tracks": [
             {"id": 0, "type": "video", "codec": "AVC/H.264",
@@ -319,7 +319,7 @@ def test_build_track_plan_prefers_known_resolution_over_pixel_height():
 
 
 def test_build_mkvmerge_args_shape():
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan, build_mkvmerge_args
+    from emuwarr.services.mkv_remux import build_track_plan, build_mkvmerge_args
     plan = build_track_plan(_SAMPLE_MKV_JSON)
     args = build_mkvmerge_args("/tmp/out.mkv", "/tmp/in.mkv", plan)
     assert args[0] == "mkvmerge"
@@ -335,13 +335,13 @@ def test_build_mkvmerge_args_shape():
 # ---------------------------------------------------------------------------
 
 def test_remux_confirmation_token_value():
-    from emuwarez_uploadrr.services.mkv_remux import REMUX_CONFIRMATION_TOKEN
+    from emuwarr.services.mkv_remux import REMUX_CONFIRMATION_TOKEN
     assert REMUX_CONFIRMATION_TOKEN == "REORDENAR_PISTAS"
 
 
 def test_plan_item_not_found(tmp_path):
     conn = _make_conn(tmp_path)
-    from emuwarez_uploadrr.services.mkv_remux import build_remux_plan
+    from emuwarr.services.mkv_remux import build_remux_plan
     result = build_remux_plan(9999, conn=conn)
     assert result["status"] == "blocked"
     assert result["errors"]
@@ -350,7 +350,7 @@ def test_plan_item_not_found(tmp_path):
 def test_plan_no_file_at_all(tmp_path):
     conn = _make_conn(tmp_path)
     item_id = _insert_library_item(conn, prepared_path=None, path=None)
-    from emuwarez_uploadrr.services.mkv_remux import build_remux_plan
+    from emuwarr.services.mkv_remux import build_remux_plan
     result = build_remux_plan(item_id, conn=conn)
     assert result["status"] == "blocked"
     assert result["using_prepared_copy"] is False
@@ -365,11 +365,11 @@ def test_plan_falls_back_to_source_path_without_nomenclature(tmp_path):
     conn = _make_conn(tmp_path)
     item_id = _insert_library_item(conn, prepared_path=None, path=str(mkv_file))
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json") as mock_read:
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
+         patch("emuwarr.services.mkv_remux.read_tracks_json") as mock_read:
         mock_chk.return_value = {"available": True, "path": "/usr/bin/mkvmerge"}
         mock_read.return_value = {"ok": True, "data": _SAMPLE_MKV_JSON}
-        from emuwarez_uploadrr.services.mkv_remux import build_remux_plan
+        from emuwarr.services.mkv_remux import build_remux_plan
         result = build_remux_plan(item_id, conn=conn)
 
     assert result["status"] == "ready"
@@ -383,9 +383,9 @@ def test_plan_mkvmerge_unavailable(tmp_path):
     conn = _make_conn(tmp_path)
     item_id = _insert_library_item(conn, prepared_path=str(mkv_file))
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available") as mock_chk:
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available") as mock_chk:
         mock_chk.return_value = {"available": False, "path": None}
-        from emuwarez_uploadrr.services.mkv_remux import build_remux_plan
+        from emuwarr.services.mkv_remux import build_remux_plan
         result = build_remux_plan(item_id, conn=conn)
 
     assert result["status"] == "blocked"
@@ -398,11 +398,11 @@ def test_plan_ready_with_mocked_mkvmerge(tmp_path):
     conn = _make_conn(tmp_path)
     item_id = _insert_library_item(conn, prepared_path=str(mkv_file))
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json") as mock_read:
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
+         patch("emuwarr.services.mkv_remux.read_tracks_json") as mock_read:
         mock_chk.return_value = {"available": True, "path": "/usr/bin/mkvmerge"}
         mock_read.return_value = {"ok": True, "data": _SAMPLE_MKV_JSON}
-        from emuwarez_uploadrr.services.mkv_remux import build_remux_plan
+        from emuwarr.services.mkv_remux import build_remux_plan
         result = build_remux_plan(item_id, conn=conn)
 
     assert result["status"] == "ready"
@@ -425,11 +425,11 @@ def test_plan_reorders_when_the_setting_is_on(tmp_path):
     conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('remux.reorder_tracks', 'true')")
     conn.commit()
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json") as mock_read:
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
+         patch("emuwarr.services.mkv_remux.read_tracks_json") as mock_read:
         mock_chk.return_value = {"available": True, "path": "/usr/bin/mkvmerge"}
         mock_read.return_value = {"ok": True, "data": _SAMPLE_MKV_JSON}
-        from emuwarez_uploadrr.services.mkv_remux import build_remux_plan
+        from emuwarr.services.mkv_remux import build_remux_plan
         result = build_remux_plan(item_id, conn=conn)
 
     assert result["order_changed"] is True
@@ -441,11 +441,11 @@ def test_apply_requires_confirmation(tmp_path):
     conn = _make_conn(tmp_path)
     item_id = _insert_library_item(conn, prepared_path=str(mkv_file))
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json") as mock_read:
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
+         patch("emuwarr.services.mkv_remux.read_tracks_json") as mock_read:
         mock_chk.return_value = {"available": True, "path": "/usr/bin/mkvmerge"}
         mock_read.return_value = {"ok": True, "data": _SAMPLE_MKV_JSON}
-        from emuwarez_uploadrr.services.mkv_remux import apply_remux
+        from emuwarr.services.mkv_remux import apply_remux
         result = apply_remux(item_id, dry_run=False, apply=True, confirmation="wrong", conn=conn)
 
     assert result["status"] == "blocked"
@@ -472,12 +472,12 @@ def test_apply_skips_mkvmerge_when_no_changes(tmp_path):
         ]
     }
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json") as mock_read, \
-         patch("emuwarez_uploadrr.services.mkv_remux.subprocess.Popen") as mock_popen:
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
+         patch("emuwarr.services.mkv_remux.read_tracks_json") as mock_read, \
+         patch("emuwarr.services.mkv_remux.subprocess.Popen") as mock_popen:
         mock_chk.return_value = {"available": True, "path": "/usr/bin/mkvmerge"}
         mock_read.return_value = {"ok": True, "data": already_ok}
-        from emuwarez_uploadrr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
+        from emuwarr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
         progress_calls: list[int] = []
         result = apply_remux(
             item_id, dry_run=False, apply=True, confirmation=REMUX_CONFIRMATION_TOKEN, conn=conn,
@@ -514,12 +514,12 @@ def test_apply_success_replaces_file(tmp_path):
         def kill(self):
             pass
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json") as mock_read, \
-         patch("emuwarez_uploadrr.services.mkv_remux.subprocess.Popen", side_effect=_FakePopen):
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
+         patch("emuwarr.services.mkv_remux.read_tracks_json") as mock_read, \
+         patch("emuwarr.services.mkv_remux.subprocess.Popen", side_effect=_FakePopen):
         mock_chk.return_value = {"available": True, "path": "/usr/bin/mkvmerge"}
         mock_read.return_value = {"ok": True, "data": _SAMPLE_MKV_JSON}
-        from emuwarez_uploadrr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
+        from emuwarr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
         progress_calls: list[int] = []
         result = apply_remux(
             item_id, dry_run=False, apply=True, confirmation=REMUX_CONFIRMATION_TOKEN, conn=conn,
@@ -552,12 +552,12 @@ def test_apply_failure_leaves_original_untouched(tmp_path):
         def kill(self):
             pass
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json") as mock_read, \
-         patch("emuwarez_uploadrr.services.mkv_remux.subprocess.Popen", side_effect=_FakePopen):
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
+         patch("emuwarr.services.mkv_remux.read_tracks_json") as mock_read, \
+         patch("emuwarr.services.mkv_remux.subprocess.Popen", side_effect=_FakePopen):
         mock_chk.return_value = {"available": True, "path": "/usr/bin/mkvmerge"}
         mock_read.return_value = {"ok": True, "data": _SAMPLE_MKV_JSON}
-        from emuwarez_uploadrr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
+        from emuwarr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
         result = apply_remux(
             item_id, dry_run=False, apply=True, confirmation=REMUX_CONFIRMATION_TOKEN, conn=conn,
         )
@@ -572,7 +572,7 @@ def test_apply_failure_leaves_original_untouched(tmp_path):
 # Forced subtitles: container flag first, track name second
 # ---------------------------------------------------------------------------
 
-from emuwarez_uploadrr.services.mkv_remux import _is_forced
+from emuwarr.services.mkv_remux import _is_forced
 
 
 @pytest.mark.parametrize("name", [
@@ -619,7 +619,7 @@ def test_missing_name_and_flag_is_not_forced():
 def test_forced_name_reaches_the_track_label_and_the_ordering():
     """La bandera no es solo cosmética: es el desempate que pone el forzado
     delante del normal dentro de su idioma."""
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
     mkv_json = {"tracks": [
         {"id": 0, "type": "video", "codec": "AVC", "properties": {}},
         {"id": 1, "type": "audio", "codec": "AC-3",
@@ -646,7 +646,7 @@ def test_forced_name_reaches_the_track_label_and_the_ordering():
 
 def _plan_with(audio_langs, subs):
     """subs: lista de (lang, forced). Devuelve (orden de ids, id activado)."""
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
     tracks = [{"id": 0, "type": "video", "codec": "AVC", "properties": {"pixel_dimensions": "1920x1080"}}]
     tid = 1
     for lang in audio_langs:
@@ -701,7 +701,7 @@ def test_without_castilian_audio_the_full_castilian_sub_is_enabled():
 def test_latin_spanish_audio_does_not_count_as_castilian():
     """El latino no es castellano (lang_priority ya lo separa), así que se
     trata como si no hubiera doblaje: manda el subtítulo completo."""
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
     plan = build_track_plan({"tracks": [
         {"id": 0, "type": "video", "codec": "AVC", "properties": {"pixel_dimensions": "1920x1080"}},
         {"id": 1, "type": "audio", "codec": "AC-3",
@@ -742,7 +742,7 @@ _MIXED = {"tracks": [
 
 
 def test_reorder_on_moves_castilian_first():
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
     plan = build_track_plan(_MIXED, reorder=True)
     assert plan["new_order"] == [0, 2, 1, 4, 3]
     assert plan["order_changed"] is True
@@ -752,7 +752,7 @@ def test_reorder_off_keeps_the_file_order_but_still_renames_and_marks():
     """Sin reordenar, las pistas se quedan donde están. Pero el nombre y la
     marca de predeterminada se deciden igual, porque son reglas de IDIOMA y no
     de posición: el castellano sigue siendo el marcado aunque vaya el segundo."""
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
     plan = build_track_plan(_MIXED, reorder=False)
     assert plan["new_order"] == [0, 1, 2, 3, 4]
     assert plan["order_changed"] is False
@@ -772,7 +772,7 @@ def test_reorder_off_keeps_the_file_order_but_still_renames_and_marks():
 def test_reorder_off_still_reports_the_renames_as_a_change():
     """order_changed=False no puede significar "no hay nada que hacer": los
     nombres y las marcas siguen cambiando y hay que aplicarlos."""
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
     plan = build_track_plan(_MIXED, reorder=False)
     assert plan["any_changed"] is True
 
@@ -784,7 +784,7 @@ def test_reorder_off_still_reports_the_renames_as_a_change():
 def test_mkvpropedit_args_select_tracks_by_uid():
     """Por UID y no por posición: es estable aunque el fichero se lea de otra
     manera. Sin UID se cae a la posición, que mkvpropedit numera desde 1."""
-    from emuwarez_uploadrr.services.mkv_remux import build_mkvpropedit_args
+    from emuwarr.services.mkv_remux import build_mkvpropedit_args
     plan = {"ordered_tracks": [
         {"id": 0, "type": "video", "uid": 111, "new_name": "1080p x264", "default_after": True},
         {"id": 1, "type": "audio", "uid": 222, "new_name": "Español (Castellano) - DD 5.1", "default_after": True},
@@ -803,7 +803,7 @@ def test_apply_without_reordering_edits_in_place(tmp_path):
     """Lo que esto evita: reescribir 20 GB para cambiar unas cadenas de la
     cabecera, y sustituir el fichero por uno nuevo, que rompe el hardlink
     compartido con el cliente de torrent."""
-    from emuwarez_uploadrr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
+    from emuwarr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
     mkv_file = tmp_path / "Film.2024.mkv"
     mkv_file.write_bytes(b"contenido original")
     conn = _make_conn(tmp_path)
@@ -821,11 +821,11 @@ def test_apply_without_reordering_edits_in_place(tmp_path):
 
     inodo_antes = mkv_file.stat().st_ino
     with (
-        patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available",
+        patch("emuwarr.services.mkv_remux.check_mkvmerge_available",
               return_value={"available": True, "path": "/usr/bin/mkvmerge"}),
-        patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json",
+        patch("emuwarr.services.mkv_remux.read_tracks_json",
               return_value={"ok": True, "data": _SAMPLE_MKV_JSON}),
-        patch("emuwarez_uploadrr.services.mkv_remux.subprocess.run", _fake_run),
+        patch("emuwarr.services.mkv_remux.subprocess.run", _fake_run),
     ):
         result = apply_remux(item_id, conn=conn, dry_run=False, apply=True,
                              confirmation=REMUX_CONFIRMATION_TOKEN)
@@ -849,13 +849,13 @@ def _plan_en_modo(tmp_path, modo: str) -> dict:
     mkv_file.write_bytes(b"fake mkv")
     conn = _make_conn(tmp_path)
     item_id = _insert_library_item(conn, prepared_path=None, path=str(mkv_file))
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json") as mock_read, \
-         patch("emuwarez_uploadrr.services.mkv_remux.modo_pistas") as mock_modo:
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available") as mock_chk, \
+         patch("emuwarr.services.mkv_remux.read_tracks_json") as mock_read, \
+         patch("emuwarr.services.mkv_remux.modo_pistas") as mock_modo:
         mock_chk.return_value = {"available": True, "path": "/usr/bin/mkvmerge"}
         mock_read.return_value = {"ok": True, "data": _SAMPLE_MKV_JSON}
         mock_modo.return_value = modo
-        from emuwarez_uploadrr.services.mkv_remux import build_remux_plan
+        from emuwarr.services.mkv_remux import build_remux_plan
         return build_remux_plan(item_id, conn=conn)
 
 
@@ -868,7 +868,7 @@ def test_el_plan_lleva_el_modo_configurado(tmp_path, modo):
     bien" de "no se van a mover porque está configurado así"."""
     plan = _plan_en_modo(tmp_path, modo)
     assert plan["track_mode"] == modo
-    from emuwarez_uploadrr.services.mkv_remux import renombra, reordena
+    from emuwarr.services.mkv_remux import renombra, reordena
     assert plan["reorder_enabled"] is reordena(modo)
     assert plan["rename_enabled"] is renombra(modo)
 
@@ -908,8 +908,8 @@ _SIN_IDIOMA = {"tracks": [
 
 
 def test_una_pista_sin_idioma_se_puede_elegir():
-    from emuwarez_uploadrr.services.mkv_remux import (build_mkvmerge_args, build_mkvpropedit_args,
-                                                      build_track_plan)
+    from emuwarr.services.mkv_remux import (build_mkvmerge_args, build_mkvpropedit_args,
+                                            build_track_plan)
     sin = build_track_plan(_SIN_IDIOMA)
     audio = [t for t in sin["tracks"] if t["type"] == "audio"]
     assert [t["sin_idioma"] for t in audio] == [True, False]
@@ -924,13 +924,13 @@ def test_una_pista_sin_idioma_se_puede_elegir():
 
 
 def test_un_idioma_que_no_esta_en_la_lista_se_ignora():
-    from emuwarez_uploadrr.services.mkv_remux import idiomas_elegidos
+    from emuwarr.services.mkv_remux import idiomas_elegidos
     assert idiomas_elegidos({"1": {"language": "spa"}, "2": {"language": "xx; rm -rf"}, "x": {}}) == {1: "spa"}
 
 
 def test_las_ediciones_guardadas_en_el_trabajo_se_aplican():
     """Del JSON del trabajo vuelven con la clave en texto y no casaban con ninguna pista."""
-    from emuwarez_uploadrr.services.mkv_remux import apply_track_overrides, build_track_plan
+    from emuwarr.services.mkv_remux import apply_track_overrides, build_track_plan
     plan = apply_track_overrides(build_track_plan(_SIN_IDIOMA), {"2": {"new_name": "A mano"}})
     assert next(t for t in plan["ordered_tracks"] if t["id"] == 2)["new_name"] == "A mano"
 
@@ -941,19 +941,19 @@ def test_las_ediciones_guardadas_en_el_trabajo_se_aplican():
 
 def test_apply_refuses_a_file_shared_by_a_hardlink(tmp_path):
     """Un hardlink es el MISMO fichero: escribir cambiaría el torrent que lo siembra."""
-    from emuwarez_uploadrr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
+    from emuwarr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
     mkv_file = tmp_path / "Film.2024.mkv"
     mkv_file.write_bytes(b"contenido original")
     os.link(mkv_file, tmp_path / "seed.mkv")
     conn = _make_conn(tmp_path)
     item_id = _insert_library_item(conn, prepared_path=str(mkv_file))
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available",
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available",
                return_value={"available": True, "path": "/usr/bin/mkvmerge"}), \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json",
+         patch("emuwarr.services.mkv_remux.read_tracks_json",
                return_value={"ok": True, "data": _SAMPLE_MKV_JSON}), \
-         patch("emuwarez_uploadrr.services.mkv_remux.subprocess.run") as mock_run, \
-         patch("emuwarez_uploadrr.services.mkv_remux.subprocess.Popen") as mock_popen:
+         patch("emuwarr.services.mkv_remux.subprocess.run") as mock_run, \
+         patch("emuwarr.services.mkv_remux.subprocess.Popen") as mock_popen:
         result = apply_remux(item_id, conn=conn, dry_run=False, apply=True,
                              confirmation=REMUX_CONFIRMATION_TOKEN)
 
@@ -965,8 +965,8 @@ def test_apply_refuses_a_file_shared_by_a_hardlink(tmp_path):
 
 def test_apply_refuses_a_file_seeded_through_a_symlink_of_the_uploads_folder(tmp_path, monkeypatch):
     """Con la carpeta de subidas en otro disco el enlace es simbólico y no suma a st_nlink: tampoco se escribe."""
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
+    from emuwarr.services import upload_folder
+    from emuwarr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
 
     def simbolico(origen, destino):
         os.symlink(origen, destino)
@@ -978,9 +978,9 @@ def test_apply_refuses_a_file_seeded_through_a_symlink_of_the_uploads_folder(tmp
     conn = _make_conn(tmp_path)
     item_id = _insert_library_item(conn, prepared_path=str(mkv_file))
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available",
-               return_value={"available": True, "path": "/usr/bin/mkvmerge"}),          patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json",
-               return_value={"ok": True, "data": _SAMPLE_MKV_JSON}),          patch("emuwarez_uploadrr.services.mkv_remux.subprocess.run") as mock_run,          patch("emuwarez_uploadrr.services.mkv_remux.subprocess.Popen") as mock_popen:
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available",
+               return_value={"available": True, "path": "/usr/bin/mkvmerge"}),          patch("emuwarr.services.mkv_remux.read_tracks_json",
+               return_value={"ok": True, "data": _SAMPLE_MKV_JSON}),          patch("emuwarr.services.mkv_remux.subprocess.run") as mock_run,          patch("emuwarr.services.mkv_remux.subprocess.Popen") as mock_popen:
         result = apply_remux(item_id, conn=conn, dry_run=False, apply=True,
                              confirmation=REMUX_CONFIRMATION_TOKEN)
 
@@ -993,7 +993,7 @@ def test_apply_refuses_a_file_seeded_through_a_symlink_of_the_uploads_folder(tmp
 
 def test_a_file_that_changed_during_the_reorder_is_not_replaced(tmp_path):
     """Si Radarr lo sustituye mientras mkvmerge trabaja, no se pisa con lo viejo."""
-    from emuwarez_uploadrr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
+    from emuwarr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
     mkv_file = tmp_path / "Film.2024.mkv"
     mkv_file.write_bytes(b"fake mkv original")
     conn = _make_conn(tmp_path)
@@ -1013,11 +1013,11 @@ def test_a_file_that_changed_during_the_reorder_is_not_replaced(tmp_path):
         def kill(self):
             pass
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available",
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available",
                return_value={"available": True, "path": "/usr/bin/mkvmerge"}), \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json",
+         patch("emuwarr.services.mkv_remux.read_tracks_json",
                return_value={"ok": True, "data": _SAMPLE_MKV_JSON}), \
-         patch("emuwarez_uploadrr.services.mkv_remux.subprocess.Popen", side_effect=_FakePopen):
+         patch("emuwarr.services.mkv_remux.subprocess.Popen", side_effect=_FakePopen):
         result = apply_remux(item_id, conn=conn, dry_run=False, apply=True,
                              confirmation=REMUX_CONFIRMATION_TOKEN)
 
@@ -1029,7 +1029,7 @@ def test_a_file_that_changed_during_the_reorder_is_not_replaced(tmp_path):
 
 def test_a_source_deleted_during_the_reorder_leaves_no_part_behind(tmp_path):
     """Una actualización de Radarr borra el viejo mientras mkvmerge trabaja."""
-    from emuwarez_uploadrr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
+    from emuwarr.services.mkv_remux import apply_remux, REMUX_CONFIRMATION_TOKEN
     mkv_file = tmp_path / "Film.2024.mkv"
     mkv_file.write_bytes(b"fake mkv original")
     conn = _make_conn(tmp_path)
@@ -1049,11 +1049,11 @@ def test_a_source_deleted_during_the_reorder_leaves_no_part_behind(tmp_path):
         def kill(self):
             pass
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available",
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available",
                return_value={"available": True, "path": "/usr/bin/mkvmerge"}), \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json",
+         patch("emuwarr.services.mkv_remux.read_tracks_json",
                return_value={"ok": True, "data": _SAMPLE_MKV_JSON}), \
-         patch("emuwarez_uploadrr.services.mkv_remux.subprocess.Popen", side_effect=_FakePopen):
+         patch("emuwarr.services.mkv_remux.subprocess.Popen", side_effect=_FakePopen):
         result = apply_remux(item_id, conn=conn, dry_run=False, apply=True,
                              confirmation=REMUX_CONFIRMATION_TOKEN)
 
@@ -1067,8 +1067,8 @@ def test_a_source_deleted_during_the_reorder_leaves_no_part_behind(tmp_path):
 # ---------------------------------------------------------------------------
 
 def _apply_with(conn, item_id, **patches):
-    from emuwarez_uploadrr.services.mkv_remux import REMUX_CONFIRMATION_TOKEN, apply_remux
-    mod = "emuwarez_uploadrr.services.mkv_remux."
+    from emuwarr.services.mkv_remux import REMUX_CONFIRMATION_TOKEN, apply_remux
+    mod = "emuwarr.services.mkv_remux."
     with (
         patch(mod + "check_mkvmerge_available", return_value={"available": True, "path": "/usr/bin/mkvmerge"}),
         patch(mod + "read_tracks_json", return_value={"ok": True, "data": _SAMPLE_MKV_JSON}),

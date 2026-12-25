@@ -19,16 +19,16 @@ _SAMPLE_MKV_JSON = {
 def _enable_reorder():
     """Los tests del camino de mkvmerge necesitan que haya algo que reordenar:
     sin eso el aplicador usa mkvpropedit y edita la cabecera en el sitio."""
-    from emuwarez_uploadrr.database import connect
-    from emuwarez_uploadrr.web.runtime import _db_path
+    from emuwarr.database import connect
+    from emuwarr.web.runtime import _db_path
     with connect(_db_path()) as conn:
         conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('remux.reorder_tracks', 'true')")
         conn.commit()
 
 
 def _seed_item(prepared_path=None):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.web.runtime import _db_path
+    from emuwarr.database import connect, init_db
+    from emuwarr.web.runtime import _db_path
     with connect(_db_path()) as conn:
         init_db(conn)
         conn.execute(
@@ -55,7 +55,7 @@ def test_preview_track_remux_no_mkvmerge(client, auth_headers, tmp_path):
     mkv_file.write_bytes(b"fake mkv")
     item_id = _seed_item(prepared_path=str(mkv_file))
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available",
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available",
                return_value={"available": False, "path": None}):
         resp = client.get(f"/api/library/{item_id}/track-remux/preview", headers=auth_headers)
 
@@ -70,9 +70,9 @@ def test_preview_track_remux_ready(client, auth_headers, tmp_path):
     mkv_file.write_bytes(b"fake mkv")
     item_id = _seed_item(prepared_path=str(mkv_file))
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available",
+    with patch("emuwarr.services.mkv_remux.check_mkvmerge_available",
                return_value={"available": True, "path": "/usr/bin/mkvmerge"}), \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json",
+         patch("emuwarr.services.mkv_remux.read_tracks_json",
                return_value={"ok": True, "data": _SAMPLE_MKV_JSON}):
         resp = client.get(f"/api/library/{item_id}/track-remux/preview", headers=auth_headers)
 
@@ -96,10 +96,10 @@ def test_apply_track_remux_dry_run_no_subprocess(client, auth_headers, tmp_path)
     mkv_file.write_bytes(b"fake mkv")
     item_id = _seed_item(prepared_path=str(mkv_file))
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.subprocess.Popen") as mock_popen, \
-         patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available",
+    with patch("emuwarr.services.mkv_remux.subprocess.Popen") as mock_popen, \
+         patch("emuwarr.services.mkv_remux.check_mkvmerge_available",
                return_value={"available": True, "path": "/usr/bin/mkvmerge"}), \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json",
+         patch("emuwarr.services.mkv_remux.read_tracks_json",
                return_value={"ok": True, "data": _SAMPLE_MKV_JSON}):
         resp = client.post(
             f"/api/library/{item_id}/track-remux/apply",
@@ -117,10 +117,10 @@ def test_apply_track_remux_wrong_token_blocked(client, auth_headers, tmp_path):
     mkv_file.write_bytes(b"fake mkv")
     item_id = _seed_item(prepared_path=str(mkv_file))
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.subprocess.Popen") as mock_popen, \
-         patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available",
+    with patch("emuwarr.services.mkv_remux.subprocess.Popen") as mock_popen, \
+         patch("emuwarr.services.mkv_remux.check_mkvmerge_available",
                return_value={"available": True, "path": "/usr/bin/mkvmerge"}), \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json",
+         patch("emuwarr.services.mkv_remux.read_tracks_json",
                return_value={"ok": True, "data": _SAMPLE_MKV_JSON}):
         resp = client.post(
             f"/api/library/{item_id}/track-remux/apply",
@@ -153,10 +153,10 @@ def test_apply_track_remux_correct_token_calls_mkvmerge(client, auth_headers, tm
         def kill(self):
             pass
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.subprocess.Popen", side_effect=_FakePopen) as mock_popen, \
-         patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available",
+    with patch("emuwarr.services.mkv_remux.subprocess.Popen", side_effect=_FakePopen) as mock_popen, \
+         patch("emuwarr.services.mkv_remux.check_mkvmerge_available",
                return_value={"available": True, "path": "/usr/bin/mkvmerge"}), \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json",
+         patch("emuwarr.services.mkv_remux.read_tracks_json",
                return_value={"ok": True, "data": _SAMPLE_MKV_JSON}):
         resp = client.post(
             f"/api/library/{item_id}/track-remux/apply",
@@ -197,10 +197,10 @@ def test_apply_track_remux_with_manual_overrides(client, auth_headers, tmp_path)
         def kill(self):
             pass
 
-    with patch("emuwarez_uploadrr.services.mkv_remux.subprocess.Popen", side_effect=_FakePopen), \
-         patch("emuwarez_uploadrr.services.mkv_remux.check_mkvmerge_available",
+    with patch("emuwarr.services.mkv_remux.subprocess.Popen", side_effect=_FakePopen), \
+         patch("emuwarr.services.mkv_remux.check_mkvmerge_available",
                return_value={"available": True, "path": "/usr/bin/mkvmerge"}), \
-         patch("emuwarez_uploadrr.services.mkv_remux.read_tracks_json",
+         patch("emuwarr.services.mkv_remux.read_tracks_json",
                return_value={"ok": True, "data": _SAMPLE_MKV_JSON}):
         resp = client.post(
             f"/api/library/{item_id}/track-remux/apply",

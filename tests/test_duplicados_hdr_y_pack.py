@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import set_state
-from emuwarez_uploadrr.services.emu_catalog import (
+from emuwarr.database import set_state
+from emuwarr.services.emu_catalog import (
     SYNC_COMPLETED_STATE_KEY,
     _hdr_del_nombre,
     catalogo_cubre,
@@ -118,7 +118,7 @@ def test_otro_capitulo_suelto_no_es_el_pack(db_conn, nombre):
 
 
 def test_un_empate_de_hdr_en_la_temporada_es_sdr():
-    from emuwarez_uploadrr.services.emu_catalog import _hdr_de_temporada
+    from emuwarr.services.emu_catalog import _hdr_de_temporada
     assert _hdr_de_temporada([{"dynamic_range": "HDR10"}, {"dynamic_range": None}]) is None
     assert _hdr_de_temporada([{"dynamic_range": None}, {"dynamic_range": "HDR10"}]) is None
     assert _hdr_de_temporada([{"dynamic_range": "HDR10"}, {"dynamic_range": "Dolby Vision"}]) is None

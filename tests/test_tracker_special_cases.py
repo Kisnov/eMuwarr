@@ -4,7 +4,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-APP = Path(__file__).resolve().parent.parent / "emuwarez_uploadrr"
+APP = Path(__file__).resolve().parent.parent / "emuwarr"
 
 # How many times the app's code names eMuwarez, or the default tracker, on its own. It never goes up: when a change
 # removes some, lower it. To add one, first see whether the tracker's file (uploadrr/data/trackers) can say it instead.

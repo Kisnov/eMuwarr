@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import set_state
-from emuwarez_uploadrr.services.emu_catalog import (
+from emuwarr.database import set_state
+from emuwarr.services.emu_catalog import (
     SYNC_COMPLETED_STATE_KEY,
     SYNC_STATE_KEY,
     get_item_comparison,
 )
-from emuwarez_uploadrr.services.trackers import EMU
+from emuwarr.services.trackers import EMU
 
 
 def _movie(conn, title, tmdb_id, **extra):
@@ -161,7 +161,7 @@ def test_la_resolucion_y_el_source_del_asistente_sustituyen_a_los_de_la_copia(db
 
 def test_el_endpoint_pasa_resolucion_y_source_a_la_comparacion(client, auth_headers):
     from unittest.mock import patch
-    with patch("emuwarez_uploadrr.services.emu_catalog.get_item_comparison",
+    with patch("emuwarr.services.emu_catalog.get_item_comparison",
                return_value={"available": False, "message": None, "matches": []}) as comparar:
         resp = client.get("/api/library/7/emu-comparison?resolution=2160p&source=WEB-DL", headers=auth_headers)
         assert resp.status_code == 200
@@ -202,7 +202,7 @@ def test_un_capitulo_suelto_no_se_compara_con_el_pack_de_la_temporada(db_conn):
     ("", None), (None, None),
 ])
 def test_grupo_del_nombre(nombre, esperado):
-    from emuwarez_uploadrr.services.emu_catalog import grupo_del_nombre
+    from emuwarr.services.emu_catalog import grupo_del_nombre
     assert grupo_del_nombre(nombre) == esperado
 
 

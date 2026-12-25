@@ -6,9 +6,9 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services.instances import list_instances
-from emuwarez_uploadrr.services.library import sync_instance
+from emuwarr.database import connect, init_db
+from emuwarr.services.instances import list_instances
+from emuwarr.services.library import sync_instance
 
 
 def _conn(tipo: str):
@@ -64,8 +64,8 @@ def _movie(movie_id: int, title: str) -> dict:
 def _sync_radarr(conn, movies):
     instance = list_instances(conn)[0]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         return sync_instance(conn, instance)
 
@@ -108,7 +108,7 @@ def test_a_film_radarr_no_longer_lists_is_still_pruned(radarr_conn):
 
 
 def test_films_marked_in_several_batches_all_survive(radarr_conn, monkeypatch):
-    from emuwarez_uploadrr.services.library import sync as sync_mod
+    from emuwarr.services.library import sync as sync_mod
     monkeypatch.setattr(sync_mod, "_VISTOS_POR_LOTE", 2)
     movies = [_movie(i, f"Peli {i}") for i in range(1, 8)]
     _sync_radarr(radarr_conn, movies)
@@ -142,11 +142,11 @@ def _file(ep_id: int, size: int = 500000) -> dict:
 def _sync_sonarr(conn, episodes, files, *, get_episodes=None):
     instance = list_instances(conn)[0]
     with (
-        patch("emuwarez_uploadrr.integrations.sonarr.get_series", return_value=[_series()]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_queue", return_value=[]),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episodes",
+        patch("emuwarr.integrations.sonarr.get_series", return_value=[_series()]),
+        patch("emuwarr.integrations.sonarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.sonarr.get_episodes",
               **({"side_effect": get_episodes} if get_episodes else {"return_value": episodes})),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episode_files", return_value=files),
+        patch("emuwarr.integrations.sonarr.get_episode_files", return_value=files),
     ):
         return sync_instance(conn, instance, include_episodes=True)
 
@@ -193,7 +193,7 @@ def test_an_episode_sonarr_no_longer_lists_is_still_pruned(sonarr_conn):
 
 def _falla_en_el_capitulo(n: int):
     """episode_to_library_item that raises on its n-th call, after the earlier episodes were upserted."""
-    from emuwarez_uploadrr.integrations import sonarr
+    from emuwarr.integrations import sonarr
     real = sonarr.episode_to_library_item
     llamadas = []
 
@@ -203,11 +203,11 @@ def _falla_en_el_capitulo(n: int):
             raise RuntimeError("Sonarr caído")
         return real(*a, **k)
 
-    return patch("emuwarez_uploadrr.integrations.sonarr.episode_to_library_item", side_effect=_convertir)
+    return patch("emuwarr.integrations.sonarr.episode_to_library_item", side_effect=_convertir)
 
 
 def test_a_series_failing_halfway_keeps_its_rows_and_leaves_no_open_transaction(sonarr_conn):
-    from emuwarez_uploadrr.services.library import SincronizacionParcial
+    from emuwarr.services.library import SincronizacionParcial
     episodes, files = [_episode(i) for i in (1, 2, 3)], [_file(i) for i in (1, 2, 3)]
     _sync_sonarr(sonarr_conn, episodes, files)
 
@@ -228,7 +228,7 @@ def test_a_series_failing_halfway_keeps_its_rows_and_leaves_no_open_transaction(
 
 def test_a_series_failing_halfway_counts_only_its_committed_rows(sonarr_conn):
     """The rolled-back seasons and episodes are neither imported nor missing in the walk's counts."""
-    from emuwarez_uploadrr.services.library import SincronizacionParcial
+    from emuwarr.services.library import SincronizacionParcial
     episodes, files = [_episode(i) for i in (1, 2, 3)], [_file(i) for i in (1, 2, 3)]
     _sync_sonarr(sonarr_conn, episodes, files)
 
@@ -259,7 +259,7 @@ def test_seasons_and_episodes_are_committed_once_per_series(sonarr_conn, monkeyp
 
 
 def test_a_single_series_resync_failing_halfway_rolls_its_episodes_back(sonarr_conn):
-    from emuwarez_uploadrr.services.library.resync import resync_single_item
+    from emuwarr.services.library.resync import resync_single_item
     episodes, files = [_episode(i) for i in (1, 2, 3)], [_file(i) for i in (1, 2, 3)]
     _sync_sonarr(sonarr_conn, episodes, files)
     serie_id = sonarr_conn.execute("SELECT id FROM library_items WHERE item_type = 'series'").fetchone()[0]
@@ -267,9 +267,9 @@ def test_a_single_series_resync_failing_halfway_rolls_its_episodes_back(sonarr_c
     nuevos = [_file(1, size=700000), _file(2, size=800000), _file(3)]
     with (
         _falla_en_el_capitulo(3),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_series_by_id", return_value=_series()),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episodes", return_value=episodes),
-        patch("emuwarez_uploadrr.integrations.sonarr.get_episode_files", return_value=nuevos),
+        patch("emuwarr.integrations.sonarr.get_series_by_id", return_value=_series()),
+        patch("emuwarr.integrations.sonarr.get_episodes", return_value=episodes),
+        patch("emuwarr.integrations.sonarr.get_episode_files", return_value=nuevos),
     ):
         resultado = resync_single_item(sonarr_conn, serie_id)
 

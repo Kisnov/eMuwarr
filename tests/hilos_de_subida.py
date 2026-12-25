@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import threading
 
-from emuwarez_uploadrr.services.upload_execution.ejecucion import UPLOAD_THREAD_PREFIX
+from emuwarr.services.upload_execution.ejecucion import UPLOAD_THREAD_PREFIX
 
 
 def hilos_de_subida(job_id: int | None = None) -> list[threading.Thread]:

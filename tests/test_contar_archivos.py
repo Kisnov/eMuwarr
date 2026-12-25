@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.library import contar_archivos
+from emuwarr.services.library import contar_archivos
 
 
 def _meter(conn, tipo, estado, parent=None):

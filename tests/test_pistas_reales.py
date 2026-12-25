@@ -4,8 +4,8 @@ from __future__ import annotations
 import os
 import subprocess
 
-from emuwarez_uploadrr.services.mkv_remux import (build_mkvmerge_args, build_mkvpropedit_args,
-                                                  build_track_plan, read_tracks_json)
+from emuwarr.services.mkv_remux import (build_mkvmerge_args, build_mkvpropedit_args,
+                                        build_track_plan, read_tracks_json)
 
 from .mkv_sinteticos import hacer_mkv, requiere_herramientas
 
@@ -85,8 +85,8 @@ def test_el_subtitulo_completo_no_es_el_de_comentarios_aunque_vaya_primero(tmp_p
 
 def test_an_und_track_named_after_its_language_ends_up_tagged(tmp_path):
     """The name alone never reaches a player or the tracker as a language: preparing the file writes the tag."""
-    from emuwarez_uploadrr.services.media_info_service import build_mediainfo_report
-    from emuwarez_uploadrr.services.mkv_remux import idiomas_de_las_pistas
+    from emuwarr.services.media_info_service import build_mediainfo_report
+    from emuwarr.services.mkv_remux import idiomas_de_las_pistas
     path = hacer_mkv(tmp_path / "Peli.mkv", audios=({"lang": "und", "titulo": "Valencià"}, {"lang": "en"}))
     assert idiomas_de_las_pistas(str(path)) == ["VAL", "ENG"]
     assert idiomas_de_las_pistas(str(path), only_tags=True) == ["UND", "ENG"]
@@ -101,8 +101,8 @@ def test_an_und_track_named_after_its_language_ends_up_tagged(tmp_path):
 
 
 def test_a_name_in_doubt_writes_no_tag_until_one_is_chosen(tmp_path):
-    from emuwarez_uploadrr.services.media_info_service import build_mediainfo_report
-    from emuwarez_uploadrr.services.mkv_remux import idiomas_de_las_pistas
+    from emuwarr.services.media_info_service import build_mediainfo_report
+    from emuwarr.services.mkv_remux import idiomas_de_las_pistas
     path = hacer_mkv(tmp_path / "Peli.mkv", audios=({"lang": "und", "titulo": "Japanese (English subs)"},
                                                     {"lang": "mul", "titulo": "Castellano + English"}))
 

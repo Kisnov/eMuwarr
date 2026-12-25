@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.integrations import radarr, sonarr
-from emuwarez_uploadrr.services import upload_checks as uc
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.tracker_rules import unuploadable_copy
+from emuwarr.integrations import radarr, sonarr
+from emuwarr.services import upload_checks as uc
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.tracker_rules import unuploadable_copy
 
 
 def _pelicula(conn, path: str, *, quality: str | None = None, source: str | None = "WEB-DL") -> int:
@@ -195,7 +195,7 @@ def test_el_trabajo_no_falla_por_el_nombre(db_conn, tmp_path, fallos):
 
 
 def test_un_reintento_tampoco_arranca_con_una_calidad_prohibida(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
+    from emuwarr.services.upload_execution import validate_upload_job_start
     f = tmp_path / "Pelicula.2024.mkv"; f.write_bytes(b"x")
     iid = _pelicula(db_conn, str(f), quality="DVDSCR")
     job = db_conn.execute("INSERT INTO upload_jobs (title, path, status, stage, library_item_id, created_at, "
@@ -208,7 +208,7 @@ def test_un_reintento_tampoco_arranca_con_una_calidad_prohibida(db_conn, tmp_pat
 def test_un_reintento_no_arranca_si_la_biblioteca_cambio_el_fichero(db_conn, tmp_path):
     """La calidad de la biblioteca es la de su fichero de ahora: si no es el preparado, la subida no arranca."""
     import json
-    from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
+    from emuwarr.services.upload_execution import validate_upload_job_start
     f = tmp_path / "Pelicula.2024.mkv"; f.write_bytes(b"x")
     iid = _pelicula(db_conn, str(f), quality="WEBDL-1080p")
     huellas = json.dumps({"Pelicula.2024.mkv": uq._huella_de(str(f))})
@@ -224,7 +224,7 @@ def test_un_reintento_no_arranca_si_la_biblioteca_cambio_el_fichero(db_conn, tmp
 def test_un_capitulo_nuevo_en_la_temporada_tampoco_es_lo_preparado(db_conn, tmp_path):
     """El pack preparado no lleva el capítulo que llegó después: no se valida la temporada de ahora."""
     import json
-    from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
+    from emuwarr.services.upload_execution import validate_upload_job_start
     sid = _temporada(db_conn, [("WEBDL-1080p", "Serie.S01E01.1080p.WEB-DL.x264-GRP.mkv")])
     e1 = tmp_path / "e1.mkv"; e1.write_bytes(b"x")
     db_conn.execute("UPDATE library_items SET path = ? WHERE parent_id = ?", (str(e1), sid))
@@ -249,7 +249,7 @@ def _fallida(conn, iid, ruta, huellas):
 
 
 def test_el_reintento_antiguo_no_arranca_sin_huellas(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
+    from emuwarr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
     f = tmp_path / "Pelicula.2024.mkv"; f.write_bytes(b"x")
     job = _fallida(db_conn, _pelicula(db_conn, str(f), quality="WEBDL-1080p"), str(f), None)
     db_conn.commit()
@@ -260,7 +260,7 @@ def test_el_reintento_antiguo_no_arranca_sin_huellas(db_conn, tmp_path):
 
 def test_el_reintento_antiguo_lleva_las_huellas_y_no_arranca_si_cambio_el_fichero(db_conn, tmp_path):
     import json
-    from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
+    from emuwarr.services.upload_execution import CONFIRMATION_TOKEN, retry_upload_job
     f = tmp_path / "Pelicula.2024.mkv"; f.write_bytes(b"x")
     huellas = json.dumps({"Pelicula.2024.mkv": uq._huella_de(str(f))})
     job = _fallida(db_conn, _pelicula(db_conn, str(f), quality="WEBDL-1080p"), str(f), huellas)

@@ -3,7 +3,7 @@
 
 TEST-ONLY. Accepts the real Uploadrr flag contract (-tk/-mt/-tmdb/-ua/
 -c/-res/-season/-episode/--resume) so it can be invoked with the exact argv built by
-emuwarez_uploadrr/services/uploadrr_contract.py::build_uploadrr_emu_command.
+emuwarr/services/uploadrr_contract.py::build_uploadrr_emu_command.
 
 Safety:
 - Never connects to eMuwarez or any network host (no urllib/requests/socket).

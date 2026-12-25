@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import json
 
-from emuwarez_uploadrr.database import set_state
-from emuwarez_uploadrr.i18n import language, set_language
-from emuwarez_uploadrr.services import backup_service, notifications, runtime_diagnostics, tmdb_health
-from emuwarez_uploadrr.services.account_alerts import notify_changes
-from emuwarez_uploadrr.services.notification_center import avisar_subida_preparada, channel_events, list_notifications
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.database import set_state
+from emuwarr.i18n import language, set_language
+from emuwarr.services import backup_service, notifications, runtime_diagnostics, tmdb_health
+from emuwarr.services.account_alerts import notify_changes
+from emuwarr.services.notification_center import avisar_subida_preparada, channel_events, list_notifications
+from emuwarr.services.settings import set_setting
 
 PROFILE = {
     "username": "Kisnov", "group": "PowerUser", "buffer": "900 GiB", "seeding": 800, "hit_and_runs": 1,
@@ -78,9 +78,9 @@ def test_wizard_notices_in_english(conn):
 
 
 def test_library_and_catalogue_notices_in_english(conn):
-    from emuwarez_uploadrr.models import LibraryItem
-    from emuwarez_uploadrr.services.emu_catalog import _notify_if_unique_content_changed
-    from emuwarez_uploadrr.services.library.sync import (
+    from emuwarr.models import LibraryItem
+    from emuwarr.services.emu_catalog import _notify_if_unique_content_changed
+    from emuwarr.services.library.sync import (
         _notify_new_missing, _notify_new_missing_season, _notify_new_missing_series,
     )
 

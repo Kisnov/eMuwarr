@@ -76,6 +76,6 @@ def test_the_check_sees_the_clash(module, name):
 
 
 def test_no_comprehension_hides_a_name_that_another_one_uses():
-    files = [*RAIZ.glob("emuwarez_uploadrr/**/*.py"), *RAIZ.glob("uploadrr/src/**/*.py"), RAIZ / "uploadrr" / "upload.py"]
+    files = [*RAIZ.glob("emuwarr/**/*.py"), *RAIZ.glob("uploadrr/src/**/*.py"), RAIZ / "uploadrr" / "upload.py"]
     clashes = {str(f.relative_to(RAIZ)): c for f in files if (c := _clashes(f.read_text(encoding="utf-8")))}
     assert not clashes, "Rename the comprehension's variable"

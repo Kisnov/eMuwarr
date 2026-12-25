@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services import upload_checks as uc
+from emuwarr.services import upload_checks as uc
 
 
 # Defaults to Castilian audio: the checks now require Castilian one way or the
@@ -47,9 +47,9 @@ def test_output_check_falls_back_to_bundled_uploadrr_path(db_conn, tmp_path, mon
     for the actual upload command. Previously this check read the setting
     directly with no fallback, so it failed with "no configurado" even
     though the runtime it validates for doesn't require configuring it."""
-    from emuwarez_uploadrr.services import uploadrr_contract as ctr
+    from emuwarr.services import uploadrr_contract as ctr
     monkeypatch.setattr(ctr, "DEFAULT_UPLOADRR_PATH", str(tmp_path))
-    import emuwarez_uploadrr.services.image_hosts as ih
+    import emuwarr.services.image_hosts as ih
     monkeypatch.setattr(ih, "test_image_host", lambda hid, key=None, **k: {"ok": True})
     (tmp_path / "tmp").mkdir()  # Uploadrr stages output under <path>/tmp, not the root
 
@@ -62,7 +62,7 @@ def test_output_check_falls_back_to_bundled_uploadrr_path(db_conn, tmp_path, mon
 
 
 def test_all_green_when_everything_passes(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
     (tmp_path / "tmp").mkdir()  # Uploadrr stages output under <path>/tmp, not the root
@@ -70,10 +70,10 @@ def test_all_green_when_everything_passes(db_conn, tmp_path, monkeypatch):
     set_setting(db_conn, "uploadrr.path", str(tmp_path))           # writable output dir
 
     # Network checks all OK.
-    import emuwarez_uploadrr.services.integration_tests as it
+    import emuwarr.services.integration_tests as it
     monkeypatch.setattr(it, "test_qbit_connection", lambda **k: {"ok": True, "message": "ok"})
     monkeypatch.setattr(it, "test_emuwarez_connection", lambda **k: {"ok": True, "message": "ok"})
-    import emuwarez_uploadrr.services.image_hosts as ih
+    import emuwarr.services.image_hosts as ih
     monkeypatch.setattr(ih, "test_image_host", lambda hid, key=None, **k: {"ok": True})
 
     iid = _movie_with_path(db_conn, str(f))
@@ -88,7 +88,7 @@ def test_all_green_when_everything_passes(db_conn, tmp_path, monkeypatch):
 
 
 def test_uploads_folder_qbittorrent_does_not_see_warns_without_blocking(db_conn, tmp_path, monkeypatch):
-    import emuwarez_uploadrr.services.integration_tests as it
+    import emuwarr.services.integration_tests as it
     iid = _entorno_listo(db_conn, tmp_path, monkeypatch, lambda **k: {"ok": True, "message": "ok"})
     monkeypatch.setattr(it, "test_qbit_connection",
                         lambda **k: {"ok": True, "status": it.UPLOADS_FOLDER_NOT_SEEN, "message": "no la encuentra"})
@@ -99,7 +99,7 @@ def test_uploads_folder_qbittorrent_does_not_see_warns_without_blocking(db_conn,
     assert r["ready"] is True
 
     # A single file linked with a symlink is seeded from the library: nothing to warn about.
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
     monkeypatch.setattr(upload_folder, "check_link",
                         lambda file, **k: {"ok": True, "tipo": "simbólico", "error": None, "root": "/subidas"})
     r = uc.run_upload_checks(db_conn, iid)
@@ -108,16 +108,16 @@ def test_uploads_folder_qbittorrent_does_not_see_warns_without_blocking(db_conn,
 
 def _entorno_listo(db_conn, tmp_path, monkeypatch, probar):
     """A file and an environment where everything before the trackers passes; `probar` answers each tracker's probe."""
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
     (tmp_path / "tmp").mkdir()
     set_setting(db_conn, "qbit.url", "http://localhost:8080")
     set_setting(db_conn, "uploadrr.path", str(tmp_path))
-    import emuwarez_uploadrr.services.integration_tests as it
+    import emuwarr.services.integration_tests as it
     monkeypatch.setattr(it, "test_qbit_connection", lambda **k: {"ok": True, "message": "ok"})
     monkeypatch.setattr(it, "test_emuwarez_connection", probar)
-    import emuwarez_uploadrr.services.image_hosts as ih
+    import emuwarr.services.image_hosts as ih
     monkeypatch.setattr(ih, "test_image_host", lambda hid, key=None, **k: {"ok": True})
     return _movie_with_path(db_conn, str(f))
 
@@ -174,14 +174,14 @@ def test_emuwarez_check_does_not_enforce_rate_limit(db_conn, tmp_path, monkeypat
     minute must not make the second one's "eMuwarez disponible" check fail
     with the 1/minute "Probar conexión" throttle — that throttle exists for
     the user-facing Settings button, not for this automated precondition."""
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
     (tmp_path / "tmp").mkdir()
     set_setting(db_conn, "qbit.url", "http://localhost:8080")
     set_setting(db_conn, "uploadrr.path", str(tmp_path))
 
-    import emuwarez_uploadrr.services.integration_tests as it
+    import emuwarr.services.integration_tests as it
     monkeypatch.setattr(it, "test_qbit_connection", lambda **k: {"ok": True, "message": "ok"})
     calls = []
 
@@ -189,7 +189,7 @@ def test_emuwarez_check_does_not_enforce_rate_limit(db_conn, tmp_path, monkeypat
         calls.append(kwargs)
         return {"ok": True, "message": "ok"}
     monkeypatch.setattr(it, "test_emuwarez_connection", _spy)
-    import emuwarez_uploadrr.services.image_hosts as ih
+    import emuwarr.services.image_hosts as ih
     monkeypatch.setattr(ih, "test_image_host", lambda hid, key=None, **k: {"ok": True})
 
     iid = _movie_with_path(db_conn, str(f))
@@ -201,14 +201,14 @@ def test_emuwarez_check_does_not_enforce_rate_limit(db_conn, tmp_path, monkeypat
 def test_skips_unconfigured_qbit(db_conn, tmp_path, monkeypatch):
     """qBittorrent not configured → yellow 'skip', non-blocking: the upload
     is still ready."""
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     f = tmp_path / "movie.mkv"; f.write_bytes(b"x" * 2048)
     (tmp_path / "tmp").mkdir()  # Uploadrr stages output under <path>/tmp, not the root
     set_setting(db_conn, "uploadrr.path", str(tmp_path))
     # qbit.url intentionally not set → qbittorrent skip
-    import emuwarez_uploadrr.services.integration_tests as it
+    import emuwarr.services.integration_tests as it
     monkeypatch.setattr(it, "test_emuwarez_connection", lambda **k: {"ok": True, "message": "ok"})
-    import emuwarez_uploadrr.services.image_hosts as ih
+    import emuwarr.services.image_hosts as ih
     monkeypatch.setattr(ih, "test_image_host", lambda hid, key=None, **k: {"ok": True})
 
     iid = _movie_with_path(db_conn, str(f))
@@ -219,12 +219,12 @@ def test_skips_unconfigured_qbit(db_conn, tmp_path, monkeypatch):
 
 
 def test_stops_at_qbit_before_emuwarez(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     f = tmp_path / "m.mkv"; f.write_bytes(b"x" * 2048)
     (tmp_path / "tmp").mkdir()  # Uploadrr stages output under <path>/tmp, not the root
     set_setting(db_conn, "qbit.url", "http://localhost:8080")   # configured → qbit runs
     set_setting(db_conn, "uploadrr.path", str(tmp_path))
-    import emuwarez_uploadrr.services.integration_tests as it
+    import emuwarr.services.integration_tests as it
     monkeypatch.setattr(it, "test_qbit_connection", lambda **k: {"ok": False, "message": "caído"})
     # eMuwarez must NOT be reached — make it explode if called.
     monkeypatch.setattr(it, "test_emuwarez_connection", lambda **k: (_ for _ in ()).throw(AssertionError("no debe llamarse")))
@@ -283,7 +283,7 @@ def test_latin_subtitles_are_enough_without_castilian_audio(db_conn, tmp_path):
 def test_latin_audio_the_library_has_as_spa_is_read_from_the_file(db_conn, tmp_path, monkeypatch):
     """Radarr reports an es-419 track as "spa": the file's own read tells it is Latin American. Latin American audio
     is not Castilian; Latin American subtitles still count for eMuwarez."""
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     monkeypatch.setattr(media_info_service, "read_media_info_summary",
                         lambda p: {"audio_languages": "LAT / ENG", "subtitle_languages": "ENG"})
     f = tmp_path / "peli.mkv"; f.write_bytes(b"x")
@@ -298,7 +298,7 @@ def test_latin_audio_the_library_has_as_spa_is_read_from_the_file(db_conn, tmp_p
 
 def test_an_iso_without_stored_languages_reads_its_main_title(db_conn, tmp_path, monkeypatch):
     """Radarr can't see an ISO's tracks: the check reads them with libbluray and keeps them in memory."""
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     monkeypatch.setattr(media_info_service, "read_media_info_summary",
                         lambda p: {"audio_languages": "ESP / ENG", "subtitle_languages": None})
     f = tmp_path / "peli.iso"; f.write_bytes(b"x")
@@ -359,9 +359,9 @@ def test_environment_scope_never_touches_the_item(db_conn, tmp_path):
 def test_the_two_scopes_together_cover_exactly_the_full_run(db_conn, tmp_path, monkeypatch):
     """Partir no puede perder ni duplicar comprobaciones: contenido + entorno
     tiene que dar lo mismo que la pasada completa de siempre."""
-    from emuwarez_uploadrr.services import uploadrr_contract as ctr
+    from emuwarr.services import uploadrr_contract as ctr
     monkeypatch.setattr(ctr, "DEFAULT_UPLOADRR_PATH", str(tmp_path))
-    import emuwarez_uploadrr.services.image_hosts as ih
+    import emuwarr.services.image_hosts as ih
     monkeypatch.setattr(ih, "test_image_host", lambda hid, key=None, **k: {"ok": True})
     (tmp_path / "tmp").mkdir()
     f = tmp_path / "movie.mkv"
@@ -384,15 +384,15 @@ def test_a_failed_content_check_is_not_ready(db_conn, tmp_path):
 
 def test_qui_alone_counts_as_configured_qbit(db_conn, tmp_path, monkeypatch):
     """Con solo el proxy de qui, qBittorrent se comprueba en vez de omitirse."""
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     f = tmp_path / "movie.mkv"; f.write_bytes(b"x" * 2048)
     (tmp_path / "tmp").mkdir()
     set_setting(db_conn, "uploadrr.path", str(tmp_path))
     set_setting(db_conn, "qbit.qui_proxy_url", "http://qui:7476/proxy/clave")
-    import emuwarez_uploadrr.services.integration_tests as it
+    import emuwarr.services.integration_tests as it
     monkeypatch.setattr(it, "test_qbit_connection", lambda **k: {"ok": True, "message": "ok"})
     monkeypatch.setattr(it, "test_emuwarez_connection", lambda **k: {"ok": True, "message": "ok"})
-    import emuwarez_uploadrr.services.image_hosts as ih
+    import emuwarr.services.image_hosts as ih
     monkeypatch.setattr(ih, "test_image_host", lambda hid, key=None, **k: {"ok": True})
 
     r = uc.run_upload_checks(db_conn, _movie_with_path(db_conn, str(f)))
@@ -467,7 +467,7 @@ def test_una_copia_sd_pasa_en_un_tracker_sin_ese_tipo_y_dice_como_va(db_conn, tm
 
 @pytest.mark.parametrize("tracker, nombre", [("nobs", "N.O.B.S"), ("mnv", "Milnueve")])
 def test_un_tipo_que_el_tracker_no_tiene_ni_sustituye_bloquea(db_conn, tmp_path, tracker, nombre, monkeypatch):
-    from emuwarez_uploadrr.integrations import emu
+    from emuwarr.integrations import emu
     monkeypatch.setattr(emu, "tiene_tipo", lambda t, tipo: t == "EMU" or tipo != "hdtv")
     f = tmp_path / "movie.mkv"; f.write_bytes(b"x")
     iid = _movie_with_path(db_conn, str(f), source="HDTV")
@@ -483,8 +483,8 @@ def test_un_tipo_que_el_tracker_no_tiene_ni_sustituye_bloquea(db_conn, tmp_path,
 @pytest.mark.parametrize("source", ["", None, "WEB-DL", "BluRay", "DVD", "Full BluRay"])
 def test_la_comprobacion_y_el_comando_dicen_lo_mismo(db_conn, tmp_path, source):
     """Pasa si y solo si el comando lleva `-t`: los dos leen el formato de la misma propuesta."""
-    from emuwarez_uploadrr.services.nomenclature import get_latest_nomenclature_proposal
-    from emuwarez_uploadrr.services.upload_preflight import build_uploadrr_command_preview
+    from emuwarr.services.nomenclature import get_latest_nomenclature_proposal
+    from emuwarr.services.upload_preflight import build_uploadrr_command_preview
     f = tmp_path / "movie.mkv"; f.write_bytes(b"x")
     iid = _movie_with_path(db_conn, str(f), source=None)
     _propuesta(db_conn, iid, source)
@@ -497,7 +497,7 @@ def test_la_comprobacion_y_el_comando_dicen_lo_mismo(db_conn, tmp_path, source):
 @pytest.mark.parametrize("plan_source, ajustes, estado", [
     (None, None, "fail"), ("WEB-DL", None, "ok"), ("BluRay", {"source": "BluRay"}, "ok")])
 def test_un_pack_toma_el_tipo_de_su_plan(db_conn, tmp_path, monkeypatch, plan_source, ajustes, estado):
-    from emuwarez_uploadrr.services import season_pack
+    from emuwarr.services import season_pack
     cap = tmp_path / "S01E01.mkv"; cap.write_bytes(b"x")
     vistos = []
 
@@ -530,7 +530,7 @@ def test_solo_se_sube_lo_que_sube_uploadrr(db_conn, tmp_path, nombre, estado):
 
 
 def test_un_pack_con_un_capitulo_en_otro_formato_no_se_sube(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import season_pack
+    from emuwarr.services import season_pack
     caps = [tmp_path / "S01E01.mkv", tmp_path / "S01E02.avi"]
     for cap in caps:
         cap.write_bytes(b"x")
@@ -549,7 +549,7 @@ def test_un_pack_con_un_capitulo_en_otro_formato_no_se_sube(db_conn, tmp_path, m
 
 
 def test_an_iso_is_not_uploaded_inside_a_pack(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import season_pack
+    from emuwarr.services import season_pack
     caps = [tmp_path / "S01E01.mkv", tmp_path / "S01E02.iso"]
     for cap in caps:
         cap.write_bytes(b"x")
@@ -569,7 +569,7 @@ def test_an_iso_is_not_uploaded_inside_a_pack(db_conn, tmp_path, monkeypatch):
 def test_un_enlace_simbolico_en_la_carpeta_de_subidas_avisa_sin_bloquear(db_conn, tmp_path, monkeypatch):
     """Carpeta de subidas en otro disco: el enlace sale simbólico y Uploadrr lo resuelve (nombre de la biblioteca)."""
     import os
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
 
     def simbolico(origen, destino):
         os.symlink(origen, destino)
@@ -591,7 +591,7 @@ def test_un_enlace_simbolico_en_la_carpeta_de_subidas_avisa_sin_bloquear(db_conn
 
 def test_la_carpeta_de_subidas_que_abarca_la_biblioteca_bloquea(db_conn, tmp_path, monkeypatch):
     """Con UPLOADRR_UPLOADS_DIR igual a la ruta permitida, el original se tomaría por un enlace y se renombraría."""
-    from emuwarez_uploadrr.services import upload_folder, uploadrr_contract
+    from emuwarr.services import upload_folder, uploadrr_contract
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path))
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
     (tmp_path / "media").mkdir()
@@ -607,8 +607,8 @@ def test_la_carpeta_de_subidas_que_abarca_la_biblioteca_bloquea(db_conn, tmp_pat
 
 def test_image_hosts_check_only_counts_the_ones_the_tracker_allows(db_conn, tmp_path, monkeypatch):
     """OnlyEncodes+ refuses PixHost: Uploadrr rehosts to an allowed one (yours, then imgbox), so that one must answer."""
-    from emuwarez_uploadrr.services.settings import set_setting
-    import emuwarez_uploadrr.services.image_hosts as ih
+    from emuwarr.services.settings import set_setting
+    import emuwarr.services.image_hosts as ih
     (tmp_path / "tmp").mkdir()
     set_setting(db_conn, "uploadrr.path", str(tmp_path))
     ih.set_config(db_conn, ["pixhost"])
@@ -637,7 +637,7 @@ def test_la_comprobacion_dice_la_carpeta_de_subidas_del_disco_del_archivo(db_con
     and its hard link, not the main folder's symlink."""
     import errno
     import os
-    from emuwarez_uploadrr.services import upload_folder, uploadrr_contract
+    from emuwarr.services import upload_folder, uploadrr_contract
     disk_b = tmp_path / "disk_b"
     (disk_b / "movies").mkdir(parents=True)
     (disk_b / "uploads").mkdir()
@@ -665,7 +665,7 @@ def test_la_comprobacion_dice_la_carpeta_de_subidas_del_disco_del_archivo(db_con
 def test_un_bdremux_con_parametros_de_x264_avisa_con_ir_a_source_sin_bloquear(db_conn, tmp_path, monkeypatch):
     """Concrete Source notice in the checks: the reason and a «source» fix, as a yellow check. Another Source doesn't
     even read MediaInfo for it."""
-    from emuwarez_uploadrr.services import media_info_service
+    from emuwarr.services import media_info_service
     leidos = []
 
     def lee(path):

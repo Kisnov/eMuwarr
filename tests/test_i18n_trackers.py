@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.i18n import set_language
-from emuwarez_uploadrr.services import trackers
+from emuwarr.i18n import set_language
+from emuwarr.services import trackers
 
 
 @pytest.fixture
@@ -18,14 +18,14 @@ def _con(*veredictos):
 
 
 def test_spanish_output_is_unchanged(db_conn):
-    from emuwarez_uploadrr.services.emu_catalog import conclusion_duplicados
+    from emuwarr.services.emu_catalog import conclusion_duplicados
 
     assert conclusion_duplicados(_con("igual", "igual"))["texto"].startswith("Ya hay 2 torrents con tu misma calidad")
     assert trackers.motivo_para_no_subir(db_conn, "otro") == "Tracker desconocido: 'otro'."
 
 
 def test_the_catalogue_conclusion_in_english(english):
-    from emuwarez_uploadrr.services.emu_catalog import conclusion_duplicados, motivo_ya_lo_tiene
+    from emuwarr.services.emu_catalog import conclusion_duplicados, motivo_ya_lo_tiene
 
     assert conclusion_duplicados(_con("igual", "igual"))["texto"] == (
         "There are already 2 torrents with your same quality: the upload would be a duplicate.")
@@ -36,7 +36,7 @@ def test_the_catalogue_conclusion_in_english(english):
 
 
 def test_a_tracker_without_its_key_in_english(english, db_conn):
-    from emuwarez_uploadrr.services import also_upload
+    from emuwarr.services import also_upload
 
     assert trackers.motivo_para_no_subir(db_conn, "nobs") == (
         "The N.O.B.S API key is missing: set it in Settings → Other trackers.")
@@ -46,7 +46,7 @@ def test_a_tracker_without_its_key_in_english(english, db_conn):
 
 
 def test_the_seeding_state_in_english(english, db_conn):
-    from emuwarez_uploadrr.services import seeding_qbit
+    from emuwarr.services import seeding_qbit
 
     torrent = {"state": "stalledUP", "progress": 1.0, "ratio": 1.5, "uploaded": 0, "num_complete": 3,
                "num_incomplete": 0, "hash": "h"}
@@ -69,9 +69,9 @@ def test_the_uploads_api_in_english(client, auth_headers):
 
 
 def test_pending_moderation_follows_a_language_switch_through_the_cache(db_conn, monkeypatch):
-    from emuwarez_uploadrr.integrations.base import IntegrationError
-    from emuwarez_uploadrr.services import emu_torrent_stats as ets
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.integrations.base import IntegrationError
+    from emuwarr.services import emu_torrent_stats as ets
+    from emuwarr.services.settings import set_setting
 
     def not_there(*args, **kwargs):
         raise IntegrationError("HTTP 404", status=404)

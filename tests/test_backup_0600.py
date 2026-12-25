@@ -14,8 +14,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services import backup_service as bs
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.services import backup_service as bs
 
 solo_posix = pytest.mark.skipif(os.name == "nt", reason="los permisos 0600 son de POSIX")
 
@@ -52,7 +52,7 @@ def test_un_backup_que_ya_existia_con_otro_modo_tambien_acaba_en_0600(config_dir
 
 @solo_posix
 def test_la_copia_antes_de_migrar_tambien_va_en_0600(isolated_db):
-    from emuwarez_uploadrr.database import SCHEMA_VERSION, olvidar_esquema, preparar_base, set_state
+    from emuwarr.database import SCHEMA_VERSION, olvidar_esquema, preparar_base, set_state
     olvidar_esquema()
     c = connect(db_path())
     init_db(c)
@@ -85,7 +85,7 @@ class _ConexionEspia:
 
 @pytest.fixture
 def copia_previa(isolated_db, monkeypatch):
-    from emuwarez_uploadrr import database
+    from emuwarr import database
     c = connect(db_path())
     init_db(c)
     database.set_state(c, "schema_version", "44")
@@ -107,7 +107,7 @@ def copia_previa(isolated_db, monkeypatch):
 def test_la_copia_previa_ya_es_0600_mientras_se_escribe(copia_previa):
     """El parcial es privado desde el principio y la copia no se anuncia hasta estar lista."""
     from contextlib import closing
-    from emuwarez_uploadrr.database import _copia_antes_de_migrar
+    from emuwarr.database import _copia_antes_de_migrar
     c, copia = copia_previa
     modos = []
 
@@ -130,7 +130,7 @@ def test_la_copia_previa_ya_es_0600_mientras_se_escribe(copia_previa):
 
 
 def test_si_el_vacuum_falla_no_queda_una_copia_vacia(copia_previa):
-    from emuwarez_uploadrr.database import _copia_antes_de_migrar
+    from emuwarr.database import _copia_antes_de_migrar
     c, copia = copia_previa
 
     def falla(ruta):
@@ -144,7 +144,7 @@ def test_si_el_vacuum_falla_no_queda_una_copia_vacia(copia_previa):
 @pytest.mark.parametrize("estado", ["vacia", "rota", "otra_version"])
 def test_copia_con_el_mismo_nombre_debe_ser_valida_y_de_su_version(copia_previa, estado):
     from contextlib import closing
-    from emuwarez_uploadrr.database import _copia_antes_de_migrar
+    from emuwarr.database import _copia_antes_de_migrar
     c, copia = copia_previa
     copia.parent.mkdir()
     if estado == "otra_version":
@@ -160,7 +160,7 @@ def test_copia_con_el_mismo_nombre_debe_ser_valida_y_de_su_version(copia_previa,
         assert nueva.execute("PRAGMA quick_check").fetchall() == [("ok",)]
         assert nueva.execute("SELECT value FROM app_state WHERE key = 'schema_version'").fetchone() == ("44",)
 
-    from emuwarez_uploadrr.database import set_state
+    from emuwarr.database import set_state
 
     set_state(c, "marker", "new data in the same second")
     assert _copia_antes_de_migrar(c, 44)
@@ -174,7 +174,7 @@ def test_copia_con_el_mismo_nombre_debe_ser_valida_y_de_su_version(copia_previa,
 
 def test_rotation_preserves_the_earliest_valid_schema_71_snapshot(copia_previa, monkeypatch):
     from contextlib import closing
-    from emuwarez_uploadrr import database
+    from emuwarr import database
 
     conn, example = copia_previa
     backups = example.parent
@@ -205,7 +205,7 @@ def test_rotation_preserves_the_earliest_valid_schema_71_snapshot(copia_previa, 
 
 def test_rotation_preserves_first_snapshot_after_the_clock_moves_back(copia_previa, monkeypatch):
     from contextlib import closing
-    from emuwarez_uploadrr import database
+    from emuwarr import database
 
     conn, example = copia_previa
     backups = example.parent
@@ -232,7 +232,7 @@ def test_rotation_preserves_first_snapshot_after_the_clock_moves_back(copia_prev
 
 
 def test_rotation_orders_retry_suffixes_numerically(copia_previa):
-    from emuwarez_uploadrr import database
+    from emuwarr import database
 
     conn, first = copia_previa
     assert database._copia_antes_de_migrar(conn, 44)
@@ -247,14 +247,14 @@ def test_rotation_orders_retry_suffixes_numerically(copia_previa):
 
 
 def test_no_se_publica_una_copia_con_la_version_incorrecta(copia_previa):
-    from emuwarez_uploadrr.database import _copia_antes_de_migrar
+    from emuwarr.database import _copia_antes_de_migrar
     c, copia = copia_previa
     assert not _copia_antes_de_migrar(c, 43)
     assert list(copia.parent.iterdir()) == []
 
 
 def test_si_falla_publicar_la_copia_no_quedan_parciales(copia_previa, monkeypatch):
-    from emuwarez_uploadrr import database
+    from emuwarr import database
     c, copia = copia_previa
 
     def falla(origen, destino):
@@ -319,7 +319,7 @@ def test_sin_permisos_que_cambiar_la_base_avisa_una_vez_por_fichero(tmp_path, mo
     """The database stays open, but the refused change is logged: once per file and process, not on every connection."""
     import errno
     import logging
-    from emuwarez_uploadrr import database
+    from emuwarr import database
     ruta = tmp_path / "emuwarez_uploadrr.db"
     connect(ruta).close()
     os.chmod(ruta, 0o644)
@@ -328,12 +328,12 @@ def test_sin_permisos_que_cambiar_la_base_avisa_una_vez_por_fichero(tmp_path, mo
         raise PermissionError(errno.EPERM, "Operation not permitted")
     monkeypatch.setattr(os, "chmod", falla)
     monkeypatch.setattr(database, "_sin_permisos_avisados", set())
-    with caplog.at_level(logging.WARNING, logger="emuwarez_uploadrr.database"):
+    with caplog.at_level(logging.WARNING, logger="emuwarr.database"):
         for _ in range(3):
             conn = connect(ruta)
             assert conn.execute("SELECT 1").fetchone()[0] == 1
             conn.close()
-    avisos = [r.getMessage() for r in caplog.records if r.name == "emuwarez_uploadrr.database"]
+    avisos = [r.getMessage() for r in caplog.records if r.name == "emuwarr.database"]
     assert avisos == [f"No se pudieron restringir al dueño los permisos de {ruta} (Operation not permitted): otros "
                       "usuarios del sistema podrían leerlo"]
 
@@ -343,7 +343,7 @@ def test_un_fichero_que_desaparece_entre_el_stat_y_el_chmod_no_avisa(tmp_path, m
     """SQLite drops -wal/-shm when the last connection closes: one gone since the stat needs no change and no warning."""
     import errno
     import logging
-    from emuwarez_uploadrr import database
+    from emuwarr import database
     ruta = tmp_path / "emuwarez_uploadrr.db"
     connect(ruta).close()
     os.chmod(ruta, 0o644)
@@ -352,7 +352,7 @@ def test_un_fichero_que_desaparece_entre_el_stat_y_el_chmod_no_avisa(tmp_path, m
         raise FileNotFoundError(errno.ENOENT, "No such file or directory")
     monkeypatch.setattr(os, "chmod", desaparece)
     monkeypatch.setattr(database, "_sin_permisos_avisados", set())
-    with caplog.at_level(logging.WARNING, logger="emuwarez_uploadrr.database"):
+    with caplog.at_level(logging.WARNING, logger="emuwarr.database"):
         database._solo_para_el_dueno(str(ruta))
-    assert [r for r in caplog.records if r.name == "emuwarez_uploadrr.database"] == []
+    assert [r for r in caplog.records if r.name == "emuwarr.database"] == []
     assert database._sin_permisos_avisados == set()

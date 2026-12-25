@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.integrations import radarr, sonarr
-from emuwarez_uploadrr.integrations.base import extract_media_info
+from emuwarr.integrations import radarr, sonarr
+from emuwarr.integrations.base import extract_media_info
 
 
 def _episode_file(quality: str, resolution: str | None):

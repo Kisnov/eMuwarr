@@ -8,12 +8,12 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, get_json_state, init_db, set_json_state
-from emuwarez_uploadrr.integrations import emu
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import emu_profile
-from emuwarez_uploadrr.services.emu_profile import PROFILE_STATE_KEY, get_profile
-from emuwarez_uploadrr.services.settings import get_setting_canonical, set_setting
+from emuwarr.database import connect, db_path, get_json_state, init_db, set_json_state
+from emuwarr.integrations import emu
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import emu_profile
+from emuwarr.services.emu_profile import PROFILE_STATE_KEY, get_profile
+from emuwarr.services.settings import get_setting_canonical, set_setting
 
 # Lo que devuelve UNIT3D (app/Http/Resources/UserResource.php).
 USUARIO = {
@@ -139,7 +139,7 @@ def test_failure_keeps_last_profile_and_is_not_retried_until_the_hour(conn, llam
 
 def test_a_key_rejected_in_another_call_is_read_once_so_the_error_shows(conn, llamadas, monkeypatch):
     """A sync gets the 401 minutes after a good profile: the Panel must not keep saying that all is well."""
-    from emuwarez_uploadrr.integrations import emu
+    from emuwarr.integrations import emu
     get_profile(conn)
     key = llamadas[0]
     emu._anotar_rechazo(key, "EMU", True)
@@ -156,7 +156,7 @@ def test_a_key_rejected_in_another_call_is_read_once_so_the_error_shows(conn, ll
 
 
 def test_a_rejected_key_is_not_read_every_minute_while_the_tracker_is_down(conn, llamadas, monkeypatch):
-    from emuwarez_uploadrr.integrations import emu
+    from emuwarr.integrations import emu
     get_profile(conn)
     emu._anotar_rechazo(llamadas[0], "EMU", True)
     _intento_hace(conn, timedelta(minutes=5))
@@ -460,7 +460,7 @@ def test_several_stuck_reads_hold_the_panel_one_wait_in_all(conn, monkeypatch):
         finally:
             c.close()
 
-    from emuwarez_uploadrr.services.trackers import EMU, obtener
+    from emuwarr.services.trackers import EMU, obtener
     otras = [threading.Thread(target=pestana, args=(t,), daemon=True) for t in (EMU, obtener("nobs"))]
     for hilo in otras:
         hilo.start()

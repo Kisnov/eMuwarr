@@ -26,7 +26,7 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.services import media_info_service as svc
+from emuwarr.services import media_info_service as svc
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 CRUDO = FIXTURES / "mediainfo_crudo.json"

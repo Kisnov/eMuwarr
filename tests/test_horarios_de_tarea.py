@@ -11,9 +11,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from emuwarez_uploadrr.database import SCHEMA_VERSION, connect, db_path, init_db, olvidar_esquema, preparar_base
-from emuwarez_uploadrr.services import scheduler
-from emuwarez_uploadrr.services.scheduler import (
+from emuwarr.database import SCHEMA_VERSION, connect, db_path, init_db, olvidar_esquema, preparar_base
+from emuwarr.services import scheduler
+from emuwarr.services.scheduler import (
     TASK_EMU_SYNC,
     TASK_LIBRARY_SYNC,
     TASK_MAINTENANCE,
@@ -220,7 +220,7 @@ def test_un_horario_cambiado_mientras_corre_la_tarea_no_se_pisa(conn, monkeypatc
 
 def test_una_tarea_por_intervalo_sigue_contando_desde_que_termina(conn, monkeypatch):
     _ahora_falso(monkeypatch, utc(2026, 7, 15, 9, 0))
-    with patch("emuwarez_uploadrr.services.library.sync_all", return_value={"imported": 0, "missing": 0, "errors": []}):
+    with patch("emuwarr.services.library.sync_all", return_value={"imported": 0, "missing": 0, "errors": []}):
         run = run_scheduled_task(conn, TASK_LIBRARY_SYNC)
     assert run["next_run_at"] == utc(2026, 7, 15, 9, 30).isoformat()
 
@@ -270,14 +270,14 @@ def test_una_base_del_esquema_44_gana_la_columna_y_conserva_sus_tareas(isolated_
 
 def test_la_migracion_no_traga_un_fallo_que_no_es_columna_repetida():
     """Antes un `except OperationalError: pass` dejaba pasar cualquier error y se marcaba el esquema 45 sin la columna."""
-    from emuwarez_uploadrr.database import _migrate_scheduled_tasks_run_at
+    from emuwarr.database import _migrate_scheduled_tasks_run_at
     sin_tabla = sqlite3.connect(":memory:")
     with pytest.raises(sqlite3.OperationalError, match="no such table"):
         _migrate_scheduled_tasks_run_at(sin_tabla)
 
 
 def test_la_migracion_es_idempotente(conn):
-    from emuwarez_uploadrr.database import _migrate_scheduled_tasks_run_at
+    from emuwarr.database import _migrate_scheduled_tasks_run_at
     _migrate_scheduled_tasks_run_at(conn)
     _migrate_scheduled_tasks_run_at(conn)
     assert conn.execute("SELECT COUNT(*) FROM pragma_table_info('scheduled_tasks') WHERE name = 'run_at'").fetchone()[0] == 1

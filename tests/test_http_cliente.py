@@ -10,7 +10,7 @@ import zlib
 import httpx
 import pytest
 
-from emuwarez_uploadrr.integrations import http_cliente
+from emuwarr.integrations import http_cliente
 from tests.http_falso import falla_conexion, respuesta, tiempo_agotado
 
 _URL = "https://emuwarez.invalid/api/torrents/filter?api_token=CLAVESECRETA123&perPage=1"
@@ -214,7 +214,7 @@ def test_ninguna_peticion_sale_por_otro_lado():
     from pathlib import Path
     import re
 
-    raiz = Path(__file__).resolve().parent.parent / "emuwarez_uploadrr"
+    raiz = Path(__file__).resolve().parent.parent / "emuwarr"
     prohibido = re.compile(r"^\s*(?:import|from)\s+(?:urllib\.request|urllib\.error|http\.client|httpx|requests)\b",
                            re.M)
     culpables = [
@@ -227,7 +227,7 @@ def test_ninguna_peticion_sale_por_otro_lado():
 # arr_request: los mismos errores de siempre, ahora desde http_cliente.
 
 def test_arr_request_devuelve_el_json_con_sus_cabeceras(http_falso):
-    from emuwarez_uploadrr.integrations.arr_base import arr_request
+    from emuwarr.integrations.arr_base import arr_request
     http_falso.responde(respuesta(200, json=[{"id": 1}]), respuesta(200))
     assert arr_request("GET", "http://radarr:7878/api/v3/movie", "K") == [{"id": 1}]
     p = http_falso.ultima
@@ -246,7 +246,7 @@ def test_arr_request_devuelve_el_json_con_sus_cabeceras(http_falso):
     (tiempo_agotado(), "ArrConnectionError", "radarr:7878 no responde: tiempo de espera agotado"),
 ])
 def test_arr_request_traduce_los_errores(http_falso, fallo, tipo, texto):
-    from emuwarez_uploadrr.integrations import arr_base
+    from emuwarr.integrations import arr_base
     http_falso.responde(fallo)
     with pytest.raises(arr_base.ArrClientError) as info:
         arr_base.arr_request("GET", "http://radarr:7878/api/v3/movie", "K")

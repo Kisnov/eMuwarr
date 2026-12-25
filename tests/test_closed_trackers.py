@@ -6,22 +6,22 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from emuwarez_uploadrr.database import connect, get_state, init_db, set_json_state, set_state
-from emuwarez_uploadrr.integrations import emu
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import (
+from emuwarr.database import connect, get_state, init_db, set_json_state, set_state
+from emuwarr.integrations import emu
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import (
     auto_requests, emu_profile, integration_tests, my_torrents, requests, scheduler, seeding_qbit, trackers,
     upload_preflight,
 )
-from emuwarez_uploadrr.services.backup_service import (
+from emuwarr.services.backup_service import (
     RESTORE_CONFIRMATION, create_config_backup, restore_config_backup,
 )
-from emuwarez_uploadrr.services.profile_history import account_series, trackers_with_figures
-from emuwarez_uploadrr.services.runtime_diagnostics import check_required_secrets
-from emuwarez_uploadrr.services.settings import ajuste_de_tracker, is_paused, key_withheld, set_paused, set_setting
-from emuwarez_uploadrr.web import app
-from emuwarez_uploadrr.web.runtime import _db_path
-from emuwarez_uploadrr.web.services.setup_service import SetupError, setup_emu, tracker_options
+from emuwarr.services.profile_history import account_series, trackers_with_figures
+from emuwarr.services.runtime_diagnostics import check_required_secrets
+from emuwarr.services.settings import ajuste_de_tracker, is_paused, key_withheld, set_paused, set_setting
+from emuwarr.web import app
+from emuwarr.web.runtime import _db_path
+from emuwarr.web.services.setup_service import SetupError, setup_emu, tracker_options
 
 EMU, NOBS = trackers.EMU, trackers.TRACKERS["nobs"]
 
@@ -55,7 +55,7 @@ def no_network(monkeypatch):
     def refuse(*_args, **_kwargs):
         raise AssertionError("a closed tracker was called")
 
-    monkeypatch.setattr("emuwarez_uploadrr.integrations.http_cliente.pedir", refuse)
+    monkeypatch.setattr("emuwarr.integrations.http_cliente.pedir", refuse)
 
 
 @pytest.mark.parametrize("closed, other", [(EMU, NOBS), (NOBS, EMU)])

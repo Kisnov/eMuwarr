@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services.library import _batch_rollups
-from emuwarez_uploadrr.services.settings import set_setting
-from emuwarez_uploadrr.web.api.library import _to_lib_response
+from emuwarr.database import connect, init_db
+from emuwarr.services.library import _batch_rollups
+from emuwarr.services.settings import set_setting
+from emuwarr.web.api.library import _to_lib_response
 
 
 @pytest.fixture

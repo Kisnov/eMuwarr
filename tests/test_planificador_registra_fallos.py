@@ -8,8 +8,8 @@ import pytest
 
 
 def test_un_ciclo_del_planificador_que_falla_queda_en_el_registro(monkeypatch, caplog):
-    from emuwarez_uploadrr.services import scheduler
-    from emuwarez_uploadrr.web import app as web_app
+    from emuwarr.services import scheduler
+    from emuwarr.web import app as web_app
 
     def _falla():
         raise RuntimeError("fallo del ciclo")

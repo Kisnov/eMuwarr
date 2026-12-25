@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.library import (
+from emuwarr.services.library import (
     _batch_rollups, count_library, library_filter_values, list_library, list_library_agrupada,
 )
 
@@ -107,7 +107,7 @@ def test_varios_estados_se_suman_y_el_agrupado_usa_la_misma_regla(biblioteca):
 
 @pytest.mark.parametrize("ignorar_especiales", [True, False])
 def test_el_desplegable_ofrece_los_estados_que_enseña_la_celda(biblioteca, ignorar_especiales):
-    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    from emuwarr.services.settings import escribir_ajuste
     escribir_ajuste(biblioteca, "series_ignore_specials", ignorar_especiales)
     biblioteca.commit()
     celda = _la_celda_dice(biblioteca, ignorar_especiales)

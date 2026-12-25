@@ -6,11 +6,11 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.services import media_info_service as svc
-from emuwarez_uploadrr.services import mkv_remux
-from emuwarez_uploadrr.services.emu_format import has_castellano
-from emuwarez_uploadrr.services.mkv_remux import build_mkvpropedit_args, build_track_plan, read_tracks_json
-from emuwarez_uploadrr.services.tracker_rules import with_chosen_languages, rules_for
+from emuwarr.services import media_info_service as svc
+from emuwarr.services import mkv_remux
+from emuwarr.services.emu_format import has_castellano
+from emuwarr.services.mkv_remux import build_mkvpropedit_args, build_track_plan, read_tracks_json
+from emuwarr.services.tracker_rules import with_chosen_languages, rules_for
 
 from .mkv_sinteticos import hacer_mkv, requiere_herramientas
 
@@ -50,7 +50,7 @@ def test_una_pista_normal_no_es_secundaria(pista):
 
 
 def test_la_bandera_de_comentarios_manda_sobre_el_nombre():
-    from emuwarez_uploadrr.services.emu_format import cualificadores
+    from emuwarr.services.emu_format import cualificadores
     assert cualificadores("Sin comentarios", {"flag_commentary": True}) == ["Comentarios"]
     assert cualificadores("Comentarios del director") == ["Comentarios"]
 

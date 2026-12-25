@@ -1,6 +1,6 @@
 """Tests for upload_result_parser — pure functions, no DB."""
 import pytest
-from emuwarez_uploadrr.services.upload_result_parser import (
+from emuwarr.services.upload_result_parser import (
     build_error_summary,
     classify_upload_result,
     extract_torrent_url,

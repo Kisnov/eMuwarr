@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.services.backup_service import create_config_backup, get_config_inventory
+from emuwarr.services.backup_service import create_config_backup, get_config_inventory
 
 
 @pytest.fixture

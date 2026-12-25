@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 # ---------------------------------------------------------------------------
 
 def test_hash_password_and_verify():
-    from emuwarez_uploadrr.web.security import hash_password, verify_password
+    from emuwarr.web.security import hash_password, verify_password
     pw = "MySecure!Pass1"
     h = hash_password(pw)
     assert h.startswith("pbkdf2_sha256$600000$")
@@ -23,7 +23,7 @@ def test_hash_password_and_verify():
 
 
 def test_hash_password_unique_salts():
-    from emuwarez_uploadrr.web.security import hash_password
+    from emuwarr.web.security import hash_password
     h1 = hash_password("SamePass1!")
     h2 = hash_password("SamePass1!")
     assert h1 != h2
@@ -39,7 +39,7 @@ def _old_hash(password: str, iterations: int = 210_000) -> str:
 
 
 def test_a_hash_with_fewer_iterations_still_verifies_and_asks_for_a_rehash():
-    from emuwarez_uploadrr.web.security import hash_password, needs_rehash, verify_password
+    from emuwarr.web.security import hash_password, needs_rehash, verify_password
     old = _old_hash("MySecure!Pass1")
     assert verify_password("MySecure!Pass1", old) and not verify_password("WrongPass!1A", old)
     assert needs_rehash(old)
@@ -98,7 +98,7 @@ def test_the_rehash_never_undoes_a_password_changed_meanwhile(client, isolated_d
     """The stronger hash is computed before the login writes anything (another writer is not kept waiting through
     the slow PBKDF2 run) and only replaces the hash that was verified: a password changed in between stays."""
     import sqlite3
-    from emuwarez_uploadrr.web.services import auth_service
+    from emuwarr.web.services import auth_service
     db_file = _admin_with_old_hash(client, isolated_db)
     real_hash = auth_service.hash_password
     changed = real_hash("Changed!Pass1234")
@@ -121,7 +121,7 @@ def test_the_rehash_never_undoes_a_password_changed_meanwhile(client, isolated_d
 
 def test_two_logins_that_upgrade_the_same_old_hash_both_get_in(client, isolated_db, monkeypatch):
     import sqlite3
-    from emuwarez_uploadrr.web.services import auth_service
+    from emuwarr.web.services import auth_service
     db_file = _admin_with_old_hash(client, isolated_db)
     real_hash = auth_service.hash_password
 
@@ -141,7 +141,7 @@ def test_two_logins_that_upgrade_the_same_old_hash_both_get_in(client, isolated_
 def test_a_wrong_password_against_an_old_hash_costs_as_much_as_an_unknown_name(client, isolated_db, monkeypatch):
     """Until it is redone, an older hash runs fewer iterations: a wrong password for that user is padded up to the
     count an unknown name pays (DUMMY_PASSWORD_HASH), so the time does not tell the name exists."""
-    from emuwarez_uploadrr.web import security
+    from emuwarr.web import security
     _admin_with_old_hash(client, isolated_db)
     runs: list[int] = []
 
@@ -163,7 +163,7 @@ def test_a_wrong_password_against_an_old_hash_costs_as_much_as_an_unknown_name(c
 def test_no_rehash_while_a_restore_runs(client, isolated_db):
     """A restore compares the users before and after and gives up over a changed password hash: the login leaves the
     older one as it is until the restore ends."""
-    from emuwarez_uploadrr.services import backup_service
+    from emuwarr.services import backup_service
     db_file = _admin_with_old_hash(client, isolated_db)
     login = {"username": "admin", "password": "Secure!Pass1234"}
     with backup_service._restaurando:
@@ -175,8 +175,8 @@ def test_no_rehash_while_a_restore_runs(client, isolated_db):
 
 def test_no_rehash_when_a_restore_starts_during_the_hash(client, isolated_db, monkeypatch):
     """The stronger hash takes a while: a restore that starts meanwhile still finds the older one unchanged."""
-    from emuwarez_uploadrr.services import backup_service
-    from emuwarez_uploadrr.web.services import auth_service
+    from emuwarr.services import backup_service
+    from emuwarr.web.services import auth_service
     db_file = _admin_with_old_hash(client, isolated_db)
     real_hash = auth_service.hash_password
 
@@ -196,7 +196,7 @@ def test_no_rehash_when_a_restore_starts_during_the_hash(client, isolated_db, mo
 
 
 def test_create_and_hash_token():
-    from emuwarez_uploadrr.web.security import create_token, hash_token, verify_token
+    from emuwarr.web.security import create_token, hash_token, verify_token
     token = create_token()
     assert len(token) >= 60
     th = hash_token(token)
@@ -206,7 +206,7 @@ def test_create_and_hash_token():
 
 
 def test_password_strength_rules():
-    from emuwarez_uploadrr.web.security import validate_password_strength
+    from emuwarr.web.security import validate_password_strength
     assert validate_password_strength("short") is not None
     assert validate_password_strength("alllowercase123!") is not None
     assert validate_password_strength("ALLUPPERCASE123!") is not None
@@ -384,7 +384,7 @@ def _fail_test_result(service: str) -> dict:
 def test_setup_tmdb_success(client, auth_headers, monkeypatch):
     # TMDb is mandatory now: setup_tmdb() live-tests the key before saving it.
     monkeypatch.setattr(
-        "emuwarez_uploadrr.services.integration_tests.test_tmdb_connection",
+        "emuwarr.services.integration_tests.test_tmdb_connection",
         lambda *a, **k: _ok_test_result("tmdb"),
     )
     resp = client.post(
@@ -401,7 +401,7 @@ def test_setup_tmdb_success(client, auth_headers, monkeypatch):
 
 def test_setup_tmdb_rejects_invalid_key(client, auth_headers, monkeypatch):
     monkeypatch.setattr(
-        "emuwarez_uploadrr.services.integration_tests.test_tmdb_connection",
+        "emuwarr.services.integration_tests.test_tmdb_connection",
         lambda *a, **k: _fail_test_result("tmdb"),
     )
     resp = client.post("/api/setup/tmdb", json={"api_key": "bad"}, headers=auth_headers)
@@ -414,7 +414,7 @@ def test_setup_tmdb_rejects_invalid_key(client, auth_headers, monkeypatch):
 def test_setup_emu_success(client, auth_headers, monkeypatch):
     # eMuwarez is mandatory: setup_emu() live-tests the key before saving it.
     monkeypatch.setattr(
-        "emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection",
+        "emuwarr.services.integration_tests.test_emuwarez_connection",
         lambda *a, **k: _ok_test_result("emuwarez"),
     )
     resp = client.post(
@@ -431,10 +431,10 @@ def test_setup_emu_success(client, auth_headers, monkeypatch):
 
 def test_setup_emu_no_guarda_una_url_propia(client, auth_headers, monkeypatch):
     """eMuwarez va siempre a su URL fija: una url en la petición ni se prueba ni se guarda."""
-    from emuwarez_uploadrr.database import connect, db_path, get_setting_canonical
+    from emuwarr.database import connect, db_path, get_setting_canonical
     urls = []
     monkeypatch.setattr(
-        "emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection",
+        "emuwarr.services.integration_tests.test_emuwarez_connection",
         lambda *a, **k: urls.append(k.get("base_url")) or _ok_test_result("emuwarez"),
     )
     resp = client.post("/api/setup/tracker", json={"api_key": "abc123emu", "endpoint_url": "https://emu.example.com/api"},
@@ -447,7 +447,7 @@ def test_setup_emu_no_guarda_una_url_propia(client, auth_headers, monkeypatch):
 
 def test_setup_emu_rejects_invalid_key(client, auth_headers, monkeypatch):
     monkeypatch.setattr(
-        "emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection",
+        "emuwarr.services.integration_tests.test_emuwarez_connection",
         lambda *a, **k: _fail_test_result("emuwarez"),
     )
     resp = client.post("/api/setup/tracker", json={"api_key": "bad"}, headers=auth_headers)
@@ -495,8 +495,8 @@ def test_any_tracker_finishes_the_setup(client, auth_headers, monkeypatch):
         tested.append(kwargs["tracker"])
         return _ok_test_result("nobs")
 
-    monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection", _probe)
-    monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_tmdb_connection",
+    monkeypatch.setattr("emuwarr.services.integration_tests.test_emuwarez_connection", _probe)
+    monkeypatch.setattr("emuwarr.services.integration_tests.test_tmdb_connection",
                         lambda *a, **k: _ok_test_result("tmdb"))
     offered = client.get("/api/setup/status").json()["trackers"]
     assert offered[0]["id"] == "emu" and "nobs" in {t["id"] for t in offered}
@@ -522,11 +522,11 @@ def test_setup_refuses_a_tracker_it_can_not_upload_to(client, auth_headers, trac
 def test_full_setup_flow(client, auth_headers, monkeypatch):
     """Complete the entire setup wizard end to end."""
     monkeypatch.setattr(
-        "emuwarez_uploadrr.services.integration_tests.test_tmdb_connection",
+        "emuwarr.services.integration_tests.test_tmdb_connection",
         lambda *a, **k: _ok_test_result("tmdb"),
     )
     monkeypatch.setattr(
-        "emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection",
+        "emuwarr.services.integration_tests.test_emuwarez_connection",
         lambda *a, **k: _ok_test_result("emuwarez"),
     )
     client.post("/api/setup/tmdb",
@@ -553,7 +553,7 @@ def test_full_setup_flow(client, auth_headers, monkeypatch):
 def test_token_not_stored_as_clear(client, isolated_db):
     """Verify the raw token is NOT stored in the DB."""
     import sqlite3
-    from emuwarez_uploadrr.web.security import hash_token
+    from emuwarr.web.security import hash_token
 
     client.post("/api/setup/admin", json={"username": "admin", "password": "Secure!Pass1234"})
     login_resp = client.post("/api/auth/login", json={"username": "admin", "password": "Secure!Pass1234"})
@@ -600,8 +600,8 @@ def test_change_password_revokes_other_sessions(client, auth_headers):
 
 
 def test_reset_password_revokes_every_session(client, auth_headers):
-    from emuwarez_uploadrr.database import connect, db_path
-    from emuwarez_uploadrr.web.services.auth_service import get_user_by_username, update_password
+    from emuwarr.database import connect, db_path
+    from emuwarr.web.services.auth_service import get_user_by_username, update_password
     # Lo que hace `web reset-password`: sin token que conservar.
     with connect(db_path()) as conn:
         update_password(conn, get_user_by_username(conn, "testadmin")["id"], "NewerPass2!secret")
@@ -612,8 +612,8 @@ def test_reset_password_revokes_every_session(client, auth_headers):
 def test_concurrent_create_admin_creates_only_one(client):
     import threading
 
-    from emuwarez_uploadrr.database import connect, db_path
-    from emuwarez_uploadrr.web.app import create_app
+    from emuwarr.database import connect, db_path
+    from emuwarr.web.app import create_app
 
     client.get("/api/setup/status")  # crea las tablas
     for ronda in range(3):
@@ -657,9 +657,9 @@ def test_change_username_success(client, auth_headers):
                                     {"new_password": "NewerPass2!secret", "new_username": "renamedadmin"}])
 def test_a_change_under_way_does_not_undo_a_password_reset(client, auth_headers, monkeypatch, change):
     """The current password was right when it was checked, and a reset replaced it before the change was written."""
-    from emuwarez_uploadrr.database import connect, db_path
-    from emuwarez_uploadrr.web import security
-    from emuwarez_uploadrr.web.services.auth_service import get_user_by_username, update_password
+    from emuwarr.database import connect, db_path
+    from emuwarr.web import security
+    from emuwarr.web.services.auth_service import get_user_by_username, update_password
     real = security.verify_password
 
     def reset_after_the_check(password, stored):

@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.integrations import emu
-from emuwarez_uploadrr.services import tracker_definition, trackers
+from emuwarr.integrations import emu
+from emuwarr.services import tracker_definition, trackers
 
 
 @pytest.fixture(scope="module")
@@ -29,7 +29,7 @@ def test_la_app_y_uploadrr_leen_el_mismo_fichero(tabla):
 
 def test_cada_tipo_que_la_app_da_por_bueno_tiene_id_en_la_tabla(tabla):
     """La comprobación «tipo» deja subir solo con un `-t` de _UPLOADRR_TYPES: ninguno puede acabar en el tipo 0."""
-    from emuwarez_uploadrr.services.uploadrr_contract import _UPLOADRR_TYPES
+    from emuwarr.services.uploadrr_contract import _UPLOADRR_TYPES
     assert set(_UPLOADRR_TYPES.values()) <= {t for e in tabla["types"] for t in e["tokens"]}
 
 

@@ -63,7 +63,7 @@ def _novedades_de(version: str) -> dict:
         sys.path.insert(0, raiz)
     sys.dont_write_bytecode = True      # que importar el paquete no ensucie el árbol que desplegar.sh exige limpio
     try:
-        from emuwarez_uploadrr.services.novedades import para_manifiesto
+        from emuwarr.services.novedades import para_manifiesto
     except ImportError as e:
         if "novedades" in (e.name or ""):   # un commit antiguo sin ese módulo: se publica sin novedades, no se para
             return {}
@@ -90,7 +90,7 @@ def construir_manifiesto(digest: str | None, notas: str | None) -> dict:
 
 def _leer_version() -> str:
     raiz = pathlib.Path(__file__).resolve().parents[1]
-    for linea in (raiz / "emuwarez_uploadrr" / "__init__.py").read_text(encoding="utf-8").splitlines():
+    for linea in (raiz / "emuwarr" / "__init__.py").read_text(encoding="utf-8").splitlines():
         if linea.startswith("__version__"):
             return linea.split("=", 1)[1].strip().strip('"\'')
     return "?"

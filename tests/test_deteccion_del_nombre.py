@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.emu_format import LANG_MAP, format_language
-from emuwarez_uploadrr.services.media_probe import detect_hdr
+from emuwarr.services.emu_format import LANG_MAP, format_language
+from emuwarr.services.media_probe import detect_hdr
 
 _BT2020 = {"colour_primaries": "BT.2020"}
 

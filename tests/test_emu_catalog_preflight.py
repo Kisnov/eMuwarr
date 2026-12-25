@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import emu_catalog
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import emu_catalog
+from emuwarr.services.settings import set_setting
 
 
 @pytest.fixture
 def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     set_setting(conn, "emu.api_key", "FAKEKEY")
@@ -65,5 +65,5 @@ def test_reachable_emu_proceeds_to_fetch_catalog(db_conn, monkeypatch):
     assert calls["fetch_all"] == 1
     assert result["status"] == "ok"
     # The completed marker must be set once a sync genuinely finishes.
-    from emuwarez_uploadrr.database import get_state
+    from emuwarr.database import get_state
     assert get_state(db_conn, emu_catalog.SYNC_COMPLETED_STATE_KEY)

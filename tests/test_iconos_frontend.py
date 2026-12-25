@@ -71,7 +71,7 @@ def test_los_iconos_son_imagenes_y_no_pesan_de_mas():
 
 def test_cada_tracker_tiene_su_logo():
     """LogoTracker pinta frontend/src/assets/trackers/<id>.png: uno por tracker de services/trackers.py, ni más ni menos."""
-    from emuwarez_uploadrr.services.trackers import TRACKERS
+    from emuwarr.services.trackers import TRACKERS
     carpeta = RAIZ / "frontend" / "src" / "assets" / "trackers"
     assert {p.name for p in carpeta.iterdir()} == {f"{t}.png" for t in TRACKERS}
     for p in carpeta.iterdir():

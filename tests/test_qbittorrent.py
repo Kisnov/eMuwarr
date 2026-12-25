@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from emuwarez_uploadrr.integrations import qbittorrent as qb
+from emuwarr.integrations import qbittorrent as qb
 from tests.http_falso import falla_conexion, respuesta
 
 
@@ -134,8 +134,8 @@ def test_build_base_url_appends_port():
 
 
 def test_service_test_not_configured(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.integration_tests import test_qbit_connection
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     r = test_qbit_connection(conn=conn)
@@ -145,7 +145,7 @@ def test_service_test_not_configured(isolated_db):
 
 def test_endpoint_qbit_login_ok(client, auth_headers, monkeypatch):
     monkeypatch.setattr(
-        "emuwarez_uploadrr.integrations.qbittorrent.qbit_test_connection",
+        "emuwarr.integrations.qbittorrent.qbit_test_connection",
         lambda *a, **k: {"ok": True, "version": "4.6.0"},
     )
     resp = client.post("/api/integrations/test/qbit",
@@ -158,7 +158,7 @@ def test_endpoint_qbit_login_ok(client, auth_headers, monkeypatch):
 
 def test_endpoint_qbit_bad_credentials(client, auth_headers, monkeypatch):
     monkeypatch.setattr(
-        "emuwarez_uploadrr.integrations.qbittorrent.qbit_test_connection",
+        "emuwarr.integrations.qbittorrent.qbit_test_connection",
         lambda *a, **k: {"ok": False, "error": "Usuario o contraseña de qBittorrent incorrectos"},
     )
     resp = client.post("/api/integrations/test/qbit",
@@ -207,11 +207,11 @@ def test_setup_qbit_rejects_invalid_url(client, auth_headers):
 
 def test_service_version_label_not_duplicated(isolated_db, monkeypatch):
     """qBittorrent reports "v5.2.3" already — the message must not read "vv5.2.3"."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.integration_tests import test_qbit_connection
+    from emuwarr.services.settings import set_setting
     monkeypatch.setattr(
-        "emuwarez_uploadrr.integrations.qbittorrent.qbit_test_connection",
+        "emuwarr.integrations.qbittorrent.qbit_test_connection",
         lambda *a, **k: {"ok": True, "version": "v5.2.3"},
     )
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
@@ -223,11 +223,11 @@ def test_service_version_label_not_duplicated(isolated_db, monkeypatch):
 
 
 def test_service_version_label_adds_v_when_missing(isolated_db, monkeypatch):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.integration_tests import test_qbit_connection
+    from emuwarr.services.settings import set_setting
     monkeypatch.setattr(
-        "emuwarez_uploadrr.integrations.qbittorrent.qbit_test_connection",
+        "emuwarr.integrations.qbittorrent.qbit_test_connection",
         lambda *a, **k: {"ok": True, "version": "4.6.0"},
     )
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
@@ -252,14 +252,14 @@ def test_service_version_label_adds_v_when_missing(isolated_db, monkeypatch):
     ("", "", ""),
 ])
 def test_split_base_url(url, host, port):
-    from emuwarez_uploadrr.integrations.qbittorrent import split_base_url
+    from emuwarr.integrations.qbittorrent import split_base_url
     assert split_base_url(url) == (host, port)
 
 
 def test_split_and_build_are_inverses():
     """Uploadrr quiere host y puerto separados, la app guarda una sola url:
     partir y volver a juntar no puede cambiar a dónde se llama."""
-    from emuwarez_uploadrr.integrations.qbittorrent import build_base_url, split_base_url
+    from emuwarr.integrations.qbittorrent import build_base_url, split_base_url
     for url in ("http://192.168.0.136:8082", "https://qbit.midominio.com:9443", "http://[::1]:8080"):
         host, port = split_base_url(url)
         assert build_base_url(host, port) == url
@@ -270,7 +270,7 @@ def test_migration_folds_the_stored_port_into_the_url(isolated_db):
     quedaría la url sin puerto y qBittorrent dejaría de conectar sin decir
     nada. La migración lo mete dentro."""
     import os
-    from emuwarez_uploadrr.database import connect, init_db, _migrate_qbit_port_into_url
+    from emuwarr.database import connect, init_db, _migrate_qbit_port_into_url
     os.environ["CONFIG_DIR"] = str(isolated_db)
     conn = connect()
     init_db(conn)
@@ -289,7 +289,7 @@ def test_migration_folds_the_stored_port_into_the_url(isolated_db):
 
 def test_migration_leaves_a_url_that_already_had_its_port_alone(isolated_db):
     import os
-    from emuwarez_uploadrr.database import connect, init_db, _migrate_qbit_port_into_url
+    from emuwarr.database import connect, init_db, _migrate_qbit_port_into_url
     os.environ["CONFIG_DIR"] = str(isolated_db)
     conn = connect()
     init_db(conn)
@@ -322,9 +322,9 @@ def test_settings_rejects_invalid_qui_url(client, auth_headers):
 
 
 def test_service_test_goes_through_qui_when_stored(isolated_db, monkeypatch):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.integration_tests import test_qbit_connection
+    from emuwarr.services.settings import set_setting
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     set_setting(conn, "qbit.url", "http://qbit:8080")
@@ -387,7 +387,7 @@ def test_a_proxy_that_does_not_let_the_call_through_is_not_a_missing_folder(http
 
 @pytest.fixture
 def two_uploads_folders(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
     roots = [str(tmp_path / "a"), str(tmp_path / "b")]
     for r in roots:
         os.mkdir(r)
@@ -396,7 +396,7 @@ def two_uploads_folders(tmp_path, monkeypatch):
 
 
 def _test_with_folders(http_falso, exists):
-    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
+    from emuwarr.services.integration_tests import test_qbit_connection
     _qbit_with_folders(http_falso, exists)
     return test_qbit_connection(url="http://qbit:8080", username="u", password="p", qui_proxy_url="")
 
@@ -420,7 +420,7 @@ def test_connection_test_says_nothing_when_it_sees_them(http_falso, two_uploads_
 def test_an_uploads_folder_that_cannot_be_written_is_not_asked_about(http_falso, two_uploads_folders, monkeypatch):
     def no(*_a, **_k):
         raise PermissionError(13, "Permission denied")
-    monkeypatch.setattr("emuwarez_uploadrr.services.upload_folder.os.mkdir", no)
+    monkeypatch.setattr("emuwarr.services.upload_folder.os.mkdir", no)
     r = _test_with_folders(http_falso, lambda f: f == "/")
     assert r["ok"] is True and r["status"] == "connected"
     assert not any("getDirectoryContent" in str(p.url) for p in http_falso.peticiones)
@@ -428,7 +428,7 @@ def test_an_uploads_folder_that_cannot_be_written_is_not_asked_about(http_falso,
 
 def test_asks_for_the_resolved_path_and_names_the_configured_one(http_falso, tmp_path, monkeypatch):
     """Uploadrr resolves the path before giving it to qBittorrent."""
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
     (tmp_path / "real").mkdir()
     alias = tmp_path / "alias"
     alias.symlink_to(tmp_path / "real")
@@ -440,7 +440,7 @@ def test_asks_for_the_resolved_path_and_names_the_configured_one(http_falso, tmp
 
 
 def test_probes_are_removed_after_a_failure_and_old_ones_too(http_falso, two_uploads_folders):
-    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
+    from emuwarr.services.integration_tests import test_qbit_connection
     a, b = two_uploads_folders
     for name, age in ((".prueba-qbit-vieja", 7200), (".prueba-qbit-reciente", 60)):
         os.mkdir(os.path.join(a, name))
@@ -466,9 +466,9 @@ def test_probes_are_removed_after_a_failure_and_old_ones_too(http_falso, two_upl
 ])
 def test_not_asked_about_a_folder_the_users_config_gives_qbittorrent_with_another_path(
         http_falso, isolated_db, two_uploads_folders, tmp_path, maps, not_seen):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.integration_tests import test_qbit_connection
+    from emuwarr.services.settings import set_setting
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     set_setting(conn, "uploadrr.path", str(tmp_path))

@@ -9,8 +9,8 @@ import pytest
 from pathlib import Path
 from unittest.mock import patch
 
-from emuwarez_uploadrr.database import init_db, connect
-from emuwarez_uploadrr.services.nomenclature import (
+from emuwarr.database import init_db, connect
+from emuwarr.services.nomenclature import (
     apply_nomenclature_proposal,
     build_nomenclature_apply_plan,
     CONFIRMATION_TOKEN,
@@ -20,7 +20,7 @@ from emuwarez_uploadrr.services.nomenclature import (
 @pytest.fixture(autouse=True)
 def _tmp_es_la_carpeta_de_subidas(tmp_path, monkeypatch):
     """Solo se renombra lo que está en la carpeta de subidas: aquí, tmp_path."""
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path))
 
 
@@ -282,7 +282,7 @@ def test_apply_plan_prefers_real_media_info_over_synced_values(isolated_db, tmp_
         "audio_languages": "ENG / ESP", "subtitle_languages": "ENG / ESP",
     }
     with patch(
-        "emuwarez_uploadrr.services.media_info_service.read_media_info_summary",
+        "emuwarr.services.media_info_service.read_media_info_summary",
         return_value=real_media_info,
     ):
         plan = build_nomenclature_apply_plan(item_id, conn=conn)
@@ -325,7 +325,7 @@ def test_apply_plan_preserves_manually_edited_source_despite_mediainfo_mismatch(
         "audio_languages": "ENG / ESP", "subtitle_languages": "ENG / ESP",
     }
     with patch(
-        "emuwarez_uploadrr.services.media_info_service.read_media_info_summary",
+        "emuwarr.services.media_info_service.read_media_info_summary",
         return_value=real_media_info,
     ):
         plan = build_nomenclature_apply_plan(item_id, conn=conn)
@@ -346,7 +346,7 @@ def test_apply_plan_falls_back_when_mediainfo_unavailable(isolated_db, tmp_path)
     conn.commit()
 
     with patch(
-        "emuwarez_uploadrr.services.media_info_service.read_media_info_summary",
+        "emuwarr.services.media_info_service.read_media_info_summary",
         return_value=None,
     ):
         plan = build_nomenclature_apply_plan(item_id, conn=conn)
@@ -361,8 +361,8 @@ def test_apply_plan_falls_back_when_mediainfo_unavailable(isolated_db, tmp_path)
 # ---------------------------------------------------------------------------
 
 def test_a_library_file_is_never_renamed(isolated_db, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.filesystem_apply import SOLO_EN_SUBIDAS
+    from emuwarr.services import upload_folder
+    from emuwarr.services.filesystem_apply import SOLO_EN_SUBIDAS
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     media = tmp_path / "media"
     media.mkdir()
@@ -386,7 +386,7 @@ def test_a_library_file_is_never_renamed(isolated_db, tmp_path, monkeypatch):
 
 def test_con_la_carpeta_de_subidas_abarcando_la_biblioteca_no_se_renombra(isolated_db, tmp_path, monkeypatch):
     """UPLOADRR_UPLOADS_DIR igual a la ruta permitida: el original de la biblioteca quedaba «en la carpeta de subidas»."""
-    from emuwarez_uploadrr.services import upload_folder, uploadrr_contract
+    from emuwarr.services import upload_folder, uploadrr_contract
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path))
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
     media = tmp_path / "media"
@@ -408,7 +408,7 @@ def test_an_old_uploads_link_in_prepared_path_is_not_renamed(isolated_db, tmp_pa
     """Una fila de la biblioteca con prepared_path apuntando a un enlace viejo de
     la carpeta de subidas: ni se renombra ese enlace ni `path` cambia."""
     import os
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     (tmp_path / "media").mkdir()
     (tmp_path / "uploads").mkdir()

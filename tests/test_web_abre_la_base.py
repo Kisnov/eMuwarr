@@ -9,7 +9,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-API = pathlib.Path(__file__).resolve().parents[1] / "emuwarez_uploadrr" / "web" / "api"
+API = pathlib.Path(__file__).resolve().parents[1] / "emuwarr" / "web" / "api"
 # auth.py wraps db() itself to answer 503; health.py reports a database that doesn't answer in its body.
 OWN_CONNECTION = {"auth.py", "health.py"}
 
@@ -65,8 +65,8 @@ def test_no_endpoint_opens_its_own_connection():
 def test_a_database_that_cannot_be_opened_is_503(isolated_db, monkeypatch, method, path, body):
     """Only «database is locked» was a 503: any other failure to open the database (a full disk, a file that isn't
     there) was the generic 500, which the client does not retry."""
-    from emuwarez_uploadrr.web.app import create_app
-    from emuwarez_uploadrr.web.dependencies import require_auth
+    from emuwarr.web.app import create_app
+    from emuwarr.web.dependencies import require_auth
 
     app = create_app()
     app.dependency_overrides[require_auth] = lambda: {"id": 1, "username": "admin"}
@@ -83,7 +83,7 @@ def test_a_database_that_cannot_be_opened_is_503(isolated_db, monkeypatch, metho
 
 
 def test_open_db_closes_the_connection(isolated_db):
-    from emuwarez_uploadrr.web.dependencies import open_db
+    from emuwarr.web.dependencies import open_db
 
     with open_db() as conn:
         conn.execute("SELECT 1")
@@ -134,9 +134,9 @@ def test_every_writer_commits_before_its_response():
 def test_a_commit_that_fails_is_not_answered_with_success(isolated_db, monkeypatch):
     """With the default scope the commit ran after the 200 had gone out: the pop-up was marked as seen, the write was
     lost and it came back on the next load."""
-    from emuwarez_uploadrr import database
-    from emuwarez_uploadrr.web.app import create_app
-    from emuwarez_uploadrr.web.dependencies import require_auth
+    from emuwarr import database
+    from emuwarr.web.app import create_app
+    from emuwarr.web.dependencies import require_auth
 
     with database.db():
         pass  # the schema is checked once per process: no commit of init_db inside the request

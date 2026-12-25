@@ -8,13 +8,13 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from emuwarez_uploadrr.database import SCHEMA_VERSION, connect, db_path, get_state, init_db, set_state
-from emuwarez_uploadrr.integrations import emu
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import my_torrents, scheduler
-from emuwarez_uploadrr.services.my_torrents import summary, sync
-from emuwarez_uploadrr.services.settings import set_setting
-from emuwarez_uploadrr.services.trackers import TRACKERS
+from emuwarr.database import SCHEMA_VERSION, connect, db_path, get_state, init_db, set_state
+from emuwarr.integrations import emu
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import my_torrents, scheduler
+from emuwarr.services.my_torrents import summary, sync
+from emuwarr.services.settings import set_setting
+from emuwarr.services.trackers import TRACKERS
 
 AHORA = datetime(2026, 11, 18, 12, 0)
 
@@ -135,7 +135,7 @@ def test_without_key_or_user_it_is_skipped(conn, tracker, ajuste, motivo):
 
 
 def test_waits_while_an_upload_is_running(conn, tracker, monkeypatch):
-    from emuwarez_uploadrr.services import emu_catalog
+    from emuwarr.services import emu_catalog
     monkeypatch.setattr(emu_catalog, "motivo_subida_en_marcha", lambda c: "Hay una subida en marcha")
     assert sync(conn, AHORA)[0] == "busy"
     assert tracker["pedido"] is None

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, get_setting_canonical
-from emuwarez_uploadrr.services import (
+from emuwarr.database import connect, get_setting_canonical
+from emuwarr.services import (
     auto_requests, emu_profile, intake_folder, my_torrents, requests, trackers,
 )
-from emuwarez_uploadrr.services.settings import set_setting
-from emuwarez_uploadrr.web.runtime import _db_path
+from emuwarr.services.settings import set_setting
+from emuwarr.web.runtime import _db_path
 
 
 def _key(conn, tracker_id, value="clave"):
@@ -127,9 +127,9 @@ def test_an_upload_without_the_key_is_refused_before_it_is_queued(client, auth_h
 
 
 def test_an_intake_folder_names_a_chosen_tracker_without_key(monkeypatch):
-    from emuwarez_uploadrr.web.api import instances
+    from emuwarr.web.api import instances
 
-    monkeypatch.setattr("emuwarez_uploadrr.services.trackers.para_subir", lambda conn: [trackers.TRACKERS["nobs"]])
+    monkeypatch.setattr("emuwarr.services.trackers.para_subir", lambda conn: [trackers.TRACKERS["nobs"]])
     rules = {"trackers": ["emu"]}
     offered = instances._intake_response(None, rules).available_trackers
     assert [(t.id, t.name) for t in offered] == [("nobs", "N.O.B.S"), ("emu", "eMuwarez")]

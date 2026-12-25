@@ -7,9 +7,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import library, scheduler, instance_watch as vig
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import library, scheduler, instance_watch as vig
+from emuwarr.services.settings import set_setting
 
 from tests import arr_falso
 from tests.arr_falso import RADARR, _peli

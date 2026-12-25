@@ -13,9 +13,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services.upload_execution import capturas_alojadas as ca
-from emuwarez_uploadrr.services.upload_execution import ejecucion, get_upload_job
+from emuwarr.services import trackers
+from emuwarr.services.upload_execution import capturas_alojadas as ca
+from emuwarr.services.upload_execution import ejecucion, get_upload_job
 from tests.test_subida_por_tracker import _biblioteca_en_tmp, _logs, _peli, _trabajo  # noqa: F401
 
 

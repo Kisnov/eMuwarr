@@ -8,8 +8,8 @@ import asyncio
 
 from fastapi.testclient import TestClient
 
-from emuwarez_uploadrr.web import app as app_modulo
-from emuwarez_uploadrr.web.security_headers import CSP, SecurityHeaders
+from emuwarr.web import app as app_modulo
+from emuwarr.web.security_headers import CSP, SecurityHeaders
 
 
 def _assert_secure(resp):

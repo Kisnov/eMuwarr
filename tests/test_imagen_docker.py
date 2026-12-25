@@ -59,7 +59,7 @@ def test_uploadrr_and_the_app_pin_the_same_version_of_what_they_share():
 
 def test_las_dependencias_van_antes_que_el_codigo_en_el_dockerfile():
     deps = DOCKERFILE.index("pip install --no-cache-dir -c constraints.txt")
-    assert deps < DOCKERFILE.index("COPY emuwarez_uploadrr/")
+    assert deps < DOCKERFILE.index("COPY emuwarr/")
     assert "pip install --no-cache-dir --no-deps -e ." in DOCKERFILE
 
 
@@ -96,11 +96,11 @@ def test_la_tabla_de_ids_llega_a_la_imagen():
 def test_the_app_carries_its_own_copy_of_the_tracker_files():
     """The tracker list comes from `./uploadrr/data/trackers`, next to the app's code: an old compose that mounts its
     own /opt/Uploadrr/data (without that folder) doesn't keep the app from starting; only its uploads aren't launched."""
-    from emuwarez_uploadrr.services import trackers
+    from emuwarr.services import trackers
 
     assert "COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/" in DOCKERFILE
     # No start without the tracker files next to the package: both under /app (`-e`), kept in by .dockerignore.
-    steps = ["WORKDIR /app", "COPY emuwarez_uploadrr/ ./emuwarez_uploadrr/",
+    steps = ["WORKDIR /app", "COPY emuwarr/ ./emuwarr/",
              "COPY uploadrr/data/trackers/ ./uploadrr/data/trackers/", "RUN pip install --no-cache-dir --no-deps -e ."]
     lines = [line.removesuffix("\\").rstrip() for line in DOCKERFILE.splitlines()]
     at = [lines.index(step) for step in steps]

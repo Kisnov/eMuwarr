@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.services import disc_info, media_info_service, media_probe
+from emuwarr.services import disc_info, media_info_service, media_probe
 from tests.synthetic_bluray import make_disc
 
 # 1080p AVC, Spanish E-AC-3 5.1 and English AC-3 2.0, in that playlist order.
@@ -176,7 +176,7 @@ def test_mediainfo_failing_on_the_title_keeps_the_title(monkeypatch, tmp_path):
 def test_the_helper_writes_its_title_and_a_sample(disc, tmp_path, capsys):
     import json
 
-    from emuwarez_uploadrr.services import bluray_title
+    from emuwarr.services import bluray_title
     sample = tmp_path / "titulo.m2ts"
     assert bluray_title.main(["helper", str(disc.parents[2]), str(sample), "200000"]) == 0
     title = json.loads(capsys.readouterr().out)
@@ -186,7 +186,7 @@ def test_the_helper_writes_its_title_and_a_sample(disc, tmp_path, capsys):
 
 @pytest.mark.skipif(not _libbluray(), reason="needs libbluray")
 def test_the_helper_says_why_it_has_no_title(tmp_path, capsys):
-    from emuwarez_uploadrr.services import bluray_title
+    from emuwarr.services import bluray_title
     assert bluray_title.main(["helper"]) == 2
     assert bluray_title.main(["helper", str(tmp_path)]) == 1
     assert "bd_open failed" in capsys.readouterr().err
@@ -212,7 +212,7 @@ class _NoTitles:
 
 
 def test_a_disc_without_a_usable_title_has_none():
-    from emuwarez_uploadrr.services import bluray_title
+    from emuwarr.services import bluray_title
     assert bluray_title.main_title(_NoTitles(titles=0), None) is None
     assert bluray_title.main_title(_NoTitles(main=-1), None) is None
     assert bluray_title.main_title(_NoTitles(info=None), None) is None

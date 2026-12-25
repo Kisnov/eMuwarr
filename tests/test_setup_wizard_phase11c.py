@@ -17,8 +17,8 @@ def _mock_integration_tests(monkeypatch):
     the integration_tests module is enough for the POST /setup/* endpoints
     exercised here."""
     ok = lambda *a, **k: {"ok": True, "service": "x", "status": "connected", "message": "ok"}
-    monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_tmdb_connection", ok)
-    monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection", ok)
+    monkeypatch.setattr("emuwarr.services.integration_tests.test_tmdb_connection", ok)
+    monkeypatch.setattr("emuwarr.services.integration_tests.test_emuwarez_connection", ok)
 
 
 # ---------------------------------------------------------------------------

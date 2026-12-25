@@ -1,9 +1,9 @@
 """Instancias shows how each instance's last library sync ended and how many titles it brings, from the API list."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import library
-from emuwarez_uploadrr.services.instances import last_syncs, record_instance_sync, top_level_item_counts
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import library
+from emuwarr.services.instances import last_syncs, record_instance_sync, top_level_item_counts
 
 from tests import arr_falso
 from tests.arr_falso import RADARR, SONARR, _con_serie, _peli, _serie
@@ -79,7 +79,7 @@ def test_a_series_that_fails_halfway_keeps_the_unavailable_count_it_reached(conn
 
 
 def test_a_broken_stored_note_is_skipped(conn):
-    from emuwarez_uploadrr.database import set_state
+    from emuwarr.database import set_state
     set_state(conn, f"library_sync:{SONARR}", "[not json")
     set_state(conn, "library_sync:abc", "{}")
     assert last_syncs(conn) == {}
@@ -103,7 +103,7 @@ def test_a_partial_sync_keeps_its_counts_and_its_error(conn, arr):
 
 
 def _sonarr_fails(monkeypatch, exc_for):
-    from emuwarez_uploadrr.services.library import sync as sync_mod
+    from emuwarr.services.library import sync as sync_mod
     real = sync_mod.sync_instance
 
     def fake(c, instance, **kwargs):
@@ -161,7 +161,7 @@ def test_a_success_without_episodes_keeps_an_episode_failure(conn):
 
 
 def test_a_note_for_a_removed_instance_is_not_written(conn):
-    from emuwarez_uploadrr.services.instances import remove_instance
+    from emuwarr.services.instances import remove_instance
     assert remove_instance(conn, RADARR)
     record_instance_sync(conn, RADARR, imported=1, missing=0, error="x")
     assert RADARR not in last_syncs(conn)
@@ -169,7 +169,7 @@ def test_a_note_for_a_removed_instance_is_not_written(conn):
 
 def test_a_delete_between_the_sync_and_its_note_leaves_no_orphan(conn):
     # Another process deletes the instance while this connection's sync is still running: the write itself checks.
-    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarr.database import connect, db_path
     other = connect(db_path())
     try:
         other.execute("DELETE FROM instances WHERE id = ?", (RADARR,))
@@ -181,7 +181,7 @@ def test_a_delete_between_the_sync_and_its_note_leaves_no_orphan(conn):
 
 
 def test_a_sync_that_read_the_old_server_writes_nothing_after_an_edit(conn):
-    from emuwarez_uploadrr.services.instances import get_instance, update_instance
+    from emuwarr.services.instances import get_instance, update_instance
     before = get_instance(conn, RADARR)
     update_instance(conn, RADARR, url="http://otro:7878")
     record_instance_sync(conn, RADARR, imported=5, missing=0, destination=(before.url, before.api_key))
@@ -193,7 +193,7 @@ def test_a_sync_that_read_the_old_server_writes_nothing_after_an_edit(conn):
 
 def test_the_scope_check_reads_the_note_in_the_same_write(conn):
     # Another process stores an episode failure; this connection's success without episodes, written after it, keeps it.
-    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarr.database import connect, db_path
     other = connect(db_path())
     try:
         record_instance_sync(other, SONARR, imported=1, missing=0, error="HTTP 500")
@@ -204,7 +204,7 @@ def test_the_scope_check_reads_the_note_in_the_same_write(conn):
 
 
 def test_pointing_the_instance_elsewhere_drops_its_note(conn):
-    from emuwarez_uploadrr.services.instances import get_instance, update_instance
+    from emuwarr.services.instances import get_instance, update_instance
     record_instance_sync(conn, RADARR, imported=1, missing=0)
     url = get_instance(conn, RADARR).url
     update_instance(conn, RADARR, url=url, name="Otro nombre")
@@ -214,13 +214,13 @@ def test_pointing_the_instance_elsewhere_drops_its_note(conn):
 
 
 def test_a_key_with_a_non_ascii_digit_is_skipped(conn):
-    from emuwarez_uploadrr.database import set_state
+    from emuwarr.database import set_state
     set_state(conn, "library_sync:\u00b2", "{}")
     assert last_syncs(conn) == {}
 
 
 def test_a_note_that_cannot_be_saved_never_breaks_the_sync(conn, arr, monkeypatch):
-    from emuwarez_uploadrr.services import instances
+    from emuwarr.services import instances
 
     def broken(*_args, **_kwargs):
         raise RuntimeError("disk on fire")
@@ -234,14 +234,14 @@ def test_a_note_that_cannot_be_saved_never_breaks_the_sync(conn, arr, monkeypatc
 
 
 def test_removing_an_instance_drops_its_note(conn):
-    from emuwarez_uploadrr.services.instances import remove_instance
+    from emuwarr.services.instances import remove_instance
     record_instance_sync(conn, RADARR, imported=1, missing=0)
     assert remove_instance(conn, RADARR)
     assert RADARR not in last_syncs(conn)
 
 
 def test_the_task_summary_counts_failed_and_partial_instances_apart(monkeypatch):
-    from emuwarez_uploadrr.services import library as lib, scheduler
+    from emuwarr.services import library as lib, scheduler
     monkeypatch.setattr(lib, "sync_all", lambda *_a, **_k: {
         "imported": 5, "missing": 0, "errors": ["a", "b", "c"], "failed": 2, "partial": 1, "status": "completed"})
     _status, summary = scheduler._run_library_sync(None)
@@ -249,7 +249,7 @@ def test_the_task_summary_counts_failed_and_partial_instances_apart(monkeypatch)
 
 
 def test_the_instances_list_carries_count_and_last_sync(client, auth_headers):
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
     c = connect(db_path()); init_db(c)
     try:
         c.execute("INSERT INTO instances (id, type, name, url, api_key) VALUES (7, 'radarr', 'R', 'http://r', 'clave')")
@@ -268,7 +268,7 @@ def test_the_instances_list_carries_count_and_last_sync(client, auth_headers):
 
 def test_an_edit_takes_the_write_lock_before_reading_the_old_server(conn, monkeypatch):
     # Another edit can't land between the «before» read and the UPDATE: the read already runs inside the write.
-    from emuwarez_uploadrr.services import instances
+    from emuwarr.services import instances
     seen = []
     original = instances.forget_instance_sync
     monkeypatch.setattr(instances, "forget_instance_sync", lambda c, i: (seen.append(c.in_transaction), original(c, i)))
@@ -279,7 +279,7 @@ def test_an_edit_takes_the_write_lock_before_reading_the_old_server(conn, monkey
 
 
 def test_the_list_reads_rows_and_notes_together(conn):
-    from emuwarez_uploadrr.services.instances import instance_list_snapshot
+    from emuwarr.services.instances import instance_list_snapshot
     record_instance_sync(conn, RADARR, imported=4, missing=1)
     rows, counts, syncs = instance_list_snapshot(conn)
     assert {r["id"] for r in rows} >= {RADARR, SONARR}

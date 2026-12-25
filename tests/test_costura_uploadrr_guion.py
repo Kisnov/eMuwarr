@@ -13,15 +13,15 @@ import pytest
 
 from tests.hilos_de_subida import esperar_hilo_de_subida
 
-from emuwarez_uploadrr.services import upload_steps as sp
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.services import upload_steps as sp
+from emuwarr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     consultas,
     get_upload_job,
     puede_reenviar_qbit,
     start_upload_job,
 )
-from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
+from emuwarr.services.upload_queue import reconcile_interrupted_jobs
 
 # Líneas del Uploadrr real (UNIT3D.py, checks.py, meta.py, upload.py, clients.py).
 BUSCA = "Searching for existing torrents on EMU..."

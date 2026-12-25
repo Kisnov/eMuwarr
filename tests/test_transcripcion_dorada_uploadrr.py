@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.services import upload_steps as sp
-from emuwarez_uploadrr.services.upload_result_parser import classify_upload_result
-from emuwarez_uploadrr.services.uploadrr_progress import PHASE_KEY_ALIASES, RUNNING_DISPLAY_ORDER, parse_uploadrr_progress
+from emuwarr.services import upload_steps as sp
+from emuwarr.services.upload_result_parser import classify_upload_result
+from emuwarr.services.uploadrr_progress import PHASE_KEY_ALIASES, RUNNING_DISPLAY_ORDER, parse_uploadrr_progress
 
 CARPETA = Path(__file__).parent / "fixtures" / "golden_uploadrr"
 UPLOADRR_EMU = Path(__file__).resolve().parents[1] / "uploadrr"

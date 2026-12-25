@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 
-from emuwarez_uploadrr.web import logging_setup
+from emuwarr.web import logging_setup
 
 
 def test_los_logs_de_la_app_salen_por_stdout_sin_duplicar_uvicorn(monkeypatch, tmp_path, capsys):

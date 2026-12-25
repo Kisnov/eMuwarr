@@ -14,7 +14,7 @@ sea la comprobación anti-bot de un proxy (`tipo_de_respuesta`): esa no la salta
 URL entera: por eso los registros de httpx, que apuntan cada petición en INFO con su URL, se quedan en WARNING en cuanto
 se importa este módulo.
 
-Este fichero existe dos veces, idéntico: emuwarez_uploadrr/integrations/cliente_unit3d.py (la app) y
+Este fichero existe dos veces, idéntico: emuwarr/integrations/cliente_unit3d.py (la app) y
 uploadrr/src/utils/cliente_unit3d.py (Uploadrr, que no importa la app). Solo stdlib (en la app nada más
 importa httpx que http_cliente) y Python 3.9.
 """

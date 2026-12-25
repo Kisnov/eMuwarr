@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.emu_format import (
+from emuwarr.services.emu_format import (
     format_audio_codec,
     format_channels,
     format_hdr,
@@ -92,12 +92,12 @@ def test_canales(canales, token):
 @pytest.mark.parametrize("pista", [{"Channel_s_": "10"}, {"Channel_s_": "Object Based"}, {}])
 def test_unos_canales_desconocidos_no_se_inventan(pista):
     """Antes salía "2.0" en el nombre (y "10.0" en el menú de pistas)."""
-    from emuwarez_uploadrr.services.media_probe import audio_channels
+    from emuwarr.services.media_probe import audio_channels
     assert audio_channels(pista) is None
 
 
 def test_el_menu_de_pistas_usa_los_mismos_canales():
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan
+    from emuwarr.services.mkv_remux import build_track_plan
     plan = build_track_plan({"tracks": [
         {"id": 0, "type": "video", "codec": "AVC", "properties": {}},
         {"id": 1, "type": "audio", "codec": "TrueHD", "properties": {"language": "eng", "audio_channels": 10}},
@@ -122,17 +122,17 @@ _MA = {"Format": "DTS", "Format_Commercial_IfAny": "DTS-HD Master Audio", "Forma
 def test_el_codec_de_mediainfo(pista, token):
     """El DTS:X salía como DTS-HD MA: los dos llevan "DTS-HD Master Audio" y
     solo los extras ("XLL X") los distinguen."""
-    from emuwarez_uploadrr.services.media_probe import audio_codec
+    from emuwarr.services.media_probe import audio_codec
     assert audio_codec(pista) == token
 
 
 def test_el_mp2_no_es_mp3():
     """MPEG Audio Layer 2 (DVD, HDTV) salía MP3 en el nombre."""
-    from emuwarez_uploadrr.services.media_probe import audio_codec
+    from emuwarr.services.media_probe import audio_codec
     assert audio_codec({"Format": "MPEG Audio", "Format_Profile": "Layer 2"}) == "MP2"
 
 
 def test_und_de_radarr_no_entra_en_el_nombre():
     """Sin MediaInfo, un "und" de Radarr/Sonarr tampoco se escribe en el nombre."""
-    from emuwarez_uploadrr.services.emu_format import build_audio_string
+    from emuwarr.services.emu_format import build_audio_string
     assert build_audio_string("AC3", "spa / und", 6) == "ESP DD 5.1"

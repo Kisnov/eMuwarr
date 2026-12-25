@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.integrations import radarr, sonarr
-from emuwarez_uploadrr.services.source_assistant import EMU_SOURCES
+from emuwarr.integrations import radarr, sonarr
+from emuwarr.services.source_assistant import EMU_SOURCES
 
 VALIDOS = {s["code"] for s in EMU_SOURCES}
 
@@ -55,7 +55,7 @@ def test_el_dvd_de_radarr_es_sd():
 
 def test_la_deteccion_por_nombre_tampoco_inventa():
     """Y la otra vía, la que mira el nombre del archivo."""
-    from emuwarez_uploadrr.constants import SOURCE_PATTERNS
+    from emuwarr.constants import SOURCE_PATTERNS
 
     for _patron, valor in SOURCE_PATTERNS:
         assert valor in VALIDOS, f"SOURCE_PATTERNS produce {valor!r}, que no existe en eMuwarez"
@@ -65,7 +65,7 @@ def test_la_deteccion_por_nombre_tampoco_inventa():
 def test_la_nomenclatura_tampoco_inventa_un_source(calidad):
     """La reserva de nomenclature.py, cuando el nombre no dice nada: escribía
     "BDReMux" y "DVD", que no existen."""
-    from emuwarez_uploadrr.services.nomenclature import _infer_source_from_item
+    from emuwarr.services.nomenclature import _infer_source_from_item
     valor = _infer_source_from_item({"quality": calidad, "path": "/pelis/sin_pistas.mkv"})
     assert valor is None or valor in VALIDOS, (calidad, valor)
 
@@ -73,5 +73,5 @@ def test_la_nomenclatura_tampoco_inventa_un_source(calidad):
 def test_el_full_bluray_que_escribe_la_app_se_reconoce():
     """Si no, al renombrar un Full BluRay el nombre nuevo se leía como BluRay."""
     from pathlib import Path
-    from emuwarez_uploadrr.services.media_probe import _detect_source_by_name
+    from emuwarr.services.media_probe import _detect_source_by_name
     assert _detect_source_by_name(Path("Peli.2020.1080p.Full.BluRay.AVC.ESP.DTS-HD.MA.5.1-EMUWAREZ.mkv")) == "Full BluRay"

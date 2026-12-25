@@ -1,7 +1,7 @@
 """Esquema 59: las tablas y columnas que nadie escribía ni leía se quitan al migrar, y una base nueva no las crea."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.database import _COLUMNAS_SIN_USO, _TABLAS_SIN_USO, init_db, set_state
+from emuwarr.database import _COLUMNAS_SIN_USO, _TABLAS_SIN_USO, init_db, set_state
 
 
 def _tablas(conn) -> set[str]:

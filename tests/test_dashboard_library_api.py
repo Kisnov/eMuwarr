@@ -66,7 +66,7 @@ def test_instances_test_connection(client, auth_headers):
     instances = client.get("/api/instances", headers=auth_headers).json()
     iid = instances[0]["id"]
 
-    with patch("emuwarez_uploadrr.integrations.radarr.arr_request", return_value={"version": "5.0.0"}):
+    with patch("emuwarr.integrations.radarr.arr_request", return_value={"version": "5.0.0"}):
         resp = client.post(f"/api/instances/{iid}/test", headers=auth_headers)
 
     assert resp.status_code == 200
@@ -119,8 +119,8 @@ def test_sync_with_radarr_instance(client, auth_headers):
         {"id": 2, "title": "Film B", "year": 2022, "tmdbId": 101},
     ]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         resp = client.post("/api/sync", json={"include_episodes": False}, headers=auth_headers)
 
@@ -139,8 +139,8 @@ def test_instance_sync_endpoint(client, auth_headers):
     iid = client.get("/api/instances", headers=auth_headers).json()[0]["id"]
     movies = [{"id": 5, "title": "Solo Sync", "year": 2023, "tmdbId": 500}]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         run = lanzar(client, auth_headers, f"/api/instances/{iid}/sync")
     assert run["result"]["imported"] == 1
@@ -159,8 +159,8 @@ def test_instance_sync_computes_spanish_flags(client, auth_headers):
                              "quality": {"quality": {"name": "WEB-DL-1080p"}},
                              "mediaInfo": {"audioLanguages": "spa / eng"}}}]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         lanzar(client, auth_headers, f"/api/instances/{iid}/sync")
     item = client.get("/api/library", headers=auth_headers).json()["items"][0]
@@ -168,7 +168,7 @@ def test_instance_sync_computes_spanish_flags(client, auth_headers):
 
 
 def test_instance_sync_refuses_while_library_sync_runs(client, auth_headers):
-    from emuwarez_uploadrr.services.library import _lib_sync_guard
+    from emuwarr.services.library import _lib_sync_guard
     client.post(
         "/api/instances",
         json={"type": "radarr", "name": "R4", "url": "http://r4:7878", "api_key": "k4"},
@@ -212,8 +212,8 @@ def test_dashboard_summary_after_sync(client, auth_headers):
         {"id": 2, "title": "Missing", "year": 2020, "tmdbId": 2},
     ]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         client.post("/api/sync", json={"include_episodes": False}, headers=auth_headers)
 
@@ -226,7 +226,7 @@ def test_dashboard_summary_after_sync(client, auth_headers):
 
 
 def test_dashboard_summary_requests_mine_counts_only_visible_matching_author(client, auth_headers):
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
     conn = connect(db_path())
     init_db(conn)
     conn.execute(
@@ -256,7 +256,7 @@ def test_dashboard_summary_requests_mine_counts_only_visible_matching_author(cli
 def test_dashboard_recommendations_expose_request_reward(client, auth_headers):
     """Recomendaciones lleva la recompensa de la petición compatible (rec_points), junto a rec_request_id; las filas
     que no son una petición, sin ella."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
     conn = connect(db_path())
     init_db(conn)
     conn.execute("INSERT INTO library_items (title, item_type, local_status, emu_in_catalog, has_spanish_ok) "
@@ -283,7 +283,7 @@ def test_dashboard_recommendations_expose_request_reward(client, auth_headers):
 def test_dashboard_recommendations_point_a_season_request_at_its_season(client, auth_headers):
     """La petición de una temporada cruza con la serie, pero «Subir» abre el asistente sobre la temporada: la fila de
     destino, con su calidad y su castellano (la serie no guarda ninguno), va en la recomendación."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
     conn = connect(db_path())
     init_db(conn)
     conn.execute("INSERT INTO library_items (title, item_type, local_status, emu_in_catalog, has_spanish_ok) "
@@ -310,7 +310,7 @@ def test_dashboard_recommendations_point_a_season_request_at_its_season(client, 
 def test_dashboard_recommendations_llevan_grupo_de_release_e_idiomas_de_la_copia(client, auth_headers):
     """La fila de «Listo para subir» enseña el grupo de release y los idiomas de la copia que se subiría: los de la
     temporada de la petición (no los de la serie), con los idiomas como códigos de eMuwarez y ESP primero."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
     conn = connect(db_path())
     init_db(conn)
     conn.execute("INSERT INTO library_items (title, item_type, local_status, emu_in_catalog, has_spanish_ok, "
@@ -338,7 +338,7 @@ def test_dashboard_recommendations_llevan_grupo_de_release_e_idiomas_de_la_copia
 
 
 def test_dashboard_summary_lleva_las_instancias_caidas_y_la_proxima_sincronizacion(client, auth_headers):
-    from emuwarez_uploadrr.services import instance_watch as vig
+    from emuwarr.services import instance_watch as vig
     resp = client.get("/api/dashboard/summary", headers=auth_headers)
     assert resp.status_code == 200
     assert resp.json()["instancias_caidas"] == []
@@ -356,7 +356,7 @@ def test_dashboard_summary_requests_reclaimed_is_not_author_filtered(client, aut
     """eMuwarez doesn't expose whether a claim is yours — requests_reclaimed
     counts every Reclamado request regardless of author, even with no
     emu.username configured at all."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
     conn = connect(db_path())
     init_db(conn)
     conn.execute(
@@ -403,8 +403,8 @@ def test_library_after_sync(client, auth_headers):
                        "quality": {"quality": {"name": "Bluray-1080p"}}}},
     ]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         client.post("/api/sync", json={"include_episodes": False}, headers=auth_headers)
 
@@ -431,8 +431,8 @@ def test_library_after_sync_includes_poster_url(client, auth_headers):
          "images": [{"coverType": "poster", "remoteUrl": "https://example.com/annihilation.jpg"}]},
     ]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         client.post("/api/sync", json={"include_episodes": False}, headers=auth_headers)
 
@@ -449,8 +449,8 @@ def test_library_filter_by_type(client, auth_headers):
     )
     movies = [{"id": 10, "title": "Film", "year": 2020, "tmdbId": 10}]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         client.post("/api/sync", json={}, headers=auth_headers)
 
@@ -469,8 +469,8 @@ def test_library_detail(client, auth_headers):
     )
     movies = [{"id": 20, "title": "Detailed Film", "year": 2019, "tmdbId": 20000}]
     with (
-        patch("emuwarez_uploadrr.integrations.radarr.get_movies", return_value=movies),
-        patch("emuwarez_uploadrr.integrations.radarr.get_queue", return_value=[]),
+        patch("emuwarr.integrations.radarr.get_movies", return_value=movies),
+        patch("emuwarr.integrations.radarr.get_queue", return_value=[]),
     ):
         client.post("/api/sync", json={}, headers=auth_headers)
 
@@ -488,7 +488,7 @@ def test_library_detail_not_found(client, auth_headers):
 
 
 def test_la_lista_de_subidas_lleva_los_grupos_de_release_de_lo_que_se_sube(client, auth_headers):
-    from emuwarez_uploadrr.database import db, db_path
+    from emuwarr.database import db, db_path
     with db(db_path()) as conn:
         conn.execute("INSERT INTO library_items (id, item_type, title, local_status) VALUES (900, 'season', 'S', 'Disponible')")
         for n, grupo in enumerate(("Ryodan", "Ryodan", None, "eMu"), start=1):
@@ -502,7 +502,7 @@ def test_la_lista_de_subidas_lleva_los_grupos_de_release_de_lo_que_se_sube(clien
 def test_dashboard_recommendations_count_each_idea_group_before_the_limit(client, auth_headers):
     """The Panel asks for a limited list, but its link to Biblioteca's Ideas tab says how many ideas of each kind there
     are: `group_totals` counts groups 2, 3 and 4 before the limit cuts them."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
     conn = connect(db_path())
     init_db(conn)
     for n in range(5):

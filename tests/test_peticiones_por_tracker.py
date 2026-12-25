@@ -5,12 +5,12 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.integrations import emu
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import notification_center as nc
-from emuwarez_uploadrr.services import requests as reqs
-from emuwarez_uploadrr.services import scheduler
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.integrations import emu
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import notification_center as nc
+from emuwarr.services import requests as reqs
+from emuwarr.services import scheduler
+from emuwarr.services.settings import set_setting
 
 
 def _fila(id_, nombre=None, tmdb=0, categoria=1):
@@ -20,7 +20,7 @@ def _fila(id_, nombre=None, tmdb=0, categoria=1):
 
 @pytest.fixture
 def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     set_setting(conn, "emu.api_key", "clave-emu")
@@ -156,7 +156,7 @@ def test_el_fallo_de_otro_tracker_no_frena_a_los_demas_ni_borra_sus_peticiones(d
 
 def test_a_tracker_without_a_requests_api_is_never_asked(db_conn, trackers):
     """OnlyEncodes+ answers 404 «route api/requests/filter could not be found»: it has none to read."""
-    from emuwarez_uploadrr.services.trackers import OE
+    from emuwarr.services.trackers import OE
     assert OE.has_requests_api is False
     set_setting(db_conn, "oe.api_key", "clave-oe")
     db_conn.commit()
@@ -250,7 +250,7 @@ def test_lo_que_ya_hay_en_emuwarez_no_cierra_la_peticion_de_otro_tracker(db_conn
 
 
 def test_lo_que_ya_hay_en_el_catalogo_de_otro_tracker_cierra_su_peticion(db_conn, trackers):
-    from emuwarez_uploadrr.database import set_state
+    from emuwarr.database import set_state
     set_setting(db_conn, "nobs.api_key", "clave-nobs")
     _lista_para_subir(db_conn, 500)
     db_conn.execute("INSERT INTO emu_catalog (tracker, torrent_id, category, tmdb_id, resolution, source, has_spanish,"
@@ -296,9 +296,9 @@ def test_el_aviso_de_peticiones_nuevas_dice_de_que_tracker_son(db_conn, trackers
 
 def test_una_serie_entera_de_otro_tracker_se_mira_temporada_a_temporada(db_conn, monkeypatch):
     """El catálogo y las normas de N.O.B.S se miran en cada temporada, no en la fila de la serie."""
-    from emuwarez_uploadrr.services import emu_catalog, tracker_rules
-    from emuwarez_uploadrr.services.tracker_rules import Rules
-    from emuwarez_uploadrr.services.request_readiness import build_request_candidates
+    from emuwarr.services import emu_catalog, tracker_rules
+    from emuwarr.services.tracker_rules import Rules
+    from emuwarr.services.request_readiness import build_request_candidates
     serie = db_conn.execute(
         "INSERT INTO library_items (item_type, title, year, tvdb_id, local_status, file_exists, has_spanish_ok)"
         " VALUES ('series', 'Serie', 2020, '77', 'Disponible', 1, 0)").lastrowid
@@ -322,8 +322,8 @@ def test_una_serie_entera_de_otro_tracker_se_mira_temporada_a_temporada(db_conn,
 
 def test_el_pack_de_una_peticion_de_otro_tracker_sigue_sus_normas(db_conn, monkeypatch):
     """Una temporada solo en latino no se puede subir como pack a eMuwarez, pero sí a N.O.B.S."""
-    from emuwarez_uploadrr.services import tracker_rules
-    from emuwarez_uploadrr.services.tracker_rules import Rules
+    from emuwarr.services import tracker_rules
+    from emuwarr.services.tracker_rules import Rules
     serie = db_conn.execute("INSERT INTO library_items (item_type, title, local_status) VALUES ('series', 'Serie', 'Disponible')").lastrowid
     db_conn.execute(
         "INSERT INTO library_items (item_type, title, parent_id, season_number, has_spanish_ok, local_status) "

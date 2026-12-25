@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services import notification_center as nc
-from emuwarez_uploadrr.services import requests as reqs
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.services import notification_center as nc
+from emuwarr.services import requests as reqs
+from emuwarr.services.settings import set_setting
 
 
 def _fila(id_, nombre=None, tmdb=0):
@@ -17,7 +17,7 @@ def _fila(id_, nombre=None, tmdb=0):
 
 @pytest.fixture
 def db_conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     set_setting(conn, "emu.api_key", "clave")
@@ -73,7 +73,7 @@ def test_un_recorrido_cortado_despues_de_uno_completo_no_quita_la_base(db_conn, 
 
 
 def test_la_migracion_activa_el_evento_en_la_campana_de_quien_ya_guardo_sus_eventos(db_conn):
-    from emuwarez_uploadrr.database import _migrate_request_items_aviso_pendiente
+    from emuwarr.database import _migrate_request_items_aviso_pendiente
     campana = lambda: [f["value"] for f in db_conn.execute("SELECT value FROM settings WHERE key = 'notify.ui.events'")]
     _migrate_request_items_aviso_pendiente(db_conn)
     assert campana() == []                                       # sin configurar: ya lo recibe todo

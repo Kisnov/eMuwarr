@@ -6,17 +6,17 @@ import threading
 
 import pytest
 
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     cancel_upload_job,
     get_upload_job,
     resultado_incierto,
     retry_upload_job,
 )
-from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
-from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
-from emuwarez_uploadrr.services.uploadrr_events import EventState, events_path
+from emuwarr.services.upload_execution import ciclo_de_vida
+from emuwarr.services.upload_queue import reconcile_interrupted_jobs
+from emuwarr.services.uploadrr_events import EventState, events_path
 from tests.test_uploadrr_events import HASTA_EL_POST, _esperar, _lanzar, _mensajes, _terminal, ev, fase  # noqa: F401
 from tests.test_subida_por_tracker import _fila, _peli, _trabajo
 from tests.test_also_upload import sin_hilos  # noqa: F401 (fixture)
@@ -134,7 +134,7 @@ def test_el_reintento_directo_tambien_pide_confirmacion(db_conn, tmp_path):
 
 
 def test_reintentar_las_fallidas_de_un_lote_salta_la_incierta(db_conn, tmp_path, sin_hilos):
-    from emuwarez_uploadrr.services import batches
+    from emuwarr.services import batches
     jid = _trabajo(db_conn, _peli(db_conn, str(tmp_path / "a.mkv")), status="failed", stage="failed",
                    post_iniciado_at="2026-11-30T10:00:00+00:00", lote_id="0123456789ab")
     r = batches.retry_failed(db_conn, "0123456789ab")
@@ -217,7 +217,7 @@ def test_la_api_de_subir_distingue_la_incierta(client, auth_headers, db_conn, tm
 
 
 def test_un_lote_salta_la_incierta_solo_para_su_tracker(db_conn, tmp_path, sin_hilos, monkeypatch):
-    from emuwarez_uploadrr.services import batches, upload_checks, uploadrr_contract
+    from emuwarr.services import batches, upload_checks, uploadrr_contract
     from tests.test_batch_brake import LISTO
     from tests.test_subida_por_tracker import _clave
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
@@ -238,7 +238,7 @@ def test_un_lote_salta_la_incierta_solo_para_su_tracker(db_conn, tmp_path, sin_h
 
 
 def test_un_lote_que_salta_la_incierta_no_le_cambia_el_nombre(db_conn, tmp_path, sin_hilos, monkeypatch):
-    from emuwarez_uploadrr.services import batches, upload_checks, uploadrr_contract
+    from emuwarr.services import batches, upload_checks, uploadrr_contract
     from tests.test_batch_brake import LISTO
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
     monkeypatch.setattr(uq, "_season_upload_preconditions", lambda conn, *_tracker: [])

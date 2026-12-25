@@ -6,12 +6,12 @@ test_library_sync.py.
 """
 from __future__ import annotations
 
-from emuwarez_uploadrr.models import RequestItem
-from emuwarez_uploadrr.services import emu_catalog
-from emuwarez_uploadrr.services import requests as reqs
-from emuwarez_uploadrr.services.library.sync import recompute_after_sync
-from emuwarez_uploadrr.services.notification_center import list_notifications
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.models import RequestItem
+from emuwarr.services import emu_catalog
+from emuwarr.services import requests as reqs
+from emuwarr.services.library.sync import recompute_after_sync
+from emuwarr.services.notification_center import list_notifications
+from emuwarr.services.settings import set_setting
 
 
 def _pelicula(conn, tmdb: str, resolucion: str = "1080p") -> int:

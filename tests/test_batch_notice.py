@@ -10,9 +10,9 @@ import threading
 
 import pytest
 
-from emuwarez_uploadrr.services import batches
-from emuwarez_uploadrr.services import notification_center
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.services import batches
+from emuwarr.services import notification_center
+from emuwarr.services.upload_execution import (
     _notify_upload_completed,
     _notify_upload_failed,
     cancel_upload_job,
@@ -38,7 +38,7 @@ def _poner(conn, job_id: int, estado: str) -> None:
 
 
 def _modo(conn, modo: str) -> None:
-    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    from emuwarr.services.settings import escribir_ajuste
     escribir_ajuste(conn, "notify_lote_modo", modo)
     conn.commit()
 
@@ -100,7 +100,7 @@ def test_per_upload_each_batch_job_alerts_and_the_batch_does_not(db_conn):
 
 
 def test_per_upload_cancelling_the_batch_does_not_alert(db_conn, monkeypatch):
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     monkeypatch.setattr(upload_queue, "retirar_de_la_cola", lambda job_id: None)
     _trabajo(db_conn, status="completed")
     _trabajo(db_conn, status="queued")
@@ -207,7 +207,7 @@ def test_retrying_failed_alerts_again_and_counts_each_item_once(db_conn):
 
 
 def test_cancel_pending_alerts_when_nothing_else_is_left(db_conn, monkeypatch):
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     monkeypatch.setattr(upload_queue, "retirar_de_la_cola", lambda job_id: None)
     _modo(db_conn, "por_lote")
     _trabajo(db_conn, status="completed")
@@ -221,7 +221,7 @@ def test_cancel_pending_alerts_when_nothing_else_is_left(db_conn, monkeypatch):
 
 
 def test_cancel_pending_with_one_uploading_waits_for_it_to_finish(db_conn, monkeypatch):
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     monkeypatch.setattr(upload_queue, "retirar_de_la_cola", lambda job_id: None)
     _modo(db_conn, "por_lote")
     subiendo = _trabajo(db_conn, status="running")
@@ -236,7 +236,7 @@ def test_cancel_pending_with_one_uploading_waits_for_it_to_finish(db_conn, monke
 
 
 def test_cancelling_last_of_batch_from_its_row_alerts_for_the_batch(db_conn, monkeypatch):
-    from emuwarez_uploadrr.services import upload_queue
+    from emuwarr.services import upload_queue
     monkeypatch.setattr(upload_queue, "retirar_de_la_cola", lambda job_id: None)
     _modo(db_conn, "por_lote")
     _trabajo(db_conn, status="failed")
@@ -247,7 +247,7 @@ def test_cancelling_last_of_batch_from_its_row_alerts_for_the_batch(db_conn, mon
 
 
 def test_restart_does_not_alert(db_conn):
-    from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
+    from emuwarr.services.upload_queue import reconcile_interrupted_jobs
     _modo(db_conn, "por_lote")
     _trabajo(db_conn, status="completed")
     _trabajo(db_conn, status="running")
@@ -282,7 +282,7 @@ def test_two_finishing_together_give_a_single_alert(db_conn, ronda):
     errores: list[BaseException] = []
 
     def terminar(job_id: int, estado: str) -> None:
-        from emuwarez_uploadrr.database import connect
+        from emuwarr.database import connect
         try:
             conn = connect()
             try:
@@ -331,7 +331,7 @@ def test_many_simultaneous_calls_on_a_finished_batch_alert_once(db_conn):
 # ---------------------------------------------------------------------------
 
 def _discord(conn, eventos: str | None) -> None:
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(conn, "notify.discord.enabled", "true")
     set_setting(conn, "notify.discord.webhook_url", "https://discord.com/api/webhooks/1/x")
     if eventos is not None:

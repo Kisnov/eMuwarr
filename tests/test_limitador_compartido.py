@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr import __version__
-from emuwarez_uploadrr.integrations import emu, emu_limitador, limitador_compartido as lc
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.integrations.emu_limitador import Limitador
+from emuwarr import __version__
+from emuwarr.integrations import emu, emu_limitador, limitador_compartido as lc
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.integrations.emu_limitador import Limitador
 
 RAIZ = Path(__file__).resolve().parents[1]
 CLAVE = "CLAVESECRETA123"
@@ -145,7 +145,7 @@ def test_nobs_y_milnueve_tambien_se_limitan(directorio, tracker):
 
 
 def test_custom_budget_in_the_tracker_file(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import trackers
+    from emuwarr.services import trackers
 
     raw = json.loads(trackers.file_as_read(trackers.EMU))
     raw["rules"]["requests_per_minute"] = 7
@@ -157,7 +157,7 @@ def test_custom_budget_in_the_tracker_file(tmp_path, monkeypatch):
 
 
 def test_tracker_budget_comes_from_its_file():
-    from emuwarez_uploadrr.services.trackers import TRACKERS
+    from emuwarr.services.trackers import TRACKERS
     assert lc.CAPACIDAD["EMU"] == 28
     for tracker in TRACKERS.values():
         assert lc.capacity(tracker.uploadrr) == (tracker.requests_per_minute or lc.DEFAULT_CAPACITY)
@@ -193,7 +193,7 @@ def test_retry_after(valor, segundos):
 
 _HIJO_RESERVAS = """
 import sys, time
-from emuwarez_uploadrr.integrations import limitador_compartido as l
+from emuwarr.integrations import limitador_compartido as l
 n, cap, ventana = int(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3])
 d = l.directorio_por_entorno()
 print("LISTO", flush=True)
@@ -230,7 +230,7 @@ def test_cuatro_procesos_nunca_pasan_de_la_capacidad_en_ninguna_ventana(tmp_path
 
 _HIJO_RECORRIDO = """
 import sys, time
-from emuwarez_uploadrr.integrations import limitador_compartido as l
+from emuwarr.integrations import limitador_compartido as l
 d = l.directorio_por_entorno()
 apuntadas = 0
 while l.reservar(d, "EMU", "CLAVE", "recorrido", capacidad=10, reserva=4) == 0:
@@ -258,7 +258,7 @@ def test_la_subida_tiene_hueco_aunque_un_recorrido_llene_el_suyo(tmp_path, hijos
 
 _HIJO_429 = """
 import sys
-from emuwarez_uploadrr.integrations import limitador_compartido as l
+from emuwarr.integrations import limitador_compartido as l
 l.apuntar_429("EMU", "CLAVE", sys.argv[1] or None)
 print("PENALIZADO", flush=True)
 """
@@ -278,7 +278,7 @@ def test_un_429_en_otro_proceso_pausa_a_este(tmp_path, hijos, directorio, retry_
 
 _HIJO_A_MEDIAS = """
 import os, sys
-from emuwarez_uploadrr.integrations import limitador_compartido as l
+from emuwarr.integrations import limitador_compartido as l
 with l._cerrojo(l.directorio_por_entorno(), "EMU", "CLAVE") as fd:
     os.ftruncate(fd, 0)
     os.pwrite(fd, b'{"marcas": [17', 0)
@@ -361,7 +361,7 @@ def test_el_429_de_emu_respeta_retry_after(http_falso, limitador_emuwarez):
 
 
 def test_la_prueba_de_conexion_respeta_retry_after(http_falso, limitador_emuwarez):
-    from emuwarez_uploadrr.services.integration_tests import test_emuwarez_connection
+    from emuwarr.services.integration_tests import test_emuwarez_connection
     from tests.http_falso import respuesta
 
     http_falso.responde(respuesta(429, headers={"Retry-After": "20"}))
@@ -371,7 +371,7 @@ def test_la_prueba_de_conexion_respeta_retry_after(http_falso, limitador_emuware
 
 
 def test_uploadrr_recibe_el_directorio_del_limitador(monkeypatch, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution import ejecucion, procesos
+    from emuwarr.services.upload_execution import ejecucion, procesos
 
     monkeypatch.delenv("LIMITADOR_DIR", raising=False)
     lanzados = []

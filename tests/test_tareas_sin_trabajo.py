@@ -5,14 +5,14 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import set_state
-from emuwarez_uploadrr.services import intake_folder, scheduler
-from emuwarez_uploadrr.services import events as events_mod
-from emuwarez_uploadrr.services import instance_watch as vig
-from emuwarez_uploadrr.services import request_digest
-from emuwarez_uploadrr.services.instances import add_instance, get_instance
-from emuwarez_uploadrr.services.library import carpeta
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.database import set_state
+from emuwarr.services import intake_folder, scheduler
+from emuwarr.services import events as events_mod
+from emuwarr.services import instance_watch as vig
+from emuwarr.services import request_digest
+from emuwarr.services.instances import add_instance, get_instance
+from emuwarr.services.library import carpeta
+from emuwarr.services.settings import set_setting
 
 # The real checks, before the autouse fixture of conftest empties them.
 _REALES = dict(scheduler._SIN_TRABAJO)

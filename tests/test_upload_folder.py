@@ -17,8 +17,8 @@ import os
 
 import pytest
 
-from emuwarez_uploadrr.services import uploadrr_contract
-from emuwarez_uploadrr.services.upload_folder import (CouldNotPrepare, ensure_root, delete_from_uploads, clone,
+from emuwarr.services import uploadrr_contract
+from emuwarr.services.upload_folder import (CouldNotPrepare, ensure_root, delete_from_uploads, clone,
                                                        check_link, plain_link, prepare_disc_folder,
                                                        prepare_pack_folder, prepare_single_file)
 
@@ -225,9 +225,9 @@ def _subida(conn, status, prepared_path, retry_of=None):
 def test_deleting_completed_upload_keeps_what_qbittorrent_seeds(biblioteca, monkeypatch, isolated_db):
     """El enlace de una subida completada es de donde siembra qBittorrent. El
     intento fallido de antes apunta al mismo enlace y tampoco puede llevárselo."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
 
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
     enlace = prepare_single_file(biblioteca["ficheros"][0], root=biblioteca["uploads"])["ruta"]
@@ -242,9 +242,9 @@ def test_deleting_completed_upload_keeps_what_qbittorrent_seeds(biblioteca, monk
 
 
 def test_deleting_failed_upload_removes_its_link(biblioteca, monkeypatch, isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
 
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
     enlace = prepare_single_file(biblioteca["ficheros"][0], root=biblioteca["uploads"])["ruta"]
@@ -261,9 +261,9 @@ def test_deleting_failed_upload_removes_its_link(biblioteca, monkeypatch, isolat
 def test_deleting_a_chain_with_a_hidden_preparatory_retry_removes_their_link(biblioteca, monkeypatch, isolated_db):
     """The hidden 'ready' retry being deleted with the chain counted as an upload still using the link: the folder
     stayed on disk with no row left to explain it."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
 
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
     enlace = prepare_single_file(biblioteca["ficheros"][0], root=biblioteca["uploads"])["ruta"]
@@ -289,10 +289,10 @@ def test_deleting_a_chain_with_a_hidden_preparatory_retry_removes_their_link(bib
 def test_a_deletion_refused_under_the_write_lock_keeps_the_link(biblioteca, monkeypatch, isolated_db, estado, mensaje):
     """A retry committed between the first check and the write lock: the link folder was removed before the
     re-check refused, leaving the rows (and the new retry) pointing at a removed link."""
-    from emuwarez_uploadrr import database
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    from emuwarr import database
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
 
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
     enlace = prepare_single_file(biblioteca["ficheros"][0], root=biblioteca["uploads"])["ruta"]
@@ -324,9 +324,9 @@ def test_a_deletion_refused_under_the_write_lock_keeps_the_link(biblioteca, monk
 
 
 def test_deleting_cancelled_upload_with_torrent_in_qbittorrent_keeps_link(biblioteca, monkeypatch, isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_execution import (
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_execution import (
         DELETE_CONFIRMATION_TOKEN, QBIT_AÑADIDO, append_upload_log, delete_upload_job)
 
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
@@ -344,9 +344,9 @@ def test_deleting_cancelled_upload_with_torrent_in_qbittorrent_keeps_link(biblio
 
 
 def test_symlink_outside_uploads_folder_is_not_valid_for_upload(biblioteca, monkeypatch, isolated_db, tmp_path):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_execution import validate_upload_job_start
 
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
     fuera = tmp_path / "otro.mkv"
@@ -361,7 +361,7 @@ def test_symlink_outside_uploads_folder_is_not_valid_for_upload(biblioteca, monk
 
 
 def test_sibling_folder_does_not_count_as_uploads_folder(tmp_path):
-    from emuwarez_uploadrr.services.upload_folder import in_uploads_folder
+    from emuwarr.services.upload_folder import in_uploads_folder
     (tmp_path / "uploads").mkdir()
     (tmp_path / "uploads-old").mkdir()
     assert in_uploads_folder(str(tmp_path / "uploads" / "x.mkv"), root=str(tmp_path / "uploads"))
@@ -370,9 +370,9 @@ def test_sibling_folder_does_not_count_as_uploads_folder(tmp_path):
 
 def test_deleting_keeps_link_seeded_by_another_upload(biblioteca, monkeypatch, isolated_db):
     """Otra cadena completada que apunta al mismo enlace tampoco puede perderlo."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
 
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
     enlace = prepare_single_file(biblioteca["ficheros"][0], root=biblioteca["uploads"])["ruta"]
@@ -388,9 +388,9 @@ def test_deleting_keeps_link_seeded_by_another_upload(biblioteca, monkeypatch, i
 
 def test_deleting_completed_then_failed_from_other_tracker_keeps_link(biblioteca, monkeypatch, isolated_db):
     """El orden de «Borrar lote»: la completada (id menor) y después la fallida que reutilizó su fichero."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
 
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
     enlace = prepare_single_file(biblioteca["ficheros"][0], root=biblioteca["uploads"])["ruta"]
@@ -413,10 +413,10 @@ def test_los_enlaces_de_una_subida_borrada_al_pararse_la_app_se_quitan_al_arranc
                                                                                    isolated_db):
     """The rows go first: if the app stops before the links do, the next start removes them, but not the one the
     deleted upload seeded nor one another upload points at by then, a failed one included (it can still be retried from it)."""
-    from emuwarez_uploadrr.database import connect, get_json_state, init_db
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, ciclo_de_vida, delete_upload_job
-    from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
+    from emuwarr.database import connect, get_json_state, init_db
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, ciclo_de_vida, delete_upload_job
+    from emuwarr.services.upload_queue import reconcile_interrupted_jobs
 
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
     tercero = biblioteca["temporada"] / "Serie S01E03.mkv"
@@ -447,10 +447,10 @@ def test_los_enlaces_de_una_subida_borrada_al_pararse_la_app_se_quitan_al_arranc
 
 def test_un_enlace_que_no_se_pudo_quitar_se_intenta_otra_vez(biblioteca, monkeypatch, isolated_db):
     """A disk error is not «removed»: the link stays on record, at a start that fails too, until one try works."""
-    from emuwarez_uploadrr.database import connect, get_json_state, init_db
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, ciclo_de_vida, delete_upload_job
-    from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
+    from emuwarr.database import connect, get_json_state, init_db
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, ciclo_de_vida, delete_upload_job
+    from emuwarr.services.upload_queue import reconcile_interrupted_jobs
 
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
     atascado, ya_borrado = (prepare_single_file(f, root=biblioteca["uploads"])["ruta"] for f in biblioteca["ficheros"])
@@ -480,10 +480,10 @@ def test_un_enlace_que_no_se_pudo_quitar_se_intenta_otra_vez(biblioteca, monkeyp
 
 
 def test_seeded_link_no_longer_on_disk_is_dropped(biblioteca, monkeypatch, isolated_db):
-    from emuwarez_uploadrr.database import connect, get_json_state, init_db
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
-    from emuwarez_uploadrr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
+    from emuwarr.database import connect, get_json_state, init_db
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    from emuwarr.services.upload_execution.ciclo_de_vida import ENLACES_SEMBRADOS_SIN_FILA
 
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
     enlace = prepare_single_file(biblioteca["ficheros"][0], root=biblioteca["uploads"])["ruta"]
@@ -507,7 +507,7 @@ def test_seeded_link_no_longer_on_disk_is_dropped(biblioteca, monkeypatch, isola
     assert get_json_state(conn, ENLACES_SEMBRADOS_SIN_FILA) == [enlace]
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
     # Tampoco si la carpeta está pero no deja mirar dentro (permisos).
-    from emuwarez_uploadrr.services.upload_execution import ciclo_de_vida
+    from emuwarr.services.upload_execution import ciclo_de_vida
 
     def sin_permiso(ruta):
         raise PermissionError(13, "Permission denied", ruta)
@@ -523,9 +523,9 @@ def test_seeded_link_no_longer_on_disk_is_dropped(biblioteca, monkeypatch, isola
 
 
 def test_deleting_keeps_link_of_running_upload(biblioteca, monkeypatch, isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import upload_folder
+    from emuwarr.services.upload_execution import DELETE_CONFIRMATION_TOKEN, delete_upload_job
 
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", biblioteca["uploads"])
     enlace = prepare_single_file(biblioteca["ficheros"][0], root=biblioteca["uploads"])["ruta"]
@@ -576,7 +576,7 @@ def test_deleting_leaves_sibling_folder_with_same_prefix(tmp_path):
 
 
 def test_failure_preparing_episode_leaves_no_half_built_folder(biblioteca):
-    from emuwarez_uploadrr.services.upload_folder import CouldNotPrepare, plain_link
+    from emuwarr.services.upload_folder import CouldNotPrepare, plain_link
     llamadas = []
 
     def preparar(origen, destino):
@@ -655,7 +655,7 @@ def test_absolute_name_deletes_nothing_outside(biblioteca, tmp_path):
 @pytest.mark.parametrize("sufijo", ["/", "/.", "/x/..", "/x/../"])
 def test_uploads_folder_itself_is_not_inside_and_is_not_deleted(biblioteca, sufijo):
     """Con barra final, «/.» o «x/..» el padre era la raíz y delete_from_uploads hacía rmtree de todo."""
-    from emuwarez_uploadrr.services.upload_folder import in_uploads_folder
+    from emuwarr.services.upload_folder import in_uploads_folder
     raiz = biblioteca["uploads"]
     prepare_single_file(biblioteca["ficheros"][0], root=raiz)
     assert not in_uploads_folder(raiz + sufijo, root=raiz)

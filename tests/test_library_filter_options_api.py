@@ -3,7 +3,7 @@ values that actually occur in the library should be offered, never an
 invented fixed list."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
+from emuwarr.database import connect, db_path, init_db
 
 
 def _seed_instance(conn, *, itype="radarr", name="Radarr Test") -> int:

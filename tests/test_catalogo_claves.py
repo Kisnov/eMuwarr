@@ -3,16 +3,16 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import get_state, set_state
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import emu_catalog
-from emuwarez_uploadrr.services.emu_catalog import (
+from emuwarr.database import get_state, set_state
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import emu_catalog
+from emuwarr.services.emu_catalog import (
     _compute_and_store_item_status,
     _parse_seasons,
     catalogo_cubre,
     filas_del_catalogo,
 )
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.services.settings import set_setting
 
 
 # --- Temporadas del nombre --------------------------------------------------
@@ -163,7 +163,7 @@ def test_una_serie_de_carpeta_cuenta_las_temporadas_de_tmdb(db_conn):
 
 def test_en_otro_tracker_un_pack_sin_temporada_no_es_la_serie_entera(db_conn):
     """En N.O.B.S «Captain Tsubasa 3» es una parte, no la serie: solo la nomenclatura de eMuwarez lo asegura."""
-    from emuwarez_uploadrr.services.trackers import TRACKERS
+    from emuwarr.services.trackers import TRACKERS
     serie = _fila(db_conn, "series", "Captain Tsubasa", tvdb_id="70")
     temporada = _fila(db_conn, "season", "T1", parent_id=serie, season_number=1)
     _catalogo(db_conn, "c", "Anime TV Shows", "Captain Tsubasa 3 480p BluRay MP3 1.0", tvdb="70", tracker="nobs")

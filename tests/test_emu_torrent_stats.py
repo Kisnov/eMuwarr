@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.integrations import emu
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import emu_torrent_stats as ets
-from emuwarez_uploadrr.services.emu_torrent_stats import estadisticas_de_la_subida, id_de_la_ficha
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.integrations import emu
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import emu_torrent_stats as ets
+from emuwarr.services.emu_torrent_stats import estadisticas_de_la_subida, id_de_la_ficha
+from emuwarr.services.settings import set_setting
 
 # Lo que devuelve UNIT3D (TorrentResource): los contadores van en `attributes`.
 TORRENTE = {"type": "torrent", "id": "321", "attributes": {
@@ -72,7 +72,7 @@ def test_emu_get_torrent_tambien_lee_el_envoltorio_data(monkeypatch):
 
 
 def test_emu_va_con_el_user_agent_de_emuwarr(http_falso):
-    from emuwarez_uploadrr import __version__
+    from emuwarr import __version__
     from tests.http_falso import respuesta
     http_falso.responde(respuesta(200, json=TORRENTE))
     emu.emu_get_torrent("k", 321)

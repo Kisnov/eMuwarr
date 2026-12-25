@@ -84,7 +84,7 @@ def _par(**pide):
 
 
 def test_score_usa_la_clasificacion_de_la_lista_de_peticiones(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import score_request_candidate
+    from emuwarr.services.request_readiness import score_request_candidate
     req, lib = _par(requested_resolution="1080p", requested_source="WEB-DL")
     result = score_request_candidate(req, lib)
     assert result["compatibility_status"] == "Compatible"
@@ -99,7 +99,7 @@ def test_score_usa_la_clasificacion_de_la_lista_de_peticiones(db_conn):
 def test_una_copia_sin_castellano_no_esta_lista_para_subir(db_conn, castellano, esperado):
     """eMuwarez solo admite contenido con castellano (audio o, si no, subtítulos): la misma regla que la
     comprobación «Tiene castellano» de la subida y las cifras de la biblioteca."""
-    from emuwarez_uploadrr.services.request_readiness import score_request_candidate
+    from emuwarr.services.request_readiness import score_request_candidate
     req, lib = _par()
     lib["has_spanish_ok"] = castellano
     result = score_request_candidate(req, lib)
@@ -111,14 +111,14 @@ def test_una_copia_sin_castellano_no_esta_lista_para_subir(db_conn, castellano, 
 
 def test_una_peticion_abierta_no_se_guarda_como_llena(db_conn):
     """PET-2: «unfilled» contiene «filled» y toda petición abierta salía «Llena»."""
-    from emuwarez_uploadrr.services.request_readiness import score_request_candidate
+    from emuwarr.services.request_readiness import score_request_candidate
     req, lib = _par(emu_status="unfilled")
     assert score_request_candidate(req, lib)["compatibility_status"] != "Llena"
 
 
 def test_el_ano_de_la_peticion_no_vuelve_compatible_una_copia_que_no_cumple(db_conn):
     """PET-2: el año de creación de la petición (2026) se comparaba con el de la película y sumaba 10."""
-    from emuwarez_uploadrr.services.request_readiness import score_request_candidate
+    from emuwarr.services.request_readiness import score_request_candidate
     req, lib = _par(requested_resolution="2160p", created_at="2023-05-01")
     result = score_request_candidate(req, lib)
     assert result["compatibility_status"] == "Parcial"
@@ -126,7 +126,7 @@ def test_el_ano_de_la_peticion_no_vuelve_compatible_una_copia_que_no_cumple(db_c
 
 
 def test_score_de_una_copia_que_no_es_nada_de_lo_pedido(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import score_request_candidate
+    from emuwarr.services.request_readiness import score_request_candidate
     req, lib = _par(requested_resolution="2160p", requested_source="Remux")
     result = score_request_candidate(req, lib)
     assert result["compatibility_status"] == "No compatible"
@@ -138,7 +138,7 @@ def test_score_de_una_copia_que_no_es_nada_de_lo_pedido(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_no_library_match_returns_no_local_match(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     req_id = _insert_request(db_conn, emu_id="emu-nm", title="Unknown Film", tmdb_id="zzzz")
     result = evaluate_request_readiness(req_id, db_conn)
     assert result["ok"] is True
@@ -147,7 +147,7 @@ def test_no_library_match_returns_no_local_match(db_conn):
 
 
 def test_a_title_without_a_file_explains_it_in_words(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Missing Film", tmdb_id="7001", local_status="Faltante")
     req_id = _insert_request(db_conn, emu_id="emu-missing", title="Missing Film", tmdb_id="7001")
     result = evaluate_request_readiness(req_id, db_conn)
@@ -159,7 +159,7 @@ def test_partial_series_not_treated_as_no_local_match(db_conn):
     """A Parcial (some but not all episodes available) series row must be
     distinguished from a true no-match — it has a real local candidate,
     just an incomplete one."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Partial Show", tmdb_id="ps1",
                      item_type="series", local_status="Parcial")
     req_id = _insert_request(db_conn, emu_id="emu-ps", title="Partial Show", category="Series", tmdb_id="ps1")
@@ -170,7 +170,7 @@ def test_partial_series_not_treated_as_no_local_match(db_conn):
 
 def test_a_diagnosis_an_older_version_stored_no_longer_decides(db_conn):
     """Nothing writes these columns any more, so what is left in them can be years old."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     lib_id = _insert_library(db_conn, title="Done Movie", tmdb_id="dn1", nomenclature_status="Correcta",
                              prepared_path="/data/prepared/a.mkv")
     db_conn.execute("UPDATE library_items SET file_exists = 0, arr_queue_status = 'import_error', "
@@ -187,7 +187,7 @@ def test_a_diagnosis_an_older_version_stored_no_longer_decides(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_needs_nomenclature(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Nom Movie", tmdb_id="nom1",
                     local_status="Disponible",
                     nomenclature_status="No adaptada")
@@ -202,7 +202,7 @@ def test_needs_nomenclature(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_ready_to_upload(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Upload Ready", tmdb_id="ur1",
                     local_status="Disponible",
                     nomenclature_status="Correcta",
@@ -224,7 +224,7 @@ def _en_emuwarez(conn, lib_id, aportes="[]"):
 
 def test_ya_en_emuwarez_sin_aportes_es_duplicado(db_conn):
     """Se leía una columna que no existe (emu_existence_status), así que salía «Subir» igualmente."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     lib_id = _insert_library(db_conn, title="Ya Subida", tmdb_id="ys1", nomenclature_status="Correcta",
                              prepared_path="/data/prepared/ya_subida.mkv")
     _en_emuwarez(db_conn, lib_id)
@@ -235,7 +235,7 @@ def test_ya_en_emuwarez_sin_aportes_es_duplicado(db_conn):
 
 
 def test_ya_en_emuwarez_pero_aporta_se_puede_subir(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     lib_id = _insert_library(db_conn, title="Mejor Copia", tmdb_id="mc1", nomenclature_status="Correcta",
                              prepared_path="/data/prepared/mejor_copia.mkv")
     _en_emuwarez(db_conn, lib_id, aportes='[{"dim": "resolucion", "detail": "2160p"}]')
@@ -245,7 +245,7 @@ def test_ya_en_emuwarez_pero_aporta_se_puede_subir(db_conn):
 
 def test_se_mira_la_temporada_pedida_y_no_la_serie(db_conn):
     """La serie solo marca 1 si están todas sus temporadas; la que pide la petición puede estar aunque la serie no."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     serie = _insert_library(db_conn, item_type="series", title="Serie Mitad", tmdb_id="sm1",
                             nomenclature_status="Correcta", prepared_path="/data/prepared/serie_mitad")
     temporada = _insert_library(db_conn, item_type="season", title="Serie Mitad - Temporada 2", tmdb_id="sm1")
@@ -260,7 +260,7 @@ def test_se_mira_la_temporada_pedida_y_no_la_serie(db_conn):
 
 def test_una_peticion_de_capitulo_se_puntua_con_el_capitulo(db_conn):
     """Los capítulos no son candidatos: un capítulo listo se puntuaba con el resumen «Parcial» de su serie."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     serie = _insert_library(db_conn, item_type="series", title="Serie Larga", tmdb_id="sl1",
                             local_status="Parcial")
     temporada = _insert_library(db_conn, item_type="season", title="Serie Larga - Temporada 2", tmdb_id="sl1",
@@ -279,7 +279,7 @@ def test_una_peticion_de_capitulo_se_puntua_con_el_capitulo(db_conn):
 
 def test_una_temporada_que_no_esta_no_se_prepara(db_conn):
     """Pedían la Temporada 3, que no está: salía «listo» por la serie o por la Temporada 1, que sí lo estaban."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     serie = _insert_library(db_conn, item_type="series", title="Serie Corta", tmdb_id="sc1",
                             nomenclature_status="Correcta", prepared_path="/data/prepared/serie_corta")
     temporada1 = _insert_library(db_conn, item_type="season", title="Serie Corta - Temporada 1", tmdb_id="sc1",
@@ -293,7 +293,7 @@ def test_una_temporada_que_no_esta_no_se_prepara(db_conn):
 
 def test_con_dos_instancias_se_prepara_la_copia_que_atiende_la_peticion(db_conn):
     """Una copia de 1080p ya preparada ganaba a la 4K en una petición de 2160p y salía «lista para subir»."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Doble", tmdb_id="db1", resolution="1080p", source="WEB-DL",
                     nomenclature_status="Correcta", prepared_path="/data/prepared/doble_1080.mkv")
     cuatro_k = _insert_library(db_conn, title="Doble", tmdb_id="db1", resolution="2160p", source="WEB-DL",
@@ -307,7 +307,7 @@ def test_con_dos_instancias_se_prepara_la_copia_que_atiende_la_peticion(db_conn)
 def test_lo_que_pide_la_peticion_va_antes_que_la_puntuacion(db_conn):
     """La puntuación suma +10 si el año coincide con el de la petición: la copia de 1080p empataba con la 4K y,
     por estar preparada, ganaba en una petición de 2160p."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Doble", tmdb_id="db2", resolution="1080p", year=2021,
                     nomenclature_status="Correcta", prepared_path="/data/prepared/doble2_1080.mkv")
     cuatro_k = _insert_library(db_conn, title="Doble", tmdb_id="db2", resolution="2160p", year=2020,
@@ -321,7 +321,7 @@ def test_lo_que_pide_la_peticion_va_antes_que_la_puntuacion(db_conn):
 def test_si_cumplen_igual_gana_la_copia_lista_y_no_la_del_ano(db_conn):
     """Con la resolución y la fuente igual de cumplidas, el +10 del año no puede hacer ganar a una copia sin
     adaptar frente a otra lista para subir."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Igual", tmdb_id="ig1", resolution="2160p", year=2021,
                     nomenclature_status="No adaptada")
     lista = _insert_library(db_conn, title="Igual", tmdb_id="ig1", resolution="2160p", year=2020,
@@ -335,7 +335,7 @@ def test_si_cumplen_igual_gana_la_copia_lista_y_no_la_del_ano(db_conn):
 
 def test_el_id_gana_a_un_titulo_que_esta_listo(db_conn):
     """Ganaba el candidato «listo para subir» aunque solo casara por el título y fuera otra película."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     buena = _insert_library(db_conn, title="Titulo Comun", tmdb_id="tc1", local_status="Faltante")
     _insert_library(db_conn, title="Titulo Comun", nomenclature_status="Correcta",
                     prepared_path="/data/prepared/otra.mkv")
@@ -356,7 +356,7 @@ def _dune_lista(db_conn, **copia):
 def test_el_castellano_de_la_biblioteca_decide_si_la_peticion_esta_lista(db_conn, castellano, esperado):
     """De punta a punta: la columna `has_spanish_ok` de la biblioteca (la que rellena la sincronización) es la que
     cuenta, tanto al evaluar una petición como en la lista de candidatas."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     item_id = _dune_lista(db_conn, resolution="1080p", source="WEB-DL")
     db_conn.execute("UPDATE library_items SET has_spanish_ok = ? WHERE id = ?", (castellano, item_id))
     db_conn.commit()
@@ -365,7 +365,7 @@ def test_el_castellano_de_la_biblioteca_decide_si_la_peticion_esta_lista(db_conn
 
 
 def test_una_copia_de_menos_resolucion_y_fuente_no_esta_lista_para_la_peticion(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _dune_lista(db_conn, resolution="1080p", source="WEB-DL")
     req_id = _insert_request(db_conn, emu_id="emu-d", title="Dune", tmdb_id="d1",
                              requested_resolution="2160p", requested_source="Remux", emu_status="unfilled")
@@ -375,7 +375,7 @@ def test_una_copia_de_menos_resolucion_y_fuente_no_esta_lista_para_la_peticion(d
 
 
 def test_una_copia_igual_o_mejor_que_lo_pedido_si_esta_lista(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _dune_lista(db_conn, resolution="2160p", source="Remux")
     req_id = _insert_request(db_conn, emu_id="emu-d", title="Dune", tmdb_id="d1",
                              requested_resolution="1080p", requested_source="WEB-DL", emu_status="unfilled")
@@ -387,7 +387,7 @@ def test_una_copia_igual_o_mejor_que_lo_pedido_si_esta_lista(db_conn):
     ("filled", "filled"),
 ])
 def test_una_peticion_reclamada_pendiente_o_llena_no_esta_lista(db_conn, emu_status, esperado):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _dune_lista(db_conn, resolution="2160p", source="Remux")
     req_id = _insert_request(db_conn, emu_id="emu-d", title="Dune", tmdb_id="d1",
                              requested_resolution="2160p", requested_source="Remux", emu_status=emu_status)
@@ -399,7 +399,7 @@ def test_una_peticion_reclamada_pendiente_o_llena_no_esta_lista(db_conn, emu_sta
 def _reclamada_por(conn, req_id, claimed_by="__sin__", perfil="Gabriel"):
     """La petición queda `claimed` en eMuwarez; `perfil` es el usuario del perfil guardado (None = sin perfil)."""
     import json
-    from emuwarez_uploadrr.database import set_json_state
+    from emuwarr.database import set_json_state
     raw = {"id": 1, "status": "claimed"}
     if claimed_by != "__sin__":
         raw["claimed_by"] = claimed_by
@@ -410,7 +410,7 @@ def _reclamada_por(conn, req_id, claimed_by="__sin__", perfil="Gabriel"):
 
 
 def _dune_reclamada(db_conn, claimed_by="__sin__", perfil="Gabriel"):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _dune_lista(db_conn, resolution="2160p", source="Remux")
     req_id = _insert_request(db_conn, emu_id="emu-d", title="Dune", tmdb_id="d1",
                              requested_resolution="2160p", requested_source="Remux", emu_status="claimed")
@@ -422,8 +422,8 @@ def test_rematching_refreshes_the_readiness_of_a_claim_that_turns_out_to_be_your
     """Matching again (match_all_requests) also refreshes the stored readiness: a request claimed by you, stored
     as claimed_unknown before your username was known, opens up (the Panel hides the closed ones); someone else's
     claim stays closed."""
-    from emuwarez_uploadrr.services.requests import match_all_requests
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.requests import match_all_requests
+    from emuwarr.services.settings import set_setting
     _dune_lista(db_conn, resolution="2160p", source="Remux")
     ids = {}
     for who in ("Gabriel", "Ana"):
@@ -466,14 +466,14 @@ def test_una_reclamada_sin_saber_por_quien_se_trata_como_de_otro(db_conn, claime
 
 
 def test_sin_perfil_guardado_vale_el_usuario_de_ajustes(db_conn):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(db_conn, "emu.username", "gabriel")
     db_conn.commit()
     assert _dune_reclamada(db_conn, "Gabriel", perfil=None)["status"] == "ready_to_upload"
 
 
 def test_los_candidatos_guardados_dicen_lo_mismo_que_la_lista(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness, get_candidates_for_request
+    from emuwarr.services.request_readiness import evaluate_request_readiness, get_candidates_for_request
     _dune_lista(db_conn, resolution="1080p", source="WEB-DL")
     req_id = _insert_request(db_conn, emu_id="emu-d", title="Dune", tmdb_id="d1",
                              requested_resolution="1080p", requested_source="WEB-DL", emu_status="unfilled")
@@ -484,7 +484,7 @@ def test_los_candidatos_guardados_dicen_lo_mismo_que_la_lista(db_conn):
 
 def test_una_temporada_con_fuentes_mezcladas_esta_lista_si_la_peor_cumple(db_conn):
     """PET-3 en la preparación: la fuente pedida se compara con la peor de los capítulos, no con una uniforme."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     serie = _insert_library(db_conn, item_type="series", title="Serie", tmdb_id="s1")
     temporada = _insert_library(db_conn, item_type="season", title="Serie - T1", tmdb_id="s1",
                                 nomenclature_status="Correcta", prepared_path="/data/prepared/serie_t1",
@@ -515,7 +515,7 @@ def _torrent(conn, tmdb, resolution, source):
 def test_si_eMuwarez_no_tiene_la_variante_pedida_no_es_un_duplicado(db_conn):
     """PET-8: eMuwarez tiene el 2160p Remux, la petición pide 1080p Remux y la copia es 1080p Remux: sin aportes
     contra la mejor copia, se ocultaba como «ya existe» justo lo que la petición pide."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     lib_id = _dune_lista(db_conn, resolution="1080p", source="Remux")
     _en_emuwarez(db_conn, lib_id)
     _torrent(db_conn, "d1", "2160p", "Remux")
@@ -525,7 +525,7 @@ def test_si_eMuwarez_no_tiene_la_variante_pedida_no_es_un_duplicado(db_conn):
 
 
 def test_si_eMuwarez_ya_tiene_la_variante_pedida_sigue_siendo_un_duplicado(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     lib_id = _dune_lista(db_conn, resolution="1080p", source="Remux")
     _en_emuwarez(db_conn, lib_id)
     _torrent(db_conn, "d1", "1080p", "Remux")
@@ -552,20 +552,20 @@ def _serie_con_dos_temporadas_en_emuwarez(conn, resolucion_t2):
 def test_una_serie_entera_no_es_un_duplicado_si_a_una_temporada_le_falta_la_variante(db_conn):
     """PET-8 en series: la T1 está en 1080p WEB-DL pero la T2 solo en 720p: la petición de la serie en 1080p
     WEB-DL no está cubierta."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     req_id = _serie_con_dos_temporadas_en_emuwarez(db_conn, "720p")
     assert evaluate_request_readiness(req_id, db_conn)["status"] != "already_exists"
 
 
 def test_una_serie_entera_es_un_duplicado_si_cada_temporada_tiene_la_variante(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     req_id = _serie_con_dos_temporadas_en_emuwarez(db_conn, "1080p")
     assert evaluate_request_readiness(req_id, db_conn)["status"] == "already_exists"
 
 
 def test_un_capitulo_suelto_en_emuwarez_no_hace_duplicada_la_temporada_pedida(db_conn):
     """eMuwarez solo tiene el capítulo 1 en la variante pedida: la petición de la temporada entera sigue abierta."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     serie = _insert_library(db_conn, item_type="series", title="Show", tmdb_id="sx")
     db_conn.execute("UPDATE library_items SET tvdb_id = '9' WHERE id = ?", (serie,))
     temporada = _insert_library(db_conn, item_type="season", title="Show T1", tmdb_id="sx", resolution="1080p",
@@ -591,7 +591,7 @@ def test_un_capitulo_suelto_en_emuwarez_no_hace_duplicada_la_temporada_pedida(db
 # ---------------------------------------------------------------------------
 
 def test_la_lista_ordena_con_el_ranking_de_estados(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import _STATUS_RANK, list_request_readiness
+    from emuwarr.services.request_readiness import _STATUS_RANK, list_request_readiness
     for i, estado in enumerate(["uploaded", "claimed", "no_local_match", "partially_available", "ready_to_upload"]):
         rid = _insert_request(db_conn, emu_id=f"emu-o{i}", title=f"Orden {i}")
         db_conn.execute("INSERT INTO request_readiness (request_item_id, status, last_evaluated_at, created_at, "
@@ -606,7 +606,7 @@ def test_la_lista_ordena_con_el_ranking_de_estados(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_preflight_needed(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Preflight Movie", tmdb_id="pf1",
                     local_status="Disponible",
                     nomenclature_status="Correcta", prepared_path=None)
@@ -621,7 +621,7 @@ def test_preflight_needed(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_scoring_is_deterministic(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import score_request_candidate
+    from emuwarr.services.request_readiness import score_request_candidate
     req = {"tmdb_id": "det1", "imdb_id": None, "title": "Det Movie",
            "category": "Pelicula", "requested_resolution": "1080p", "requested_source": "bluray",
            "emu_status": "open", "compatibility_status": None}
@@ -641,7 +641,7 @@ def test_scoring_is_deterministic(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_blockers_force_blocked_bucket(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Blocked Movie", tmdb_id="blk1",
                     local_status="Faltante")
     req_id = _insert_request(db_conn, emu_id="emu-blk", title="Blocked Movie", tmdb_id="blk1")
@@ -655,7 +655,7 @@ def test_blockers_force_blocked_bucket(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_prioritized_ordering(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import (
+    from emuwarr.services.request_readiness import (
         evaluate_request_readiness, list_request_readiness,
     )
     # Request 1: ready_to_upload → most actionable
@@ -681,7 +681,7 @@ def test_prioritized_ordering(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_refresh_bulk(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import refresh_request_readiness
+    from emuwarr.services.request_readiness import refresh_request_readiness
     for i in range(3):
         _insert_request(db_conn, emu_id=f"emu-bulk-{i}", title=f"Bulk {i}")
     result = refresh_request_readiness(db_conn)
@@ -695,7 +695,7 @@ def test_refresh_bulk(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_get_readiness_returns_stored(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import (
+    from emuwarr.services.request_readiness import (
         evaluate_request_readiness, get_request_readiness,
     )
     req_id = _insert_request(db_conn, emu_id="emu-get", title="Get Test")
@@ -711,7 +711,7 @@ def test_get_readiness_returns_stored(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_no_api_keys_in_readiness(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _insert_library(db_conn, title="Key Test", tmdb_id="kt1",
                     local_status="Disponible")
     req_id = _insert_request(db_conn, emu_id="emu-kt", title="Key Test", tmdb_id="kt1")
@@ -736,8 +736,8 @@ def _dune_from_group(conn, group):
     ("TLD", "excluded_group"), ("TlD", "excluded_group"), ("hdteam", "excluded_group"), ("GRUPO", "ready_to_upload"),
 ])
 def test_a_copy_from_an_excluded_group_is_not_ready(db_conn, group, expected):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
-    from emuwarez_uploadrr.services.requests import get_request_detail, match_all_requests
+    from emuwarr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.requests import get_request_detail, match_all_requests
     req_id = _dune_from_group(db_conn, group)
     match_all_requests(db_conn)
     assert evaluate_request_readiness(req_id, db_conn)["status"] == expected
@@ -747,8 +747,8 @@ def test_a_copy_from_an_excluded_group_is_not_ready(db_conn, group, expected):
 
 
 def test_with_the_filter_off_an_excluded_group_is_ready(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
-    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    from emuwarr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.settings import escribir_ajuste
     escribir_ajuste(db_conn, "requests_exclude_groups", False)
     db_conn.commit()
     req_id = _dune_from_group(db_conn, "HDZ")
@@ -756,8 +756,8 @@ def test_with_the_filter_off_an_excluded_group_is_ready(db_conn):
 
 
 def test_the_excluded_list_is_editable(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
-    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    from emuwarr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.settings import escribir_ajuste
     escribir_ajuste(db_conn, "requests_excluded_groups", "OTRO, GRUPO")
     db_conn.commit()
     req_id = _dune_from_group(db_conn, "grupo")
@@ -765,7 +765,7 @@ def test_the_excluded_list_is_editable(db_conn):
 
 
 def test_a_season_with_one_episode_from_an_excluded_group_is_not_ready(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     serie = _insert_library(db_conn, item_type="series", title="Serie", tmdb_id="s1")
     temporada = _insert_library(db_conn, item_type="season", title="Serie - T1", tmdb_id="s1",
                                 nomenclature_status="Correcta", prepared_path="/data/prepared/serie_t1")
@@ -783,7 +783,7 @@ def test_a_season_with_one_episode_from_an_excluded_group_is_not_ready(db_conn):
 
 
 def test_a_partial_season_with_an_excluded_episode_says_so(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     serie = _insert_library(db_conn, item_type="series", title="Serie", tmdb_id="s1", local_status="Parcial")
     temporada = _insert_library(db_conn, item_type="season", title="Serie - T1", tmdb_id="s1", local_status="Parcial")
     db_conn.execute("UPDATE library_items SET parent_id = ?, season_number = 1 WHERE id = ?", (serie, temporada))
@@ -798,7 +798,7 @@ def test_a_partial_season_with_an_excluded_episode_says_so(db_conn):
 
 
 def test_a_copy_below_the_request_is_a_spec_mismatch_even_from_an_excluded_group(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     item_id = _dune_lista(db_conn, resolution="1080p", source="WEB-DL")
     db_conn.execute("UPDATE library_items SET release_group = 'TLD' WHERE id = ?", (item_id,))
     db_conn.commit()
@@ -809,8 +809,8 @@ def test_a_copy_below_the_request_is_a_spec_mismatch_even_from_an_excluded_group
 
 @pytest.mark.parametrize("setting,group", [("ÑTEAM", "Ñteam"), ("ÑTEAM", "ñteam"), ("ñteam", "ÑTEAM")])
 def test_a_non_ascii_excluded_group_matches(db_conn, setting, group):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
-    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    from emuwarr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.settings import escribir_ajuste
     escribir_ajuste(db_conn, "requests_excluded_groups", setting)
     db_conn.commit()
     req_id = _dune_from_group(db_conn, group)
@@ -838,7 +838,7 @@ def _serie_con_capitulos(conn, temporadas: dict[int, list[str]]) -> tuple[int, d
 
 def test_an_incomplete_season_request_says_which_episodes_are_missing(db_conn):
     """Before, a partial season only said «serie/temporada parcialmente disponible»."""
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _serie_con_capitulos(db_conn, {1: ["Disponible", "Faltante", "Disponible", "Faltante", "Faltante", "Faltante",
                                        "Subido"]})
     req_id = _insert_request(db_conn, emu_id="emu-show", title="Show", category="Series", tmdb_id="sx")
@@ -850,8 +850,8 @@ def test_an_incomplete_season_request_says_which_episodes_are_missing(db_conn):
 
 
 def test_one_missing_episode_is_said_in_singular_and_in_english(db_conn):
-    from emuwarez_uploadrr.i18n import set_language
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.i18n import set_language
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _serie_con_capitulos(db_conn, {1: ["Disponible", "Descargando"]})
     req_id = _insert_request(db_conn, emu_id="emu-show", title="Show", category="Series", tmdb_id="sx")
     db_conn.execute("UPDATE request_items SET req_scope = 'season', req_season = 1 WHERE id = ?", (req_id,))
@@ -865,7 +865,7 @@ def test_one_missing_episode_is_said_in_singular_and_in_english(db_conn):
 
 
 def test_an_incomplete_series_request_names_the_seasons(db_conn):
-    from emuwarez_uploadrr.services.request_readiness import evaluate_request_readiness
+    from emuwarr.services.request_readiness import evaluate_request_readiness
     _serie_con_capitulos(db_conn, {1: ["Disponible", "Faltante"], 2: ["Faltante", "Faltante", "Faltante"],
                                    3: ["Disponible"]})
     req_id = _insert_request(db_conn, emu_id="emu-show", title="Show", category="Series", tmdb_id="sx")

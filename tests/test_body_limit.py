@@ -5,8 +5,8 @@ import logging
 
 import pytest
 
-from emuwarez_uploadrr.i18n import set_language
-from emuwarez_uploadrr.web import body_limit
+from emuwarr.i18n import set_language
+from emuwarr.web import body_limit
 
 _LOGIN = "/api/auth/login"
 _JSON = {"Content-Type": "application/json"}
@@ -24,7 +24,7 @@ def _chunks(total: int, size: int = 64 * 1024):
 
 
 def _checked(monkeypatch) -> list[str]:
-    from emuwarez_uploadrr.web.services import auth_service
+    from emuwarr.web.services import auth_service
     names: list[str] = []
     original = auth_service.authenticate
     monkeypatch.setattr(auth_service, "authenticate",
@@ -72,7 +72,7 @@ def test_uploading_a_backup_keeps_its_own_limit(client, auth_headers, small_limi
 
 def test_the_largest_run_of_uploads_fits(client):
     """As many uploads as one run takes, each with several times the checks and naming fields of a usual one."""
-    from emuwarez_uploadrr.services.batches import MAX_RUN_ITEMS
+    from emuwarr.services.batches import MAX_RUN_ITEMS
     run = {"elementos": [{"source_id": n, "checks": "x" * 6000} for n in range(MAX_RUN_ITEMS)]}
     assert client.post("/api/uploads/tanda", json=run).status_code == 401  # read whole, then the login check
 

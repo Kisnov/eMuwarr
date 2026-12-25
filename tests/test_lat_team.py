@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services.emu_catalog import conclusion_duplicados
-from emuwarez_uploadrr.services.tracker_rules import rules_for
+from emuwarr.services import trackers
+from emuwarr.services.emu_catalog import conclusion_duplicados
+from emuwarr.services.tracker_rules import rules_for
 
 
 def _item(audio, subs=None, original="English"):
@@ -42,8 +42,8 @@ def test_a_spanish_original_needs_its_spanish_audio():
 
 
 def test_a_banned_group_is_refused(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.tracker_rules import rules_for_upload
     with connect(str(isolated_db / "e.db")) as conn:
         init_db(conn)
         item = {**_item("eng / es-419"), "release_group": "evo", "item_type": "movie"}
@@ -109,7 +109,7 @@ def test_the_original_matches_its_track_under_another_code(original, audio):
 
 def test_no_upload_until_its_ids_are_checked(isolated_db, monkeypatch):
     """Its ids come from the search filters (its upload form answered 403): with its key it still isn't offered."""
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect(isolated_db / "lt.db")
     init_db(conn)
     monkeypatch.setattr(trackers, "tiene_clave", lambda _c, _t: True)

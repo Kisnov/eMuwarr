@@ -10,9 +10,9 @@ import time
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, get_state, init_db, set_state
-from emuwarez_uploadrr.services import emu_catalog as ec
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.database import connect, db_path, get_state, init_db, set_state
+from emuwarr.services import emu_catalog as ec
+from emuwarr.services.settings import set_setting
 
 
 @pytest.fixture(autouse=True)
@@ -168,7 +168,7 @@ def test_si_falla_la_completa_se_restauran_las_dos_marcas(isolated_db, sync_fals
 
 
 def test_tras_un_429_no_se_restaura_la_marca(isolated_db, sync_falsa, eventos):
-    from emuwarez_uploadrr.integrations.base import IntegrationError
+    from emuwarr.integrations.base import IntegrationError
 
     _poner_estado(ec.SYNC_STATE_KEY, "2020-01-01T00:00:00+00:00")
     sync_falsa.fallo = IntegrationError("lento", status=429)
@@ -179,7 +179,7 @@ def test_tras_un_429_no_se_restaura_la_marca(isolated_db, sync_falsa, eventos):
 
 
 def test_un_429_de_otro_tracker_tambien_conserva_la_marca(isolated_db, sync_falsa, eventos, monkeypatch):
-    from emuwarez_uploadrr.integrations.base import IntegrationError
+    from emuwarr.integrations.base import IntegrationError
 
     conn = connect(db_path())
     set_setting(conn, "nobs.api_key", "clave-nobs")

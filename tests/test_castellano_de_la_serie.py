@@ -1,8 +1,8 @@
 """La columna Español de una serie no cuenta los especiales cuando se ignoran."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.services import library
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.services import library
+from emuwarr.services.settings import set_setting
 
 from tests import arr_falso
 

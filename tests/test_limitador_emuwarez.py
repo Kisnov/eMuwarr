@@ -8,9 +8,9 @@ import threading
 
 import pytest
 
-from emuwarez_uploadrr.integrations import emu, emu_limitador
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.integrations.emu_limitador import Limitador
+from emuwarr.integrations import emu, emu_limitador
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.integrations.emu_limitador import Limitador
 
 CLAVE = "CLAVESECRETA123"
 
@@ -346,7 +346,7 @@ def test_probar_conexion_es_una_consulta_y_el_catalogo_espera(monkeypatch, limit
 
 
 def test_la_prueba_de_conexion_de_ajustes_pasa_por_el_limitador(http_falso, limitador_emuwarez):
-    from emuwarez_uploadrr.services.integration_tests import test_emuwarez_connection
+    from emuwarr.services.integration_tests import test_emuwarez_connection
     from tests.http_falso import respuesta
 
     http_falso.responde(respuesta(429))

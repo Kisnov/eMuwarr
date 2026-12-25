@@ -16,11 +16,11 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from emuwarez_uploadrr.database import connect, db, db_path, init_db
-from emuwarez_uploadrr.services import mcp_tokens
-from emuwarez_uploadrr.services.settings import clear_setting, set_setting
-from emuwarez_uploadrr.web.mcp import http as mcp_http
-from emuwarez_uploadrr.web.mcp import protocol, stdio, tools
+from emuwarr.database import connect, db, db_path, init_db
+from emuwarr.services import mcp_tokens
+from emuwarr.services.settings import clear_setting, set_setting
+from emuwarr.web.mcp import http as mcp_http
+from emuwarr.web.mcp import protocol, stdio, tools
 
 ACCEPT = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 
@@ -229,10 +229,10 @@ def test_un_permiso_sin_la_herramienta_no_la_ve():
 def datos(tmp_path, monkeypatch):
     """The demo library plus a key in every place one could leak from. The Panel's hourly TMDb check and the
     trackers' profile read would go out to the network: here they answer from what is stored."""
-    monkeypatch.setattr("emuwarez_uploadrr.services.tmdb_health.tmdb_error", lambda conn: None)
-    monkeypatch.setattr("emuwarez_uploadrr.services.emu_profile._fetch",
+    monkeypatch.setattr("emuwarr.services.tmdb_health.tmdb_error", lambda conn: None)
+    monkeypatch.setattr("emuwarr.services.emu_profile._fetch",
                         lambda conn, key, saved, tracker: {**saved, "error": f"sin red ({key})"})
-    from emuwarez_uploadrr.services.demo_seed import seed_demo_data
+    from emuwarr.services.demo_seed import seed_demo_data
     claves = {"emu": "EMUKEY-0123456789abcdef", "tmdb": "TMDBKEY-fedcba9876543210",
               "arr": "ARRKEY-aaaabbbbccccdddd"}
     with db() as conn:
@@ -322,7 +322,7 @@ def test_registro_desde_el_fichero_si_no_hay_memoria(isolated_db, monkeypatch):
         "2026-12-18 10:00:00,001 INFO emuwarez.web: arrancado\n"
         "2026-12-18 10:00:01,002 ERROR emuwarez.subidas: falló la subida 7\n"
         "Traceback (most recent call last):\n", encoding="utf-8")
-    monkeypatch.setattr("emuwarez_uploadrr.web.logging_setup._ring", collections.deque())
+    monkeypatch.setattr("emuwarr.web.logging_setup._ring", collections.deque())
     data = tools.get_logs(tools.GetLogsArgs(level="WARNING"))
     assert [i["message"] for i in data["items"]] == ["falló la subida 7"]
 
@@ -358,7 +358,7 @@ def test_stdio_apagado_sale_con_error(isolated_db, monkeypatch, capsys):
 
 
 def test_stdio_por_la_cli(isolated_db, monkeypatch, capsys):
-    from emuwarez_uploadrr.cli import main
+    from emuwarr.cli import main
     with connect(db_path()) as conn:
         init_db(conn)
         mcp_tokens.set_enabled(conn, True)
@@ -371,7 +371,7 @@ def test_stdio_por_la_cli(isolated_db, monkeypatch, capsys):
 # ---------- migration ----------
 
 def test_migracion_crea_la_tabla_desde_la_version_anterior(isolated_db):
-    from emuwarez_uploadrr.database import SCHEMA_VERSION, _migrate_mcp_tokens, olvidar_esquema, set_state
+    from emuwarr.database import SCHEMA_VERSION, _migrate_mcp_tokens, olvidar_esquema, set_state
     with db() as conn:
         conn.execute("DROP TABLE mcp_tokens")
         set_state(conn, "schema_version", str(SCHEMA_VERSION - 1))
@@ -428,7 +428,7 @@ def test_subidas_por_tracker_filtran_en_la_base_y_cuentan_el_total(local, token)
 
 
 def test_restaurar_una_copia_revoca_los_tokens(isolated_db, tmp_path):
-    from emuwarez_uploadrr.services.backup_service import (
+    from emuwarr.services.backup_service import (
         RESTORE_CONFIRMATION, create_config_backup, restore_config_backup)
     with db() as conn:
         mcp_tokens.create_token(conn, "filtrado", "read")
@@ -453,7 +453,7 @@ def test_una_clave_corta_tambien_se_tapa(isolated_db):
 def test_si_no_se_pueden_revocar_los_tokens_la_restauracion_falla(isolated_db, tmp_path, monkeypatch):
     import sqlite3
 
-    from emuwarez_uploadrr.services import backup_service
+    from emuwarr.services import backup_service
     with db() as conn:
         mcp_tokens.create_token(conn, "filtrado", "read")
     copia = backup_service.create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
@@ -472,7 +472,7 @@ def test_si_no_se_pueden_revocar_los_tokens_la_restauracion_falla(isolated_db, t
 def test_si_no_se_pueden_borrar_los_tokens_de_la_copia_se_conserva_la_base(isolated_db, tmp_path, monkeypatch):
     import sqlite3
 
-    from emuwarez_uploadrr.services import backup_service
+    from emuwarr.services import backup_service
     with db() as conn:
         mcp_tokens.create_token(conn, "de la copia", "read")
     copia = backup_service.create_config_backup(output_dir=tmp_path / "copias")["archive_path"]
@@ -496,7 +496,7 @@ def test_si_no_se_pueden_borrar_los_tokens_de_la_copia_se_conserva_la_base(isola
 
 
 def test_tras_restaurar_los_ids_nuevos_no_repiten_los_de_antes(isolated_db, tmp_path):
-    from emuwarez_uploadrr.services.backup_service import (
+    from emuwarr.services.backup_service import (
         RESTORE_CONFIRMATION, create_config_backup, restore_config_backup)
     with db() as conn:
         mcp_tokens.create_token(conn, "viejo", "read")
@@ -510,7 +510,7 @@ def test_tras_restaurar_los_ids_nuevos_no_repiten_los_de_antes(isolated_db, tmp_
 
 
 def test_el_estado_de_los_trackers_no_llama_al_tracker(local, token, monkeypatch):
-    from emuwarez_uploadrr.services import emu_profile
+    from emuwarr.services import emu_profile
     with db() as conn:
         set_setting(conn, "emu.api_key", "clave-de-emu-larga")
     llamadas = []
@@ -532,7 +532,7 @@ def test_el_registro_no_lleva_rutas_y_since_vale_con_el_fichero(isolated_db, mon
     fichero = isolated_db / "logs" / "app.log"
     fichero.write_text("2026-12-18 10:00:00,001 ERROR emuwarez.subidas: no se pudo leer /data/pelis/Peli/peli.mkv\n",
                        encoding="utf-8")
-    monkeypatch.setattr("emuwarez_uploadrr.web.logging_setup._ring", collections.deque())
+    monkeypatch.setattr("emuwarr.web.logging_setup._ring", collections.deque())
     primera = tools.get_logs(tools.GetLogsArgs())["items"]
     assert [i["message"] for i in primera] == ["no se pudo leer …/peli.mkv"]
     with fichero.open("a", encoding="utf-8") as fh:
@@ -622,7 +622,7 @@ def test_ninguna_respuesta_lleva_carpetas(isolated_db):
 
 
 def test_buscar_en_el_registro_no_encuentra_carpetas_ocultas(monkeypatch):
-    from emuwarez_uploadrr.web import logging_setup
+    from emuwarr.web import logging_setup
     anillo = collections.deque([{"seq": 1, "time": "t", "level": "ERROR", "logger": "x",
                                  "message": "no se pudo leer /data/secreto/peli.mkv"}])
     monkeypatch.setattr(logging_setup, "_ring", anillo)
@@ -631,7 +631,7 @@ def test_buscar_en_el_registro_no_encuentra_carpetas_ocultas(monkeypatch):
 
 
 def test_sin_poder_leer_los_ajustes_no_se_contesta(isolated_db, monkeypatch):
-    from emuwarez_uploadrr.services import settings
+    from emuwarr.services import settings
 
     def rota(conn, *, strict=False):
         raise RuntimeError("no decodifica")
@@ -646,7 +646,7 @@ def test_una_direccion_frenada_ve_404_si_se_apaga(local, auth_headers, token, mo
     assert local.post("/mcp", json=ping, headers=malo).status_code == 401
     assert local.post("/mcp", json=ping, headers=malo).status_code == 429
     local.put("/api/mcp", json={"enabled": False}, headers=auth_headers)
-    import emuwarez_uploadrr.database as database
+    import emuwarr.database as database
     monkeypatch.setattr(database, "db", lambda *a, **k: pytest.fail("a throttled address must not open the DB"))
     assert local.post("/mcp", json=ping, headers=malo).status_code == 404
 
@@ -673,7 +673,7 @@ def test_una_lectura_anterior_no_devuelve_el_encendido_tras_apagarlo(isolated_db
 
 
 def test_un_token_pedido_con_una_sesion_ya_revocada_no_se_guarda(isolated_db):
-    from emuwarez_uploadrr.web.services import auth_service
+    from emuwarr.web.services import auth_service
     with db() as conn:
         assert auth_service.create_mcp_token_for_session(conn, "sesion-que-no-existe", "x", "read") is None
         assert mcp_tokens.list_tokens(conn) == []
@@ -688,8 +688,8 @@ def test_stdio_se_cierra_al_apagarlo(isolated_db):
 
 
 def test_stdio_con_una_base_mas_nueva_lo_dice_por_stderr(isolated_db, monkeypatch, capsys):
-    from emuwarez_uploadrr.cli import main
-    from emuwarez_uploadrr.database import SCHEMA_VERSION, olvidar_esquema, set_state
+    from emuwarr.cli import main
+    from emuwarr.database import SCHEMA_VERSION, olvidar_esquema, set_state
     with db() as conn:
         mcp_tokens.set_enabled(conn, True)
         set_state(conn, "schema_version", str(SCHEMA_VERSION + 1))  # left by a newer eMuwarr
@@ -704,7 +704,7 @@ def test_stdio_con_una_base_mas_nueva_lo_dice_por_stderr(isolated_db, monkeypatc
 
 
 def test_la_cli_no_acepta_otra_base(isolated_db, tmp_path, capsys):
-    from emuwarez_uploadrr.cli import main
+    from emuwarr.cli import main
     assert main(["--db", str(tmp_path / "otra.db"), "mcp"]) == 2
     assert "CONFIG_DIR" in capsys.readouterr().err
 
@@ -738,12 +738,12 @@ def test_solo_un_token_process_ve_y_lanza_las_sincronizaciones(local, token, tok
 
 def test_las_sincronizaciones_usan_los_mismos_arranques_y_frenos(local, token_process, monkeypatch, caplog):
     llamadas = []
-    monkeypatch.setattr("emuwarez_uploadrr.services.library.start_library_sync_background",
+    monkeypatch.setattr("emuwarr.services.library.start_library_sync_background",
                         lambda include_episodes=True: llamadas.append("lib") or {"status": "started"})
-    monkeypatch.setattr("emuwarez_uploadrr.services.requests.start_requests_sync_background",
+    monkeypatch.setattr("emuwarr.services.requests.start_requests_sync_background",
                         lambda force=False: llamadas.append(("req", force)) or {"status": "throttled",
                                                                                  "wait_seconds": 120})
-    monkeypatch.setattr("emuwarez_uploadrr.services.emu_catalog.start_emu_sync_background",
+    monkeypatch.setattr("emuwarr.services.emu_catalog.start_emu_sync_background",
                         lambda force=False, mode="incremental": llamadas.append(("cat", force, mode))
                         or {"status": "busy", "message": "hay una subida en marcha"})
     with caplog.at_level(logging.INFO, logger="emuwarez.mcp"):
@@ -756,7 +756,7 @@ def test_las_sincronizaciones_usan_los_mismos_arranques_y_frenos(local, token_pr
 
 
 def test_leer_tus_subidas_lanza_la_tarea_en_un_hilo(local, token_process, monkeypatch):
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.services import scheduler
     hecho = []
     monkeypatch.setattr(scheduler, "run_scheduled_task",
                         lambda conn, key, manual=False: hecho.append((key, manual)) or {})
@@ -785,9 +785,9 @@ def test_dos_lecturas_de_tus_subidas_a_la_vez_lanzan_una(local, token_process, m
 
 
 def test_biblioteca_y_tus_subidas_tienen_un_respiro_entre_llamadas(local, token_process, monkeypatch):
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.services import scheduler
     lanzadas = []
-    monkeypatch.setattr("emuwarez_uploadrr.services.library.start_library_sync_background",
+    monkeypatch.setattr("emuwarr.services.library.start_library_sync_background",
                         lambda include_episodes=True: lanzadas.append("lib") or {"status": "started"})
     monkeypatch.setattr(scheduler, "run_scheduled_task", lambda conn, key, manual=False: lanzadas.append(key) or {})
     monkeypatch.setattr(tools, "_in_background", lambda fn, name: fn())
@@ -804,7 +804,7 @@ def test_biblioteca_y_tus_subidas_tienen_un_respiro_entre_llamadas(local, token_
 
 
 def test_tus_subidas_saltada_devuelve_el_turno_y_lo_dice(local, token_process, monkeypatch):
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.services import scheduler
     monkeypatch.setattr(scheduler, "run_scheduled_task", lambda conn, key, manual=False: {
         "task_key": key, "status": "skipped", "summary": "hay una subida en marcha"})
     monkeypatch.setattr(tools, "_in_background", lambda fn, name: fn())
@@ -818,7 +818,7 @@ def test_tus_subidas_saltada_devuelve_el_turno_y_lo_dice(local, token_process, m
 def test_un_arranque_que_falla_devuelve_el_turno(local, token_process, monkeypatch):
     def rota(include_episodes=True):
         raise RuntimeError("can't start new thread")
-    monkeypatch.setattr("emuwarez_uploadrr.services.library.start_library_sync_background", rota)
+    monkeypatch.setattr("emuwarr.services.library.start_library_sync_background", rota)
     assert _call(local, token_process, "sync_library")["isError"] is True
     assert "sync_library" not in tools._last_start
 
@@ -832,7 +832,7 @@ def test_un_arranque_que_falla_devuelve_el_turno(local, token_process, monkeypat
 def test_dos_arranques_del_catalogo_a_la_vez_solo_admiten_uno(isolated_db, monkeypatch):
     import threading as th
 
-    from emuwarez_uploadrr.services import emu_catalog
+    from emuwarr.services import emu_catalog
     with db():
         pass  # creates the schema
     monkeypatch.setattr(emu_catalog, "motivo_subida_en_marcha", lambda conn: None)
@@ -866,8 +866,8 @@ def test_dos_arranques_del_catalogo_a_la_vez_solo_admiten_uno(isolated_db, monke
 
 
 def test_un_hilo_del_catalogo_que_no_arranca_devuelve_el_freno(isolated_db, monkeypatch):
-    from emuwarez_uploadrr.database import get_state, set_state
-    from emuwarez_uploadrr.services import emu_catalog
+    from emuwarr.database import get_state, set_state
+    from emuwarr.services import emu_catalog
     with db() as conn:
         set_state(conn, emu_catalog.SYNC_STATE_KEY, "2020-01-01T00:00:00+00:00")
     monkeypatch.setattr(emu_catalog, "motivo_subida_en_marcha", lambda conn: None)

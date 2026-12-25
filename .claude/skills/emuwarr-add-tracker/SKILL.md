@@ -17,7 +17,7 @@ step; `tests/test_complete_trackers.py` fails when a piece is missing.
 
 ## 2. Its tracker file
 `uploadrr/data/trackers/<X>.json`, version 2 (`<X>` is its Uploadrr name, used as `-tk`; copy the closest existing
-file). `emuwarez_uploadrr/services/tracker_definition.py` says what each key is and refuses one it doesn't know; the
+file). `emuwarr/services/tracker_definition.py` says what each key is and refuses one it doesn't know; the
 app builds its tracker list from these files, so there is no row to add in `services/trackers.py`. A key left out is
 the default.
 - `site`: `id` (stored forever, short, also the prefix of its settings), `name`, `url` (its https origin, nothing

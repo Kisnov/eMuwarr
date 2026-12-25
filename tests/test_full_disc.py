@@ -1,6 +1,6 @@
 """A full Blu-ray ISO: the queue doesn't check it with MediaInfo like a loose file (disc_info reads its main title)."""
 
-from emuwarez_uploadrr.services import media_info_service, upload_execution, upload_queue
+from emuwarr.services import media_info_service, upload_execution, upload_queue
 
 
 def _check(monkeypatch, tmp_path, name):
@@ -30,16 +30,16 @@ def test_an_mkv_mediainfo_cant_read_still_fails(monkeypatch, tmp_path):
 
 
 def test_an_iso_named_bluray_still_goes_as_a_full_disc():
-    from emuwarez_uploadrr.services.nomenclature import _infer_source_from_item
-    from emuwarez_uploadrr.services.uploadrr_contract import tipo_de_subida
+    from emuwarr.services.nomenclature import _infer_source_from_item
+    from emuwarr.services.uploadrr_contract import tipo_de_subida
     iso = _infer_source_from_item({"path": "/movies/Dune.1080p.BluRay.iso", "source": "Full BluRay"})
     assert (iso, tipo_de_subida(iso)) == ("Full BluRay", "disc")
     assert _infer_source_from_item({"path": "/movies/Dune.1080p.BluRay.mkv"}) == "BluRay"
 
 
 def test_the_enqueue_rules_of_another_tracker_read_an_iso_s_languages_too(isolated_db, monkeypatch):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.tracker_rules import rules_for_upload
     iso = {"item_type": "movie", "path": "/m/Peli.iso", "audio_languages": None, "subtitle_languages": None,
            "resolution": "1080p", "source": "Full BluRay"}
     read = {"audio_languages": "ESP / ENG", "subtitle_languages": None}
@@ -52,7 +52,7 @@ def test_the_enqueue_rules_of_another_tracker_read_an_iso_s_languages_too(isolat
 
 
 def test_the_iso_languages_helper_maps_the_path_only_once(monkeypatch):
-    from emuwarez_uploadrr.services import path_mapping
+    from emuwarr.services import path_mapping
     monkeypatch.setattr(path_mapping, "resolve_local_path", lambda p, *a, **k: p.replace("/radarr/", "/media/"))
     seen = []
     monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: seen.append(p) or None)

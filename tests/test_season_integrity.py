@@ -7,8 +7,8 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.services import media_info_service, mkv_remux, upload_queue
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.services import media_info_service, mkv_remux, upload_queue
+from emuwarr.services.settings import set_setting
 
 
 @pytest.fixture

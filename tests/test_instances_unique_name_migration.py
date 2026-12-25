@@ -49,7 +49,7 @@ def _seed_old_schema_with_conflict(conn: sqlite3.Connection) -> None:
 
 
 def test_migration_renames_conflicting_duplicate_across_types(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     db_path = isolated_db / "emuwarez_uploadrr.db"
     conn = connect(db_path)
     init_db(conn)
@@ -70,7 +70,7 @@ def test_migration_renames_conflicting_duplicate_across_types(isolated_db):
 
 
 def test_migration_applies_unique_name_constraint(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     db_path = isolated_db / "emuwarez_uploadrr.db"
     conn = connect(db_path)
     init_db(conn)
@@ -94,7 +94,7 @@ def test_migration_applies_unique_name_constraint(isolated_db):
 
 
 def test_migration_is_idempotent_and_converges(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     db_path = isolated_db / "emuwarez_uploadrr.db"
     conn = connect(db_path)
     init_db(conn)
@@ -116,8 +116,8 @@ def test_migration_is_idempotent_and_converges(isolated_db):
 def test_fresh_database_has_no_renames(isolated_db):
     """A brand-new DB (no pre-existing conflicts) should just get the
     tighter constraint with zero renamed rows."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.instances import add_instance
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.instances import add_instance
     db_path = isolated_db / "emuwarez_uploadrr.db"
     conn = connect(db_path)
     init_db(conn)

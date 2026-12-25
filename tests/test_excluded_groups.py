@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.library import TOP_LEVEL_PARENT_FILTER, count_library, list_library, list_library_agrupada
-from emuwarez_uploadrr.services.library.panel import get_dashboard_recommendations, get_dashboard_summary
-from emuwarez_uploadrr.services.settings import escribir_ajuste
+from emuwarr.services.library import TOP_LEVEL_PARENT_FILTER, count_library, list_library, list_library_agrupada
+from emuwarr.services.library.panel import get_dashboard_recommendations, get_dashboard_summary
+from emuwarr.services.settings import escribir_ajuste
 
 
 def _put(conn, title, item_type="movie", *, parent_id=None, status="Disponible", group=None, season=None,
@@ -85,7 +85,7 @@ def _stale_compatible_request(conn):
                  "VALUES ('emu-1', 'Dune', 'Pelicula', 'unfilled', 'd1', CURRENT_TIMESTAMP)")
     escribir_ajuste(conn, "requests_exclude_groups", False)
     conn.commit()
-    from emuwarez_uploadrr.services.requests import match_all_requests
+    from emuwarr.services.requests import match_all_requests
     match_all_requests(conn)
     escribir_ajuste(conn, "requests_exclude_groups", True)
     conn.commit()
@@ -96,8 +96,8 @@ def _match_status(conn):
 
 
 def test_the_first_boot_re_matches_requests_saved_before_the_filter(conn, monkeypatch, isolated_db):
-    from emuwarez_uploadrr.database import get_state
-    from emuwarez_uploadrr.web import app
+    from emuwarr.database import get_state
+    from emuwarr.web import app
     monkeypatch.setenv("CONFIG_DIR", str(isolated_db))
     _stale_compatible_request(conn)
     assert _match_status(conn) == "Compatible"
@@ -108,7 +108,7 @@ def test_the_first_boot_re_matches_requests_saved_before_the_filter(conn, monkey
 
 
 def test_a_restore_waits_for_the_re_match(conn, monkeypatch, isolated_db):
-    from emuwarez_uploadrr.services import backup_service, requests
+    from emuwarr.services import backup_service, requests
     monkeypatch.setenv("CONFIG_DIR", str(isolated_db))
     _stale_compatible_request(conn)
     archive = backup_service.create_config_backup()["archive_path"]
@@ -127,7 +127,7 @@ def test_a_restore_waits_for_the_re_match(conn, monkeypatch, isolated_db):
 def test_a_restore_sees_the_re_match_before_its_thread_runs(conn, monkeypatch, isolated_db):
     import threading
 
-    from emuwarez_uploadrr.services import backup_service, requests
+    from emuwarr.services import backup_service, requests
     before = []
 
     def start(_thread):
@@ -141,9 +141,9 @@ def test_a_restore_sees_the_re_match_before_its_thread_runs(conn, monkeypatch, i
 
 
 def test_a_failed_boot_re_match_is_retried_on_the_next_boot(conn, monkeypatch, isolated_db):
-    from emuwarez_uploadrr.database import get_state
-    from emuwarez_uploadrr.services import requests
-    from emuwarez_uploadrr.web import app
+    from emuwarr.database import get_state
+    from emuwarr.services import requests
+    from emuwarr.web import app
     monkeypatch.setenv("CONFIG_DIR", str(isolated_db))
     _stale_compatible_request(conn)
 
@@ -160,9 +160,9 @@ def test_a_failed_boot_re_match_is_retried_on_the_next_boot(conn, monkeypatch, i
 
 
 def test_a_boot_whose_readiness_fails_is_retried(conn, monkeypatch, isolated_db):
-    from emuwarez_uploadrr.database import get_state
-    from emuwarez_uploadrr.services import requests
-    from emuwarez_uploadrr.web import app
+    from emuwarr.database import get_state
+    from emuwarr.services import requests
+    from emuwarr.web import app
     monkeypatch.setenv("CONFIG_DIR", str(isolated_db))
     _stale_compatible_request(conn)
     monkeypatch.setattr(requests, "_preparar_peticiones", lambda _conn: None)

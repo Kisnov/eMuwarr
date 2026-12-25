@@ -1,15 +1,15 @@
-"""The pre-upload checks, the preflight and the tracker rules in English (emuwarez_uploadrr/i18n)."""
+"""The pre-upload checks, the preflight and the tracker rules in English (emuwarr/i18n)."""
 from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.i18n import set_language
-from emuwarez_uploadrr.services import upload_checks as uc
+from emuwarr.i18n import set_language
+from emuwarr.services import upload_checks as uc
 
 
 @pytest.fixture(autouse=True)
 def _english(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     set_language("en")
     yield
@@ -32,11 +32,11 @@ def test_an_unreadable_file_fails_in_english(db_conn, tmp_path):
 
 
 def test_a_rejected_emuwarez_key_offers_its_fix_whatever_the_language(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     (tmp_path / "tmp").mkdir()
     set_setting(db_conn, "uploadrr.path", str(tmp_path))
-    import emuwarez_uploadrr.services.image_hosts as ih
-    import emuwarez_uploadrr.services.integration_tests as it
+    import emuwarr.services.image_hosts as ih
+    import emuwarr.services.integration_tests as it
     monkeypatch.setattr(ih, "test_image_host", lambda hid, key=None, **k: {"ok": True})
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 2048)
@@ -50,7 +50,7 @@ def test_a_rejected_emuwarez_key_offers_its_fix_whatever_the_language(db_conn, t
 
 
 def test_the_format_reasons_in_english():
-    from emuwarez_uploadrr.services.uploadrr_contract import motivo_formato_no_subible
+    from emuwarr.services.uploadrr_contract import motivo_formato_no_subible
     assert motivo_formato_no_subible("/data/film.avi") == (
         "It is a AVI: Uploadrr only uploads MKV, MP4 and TS. Convert it to MKV before uploading it.")
     assert motivo_formato_no_subible("/data/film.iso") is None
@@ -59,7 +59,7 @@ def test_the_format_reasons_in_english():
 
 
 def test_the_tracker_rules_in_english():
-    from emuwarez_uploadrr.services.tracker_rules import unuploadable_copy, untagged_audio_reason, rules_for
+    from emuwarr.services.tracker_rules import unuploadable_copy, untagged_audio_reason, rules_for
     emu = rules_for("emu", {"audio_languages": "eng/fre", "subtitle_languages": "eng"})
     assert (emu.permitido, emu.motivo) == (
         False, "Neither the audio (eng, fre) nor the subtitles (eng) are in Castilian Spanish.")
@@ -75,7 +75,7 @@ def test_the_tracker_rules_in_english():
 
 
 def test_the_preflight_in_english():
-    from emuwarez_uploadrr.services.upload_preflight import validate_upload_preconditions
+    from emuwarr.services.upload_preflight import validate_upload_preconditions
     result = validate_upload_preconditions({"id": 1, "local_status": "Faltante", "instance_type": "radarr"})
     assert "The item is not available locally." in result["errors"]
     assert "The item has no file path recorded." in result["errors"]

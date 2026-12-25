@@ -1,8 +1,8 @@
 # Developing eMuwarr
 
-Paths are relative to the repository root. App module paths start in `emuwarez_uploadrr/`.
+Paths are relative to the repository root. App module paths start in `emuwarr/`.
 
-Self-hosted web app: FastAPI + SQLite backend (`emuwarez_uploadrr/`) and React + Vite + TypeScript frontend
+Self-hosted web app: FastAPI + SQLite backend (`emuwarr/`) and React + Vite + TypeScript frontend
 (`frontend/`, served as static files). It syncs Radarr/Sonarr, cross-checks eMuwarez (UNIT3D tracker,
 https://emu-warez.com) requests, renames to eMuwarez nomenclature, links files into an uploads folder and runs
 the upload with Uploadrr (`uploadrr/`, copied into the image at `/opt/Uploadrr` and run as a subprocess). It
@@ -34,7 +34,7 @@ came in from `Kisnov/Uploadrr-EMU` with `git subtree add`, history kept; that re
   per install in Ajustes (`ui_language`: `es`, `en`, `ca`). A new UI string goes through `t()`/`tj()`
   (`frontend/src/i18n/`) with its English entry in `i18n/en/<area>.ts` and its Catalan one in `i18n/ca/<area>.ts`,
   both keyed by the Spanish text; `i18n.test.tsx` fails on a missing or unused entry, and on a `ca/` area whose keys
-  differ from `en/`. Text the backend sends to the UI does the same with `t()` from `emuwarez_uploadrr/i18n/` (a fixed
+  differ from `en/`. Text the backend sends to the UI does the same with `t()` from `emuwarr/i18n/` (a fixed
   catalog marked with `N_()`, entries in `i18n/en/<area>.py` and `i18n/ca/<area>.py`, checked by `tests/test_i18n.py`);
   it is translated when written, so stored text keeps its language. Code that reads a message's text back (the batch
   brake's markers in `services/batches.py`, `registro._marca_torrent_subido`) must match it in English and Catalan too.

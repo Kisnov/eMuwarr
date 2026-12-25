@@ -1,6 +1,6 @@
 # UNIT3D trackers and catalog
 
-Paths are relative to the repository root. App module paths start in `emuwarez_uploadrr/`.
+Paths are relative to the repository root. App module paths start in `emuwarr/`.
 
 ## Adding a UNIT3D tracker
 

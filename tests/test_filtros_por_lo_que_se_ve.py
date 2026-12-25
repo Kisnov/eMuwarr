@@ -13,7 +13,7 @@ import random
 
 import pytest
 
-from emuwarez_uploadrr.services.library import count_library, list_library, list_library_agrupada
+from emuwarr.services.library import count_library, list_library, list_library_agrupada
 
 LIMITE = 20000  # el tope del endpoint, y LOAD_LIMIT en LibraryPage
 
@@ -23,7 +23,7 @@ def biblioteca_grande(client, auth_headers):
     """Más películas de relleno que el tope, y detrás lo que se busca: en plano
     las temporadas y capítulos van después de todo lo de arriba, y por título
     las Z al final."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
 
     conn = connect(db_path()); init_db(conn)
     conn.executemany(
@@ -102,7 +102,7 @@ def test_el_tope_y_el_desplazamiento_van_despues_de_filtrar(biblioteca_grande):
 def test_solo_se_montan_las_filas_de_la_pagina(biblioteca_grande, monkeypatch):
     """Con un filtro de columna se leía la biblioteca entera (y los capítulos de todas las series) para filtrarla en
     Python: 1-3 s con 20.000 filas."""
-    from emuwarez_uploadrr.web.api import library as api
+    from emuwarr.web.api import library as api
     cliente, cab, ids = biblioteca_grande
     montadas, resumidas = [], []
     montar, resumir = api._to_lib_response, api._batch_rollups
@@ -121,7 +121,7 @@ AMAZON, NETFLIX = "Amazon (AMZN)", "Netflix (NF)"
 @pytest.fixture
 def biblioteca(isolated_db):
     """Al azar (siempre la misma): series uniformes y mezcladas, especiales, valores vacíos, mayúsculas y acentos."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
 
     azar = random.Random(7)
     conn = connect(db_path()); init_db(conn)
@@ -163,7 +163,7 @@ def biblioteca(isolated_db):
 
 def _lo_que_enseña(conn, ignore_specials: bool) -> list[dict]:
     """Todas las filas como las pinta la lista."""
-    from emuwarez_uploadrr.web.api.library import _batch_rollups, _to_lib_response
+    from emuwarr.web.api.library import _batch_rollups, _to_lib_response
     filas = list_library(conn, limit=-1, ignore_specials=ignore_specials)
     ids = {tipo: [f["id"] for f in filas if f["item_type"] == tipo] for tipo in ("series", "season")}
     resumenes = _batch_rollups(conn, ids["series"], ids["season"], ignore_specials)
@@ -233,7 +233,7 @@ def test_los_capitulos_se_buscan_por_su_temporada_y_no_por_su_estado(biblioteca,
 
 
 def test_un_grupo_oculto_no_sale_y_los_que_no_tienen_grupo_si(isolated_db):
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
 
     conn = connect(db_path()); init_db(conn)
     for titulo, grupo in (("uno", "A"), ("dos", "B"), ("tres", None)):

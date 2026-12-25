@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.nomenclature import build_nomenclature_proposal
+from emuwarr.services.nomenclature import build_nomenclature_proposal
 
 from .mkv_sinteticos import hacer_mkv, requiere_herramientas
 
@@ -78,10 +78,10 @@ LATINOS = ({"lang": "es-MX"}, {"lang": "es-AR"}, {"lang": "es-US"}, {"lang": "es
 
 @pytest.mark.parametrize("pista", LATINOS, ids=lambda p: p.get("titulo") or p["lang"])
 def test_el_latino_sale_LAT_en_todas_partes(pista, tmp_path):
-    from emuwarez_uploadrr.services.emu_format import has_castellano
-    from emuwarez_uploadrr.services.media_info_service import (build_mediainfo_report,
-                                                               read_media_info_summary)
-    from emuwarez_uploadrr.services.mkv_remux import build_track_plan, read_tracks_json
+    from emuwarr.services.emu_format import has_castellano
+    from emuwarr.services.media_info_service import (build_mediainfo_report,
+                                                     read_media_info_summary)
+    from emuwarr.services.mkv_remux import build_track_plan, read_tracks_json
 
     ruta = str(hacer_mkv(tmp_path / "Peli.mkv", audios=(pista, {"lang": "en"})))
 
@@ -98,7 +98,7 @@ def test_el_latino_sale_LAT_en_todas_partes(pista, tmp_path):
 
 
 def test_el_castellano_de_MAX_sigue_siendo_castellano(tmp_path):
-    from emuwarez_uploadrr.services.media_info_service import build_mediainfo_report
+    from emuwarr.services.media_info_service import build_mediainfo_report
     ruta = str(hacer_mkv(tmp_path / "Peli.mkv", audios=({"lang": "es-x-01"}, {"lang": "en"})))
     assert build_mediainfo_report(ruta)["audio_summary"] == "DUAL DD 5.1"
 
@@ -120,9 +120,9 @@ def test_el_idioma_elegido_en_el_asistente_llega_al_nombre_y_a_la_pista(conn, tm
     el trabajo guarde los overrides con la clave en texto."""
     import json
     import subprocess
-    from emuwarez_uploadrr.services.mkv_remux import (idiomas_elegidos, build_mkvpropedit_args,
-                                                      build_track_plan, read_tracks_json)
-    from emuwarez_uploadrr.services.source_assistant import build_editable_nomenclature_fields
+    from emuwarr.services.mkv_remux import (idiomas_elegidos, build_mkvpropedit_args,
+                                            build_track_plan, read_tracks_json)
+    from emuwarr.services.source_assistant import build_editable_nomenclature_fields
     ruta = hacer_mkv(tmp_path / "Peli.WEB-DL.mkv", audios=({"lang": "und"}, {"lang": "en"}))
     item = _fila(conn, title="Peli", year=2024, path=str(ruta), resolution="1080p")
 
@@ -160,8 +160,8 @@ def test_la_resolucion_sale_del_fichero_y_no_de_la_etiqueta(conn, tmp_path):
 
 @pytest.mark.parametrize("contenido", [b"", b"\x13\x37basura" * 600], ids=["vacio", "basura"])
 def test_un_mkv_roto_no_pasa_la_comprobacion_de_integridad(contenido, tmp_path):
-    from emuwarez_uploadrr.services.media_info_service import read_media_info_summary
-    from emuwarez_uploadrr.services.mkv_remux import read_tracks_json
+    from emuwarr.services.media_info_service import read_media_info_summary
+    from emuwarr.services.mkv_remux import read_tracks_json
     f = tmp_path / "roto.mkv"
     f.write_bytes(contenido)
     assert read_media_info_summary(str(f)) is None
@@ -169,8 +169,8 @@ def test_un_mkv_roto_no_pasa_la_comprobacion_de_integridad(contenido, tmp_path):
 
 
 def test_un_mkv_bueno_si_pasa(tmp_path):
-    from emuwarez_uploadrr.services.media_info_service import read_media_info_summary
-    from emuwarez_uploadrr.services.mkv_remux import read_tracks_json
+    from emuwarr.services.media_info_service import read_media_info_summary
+    from emuwarr.services.mkv_remux import read_tracks_json
     ruta = str(hacer_mkv(tmp_path / "Peli.mkv", audios=({"lang": "es"},)))
     assert read_media_info_summary(ruta)["audio_languages"] == "ESP"
     assert read_tracks_json(ruta)["ok"] is True

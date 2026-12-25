@@ -1,4 +1,4 @@
-"""Unit tests for emuwarez_uploadrr/services/scheduler.py (Phase 11D).
+"""Unit tests for emuwarr/services/scheduler.py (Phase 11D).
 
 All actual sync work (library/eMuwarez/network) is mocked — these tests
 only exercise the scheduler's own bookkeeping (interval enforcement,
@@ -12,8 +12,8 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services.scheduler import (
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.services.scheduler import (
     TASK_EMU_CATALOG_FULL,
     TASK_EMU_CATALOG_NEW,
     TASK_EMU_SYNC,
@@ -49,7 +49,7 @@ def test_emu_request_sync_is_daily_with_an_hourly_floor(db_conn):
 
 
 def test_list_scheduled_tasks_idempotent(db_conn):
-    from emuwarez_uploadrr.services.scheduler import DEFAULT_TASKS
+    from emuwarr.services.scheduler import DEFAULT_TASKS
 
     first = list_scheduled_tasks(db_conn)
     second = list_scheduled_tasks(db_conn)
@@ -85,7 +85,7 @@ def test_set_interval_unknown_task_raises(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_run_library_sync_updates_bookkeeping(db_conn):
-    with patch("emuwarez_uploadrr.services.library.sync_all") as mock_sync:
+    with patch("emuwarr.services.library.sync_all") as mock_sync:
         mock_sync.return_value = {"imported": 5, "missing": 1, "instances": 1, "errors": []}
         result = run_scheduled_task(db_conn, TASK_LIBRARY_SYNC, manual=True)
 
@@ -104,7 +104,7 @@ def test_a_task_is_listed_as_running_only_while_its_run_lasts(db_conn):
         seen.append(running_task_keys())
         raise RuntimeError("boom")
 
-    with patch("emuwarez_uploadrr.services.library.sync_all", side_effect=sync):
+    with patch("emuwarr.services.library.sync_all", side_effect=sync):
         run_scheduled_task(db_conn, TASK_LIBRARY_SYNC, manual=True)
 
     assert seen == [frozenset({TASK_LIBRARY_SYNC})]
@@ -123,7 +123,7 @@ def test_a_second_call_of_a_running_task_does_not_clear_the_first_ones_mark(db_c
             seen.append(running_task_keys())
         return {"imported": 0, "missing": 0, "instances": 0, "errors": []}
 
-    with patch("emuwarez_uploadrr.services.library.sync_all", side_effect=sync):
+    with patch("emuwarr.services.library.sync_all", side_effect=sync):
         run_scheduled_task(db_conn, TASK_LIBRARY_SYNC, manual=True)
 
     assert seen == ["outer", frozenset({TASK_LIBRARY_SYNC})]
@@ -132,18 +132,18 @@ def test_a_second_call_of_a_running_task_does_not_clear_the_first_ones_mark(db_c
 
 def test_the_full_catalog_task_is_running_while_its_walk_lasts(db_conn):
     """Its executor only starts the walk in a thread; the walk's progress says when it is over."""
-    with patch("emuwarez_uploadrr.services.emu_catalog.get_sync_progress",
+    with patch("emuwarr.services.emu_catalog.get_sync_progress",
                return_value={"active": True, "mode": "full"}):
         assert running_task_keys() == frozenset({TASK_EMU_CATALOG_FULL})
-    with patch("emuwarez_uploadrr.services.emu_catalog.get_sync_progress",
+    with patch("emuwarr.services.emu_catalog.get_sync_progress",
                return_value={"active": True, "mode": "incremental"}):
         assert running_task_keys() == frozenset({TASK_EMU_CATALOG_NEW})
-    with patch("emuwarez_uploadrr.services.emu_catalog.get_sync_progress", return_value={"active": False}):
+    with patch("emuwarr.services.emu_catalog.get_sync_progress", return_value={"active": False}):
         assert running_task_keys() == frozenset()
 
 
 def test_run_library_sync_failure_recorded_not_raised(db_conn):
-    with patch("emuwarez_uploadrr.services.library.sync_all", side_effect=RuntimeError("boom")):
+    with patch("emuwarr.services.library.sync_all", side_effect=RuntimeError("boom")):
         result = run_scheduled_task(db_conn, TASK_LIBRARY_SYNC, manual=True)
 
     assert result["status"] == "failed"
@@ -162,14 +162,14 @@ def test_run_unknown_task_raises(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_claim_due_tasks_all_due_initially(db_conn):
-    from emuwarez_uploadrr.services.scheduler import DEFAULT_TASKS, WAIT_FIRST_INTERVAL
+    from emuwarr.services.scheduler import DEFAULT_TASKS, WAIT_FIRST_INTERVAL
 
     claimed = claim_due_tasks(db_conn)
     assert set(claimed) == {t[0] for t in DEFAULT_TASKS} - WAIT_FIRST_INTERVAL
 
 
 def test_claim_due_tasks_does_not_reclaim_immediately(db_conn):
-    from emuwarez_uploadrr.services.scheduler import DEFAULT_TASKS, WAIT_FIRST_INTERVAL
+    from emuwarr.services.scheduler import DEFAULT_TASKS, WAIT_FIRST_INTERVAL
 
     first = claim_due_tasks(db_conn)
     assert len(first) == len(DEFAULT_TASKS) - len(WAIT_FIRST_INTERVAL)
@@ -190,11 +190,11 @@ def test_claim_due_tasks_respects_disabled_flag(db_conn):
 # ---------------------------------------------------------------------------
 
 def test_tick_due_tasks_runs_all_on_first_tick(isolated_db):
-    from emuwarez_uploadrr.services.scheduler import DEFAULT_TASKS, WAIT_FIRST_INTERVAL
+    from emuwarr.services.scheduler import DEFAULT_TASKS, WAIT_FIRST_INTERVAL
 
-    with patch("emuwarez_uploadrr.services.library.sync_all") as mock_lib, \
-         patch("emuwarez_uploadrr.services.requests.sync_emu_requests") as mock_emu, \
-         patch("emuwarez_uploadrr.services.version_info.estado_de_version") as mock_ver:
+    with patch("emuwarr.services.library.sync_all") as mock_lib, \
+         patch("emuwarr.services.requests.sync_emu_requests") as mock_emu, \
+         patch("emuwarr.services.version_info.estado_de_version") as mock_ver:
         mock_lib.return_value = {"imported": 0, "missing": 0, "instances": 0, "errors": []}
         mock_emu.return_value = {"status": "ok", "imported": 0, "matched": 0}
         # Sin manifiesto publicado: la comprobación de versión no puede
@@ -209,7 +209,7 @@ def test_tick_due_tasks_runs_all_on_first_tick(isolated_db):
 
 
 def test_tick_due_tasks_second_tick_runs_nothing(isolated_db):
-    with patch("emuwarez_uploadrr.services.library.sync_all") as mock_lib:
+    with patch("emuwarr.services.library.sync_all") as mock_lib:
         mock_lib.return_value = {"imported": 0, "missing": 0, "instances": 0, "errors": []}
         tick_due_tasks()
         second_results = tick_due_tasks()
@@ -226,7 +226,7 @@ def test_tick_due_tasks_second_tick_runs_nothing(isolated_db):
     ({"status": "throttled", "wait_seconds": 90}, "skipped", "Esperando 90s"),
 ])
 def test_emu_request_sync_records_what_happened(db_conn, resultado, estado, texto):
-    with patch("emuwarez_uploadrr.services.requests.sync_emu_requests", return_value=resultado) as mock_emu:
+    with patch("emuwarr.services.requests.sync_emu_requests", return_value=resultado) as mock_emu:
         run = run_scheduled_task(db_conn, TASK_EMU_SYNC)
 
     mock_emu.assert_called_once_with(db_conn, force=False)
@@ -247,10 +247,10 @@ def test_emu_request_sync_waits_for_an_upload_and_runs_next_tick(db_conn):
 
 
 def test_emu_request_sync_failure_is_recorded_with_its_message(db_conn):
-    from emuwarez_uploadrr.integrations.base import IntegrationError
+    from emuwarr.integrations.base import IntegrationError
 
     error = IntegrationError("eMuwarez ha rechazado la API key (¿ratio por debajo de 1?)", status=401)
-    with patch("emuwarez_uploadrr.services.requests.sync_emu_requests", side_effect=error):
+    with patch("emuwarr.services.requests.sync_emu_requests", side_effect=error):
         run = run_scheduled_task(db_conn, TASK_EMU_SYNC)
 
     assert run["status"] == "failed"
@@ -268,8 +268,8 @@ def test_full_catalog_sync_is_weekly_with_a_daily_floor(db_conn):
 
 def test_a_full_catalog_task_left_weekly_becomes_monthly_once(db_conn):
     """Installs from before the daily read kept 10080; one the user set to another interval keeps it."""
-    from emuwarez_uploadrr.database import set_state
-    from emuwarez_uploadrr.services.scheduler import FULL_CATALOG_MONTHLY_STATE_KEY
+    from emuwarr.database import set_state
+    from emuwarr.services.scheduler import FULL_CATALOG_MONTHLY_STATE_KEY
     list_scheduled_tasks(db_conn)
     ayer = datetime.now(timezone.utc) - timedelta(days=1)
     db_conn.execute("UPDATE scheduled_tasks SET interval_minutes = 10080, last_run_at = ? WHERE task_key = ?",
@@ -289,12 +289,12 @@ def test_a_full_catalog_task_left_weekly_becomes_monthly_once(db_conn):
 def test_the_new_torrents_catalog_task_is_daily_and_reads_only_what_is_new(db_conn):
     tarea = {t["task_key"]: t for t in list_scheduled_tasks(db_conn)}[TASK_EMU_CATALOG_NEW]
     assert (tarea["interval_minutes"], tarea["min_interval_minutes"], tarea["manual_allowed"]) == (1440, 60, 1)
-    with patch("emuwarez_uploadrr.services.emu_catalog.start_emu_sync_background",
+    with patch("emuwarr.services.emu_catalog.start_emu_sync_background",
                return_value={"status": "started"}) as mock_sync:
         run = run_scheduled_task(db_conn, TASK_EMU_CATALOG_NEW)
     mock_sync.assert_called_once_with(mode="incremental")
     assert run["status"] == "completed"
-    with patch("emuwarez_uploadrr.services.emu_catalog.start_emu_sync_background",
+    with patch("emuwarr.services.emu_catalog.start_emu_sync_background",
                return_value={"status": "throttled", "wait_seconds": 60}):
         run = run_scheduled_task(db_conn, TASK_EMU_CATALOG_NEW, manual=True)
     assert (run["status"], "1 hora" in run["summary"]) == ("skipped", True)
@@ -314,8 +314,8 @@ def test_the_new_torrents_catalog_task_waits_a_day_for_its_first_run(db_conn):
 
 
 def test_a_weekly_full_catalog_task_that_never_ran_keeps_its_next_run(db_conn):
-    from emuwarez_uploadrr.database import set_state
-    from emuwarez_uploadrr.services.scheduler import FULL_CATALOG_MONTHLY_STATE_KEY
+    from emuwarr.database import set_state
+    from emuwarr.services.scheduler import FULL_CATALOG_MONTHLY_STATE_KEY
     list_scheduled_tasks(db_conn)
     db_conn.execute("UPDATE scheduled_tasks SET interval_minutes = 10080, last_run_at = NULL, next_run_at = NULL "
                     "WHERE task_key = ?", (TASK_EMU_CATALOG_FULL,))
@@ -329,7 +329,7 @@ def test_full_catalog_sync_is_scheduled_when_due_and_not_before(isolated_db):
     conn = connect(db_path())
     init_db(conn)
     try:
-        with patch("emuwarez_uploadrr.services.emu_catalog.start_emu_sync_background",
+        with patch("emuwarr.services.emu_catalog.start_emu_sync_background",
                    return_value={"status": "started"}) as mock_sync:
             assert TASK_EMU_CATALOG_FULL in claim_due_tasks(conn)  # nunca ha corrido: toca
             run = run_scheduled_task(conn, TASK_EMU_CATALOG_FULL)
@@ -352,7 +352,7 @@ def test_full_catalog_sync_skipped_while_uploading_then_runs_next_tick(isolated_
     try:
         conn.execute("INSERT INTO upload_jobs (title, path, status) VALUES ('X', '/x', 'running')")
         conn.commit()
-        with patch("emuwarez_uploadrr.services.emu_catalog.threading") as hilo_mod:
+        with patch("emuwarr.services.emu_catalog.threading") as hilo_mod:
             hilo = hilo_mod.Thread
             run = run_scheduled_task(conn, TASK_EMU_CATALOG_FULL)
             assert (run["status"], "subida en marcha" in run["summary"]) == ("skipped", True)
@@ -366,16 +366,16 @@ def test_full_catalog_sync_skipped_while_uploading_then_runs_next_tick(isolated_
             assert run["status"] == "completed"
             hilo.assert_called_once()
     finally:
-        from emuwarez_uploadrr.services import emu_catalog
+        from emuwarr.services import emu_catalog
         emu_catalog._set_progress(active=False)
         conn.close()
 
 
 def test_full_catalog_sync_waits_for_a_catalog_sync_already_running(db_conn):
-    from emuwarez_uploadrr.services import emu_catalog
+    from emuwarr.services import emu_catalog
     emu_catalog._set_progress(active=True)
     try:
-        with patch("emuwarez_uploadrr.services.emu_catalog.threading") as hilo_mod:
+        with patch("emuwarr.services.emu_catalog.threading") as hilo_mod:
             run = run_scheduled_task(db_conn, TASK_EMU_CATALOG_FULL)
             hilo_mod.Thread.assert_not_called()
         assert run["status"] == "skipped"
@@ -386,7 +386,7 @@ def test_full_catalog_sync_waits_for_a_catalog_sync_already_running(db_conn):
 
 
 def test_el_nombre_de_una_tarea_ya_instalada_se_pone_al_dia_sin_tocar_cada_cuanto_corre(db_conn):
-    from emuwarez_uploadrr.services.scheduler import ensure_default_tasks
+    from emuwarr.services.scheduler import ensure_default_tasks
     set_task_interval(db_conn, TASK_EMU_SYNC, 720)
     db_conn.execute("UPDATE scheduled_tasks SET name = 'Sincronizar peticiones eMuwarez', description = 'vieja' "
                     "WHERE task_key = ?", (TASK_EMU_SYNC,))

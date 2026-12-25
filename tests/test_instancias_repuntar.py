@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.instances import (
+from emuwarr.services.instances import (
     AVISO_SIN_RESPUESTA, aviso_si_cambia_el_destino, get_instance, update_instance,
 )
 
@@ -27,7 +27,7 @@ def test_renombrar_una_instancia_renombra_sus_fichas(conn, arr):
 
 def _prueba_de_conexion(monkeypatch, resultado):
     """Sustituye la prueba de conexión; devuelve las veces que se llamó."""
-    from emuwarez_uploadrr.services import instances
+    from emuwarr.services import instances
     llamadas = []
     monkeypatch.setattr(instances, "test_connection_params", lambda *a, **kw: llamadas.append(a) or resultado)
     return llamadas
@@ -131,7 +131,7 @@ def test_una_url_nueva_que_no_se_puede_leer_no_se_guarda(conn, client, auth_head
 def test_una_url_con_otro_esquema_se_mira_tal_cual_se_escribio(conn, monkeypatch, mala, detalle):
     """The CLI reaches the service without the API's http(s) check, and normalize_base_url turns `ftp://u:p@host`
     into `http://ftp://u:p@host` (host part `ftp:`): the URL as typed is checked too, on create and edit."""
-    from emuwarez_uploadrr.services.instances import add_instance
+    from emuwarr.services.instances import add_instance
     llamadas = _prueba_de_conexion(monkeypatch, {"ok": True})
 
     with pytest.raises(ValueError) as info:
@@ -146,7 +146,7 @@ def test_una_url_con_otro_esquema_se_mira_tal_cual_se_escribio(conn, monkeypatch
 
 
 def test_una_url_sin_esquema_sigue_valiendo_en_el_servicio(conn, monkeypatch):
-    from emuwarez_uploadrr.services.instances import add_instance
+    from emuwarr.services.instances import add_instance
     _prueba_de_conexion(monkeypatch, {"ok": True})
 
     iid = add_instance(conn, "sonarr", "Sonarr B", "otra:8989", "k", test_connection=False)
@@ -173,8 +173,8 @@ def test_una_url_con_usuario_y_clave_ya_guardada_se_puede_volver_a_guardar(conn,
 def test_an_old_url_kept_unchanged_does_not_come_back_over_another_edit(conn, monkeypatch, old):
     """Two forms open on an instance: one replaces the URL while the other, which sends the old one back unchanged, is
     being saved."""
-    from emuwarez_uploadrr.database import connect, db_path
-    from emuwarez_uploadrr.services import instances
+    from emuwarr.database import connect, db_path
+    from emuwarr.services import instances
     conn.execute("UPDATE instances SET url = ? WHERE id = ?", (old, RADARR))
     conn.commit()
     real = instances.get_instance
@@ -196,8 +196,8 @@ def test_an_old_url_kept_unchanged_does_not_come_back_over_another_edit(conn, mo
 def test_an_edit_checked_against_a_url_that_another_edit_replaced_is_refused(
         conn, client, auth_headers, monkeypatch, edit):
     """Through the API: the stored key is let through because the URL has not changed, and then it has."""
-    from emuwarez_uploadrr.database import connect, db_path
-    from emuwarez_uploadrr.services import instances
+    from emuwarr.database import connect, db_path
+    from emuwarr.services import instances
     real = instances.clave_para_el_destino
 
     def replaced_after_the_check(instance, **kw):

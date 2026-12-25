@@ -1,7 +1,7 @@
 """Un capítulo faltante no vacía lo técnico (códec, audio, subtítulos...) de su temporada ni de su serie."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.services import library
+from emuwarr.services import library
 
 from tests import arr_falso
 

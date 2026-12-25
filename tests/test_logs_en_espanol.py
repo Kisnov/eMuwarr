@@ -5,7 +5,7 @@ import ast
 import re
 from pathlib import Path
 
-APP = Path(__file__).resolve().parents[1] / "emuwarez_uploadrr"
+APP = Path(__file__).resolve().parents[1] / "emuwarr"
 _METHODS = {"debug", "info", "warning", "error", "exception", "critical", "log"}
 # Words no Spanish line has, common in an English one. Names (ffmpeg, Bearer…) are free.
 _ENGLISH = re.compile(

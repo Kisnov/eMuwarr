@@ -15,8 +15,8 @@ def _mock_tmdb_ok(monkeypatch):
     web/api/settings.py imports it at module load time, so PUT /settings
     needs the name patched where it was bound: web.api.settings."""
     ok = lambda *a, **k: {"ok": True, "service": "tmdb", "status": "connected", "message": "Conexión correcta"}
-    monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_tmdb_connection", ok)
-    monkeypatch.setattr("emuwarez_uploadrr.web.api.settings.test_tmdb_connection", ok)
+    monkeypatch.setattr("emuwarr.services.integration_tests.test_tmdb_connection", ok)
+    monkeypatch.setattr("emuwarr.web.api.settings.test_tmdb_connection", ok)
 
 
 def _seed_tmdb_key(client, auth_headers, monkeypatch, key="testkey12345"):
@@ -147,8 +147,8 @@ def test_put_updates_tmdb_api_key_when_provided(client, auth_headers, monkeypatc
 
 def test_put_rejects_invalid_tmdb_api_key(client, auth_headers, monkeypatch):
     fail = lambda *a, **k: {"ok": False, "service": "tmdb", "status": "invalid_key", "message": "API key de TMDb inválida o no autorizada"}
-    monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_tmdb_connection", fail)
-    monkeypatch.setattr("emuwarez_uploadrr.web.api.settings.test_tmdb_connection", fail)
+    monkeypatch.setattr("emuwarr.services.integration_tests.test_tmdb_connection", fail)
+    monkeypatch.setattr("emuwarr.web.api.settings.test_tmdb_connection", fail)
     resp = client.put("/api/settings", json={"tmdb_api_key": "bad_key"}, headers=auth_headers)
     assert resp.status_code == 422
 
@@ -158,8 +158,8 @@ def test_put_rejects_invalid_tmdb_api_key(client, auth_headers, monkeypatch):
 
 def test_put_empty_emu_api_key_keeps_the_saved_one(client, auth_headers, monkeypatch):
     ok = lambda *a, **k: {"ok": True, "service": "emuwarez", "status": "connected", "message": "Conexión correcta"}
-    monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection", ok)
-    monkeypatch.setattr("emuwarez_uploadrr.web.api.settings.test_emuwarez_connection", ok)
+    monkeypatch.setattr("emuwarr.services.integration_tests.test_emuwarez_connection", ok)
+    monkeypatch.setattr("emuwarr.web.api.settings.test_emuwarez_connection", ok)
     seed = client.put("/api/settings", json={"emu_api_key": "original_emu_key"}, headers=auth_headers)
     assert seed.status_code == 200
 
@@ -179,7 +179,7 @@ def test_put_empty_emu_api_key_keeps_the_saved_one(client, auth_headers, monkeyp
 # el endpoint acepta los cuatro y rechaza lo que no lo es.
 
 def test_los_cuatro_modos_de_pistas_se_guardan(client, auth_headers):
-    from emuwarez_uploadrr.services.mkv_remux import MODOS_PISTAS
+    from emuwarr.services.mkv_remux import MODOS_PISTAS
     for modo in MODOS_PISTAS:
         resp = client.put("/api/settings", json={"remux_track_mode": modo}, headers=auth_headers)
         assert resp.status_code == 200, (modo, resp.text)
@@ -195,8 +195,8 @@ def test_un_modo_de_pistas_inventado_se_rechaza(client, auth_headers):
 def test_el_ajuste_viejo_de_reordenar_se_deja_a_la_par(client, auth_headers):
     """Volver a una versión anterior lee `remux.reorder_tracks`, y
     encontrárselo congelado en el valor de antes sería peor que traducirlo."""
-    from emuwarez_uploadrr.database import connect, db_path
-    from emuwarez_uploadrr.services.settings import get_setting_canonical
+    from emuwarr.database import connect, db_path
+    from emuwarr.services.settings import get_setting_canonical
 
     def viejo():
         conn = connect(db_path())
@@ -212,9 +212,9 @@ def test_el_ajuste_viejo_de_reordenar_se_deja_a_la_par(client, auth_headers):
 
 
 def test_no_hacer_copias_reflink_va_apagado_y_se_guarda_en_la_clave_que_lee_la_cola(client, auth_headers):
-    from emuwarez_uploadrr.database import connect, db_path
-    from emuwarez_uploadrr.services.settings import get_setting_canonical
-    from emuwarez_uploadrr.services.upload_queue import AJUSTE_SIN_COPIAS_REFLINK
+    from emuwarr.database import connect, db_path
+    from emuwarr.services.settings import get_setting_canonical
+    from emuwarr.services.upload_queue import AJUSTE_SIN_COPIAS_REFLINK
 
     def guardado():
         conn = connect(db_path())
@@ -346,8 +346,8 @@ def test_clear_con_un_valor_nuevo_a_la_vez_deja_el_nuevo(client, auth_headers):
     }, headers=auth_headers).json()
     assert data["qbit_password_configured"] is True
     # La vieja también dejaba "configurada": se mira lo guardado.
-    from emuwarez_uploadrr.database import connect, get_setting_canonical
-    from emuwarez_uploadrr.web.runtime import _db_path
+    from emuwarr.database import connect, get_setting_canonical
+    from emuwarr.web.runtime import _db_path
     with connect(_db_path()) as conn:
         assert get_setting_canonical(conn, "qbit.password") == "otra-clave"
 
@@ -468,9 +468,9 @@ def test_una_url_de_qbit_sin_esquema_con_usuario_y_clave_tampoco_se_guarda(clien
 def test_setup_qbit_mira_la_url_sin_esquema_como_la_usara_el_cliente(isolated_db, mala, detalle):
     """The API refuses a URL without http(s):// first, but setup_qbit itself must not depend on that: build_base_url
     puts `http://` in front, so `admin:clave@nas` is a `user:password@` there and is judged that way."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.settings import get_setting_canonical
-    from emuwarez_uploadrr.web.services.setup_service import SetupError, setup_qbit
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.settings import get_setting_canonical
+    from emuwarr.web.services.setup_service import SetupError, setup_qbit
     conn = connect()
     init_db(conn)
     try:
@@ -484,9 +484,9 @@ def test_setup_qbit_mira_la_url_sin_esquema_como_la_usara_el_cliente(isolated_db
 
 @pytest.mark.parametrize("buena", ["qbit.lan:8080", "192.168.1.5:8080"])
 def test_setup_qbit_acepta_una_url_sin_esquema_valida(isolated_db, buena):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.settings import get_setting_canonical
-    from emuwarez_uploadrr.web.services.setup_service import setup_qbit
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.settings import get_setting_canonical
+    from emuwarr.web.services.setup_service import setup_qbit
     conn = connect()
     init_db(conn)
     try:
@@ -498,8 +498,8 @@ def test_setup_qbit_acepta_una_url_sin_esquema_valida(isolated_db, buena):
 
 def test_una_url_de_qbit_con_credenciales_ya_guardada_no_impide_guardar_lo_demas(client, auth_headers):
     """One saved by an earlier version: the settings form sends it back with every save, which must still work."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.settings import set_setting
     conn = connect()
     init_db(conn)
     set_setting(conn, "qbit.url", "http://admin:clave@qbit.lan:8080")
@@ -512,7 +512,7 @@ def test_una_url_de_qbit_con_credenciales_ya_guardada_no_impide_guardar_lo_demas
 
 
 def test_la_url_publica_de_qbit_no_es_un_secreto_ni_hay_que_pedirla_con_clear(client, auth_headers):
-    from emuwarez_uploadrr.services.settings import es_secreto
+    from emuwarr.services.settings import es_secreto
     assert not es_secreto("qbit.public_url")
     resp = client.put("/api/settings", json={"clear": ["qbit_public_url"]}, headers=auth_headers)
     assert resp.status_code == 422
@@ -520,8 +520,8 @@ def test_la_url_publica_de_qbit_no_es_un_secreto_ni_hay_que_pedirla_con_clear(cl
 
 def test_la_url_publica_de_qbit_viaja_en_la_copia_de_configuracion(client, auth_headers, tmp_path):
     """No lleva claves (el PUT las rechaza), así que va en la copia sin pedir `incluir_claves`."""
-    from emuwarez_uploadrr.services.backup_service import _vaciar_claves
-    from emuwarez_uploadrr.database import connect, db_path
+    from emuwarr.services.backup_service import _vaciar_claves
+    from emuwarr.database import connect, db_path
     client.put("/api/settings", json={"qbit_public_url": "https://qbit.midominio.es"}, headers=auth_headers)
     copia = tmp_path / "copia.db"
     origen = connect(db_path())
@@ -538,7 +538,7 @@ def test_la_url_publica_de_qbit_viaja_en_la_copia_de_configuracion(client, auth_
 
 def test_changing_the_excluded_groups_rematches_requests(client, auth_headers, monkeypatch):
     calls = []
-    monkeypatch.setattr("emuwarez_uploadrr.services.requests.rematch_in_background", lambda **_: calls.append(1))
+    monkeypatch.setattr("emuwarr.services.requests.rematch_in_background", lambda **_: calls.append(1))
     defaults = client.get("/api/settings", headers=auth_headers).json()
     assert (defaults["requests_exclude_groups"], defaults["requests_excluded_groups"]) == (
         True, "HDZ, TLD, TMD, HDTEAM, GSA")
@@ -553,9 +553,9 @@ def test_changing_the_excluded_groups_rematches_requests(client, auth_headers, m
 def test_a_save_checked_against_a_qbit_url_that_another_save_replaced_is_refused(
         client, auth_headers, monkeypatch, extra):
     """The form always sends the URL back: neither the old one returns, nor a password typed for it joins the new."""
-    from emuwarez_uploadrr.database import db
-    from emuwarez_uploadrr.services.settings import get_setting_canonical, leer_ajuste, set_setting
-    from emuwarez_uploadrr.web.api import settings as api
+    from emuwarr.database import db
+    from emuwarr.services.settings import get_setting_canonical, leer_ajuste, set_setting
+    from emuwarr.web.api import settings as api
     old = "http://admin:SECRETO@qbit.lan:8080"
     with db() as conn:
         set_setting(conn, "qbit.url", old)

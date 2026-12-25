@@ -113,7 +113,7 @@ Para programar, lee la [guía de contribución](.github/CONTRIBUTING.md), la [ar
 <details>
 <summary>Arrancar desde el código sin Docker</summary>
 
-Necesitas Python 3.12+, Node 26, MediaInfo, FFmpeg y MKVToolNix. Desde el repositorio instala las dependencias con `python -m pip install -e ".[web]" -r uploadrr/requirements.txt`. En `frontend/`, ejecuta `npm ci` y `npm run build`. Vuelve a la raíz y ejecuta `python emuwarez_uploader.py web serve --host 127.0.0.1 --port 9494`.
+Necesitas Python 3.12+, Node 26, MediaInfo, FFmpeg y MKVToolNix. Desde el repositorio instala las dependencias con `python -m pip install -e ".[web]" -r uploadrr/requirements.txt`. En `frontend/`, ejecuta `npm ci` y `npm run build`. Vuelve a la raíz y ejecuta `emuwarr web serve --host 127.0.0.1 --port 9494`.
 
 Para subir, copia `uploadrr/data/backup/example_config.yaml` a `uploadrr/data/config.yaml`. En Configuración, apunta la ruta de Uploadrr a la carpeta `uploadrr/` del repositorio.
 

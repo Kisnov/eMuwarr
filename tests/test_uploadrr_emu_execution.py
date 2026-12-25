@@ -10,8 +10,8 @@ import time
 
 from tests.hilos_de_subida import esperar_hilo_de_subida
 
-from emuwarez_uploadrr.database import db_path
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.database import db_path
+from emuwarr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     build_uploadrr_execution_command,
     get_upload_job,
@@ -89,7 +89,7 @@ def test_command_uses_real_emu_flags_not_legacy(db_conn, tmp_path):
 
 def _real_args(db_conn, tmp_path, item, proposal):
     """Del preflight a la ejecución: lo guardado en uploadrr_command_json es lo único que lee la segunda."""
-    from emuwarez_uploadrr.services.upload_preflight import build_uploadrr_command_preview
+    from emuwarr.services.upload_preflight import build_uploadrr_command_preview
 
     uploadrr_dir = tmp_path / "Uploadrr"
     uploadrr_dir.mkdir()
@@ -175,7 +175,7 @@ def test_un_fallo_al_guardar_el_log_no_cuelga_la_subida(db_conn, tmp_path, fake_
     nadie vaciaba la tubería y Uploadrr se quedaba bloqueado hasta el timeout."""
     import sqlite3
 
-    from emuwarez_uploadrr.services.upload_execution import ejecucion
+    from emuwarr.services.upload_execution import ejecucion
 
     monkeypatch.setenv("FAKE_UPLOADRR_LINES", "1000")
     original = ejecucion.append_upload_log
@@ -242,7 +242,7 @@ def test_dry_run_never_executes_subprocess(db_conn, tmp_path, fake_uploadrr_emu_
 
 
 def test_cancel_running_job_marks_cancelled(db_conn, tmp_path, fake_uploadrr_emu_dir, fake_uploadrr_python_path, monkeypatch):
-    from emuwarez_uploadrr.services.upload_execution import cancel_upload_job
+    from emuwarr.services.upload_execution import cancel_upload_job
 
     monkeypatch.setenv("FAKE_UPLOADRR_SLEEP", "0.5")
     prepared = tmp_path / "prepared.mkv"

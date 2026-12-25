@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db, db_path
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.database import connect, init_db, db_path
+from emuwarr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     PROGRESS_PHASES,
     compute_progress_phase,

@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services.tracker_rules import rules_for, rules_for_upload
-from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
+from emuwarr.database import connect, init_db
+from emuwarr.services import trackers
+from emuwarr.services.tracker_rules import rules_for, rules_for_upload
+from emuwarr.services.uploadrr_contract import build_uploadrr_emu_command
 
 UPLOADRR = Path(__file__).resolve().parents[1] / "uploadrr"
 

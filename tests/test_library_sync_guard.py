@@ -14,8 +14,8 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from emuwarez_uploadrr.services import library, scheduler
-from emuwarez_uploadrr.services.library import sync as library_sync
+from emuwarr.services import library, scheduler
+from emuwarr.services.library import sync as library_sync
 
 
 @pytest.fixture(autouse=True)
@@ -67,7 +67,7 @@ def test_guard_refuses_a_second_overlapping_sync():
 
 
 def test_scheduled_library_sync_skips_when_a_sync_is_already_running(isolated_db):
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
     conn = connect(db_path())
     init_db(conn)
     with library._lib_sync_guard():
@@ -130,7 +130,7 @@ def test_background_sync_thread_failure_releases_reservation(client, auth_header
 
 
 def test_background_sync_db_open_failure_can_be_retried(client, auth_headers, deferred_sync_workers, monkeypatch):
-    from emuwarez_uploadrr import database
+    from emuwarr import database
 
     original_connect = database.connect
     fail_open = False

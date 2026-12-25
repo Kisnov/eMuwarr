@@ -7,13 +7,13 @@ import os
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.integrations import tmdb
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import library, media_info_service
-from emuwarez_uploadrr.services.instances import add_instance, get_instance, list_instances
-from emuwarez_uploadrr.services.library import carpeta
-from emuwarez_uploadrr.services.settings import set_setting_canonical
+from emuwarr.database import connect, init_db
+from emuwarr.integrations import tmdb
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import library, media_info_service
+from emuwarr.services.instances import add_instance, get_instance, list_instances
+from emuwarr.services.library import carpeta
+from emuwarr.services.settings import set_setting_canonical
 from tests.segundo_plano import lanzar
 
 PELI = "Oppenheimer.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
@@ -165,7 +165,7 @@ def test_identificar_la_serie_llega_a_sus_capitulos(conn, instancia, lecturas, b
 
 
 def test_el_pack_de_carpeta_pide_la_ficha_y_la_temporada_entera(conn, instancia, lecturas, busquedas, fichas):
-    from emuwarez_uploadrr.services.season_pack import _get_season_episodes
+    from emuwarr.services.season_pack import _get_season_episodes
     _escanear(conn, instancia)
     temporada = _filas(conn, instancia)["season:shogun:2024:1080p:1"]
     serie = _filas(conn, instancia)["serie:shogun:2024:1080p"]
@@ -184,7 +184,7 @@ def test_el_pack_de_carpeta_pide_la_ficha_y_la_temporada_entera(conn, instancia,
 
 
 def test_sin_identificar_no_se_sube(conn, instancia, lecturas, busquedas):
-    from emuwarez_uploadrr.services.upload_preflight import validate_upload_preconditions
+    from emuwarr.services.upload_preflight import validate_upload_preconditions
     _escanear(conn, instancia)
     peli = _filas(conn, instancia)[f"peli:{PELI}"]
     errores = validate_upload_preconditions(peli, conn=conn)["errors"]
@@ -209,7 +209,7 @@ def _estado(conn, instancia, external_id):
 
 def test_lo_que_sale_de_la_carpeta_se_quita_y_vaciarla_pide_confirmacion(
         conn, instancia, carpeta_dir, lecturas, busquedas):
-    from emuwarez_uploadrr.services.instances import last_syncs
+    from emuwarr.services.instances import last_syncs
     _escanear(conn, instancia)
     (carpeta_dir / CAPITULOS[1]).unlink()
     _escanear(conn, instancia)
@@ -278,7 +278,7 @@ def test_un_disco_montado_dentro_que_no_esta_no_se_poda(
         conn, instancia, carpeta_dir, lecturas, busquedas, fichas, sin_punto_de_montaje):
     import shutil
 
-    from emuwarez_uploadrr.services.season_pack import build_season_pack_plan
+    from emuwarr.services.season_pack import build_season_pack_plan
     _escanear(conn, instancia)
     serie = _filas(conn, instancia)["serie:shogun:2024:1080p"]
     carpeta.identificar(conn, serie["id"], "126308")
@@ -327,7 +327,7 @@ def test_confirmar_menos_de_los_que_hay_retenidos_no_quita_ninguno(conn, instanc
 
 
 def _retenidos(conn, instancia):
-    from emuwarez_uploadrr.database import get_json_state
+    from emuwarr.database import get_json_state
     return (get_json_state(conn, carpeta.RETENIDOS.format(instancia.id)) or {}).get("ids")
 
 
@@ -337,7 +337,7 @@ def _sin_series(conn, instancia):
 
 def test_lo_retenido_sigue_retenido_aunque_vuelva_un_video(conn, instancia, carpeta_dir, lecturas, busquedas):
     """A share or pool that is still out when one video is back: the rest stay held, even on the folder's own device."""
-    from emuwarez_uploadrr.services.instances import remove_instance
+    from emuwarr.services.instances import remove_instance
     _escanear(conn, instancia)
     peli = (carpeta_dir / PELI).read_bytes()
     for rel in (PELI, *CAPITULOS):
@@ -669,7 +669,7 @@ def test_un_fichero_o_capitulo_con_otra_ruta_guardada_que_el_escaneo_encuentra_n
 
 
 def _mover(conn, instancia, ruta):
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     update_instance(conn, instancia.id, url=str(ruta))
 
 
@@ -884,8 +884,8 @@ def test_no_se_confirma_con_una_sincronizacion_en_marcha(conn, instancia, monkey
 
 def test_un_fichero_con_varios_capitulos_no_se_sube_todavia(
         conn, instancia, carpeta_dir, lecturas, busquedas, fichas):
-    from emuwarez_uploadrr.services.season_pack import _get_season_episodes
-    from emuwarez_uploadrr.services.upload_preflight import validate_upload_preconditions
+    from emuwarr.services.season_pack import _get_season_episodes
+    from emuwarr.services.upload_preflight import validate_upload_preconditions
     doble = f"{PACK}/Shogun.2024.S01E03-E04.1080p.DSNP.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
     (carpeta_dir / doble).write_bytes(b"x")
     _escanear(conn, instancia)
@@ -976,7 +976,7 @@ def test_probar_carpeta_con_una_subcarpeta_que_no_se_puede_leer(conn, carpeta_di
 
 def test_el_escaneo_no_ve_enlaces_rotos_ficheros_de_mac_ni_la_carpeta_de_subidas(
         conn, instancia, carpeta_dir, monkeypatch, lecturas, busquedas):
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
     (carpeta_dir / f"._{PELI}").write_bytes(b"x")
     (carpeta_dir / "Roto.2020.1080p.WEB-DL.H.264-GRUPO.mkv").symlink_to(carpeta_dir / "no-existe.mkv")
     subidas = carpeta_dir / "subidas"
@@ -991,7 +991,7 @@ def test_el_escaneo_no_ve_enlaces_rotos_ficheros_de_mac_ni_la_carpeta_de_subidas
 
 def test_la_carpeta_de_subidas_no_vale_como_carpeta_manual_pero_una_de_dentro_si(conn, tmp_path, monkeypatch):
     """Sus enlaces saldrían como elementos y renombrar uno se lo quitaba al torrent que lo siembra."""
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
     subidas = tmp_path / "uploads"
     (subidas / "Up").mkdir(parents=True)
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(subidas))
@@ -1021,7 +1021,7 @@ def test_capitulos_sin_resolucion_en_el_nombre_se_separan_por_la_del_fichero(
 def test_otra_carpeta_con_el_mismo_nombre_no_hereda_la_ficha(
         conn, instancia, carpeta_dir, tmp_path, lecturas, busquedas, fichas):
     import shutil
-    from emuwarez_uploadrr.services.instances import update_instance
+    from emuwarr.services.instances import update_instance
     _escanear(conn, instancia)
     carpeta.identificar(conn, _filas(conn, instancia)[f"peli:{PELI}"]["id"], "872585")
     movida = tmp_path / "movida"
@@ -1072,7 +1072,7 @@ def test_el_pack_pide_cada_capitulo_no_cuantos_hay():
 
 
 def test_reconstruir_instancias_no_reutiliza_el_id_de_una_borrada(isolated_db):
-    from emuwarez_uploadrr import database
+    from emuwarr import database
     c = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(c)
     for nombre in ("a", "b"):
@@ -1254,7 +1254,7 @@ def test_un_fichero_encontrado_solo_avala_su_disco_si_sigue_en_el(
 
 def test_reescanear_con_videos_retenidos_cuenta_como_escaneada(monkeypatch):
     """After a prepared file, the folder is scanned again: videos it holds back don't make that rescan a failure."""
-    from emuwarez_uploadrr.services.library import resync, sync
+    from emuwarr.services.library import resync, sync
 
     def con_retenidos(conn, instance_id):
         raise library.RemovalsHeld("retenidos", 0, 1, 1)

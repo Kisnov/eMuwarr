@@ -1,6 +1,6 @@
 # eMuwarr
 
-FastAPI and SQLite (`emuwarez_uploadrr/`) sync Radarr/Sonarr, compare UNIT3D catalogs and run Uploadrr.
+FastAPI and SQLite (`emuwarr/`) sync Radarr/Sonarr, compare UNIT3D catalogs and run Uploadrr.
 The React/Vite/TypeScript UI (`frontend/`) ships in the same image. For work in `uploadrr/` or across
 the subprocess boundary, also read [Uploadrr instructions](uploadrr/AGENTS.md).
 

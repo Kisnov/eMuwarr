@@ -16,7 +16,7 @@ import pathlib
 import re
 import tokenize
 
-RAIZ = pathlib.Path(__file__).resolve().parents[1] / "emuwarez_uploadrr"
+RAIZ = pathlib.Path(__file__).resolve().parents[1] / "emuwarr"
 
 
 def _codigo_sin_comentarios(src: str) -> str:
@@ -43,7 +43,7 @@ def _medir(ruta: pathlib.Path) -> tuple[int, int]:
 
 def test_legacy_no_existe():
     assert not (RAIZ / "legacy.py").exists(), (
-        "ha vuelto emuwarez_uploadrr/legacy.py. Si es a propósito, este test "
+        "ha vuelto emuwarr/legacy.py. Si es a propósito, este test "
         "sobra; si no, algo lo ha recuperado de git."
     )
 

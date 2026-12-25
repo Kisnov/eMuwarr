@@ -7,9 +7,9 @@ import sqlite3
 
 import pytest
 
-from emuwarez_uploadrr import database
-from emuwarez_uploadrr.database import SCHEMA_VERSION, TRACKER_POR_DEFECTO, db, olvidar_esquema, set_state
-from emuwarez_uploadrr.services import trackers
+from emuwarr import database
+from emuwarr.database import SCHEMA_VERSION, TRACKER_POR_DEFECTO, db, olvidar_esquema, set_state
+from emuwarr.services import trackers
 
 
 @pytest.fixture(autouse=True)
@@ -194,8 +194,8 @@ def test_si_falla_a_medias_no_queda_nada_rehecho(monkeypatch):
 def test_lo_que_se_escribe_hoy_va_a_emuwarez():
     from datetime import datetime
 
-    from emuwarez_uploadrr.models import RequestItem
-    from emuwarez_uploadrr.services import profile_history, requests
+    from emuwarr.models import RequestItem
+    from emuwarr.services import profile_history, requests
 
     with db() as conn:
         # Una petición de otro tracker con el mismo id, creada antes: el upsert no la toca ni devuelve su id.
@@ -221,7 +221,7 @@ def test_lo_que_se_escribe_hoy_va_a_emuwarez():
 # ---- lo que sincroniza eMuwarez solo toca filas de eMuwarez ----
 
 def test_el_catalogo_de_emuwarez_no_pisa_ni_cuenta_el_de_otro_tracker():
-    from emuwarez_uploadrr.services import emu_catalog
+    from emuwarr.services import emu_catalog
 
     with db() as conn:
         conn.execute("INSERT INTO emu_catalog (tracker, torrent_id, category, tmdb_id, name) "
@@ -240,8 +240,8 @@ def test_el_catalogo_de_emuwarez_no_pisa_ni_cuenta_el_de_otro_tracker():
 
 
 def test_sincronizar_las_peticiones_de_emuwarez_no_borra_las_de_otro_tracker(monkeypatch):
-    from emuwarez_uploadrr.services import requests as reqs
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services import requests as reqs
+    from emuwarr.services.settings import set_setting
 
     fila = {"id": 1, "name": "Pedida", "category_id": 1, "tmdb": 550, "status": "unfilled", "bounty": "10.00",
             "created": "2025-01-01T00:00:00+00:00"}
@@ -263,7 +263,7 @@ def test_sincronizar_las_peticiones_de_emuwarez_no_borra_las_de_otro_tracker(mon
 def test_tu_usuario_de_emuwarez_no_te_hace_dueno_de_la_reclamacion_de_otro_tracker():
     import json
 
-    from emuwarez_uploadrr.services.compatibility import estado_emu_de, reclamada_por
+    from emuwarr.services.compatibility import estado_emu_de, reclamada_por
 
     raw = json.dumps({"claimed": True, "claimed_by": "yo"})
     mia = {"tracker": "emu", "emu_status": "claimed", "raw_json": raw}

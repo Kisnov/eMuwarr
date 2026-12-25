@@ -7,11 +7,11 @@ import threading
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, get_state, init_db
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import emu_catalog
-from emuwarez_uploadrr.services import requests as reqs
-from emuwarez_uploadrr.services.settings import set_setting
+from emuwarr.database import connect, db_path, get_state, init_db
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import emu_catalog
+from emuwarr.services import requests as reqs
+from emuwarr.services.settings import set_setting
 
 CATALOGO = "Se está sincronizando el catálogo; vuelve a probar cuando termine."
 SUBIDA = "Hay una subida en marcha; vuelve a probar cuando termine."
@@ -77,7 +77,7 @@ def test_una_subida_en_cola_no_para_la_sincronizacion(db_conn, fetch):
 
 
 def test_los_estados_en_marcha_son_los_activos_menos_la_cola():
-    from emuwarez_uploadrr.services.upload_states import ACTIVE_JOB_STATUSES
+    from emuwarr.services.upload_states import ACTIVE_JOB_STATUSES
     assert emu_catalog.ESTADOS_EN_MARCHA == ACTIVE_JOB_STATUSES - {"queued"}
 
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from emuwarez_uploadrr.services import media_info_service as svc
+from emuwarr.services import media_info_service as svc
 
 
 def _fake_mediainfo_json():
@@ -329,7 +329,7 @@ def test_multi_shortcut_still_applies(tmp_path):
 def test_un_mediainfo_colgado_no_bloquea(tmp_path, monkeypatch):
     """Sin timeout, un montaje colgado dejaba la petición (o la cola) esperando."""
     import subprocess
-    from emuwarez_uploadrr.services import media_probe
+    from emuwarr.services import media_probe
 
     def colgado(*a, **k):
         assert k.get("timeout"), "mediainfo se lanza sin timeout"

@@ -1,9 +1,9 @@
-"""Tests for emuwarez_uploadrr/services/compatibility.py — Phase 5B."""
+"""Tests for emuwarr/services/compatibility.py — Phase 5B."""
 from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.compatibility import (
+from emuwarr.services.compatibility import (
     normalize_title,
     compact_title,
     parse_resolution,
@@ -557,14 +557,14 @@ def test_availability_only_downgrades_compatible():
 # ---------------------------------------------------------------------------
 
 def test_peor_resolucion_y_fuente():
-    from emuwarez_uploadrr.services.compatibility import peor_resolucion, peor_source
+    from emuwarr.services.compatibility import peor_resolucion, peor_source
     assert peor_resolucion(["2160p", "1080p", "1080p"]) == "1080p"
     assert peor_source(["BluRay", "WEB-DL", "WEB-DL"]) == "WEB-DL"
     assert peor_source(["Remux", "WEBRip", "BluRay"]) == "WEBRip"
 
 
 def test_peor_valor_sin_datos_o_con_uno_desconocido_es_none():
-    from emuwarez_uploadrr.services.compatibility import peor_resolucion, peor_source
+    from emuwarr.services.compatibility import peor_resolucion, peor_source
     assert peor_resolucion([]) is None and peor_source([]) is None
     assert peor_resolucion(["1080p", None]) is None
     assert peor_source(["WEB-DL", "algo raro"]) is None
@@ -642,7 +642,7 @@ def _reclamada(claimed_by="__sin__", **extra):
 
 
 def test_reclamante_lee_el_claimed_by_del_raw_json():
-    from emuwarez_uploadrr.services.compatibility import reclamante
+    from emuwarr.services.compatibility import reclamante
     assert reclamante(_reclamada("Gabriel")) == "gabriel"
     assert reclamante(_reclamada({"username": " Gabriel "})) == "gabriel"
     assert reclamante(_reclamada({"name": "Ana"})) == "ana"
@@ -650,14 +650,14 @@ def test_reclamante_lee_el_claimed_by_del_raw_json():
 
 @pytest.mark.parametrize("claimed_by", ["__sin__", None, "", 77, {"id": 77}])
 def test_reclamante_desconocido_si_no_viene_o_es_un_id(claimed_by):
-    from emuwarez_uploadrr.services.compatibility import reclamante
+    from emuwarr.services.compatibility import reclamante
     assert reclamante(_reclamada(claimed_by)) is None
     assert reclamante(_make_req(raw_json="no es json")) is None
     assert reclamante(_make_req()) is None
 
 
 def test_reclamada_por_ti_por_otro_o_desconocido():
-    from emuwarez_uploadrr.services.compatibility import reclamada_por
+    from emuwarr.services.compatibility import reclamada_por
     assert reclamada_por(_reclamada("GABRIEL"), "gabriel") == "ti"
     assert reclamada_por(_reclamada("Ana"), "Gabriel") == "otro"
     assert reclamada_por(_reclamada(), "Gabriel") == "desconocido"

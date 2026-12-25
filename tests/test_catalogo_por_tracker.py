@@ -8,13 +8,13 @@ import time
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, get_state, init_db
-from emuwarez_uploadrr.integrations import limitador_compartido as lc
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.integrations.emu_limitador import Limitador
-from emuwarez_uploadrr.services import emu_catalog as ec
-from emuwarez_uploadrr.services.settings import set_setting
-from emuwarez_uploadrr.services.trackers import EMU, NOBS
+from emuwarr.database import connect, db_path, get_state, init_db
+from emuwarr.integrations import limitador_compartido as lc
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.integrations.emu_limitador import Limitador
+from emuwarr.services import emu_catalog as ec
+from emuwarr.services.settings import set_setting
+from emuwarr.services.trackers import EMU, NOBS
 
 
 @pytest.fixture
@@ -234,7 +234,7 @@ def test_new_only_rereads_a_margin_and_counts_only_past_the_known_id(db_conn, de
 
 def test_a_catalog_stored_without_its_highest_id_is_not_walked_whole_again(db_conn, descargas):
     """Rows from before the max-id bookkeeping give the baseline: an «only new» read stays one."""
-    from emuwarez_uploadrr.database import set_state
+    from emuwarr.database import set_state
     descargas.torrents = {"EMU": [_peli(2, 8), _peli(1, 7)]}
     ec.sync_emu_catalog(db_conn, force=True, mode="full")
     set_state(db_conn, ec._clave(ec.MAX_ID_STATE_KEY, ec.EMU), "")
@@ -276,7 +276,7 @@ def test_series_categories_are_each_trackers_own():
 def test_series_categories_take_tokens_in_any_case(monkeypatch):
     """Uploadrr upper-cases the tokens, so the app must not depend on their case either."""
     import json
-    from emuwarez_uploadrr.integrations import emu
+    from emuwarr.integrations import emu
     tabla = {"categories": [{"id": 2, "label": "Shows", "tokens": ["TV"]}, {"id": 3, "label": "Mixta", "tokens": ["TV_ANIME", "movie"]}],
              "types": [], "resolutions": []}
     monkeypatch.setattr(emu, "files_as_read", lambda: {"X.json": json.dumps(tabla).encode("utf-8")})

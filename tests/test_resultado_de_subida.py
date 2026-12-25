@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from emuwarez_uploadrr.services.upload_execution import (
+from emuwarr.services.upload_execution import (
     _notify_upload_completed,
     _notify_upload_failed,
     _run_uploadrr_subprocess,
@@ -195,9 +195,9 @@ def _bloqueada(*_a, **_k):
 
 
 @pytest.mark.parametrize("paso", [
-    "emuwarez_uploadrr.services.upload_execution.ejecucion.mark_phase_done",       # _record_qbit_phase
-    "emuwarez_uploadrr.services.upload_execution.ejecucion.qbit_configurado",      # the 'finalizing' marker
-    "emuwarez_uploadrr.services.upload_execution.ejecucion.create_upload_artifact",
+    "emuwarr.services.upload_execution.ejecucion.mark_phase_done",       # _record_qbit_phase
+    "emuwarr.services.upload_execution.ejecucion.qbit_configurado",      # the 'finalizing' marker
+    "emuwarr.services.upload_execution.ejecucion.create_upload_artifact",
 ])
 def test_un_fallo_de_la_base_tras_subir_no_la_da_por_fallida(db_conn, tmp_path, paso):
     jid = _job(db_conn, "ready")
@@ -212,7 +212,7 @@ def test_un_fallo_de_la_base_tras_subir_no_la_da_por_fallida(db_conn, tmp_path, 
 
 
 def test_un_fallo_del_registro_tras_completarla_no_la_da_por_fallida(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution import ejecucion
+    from emuwarr.services.upload_execution import ejecucion
 
     real = ejecucion.append_upload_log
 
@@ -232,7 +232,7 @@ def test_un_fallo_del_registro_tras_completarla_no_la_da_por_fallida(db_conn, tm
 def test_la_excepcion_inesperada_no_pisa_una_subida_ya_terminada(db_conn, tmp_path):
     """The unexpected-exception handler only writes from a status that is not final: here a step after the job
     completed raises."""
-    from emuwarez_uploadrr.services.upload_execution import ejecucion
+    from emuwarr.services.upload_execution import ejecucion
 
     jid = _job(db_conn, "ready")
     with patch.object(ejecucion, "_check_trailer_and_log", side_effect=RuntimeError("boom")):
@@ -250,8 +250,8 @@ def _fase_qbit(conn, jid):
 
 
 @pytest.mark.parametrize("gancho", [
-    "emuwarez_uploadrr.services.seeding_qbit.olvidar_cache",
-    "emuwarez_uploadrr.services.request_readiness.refresh_after_upload",
+    "emuwarr.services.seeding_qbit.olvidar_cache",
+    "emuwarr.services.request_readiness.refresh_after_upload",
 ])
 def test_un_paso_tras_guardarla_completada_que_falla_siempre_no_le_quita_el_aviso(db_conn, tmp_path, gancho):
     """A hook that fails every time after the `completed` commit is only logged: the upload still records its
@@ -269,7 +269,7 @@ def test_un_paso_tras_guardarla_completada_que_falla_siempre_no_le_quita_el_avis
 def test_un_final_que_falla_tras_guardar_completada_sigue_por_la_completada(db_conn, tmp_path):
     """Finalization raises every time after committing `completed`: the row says it is completed, so the completion
     side (qBittorrent phase, notice) runs instead of the failure path."""
-    from emuwarez_uploadrr.services.upload_execution import ejecucion
+    from emuwarr.services.upload_execution import ejecucion
 
     real = ejecucion._finalize_job_status
 
@@ -294,7 +294,7 @@ def test_un_final_que_falla_tras_guardar_completada_sigue_por_la_completada(db_c
 def test_un_final_que_no_llega_a_guardarse_sigue_dandola_por_fallida(db_conn, tmp_path, salida, url, torrent_id):
     """The other side: both attempts fail before the commit, so the row is not completed and the failure path runs.
     The tracker did accept it: the row and its notice say so, and it can't be sent again as if it hadn't."""
-    from emuwarez_uploadrr.services.upload_execution import ejecucion
+    from emuwarr.services.upload_execution import ejecucion
 
     real = ejecucion._finalize_job_status
 
@@ -317,7 +317,7 @@ def test_un_final_que_no_llega_a_guardarse_sigue_dandola_por_fallida(db_conn, tm
 def test_la_fase_de_qbittorrent_se_apunta_al_segundo_intento(db_conn, tmp_path, veces, fase):
     """«Reenviar» is offered by the failed phase: a write that fails once is repeated; twice, the upload stays
     completed with its notice."""
-    from emuwarez_uploadrr.services.upload_execution import ejecucion
+    from emuwarr.services.upload_execution import ejecucion
 
     real, fallos = ejecucion.mark_phase_failed, []
 
@@ -348,7 +348,7 @@ def _sin_registro_de_errores(real):
 def test_un_timeout_sin_poder_registrarlo_no_pierde_su_aviso(db_conn, tmp_path):
     """Already failed when its log line can't be written: the handler of unexpected errors leaves a finished job
     alone, so the notice has to go out here."""
-    from emuwarez_uploadrr.services.upload_execution import ejecucion
+    from emuwarr.services.upload_execution import ejecucion
 
     jid = _job(db_conn, "ready")
     with patch.object(ejecucion, "_leer_y_esperar", return_value=(-9, True, [], [])), \
@@ -361,8 +361,8 @@ def test_un_timeout_sin_poder_registrarlo_no_pierde_su_aviso(db_conn, tmp_path):
 
 
 def test_una_aprobacion_caducada_sin_poder_registrarla_no_pierde_su_aviso(db_conn, tmp_path):
-    from emuwarez_uploadrr.services import intake_folder
-    from emuwarez_uploadrr.services.upload_execution import ejecucion
+    from emuwarr.services import intake_folder
+    from emuwarr.services.upload_execution import ejecucion
 
     jid = _job(db_conn, "ready")
     db_conn.execute("UPDATE upload_jobs SET intake_approval = '{}' WHERE id = ?", (jid,))

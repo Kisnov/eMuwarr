@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.services import batches
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.upload_execution import _finalize_job_status, _notify_upload_failed
+from emuwarr.services import batches
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.upload_execution import _finalize_job_status, _notify_upload_failed
 
 pytestmark = pytest.mark.usefixtures("emu_key")
 
@@ -28,7 +28,7 @@ PARADO = f"Lote parado: 5 fallos seguidos por «{MOTIVO}»"
 @pytest.fixture
 def retiradas(monkeypatch):
     """Lo que se saca de la puerta de «Subidas en paralelo», con el estado de cada una en ese momento."""
-    from emuwarez_uploadrr.database import connect
+    from emuwarr.database import connect
     hechas: list[tuple[int, str]] = []
 
     def retirar(job_id: int) -> None:
@@ -76,7 +76,7 @@ def _avisos(conn, titulo: str | None = None) -> list[dict]:
 
 
 def _modo(conn, modo: str) -> None:
-    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    from emuwarr.services.settings import escribir_ajuste
     escribir_ajuste(conn, "notify_lote_modo", modo)
     conn.commit()
 
@@ -335,7 +335,7 @@ def test_second_evaluation_finds_nothing_left_to_stop(db_conn, retiradas):
 
 
 def test_if_cancelling_one_fails_the_rest_stop_and_that_one_stops_later(db_conn, retiradas, monkeypatch):
-    from emuwarez_uploadrr.services import upload_states
+    from emuwarr.services import upload_states
     marcha, cola = _lote(db_conn, en_marcha=6, en_cola=3)
     escribir = upload_states.escribir_estado
     rota = {cola[1]}
@@ -388,7 +388,7 @@ def test_per_batch_with_one_still_uploading_summary_waits_and_counts_it(db_conn,
     assert _avisos(db_conn) == [], "con una subiendo, el lote aún no ha terminado"
 
     _completar(db_conn, marcha[5])
-    from emuwarez_uploadrr.services.upload_execution import _notify_upload_completed
+    from emuwarr.services.upload_execution import _notify_upload_completed
     _notify_upload_completed(marcha[5], None)
 
     avisos = _avisos(db_conn)
@@ -402,7 +402,7 @@ def test_per_batch_with_one_still_uploading_summary_waits_and_counts_it(db_conn,
 
 @pytest.fixture(autouse=True)
 def _biblioteca_en_tmp(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import uploadrr_contract
+    from emuwarr.services import uploadrr_contract
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
 
 
@@ -490,7 +490,7 @@ LISTO = {"checks": [{"id": "accesible", "label": "El archivo es accesible", "sta
 def test_if_first_ones_fail_while_enqueuing_the_rest_is_skipped(db_conn, tmp_path, monkeypatch, retiradas):
     """Los cinco primeros fallan nada más crearse (desde el mismo hilo que encola, así que el freno entra con el
     candado ya cogido): no hay nada en cola que parar, pero los dos últimos ya no se crean."""
-    from emuwarez_uploadrr.services import upload_checks
+    from emuwarr.services import upload_checks
     monkeypatch.setattr(uq, "_season_upload_preconditions", lambda conn, *_tracker: [])
     monkeypatch.setattr(upload_checks, "run_upload_checks", lambda conn, item_id, scope="all", **kw: LISTO)
     encolar = uq.queue_upload_for_item
@@ -513,7 +513,7 @@ def test_if_first_ones_fail_while_enqueuing_the_rest_is_skipped(db_conn, tmp_pat
 
 
 def test_without_streak_enqueue_batch_skips_nothing(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_checks
+    from emuwarr.services import upload_checks
     monkeypatch.setattr(uq, "_season_upload_preconditions", lambda conn, *_tracker: [])
     monkeypatch.setattr(upload_checks, "run_upload_checks", lambda conn, item_id, scope="all", **kw: LISTO)
     items = [_peli(db_conn, tmp_path, t) for t in "ABC"]
@@ -522,8 +522,8 @@ def test_without_streak_enqueue_batch_skips_nothing(db_conn, tmp_path, monkeypat
 
 
 def test_if_a_tracker_stops_while_enqueuing_the_others_continue(db_conn, tmp_path, monkeypatch, retiradas):
-    from emuwarez_uploadrr.services import upload_checks
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services import upload_checks
+    from emuwarr.services.settings import set_setting
     monkeypatch.setattr(uq, "_season_upload_preconditions", lambda conn, *_tracker: [])
     monkeypatch.setattr(upload_checks, "run_upload_checks", lambda conn, item_id, scope="all", **kw: LISTO)
     set_setting(db_conn, "nobs.api_key", "clave")
@@ -549,8 +549,8 @@ def test_if_a_tracker_stops_while_enqueuing_the_others_continue(db_conn, tmp_pat
 
 def _lote_a_dos_trackers(db_conn, tmp_path, monkeypatch, despues_de_encolar):
     """Seis películas a eMuwarez y N.O.B.S; `despues_de_encolar(job_id, tracker, n)` corre tras crear cada trabajo."""
-    from emuwarez_uploadrr.services import upload_checks
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services import upload_checks
+    from emuwarr.services.settings import set_setting
     monkeypatch.setattr(uq, "_season_upload_preconditions", lambda conn, *_tracker: [])
     monkeypatch.setattr(upload_checks, "run_upload_checks", lambda conn, item_id, scope="all", **kw: LISTO)
     set_setting(db_conn, "nobs.api_key", "clave")

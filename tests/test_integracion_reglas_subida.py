@@ -9,11 +9,11 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.season_pack import build_season_pack_plan
-from emuwarez_uploadrr.services.settings import set_setting
-from emuwarez_uploadrr.services.upload_execution import build_uploadrr_execution_command
+from emuwarr.services import trackers
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.season_pack import build_season_pack_plan
+from emuwarr.services.settings import set_setting
+from emuwarr.services.upload_execution import build_uploadrr_execution_command
 
 
 pytestmark = pytest.mark.usefixtures("no_english_title")
@@ -21,7 +21,7 @@ pytestmark = pytest.mark.usefixtures("no_english_title")
 
 @pytest.fixture(autouse=True)
 def _biblioteca_en_tmp(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import upload_folder, uploadrr_contract
+    from emuwarr.services import upload_folder, uploadrr_contract
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
     # La carpeta de subidas de serie (/config/Uploadrr/uploads) no se puede escribir en CI: sin esto la comprobación
     # «carpeta_subida» falla antes que la de idiomas.
@@ -31,7 +31,7 @@ def _biblioteca_en_tmp(tmp_path, monkeypatch):
 
 @pytest.fixture
 def db_conn(isolated_db, tmp_path):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     (tmp_path / "U").mkdir()
@@ -71,7 +71,7 @@ def _argv_del_trabajo(conn, job_id):
 
 
 def _listo(conn, item_id, tracker, monkeypatch, season_overrides=None):
-    from emuwarez_uploadrr.services import upload_preflight
+    from emuwarr.services import upload_preflight
     # Las precondiciones del fichero (rutas, nomenclatura) no son de este test.
     monkeypatch.setattr(upload_preflight, "validate_upload_preconditions", lambda *a, **k: {"ok": True, "errors": []})
     job_id = _trabajo(conn, item_id, tracker)
@@ -144,8 +144,8 @@ def test_y_si_los_idiomas_cambian_despues_de_encolar_falla_antes_de_lanzar(db_co
 
 def test_an_iso_without_stored_languages_passes_the_checks_and_queues_for_nobs(db_conn, tmp_path, monkeypatch):
     """Radarr leaves an ISO without languages: the checks and the enqueue rules both read them from the disc."""
-    from emuwarez_uploadrr.services import media_info_service
-    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    from emuwarr.services import media_info_service
+    from emuwarr.services.upload_checks import run_upload_checks
     monkeypatch.setattr(media_info_service, "read_media_info_summary",
                         lambda p: {"audio_languages": "ESP / ENG", "subtitle_languages": None})
     monkeypatch.setattr(uq, "_lanzar_trabajo", lambda job_id: None)
@@ -166,7 +166,7 @@ def test_emuwarez_sigue_encolando_como_siempre(db_conn, tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_las_comprobaciones_de_un_anime_para_nobs_usan_su_norma(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_checks import run_upload_checks
+    from emuwarr.services.upload_checks import run_upload_checks
     iid = _peli(db_conn, tmp_path, "es-419 / jpn", mal_id="5114")
     nobs = {c["id"]: c for c in run_upload_checks(db_conn, iid, scope="content", tracker="nobs")["checks"]}
     emu = {c["id"]: c for c in run_upload_checks(db_conn, iid, scope="content")["checks"]}
@@ -236,7 +236,7 @@ def test_un_capitulo_que_milnueve_no_admite_bloquea_el_pack_con_su_mensaje(db_co
 
 
 def test_el_pack_a_milnueve_llega_al_argv_con_su_variante(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import source_assistant
+    from emuwarr.services import source_assistant
     monkeypatch.setattr(source_assistant, "get_tmdb_available_providers", lambda *a, **kw: [])
     temporada = _temporada(db_conn, tmp_path, ["es-419", "es-419"])
     ok, job_id = _listo(db_conn, temporada, "mnv", monkeypatch)
@@ -359,8 +359,8 @@ def _por_tracker(filas):
 
 
 def test_la_elegibilidad_de_un_anime_solo_en_catalan_lo_deja_solo_a_milnueve(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.library import get_library_item
-    from emuwarez_uploadrr.services.tracker_rules import eligibility
+    from emuwarr.services.library import get_library_item
+    from emuwarr.services.tracker_rules import eligibility
     temporada = _anime_solo_en_catalan(db_conn, tmp_path)
     r = eligibility(db_conn, get_library_item(db_conn, temporada))
     pack = _por_tracker(r["trackers"])
@@ -397,8 +397,8 @@ def test_la_api_de_elegibilidad_y_el_plan_del_pack_por_tracker(db_conn, tmp_path
 
 
 def test_solo_con_emuwarez_la_elegibilidad_es_la_de_siempre(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.library import get_library_item
-    from emuwarez_uploadrr.services.tracker_rules import eligibility
+    from emuwarr.services.library import get_library_item
+    from emuwarr.services.tracker_rules import eligibility
     for clave in ("nobs.api_key", "mnv.api_key"):
         set_setting(db_conn, clave, "")
     db_conn.commit()
@@ -418,7 +418,7 @@ def test_solo_con_emuwarez_la_elegibilidad_es_la_de_siempre(db_conn, tmp_path):
 @pytest.fixture
 def pistas_und(monkeypatch):
     """Todo fichero, a ojos de `mkvmerge -J`, con una sola pista de audio sin idioma (id 1)."""
-    from emuwarez_uploadrr.services import mkv_remux
+    from emuwarr.services import mkv_remux
     monkeypatch.setattr(mkv_remux, "check_mkvmerge_available", lambda: {"available": True, "path": "mkvmerge"})
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: {"ok": True, "data": {"tracks": [
         {"id": 0, "type": "video", "properties": {}},
@@ -452,7 +452,7 @@ def test_antes_de_lanzar_manda_el_fichero_preparado(db_conn, tmp_path, monkeypat
     iid = _peli(db_conn, tmp_path, "spa")
     preparado = tmp_path / "uploads" / "Peli.mkv"
     preparado.write_bytes(b"x")
-    from emuwarez_uploadrr.services import upload_preflight
+    from emuwarr.services import upload_preflight
     monkeypatch.setattr(upload_preflight, "validate_upload_preconditions", lambda *a, **k: {"ok": True, "errors": []})
     job_id = _trabajo(db_conn, iid, "emu")
     db_conn.execute("UPDATE upload_jobs SET prepared_path = ? WHERE id = ?", (str(preparado), job_id))
@@ -463,7 +463,7 @@ def test_antes_de_lanzar_manda_el_fichero_preparado(db_conn, tmp_path, monkeypat
 
 
 def test_antes_de_lanzar_un_mkv_que_no_se_lee_falla(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import mkv_remux, upload_preflight
+    from emuwarr.services import mkv_remux, upload_preflight
     monkeypatch.setattr(mkv_remux, "check_mkvmerge_available", lambda: {"available": True, "path": "mkvmerge"})
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: {"ok": False, "error": "x"})
     monkeypatch.setattr(upload_preflight, "validate_upload_preconditions", lambda *a, **k: {"ok": True, "errors": []})
@@ -480,7 +480,7 @@ def test_antes_de_lanzar_un_mkv_que_no_se_lee_falla(db_conn, tmp_path, monkeypat
 
 def test_la_api_de_comprobaciones_pasa_los_destinos(client, auth_headers, monkeypatch):
     """`trackers` (the ones ticked in the Resumen) reaches the checks as `destinos`; an unknown one is a 422."""
-    from emuwarez_uploadrr.services import upload_checks
+    from emuwarr.services import upload_checks
     visto = {}
 
     def falso(conn, item_id, **k):
@@ -498,7 +498,7 @@ def test_la_api_de_comprobaciones_pasa_los_destinos(client, auth_headers, monkey
 
 def test_antes_de_lanzar_a_otro_tracker_mira_los_idiomas_del_fichero_preparado(db_conn, tmp_path, monkeypatch):
     """The prepared file carries the language chosen in «Ver pistas»: the library file, read again, must not win."""
-    from emuwarez_uploadrr.services import media_info_service, mkv_remux, upload_preflight
+    from emuwarr.services import media_info_service, mkv_remux, upload_preflight
     # The track read (mkvmerge, when installed) would refuse these bytes: only MediaInfo's answer is under test.
     monkeypatch.setattr(mkv_remux, "check_mkvmerge_available", lambda: {"available": False, "path": None})
     monkeypatch.setattr(mkv_remux, "read_tracks_json", lambda ruta: {"ok": False, "error": "x"})
@@ -541,7 +541,7 @@ def _proposal(conn, iid, name, *, edited=False):
 def test_the_torrent_and_its_file_go_by_the_same_proposal(db_conn, tmp_path, monkeypatch, saved, tracker,
                                                           pinned_is_edited):
     """Another proposal saved while the job waits in the queue, or while its file is prepared, must not name only one."""
-    from emuwarez_uploadrr.services import nomenclature, tracker_rules, upload_execution, upload_preflight
+    from emuwarr.services import nomenclature, tracker_rules, upload_execution, upload_preflight
     # Rebuilding an automatic proposal of older rules isn't what's under test: the latest saved is in force.
     monkeypatch.setattr(uq, "_propuesta_vigente",
                         lambda item_id, conn: nomenclature.get_latest_nomenclature_proposal(item_id, conn=conn))

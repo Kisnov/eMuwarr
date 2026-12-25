@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services.nomenclature import tag_por_defecto
-from emuwarez_uploadrr.services.season_pack import build_season_pack_plan
+from emuwarr.database import connect, init_db
+from emuwarr.services.nomenclature import tag_por_defecto
+from emuwarr.services.season_pack import build_season_pack_plan
 
 from tests.test_season_pack import _seed_series_season
 
@@ -104,7 +104,7 @@ def test_ver_un_pack_mezclado_no_reescribe_las_propuestas_de_los_capitulos(isola
 def test_un_capitulo_sin_grupo_pierde_el_tag_aunque_el_de_ajustes_lleve_espacios_acentos_o_puntos(
         isolated_db, tmp_path):
     """El nombre de archivo lleva el Tag sin acentos y con puntos."""
-    from emuwarez_uploadrr.services.settings import set_setting_canonical
+    from emuwarr.services.settings import set_setting_canonical
     conn = _open(isolated_db)
     set_setting_canonical(conn, "default_release_tag", "adrià & hakyra")
     conn.commit()
@@ -126,12 +126,12 @@ def test_el_asistente_propone_el_grupo_de_la_pelicula(client, auth_headers, tmp_
     from tests.test_nomenclature_fields_api import _MI_OK, _seed_item
     f = tmp_path / "dune.mkv"; f.write_bytes(b"x" * 2048)
     item_id = _seed_item(client, auth_headers, title="Dune", path=str(f))
-    from emuwarez_uploadrr.web.runtime import _db_path
+    from emuwarr.web.runtime import _db_path
     with connect(_db_path()) as c:
         c.execute("UPDATE library_items SET release_group = 'FLUX' WHERE id = ?", (item_id,))
         c.commit()
-    with patch("emuwarez_uploadrr.services.source_assistant._get_tmdb_available_providers_raw", return_value=[]), \
-         patch("emuwarez_uploadrr.services.media_info_service.build_mediainfo_report", return_value=_MI_OK):
+    with patch("emuwarr.services.source_assistant._get_tmdb_available_providers_raw", return_value=[]), \
+         patch("emuwarr.services.media_info_service.build_mediainfo_report", return_value=_MI_OK):
         resp = client.get(f"/api/library/{item_id}/nomenclature/fields", headers=auth_headers)
     assert resp.status_code == 200, resp.text
     assert resp.json()["fields"]["tag"] == "FLUX"
@@ -150,7 +150,7 @@ def test_un_capitulo_guardado_sin_tag_recupera_su_grupo_en_el_pack(isolated_db, 
 
 
 def test_subir_sin_grupo_no_pone_el_tag_de_ajustes(isolated_db):
-    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    from emuwarr.services.settings import escribir_ajuste
     conn = _open(isolated_db)
     escribir_ajuste(conn, "upload_sin_grupo", True)
     assert tag_por_defecto([None], conn=conn) == ""
@@ -160,7 +160,7 @@ def test_subir_sin_grupo_no_pone_el_tag_de_ajustes(isolated_db):
 
 
 def test_un_pack_sin_grupo_va_sin_tag_si_se_pide(isolated_db, tmp_path):
-    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    from emuwarr.services.settings import escribir_ajuste
     conn = _open(isolated_db)
     escribir_ajuste(conn, "upload_sin_grupo", True)
     plan = build_season_pack_plan(_pack(conn, tmp_path, [None, None]), conn=conn)
@@ -171,8 +171,8 @@ def test_un_pack_sin_grupo_va_sin_tag_si_se_pide(isolated_db, tmp_path):
 
 
 def test_activar_sin_grupo_invalida_la_propuesta_automatica_guardada(isolated_db, tmp_path):
-    from emuwarez_uploadrr.services.nomenclature import build_nomenclature_proposal
-    from emuwarez_uploadrr.services.settings import escribir_ajuste
+    from emuwarr.services.nomenclature import build_nomenclature_proposal
+    from emuwarr.services.settings import escribir_ajuste
     conn = _open(isolated_db)
     f = tmp_path / "Peli.2024.1080p.WEB-DL.mkv"
     f.write_bytes(b"video")

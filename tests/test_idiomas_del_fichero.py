@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import os
 
-from emuwarez_uploadrr.services import media_info_service, media_probe
-from emuwarez_uploadrr.services.tracker_rules import rules_for
+from emuwarr.services import media_info_service, media_probe
+from emuwarr.services.tracker_rules import rules_for
 
 
 def _info(*subs: dict) -> dict:

@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.integrations import radarr, sonarr
-from emuwarez_uploadrr.services import library
-from emuwarez_uploadrr.services.instances import get_instance
+from emuwarr.database import connect, init_db
+from emuwarr.integrations import radarr, sonarr
+from emuwarr.services import library
+from emuwarr.services.instances import get_instance
 
 RADARR, SONARR = 1, 2
 

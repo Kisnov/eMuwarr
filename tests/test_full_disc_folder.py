@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.services import full_disc, media_info_service, upload_folder
+from emuwarr.services import full_disc, media_info_service, upload_folder
 
 
 pytestmark = pytest.mark.usefixtures("no_english_title")
@@ -70,9 +70,9 @@ def test_a_disc_folder_weighs_its_whole_disc(tmp_path):
 
 
 def test_radarr_s_stream_of_a_disc_weighs_the_whole_disc(isolated_db, tmp_path):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.models import LibraryItem
-    from emuwarez_uploadrr.services.library.sync import _with_disc_size
+    from emuwarr.database import connect, init_db
+    from emuwarr.models import LibraryItem
+    from emuwarr.services.library.sync import _with_disc_size
     stream = _disc(tmp_path / "Dune")
     item = LibraryItem(id=None, item_type="movie", title="Dune", path=str(stream), size_bytes=300)
     # A disc this app can't reach keeps Radarr's size; a loose file is never touched.
@@ -93,7 +93,7 @@ def test_the_main_stream_is_the_largest(tmp_path):
 
 
 def test_a_stream_of_a_disc_uploads_but_a_loose_m2ts_does_not():
-    from emuwarez_uploadrr.services.uploadrr_contract import motivo_formato_no_subible
+    from emuwarr.services.uploadrr_contract import motivo_formato_no_subible
     stream = "/m/Dune (2021)/BDMV/STREAM/00800.m2ts"
     assert motivo_formato_no_subible(stream) is None
     assert motivo_formato_no_subible(stream, in_pack=True) == (
@@ -102,15 +102,15 @@ def test_a_stream_of_a_disc_uploads_but_a_loose_m2ts_does_not():
 
 
 def test_a_disc_folder_is_a_full_bluray_whatever_its_name_says():
-    from emuwarez_uploadrr.services.nomenclature import _infer_source_from_item
-    from emuwarez_uploadrr.services.uploadrr_contract import tipo_de_subida
+    from emuwarr.services.nomenclature import _infer_source_from_item
+    from emuwarr.services.uploadrr_contract import tipo_de_subida
     source = _infer_source_from_item({"path": "/m/Dune.2021.1080p.BluRay/BDMV/STREAM/00800.m2ts"})
     assert (source, tipo_de_subida(source)) == ("Full BluRay", "disc")
 
 
 @pytest.mark.parametrize("quality", ["BR-DISK", "Bluray-1080p"])
 def test_a_radarr_bdmv_stream_is_full_bluray(quality):
-    from emuwarez_uploadrr.integrations import radarr
+    from emuwarr.integrations import radarr
     movie = {"id": 1, "title": "Dune", "year": 2021, "tmdbId": 438631,
              "movieFile": {"id": 10, "path": "/movies/Dune (2021)/BDMV/STREAM/00800.m2ts",
                            "quality": {"quality": {"name": quality}}}}
@@ -118,7 +118,7 @@ def test_a_radarr_bdmv_stream_is_full_bluray(quality):
 
 
 def test_a_disc_s_language_notice_is_about_the_disc():
-    from emuwarez_uploadrr.services.tracker_rules import non_mkv_notice
+    from emuwarr.services.tracker_rules import non_mkv_notice
     assert non_mkv_notice("/m/Dune/BDMV/STREAM/00800.m2ts").startswith("Es un Blu-ray completo:")
 
 
@@ -182,8 +182,8 @@ def test_a_failed_link_leaves_no_half_disc(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_the_nomenclature_names_a_disc_folder_without_an_extension_and_never_renames_it(isolated_db, tmp_path):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.nomenclature import build_nomenclature_apply_plan
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.nomenclature import build_nomenclature_apply_plan
     stream = _disc(tmp_path / "Dune (2021)")
     conn = connect(isolated_db / "e.db")
     init_db(conn)
@@ -258,7 +258,7 @@ def test_an_unreadable_disc_folder_is_not_half_prepared(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_the_manual_folder_counts_a_disc_as_one_film(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services.library import carpeta
+    from emuwarr.services.library import carpeta
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     _disc(tmp_path / "Dune (2021)")
     (tmp_path / "Arrival (2016).mkv").write_bytes(b"x")
@@ -272,7 +272,7 @@ def test_the_manual_folder_counts_a_disc_as_one_film(tmp_path, monkeypatch):
 
 
 def test_the_manual_folder_walks_a_folder_merely_called_bdmv(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services.library import carpeta
+    from emuwarr.services.library import carpeta
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     film = tmp_path / "BDMV" / "Movie (2020)" / "Movie.2020.1080p.BluRay.mkv"
     film.parent.mkdir(parents=True)
@@ -280,15 +280,15 @@ def test_the_manual_folder_walks_a_folder_merely_called_bdmv(tmp_path, monkeypat
     assert carpeta._videos(str(tmp_path)) == [str(film)]
     assert carpeta._relative_path(str(film), str(tmp_path)) == os.path.join("BDMV", "Movie (2020)",
                                                                             "Movie.2020.1080p.BluRay.mkv")
-    from emuwarez_uploadrr.services import uploadrr_contract
+    from emuwarr.services import uploadrr_contract
     assert uploadrr_contract.motivo_formato_no_subible(str(film)) is None
     assert not full_disc.is_full_disc(str(film))
 
 
 def test_the_manual_folder_scan_names_a_disc_by_its_folder(isolated_db, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.models import InstanceConfig
-    from emuwarez_uploadrr.services.library import carpeta
+    from emuwarr.database import connect, init_db
+    from emuwarr.models import InstanceConfig
+    from emuwarr.services.library import carpeta
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: None)
     library = tmp_path / "lib"
@@ -319,10 +319,10 @@ def test_the_manual_folder_scan_names_a_disc_by_its_folder(isolated_db, tmp_path
 @pytest.mark.usefixtures("ficheros_de_mentira")
 @pytest.mark.parametrize("folder", ["lib", "uploads"])
 def test_the_queue_hands_uploadrr_the_disc_folder(isolated_db, tmp_path, monkeypatch, folder):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import upload_queue as uq, uploadrr_contract
-    from emuwarez_uploadrr.services.settings import set_setting
-    from emuwarez_uploadrr.services.upload_execution import _upload_concurrency_gate, validate_upload_job_start
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import upload_queue as uq, uploadrr_contract
+    from emuwarr.services.settings import set_setting
+    from emuwarr.services.upload_execution import _upload_concurrency_gate, validate_upload_job_start
 
     db_conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(db_conn)
@@ -352,8 +352,8 @@ def test_the_queue_hands_uploadrr_the_disc_folder(isolated_db, tmp_path, monkeyp
         seen["errors"] = validate_upload_job_start(job_id, conn=db_conn)["errors"]
         return {"error": None}
 
-    with patch("emuwarez_uploadrr.services.upload_execution.start_upload_job", start), \
-         patch("emuwarez_uploadrr.services.nomenclature.build_nomenclature_apply_plan", lambda *a, **k: plan):
+    with patch("emuwarr.services.upload_execution.start_upload_job", start), \
+         patch("emuwarr.services.nomenclature.build_nomenclature_apply_plan", lambda *a, **k: plan):
         uq._run_queued_job(job_id)
     _upload_concurrency_gate.release()  # the queue hands its slot to Uploadrr's thread, which doesn't exist here
     failure = db_conn.execute("SELECT error_message FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()[0]
@@ -375,7 +375,7 @@ def test_the_queue_hands_uploadrr_the_disc_folder(isolated_db, tmp_path, monkeyp
 
 
 def test_a_retry_reuses_a_disc_folder_that_is_still_there(tmp_path):
-    from emuwarez_uploadrr.services.upload_queue import _huella_de, _motivo_preparacion_cambiada
+    from emuwarr.services.upload_queue import _huella_de, _motivo_preparacion_cambiada
     stream = _disc(tmp_path / "Dune")
     target = tmp_path / "uploads" / "Dune.Full.BluRay"
     files = [(1, str(stream), "Dune.Full.BluRay")]
@@ -393,8 +393,8 @@ def test_a_retry_reuses_a_disc_folder_that_is_still_there(tmp_path):
 
 
 def test_an_unreadable_disc_stops_the_manual_folder_scan(tmp_path, monkeypatch):
-    from emuwarez_uploadrr.integrations.base import IntegrationError
-    from emuwarez_uploadrr.services.library import carpeta
+    from emuwarr.integrations.base import IntegrationError
+    from emuwarr.services.library import carpeta
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     _disc(tmp_path / "Dune (2021)")
     (tmp_path / "Arrival (2016).mkv").write_bytes(b"x")
@@ -413,9 +413,9 @@ def test_an_unreadable_disc_stops_the_manual_folder_scan(tmp_path, monkeypatch):
 
 def test_a_rescan_keeps_a_disc_s_confirmation_when_another_stream_becomes_the_largest(isolated_db, tmp_path,
                                                                                          monkeypatch):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.models import InstanceConfig
-    from emuwarez_uploadrr.services.library import carpeta
+    from emuwarr.database import connect, init_db
+    from emuwarr.models import InstanceConfig
+    from emuwarr.services.library import carpeta
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda p: None)
     library = tmp_path / "lib"
@@ -437,7 +437,7 @@ def test_a_rescan_keeps_a_disc_s_confirmation_when_another_stream_becomes_the_la
 
 
 def test_a_reused_disc_preparation_is_logged_as_the_disc():
-    from emuwarez_uploadrr.services.upload_queue import _lo_preparado
+    from emuwarr.services.upload_queue import _lo_preparado
     assert _lo_preparado([(1, "/m/Dune/BDMV/STREAM/00800.m2ts", "Dune")], False) == "el disco"
     assert _lo_preparado([(1, "/m/Dune.mkv", "Dune")], False) == "el archivo"
     assert _lo_preparado([(1, "/s/a.mkv", "a"), (2, "/s/b.mkv", "b")], True) == "2 capítulo(s)"

@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.services import system_stats
+from emuwarr.services import system_stats
 
 
 @pytest.fixture(autouse=True)
@@ -31,7 +31,7 @@ def _fake_open(files: dict[str, str]):
 
 
 def test_get_system_stats_shape(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db, db_path
+    from emuwarr.database import connect, init_db, db_path
     with connect(db_path()) as conn:
         init_db(conn)
         stats = system_stats.get_system_stats(conn)
@@ -45,8 +45,8 @@ def test_get_system_stats_shape(isolated_db):
 
 
 def test_library_disk_path_falls_back_when_empty(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db, db_path
-    from emuwarez_uploadrr.constants import CONFIG_DIR
+    from emuwarr.database import connect, init_db, db_path
+    from emuwarr.constants import CONFIG_DIR
     system_stats._disk_path_cache = None
     with connect(db_path()) as conn:
         init_db(conn)
@@ -55,8 +55,8 @@ def test_library_disk_path_falls_back_when_empty(isolated_db):
 
 
 def test_disco_mide_la_carpeta_de_subidas(isolated_db, tmp_path):
-    from emuwarez_uploadrr.database import connect, init_db, db_path
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.database import connect, init_db, db_path
+    from emuwarr.services import upload_folder
     with patch.object(upload_folder, "UPLOADS_ROOT", str(tmp_path)),          patch.object(system_stats, "_library_disk_path", side_effect=AssertionError("no debe mirar la biblioteca")),          patch("shutil.disk_usage", return_value=SimpleNamespace(total=1000 * 1024**3, used=250 * 1024**3, free=750 * 1024**3)) as du:
         with connect(db_path()) as conn:
             init_db(conn)
@@ -68,8 +68,8 @@ def test_disco_mide_la_carpeta_de_subidas(isolated_db, tmp_path):
 
 
 def test_disco_cae_a_la_ruta_de_antes_si_no_existe_la_carpeta_de_subidas(isolated_db, tmp_path):
-    from emuwarez_uploadrr.database import connect, init_db, db_path
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.database import connect, init_db, db_path
+    from emuwarr.services import upload_folder
     with patch.object(upload_folder, "UPLOADS_ROOT", str(tmp_path / "no-existe")),          patch.object(system_stats, "_library_disk_path", return_value=str(tmp_path)):
         with connect(db_path()) as conn:
             init_db(conn)
@@ -79,8 +79,8 @@ def test_disco_cae_a_la_ruta_de_antes_si_no_existe_la_carpeta_de_subidas(isolate
 
 
 def test_disco_si_falla_la_medida_no_rompe_el_estado(isolated_db, tmp_path):
-    from emuwarez_uploadrr.database import connect, init_db, db_path
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.database import connect, init_db, db_path
+    from emuwarr.services import upload_folder
     with patch.object(upload_folder, "UPLOADS_ROOT", str(tmp_path)),          patch("shutil.disk_usage", side_effect=OSError("sin acceso")):
         with connect(db_path()) as conn:
             init_db(conn)
@@ -99,7 +99,7 @@ def test_library_disk_path_single_flights_concurrent_cold_calls(isolated_db):
     """Several requests landing while the cache is cold (the sidebar polls
     every 4s without waiting for the previous call) must not each redo the
     expensive filesystem walk — only the first should, the rest wait on it."""
-    from emuwarez_uploadrr.database import connect, init_db, db_path
+    from emuwarr.database import connect, init_db, db_path
     system_stats._disk_path_cache = None
     call_count = 0
 
@@ -127,7 +127,7 @@ def test_library_disk_path_single_flights_concurrent_cold_calls(isolated_db):
 
 
 def test_library_disk_path_is_cached_across_calls(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db, db_path
+    from emuwarr.database import connect, init_db, db_path
     system_stats._disk_path_cache = None
     with connect(db_path()) as conn:
         init_db(conn)
@@ -376,7 +376,7 @@ def test_cgroup_cpu_percent_computes_rate_against_quota():
 
 
 def test_get_system_stats_uses_cgroup_values_when_available(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db, db_path
+    from emuwarr.database import connect, init_db, db_path
     with patch.object(system_stats, "_cgroup_mem_stats", return_value=(1_000_000_000, 2_000_000_000)), \
          patch.object(system_stats, "_cgroup_cpu_percent", return_value=42.0):
         with connect(db_path()) as conn:
@@ -393,7 +393,7 @@ def test_get_system_stats_uncapped_cgroup_uses_own_usage_over_host_total(isolate
     memory usage as "used", just measured against the host's total as the
     denominator — not the host's own used/total, which would count every
     other process too."""
-    from emuwarez_uploadrr.database import connect, init_db, db_path
+    from emuwarr.database import connect, init_db, db_path
     with patch.object(system_stats, "_cgroup_mem_stats", return_value=(1_000_000_000, None)), \
          patch.object(system_stats, "_cgroup_cpu_percent", return_value=3.5), \
          patch("psutil.virtual_memory") as mock_vm:
@@ -411,7 +411,7 @@ def test_get_system_stats_uncapped_cgroup_uses_own_usage_over_host_total(isolate
 
 
 def test_get_system_stats_falls_back_to_host_without_cgroup(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db, db_path
+    from emuwarr.database import connect, init_db, db_path
     with patch.object(system_stats, "_cgroup_mem_stats", return_value=None), \
          patch.object(system_stats, "_cgroup_cpu_percent", return_value=None):
         with connect(db_path()) as conn:
@@ -506,7 +506,7 @@ def test_upload_concurrency_estimate_endpoint_authenticated(client, auth_headers
 
 
 def test_config_low_space_depends_on_the_free_room_and_the_database_size(isolated_db, monkeypatch):
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
     room = {"free": 2 * 1024 ** 3, "size": 100 * 1024 ** 2}
     with connect(db_path()) as conn:
         init_db(conn)

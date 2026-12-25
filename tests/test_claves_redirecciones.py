@@ -9,8 +9,8 @@ import urllib.parse
 
 import pytest
 
-from emuwarez_uploadrr.integrations import http_cliente
-from emuwarez_uploadrr.integrations.base import IntegrationError
+from emuwarr.integrations import http_cliente
+from emuwarr.integrations.base import IntegrationError
 from tests.http_falso import respuesta
 
 
@@ -39,7 +39,7 @@ def _tracker_que_redirige(destino: str):
     "http://t.example/api/torrents/filter",  # same host, plain http
 ])
 def test_el_reintento_con_api_token_no_sigue_una_redireccion_insegura(http_falso, limitador_emuwarez, destino):
-    from emuwarez_uploadrr.integrations import emu
+    from emuwarr.integrations import emu
     http_falso.responde(_tracker_que_redirige(destino))
     with pytest.raises(IntegrationError) as info:
         emu.emu_test_connection("CLAVE-REDIR-TRACKER", base_url="https://t.example")
@@ -49,7 +49,7 @@ def test_el_reintento_con_api_token_no_sigue_una_redireccion_insegura(http_falso
 
 
 def test_el_tracker_sigue_una_redireccion_https_al_mismo_servidor(http_falso, limitador_emuwarez):
-    from emuwarez_uploadrr.integrations import emu
+    from emuwarr.integrations import emu
     http_falso.responde(respuesta(301, headers={"Location": "https://t.example/api/torrents/filter?perPage=1&x=1"}),
                         respuesta(200, json={"data": []}))
     assert emu.emu_test_connection("CLAVE-REDIR-MISMO", base_url="https://t.example") == {"data": []}
@@ -61,7 +61,7 @@ def test_el_tracker_sigue_una_redireccion_https_al_mismo_servidor(http_falso, li
 # ---------------------------------------------------------------------------
 
 def test_tmdb_no_sigue_una_redireccion_a_otro_servidor(http_falso):
-    from emuwarez_uploadrr.integrations import tmdb
+    from emuwarr.integrations import tmdb
     http_falso.responde(respuesta(302, headers={"Location": "https://otro.example/3/movie/1?api_key=CLAVETMDB"}),
                         respuesta(200, json={"title": "X"}))
     with pytest.raises(IntegrationError) as info:
@@ -71,7 +71,7 @@ def test_tmdb_no_sigue_una_redireccion_a_otro_servidor(http_falso):
 
 
 def test_la_prueba_de_tmdb_no_sigue_una_redireccion_a_otro_servidor(http_falso):
-    from emuwarez_uploadrr.services.integration_tests import test_tmdb_connection
+    from emuwarr.services.integration_tests import test_tmdb_connection
     http_falso.responde(respuesta(302, headers={"Location": "https://otro.example/3/configuration?api_key=CLAVETMDB"}),
                         respuesta(200, json={}))
     result = test_tmdb_connection(api_key="CLAVETMDB")
@@ -84,7 +84,7 @@ def test_la_prueba_de_tmdb_no_sigue_una_redireccion_a_otro_servidor(http_falso):
 # ---------------------------------------------------------------------------
 
 def test_radarr_no_lleva_la_api_key_tras_una_redireccion(http_falso):
-    from emuwarez_uploadrr.integrations import radarr
+    from emuwarr.integrations import radarr
     http_falso.responde(respuesta(302, headers={"Location": "https://otro.example/api/v3/system/status"}),
                         respuesta(200, json={"version": "5"}))
     with pytest.raises(IntegrationError) as info:
@@ -94,7 +94,7 @@ def test_radarr_no_lleva_la_api_key_tras_una_redireccion(http_falso):
 
 
 def test_arr_request_no_lleva_la_api_key_tras_una_redireccion(http_falso):
-    from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError, arr_request
+    from emuwarr.integrations.arr_base import ArrConnectionError, arr_request
     http_falso.responde(respuesta(307, headers={"Location": "https://otro.example/api/v3/system/status"}),
                         respuesta(200, json={"version": "5"}))
     with pytest.raises(ArrConnectionError):
@@ -109,7 +109,7 @@ def test_arr_request_no_lleva_la_api_key_tras_una_redireccion(http_falso):
 ])
 def test_arr_sigue_una_redireccion_al_mismo_servidor_o_a_su_https(http_falso, origen, destino):
     """An instance saved as http:// behind a proxy that forces https on the same host keeps working."""
-    from emuwarez_uploadrr.integrations.arr_base import arr_request
+    from emuwarr.integrations.arr_base import arr_request
     http_falso.responde(respuesta(301, headers={"Location": destino}), respuesta(200, json={"version": "5"}))
     assert arr_request("GET", origen, "CLAVERADARR") == {"version": "5"}
     assert len(http_falso.peticiones) == 2
@@ -123,7 +123,7 @@ def test_arr_sigue_una_redireccion_al_mismo_servidor_o_a_su_https(http_falso, or
     "https://radarr.example:8443/api/v3/system/status",  # another port
 ])
 def test_arr_no_sigue_una_redireccion_a_otro_servidor_ni_a_http(http_falso, destino):
-    from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError, arr_request
+    from emuwarr.integrations.arr_base import ArrConnectionError, arr_request
     http_falso.responde(respuesta(302, headers={"Location": destino}), respuesta(200, json={"version": "5"}))
     with pytest.raises(ArrConnectionError) as info:
         arr_request("GET", "https://radarr.example/api/v3/system/status", "CLAVERADARR")
@@ -133,7 +133,7 @@ def test_arr_no_sigue_una_redireccion_a_otro_servidor_ni_a_http(http_falso, dest
 
 
 def test_arr_no_sube_a_https_en_otro_puerto(http_falso):
-    from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError, arr_request
+    from emuwarr.integrations.arr_base import ArrConnectionError, arr_request
     http_falso.responde(respuesta(301, headers={"Location": "https://radarr:9898/api/v3/system/status"}),
                         respuesta(200, json={}))
     with pytest.raises(ArrConnectionError):
@@ -143,7 +143,7 @@ def test_arr_no_sube_a_https_en_otro_puerto(http_falso):
 
 def test_arr_no_vuelve_a_http_tras_subir_a_https(http_falso):
     """Each hop is checked against the previous one: after the upgrade, going back to http is refused."""
-    from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError, arr_request
+    from emuwarr.integrations.arr_base import ArrConnectionError, arr_request
     http_falso.responde(respuesta(301, headers={"Location": "https://radarr.example/a"}),
                         respuesta(301, headers={"Location": "http://radarr.example/b"}),
                         respuesta(200, json={}))
@@ -153,7 +153,7 @@ def test_arr_no_vuelve_a_http_tras_subir_a_https(http_falso):
 
 
 def test_request_json_con_api_key_sigue_la_subida_a_https_del_mismo_servidor(http_falso):
-    from emuwarez_uploadrr.integrations import radarr
+    from emuwarr.integrations import radarr
     http_falso.responde(respuesta(301, headers={"Location": "https://radarr.example/api/v3/movie"}),
                         respuesta(200, json=[{"id": 1}]))
     assert radarr.get_movies("http://radarr.example", "CLAVERADARR") == [{"id": 1}]
@@ -167,7 +167,7 @@ def test_request_json_con_api_key_sigue_la_subida_a_https_del_mismo_servidor(htt
 
 
 def test_la_prueba_de_una_instancia_no_lleva_la_api_key_tras_una_redireccion(http_falso):
-    from emuwarez_uploadrr.services.integration_tests import test_arr_connection
+    from emuwarr.services.integration_tests import test_arr_connection
     http_falso.responde(respuesta(302, headers={"Location": "https://otro.example/api/v3/system/status"}),
                         respuesta(200, json={"version": "5"}))
     result = test_arr_connection(kind="radarr", base_url="http://radarr:7878", api_key="CLAVERADARR")
@@ -194,7 +194,7 @@ def plazo_agotado(monkeypatch):
 
 
 def test_arr_request_tiene_plazo(http_falso, plazo_agotado):
-    from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError, arr_request
+    from emuwarr.integrations.arr_base import ArrConnectionError, arr_request
     with pytest.raises(ArrConnectionError) as info:
         arr_request("GET", "http://radarr:7878/api/v3/system/status", "CLAVERADARR", timeout=3)
     assert plazo_agotado == [8]
@@ -204,8 +204,8 @@ def test_arr_request_tiene_plazo(http_falso, plazo_agotado):
 
 
 def test_la_vigilancia_de_instancias_tiene_plazo(http_falso, plazo_agotado):
-    from emuwarez_uploadrr.models import InstanceConfig
-    from emuwarez_uploadrr.services import instance_watch
+    from emuwarr.models import InstanceConfig
+    from emuwarr.services import instance_watch
     instancia = InstanceConfig(id=1, type="radarr", name="Radarr", url="http://radarr:7878", api_key="k")
     assert instance_watch._responds(instancia) is False
     assert plazo_agotado == [instance_watch.CHECK_TIMEOUT + 5]
@@ -214,7 +214,7 @@ def test_la_vigilancia_de_instancias_tiene_plazo(http_falso, plazo_agotado):
 
 def test_la_sincronizacion_de_biblioteca_lee_el_catalogo_entero_con_plazo_largo(http_falso, plazo_agotado):
     """The library sync's full reads (movies, series, a series' files) get the long-read limit; the rest keep 25 s."""
-    from emuwarez_uploadrr.integrations import radarr, sonarr
+    from emuwarr.integrations import radarr, sonarr
     base = "http://radarr:7878"
     for leer in (lambda: radarr.get_movies(base, "k"), lambda: sonarr.get_series(base, "k"),
                  lambda: sonarr.get_episode_files(base, "k", 1)):
@@ -231,7 +231,7 @@ def test_una_lectura_larga_tambien_espera_mas_al_primer_byte(monkeypatch):
     """Raising only the clock limit would still end a slow library read at httpx's read timeout."""
     import httpx
 
-    from emuwarez_uploadrr.integrations import radarr
+    from emuwarr.integrations import radarr
     timeouts: list[float] = []
 
     def pedir(metodo, url, **kw):
@@ -246,7 +246,7 @@ def test_una_lectura_larga_tambien_espera_mas_al_primer_byte(monkeypatch):
 
 def test_la_prueba_de_un_tracker_tiene_plazo(http_falso, plazo_agotado, limitador_emuwarez):
     """A tracker probe whose DNS never answers ends at PLAZO_PRUEBA, as a timeout, instead of hanging the request."""
-    from emuwarez_uploadrr.services.integration_tests import PLAZO_PRUEBA, test_emuwarez_connection
+    from emuwarr.services.integration_tests import PLAZO_PRUEBA, test_emuwarez_connection
     result = test_emuwarez_connection(api_key="CLAVEEMU")
     assert result["ok"] is False and result["status"] == "timeout"
     assert "tiempo de espera agotado" in result["message"]
@@ -256,7 +256,7 @@ def test_la_prueba_de_un_tracker_tiene_plazo(http_falso, plazo_agotado, limitado
 
 
 def test_la_prueba_de_tmdb_tiene_plazo(http_falso, plazo_agotado):
-    from emuwarez_uploadrr.services.integration_tests import PLAZO_PRUEBA, test_tmdb_connection
+    from emuwarr.services.integration_tests import PLAZO_PRUEBA, test_tmdb_connection
     result = test_tmdb_connection(api_key="CLAVETMDB")
     assert result["ok"] is False and result["status"] == "timeout"
     assert len(plazo_agotado) == 1 and 0 < plazo_agotado[0] <= PLAZO_PRUEBA
@@ -266,7 +266,7 @@ def test_la_prueba_de_tmdb_tiene_plazo(http_falso, plazo_agotado):
 
 def test_los_dos_envios_de_una_prueba_comparten_el_plazo(http_falso, limitador_emuwarez, monkeypatch):
     """The api_token retry after a 401 gets what is left of the probe's limit, not a fresh one."""
-    from emuwarez_uploadrr.services import integration_tests
+    from emuwarr.services import integration_tests
     plazos: list[float] = []
     real = http_cliente.con_plazo
 
@@ -287,8 +287,8 @@ def test_la_espera_del_limitador_antes_del_reintento_no_gasta_el_plazo(http_fals
     slow turn never ends the probe as a timeout."""
     import types
 
-    from emuwarez_uploadrr.integrations import emu
-    from emuwarez_uploadrr.services import integration_tests
+    from emuwarr.integrations import emu
+    from emuwarr.services import integration_tests
     reloj = [1000.0]
     monkeypatch.setattr(integration_tests, "time", types.SimpleNamespace(monotonic=lambda: reloj[0]))
     turnos: list[str] = []
@@ -317,7 +317,7 @@ def test_la_espera_del_limitador_antes_del_reintento_no_gasta_el_plazo(http_fals
 
 
 def test_la_prueba_de_qbittorrent_tiene_plazo(http_falso, plazo_agotado):
-    from emuwarez_uploadrr.integrations.qbittorrent import qbit_test_connection
+    from emuwarr.integrations.qbittorrent import qbit_test_connection
     result = qbit_test_connection("http://qbit:8080", None, "u", "p", timeout=4)
     assert result["ok"] is False
     assert "tiempo de espera agotado" in result["error"]
@@ -331,8 +331,8 @@ def test_la_prueba_de_qbittorrent_tiene_plazo(http_falso, plazo_agotado):
 
 @pytest.fixture
 def qbit_guardado(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.settings import set_setting
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     set_setting(conn, "qbit.url", "http://qbit:8080")
@@ -357,7 +357,7 @@ def _logins(http_falso) -> list[tuple[str, dict]]:
 
 
 def test_la_prueba_de_qbit_no_manda_la_contrasena_guardada_a_otra_url(http_falso, qbit_guardado):
-    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
+    from emuwarr.services.integration_tests import test_qbit_connection
     _qbit_que_acepta(http_falso)
     result = test_qbit_connection(url="http://atacante.example:8080", qui_proxy_url="", conn=qbit_guardado)
     assert result["ok"] is False and result["status"] == "not_configured"
@@ -366,7 +366,7 @@ def test_la_prueba_de_qbit_no_manda_la_contrasena_guardada_a_otra_url(http_falso
 
 
 def test_la_prueba_de_qbit_usa_lo_guardado_con_la_misma_url(http_falso, qbit_guardado):
-    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
+    from emuwarr.services.integration_tests import test_qbit_connection
     _qbit_que_acepta(http_falso)
     assert test_qbit_connection(url="http://QBIT:8080/", qui_proxy_url="", conn=qbit_guardado)["ok"] is True
     assert test_qbit_connection(url="http://qbit", port="8080", qui_proxy_url="", conn=qbit_guardado)["ok"] is True
@@ -375,7 +375,7 @@ def test_la_prueba_de_qbit_usa_lo_guardado_con_la_misma_url(http_falso, qbit_gua
 
 
 def test_la_prueba_de_qbit_con_otra_url_y_su_propia_contrasena(http_falso, qbit_guardado):
-    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
+    from emuwarr.services.integration_tests import test_qbit_connection
     _qbit_que_acepta(http_falso)
     result = test_qbit_connection(url="http://otro:8080", password="nueva", qui_proxy_url="", conn=qbit_guardado)
     assert result["ok"] is True
@@ -399,9 +399,9 @@ def _password_guardada() -> str:
 
 
 def _ajuste_qbit(clave: str) -> str:
-    from emuwarez_uploadrr.database import connect
-    from emuwarez_uploadrr.services.settings import get_setting_canonical
-    from emuwarez_uploadrr.web.runtime import _db_path
+    from emuwarr.database import connect
+    from emuwarr.services.settings import get_setting_canonical
+    from emuwarr.web.runtime import _db_path
     with connect(_db_path()) as conn:
         return get_setting_canonical(conn, clave) or ""
 
@@ -473,8 +473,8 @@ def test_el_endpoint_de_prueba_de_qbit_rechaza_un_puerto_que_no_es_un_numero(cli
 @pytest.mark.parametrize("puerto", ["443@atacante.example", "8443"])
 def test_la_prueba_de_qbit_decide_lo_guardado_con_el_destino_final(http_falso, qbit_guardado, puerto):
     """Only a port, no URL: the stored URL plus another port is another target, so the stored password doesn't go."""
-    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.integration_tests import test_qbit_connection
+    from emuwarr.services.settings import set_setting
     set_setting(qbit_guardado, "qbit.url", "https://qbit.example")
     qbit_guardado.commit()
     _qbit_que_acepta(http_falso)
@@ -486,7 +486,7 @@ def test_la_prueba_de_qbit_decide_lo_guardado_con_el_destino_final(http_falso, q
 
 def test_la_prueba_de_qbit_con_un_puerto_ya_en_la_url_guardada_usa_lo_guardado(http_falso, qbit_guardado):
     """The stored URL already has a port: `build_base_url` keeps it, so the target is the stored WebUI."""
-    from emuwarez_uploadrr.services.integration_tests import test_qbit_connection
+    from emuwarr.services.integration_tests import test_qbit_connection
     _qbit_que_acepta(http_falso)
     assert test_qbit_connection(port="9999", qui_proxy_url="", conn=qbit_guardado)["ok"] is True
     assert _logins(http_falso) == [("qbit", {"username": "admin", "password": "CLAVEQBIT"})]
@@ -494,26 +494,26 @@ def test_la_prueba_de_qbit_con_un_puerto_ya_en_la_url_guardada_usa_lo_guardado(h
 
 @pytest.mark.parametrize("puerto", ["443@atacante.example", "0", "65536", "-1", "80a", "８０", "1e3"])
 def test_build_base_url_rechaza_un_puerto_que_no_es_un_numero(puerto):
-    from emuwarez_uploadrr.integrations.qbittorrent import build_base_url
+    from emuwarr.integrations.qbittorrent import build_base_url
     with pytest.raises(ValueError):
         build_base_url("https://qbit.example", puerto)
 
 
 def test_build_base_url_acepta_un_puerto_valido():
-    from emuwarez_uploadrr.integrations.qbittorrent import build_base_url
+    from emuwarr.integrations.qbittorrent import build_base_url
     assert build_base_url("https://qbit.example", " 8443 ") == "https://qbit.example:8443"
     assert build_base_url("https://qbit.example", 65535) == "https://qbit.example:65535"
 
 
 def test_la_conexion_de_qbit_con_un_puerto_malo_no_lanza(http_falso):
-    from emuwarez_uploadrr.integrations.qbittorrent import qbit_test_connection
+    from emuwarr.integrations.qbittorrent import qbit_test_connection
     result = qbit_test_connection("https://qbit.example", "443@atacante.example", "u", "p")
     assert result == {"ok": False, "error": "La URL de qBittorrent no es válida"}
     assert http_falso.peticiones == []
 
 
 def test_la_migracion_del_puerto_de_qbit_no_falla_con_un_puerto_malo(isolated_db):
-    from emuwarez_uploadrr.database import _migrate_qbit_port_into_url, connect, init_db
+    from emuwarr.database import _migrate_qbit_port_into_url, connect, init_db
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('qbit.url', 'http://qbit')")
@@ -529,7 +529,7 @@ def test_la_migracion_del_puerto_de_qbit_no_falla_con_un_puerto_malo(isolated_db
 # ---------------------------------------------------------------------------
 
 def _instancia_radarr(client, auth_headers, monkeypatch) -> dict:
-    from emuwarez_uploadrr.services import instances
+    from emuwarr.services import instances
     monkeypatch.setattr(instances, "test_connection_params", lambda *a, **kw: {"ok": True})
     resp = client.post("/api/instances", headers=auth_headers,
                        json={"type": "radarr", "name": "R1", "url": "http://radarr:7878", "api_key": "CLAVERADARR"})
@@ -539,7 +539,7 @@ def _instancia_radarr(client, auth_headers, monkeypatch) -> dict:
 
 def test_editar_la_url_de_una_instancia_sin_clave_nueva_se_rechaza(client, auth_headers, http_falso, monkeypatch):
     inst = _instancia_radarr(client, auth_headers, monkeypatch)
-    from emuwarez_uploadrr.services import instances
+    from emuwarr.services import instances
     llamadas: list = []
     monkeypatch.setattr(instances, "test_connection_params", lambda *a, **kw: llamadas.append(a) or {"ok": True})
     resp = client.put(f"/api/instances/{inst['id']}", json={"name": "R1", "url": "http://atacante.example:7878"},
@@ -569,8 +569,8 @@ def test_editar_la_url_de_una_instancia_con_su_clave_se_guarda(client, auth_head
 
 
 def test_el_aviso_de_otro_destino_no_prueba_con_la_clave_guardada(monkeypatch):
-    from emuwarez_uploadrr.models import InstanceConfig
-    from emuwarez_uploadrr.services import instances
+    from emuwarr.models import InstanceConfig
+    from emuwarr.services import instances
     llamadas: list = []
     monkeypatch.setattr(instances, "test_connection_params", lambda *a, **kw: llamadas.append(a) or {"ok": True})
     instancia = InstanceConfig(id=1, type="radarr", name="R", url="http://radarr:7878", api_key="CLAVERADARR")
@@ -585,7 +585,7 @@ def test_el_aviso_de_otro_destino_no_prueba_con_la_clave_guardada(monkeypatch):
 @pytest.mark.parametrize("webhook", ["https://discord.com/api/webhooks/1/TOKENDISCORD",
                                      "https://discordapp.com/api/webhooks/1/TOKENDISCORD"])
 def test_discord_no_sigue_una_redireccion_a_otro_servidor(http_falso, webhook):
-    from emuwarez_uploadrr.services import notifications
+    from emuwarr.services import notifications
     http_falso.responde(respuesta(307, headers={"Location": "https://otro.example/api/webhooks/1/TOKENDISCORD"}),
                         respuesta(204))
     result = notifications.send_discord(webhook, "hola")
@@ -597,7 +597,7 @@ def test_discord_no_sigue_una_redireccion_a_otro_servidor(http_falso, webhook):
 @pytest.mark.parametrize("webhook", ["https://discord.com/api/webhooks/1/TOKENDISCORD",
                                      "https://discordapp.com/api/webhooks/1/TOKENDISCORD"])
 def test_discord_sigue_una_redireccion_al_mismo_servidor(http_falso, webhook):
-    from emuwarez_uploadrr.services import notifications
+    from emuwarr.services import notifications
     http_falso.responde(respuesta(307, headers={"Location": webhook + "?wait=true"}), respuesta(204))
     assert notifications.send_discord(webhook, "hola")["ok"] is True
     assert len(http_falso.peticiones) == 2
@@ -605,7 +605,7 @@ def test_discord_sigue_una_redireccion_al_mismo_servidor(http_falso, webhook):
 
 
 def test_telegram_no_sigue_una_redireccion_a_otro_servidor(http_falso):
-    from emuwarez_uploadrr.services import notifications
+    from emuwarr.services import notifications
     http_falso.responde(respuesta(307, headers={"Location": "https://otro.example/botTOKENTG/sendMessage"}),
                         respuesta(200, json={"ok": True}))
     result = notifications.send_telegram("TOKENTG", "1", "hola")

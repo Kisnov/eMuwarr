@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.integrations.radarr import movie_to_library_item
-from emuwarez_uploadrr.integrations.sonarr import episode_to_library_item
-from emuwarez_uploadrr.release_names import arr_release_name, as_release_name, pack_release_name
-from emuwarez_uploadrr.services import shared_file_name as sfn
-from emuwarez_uploadrr.services import upload_queue as uq
+from emuwarr.integrations.radarr import movie_to_library_item
+from emuwarr.integrations.sonarr import episode_to_library_item
+from emuwarr.release_names import arr_release_name, as_release_name, pack_release_name
+from emuwarr.services import shared_file_name as sfn
+from emuwarr.services import upload_queue as uq
 from tests.test_subida_sin_tocar_semillas import (  # noqa: F401 (fixtures)
     FICHERO, PROPUESTO, _modo, _pelicula, _subir, _temporada, entorno, herramientas, mkv_base,
     _borrar,
@@ -95,8 +95,8 @@ def _series(conn, **fields):
 
 
 def _tmdb(monkeypatch, english, alternatives=()):
-    from emuwarez_uploadrr.integrations import tmdb
-    from emuwarez_uploadrr.services import tmdb_titles
+    from emuwarr.integrations import tmdb
+    from emuwarr.services import tmdb_titles
     monkeypatch.setattr(tmdb_titles, "resolve_english_title", lambda *a, **k: english)
     monkeypatch.setattr(tmdb_titles, "tmdb_configured", lambda *_a: True)
     monkeypatch.setattr(tmdb, "get_alternative_titles", lambda *a, **k: list(alternatives))
@@ -126,7 +126,7 @@ def test_an_episode_is_named_in_english_after_its_series(conn, monkeypatch):
 
 
 def test_the_users_own_encode_gets_a_generated_name(conn, monkeypatch):
-    from emuwarez_uploadrr.services import tracker_options
+    from emuwarr.services import tracker_options
     _tmdb(monkeypatch, "Movie")
     monkeypatch.setattr(tracker_options, "personal_release_groups", lambda *_a: ["grupo"])
     item = _series(conn, item_type="movie", title="Peli", year=2024, release_group="GRUPO",
@@ -162,7 +162,7 @@ def test_an_episode_does_not_take_the_name_of_its_season_or_of_another_one(conn,
 
 
 def test_the_english_title_does_not_leave_the_database_locked(conn, monkeypatch):
-    from emuwarez_uploadrr.services import tmdb_titles
+    from emuwarr.services import tmdb_titles
 
     def resolve(c, *_a, **_k):
         c.execute("INSERT INTO app_state (key, value) VALUES ('cached', '1')")
@@ -189,7 +189,7 @@ def _with_emuwarez_name(entorno, monkeypatch, item_id, proposal_id=None):  # noq
 
 
 def test_another_tracker_shares_the_file_already_uploaded_with_its_old_name(entorno, mkv_base, monkeypatch):  # noqa: F811
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(entorno["conn"], "nobs.api_key", "c")
     _modo(entorno, "ninguno")
     movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
@@ -204,7 +204,7 @@ def test_another_tracker_shares_the_file_already_uploaded_with_its_old_name(ento
 
 
 def test_another_tracker_shares_a_pack_already_uploaded_with_its_old_names(entorno, mkv_base, monkeypatch):  # noqa: F811
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(entorno["conn"], "nobs.api_key", "c")
     _modo(entorno, "ninguno")
     pack = _temporada(entorno, mkv_base)
@@ -221,7 +221,7 @@ def test_another_tracker_shares_a_pack_already_uploaded_with_its_old_names(entor
 
 
 def test_two_trackers_share_the_release_named_file(entorno, mkv_base):  # noqa: F811
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(entorno["conn"], "nobs.api_key", "c")
     _modo(entorno, "ninguno")
     movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
@@ -270,7 +270,7 @@ def test_a_file_already_there_with_the_release_name_is_left_alone(entorno, mkv_b
 @pytest.mark.parametrize("retitled", [True, False])
 def test_a_retry_with_another_title_prepares_the_file_again(entorno, mkv_base, monkeypatch, retitled):  # noqa: F811
     """The internal title of the MKV is the torrent's: the file keeps its name, but not what was written in it."""
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
     from tests.test_subida_sin_tocar_semillas import _mkv_info, _reflink
     monkeypatch.setattr(upload_folder, "clone", _reflink("copia"))
     _modo(entorno, "solo_renombrar")
@@ -290,7 +290,7 @@ def test_a_retry_with_another_title_prepares_the_file_again(entorno, mkv_base, m
 
 
 def test_a_retitled_retry_does_not_block_on_a_file_a_deleted_upload_may_seed(entorno, mkv_base):  # noqa: F811
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     from tests.test_subida_sin_tocar_semillas import _borrar
     set_setting(entorno["conn"], "nobs.api_key", "c")
     _modo(entorno, "ninguno")
@@ -315,7 +315,7 @@ def test_a_retitled_retry_does_not_block_on_a_file_a_deleted_upload_may_seed(ent
 
 @pytest.mark.parametrize("corrected", [True, False])
 def test_a_corrected_track_does_not_reuse_the_file_without_it(entorno, mkv_base, monkeypatch, corrected):  # noqa: F811
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(entorno["conn"], "nobs.api_key", "c")
     _modo(entorno, "ninguno")
     movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
@@ -332,7 +332,7 @@ def test_a_corrected_track_does_not_reuse_the_file_without_it(entorno, mkv_base,
 
 
 def test_a_retitled_retry_leaves_the_file_another_tracker_seeds(entorno, mkv_base):  # noqa: F811
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(entorno["conn"], "nobs.api_key", "c")
     _modo(entorno, "ninguno")
     movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
@@ -351,7 +351,7 @@ def test_a_retitled_retry_leaves_the_file_another_tracker_seeds(entorno, mkv_bas
 
 
 def test_an_upload_without_corrections_takes_the_file_without_them(entorno, mkv_base):  # noqa: F811
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     for prefix in ("nobs", "mnv"):
         set_setting(entorno["conn"], f"{prefix}.api_key", "c")
     _modo(entorno, "ninguno")
@@ -367,8 +367,8 @@ def test_an_upload_without_corrections_takes_the_file_without_them(entorno, mkv_
 
 def test_the_prepared_file_is_shared_from_its_own_uploads_folder(entorno, mkv_base, monkeypatch):  # noqa: F811
     """Another file of that name in the main folder doesn't take its place."""
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services import upload_folder
+    from emuwarr.services.settings import set_setting
     set_setting(entorno["conn"], "nobs.api_key", "c")
     _modo(entorno, "ninguno")
     movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
@@ -394,7 +394,7 @@ def test_the_prepared_file_is_shared_from_its_own_uploads_folder(entorno, mkv_ba
 @pytest.mark.parametrize("marked", [True, False])
 def test_a_retry_never_redoes_a_file_of_the_same_name_in_another_folder(entorno, mkv_base, monkeypatch, marked):  # noqa: F811
     """What the retried attempt left is in an extra folder; the main one has, by the same name, one nobody accounts for."""
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
     _modo(entorno, "ninguno")
     movie = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
     first = _subir(entorno, movie["id"], movie["proposal_id"])
@@ -429,7 +429,7 @@ def test_a_retry_never_redoes_a_file_of_the_same_name_in_another_folder(entorno,
 
 
 def test_a_retried_pack_never_redoes_a_folder_of_the_same_name_elsewhere(entorno, mkv_base, monkeypatch):  # noqa: F811
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
     _modo(entorno, "ninguno")
     pack = _temporada(entorno, mkv_base)
     first = _subir(entorno, pack["id"])
@@ -456,8 +456,8 @@ def test_a_retried_pack_never_redoes_a_folder_of_the_same_name_elsewhere(entorno
 @pytest.mark.parametrize("spelling", ["/uploads/", "//uploads", "/./uploads"])
 def test_a_retry_leaves_what_a_deleted_upload_seeds_however_the_folder_is_written(
         entorno, mkv_base, monkeypatch, spelling):  # noqa: F811
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services import upload_folder
+    from emuwarr.services.settings import set_setting
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", f"{entorno['tmp']}{spelling}")
     set_setting(entorno["conn"], "nobs.api_key", "c")
     _modo(entorno, "ninguno")
@@ -509,8 +509,8 @@ def test_a_dash_after_the_episode_is_a_separator_unless_another_one_follows(conn
                                             ({"dynamic_range": "DV HDR10"}, "DV HDR")])
 def test_a_packs_episodes_take_the_library_range_only_when_their_proposal_says_nothing(
         entorno, mkv_base, monkeypatch, says, expected):  # noqa: F811
-    from emuwarez_uploadrr.services import season_pack
-    from emuwarez_uploadrr.services.emu_format import format_hdr
+    from emuwarr.services import season_pack
+    from emuwarr.services.emu_format import format_hdr
     pack = _temporada(entorno, mkv_base)
     entorno["conn"].execute("UPDATE library_items SET dynamic_range = 'HDR10' WHERE item_type = 'episode'")
     entorno["conn"].commit()
@@ -539,7 +539,7 @@ def test_a_name_too_long_leaves_emuwarezs(entorno, mkv_base, monkeypatch):  # no
 
 
 def test_a_manual_folder_file_keeps_the_name_it_came_with():
-    from emuwarez_uploadrr.services.library.carpeta import TIPO
+    from emuwarr.services.library.carpeta import TIPO
     item = {"instance_type": TIPO, "path": f"/manual/{RELEASE}.mkv", "raw_json": "[]"}
     assert sfn.release_name(item) == RELEASE
     disc = {**item, "path": f"/manual/{RELEASE}/BDMV/STREAM/00001.m2ts"}
@@ -549,7 +549,7 @@ def test_a_manual_folder_file_keeps_the_name_it_came_with():
 
 
 def test_alternative_titles_put_the_english_speaking_countries_first(conn, monkeypatch):
-    from emuwarez_uploadrr.integrations import tmdb
+    from emuwarr.integrations import tmdb
     monkeypatch.setattr(tmdb, "request_json", lambda *a, **k: {"results": [
         {"iso_3166_1": "FR", "title": "Magie"}, {"iso_3166_1": "US", "title": " Magic "}, {"title": ""}, None]})
     assert tmdb.get_alternative_titles("tv", "9", api_key="k") == ["Magic", "Magie"]

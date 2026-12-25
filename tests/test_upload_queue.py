@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.services import upload_queue as uq
+from emuwarr.services import upload_queue as uq
 
 pytestmark = pytest.mark.usefixtures("emu_key", "no_english_title")
 
@@ -17,10 +17,10 @@ pytestmark = pytest.mark.usefixtures("emu_key", "no_english_title")
 @pytest.fixture(autouse=True)
 def _biblioteca_en_tmp(tmp_path, monkeypatch):
     """Las bibliotecas de estos tests viven en tmp_path, no en /data."""
-    from emuwarez_uploadrr.services import uploadrr_contract
+    from emuwarr.services import uploadrr_contract
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path)])
     # Sus MKV son de mentira y mkvmerge no los lee: para el idioma, una pista en castellano.
-    from emuwarez_uploadrr.services import mkv_remux
+    from emuwarr.services import mkv_remux
     monkeypatch.setattr(mkv_remux, "idiomas_de_las_pistas", lambda ruta, **k: ["ESP"])
 
 
@@ -85,7 +85,7 @@ def _insert_proposal(conn, item_id, title="Movie.2024.1080p", status="valid", hu
     """Una propuesta guardada. Con `huella` lleva la del elemento actual (sigue
     vigente); sin ella es de reglas viejas y build_nomenclature_proposal la rehace."""
     from datetime import datetime, timezone
-    from emuwarez_uploadrr.services import nomenclature as nom
+    from emuwarr.services import nomenclature as nom
     now = datetime.now(timezone.utc).isoformat()
     raw = None
     if huella:
@@ -141,7 +141,7 @@ def test_comprobacion_previa_no_falla_por_una_propuesta_bloqueada_de_reglas_viej
     fallos = []
     monkeypatch.setattr(uq, "_fail", lambda job_id, msg: fallos.append(msg))
     nueva = {"id": 999, "status": "valid"}
-    with patch("emuwarez_uploadrr.services.nomenclature.build_nomenclature_proposal",
+    with patch("emuwarr.services.nomenclature.build_nomenclature_proposal",
                return_value=nueva) as build:
         assert uq._check_generic_upload_preconditions(1, iid, False, db_conn) is True
     build.assert_called_once()
@@ -219,7 +219,7 @@ def test_queue_blocked_when_item_missing(db_conn):
 
 
 def test_cancel_upload_job_cancels_a_queued_job(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution import cancel_upload_job, get_upload_job
+    from emuwarr.services.upload_execution import cancel_upload_job, get_upload_job
 
     f = tmp_path / "movie.mkv"
     f.write_bytes(b"x" * 100)
@@ -239,7 +239,7 @@ def test_run_queued_job_fails_fast_when_file_inaccessible(db_conn):
 
     uq._run_queued_job(job_id)
 
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution import get_upload_job
     job = get_upload_job(job_id, conn=db_conn)
     assert job["status"] == "failed"
     assert job["stage"] == "failed"
@@ -247,7 +247,7 @@ def test_run_queued_job_fails_fast_when_file_inaccessible(db_conn):
 
 
 def test_run_queued_job_fails_when_file_outside_allowed_roots(db_conn, tmp_path, monkeypatch):
-    from emuwarez_uploadrr.services import uploadrr_contract
+    from emuwarr.services import uploadrr_contract
     (tmp_path / "medios").mkdir()
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path / "medios")])
     fuera = tmp_path / "fuera" / "Peli.2024.mkv"
@@ -258,7 +258,7 @@ def test_run_queued_job_fails_when_file_outside_allowed_roots(db_conn, tmp_path,
 
     uq._run_queued_job(job_id)
 
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution import get_upload_job
     job = get_upload_job(job_id, conn=db_conn)
     assert job["status"] == "failed"
     assert "fuera de los allowed_roots" in (job["error_message"] or "")
@@ -269,8 +269,8 @@ def test_run_queued_job_fails_when_file_outside_allowed_roots(db_conn, tmp_path,
 @pytest.mark.usefixtures("ficheros_de_mentira")
 def test_un_formato_que_uploadrr_no_sube_falla_antes_de_preparar(db_conn, tmp_path):
     """Un reintento o una llamada directa a la API no pasan por las comprobaciones del asistente."""
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
-    from emuwarez_uploadrr.services.uploadrr_contract import motivo_formato_no_subible
+    from emuwarr.services.upload_execution import get_upload_job
+    from emuwarr.services.uploadrr_contract import motivo_formato_no_subible
     f = tmp_path / "Peli.2024.avi"
     f.write_bytes(b"x" * 100)
     iid = _movie_with_path(db_conn, str(f))
@@ -285,8 +285,8 @@ def test_un_formato_que_uploadrr_no_sube_falla_antes_de_preparar(db_conn, tmp_pa
 
 @pytest.mark.usefixtures("ficheros_de_mentira")
 def test_un_capitulo_de_un_pack_en_otro_formato_falla_antes_de_preparar(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
-    from emuwarez_uploadrr.services.uploadrr_contract import motivo_formato_no_subible
+    from emuwarr.services.upload_execution import get_upload_job
+    from emuwarr.services.uploadrr_contract import motivo_formato_no_subible
     season_id, episode_ids = _seed_season_with_episodes(db_conn, n=2)
     for n, (ep, ext) in enumerate(zip(episode_ids, (".mkv", ".avi")), 1):
         f = tmp_path / f"S01E0{n}{ext}"
@@ -310,7 +310,7 @@ def test_run_queued_job_releases_concurrency_slot_on_early_failure(db_conn):
     first integrity check (well before ever reaching start_upload_job) must
     still release it, or every failed queued job would permanently eat one
     slot and eventually deadlock the whole queue."""
-    from emuwarez_uploadrr.services.upload_execution import _upload_concurrency_gate
+    from emuwarr.services.upload_execution import _upload_concurrency_gate
     assert _upload_concurrency_gate._active == 0
 
     iid = _movie_with_path(db_conn, "/nope/does/not/exist.mkv")
@@ -337,7 +337,7 @@ def test_run_queued_job_stage_is_nomenclature_before_nomenclature_starts(db_conn
     iid = _movie_with_path(db_conn, str(f))
     job_id = _queued_job_row(db_conn, iid, path=str(f))
 
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution import get_upload_job
     real_check = uq._check_generic_upload_preconditions
     captured = {}
 
@@ -368,7 +368,7 @@ def test_run_queued_job_skipped_when_job_not_queued_anymore(db_conn, tmp_path, m
     uq._run_queued_job(job_id)
 
     assert called == []  # never even reached the integrity stage
-    from emuwarez_uploadrr.services.upload_execution import get_upload_job
+    from emuwarr.services.upload_execution import get_upload_job
     job = get_upload_job(job_id, conn=db_conn)
     assert job["status"] == "cancelled"  # left untouched
 
@@ -487,7 +487,7 @@ def test_comprobacion_previa_sin_propuesta_guardada_no_crea_ninguna(db_conn, tmp
     f.write_bytes(b"x" * 100)
     iid = _movie_with_path(db_conn, str(f))
     monkeypatch.setattr(uq, "_season_upload_preconditions", lambda conn, *_tracker: [])
-    with patch("emuwarez_uploadrr.services.nomenclature.build_nomenclature_proposal") as build:
+    with patch("emuwarr.services.nomenclature.build_nomenclature_proposal") as build:
         assert uq._check_generic_upload_preconditions(1, iid, False, db_conn) is True
     build.assert_not_called()
 
@@ -502,7 +502,7 @@ def test_comprobacion_previa_fija_la_propuesta_rehecha_en_el_trabajo(db_conn, tm
     db_conn.commit()
     monkeypatch.setattr(uq, "_season_upload_preconditions", lambda conn, *_tracker: [])
     nueva = {"id": vieja + 100, "status": "valid", "proposed_filename": "Nuevo"}
-    with patch("emuwarez_uploadrr.services.nomenclature.build_nomenclature_proposal", return_value=nueva):
+    with patch("emuwarr.services.nomenclature.build_nomenclature_proposal", return_value=nueva):
         assert uq._check_generic_upload_preconditions(job_id, iid, False, db_conn) is True
     row = db_conn.execute("SELECT nomenclature_proposal_id, nomenclature_snapshot_json FROM upload_jobs WHERE id=?",
                           (job_id,)).fetchone()
@@ -601,7 +601,7 @@ def test_season_overrides_column_survives_schema_version_short_circuit(db_conn):
     Forcing the cascade to run again (by clearing schema_version, same
     simulation the analogous missing_since regression test uses) must
     still add the column."""
-    from emuwarez_uploadrr.database import init_db
+    from emuwarr.database import init_db
 
     db_conn.execute("DELETE FROM app_state WHERE key = 'schema_version'")
     db_conn.commit()
@@ -639,7 +639,7 @@ def test_run_queued_job_season_forwards_stored_overrides_to_the_plan(db_conn, tm
     monkeypatch.setattr(uq, "_check_generic_upload_preconditions", lambda *a, **k: True)
 
     captured = {}
-    import emuwarez_uploadrr.services.season_pack as season_pack_mod
+    import emuwarr.services.season_pack as season_pack_mod
 
     def fake_plan(season_id_arg, conn=None, *,
                   source_override=None, provider_override=None, tag_override=None,
@@ -882,8 +882,8 @@ def test_cancelling_while_preparing_marks_the_job_and_stops_it(db_conn, tmp_path
     """Antes 'preparing' no se podía cancelar: ni el botón ni la API lo
     aceptaban. Si la aplicación se paraba en esa fase, el job se quedaba ahí
     para siempre y no había forma de tocarlo desde la interfaz."""
-    from emuwarez_uploadrr.services import upload_queue as uq
-    from emuwarez_uploadrr.services.upload_execution import cancel_upload_job
+    from emuwarr.services import upload_queue as uq
+    from emuwarr.services.upload_execution import cancel_upload_job
 
     f = tmp_path / "peli.mkv"
     f.write_bytes(b"x")
@@ -963,7 +963,7 @@ def test_interrupted_jobs_are_marked_failed_on_boot(db_conn):
     proceso. Si la aplicación acaba de arrancar, ninguno existe: murieron con
     el proceso anterior, pero la fila sobrevivió. Sin esto, un
     `docker compose down` a media subida lo dejaba congelado para siempre."""
-    from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs, ACTIVE_JOB_STATUSES
+    from emuwarr.services.upload_queue import reconcile_interrupted_jobs, ACTIVE_JOB_STATUSES
     ids = {estado: _seed_job(db_conn, estado) for estado in sorted(ACTIVE_JOB_STATUSES)}
 
     assert reconcile_interrupted_jobs(conn=db_conn) == len(ids)
@@ -979,8 +979,8 @@ def test_interrupted_jobs_are_marked_failed_on_boot(db_conn):
 def test_a_ready_job_the_pipeline_left_is_failed_on_boot(db_conn):
     """Between preparing and launching Uploadrr the pipeline leaves the row 'ready'. If the app stops right there,
     nothing starts it again, the interface hides it, and it can be neither cancelled nor deleted."""
-    from emuwarez_uploadrr.services.upload_execution.comun import ETAPA_ESPERANDO_TURNO
-    from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
+    from emuwarr.services.upload_execution.comun import ETAPA_ESPERANDO_TURNO
+    from emuwarr.services.upload_queue import reconcile_interrupted_jobs
     lista = _seed_job(db_conn, "ready", stage="preflight")
     esperando = _seed_job(db_conn, "ready", stage=ETAPA_ESPERANDO_TURNO)
     # One an old version's CLI prepared (`upload preflight`) stays: see test_subida_incierta.
@@ -1006,7 +1006,7 @@ def test_a_ready_job_the_pipeline_left_is_failed_on_boot(db_conn):
 
 
 def test_a_queued_job_cut_by_a_restart_is_not_said_to_be_half_renamed(db_conn):
-    from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
+    from emuwarr.services.upload_queue import reconcile_interrupted_jobs
     queued, running = _seed_job(db_conn, "queued"), _seed_job(db_conn, "running")
     assert reconcile_interrupted_jobs(conn=db_conn) == 2
 
@@ -1020,7 +1020,7 @@ def test_a_queued_job_cut_by_a_restart_is_not_said_to_be_half_renamed(db_conn):
 def test_reconciling_leaves_finished_jobs_alone(db_conn):
     """Lo que ya terminó no se toca: reconciliar no puede reescribir el
     historial de subidas que salieron bien."""
-    from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
+    from emuwarr.services.upload_queue import reconcile_interrupted_jobs
     ids = {estado: _seed_job(db_conn, estado) for estado in ("completed", "failed", "cancelled")}
 
     assert reconcile_interrupted_jobs(conn=db_conn) == 0
@@ -1031,7 +1031,7 @@ def test_reconciling_leaves_finished_jobs_alone(db_conn):
 
 
 def test_reconciling_an_empty_queue_is_a_no_op(db_conn):
-    from emuwarez_uploadrr.services.upload_queue import reconcile_interrupted_jobs
+    from emuwarr.services.upload_queue import reconcile_interrupted_jobs
     assert reconcile_interrupted_jobs(conn=db_conn) == 0
 
 
@@ -1040,7 +1040,7 @@ def test_the_reconciliation_actually_runs_when_the_app_boots(db_conn, isolated_d
     arreglo que no se ejecuta no arregla nada."""
     import os
     from fastapi.testclient import TestClient
-    from emuwarez_uploadrr.web.app import app
+    from emuwarr.web.app import app
     os.environ["CONFIG_DIR"] = str(isolated_db)
     job_id = _seed_job(db_conn, "preparing")
 
@@ -1063,8 +1063,8 @@ def _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch, *, enlace_duro=
     import errno
     import os
 
-    from emuwarez_uploadrr.services import upload_folder as cs
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services import upload_folder as cs
+    from emuwarr.services.settings import set_setting
 
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -1090,7 +1090,7 @@ def _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch, *, enlace_duro=
             "proposal": {"year": 2024, "resolution": "1080p"}}
 
     def arrancar(job_id, **kw):
-        from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
+        from emuwarr.services.upload_execution import validate_upload_job_start
         fila = db_conn.execute("SELECT prepared_path, status FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
         visto.update(dict(fila))
         visto["errores"] = validate_upload_job_start(job_id, conn=db_conn)["errors"]
@@ -1101,10 +1101,10 @@ def _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch, *, enlace_duro=
             raise RuntimeError("mock launch failure")
         return {"error": None}
 
-    with patch("emuwarez_uploadrr.services.upload_execution.start_upload_job", arrancar), \
-         patch("emuwarez_uploadrr.services.nomenclature.build_nomenclature_apply_plan", lambda *a, **k: plan), \
-         patch("emuwarez_uploadrr.services.mkv_remux.modo_pistas", lambda c: "ninguno"):
-        from emuwarez_uploadrr.services.upload_execution import _upload_concurrency_gate
+    with patch("emuwarr.services.upload_execution.start_upload_job", arrancar), \
+         patch("emuwarr.services.nomenclature.build_nomenclature_apply_plan", lambda *a, **k: plan), \
+         patch("emuwarr.services.mkv_remux.modo_pistas", lambda c: "ninguno"):
+        from emuwarr.services.upload_execution import _upload_concurrency_gate
         with patch.object(_upload_concurrency_gate, "release", wraps=_upload_concurrency_gate.release) as release:
             uq._run_queued_job(jid)
             if estado_al_fallar:
@@ -1112,7 +1112,7 @@ def _correr_cola_hasta_el_inicio(db_conn, tmp_path, monkeypatch, *, enlace_duro=
     if estado_al_fallar:
         return visto, db_conn.execute("SELECT status, error_message FROM upload_jobs WHERE id = ?", (jid,)).fetchone()
     # La cola cede su plaza al hilo de Uploadrr, que aquí no existe.
-    from emuwarez_uploadrr.services.upload_execution import _upload_concurrency_gate
+    from emuwarr.services.upload_execution import _upload_concurrency_gate
     _upload_concurrency_gate.release()
     visto["uploads"] = str(tmp_path / "uploads")
     visto["biblioteca"] = str(f)
@@ -1155,7 +1155,7 @@ def test_uploadrr_recibe_el_enlace_de_la_carpeta_de_subidas(db_conn, tmp_path, m
 def test_no_se_enlaza_un_fichero_fuera_de_allowed_roots(db_conn, tmp_path, monkeypatch):
     """La ruta que se enlaza se vuelve a comprobar: no tiene por qué ser la
     misma que pasó la comprobación de integridad."""
-    from emuwarez_uploadrr.services import uploadrr_contract
+    from emuwarr.services import uploadrr_contract
     monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(tmp_path / "lib")])
     fuera = tmp_path / "fuera.mkv"
     fuera.write_bytes(b"x" * 100)
@@ -1172,13 +1172,13 @@ def _anotar_los_pasos(monkeypatch, *, cancelar_en: int | None = None) -> list:
     de cancelación, las filas de Fases que empiezan y terminan, y el arranque de
     Uploadrr. Con `cancelar_en`, ese punto de cancelación (desde 0) se encuentra
     la subida ya cancelada."""
-    from emuwarez_uploadrr.services import upload_execution as ue
+    from emuwarr.services import upload_execution as ue
     pasos: list = []
     marcar, empezar, terminar = uq._mark, ue.mark_phase_started, ue.mark_phase_done
 
     def mark(job_id, *, stage, **kw):
         if cancelar_en is not None and sum(p[0] == "stage" for p in pasos) == cancelar_en:
-            from emuwarez_uploadrr.services.upload_execution import cancel_upload_job
+            from emuwarr.services.upload_execution import cancel_upload_job
             cancel_upload_job(job_id)
         pasos.append(("stage", stage))
         return marcar(job_id, stage=stage, **kw)
@@ -1217,7 +1217,7 @@ def test_cancelar_para_la_preparacion_en_el_siguiente_punto(db_conn, tmp_path, m
     """Cancelar en mitad de la preparación solo deja la marca: el trabajo se
     rinde en el siguiente punto de cancelación, sin empezar la fase que venía,
     sin arrancar Uploadrr y soltando su plaza de "Subidas en paralelo"."""
-    from emuwarez_uploadrr.services.upload_execution import _upload_concurrency_gate
+    from emuwarr.services.upload_execution import _upload_concurrency_gate
     pasos = _anotar_los_pasos(monkeypatch, cancelar_en=punto)
     sueltas = []
     soltar = _upload_concurrency_gate.release
@@ -1267,7 +1267,7 @@ def test_un_fallo_al_calcular_el_nombre_para_la_subida(db_conn, tmp_path, monkey
         if isinstance(respuesta, Exception):
             raise respuesta
         return respuesta
-    monkeypatch.setattr("emuwarez_uploadrr.services.nomenclature.build_nomenclature_apply_plan", plan)
+    monkeypatch.setattr("emuwarr.services.nomenclature.build_nomenclature_apply_plan", plan)
 
     uq._run_queued_job(job_id)
 
@@ -1284,7 +1284,7 @@ def test_un_fallo_al_calcular_el_pack(db_conn, monkeypatch):
 
     def plan(*a, **k):
         raise RuntimeError("boom")
-    import emuwarez_uploadrr.services.season_pack as season_pack_mod
+    import emuwarr.services.season_pack as season_pack_mod
     monkeypatch.setattr(season_pack_mod, "build_season_pack_plan", plan)
 
     uq._run_queued_job(job_id)
@@ -1297,7 +1297,7 @@ def test_un_fallo_al_calcular_el_pack(db_conn, monkeypatch):
 def test_preparar_el_fichero_cuenta_el_idioma_elegido(tmp_path, monkeypatch):
     """Si lo único que cambia es el idioma de una pista sin idioma, el plan que
     decide si se editan las pistas tiene que verlo; si no, no se escribe."""
-    from emuwarez_uploadrr.services import mkv_remux
+    from emuwarr.services import mkv_remux
 
     class _Visto(Exception):
         pass

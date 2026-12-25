@@ -8,10 +8,10 @@ import time
 
 import pytest
 
-from emuwarez_uploadrr.database import db
-from emuwarez_uploadrr.services import seeding_qbit as sq
-from emuwarez_uploadrr.services.trailer_check import TRAILER_INCLUIDO, check_trailer_for_job, find_emu_description_file
-from emuwarez_uploadrr.services.upload_execution import _check_trailer_and_log, _notify_upload_completed
+from emuwarr.database import db
+from emuwarr.services import seeding_qbit as sq
+from emuwarr.services.trailer_check import TRAILER_INCLUIDO, check_trailer_for_job, find_emu_description_file
+from emuwarr.services.upload_execution import _check_trailer_and_log, _notify_upload_completed
 from tests.test_seeding_qbit import RAIZ, _config, _salud, _servidor, torrent
 
 NOMBRE = "101.dalmatas.1961.720p.BluRay.x264.MULTI.DD.Mono.SUBS-DCINE"
@@ -77,7 +77,7 @@ def test_al_terminar_una_subida_a_milnueve_comprueba_su_trailer(db_conn, tmp_pat
 @pytest.mark.parametrize("tracker, bloque", [("emu", "TRACKERS.EMU.api_key"), ("nobs", "TRACKERS.NOBS.api_key"),
                                              ("mnv", "TRACKERS.MNV.api_key")])
 def test_el_registro_del_config_nombra_el_tracker_de_la_subida(db_conn, tmp_path, tracker, bloque):
-    from emuwarez_uploadrr.services.upload_execution import config as ue
+    from emuwarr.services.upload_execution import config as ue
     config = tmp_path / "Uploadrr" / "data" / "config.yaml"
     config.parent.mkdir(parents=True)
     config.write_text("DEFAULT:\n  tmdb: ''\n", encoding="utf-8")

@@ -22,7 +22,7 @@ from typing import Any, Callable, Iterator, Optional, Union
 
 import httpx
 
-from emuwarez_uploadrr.integrations import http_cliente
+from emuwarr.integrations import http_cliente
 
 Fabrica = Callable[[httpx.Request], httpx.Response]
 Respuesta = Union[Fabrica, BaseException, Callable[[httpx.Request], Any]]

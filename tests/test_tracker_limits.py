@@ -6,9 +6,9 @@ import dataclasses
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services.tracker_rules import rules_for_upload
+from emuwarr.database import connect, init_db
+from emuwarr.services import trackers
+from emuwarr.services.tracker_rules import rules_for_upload
 
 STRICT = dataclasses.replace(trackers.NOBS, id="strict", nombre="Estricto", prefijo_ajustes="strict",
                              banned_groups=("YIFY", "RARBG"), movies_only=True, min_resolution=1080)
@@ -50,7 +50,7 @@ def test_the_other_trackers_refuse_none_of_it(conn):
 
 
 def test_a_pack_is_refused_for_an_episode_the_tracker_refuses(conn, monkeypatch):
-    from emuwarez_uploadrr.services import season_pack
+    from emuwarr.services import season_pack
     loose = dataclasses.replace(STRICT, id="loose", movies_only=False)
     monkeypatch.setitem(trackers.TRACKERS, loose.id, loose)
     episodios = [{"episode_number": n, "local_status": "Disponible", "release_group": grupo, "resolution": res}
@@ -72,7 +72,7 @@ def test_a_pack_is_refused_for_an_episode_the_tracker_refuses(conn, monkeypatch)
 
 
 def test_an_image_host_id_matches_its_domain():
-    from emuwarez_uploadrr.services.upload_execution.capturas_alojadas import admite_host
+    from emuwarr.services.upload_execution.capturas_alojadas import admite_host
     oe = trackers.obtener("oe")
     assert admite_host(oe, "https://lensdump.com/i/abc.png") and admite_host(oe, "https://images2.imgbox.com/x.png")
     assert not admite_host(oe, "https://img1.pixhost.to/images/x.png")
@@ -82,7 +82,7 @@ def test_an_image_host_id_matches_its_domain():
 def test_the_image_host_domains_are_uploadrrs():
     import ast
     from pathlib import Path
-    from emuwarez_uploadrr.services.upload_execution.capturas_alojadas import IMGHOST_DOMAINS
+    from emuwarr.services.upload_execution.capturas_alojadas import IMGHOST_DOMAINS
     fuente = Path(__file__).resolve().parents[1] / "uploadrr" / "src" / "screenshots" / "rehoster.py"
     asignacion = next(n for n in ast.parse(fuente.read_text(encoding="utf-8")).body
                       if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "IMGHOST_DOMAINS")
@@ -92,7 +92,7 @@ def test_the_image_host_domains_are_uploadrrs():
 @pytest.mark.parametrize("tag, permitido", [("MIOS", True), ("RARBG", False), ("", True), (None, False)])
 def test_the_group_is_the_one_the_upload_goes_out_with(conn, monkeypatch, tag, permitido):
     """The wizard may change the tag: the proposal's counts; without a proposal tag, the file's group."""
-    from emuwarez_uploadrr.services import nomenclature
+    from emuwarr.services import nomenclature
     monkeypatch.setattr(nomenclature, "get_latest_nomenclature_proposal", lambda *_a, **_k: {"release_tag": tag})
     reglas = rules_for_upload(conn, _movie(id=7, release_group="RARBG"), "strict")
     assert reglas.permitido is permitido
@@ -103,7 +103,7 @@ def test_the_group_is_the_one_the_upload_goes_out_with(conn, monkeypatch, tag, p
     ("FLUX", None, "RARBG", False), ("FLUX", {"release_tag": "RARBG"}, "MIOS", True), ("RARBG", None, None, False)])
 def test_the_group_is_the_proposal_the_job_applies(conn, monkeypatch, reciente, fijada, pendiente, permitido):
     """A retry's pinned proposal, not the latest; a batch's pending tag over both."""
-    from emuwarez_uploadrr.services import nomenclature
+    from emuwarr.services import nomenclature
     monkeypatch.setattr(nomenclature, "get_latest_nomenclature_proposal", lambda *_a, **_k: {"release_tag": reciente})
     reglas = rules_for_upload(conn, _movie(id=7), "strict", proposal=fijada, tag=pendiente)
     assert reglas.permitido is permitido
@@ -113,7 +113,7 @@ def test_the_group_is_the_proposal_the_job_applies(conn, monkeypatch, reciente, 
     ("720p", "1080p", True), ("1080p", "720p", False), ("720p", None, False)])
 def test_the_resolution_is_the_one_read_from_the_file(conn, monkeypatch, en_biblioteca, en_el_fichero, permitido):
     """The proposal's resolution is what MediaInfo read; without one, the library's."""
-    from emuwarez_uploadrr.services import nomenclature
+    from emuwarr.services import nomenclature
     monkeypatch.setattr(nomenclature, "get_latest_nomenclature_proposal",
                         lambda *_a, **_k: {"release_tag": None, "resolution": en_el_fichero})
     reglas = rules_for_upload(conn, _movie(id=7, resolution=en_biblioteca), "strict")
@@ -124,7 +124,7 @@ def test_the_resolution_is_the_one_read_from_the_file(conn, monkeypatch, en_bibl
     ("720p", "1080p", True), ("1080p", "720p", False), ("720p", None, False)])
 def test_a_pack_is_queued_by_each_episodes_file_resolution(conn, monkeypatch, en_biblioteca, en_el_fichero, permitido):
     """The pack's rollup says nothing: each episode's own proposal (what MediaInfo read), else the library's."""
-    from emuwarez_uploadrr.services import nomenclature, season_pack
+    from emuwarr.services import nomenclature, season_pack
     loose = dataclasses.replace(STRICT, id="loose", movies_only=False)
     monkeypatch.setitem(trackers.TRACKERS, loose.id, loose)
     episodios = [{"id": n, "episode_number": n, "item_type": "episode", "local_status": "Disponible",
@@ -143,7 +143,7 @@ def _capitulo(n, grupo, en_biblioteca, en_el_fichero):
 
 
 def test_a_pack_episode_is_judged_by_the_resolution_read_from_its_file(conn, monkeypatch):
-    from emuwarez_uploadrr.services.season_pack import _limites_del_tracker
+    from emuwarr.services.season_pack import _limites_del_tracker
     loose = dataclasses.replace(STRICT, id="loose", movies_only=False)
     monkeypatch.setitem(trackers.TRACKERS, loose.id, loose)
     capitulos = [_capitulo(1, "FLUX", "1080p", "720p"), _capitulo(2, "FLUX", "720p", "1080p")]
@@ -157,7 +157,7 @@ def test_a_pack_episode_is_judged_by_the_resolution_read_from_its_file(conn, mon
     ("YIFY", ["Capítulos 1, 2: Estricto no admite releases del grupo YIFY."]),
 ])
 def test_a_pack_episode_is_judged_by_the_chosen_tag_or_its_own_group(conn, monkeypatch, tag, errores):
-    from emuwarez_uploadrr.services.season_pack import _limites_del_tracker
+    from emuwarr.services.season_pack import _limites_del_tracker
     loose = dataclasses.replace(STRICT, id="loose", movies_only=False)
     monkeypatch.setitem(trackers.TRACKERS, loose.id, loose)
     capitulos = [_capitulo(1, "FLUX", "1080p", "1080p"), _capitulo(2, "RARBG", "1080p", "1080p")]

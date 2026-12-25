@@ -12,12 +12,12 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services import maintenance_service as mant
-from emuwarez_uploadrr.services import seeding_qbit
-from emuwarez_uploadrr.services.settings import set_setting
-from emuwarez_uploadrr.services.upload_execution import capturas_alojadas as ca
-from emuwarez_uploadrr.services.upload_execution.consultas import base_reutilizable, base_torrent_de, nombre_en_tmp
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.services import maintenance_service as mant
+from emuwarr.services import seeding_qbit
+from emuwarr.services.settings import set_setting
+from emuwarr.services.upload_execution import capturas_alojadas as ca
+from emuwarr.services.upload_execution.consultas import base_reutilizable, base_torrent_de, nombre_en_tmp
 from tests.test_subida_por_tracker import _peli, _trabajo
 
 HASH = "a" * 40
@@ -186,7 +186,7 @@ def test_un_fichero_normal_no_reutiliza_el_base_torrent_de_otro_con_el_mismo_nom
 def test_el_cerrojo_de_tmp_de_la_app_es_el_mismo_que_el_de_uploadrr(tmp_path):
     """The app's copy of Uploadrr's lock path (uploadrr/src/utils/cerrojo_tmp.py) stays the same."""
     from pathlib import Path
-    from emuwarez_uploadrr.services.upload_execution.consultas import ruta_cerrojo_tmp
+    from emuwarr.services.upload_execution.consultas import ruta_cerrojo_tmp
     fuente = (Path(__file__).resolve().parents[1] / "uploadrr" / "src" / "utils" / "cerrojo_tmp.py").read_text()
     assert 'CARPETA = ".cerrojos"' in fuente and "_CIFRAS = 3" in fuente
     assert 'hashlib.sha256(nombre.encode("utf-8", "surrogateescape")).hexdigest()[:_CIFRAS]' in fuente
@@ -197,7 +197,7 @@ def test_el_cerrojo_de_tmp_de_la_app_es_el_mismo_que_el_de_uploadrr(tmp_path):
 
 def test_no_se_siembran_capturas_mientras_otro_fichero_del_mismo_nombre_usa_tmp(tmp_path, monkeypatch):
     fcntl = pytest.importorskip("fcntl")
-    from emuwarez_uploadrr.services.upload_execution.consultas import ruta_cerrojo_tmp
+    from emuwarr.services.upload_execution.consultas import ruta_cerrojo_tmp
     uploadrr = tmp_path / "Uploadrr"
     preparado = tmp_path / "uploads" / "Peli.mkv"
     llamadas = []
@@ -219,7 +219,7 @@ def test_no_se_siembran_capturas_mientras_otro_fichero_del_mismo_nombre_usa_tmp(
 def test_con_el_cerrojo_ocupado_no_se_escribe_y_las_capturas_caidas_de_este_fichero_paran_la_subida(tmp_path, monkeypatch):
     """While the lock is held nothing is written in tmp/; this file's own dead screenshots stop the job for a retry."""
     fcntl = pytest.importorskip("fcntl")
-    from emuwarez_uploadrr.services.upload_execution.consultas import ruta_cerrojo_tmp
+    from emuwarr.services.upload_execution.consultas import ruta_cerrojo_tmp
     uploadrr = tmp_path / "Uploadrr"
     preparado = tmp_path / "uploads" / "Peli.mkv"
     preparado.parent.mkdir()

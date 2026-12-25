@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
+from emuwarr.database import connect, db_path, init_db
 
 pytestmark = pytest.mark.usefixtures("emu_key")
 

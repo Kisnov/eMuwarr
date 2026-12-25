@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.source_assistant import build_title_options
+from emuwarr.services.source_assistant import build_title_options
 
 
 # --- The option pair ---------------------------------------------------------
@@ -39,7 +39,7 @@ def test_blank_and_duplicate_values_are_dropped(spanish, original, expected):
 
 @pytest.fixture
 def season(isolated_db, tmp_path):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     cur = conn.execute(
@@ -79,14 +79,14 @@ def season(isolated_db, tmp_path):
 
 
 def test_pack_preview_offers_both_titles(season):
-    from emuwarez_uploadrr.services.season_pack import build_season_pack_plan
+    from emuwarr.services.season_pack import build_season_pack_plan
     conn, season_id = season
     plan = build_season_pack_plan(season_id, conn=conn)
     assert [o["value"] for o in plan["title_options"]] == ["Los Tudor", "The Tudors"]
 
 
 def test_pack_defaults_to_the_spanish_title(season):
-    from emuwarez_uploadrr.services.season_pack import build_season_pack_plan
+    from emuwarr.services.season_pack import build_season_pack_plan
     conn, season_id = season
     plan = build_season_pack_plan(season_id, conn=conn)
     assert plan["series_title"] == "Los Tudor"
@@ -94,7 +94,7 @@ def test_pack_defaults_to_the_spanish_title(season):
 
 
 def test_title_override_changes_the_release_name(season):
-    from emuwarez_uploadrr.services.season_pack import build_season_pack_plan
+    from emuwarr.services.season_pack import build_season_pack_plan
     conn, season_id = season
     plan = build_season_pack_plan(season_id, conn=conn, title_override="The Tudors")
     assert plan["series_title"] == "The Tudors"
@@ -103,7 +103,7 @@ def test_title_override_changes_the_release_name(season):
 
 def test_blank_title_override_falls_back_to_the_stored_title(season):
     """An empty string must not produce a pack literally named " S02 …"."""
-    from emuwarez_uploadrr.services.season_pack import build_season_pack_plan
+    from emuwarr.services.season_pack import build_season_pack_plan
     conn, season_id = season
     plan = build_season_pack_plan(season_id, conn=conn, title_override="   ")
     assert plan["season_pack_title"].startswith("Los Tudor S02")
@@ -112,7 +112,7 @@ def test_blank_title_override_falls_back_to_the_stored_title(season):
 def test_override_reaches_the_file_names(season, monkeypatch):
     """The whole point of routing it through season_overrides: the files in the
     uploads folder must end up named after the chosen title, not just the preview."""
-    from emuwarez_uploadrr.services.season_pack import build_season_pack_plan
+    from emuwarr.services.season_pack import build_season_pack_plan
     conn, season_id = season
     result = build_season_pack_plan(season_id, conn=conn, title_override="The Tudors")
     assert result["status"] != "blocked", result.get("errors")
@@ -126,7 +126,7 @@ def test_pack_title_and_filenames_agree_on_the_chosen_title(season):
     """The bug this guards: the override used to reach only the pack title, so
     the torrent read "The Tudors S02" while the files inside it stayed
     "Los.Tudor.S02E01"."""
-    from emuwarez_uploadrr.services.season_pack import build_season_pack_plan
+    from emuwarr.services.season_pack import build_season_pack_plan
     conn, season_id = season
     plan = build_season_pack_plan(season_id, conn=conn, title_override="The Tudors")
     assert plan["season_pack_title"].startswith("The Tudors S02")
@@ -138,8 +138,8 @@ def test_pack_title_and_filenames_agree_on_the_chosen_title(season):
 def test_single_item_fields_offer_both_titles(isolated_db, tmp_path, monkeypatch):
     """A movie/episode gets its options from build_editable_nomenclature_fields
     (the season path has its own, cheaper builder)."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import source_assistant
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import source_assistant
 
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
@@ -168,13 +168,13 @@ def test_series_original_title_comes_from_tmdb(isolated_db, monkeypatch):
     """The bug this guards: Sonarr's series payload has no originalTitle field,
     so library_items.original_title is always NULL for a series and the Título
     dropdown collapsed to a single, unusable option."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import tmdb_titles
-    from emuwarez_uploadrr.services.tmdb_titles import resolve_english_title
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import tmdb_titles
+    from emuwarr.services.tmdb_titles import resolve_english_title
 
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(conn, "tmdb.api_key", "fake-key")
     conn.commit()
 
@@ -190,13 +190,13 @@ def test_series_original_title_comes_from_tmdb(isolated_db, monkeypatch):
 
 
 def test_original_title_falls_back_when_tmdb_cannot_answer(isolated_db, monkeypatch):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import tmdb_titles
-    from emuwarez_uploadrr.services.tmdb_titles import resolve_english_title
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import tmdb_titles
+    from emuwarr.services.tmdb_titles import resolve_english_title
 
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services.settings import set_setting
     set_setting(conn, "tmdb.api_key", "fake-key")
     conn.commit()
 
@@ -211,8 +211,8 @@ def test_original_title_falls_back_when_tmdb_cannot_answer(isolated_db, monkeypa
 
 
 def test_no_tmdb_key_keeps_the_stored_original(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services.tmdb_titles import resolve_english_title
+    from emuwarr.database import connect, init_db
+    from emuwarr.services.tmdb_titles import resolve_english_title
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
     assert resolve_english_title(conn, "movie", "550", "Fight Club") == "Fight Club"
@@ -221,9 +221,9 @@ def test_no_tmdb_key_keeps_the_stored_original(isolated_db):
 def test_season_pack_offers_the_tmdb_original_when_sonarr_has_none(season, monkeypatch):
     """End to end: a series row with original_title NULL still gets two real
     options in the pack's Título dropdown."""
-    from emuwarez_uploadrr.services import tmdb_titles
-    from emuwarez_uploadrr.services.season_pack import build_season_pack_plan
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services import tmdb_titles
+    from emuwarr.services.season_pack import build_season_pack_plan
+    from emuwarr.services.settings import set_setting
     conn, season_id = season
     conn.execute("UPDATE library_items SET original_title = NULL WHERE item_type = 'series'")
     conn.execute("UPDATE library_items SET tmdb_id = '1399' WHERE item_type = 'series'")
@@ -231,7 +231,7 @@ def test_season_pack_offers_the_tmdb_original_when_sonarr_has_none(season, monke
     conn.commit()
     monkeypatch.setattr(tmdb_titles.tmdb, "get_tv_title", lambda tid, **kw: "The Tudors")
     # La serie tiene tmdb_id y clave: el plan también busca la plataforma por TMDb, que aquí no se prueba.
-    from emuwarez_uploadrr.services import source_assistant
+    from emuwarr.services import source_assistant
     monkeypatch.setattr(source_assistant, "get_tmdb_available_providers", lambda *a, **kw: [])
 
     plan = build_season_pack_plan(season_id, conn=conn)
@@ -242,10 +242,10 @@ def test_second_option_is_the_english_title_not_the_original_language_one(isolat
     """The dropdown's second option must be the ENGLISH title. TMDb's
     `original_name` would be the original-LANGUAGE one, which for an anime is
     Japanese (ワンピース) and is never what an eMuwarez release name wants."""
-    from emuwarez_uploadrr.database import connect, init_db
-    from emuwarez_uploadrr.services import tmdb_titles
-    from emuwarez_uploadrr.services.tmdb_titles import resolve_english_title
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.database import connect, init_db
+    from emuwarr.services import tmdb_titles
+    from emuwarr.services.tmdb_titles import resolve_english_title
+    from emuwarr.services.settings import set_setting
 
     conn = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(conn)
@@ -268,8 +268,8 @@ def _comando_de_la_cola(season, tmp_path, season_overrides=None):
     """El uploadrr_command_json que deja la cola para el pack: lo único que lee la ejecución."""
     import json
 
-    from emuwarez_uploadrr.services import upload_queue as uq
-    from emuwarez_uploadrr.services.settings import set_setting
+    from emuwarr.services import upload_queue as uq
+    from emuwarr.services.settings import set_setting
 
     conn, season_id = season
     (tmp_path / "U").mkdir()

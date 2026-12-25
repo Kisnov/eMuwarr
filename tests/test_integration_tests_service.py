@@ -1,4 +1,4 @@
-"""Unit tests for emuwarez_uploadrr/services/integration_tests.py (Phase 10C).
+"""Unit tests for emuwarr/services/integration_tests.py (Phase 10C).
 
 All HTTP calls are mocked — no real internet traffic.
 """
@@ -11,7 +11,7 @@ import pytest
 
 from tests.http_falso import falla_conexion, respuesta, tiempo_agotado
 
-from emuwarez_uploadrr.services.integration_tests import (
+from emuwarr.services.integration_tests import (
     test_arr_connection as svc_test_arr,
     test_emuwarez_connection as svc_test_emu,
     test_tmdb_connection as svc_test_tmdb,
@@ -103,7 +103,7 @@ class TestTmdbConnection:
 
     def test_reads_key_from_db_when_none(self, tmp_path):
         """api_key=None → reads from DB (settings key 'tmdb.api_key')."""
-        from emuwarez_uploadrr.database import connect, init_db
+        from emuwarr.database import connect, init_db
         conn = connect(tmp_path / "test.db")
         init_db(conn)
         conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('tmdb.api_key', '')")
@@ -166,7 +166,7 @@ class TestEmuwarezConnection:
 
     def test_pide_por_el_cliente_de_emuwarez(self, http_falso):
         """La misma petición que el resto de eMuwarez (integrations/emu.py), con lo que pide la prueba."""
-        from emuwarez_uploadrr import __version__
+        from emuwarr import __version__
         from tests.http_falso import respuesta
         http_falso.responde(respuesta(200, json={"data": []}))
         assert svc_test_emu(api_key=" key123 ")["ok"] is True
@@ -270,7 +270,7 @@ class TestEmuwarezConnection:
 
     def test_se_puede_volver_a_probar_enseguida(self, http_falso, tmp_path):
         """Sin espera entre pruebas: tras corregir la clave se prueba otra vez al momento."""
-        from emuwarez_uploadrr.database import connect, init_db
+        from emuwarr.database import connect, init_db
         conn = connect(tmp_path / "test.db")
         init_db(conn)
         http_falso.responde(_api_401())
@@ -280,8 +280,8 @@ class TestEmuwarezConnection:
 
     def test_una_url_guardada_de_antes_no_se_usa(self, http_falso, tmp_path):
         """La prueba va a la misma URL fija que la sincronización y las subidas, aunque quede una url guardada."""
-        from emuwarez_uploadrr.database import connect, init_db
-        from emuwarez_uploadrr.services.settings import set_setting
+        from emuwarr.database import connect, init_db
+        from emuwarr.services.settings import set_setting
         conn = connect(tmp_path / "test.db")
         init_db(conn)
         set_setting(conn, "emu.endpoint_url", "https://otra.example")
@@ -317,7 +317,7 @@ class TestArrConnection:
         assert result["ok"] is False
         assert result["status"] == "not_configured"
 
-    @patch("emuwarez_uploadrr.integrations.arr_base.arr_request")
+    @patch("emuwarr.integrations.arr_base.arr_request")
     def test_success_radarr(self, mock_req):
         mock_req.return_value = {"version": "5.3.6", "appName": "Radarr"}
         result = svc_test_arr(kind="radarr", base_url="http://localhost:7878", api_key="abc123")
@@ -326,32 +326,32 @@ class TestArrConnection:
         assert result["service"] == "radarr"
         assert result["details"]["version"] == "5.3.6"
 
-    @patch("emuwarez_uploadrr.integrations.arr_base.arr_request")
+    @patch("emuwarr.integrations.arr_base.arr_request")
     def test_success_sonarr(self, mock_req):
         mock_req.return_value = {"version": "4.0.1"}
         result = svc_test_arr(kind="sonarr", base_url="http://localhost:8989", api_key="xyz")
         assert result["ok"] is True
         assert result["service"] == "sonarr"
 
-    @patch("emuwarez_uploadrr.integrations.arr_base.arr_request")
+    @patch("emuwarr.integrations.arr_base.arr_request")
     def test_invalid_key(self, mock_req):
-        from emuwarez_uploadrr.integrations.arr_base import ArrAuthError
+        from emuwarr.integrations.arr_base import ArrAuthError
         mock_req.side_effect = ArrAuthError("Autenticación fallida")
         result = svc_test_arr(kind="radarr", base_url="http://localhost:7878", api_key="wrong")
         assert result["ok"] is False
         assert result["status"] == "invalid_key"
 
-    @patch("emuwarez_uploadrr.integrations.arr_base.arr_request")
+    @patch("emuwarr.integrations.arr_base.arr_request")
     def test_connection_error(self, mock_req):
-        from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError
+        from emuwarr.integrations.arr_base import ArrConnectionError
         mock_req.side_effect = ArrConnectionError("No se pudo conectar")
         result = svc_test_arr(kind="radarr", base_url="http://localhost:7878", api_key="k")
         assert result["ok"] is False
         assert result["status"] == "connection_error"
 
-    @patch("emuwarez_uploadrr.integrations.arr_base.arr_request")
+    @patch("emuwarr.integrations.arr_base.arr_request")
     def test_timeout_detected(self, mock_req):
-        from emuwarez_uploadrr.integrations.arr_base import ArrConnectionError
+        from emuwarr.integrations.arr_base import ArrConnectionError
         mock_req.side_effect = ArrConnectionError("Timeout conectando con http://x", tiempo_agotado=True)
         result = svc_test_arr(kind="radarr", base_url="http://localhost:7878", api_key="k")
         assert result["ok"] is False
@@ -359,7 +359,7 @@ class TestArrConnection:
 
     def test_prepends_http_if_missing_scheme(self):
         """URLs without scheme get http:// prepended before making the call."""
-        with patch("emuwarez_uploadrr.integrations.arr_base.arr_request") as mock_req,                 patch("emuwarez_uploadrr.services.integration_tests._arr_content_visibility",
+        with patch("emuwarr.integrations.arr_base.arr_request") as mock_req,                 patch("emuwarr.services.integration_tests._arr_content_visibility",
                       return_value={"visible": True, "roots": []}):
             mock_req.return_value = {"version": "5.0"}
             result = svc_test_arr(kind="radarr", base_url="192.168.1.10:7878", api_key="k")
@@ -381,17 +381,17 @@ class TestArrConnection:
         assert result["status"] == "unexpected_error"
 
     def test_instance_id_not_found(self, isolated_db):
-        from emuwarez_uploadrr.database import connect, init_db
+        from emuwarr.database import connect, init_db
         conn = connect(isolated_db / "emuwarez_uploadrr.db")
         init_db(conn)
         result = svc_test_arr(instance_id=999, conn=conn)
         assert result["ok"] is False
         assert result["status"] == "not_configured"
 
-    @patch("emuwarez_uploadrr.integrations.arr_base.arr_request")
+    @patch("emuwarr.integrations.arr_base.arr_request")
     def test_instance_id_uses_saved_instance(self, mock_req, isolated_db):
-        from emuwarez_uploadrr.database import connect, init_db
-        from emuwarez_uploadrr.services.instances import add_instance
+        from emuwarr.database import connect, init_db
+        from emuwarr.services.instances import add_instance
 
         conn = connect(isolated_db / "emuwarez_uploadrr.db")
         init_db(conn)
@@ -428,8 +428,8 @@ class TestOtroTracker:
         assert result["message"] == "Milnueve no acepta la API key: no es válida o ha caducado"
 
     def test_sin_clave_escrita_usa_la_guardada(self, http_falso, tmp_path):
-        from emuwarez_uploadrr.database import connect, init_db
-        from emuwarez_uploadrr.services.settings import set_setting
+        from emuwarr.database import connect, init_db
+        from emuwarr.services.settings import set_setting
         conn = connect(tmp_path / "test.db")
         init_db(conn)
         set_setting(conn, "nobs.api_key", "guardada")
@@ -439,7 +439,7 @@ class TestOtroTracker:
         assert http_falso.ultima.headers["Authorization"] == "Bearer guardada"
 
     def test_cuenta_en_el_limitador_de_su_tracker(self, http_falso, monkeypatch):
-        from emuwarez_uploadrr.integrations import emu_limitador
+        from emuwarr.integrations import emu_limitador
         pedidos = []
         monkeypatch.setattr(emu_limitador, "esperar_turno",
                             lambda clave, *, interactiva, tracker: pedidos.append((tracker, interactiva)))

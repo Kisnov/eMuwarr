@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import get_setting_canonical
-from emuwarez_uploadrr.services.upload_execution import validate_upload_job_start
-from emuwarez_uploadrr.services.upload_preflight import validate_upload_preconditions
-from emuwarez_uploadrr.web.services.setup_service import setup_emu, setup_tmdb
-from emuwarez_uploadrr.services.settings import get_configured, set_setting
+from emuwarr.database import get_setting_canonical
+from emuwarr.services.upload_execution import validate_upload_job_start
+from emuwarr.services.upload_preflight import validate_upload_preconditions
+from emuwarr.web.services.setup_service import setup_emu, setup_tmdb
+from emuwarr.services.settings import get_configured, set_setting
 
 
 @pytest.fixture(autouse=True)
@@ -22,8 +22,8 @@ def _mock_integration_tests(monkeypatch):
     irrelevant to what this file actually tests (dotted vs. legacy setting
     keys), so just make the probe always succeed."""
     ok = lambda *a, **k: {"ok": True, "service": "x", "status": "connected", "message": "ok"}
-    monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_tmdb_connection", ok)
-    monkeypatch.setattr("emuwarez_uploadrr.services.integration_tests.test_emuwarez_connection", ok)
+    monkeypatch.setattr("emuwarr.services.integration_tests.test_tmdb_connection", ok)
+    monkeypatch.setattr("emuwarr.services.integration_tests.test_emuwarez_connection", ok)
 
 
 def test_dotted_key_read_when_only_dotted_set(db_conn):

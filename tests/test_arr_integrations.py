@@ -8,12 +8,12 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.integrations.arr_base import (
+from emuwarr.integrations.arr_base import (
     ArrAuthError, ArrClientError, ArrConnectionError, ArrApiError,
     normalize_base_url, join_api_path, safe_api_key,
 )
-from emuwarez_uploadrr.integrations import radarr, sonarr
-from emuwarez_uploadrr.models import LocalStatus
+from emuwarr.integrations import radarr, sonarr
+from emuwarr.models import LocalStatus
 
 
 # ---------------------------------------------------------------------------
@@ -69,11 +69,11 @@ _SONARR_INSTANCE = {"url": "http://sonarr:8989", "api_key": "testsonarr5678", "n
 
 
 def _mock_radarr(return_value):
-    return patch("emuwarez_uploadrr.integrations.radarr.arr_request", return_value=return_value)
+    return patch("emuwarr.integrations.radarr.arr_request", return_value=return_value)
 
 
 def _mock_sonarr(return_value):
-    return patch("emuwarez_uploadrr.integrations.sonarr.arr_request", return_value=return_value)
+    return patch("emuwarr.integrations.sonarr.arr_request", return_value=return_value)
 
 
 def test_radarr_test_connection_ok():
@@ -85,14 +85,14 @@ def test_radarr_test_connection_ok():
 
 
 def test_radarr_test_connection_auth_error():
-    with patch("emuwarez_uploadrr.integrations.radarr.arr_request", side_effect=ArrAuthError("bad key")):
+    with patch("emuwarr.integrations.radarr.arr_request", side_effect=ArrAuthError("bad key")):
         result = radarr.radarr_test_connection(_RADARR_INSTANCE)
     assert result["ok"] is False
     assert "key" in result["error"].lower() or "api" in result["error"].lower()
 
 
 def test_radarr_test_connection_network_error():
-    with patch("emuwarez_uploadrr.integrations.radarr.arr_request", side_effect=ArrConnectionError("timeout")):
+    with patch("emuwarr.integrations.radarr.arr_request", side_effect=ArrConnectionError("timeout")):
         result = radarr.radarr_test_connection(_RADARR_INSTANCE)
     assert result["ok"] is False
     assert result["error"]
@@ -111,7 +111,7 @@ def test_sonarr_test_connection_ok():
 
 
 def test_sonarr_test_connection_auth_error():
-    with patch("emuwarez_uploadrr.integrations.sonarr.arr_request", side_effect=ArrAuthError("bad key")):
+    with patch("emuwarr.integrations.sonarr.arr_request", side_effect=ArrAuthError("bad key")):
         result = sonarr.sonarr_test_connection(_SONARR_INSTANCE)
     assert result["ok"] is False
 
@@ -261,7 +261,7 @@ def test_episode_parses_media_info():
 # ---------------------------------------------------------------------------
 
 def test_extract_media_info_full():
-    from emuwarez_uploadrr.integrations.base import extract_media_info
+    from emuwarr.integrations.base import extract_media_info
     file_entry = {"mediaInfo": {
         "videoCodec": "HEVC", "audioCodec": "DTS",
         "audioLanguages": "eng / spa", "subtitles": "eng",
@@ -279,7 +279,7 @@ def test_extract_media_info_full():
 
 
 def test_extract_media_info_missing_key():
-    from emuwarez_uploadrr.integrations.base import extract_media_info
+    from emuwarr.integrations.base import extract_media_info
     result = extract_media_info({"path": "/x.mkv"})
     assert result == {
         "video_codec": None, "audio_codec": None,
@@ -289,7 +289,7 @@ def test_extract_media_info_missing_key():
 
 
 def test_extract_media_info_none_input():
-    from emuwarez_uploadrr.integrations.base import extract_media_info
+    from emuwarr.integrations.base import extract_media_info
     assert extract_media_info(None)["video_codec"] is None
 
 
@@ -299,7 +299,7 @@ def test_sonarr_series_keeps_its_tvmaze_id():
 
     tvRageId también llega, pero no se guarda: solo lo trae la mitad y sus
     fichas devuelven 404, así que el enlace no llevaría a ninguna parte."""
-    from emuwarez_uploadrr.integrations.sonarr import series_to_library_item
+    from emuwarr.integrations.sonarr import series_to_library_item
     item = series_to_library_item(
         {"id": 3, "title": "Serie", "tvdbId": 389597, "tvMazeId": 64632,
          "tmdbId": 127532, "imdbId": "tt21209876", "path": "/data/serie"},
@@ -312,7 +312,7 @@ def test_sonarr_series_keeps_its_tvmaze_id():
 def test_a_series_without_tvmaze_id_leaves_it_empty():
     """Sonarr manda 0 cuando no lo tiene, y un 0 enlazaría a una ficha que no
     existe."""
-    from emuwarez_uploadrr.integrations.sonarr import series_to_library_item
+    from emuwarr.integrations.sonarr import series_to_library_item
     item = series_to_library_item(
         {"id": 3, "title": "Serie", "tvdbId": 1, "tvMazeId": 0, "path": "/data/serie"},
         instance_id=1, instance_name="Mi Sonarr",

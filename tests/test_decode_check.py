@@ -8,8 +8,8 @@ import time
 
 import pytest
 
-from emuwarez_uploadrr.i18n import set_language
-from emuwarez_uploadrr.services import decode_check as dc
+from emuwarr.i18n import set_language
+from emuwarr.services import decode_check as dc
 
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
 needs_ffmpeg = pytest.mark.skipif(not HAS_FFMPEG, reason="needs ffmpeg")
@@ -205,7 +205,7 @@ def test_events_are_published(monkeypatch, tmp_path):
 # ---- the routes ----------------------------------------------------------------------------------------------------
 
 def _insert(item_type: str, path: str | None) -> int:
-    from emuwarez_uploadrr.database import connect, db_path, init_db
+    from emuwarr.database import connect, db_path, init_db
     conn = connect(db_path())
     init_db(conn)
     cur = conn.execute(
@@ -244,7 +244,7 @@ def test_a_prepared_copy_that_exists_is_the_file_checked(client, auth_headers, t
     gone, prepared = tmp_path / "library.mkv", tmp_path / "prepared.mkv"
     prepared.write_bytes(b"x")
     film = _insert("movie", str(gone))
-    from emuwarez_uploadrr.web.api import library as api
+    from emuwarr.web.api import library as api
     with api.open_db() as conn:
         conn.execute("UPDATE library_items SET prepared_path = ? WHERE id = ?", (str(prepared), film))
         conn.commit()

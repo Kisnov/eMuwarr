@@ -6,9 +6,9 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.services import tracker_options as ot
-from emuwarez_uploadrr.services import upload_queue as uq
-from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command
+from emuwarr.services import tracker_options as ot
+from emuwarr.services import upload_queue as uq
+from emuwarr.services.uploadrr_contract import build_uploadrr_emu_command
 
 pytestmark = pytest.mark.usefixtures("emu_key")
 
@@ -84,7 +84,7 @@ def test_command_has_a_and_pr_only_when_applicable():
 
 
 def test_execution_reads_the_jobs_tags(db_conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution.consultas import build_uploadrr_execution_command
+    from emuwarr.services.upload_execution.consultas import build_uploadrr_execution_command
     job = {"prepared_path": str(tmp_path / "x.mkv"),
            "uploadrr_command_json": json.dumps({"category": "movie", "anon": True, "personal_release": True})}
     args = build_uploadrr_execution_command(job, conn=db_conn)["args"]
@@ -161,7 +161,7 @@ def test_settings_round_trip(client, auth_headers):
 
 
 def test_other_trackers_settings(client, auth_headers):
-    from emuwarez_uploadrr.services.trackers import EMU, TRACKERS
+    from emuwarr.services.trackers import EMU, TRACKERS
     otros = {t: None for t in TRACKERS if t != EMU.id}
     s = client.get("/api/settings", headers=auth_headers).json()
     assert s["marcas_por_tracker"] == otros
@@ -185,7 +185,7 @@ def test_other_trackers_invalid_settings(client, auth_headers, cuerpo):
 
 
 def test_queue_accepts_the_checkboxes(client, auth_headers, isolated_db, tmp_path):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     f = tmp_path / "m.mkv"
     f.write_bytes(b"x" * 100)
     conn = connect(isolated_db / "emuwarez_uploadrr.db")

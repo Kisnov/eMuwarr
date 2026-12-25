@@ -16,7 +16,7 @@ import types
 
 import pytest
 
-from emuwarez_uploadrr import __version__
+from emuwarr import __version__
 
 RAIZ = pathlib.Path(__file__).resolve().parents[1]
 
@@ -72,7 +72,7 @@ def entorno(tmp_path):
 
     repo = tmp_path / "repo"
     for fichero in ("scripts/desplegar.sh", "scripts/publicar_version.py",
-                    "scripts/subir_version.py", "emuwarez_uploadrr/__init__.py"):
+                    "scripts/subir_version.py", "emuwarr/__init__.py"):
         (repo / fichero).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(RAIZ / fichero, repo / fichero)
     git("init", "-q", "-b", "dev", cwd=repo)

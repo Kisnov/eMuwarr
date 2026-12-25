@@ -5,9 +5,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services import notification_center, scheduler, seeding_qbit, seeding_watch
-from emuwarez_uploadrr.services.settings import get_setting_raw, set_setting
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.services import notification_center, scheduler, seeding_qbit, seeding_watch
+from emuwarr.services.settings import get_setting_raw, set_setting
 
 ROOT = "/data/uploads"
 START = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)

@@ -5,14 +5,14 @@ from unittest.mock import patch
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services.upload_execution import CONFIRMATION_TOKEN, DELETE_CONFIRMATION_TOKEN
+from emuwarr.database import connect, init_db
+from emuwarr.services.upload_execution import CONFIRMATION_TOKEN, DELETE_CONFIRMATION_TOKEN
 
 
 @pytest.fixture
 def db_conn(client):
     """Use the same DB file as the test client app."""
-    from emuwarez_uploadrr.database import db_path
+    from emuwarr.database import db_path
     conn = connect(db_path())
     init_db(conn)
     yield conn
@@ -136,7 +136,7 @@ def test_start_wrong_confirmation_returns_400(client, auth_headers, db_conn):
     assert resp.status_code == 400
 
 
-@patch("emuwarez_uploadrr.services.upload_execution.ejecucion._run_uploadrr_subprocess")
+@patch("emuwarr.services.upload_execution.ejecucion._run_uploadrr_subprocess")
 def test_start_real_with_correct_confirmation_calls_runner(mock_run, client, auth_headers, db_conn, tmp_path):
     uploadrr_path = tmp_path / "Uploadrr"
     uploadrr_path.mkdir()

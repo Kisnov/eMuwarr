@@ -17,7 +17,7 @@ from unittest import mock
 
 import pytest
 
-from emuwarez_uploadrr.services.uploadrr_contract import (
+from emuwarr.services.uploadrr_contract import (
     EXTENSIONES_SUBIBLES,
     DISC_IMAGE,
     _UPLOADRR_RES_CHOICES,
@@ -88,7 +88,7 @@ def test_uploadrr_acepta_el_comando_de_la_app(parser_uploadrr, cambios):
 @pytest.mark.parametrize("tracker, tipo", [("EMU", "sd"), ("NOBS", "encode"), ("MNV", "encode")])
 def test_una_copia_sd_va_con_el_tipo_que_tiene_cada_tracker(parser_uploadrr, tracker, tipo):
     """«SD» solo existe en eMuwarez: a N.O.B.S y Milnueve un DVDRip va como «Encode», que es un tipo que tienen."""
-    from emuwarez_uploadrr.integrations.emu import tiene_tipo
+    from emuwarr.integrations.emu import tiene_tipo
     argv = _cmd(resolution="576p", release_format="SD", tracker=tracker)
     assert argv[argv.index("-t") + 1] == tipo
     assert tiene_tipo(tracker, tipo)
@@ -192,7 +192,7 @@ def _choices(parser: argparse.ArgumentParser, opcion: str) -> set[str]:
 
 
 def test_cada_resolucion_y_tipo_que_puede_mandar_la_app_existe_en_uploadrr(parser_uploadrr):
-    from emuwarez_uploadrr.services.tracker_rules import VARIANTS
+    from emuwarr.services.tracker_rules import VARIANTS
     assert _UPLOADRR_RES_CHOICES <= _choices(parser_uploadrr, "-res")
     assert set(VARIANTS) == _choices(parser_uploadrr, "--variante")
     assert set(_UPLOADRR_TYPES.values()) <= _choices(parser_uploadrr, "-t")
@@ -273,8 +273,8 @@ def test_el_trabajo_de_otro_tracker_llega_con_su_variante_hasta_la_categoria(
         args_uploadrr, parser_uploadrr, tmp_path, tracker, audio, anime, categoria, cat_id):
     import json
 
-    from emuwarez_uploadrr.services import trackers
-    from emuwarez_uploadrr.services.tracker_rules import rules_for
+    from emuwarr.services import trackers
+    from emuwarr.services.tracker_rules import rules_for
 
     archivo = tmp_path / "Peli.2024.1080p.WEB-DL.mkv"
     archivo.write_bytes(b"x")

@@ -7,7 +7,7 @@ import pytest
 
 
 def _make_conn(tmp_path):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     import os
     os.environ["CONFIG_DIR"] = str(tmp_path)
     conn = connect(str(tmp_path / "db.sqlite3"))
@@ -57,7 +57,7 @@ def _insert_proposal(conn, item_id, torrent_name="Test.Movie.2024.1080p.WEB-DL.A
 
 
 def test_list_emu_sources_returns_all():
-    from emuwarez_uploadrr.services.source_assistant import list_emu_sources, EMU_SOURCES
+    from emuwarr.services.source_assistant import list_emu_sources, EMU_SOURCES
     result = list_emu_sources()
     assert len(result) == len(EMU_SOURCES)
     for s in result:
@@ -66,7 +66,7 @@ def test_list_emu_sources_returns_all():
 
 
 def test_list_emu_providers_returns_all():
-    from emuwarez_uploadrr.services.source_assistant import list_emu_providers, EMU_PROVIDERS
+    from emuwarr.services.source_assistant import list_emu_providers, EMU_PROVIDERS
     result = list_emu_providers()
     assert len(result) == len(EMU_PROVIDERS)
     for p in result:
@@ -75,44 +75,44 @@ def test_list_emu_providers_returns_all():
 
 
 def test_build_source_string_webdl_nf():
-    from emuwarez_uploadrr.services.source_assistant import _build_source_string
+    from emuwarr.services.source_assistant import _build_source_string
     assert _build_source_string("WEB-DL", "NF") == "NF WEB-DL"
 
 
 def test_build_source_string_webdl_dsnp():
-    from emuwarez_uploadrr.services.source_assistant import _build_source_string
+    from emuwarr.services.source_assistant import _build_source_string
     assert _build_source_string("WEB-DL", "DSNP") == "DSNP WEB-DL"
 
 
 def test_build_source_string_webrip_ignores_provider():
-    from emuwarez_uploadrr.services.source_assistant import _build_source_string
+    from emuwarr.services.source_assistant import _build_source_string
     assert _build_source_string("WEBRip", "NF") == "WEBRip"
 
 
 def test_build_source_string_none_source():
-    from emuwarez_uploadrr.services.source_assistant import _build_source_string
+    from emuwarr.services.source_assistant import _build_source_string
     assert _build_source_string(None, "AMZN") is None
 
 
 def test_get_tmdb_available_providers_never_raises():
-    with patch("emuwarez_uploadrr.services.source_assistant._get_tmdb_available_providers_raw", return_value=[]):
-        from emuwarez_uploadrr.services.source_assistant import get_tmdb_available_providers
+    with patch("emuwarr.services.source_assistant._get_tmdb_available_providers_raw", return_value=[]):
+        from emuwarr.services.source_assistant import get_tmdb_available_providers
         result = get_tmdb_available_providers(99999, "movie", region="ES")
         assert isinstance(result, list)
 
 
 def test_get_tmdb_available_providers_handles_error():
     """_get_tmdb_available_providers_raw never raises; internal errors return []."""
-    from emuwarez_uploadrr.integrations import tmdb as tmdb_mod
+    from emuwarr.integrations import tmdb as tmdb_mod
     with patch.object(tmdb_mod, "get_movie_watch_providers", side_effect=Exception("Network error")):
-        from emuwarez_uploadrr.services.source_assistant import _get_tmdb_available_providers_raw
+        from emuwarr.services.source_assistant import _get_tmdb_available_providers_raw
         result = _get_tmdb_available_providers_raw(99999, "movie", region="ES")
         assert result == []
 
 
 def test_build_editable_nomenclature_fields_not_found(tmp_path):
     conn = _make_conn(tmp_path)
-    from emuwarez_uploadrr.services.source_assistant import build_editable_nomenclature_fields
+    from emuwarr.services.source_assistant import build_editable_nomenclature_fields
     result = build_editable_nomenclature_fields(9999, conn=conn)
     assert "error" in result
 
@@ -124,13 +124,13 @@ def test_build_editable_nomenclature_fields_basic(tmp_path):
     _insert_proposal(conn, item_id, "Dune.2021.1080p.WEB-DL.AMZN-EMUWAREZ")
 
     with patch(
-        "emuwarez_uploadrr.services.source_assistant._get_tmdb_available_providers_raw",
+        "emuwarr.services.source_assistant._get_tmdb_available_providers_raw",
         return_value=[],
     ), patch(
-        "emuwarez_uploadrr.services.media_info_service.build_mediainfo_report",
+        "emuwarr.services.media_info_service.build_mediainfo_report",
         return_value=_MI_OK,
     ):
-        from emuwarez_uploadrr.services.source_assistant import build_editable_nomenclature_fields
+        from emuwarr.services.source_assistant import build_editable_nomenclature_fields
         result = build_editable_nomenclature_fields(item_id, conn=conn)
 
     assert "fields" in result
@@ -150,13 +150,13 @@ def test_build_editable_nomenclature_fields_applies_overrides(tmp_path):
     _insert_proposal(conn, item_id, "Dune.2021.1080p.BluRay.x264-EMUWAREZ")
 
     with patch(
-        "emuwarez_uploadrr.services.source_assistant._get_tmdb_available_providers_raw",
+        "emuwarr.services.source_assistant._get_tmdb_available_providers_raw",
         return_value=[],
     ), patch(
-        "emuwarez_uploadrr.services.media_info_service.build_mediainfo_report",
+        "emuwarr.services.media_info_service.build_mediainfo_report",
         return_value=_MI_OK,
     ):
-        from emuwarez_uploadrr.services.source_assistant import build_editable_nomenclature_fields
+        from emuwarr.services.source_assistant import build_editable_nomenclature_fields
         result = build_editable_nomenclature_fields(
             item_id, conn=conn,
             source_override="WEB-DL", provider_override="NF", tag_override="MYTAG",
@@ -172,7 +172,7 @@ def test_update_nomenclature_fields_preview_webdl(tmp_path):
     item_id = _insert_library_item(conn, title="Pelicula", tmdb_id=None)
     _insert_proposal(conn, item_id, "Pelicula.2023.1080p.WEB-DL.NF-EMUWAREZ")
 
-    from emuwarez_uploadrr.services.source_assistant import update_nomenclature_fields_preview
+    from emuwarr.services.source_assistant import update_nomenclature_fields_preview
     fields = {
         "title": "Pelicula",
         "year": "2023",
@@ -196,7 +196,7 @@ def test_update_nomenclature_fields_preview_bluray(tmp_path):
     item_id = _insert_library_item(conn, title="Pelicula", tmdb_id=None)
     _insert_proposal(conn, item_id, "Pelicula.2023.1080p.BluRay-EMUWAREZ")
 
-    from emuwarez_uploadrr.services.source_assistant import update_nomenclature_fields_preview
+    from emuwarr.services.source_assistant import update_nomenclature_fields_preview
     fields = {
         "title": "Pelicula",
         "year": "2023",
@@ -218,7 +218,7 @@ def test_suggest_provider_no_tmdb(tmp_path):
     conn = _make_conn(tmp_path)
     item_id = _insert_library_item(conn, title="NoTMDb", tmdb_id=None)
 
-    from emuwarez_uploadrr.services.source_assistant import suggest_provider_for_item
+    from emuwarr.services.source_assistant import suggest_provider_for_item
     result = suggest_provider_for_item(item_id, conn=conn)
     assert "suggested" in result or "error" in result or result.get("suggested") is None
 
@@ -243,7 +243,7 @@ def test_suggest_provider_usa_el_tmdb_de_la_serie_si_el_episodio_o_la_temporada_
     pregunta a TMDb por el de la serie, como serie de televisión."""
     conn = _make_conn(tmp_path)
     _, temporada, episodio = _insert_arbol(conn)
-    from emuwarez_uploadrr.services import source_assistant as sa
+    from emuwarr.services import source_assistant as sa
     with patch.object(sa, "get_tmdb_available_providers", return_value=["NF"]) as tmdb:
         result = sa.suggest_provider_for_item({"episodio": episodio, "temporada": temporada}[quien], conn=conn)
     assert result["suggested"] == "NF"
@@ -255,7 +255,7 @@ def test_suggest_provider_ignora_el_tmdb_de_una_temporada_que_no_es_el_de_la_ser
     """Solo vale el id de un antepasado que sea una serie: el de una temporada histórica podría ser otro."""
     conn = _make_conn(tmp_path)
     _, _, episodio = _insert_arbol(conn, tmdb_serie="555", tmdb_temporada="999")
-    from emuwarez_uploadrr.services import source_assistant as sa
+    from emuwarr.services import source_assistant as sa
     with patch.object(sa, "get_tmdb_available_providers", return_value=["NF"]) as tmdb:
         sa.suggest_provider_for_item(episodio, conn=conn)
     assert tmdb.call_args.args[0] == 555
@@ -264,7 +264,7 @@ def test_suggest_provider_ignora_el_tmdb_de_una_temporada_que_no_es_el_de_la_ser
 def test_suggest_provider_prefiere_el_tmdb_propio_del_episodio(tmp_path):
     conn = _make_conn(tmp_path)
     _, _, episodio = _insert_arbol(conn, tmdb_episodio="777")
-    from emuwarez_uploadrr.services import source_assistant as sa
+    from emuwarr.services import source_assistant as sa
     with patch.object(sa, "get_tmdb_available_providers", return_value=["NF"]) as tmdb:
         sa.suggest_provider_for_item(episodio, conn=conn)
     assert tmdb.call_args.args[0] == 777
@@ -273,7 +273,7 @@ def test_suggest_provider_prefiere_el_tmdb_propio_del_episodio(tmp_path):
 def test_suggest_provider_sin_tmdb_en_ningun_nivel_sigue_sin_sugerir(tmp_path):
     conn = _make_conn(tmp_path)
     _, _, episodio = _insert_arbol(conn, tmdb_serie=None)
-    from emuwarez_uploadrr.services import source_assistant as sa
+    from emuwarr.services import source_assistant as sa
     with patch.object(sa, "get_tmdb_available_providers", return_value=["NF"]) as tmdb:
         result = sa.suggest_provider_for_item(episodio, conn=conn)
     assert result["suggested"] is None and result["reason"] == "Sin TMDb ID"
@@ -286,7 +286,7 @@ def test_suggest_provider_con_un_padre_que_ya_no_existe_no_sugiere(tmp_path):
     conn.execute("INSERT INTO library_items (title, item_type, parent_id, local_status) VALUES ('Huérfano','episode',99999,'downloaded')")
     conn.commit()
     huerfano = conn.execute("SELECT last_insert_rowid() as id").fetchone()["id"]
-    from emuwarez_uploadrr.services import source_assistant as sa
+    from emuwarr.services import source_assistant as sa
     with patch.object(sa, "get_tmdb_available_providers", return_value=["NF"]) as tmdb:
         result = sa.suggest_provider_for_item(huerfano, conn=conn)
     assert result["reason"] == "Sin TMDb ID"
@@ -305,7 +305,7 @@ def test_suggest_provider_una_cadena_sin_ninguna_serie_no_sugiere(tmp_path):
     b = fila("season", "999", a)
     c = fila("season", "999", b)
     episodio = fila("episode", None, c)
-    from emuwarez_uploadrr.services import source_assistant as sa
+    from emuwarr.services import source_assistant as sa
     with patch.object(sa, "get_tmdb_available_providers", return_value=["NF"]) as tmdb:
         result = sa.suggest_provider_for_item(episodio, conn=conn)
     assert result["reason"] == "Sin TMDb ID"
@@ -315,7 +315,7 @@ def test_suggest_provider_una_cadena_sin_ninguna_serie_no_sugiere(tmp_path):
 def test_suggest_provider_una_pelicula_sin_tmdb_no_busca_padre(tmp_path):
     conn = _make_conn(tmp_path)
     item_id = _insert_library_item(conn, title="Peli", tmdb_id=None)
-    from emuwarez_uploadrr.services import source_assistant as sa
+    from emuwarr.services import source_assistant as sa
     assert sa.suggest_provider_for_item(item_id, conn=conn)["reason"] == "Sin TMDb ID"
 
 
@@ -332,7 +332,7 @@ def test_suggest_provider_una_pelicula_sin_tmdb_no_busca_padre(tmp_path):
     (None, None, True, "nothing to compare"),
 ])
 def test_source_agreement(name, radarr, agree, why):
-    from emuwarez_uploadrr.services.source_assistant import source_values_agree
+    from emuwarr.services.source_assistant import source_values_agree
     assert source_values_agree(name, radarr) is agree, why
 
 
@@ -360,13 +360,13 @@ def test_una_ruta_preparada_muerta_no_bloquea_la_nomenclatura(tmp_path):
     assert not muerta.exists()
 
     with patch(
-        "emuwarez_uploadrr.services.source_assistant._get_tmdb_available_providers_raw",
+        "emuwarr.services.source_assistant._get_tmdb_available_providers_raw",
         return_value=[],
     ), patch(
-        "emuwarez_uploadrr.services.media_info_service.build_mediainfo_report",
+        "emuwarr.services.media_info_service.build_mediainfo_report",
         return_value=_MI_OK,
     ):
-        from emuwarez_uploadrr.services.source_assistant import build_editable_nomenclature_fields
+        from emuwarr.services.source_assistant import build_editable_nomenclature_fields
         result = build_editable_nomenclature_fields(item_id, conn=conn)
 
     assert not result.get("blocked"), result.get("error")
@@ -393,13 +393,13 @@ def test_con_la_ruta_preparada_viva_se_sigue_leyendo_de_ella(tmp_path):
         return _MI_OK
 
     with patch(
-        "emuwarez_uploadrr.services.source_assistant._get_tmdb_available_providers_raw",
+        "emuwarr.services.source_assistant._get_tmdb_available_providers_raw",
         return_value=[],
     ), patch(
-        "emuwarez_uploadrr.services.media_info_service.build_mediainfo_report",
+        "emuwarr.services.media_info_service.build_mediainfo_report",
         side_effect=espia,
     ):
-        from emuwarez_uploadrr.services.source_assistant import build_editable_nomenclature_fields
+        from emuwarr.services.source_assistant import build_editable_nomenclature_fields
         result = build_editable_nomenclature_fields(item_id, conn=conn)
 
     assert not result.get("blocked"), result.get("error")

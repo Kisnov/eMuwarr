@@ -7,10 +7,10 @@ import logging
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
-from emuwarez_uploadrr.services.failure_report import diagnostics, upload_log, uploadrr_contract
-from emuwarez_uploadrr.services.settings import set_setting
-from emuwarez_uploadrr.services.upload_execution import append_upload_log
+from emuwarr.database import connect, db_path, init_db
+from emuwarr.services.failure_report import diagnostics, upload_log, uploadrr_contract
+from emuwarr.services.settings import set_setting
+from emuwarr.services.upload_execution import append_upload_log
 
 RUTA = "/data/media/peliculas/La Peli (2020)/La.Peli.2020.1080p.WEB-DL.DDP5.1.H.264-GRUPO.mkv"
 CLAVE = "clave8secreta4conocida2"            # la misma en todos los ajustes con clave
@@ -178,7 +178,7 @@ def test_report_to_copy(client, auth_headers, conn):
 
 @pytest.fixture
 def nivel_de_siempre():
-    from emuwarez_uploadrr.web import logging_setup
+    from emuwarr.web import logging_setup
     raiz = logging.getLogger()
     antes = raiz.level
     yield logging_setup
@@ -221,7 +221,7 @@ def test_key_quoted_in_a_url_does_not_appear_either(conn):
 
 
 def test_quoted_config_key_is_taken_whole(conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution.comun import _collect_secrets
+    from emuwarr.services.upload_execution.comun import _collect_secrets
     config = tmp_path / "Uploadrr" / "data" / "config.yaml"
     config.write_text('TRACKERS:\n  FL:\n    password: "con espacio 12345 #y"\n    token_refresh: true\n', encoding="utf-8")
     assert "con espacio 12345 #y" in _collect_secrets(conn)
@@ -272,7 +272,7 @@ def test_diagnostic_redacts_whole_config_path_with_spaces(conn, tmp_path, monkey
 
 
 def test_config_keys_as_yaml_reads_them_and_without_the_examples(conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution.comun import _collect_secrets
+    from emuwarr.services.upload_execution.comun import _collect_secrets
     config = tmp_path / "Uploadrr" / "data" / "config.yaml"
     config.write_text(
         "TRACKERS:\n"
@@ -312,7 +312,7 @@ def test_quoted_path_with_the_other_quote_inside(conn):
 
 
 def test_unquoted_key_with_spaces_and_a_comment(conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution.comun import _collect_secrets
+    from emuwarr.services.upload_execution.comun import _collect_secrets
     config = tmp_path / "Uploadrr" / "data" / "config.yaml"
     config.write_text("TRACKERS:\n  X:\n    password: red fox battery  # la de X\n    api_key: k3y12345678 # otra\n",
                       encoding="utf-8")
@@ -325,7 +325,7 @@ def test_unquoted_key_with_spaces_and_a_comment(conn, tmp_path):
 
 
 def test_integer_in_an_inline_map_is_read_as_text_and_breaks_nothing(conn, tmp_path):
-    from emuwarez_uploadrr.services.upload_execution.comun import _collect_secrets, redact_secrets
+    from emuwarr.services.upload_execution.comun import _collect_secrets, redact_secrets
     config = tmp_path / "Uploadrr" / "data" / "config.yaml"
     config.write_text("SCREENS:\n  API_KEYS: {imgbb: 12345678, ptpimg: null}\n", encoding="utf-8")
     secretos = _collect_secrets(conn)

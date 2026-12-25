@@ -5,8 +5,8 @@ import sqlite3
 
 import pytest
 
-from emuwarez_uploadrr import database
-from emuwarez_uploadrr.database import SCHEMA_VERSION, init_db, olvidar_esquema, set_state
+from emuwarr import database
+from emuwarr.database import SCHEMA_VERSION, init_db, olvidar_esquema, set_state
 
 
 @pytest.fixture(autouse=True)

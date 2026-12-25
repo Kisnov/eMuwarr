@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services.backup_service import (
+from emuwarr.database import connect, init_db
+from emuwarr.services.backup_service import (
     PREFIJO_ANTES_DE_RESTAURAR,
     RESTORE_CONFIRMATION,
     create_config_backup,
@@ -21,7 +21,7 @@ from emuwarez_uploadrr.services.backup_service import (
     get_config_inventory,
     restore_config_backup,
 )
-from emuwarez_uploadrr.services.settings import (
+from emuwarr.services.settings import (
     get_setting_canonical,
     get_setting_raw,
     set_setting,

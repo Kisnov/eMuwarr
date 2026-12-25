@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from emuwarez_uploadrr.integrations import cliente_unit3d as cu
+from emuwarr.integrations import cliente_unit3d as cu
 
 RAIZ = Path(__file__).resolve().parents[1]
 COPIA_UPLOADRR = RAIZ / "uploadrr" / "src" / "utils" / "cliente_unit3d.py"

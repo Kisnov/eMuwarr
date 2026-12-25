@@ -10,9 +10,9 @@ import threading
 
 import pytest
 
-from emuwarez_uploadrr.services import library, maintenance_runs, maintenance_service, scheduler
-from emuwarez_uploadrr.services.background_runs import AlreadyRunning, BackgroundRuns
-from emuwarez_uploadrr.services.backup_service import RESTORE_CONFIRMATION
+from emuwarr.services import library, maintenance_runs, maintenance_service, scheduler
+from emuwarr.services.background_runs import AlreadyRunning, BackgroundRuns
+from emuwarr.services.backup_service import RESTORE_CONFIRMATION
 from tests.segundo_plano import esperar_run, lanzar
 
 TAREA = "/api/tasks/scheduled/sync-library/run"
@@ -155,8 +155,8 @@ def test_quien_lee_la_instancia_al_llegar_su_aviso_ve_como_acabo(client, auth_he
 
 
 def test_si_el_hilo_no_arranca_la_sincronizacion_no_se_queda_reservada(client, auth_headers, monkeypatch, radarr):
-    from emuwarez_uploadrr.database import db
-    from emuwarez_uploadrr.services.instances import get_instance
+    from emuwarr.database import db
+    from emuwarr.services.instances import get_instance
     with db() as conn:
         instancia = get_instance(conn, radarr)
 
@@ -212,7 +212,7 @@ def test_vacuum_de_verdad_por_la_api(client, auth_headers, monkeypatch, caplog):
 
 
 def test_un_backup_que_revienta_se_cuenta_y_deja_hacer_otro(client, auth_headers, monkeypatch, caplog):
-    from emuwarez_uploadrr.services import backup_service
+    from emuwarr.services import backup_service
     real = backup_service.create_config_backup
 
     def _sin_disco(**_k):
@@ -242,7 +242,7 @@ def test_la_restauracion_espera_a_una_operacion_que_aun_no_ha_empezado_a_escribi
                                                                                  freno):
     from contextlib import contextmanager
 
-    from emuwarez_uploadrr.services import backup_service
+    from emuwarr.services import backup_service
     nombre = lanzar(client, auth_headers, "/api/maintenance/backup", json={})["result"]["archive_name"]
     real = backup_service.background_db_writer
 

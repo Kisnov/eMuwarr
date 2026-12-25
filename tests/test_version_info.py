@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.services import version_info as vi
+from emuwarr.services import version_info as vi
 from tests.http_falso import falla_conexion, respuesta
 
 
@@ -166,7 +166,7 @@ def test_el_manifiesto_se_lee(http_falso):
 
 
 def test_la_novedad_publicada_trae_sus_novedades_en_el_idioma(monkeypatch):
-    from emuwarez_uploadrr import i18n
+    from emuwarr import i18n
     _sellar(monkeypatch, "viejo000")
     nov = {"es": [{"titulo": "Hola", "detalle": "uno"}], "en": [{"titulo": "Hello", "detalle": "one"}]}
     _manifiesto(monkeypatch, {"commit": "nuevo111", "version": "3.0.0", "novedades": nov})

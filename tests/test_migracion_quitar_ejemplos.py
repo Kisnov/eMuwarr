@@ -1,7 +1,7 @@
 """Al migrar se borran las peticiones de ejemplo y lo que colgaba de ellas."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.database import connect, db_path, init_db
+from emuwarr.database import connect, db_path, init_db
 
 
 def test_las_peticiones_de_ejemplo_se_borran_con_lo_que_colgaba_de_ellas(isolated_db):

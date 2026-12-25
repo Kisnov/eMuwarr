@@ -1,8 +1,8 @@
 """Una sincronización donde ninguna instancia responde no se anota como completada."""
 from __future__ import annotations
 
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import library
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import library
 
 from tests import arr_falso
 from tests.arr_falso import RADARR, _con_serie, _externos, _peli
@@ -31,7 +31,7 @@ def test_con_todas_las_instancias_caidas_la_sincronizacion_es_fallida(conn, arr)
 
 
 def test_el_planificador_anota_fallida_la_sincronizacion_sin_ninguna_instancia(conn, arr):
-    from emuwarez_uploadrr.services.scheduler import TASK_LIBRARY_SYNC, get_scheduled_task, run_scheduled_task
+    from emuwarr.services.scheduler import TASK_LIBRARY_SYNC, get_scheduled_task, run_scheduled_task
     arr["peliculas"] = arr["series"] = IntegrationError("No se pudo conectar")
 
     assert run_scheduled_task(conn, TASK_LIBRARY_SYNC, manual=True)["status"] == "failed"

@@ -243,7 +243,7 @@ default: point it at the `uploadrr/` folder, and `UPLOADRR_PYTHON` at the Python
 ```bash
 pip install -e ".[web]"
 (cd frontend && npm ci && npm run build)
-python3 emuwarez_uploader.py web serve --host 0.0.0.0 --port 9494
+emuwarr web serve --host 0.0.0.0 --port 9494
 ```
 
 The CLI also covers maintenance, the database and the logs: see [`cli.md`](cli.md) (in Spanish).

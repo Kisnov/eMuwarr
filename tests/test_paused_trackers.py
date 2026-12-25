@@ -3,16 +3,16 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services import (
+from emuwarr.database import connect, init_db
+from emuwarr.services import (
     emu_profile, integration_tests, my_torrents, requests, scheduler, trackers, upload_preflight,
 )
-from emuwarez_uploadrr.services.request_readiness import READY_STATUSES
-from emuwarez_uploadrr.services.runtime_diagnostics import check_required_secrets
-from emuwarez_uploadrr.services.settings import (
+from emuwarr.services.request_readiness import READY_STATUSES
+from emuwarr.services.runtime_diagnostics import check_required_secrets
+from emuwarr.services.settings import (
     ajuste_de_tracker, is_paused, saved_tracker_key, set_paused, set_setting,
 )
-from emuwarez_uploadrr.web.runtime import _db_path
+from emuwarr.web.runtime import _db_path
 
 NOBS = trackers.TRACKERS["nobs"]
 
@@ -33,7 +33,7 @@ def no_network(monkeypatch):
     def refuse(*_args, **_kwargs):
         raise AssertionError("a paused tracker was called")
 
-    monkeypatch.setattr("emuwarez_uploadrr.integrations.http_cliente.pedir", refuse)
+    monkeypatch.setattr("emuwarr.integrations.http_cliente.pedir", refuse)
 
 
 @pytest.mark.parametrize("paused, other", [(trackers.EMU, NOBS), (NOBS, trackers.EMU)])
@@ -118,8 +118,8 @@ def test_the_settings_api_pauses_resumes_and_forgets_the_pause_with_the_key(clie
 # What pausing must not lose, and the ways an upload could still reach a paused tracker.
 
 def test_syncing_requests_keeps_those_of_a_paused_tracker(conn, monkeypatch):
-    from emuwarez_uploadrr.services import emu_catalog
-    from emuwarez_uploadrr.database import get_state, set_state
+    from emuwarr.services import emu_catalog
+    from emuwarr.database import get_state, set_state
     monkeypatch.setattr(requests, "_leer_peticiones_de", lambda *_a: (0, 0))
     monkeypatch.setattr(requests, "rellenar_posters", lambda *_a: None)
     complete = emu_catalog._clave(requests.SYNC_COMPLETA_KEY, NOBS)
@@ -140,7 +140,7 @@ def test_syncing_requests_keeps_those_of_a_paused_tracker(conn, monkeypatch):
 
 
 def test_the_requests_to_make_keep_the_paused_tracker_chosen(conn):
-    from emuwarez_uploadrr.services import auto_requests
+    from emuwarr.services import auto_requests
     chosen = auto_requests.save_config(conn, {"tracker": "nobs", "resolution": "1080p"})
     set_paused(conn, NOBS, True)
     conn.commit()
@@ -255,7 +255,7 @@ def test_the_match_notice_goes_out_with_the_database_busy(conn, monkeypatch):
 
 
 def test_the_panel_does_not_recommend_a_paused_trackers_request(conn):
-    from emuwarez_uploadrr.services.library import panel
+    from emuwarr.services.library import panel
     _fillable_request(conn)
     conn.commit()
 
@@ -277,7 +277,7 @@ def test_a_pause_left_without_a_key_asks_for_the_key(conn):
 
 
 def test_a_pause_left_without_a_key_does_not_hold_the_requests_to_make(conn):
-    from emuwarez_uploadrr.services import auto_requests
+    from emuwarr.services import auto_requests
     auto_requests.save_config(conn, {"tracker": "nobs"})
     set_paused(conn, NOBS, True)
     set_setting(conn, NOBS.clave("api_key"), "")
@@ -287,7 +287,7 @@ def test_a_pause_left_without_a_key_does_not_hold_the_requests_to_make(conn):
 
 
 def test_the_digest_keeps_a_paused_trackers_requests_for_later(conn, monkeypatch):
-    from emuwarez_uploadrr.services import notification_center, request_digest
+    from emuwarr.services import notification_center, request_digest
     sent = []
     monkeypatch.setattr(request_digest, "resumen_activo", lambda _c: True)
     monkeypatch.setattr(notification_center, "send_outside", lambda _c, _e, text: sent.append(text) or (1, 1))
@@ -327,7 +327,7 @@ def test_a_new_key_does_not_start_paused_by_a_restored_backup(client, auth_heade
     saved = _put(client, auth_headers, tracker_api_keys={"nobs": "nueva"}, tracker_paused={"nobs": True})
     assert saved.status_code == 200 and saved.json()["paused_trackers"] == []
 
-    from emuwarez_uploadrr.web.services import setup_service
+    from emuwarr.web.services import setup_service
     monkeypatch.setattr(integration_tests, "test_emuwarez_connection", lambda **_k: {"ok": True})
     with connect(_db_path()) as connection:
         set_paused(connection, trackers.EMU, True)

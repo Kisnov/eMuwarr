@@ -5,15 +5,15 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from emuwarez_uploadrr.database import SCHEMA_VERSION, get_state, init_db, set_state
-from emuwarez_uploadrr.integrations.base import IntegrationError
-from emuwarez_uploadrr.services import emu_profile
-from emuwarez_uploadrr.services.emu_profile import get_profile
-from emuwarez_uploadrr.services import scheduler
-from emuwarez_uploadrr.services.profile_history import (
+from emuwarr.database import SCHEMA_VERSION, get_state, init_db, set_state
+from emuwarr.integrations.base import IntegrationError
+from emuwarr.services import emu_profile
+from emuwarr.services.emu_profile import get_profile
+from emuwarr.services import scheduler
+from emuwarr.services.profile_history import (
     RETENTION_DAYS, bytes_from_text, save_snapshot, account_rates, account_series,
 )
-from emuwarez_uploadrr.services.settings import get_setting_canonical, set_setting
+from emuwarr.services.settings import get_setting_canonical, set_setting
 
 # Lo que devuelve UNIT3D (app/Http/Resources/UserResource.php).
 USUARIO = {
@@ -329,7 +329,7 @@ def test_endpoint_rejects_absurd_ranges(client, auth_headers, dias):
 
 
 def test_series_and_rates_are_per_tracker(client, auth_headers, conn):
-    from emuwarez_uploadrr.services.trackers import NOBS
+    from emuwarr.services.trackers import NOBS
     hoy = datetime.now()
     save_snapshot(conn, USUARIO, hoy - timedelta(days=1))
     save_snapshot(conn, {**USUARIO, "ratio": "9"}, hoy - timedelta(days=1), tracker=NOBS)

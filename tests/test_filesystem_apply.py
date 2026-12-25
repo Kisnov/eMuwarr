@@ -1,7 +1,7 @@
 """Tests for filesystem_apply service."""
 import pytest
 
-from emuwarez_uploadrr.services.filesystem_apply import ensure_path_under_base
+from emuwarr.services.filesystem_apply import ensure_path_under_base
 
 
 # ---------------------------------------------------------------------------
@@ -34,7 +34,7 @@ def test_ensure_path_under_base_sibling(tmp_path):
 @pytest.fixture
 def subidas(tmp_path, monkeypatch):
     """tmp_path hace de carpeta de subidas: lo único que se puede renombrar."""
-    from emuwarez_uploadrr.services import upload_folder
+    from emuwarr.services import upload_folder
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path))
     return tmp_path
 
@@ -44,7 +44,7 @@ def test_applying_a_hand_made_plan_cannot_escape_the_source_folder(tmp_path, sub
     dijera "ready". Las comprobaciones las había hecho quien construyó el plan,
     antes. Hoy los dos únicos llamantes lo construyen justo encima, así que no
     era explotable, pero la barrera era la costumbre, no el código."""
-    from emuwarez_uploadrr.services.filesystem_apply import apply_rename_plan
+    from emuwarr.services.filesystem_apply import apply_rename_plan
 
     origen = tmp_path / "serie" / "S01E01.mkv"
     origen.parent.mkdir(parents=True)
@@ -65,7 +65,7 @@ def test_applying_a_hand_made_plan_cannot_escape_the_source_folder(tmp_path, sub
 
 
 def test_a_traversal_in_the_destination_is_refused(tmp_path, subidas):
-    from emuwarez_uploadrr.services.filesystem_apply import apply_rename_plan
+    from emuwarr.services.filesystem_apply import apply_rename_plan
 
     origen = tmp_path / "serie" / "S01E01.mkv"
     origen.parent.mkdir(parents=True)
@@ -86,9 +86,9 @@ def test_a_traversal_in_the_destination_is_refused(tmp_path, subidas):
 
 def test_un_archivo_de_la_biblioteca_no_se_renombra(tmp_path, monkeypatch):
     """Jellyfin lee la biblioteca con los nombres de Radarr/Sonarr."""
-    from emuwarez_uploadrr.services import upload_folder
-    from emuwarez_uploadrr.services.filesystem_apply import (SOLO_EN_SUBIDAS, apply_rename_plan,
-                                                             build_safe_rename_plan)
+    from emuwarr.services import upload_folder
+    from emuwarr.services.filesystem_apply import (SOLO_EN_SUBIDAS, apply_rename_plan,
+                                                   build_safe_rename_plan)
     monkeypatch.setattr(upload_folder, "UPLOADS_ROOT", str(tmp_path / "uploads"))
     origen = tmp_path / "media" / "Peli (2020).mkv"
     origen.parent.mkdir(parents=True)
@@ -103,7 +103,7 @@ def test_un_archivo_de_la_biblioteca_no_se_renombra(tmp_path, monkeypatch):
 
 
 def test_uno_de_la_carpeta_de_subidas_si(tmp_path, subidas):
-    from emuwarez_uploadrr.services.filesystem_apply import apply_rename_plan, build_safe_rename_plan
+    from emuwarr.services.filesystem_apply import apply_rename_plan, build_safe_rename_plan
     origen = tmp_path / "Peli (2020)" / "Peli (2020).mkv"
     origen.parent.mkdir()
     origen.write_bytes(b"video")

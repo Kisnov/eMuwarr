@@ -6,12 +6,12 @@ import json
 
 import pytest
 
-from emuwarez_uploadrr.database import set_state
-from emuwarez_uploadrr.services import auto_requests
-from emuwarez_uploadrr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY
-from emuwarez_uploadrr.services.requests import SYNC_COMPLETA_KEY
-from emuwarez_uploadrr.services.settings import set_setting_canonical
-from emuwarez_uploadrr.services.trackers import EMU, LT, NOBS, TRACKERS
+from emuwarr.database import set_state
+from emuwarr.services import auto_requests
+from emuwarr.services.emu_catalog import SYNC_COMPLETED_STATE_KEY
+from emuwarr.services.requests import SYNC_COMPLETA_KEY
+from emuwarr.services.settings import set_setting_canonical
+from emuwarr.services.trackers import EMU, LT, NOBS, TRACKERS
 
 NOW = dt.datetime(2026, 12, 18, 12, 0, tzinfo=dt.timezone.utc)
 
@@ -22,7 +22,7 @@ def _ago(days: float) -> str:
 
 @pytest.fixture
 def conn(isolated_db):
-    from emuwarez_uploadrr.database import connect, init_db
+    from emuwarr.database import connect, init_db
     c = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(c)
     _read_everything(c, EMU)
@@ -297,7 +297,7 @@ def test_settings_keep_what_is_saved_and_reject_what_does_not_fit(conn, emu_key)
 
 
 def test_the_api_reads_and_saves_the_settings_and_lists_candidates(client, auth_headers):
-    from emuwarez_uploadrr.database import db
+    from emuwarr.database import db
     with db() as conn:
         set_setting_canonical(conn, "emu.api_key", "key")
         conn.commit()

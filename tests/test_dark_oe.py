@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.database import connect, init_db
-from emuwarez_uploadrr.services import trackers
-from emuwarez_uploadrr.services.tracker_rules import rules_for, rules_for_upload
-from emuwarez_uploadrr.services.uploadrr_contract import build_uploadrr_emu_command, motivo_sin_tipo
+from emuwarr.database import connect, init_db
+from emuwarr.services import trackers
+from emuwarr.services.tracker_rules import rules_for, rules_for_upload
+from emuwarr.services.uploadrr_contract import build_uploadrr_emu_command, motivo_sin_tipo
 
 
 @pytest.fixture

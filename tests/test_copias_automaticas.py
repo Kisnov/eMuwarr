@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from emuwarez_uploadrr.services import backup_service as bs
+from emuwarr.services import backup_service as bs
 
 solo_posix = pytest.mark.skipif(os.name == "nt", reason="los permisos 0600 son de POSIX")
 

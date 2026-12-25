@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services.uploadrr_progress import (
+from emuwarr.services.uploadrr_progress import (
     PHASE_KEY_ALIASES,
     PHASES,
     RAW_SUBPHASE_WEIGHTS,

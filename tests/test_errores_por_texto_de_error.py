@@ -14,10 +14,10 @@ from __future__ import annotations
 import ast
 import pathlib
 
-RAIZ = pathlib.Path(__file__).resolve().parents[1] / "emuwarez_uploadrr"
+RAIZ = pathlib.Path(__file__).resolve().parents[1] / "emuwarr"
 CARPETAS = ("web", "services")
 
-# (fichero relativo a emuwarez_uploadrr/, función con su clase si la tiene): motivo.
+# (fichero relativo a emuwarr/, función con su clase si la tiene): motivo.
 PERMITIDOS: dict[tuple[str, str], str] = {
     ("web/api/setup.py", "setup_admin"): "aquí SetupError solo lleva un texto fijo de setup_service",
     ("web/api/setup.py", "setup_complete"): "aquí SetupError solo lleva un texto fijo de setup_service",

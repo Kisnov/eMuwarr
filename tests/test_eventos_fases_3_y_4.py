@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from emuwarez_uploadrr.services import events
+from emuwarr.services import events
 
 
 @pytest.fixture(autouse=True)
@@ -31,7 +31,7 @@ def _espiar(monkeypatch, modulo) -> list:
 def test_avanzar_las_comprobaciones_avisa(monkeypatch):
     """Era el sondeo de 0,5 s, y encima disparaba justo mientras el servidor
     estaba ocupado verificando."""
-    from emuwarez_uploadrr.services import upload_checks
+    from emuwarr.services import upload_checks
 
     avisos = _espiar(monkeypatch, upload_checks)
     upload_checks._set_checks_progress(42, checks=[{"key": "a"}], done=False)
@@ -47,7 +47,7 @@ def test_el_plan_de_temporada_avisa_por_capitulo(monkeypatch):
     """No se agrupa a propósito: el asistente enseña el título del capítulo que
     va, y agrupar se saltaría nombres. Cada capítulo cuesta lo suyo, así que la
     frecuencia la marca el trabajo real y no un bucle."""
-    from emuwarez_uploadrr.services import season_pack
+    from emuwarr.services import season_pack
 
     avisos = _espiar(monkeypatch, season_pack)
     for i in (1, 2, 3):
@@ -60,7 +60,7 @@ def test_el_plan_de_temporada_avisa_por_capitulo(monkeypatch):
 def test_el_progreso_del_plan_se_lee_igual_que_antes(monkeypatch):
     """Avisar no puede haber cambiado lo que devuelve el sondeo, porque sigue
     siendo lo que se pide al recibir el aviso."""
-    from emuwarez_uploadrr.services import season_pack
+    from emuwarr.services import season_pack
 
     _espiar(monkeypatch, season_pack)
     season_pack._set_season_plan_progress(7, done=2, total=5, current_title="Cap 2")
@@ -73,8 +73,8 @@ def test_el_progreso_del_plan_se_lee_igual_que_antes(monkeypatch):
 def test_una_notificacion_avisa(monkeypatch, client):
     """La campana sondeaba cada 30 s: una notificación podía tardar medio
     minuto en salir."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
-    from emuwarez_uploadrr.services import notification_center
+    from emuwarr.database import connect, db_path, init_db
+    from emuwarr.services import notification_center
 
     avisos = _espiar(monkeypatch, notification_center)
     conn = connect(db_path()); init_db(conn)
@@ -90,8 +90,8 @@ def test_una_notificacion_avisa(monkeypatch, client):
 def test_si_la_campana_esta_apagada_no_se_avisa(monkeypatch, client):
     """No se avisa de lo que no se ha guardado: si el canal UI está apagado no
     hay nada nuevo que enseñar."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
-    from emuwarez_uploadrr.services import notification_center
+    from emuwarr.database import connect, db_path, init_db
+    from emuwarr.services import notification_center
 
     avisos = _espiar(monkeypatch, notification_center)
     monkeypatch.setattr(notification_center, "_ui_stores", lambda conn, evento: False)
@@ -107,8 +107,8 @@ def test_si_la_campana_esta_apagada_no_se_avisa(monkeypatch, client):
 def test_una_tarea_que_termina_avisa(monkeypatch, client):
     """Aquí termina TODA tarea, la lance el reloj o el botón de Ejecutar
     ahora."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.database import connect, db_path, init_db
+    from emuwarr.services import scheduler
 
     avisos = _espiar(monkeypatch, scheduler)
     monkeypatch.setitem(scheduler._EXECUTORS, "sync-library",
@@ -129,8 +129,8 @@ def test_una_tarea_que_termina_avisa(monkeypatch, client):
 def test_una_tarea_que_se_aparta_por_una_subida_avisa_sin_darse_por_terminada(monkeypatch, client):
     """Started and stepped aside (busy): Tareas must stop showing it busy, but it didn't finish, so no
     `tarea-terminada` (the Panel and Instancias reload on that, every minute while an upload runs)."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.database import connect, db_path, init_db
+    from emuwarr.services import scheduler
 
     avisos = _espiar(monkeypatch, scheduler)
     monkeypatch.setitem(scheduler._EXECUTORS, "sync-library", lambda conn: ("busy", "subida en marcha"))
@@ -148,8 +148,8 @@ def test_una_tarea_que_se_aparta_por_una_subida_avisa_sin_darse_por_terminada(mo
 
 def test_una_tarea_que_falla_tambien_avisa(monkeypatch, client):
     """La tabla tiene que enseñar el fallo, no quedarse con lo de antes."""
-    from emuwarez_uploadrr.database import connect, db_path, init_db
-    from emuwarez_uploadrr.services import scheduler
+    from emuwarr.database import connect, db_path, init_db
+    from emuwarr.services import scheduler
 
     avisos = _espiar(monkeypatch, scheduler)
 
@@ -170,7 +170,7 @@ def test_una_tarea_que_falla_tambien_avisa(monkeypatch, client):
 def test_empezar_una_sync_avisa(monkeypatch):
     """La barra de arriba tiene que APARECER al empezar. Eso se descubría con
     un sondeo cada 8 s por si la había lanzado otra pestaña o una tarea."""
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
 
     avisos = _espiar(monkeypatch, library.sync)
     with library._lib_sync_guard():
@@ -182,7 +182,7 @@ def test_empezar_una_sync_avisa(monkeypatch):
 def test_si_ya_hay_una_corriendo_no_se_avisa_de_otra(monkeypatch):
     """Dos avisos de arranque harían aparecer la barra dos veces para una sola
     sincronización."""
-    from emuwarez_uploadrr.services import library
+    from emuwarr.services import library
 
     with library._lib_sync_guard():
         avisos = _espiar(monkeypatch, library.sync)
