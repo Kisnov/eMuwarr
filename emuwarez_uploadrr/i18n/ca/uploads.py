@@ -154,6 +154,7 @@ uploads: dict[str, str] = {
     'La ruta no es un archivo regular: {path}': 'La ruta no és un fitxer normal: {path}',
     'Iniciando proceso Uploadrr…': "S'està iniciant el procés Uploadrr…",
     'Proceso cancelado por timeout ({seconds}s).': 'Procés cancel·lat per timeout ({seconds}s).',
+    'Salida demasiado larga: se omiten {n} líneas.': "Sortida massa llarga: s'ometen {n} línies.",
     'Ejecutable no encontrado: {error}': "No s'ha trobat l'executable: {error}",
     'Subida cancelada antes de lanzar Uploadrr; no se lanza.': "Pujada cancel·lada abans d'executar Uploadrr; no s'executa.",
     'Sin buscar duplicados en {tracker} (-sdc): lo pidió el usuario con «Subir igualmente».': "Sense cercar duplicats a {tracker} (-sdc): ho ha demanat l'usuari amb «Puja igualment».",

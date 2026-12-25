@@ -4,6 +4,7 @@ All subprocess calls are mocked: no real Uploadrr execution happens.
 """
 from __future__ import annotations
 
+import io
 import json
 from unittest.mock import MagicMock, patch
 
@@ -128,8 +129,8 @@ def _make_mock_proc(returncode=0, stdout_lines=None, stderr_lines=None):
     mock.wait.return_value = returncode
     stdout_data = "\n".join(stdout_lines or ["Upload complete"]) + "\n"
     stderr_data = "\n".join(stderr_lines or []) + "\n"
-    mock.stdout = iter(stdout_data.splitlines(keepends=True))
-    mock.stderr = iter(stderr_data.splitlines(keepends=True))
+    mock.stdout = io.StringIO(stdout_data)
+    mock.stderr = io.StringIO(stderr_data)
     return mock
 
 

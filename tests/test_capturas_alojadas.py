@@ -3,6 +3,7 @@ alojadas la subida de origen se le pasan en un meta.json, si el fichero es el mi
 from __future__ import annotations
 
 import dataclasses
+import io
 import json
 import os
 import shutil
@@ -263,8 +264,8 @@ def test_la_subida_siembra_antes_de_lanzar_y_guarda_las_suyas_al_acabar(db_conn,
         meta.write_text(json.dumps({**datos, "pasos_hechos": ["screenshots"]}), "utf-8")
         proc = MagicMock(pid=4242, returncode=0)
         proc.wait.return_value = 0
-        proc.stdout = iter(["Torrent URL: https://nobs.rawsmoke.net/torrents/7\n"])
-        proc.stderr = iter([])
+        proc.stdout = io.StringIO("Torrent URL: https://nobs.rawsmoke.net/torrents/7\n")
+        proc.stderr = io.StringIO()
         return proc
 
     with patch("subprocess.Popen", side_effect=lanzar):
@@ -291,8 +292,8 @@ def test_si_reutilizarlas_falla_la_subida_se_lanza_igual(db_conn, tmp_path, monk
     monkeypatch.setattr(ca, "sembrar", roto)
     proc = MagicMock(pid=4242, returncode=0)
     proc.wait.return_value = 0
-    proc.stdout = iter(["Torrent URL: https://nobs.rawsmoke.net/torrents/7\n"])
-    proc.stderr = iter([])
+    proc.stdout = io.StringIO("Torrent URL: https://nobs.rawsmoke.net/torrents/7\n")
+    proc.stderr = io.StringIO()
     with patch("subprocess.Popen", return_value=proc) as popen:
         ejecucion._run_uploadrr_subprocess(nobs, {
             "executable": "/usr/bin/python3", "args": ["/fake/upload.py", "x"], "cwd": str(uploadrr),

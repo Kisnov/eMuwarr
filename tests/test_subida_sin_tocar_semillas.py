@@ -128,7 +128,7 @@ def _modo(entorno, modo: str) -> None:
 def _reflink(como: str):
     """Sustituto de upload_folder.clone: "copia" hace de reflink (inodo
     propio, mismos bytes) y "no" falla como en ext4/tmpfs."""
-    def clone(origen, destino):
+    def clone(origen, destino, **_kw):
         if como == "no":
             raise OSError(errno.EOPNOTSUPP, "Operation not supported")
         shutil.copyfile(origen, destino)
@@ -277,7 +277,7 @@ def test_con_el_ajuste_apagado_se_sigue_copiando_por_reflink(entorno, mkv_base, 
     from emuwarez_uploadrr.services import upload_folder
     clones = []
     copia = _reflink("copia")
-    monkeypatch.setattr(upload_folder, "clone", lambda o, d: (clones.append(d), copia(o, d)))
+    monkeypatch.setattr(upload_folder, "clone", lambda o, d, **_kw: (clones.append(d), copia(o, d)))
     _modo(entorno, "solo_renombrar")
     _sin_copias_reflink(entorno, False)
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
@@ -298,7 +298,7 @@ def test_con_el_ajuste_encendido_nunca_se_copia_y_se_enlaza_tal_cual(entorno, mk
     va un enlace duro y el aviso dice que es por el ajuste."""
     from emuwarez_uploadrr.services import upload_folder
     clones = []
-    monkeypatch.setattr(upload_folder, "clone", lambda o, d: clones.append(d))
+    monkeypatch.setattr(upload_folder, "clone", lambda o, d, **_kw: clones.append(d))
     _modo(entorno, "solo_renombrar")
     _sin_copias_reflink(entorno, True)
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)")
@@ -816,7 +816,7 @@ def test_no_se_rehace_el_enlace_que_siembra_otra_subida(entorno, mkv_base, monke
     assert _sha(peli["f"]) == sembrado
 
 
-def _simbolico(origen, destino):
+def _simbolico(origen, destino, *_a):
     """upload_folder._link con la carpeta de subidas en otro disco: EXDEV y un enlace simbólico de verdad."""
     os.symlink(origen, destino)
     return "simbólico"
@@ -1153,7 +1153,7 @@ def _second_disk(entorno, monkeypatch) -> Path:
     real_link = os.link
 
     def disk(path) -> str:
-        path = os.path.abspath(path)
+        path = os.path.realpath(path)
         return "b" if any(path.startswith(str(tmp / d) + os.sep) for d in ("media", "uploads_b")) else "a"
 
     def link(source, target, *args, **kwargs):
@@ -1545,7 +1545,7 @@ def test_the_checks_try_the_copy_in_the_folder_the_job_would_use(entorno, untagg
     movie = _pelicula(entorno, untagged_mkv, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
     extra = _second_disk(entorno, monkeypatch)
 
-    def clone(source, target):
+    def clone(source, target, **_kw):
         if not os.path.abspath(target).startswith(f"{extra}{os.sep}"):
             raise OSError(errno.EXDEV, "Invalid cross-device link")
         shutil.copyfile(source, target)
@@ -2137,7 +2137,7 @@ def test_un_archivo_editado_que_luego_no_se_puede_enlazar_se_relee_en_radarr(ent
     peli = _pelicula(entorno, mkv_base, carpeta=entorno["tmp"] / "media" / "Peli (2024)", semilla=False)
     antes = _sha(peli["f"])
 
-    def sin_espacio(*_a):
+    def sin_espacio(*_a, **_kw):
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(upload_folder, "plain_link", sin_espacio)
@@ -2156,3 +2156,33 @@ def test_un_pack_cancelado_mientras_espera_avisa_a_sonarr_de_lo_que_ya_edito(ent
     r = _cancelada_mientras_espera(entorno, segundo["f"], lambda: _subir(entorno, temporada["id"]))
     assert _sha(primero["f"]) != primero["sha"] and _sha(segundo["f"]) == segundo["sha"]
     assert r["refrescos"] == [temporada["id"]]
+
+
+@pytest.mark.parametrize("mode, shared", [("ninguno", False), ("solo_renombrar", True), ("solo_renombrar", False)])
+def test_a_folder_swapped_after_the_check_does_not_get_another_file_uploaded(entorno, mkv_base, monkeypatch, mode, shared):
+    """The check and the link are far apart: what is linked is looked at again."""
+    from emuwarez_uploadrr.services import uploadrr_contract
+    _modo(entorno, mode)
+    _sin_copias_reflink(entorno, False)
+    library, outside = entorno["tmp"] / "media", entorno["tmp"] / "private"
+    monkeypatch.setattr(uploadrr_contract, "DEFAULT_ALLOWED_ROOTS", [str(library)])
+    movie = _pelicula(entorno, mkv_base, carpeta=library / "Peli (2024)")
+    outside.mkdir()
+    shutil.copyfile(mkv_base, outside / movie["f"].name)
+    if shared:  # it would be copied, not edited in place
+        os.link(outside / movie["f"].name, outside / "other name.mkv")
+    before = _sha(outside / movie["f"].name)
+    prepare = uq._preparar_fichero
+
+    def swap_then_prepare(*a, **kw):
+        (library / "Peli (2024)").rename(library / "old")
+        (library / "Peli (2024)").symlink_to(outside)
+        return prepare(*a, **kw)
+
+    monkeypatch.setattr(uq, "_preparar_fichero", swap_then_prepare)
+    r = _subir(entorno, movie["id"], movie["proposal_id"])
+
+    assert not r["visto"] and r["job"]["status"] == "failed", r["logs"]
+    assert "allowed_roots" in r["job"]["error_message"]
+    assert _sha(outside / movie["f"].name) == before
+    assert not (entorno["uploads"] / "EMU" / f"{FICHERO}.mkv").exists()

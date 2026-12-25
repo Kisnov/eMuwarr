@@ -400,16 +400,22 @@ def classify_with_events(state: EventState, returncode: int | None, name: str = 
     }
 
 
+_READ_BYTES = 1024 ** 2
+_MAX_LINE_BYTES = 4 * 1024 ** 2  # far above any event
+
+
 class EventFollower:
     """Lee el fichero de eventos según crece y pasa cada evento válido a `al_evento`. Nunca lanza.
 
-    Tolera una última línea a medias (espera a su salto de línea), líneas que no son JSON y eventos de otra versión."""
+    Tolera una última línea a medias (espera a su salto de línea), líneas que no son JSON o demasiado largas, y eventos
+    de otra versión."""
 
     def __init__(self, path: str | os.PathLike, on_event: Callable[[dict], None]) -> None:
         self._path = Path(path)
         self._on_event = on_event
         self._pos = 0
         self._rest = b""
+        self._skipping = False  # inside a line that is too long
         self._warned: set[str] = set()
         self._lock = threading.Lock()  # read by the follower thread and, before `start`, by each pipe's thread
 
@@ -419,13 +425,22 @@ class EventFollower:
             try:
                 with open(self._path, "rb") as f:
                     f.seek(self._pos)
-                    data = f.read()
+                    while data := f.read(_READ_BYTES):
+                        self._pos += len(data)
+                        self._feed(data)
             except OSError:
                 return
-            self._pos += len(data)
-            *lines, self._rest = (self._rest + data).split(b"\n")
-            for line in lines:
-                self._line(line)
+
+    def _feed(self, data: bytes) -> None:
+        *lines, self._rest = (self._rest + data).split(b"\n")
+        if self._skipping and lines:
+            lines.pop(0)
+            self._skipping = False
+        for line in lines:
+            self._line(line)
+        if self._skipping or len(self._rest) > _MAX_LINE_BYTES:
+            _once(self._warned, "larga", "una línea es demasiado larga, se ignora")
+            self._rest, self._skipping = b"", True
 
     def follow(self, stop: threading.Event, each: float = 0.1) -> None:
         while not stop.is_set():

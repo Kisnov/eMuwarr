@@ -5,6 +5,7 @@ Una subida completada cuyo torrent no llegó a qBittorrent (o se borró después
 """
 from __future__ import annotations
 
+import io
 import json
 import shutil
 import time
@@ -80,8 +81,8 @@ def _job(conn, tmp_path, *, status="completed", torrent_id="4242", con_ficheros=
 def _proc(returncode=0, stdout=()):
     proc = MagicMock()
     proc.pid = 4321
-    proc.stdout = iter(stdout)
-    proc.stderr = iter([])
+    proc.stdout = io.StringIO("".join(stdout))
+    proc.stderr = io.StringIO()
     proc.wait.return_value = returncode
     proc.poll.return_value = returncode
     return proc

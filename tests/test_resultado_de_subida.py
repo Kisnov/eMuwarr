@@ -1,6 +1,7 @@
 """La ficha del torrent de cada subida, el motivo real de un fallo y lo que dicen los avisos."""
 from __future__ import annotations
 
+import io
 import sys
 from unittest.mock import MagicMock, patch
 
@@ -36,8 +37,8 @@ def _ejecutar(db_conn, tmp_path, jid, *, returncode, stdout, stderr=""):
     proc.pid = 4242
     proc.returncode = returncode
     proc.wait.return_value = returncode
-    proc.stdout = iter(stdout.splitlines(keepends=True))
-    proc.stderr = iter(stderr.splitlines(keepends=True))
+    proc.stdout = io.StringIO(stdout)
+    proc.stderr = io.StringIO(stderr)
     with patch("subprocess.Popen", return_value=proc):
         _run_uploadrr_subprocess(jid, {
             "executable": "/usr/bin/python3",

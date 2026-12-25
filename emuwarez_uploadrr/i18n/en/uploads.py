@@ -283,6 +283,7 @@ uploads: dict[str, str] = {
     "La ruta no es un archivo regular: {path}": "The path is not a regular file: {path}",
     "Iniciando proceso Uploadrr…": "Starting the Uploadrr process…",
     "Proceso cancelado por timeout ({seconds}s).": "Process cancelled by timeout ({seconds}s).",
+    "Salida demasiado larga: se omiten {n} líneas.": "Output too long: {n} lines left out.",
     "Ejecutable no encontrado: {error}": "Executable not found: {error}",
     "Subida cancelada antes de lanzar Uploadrr; no se lanza.": "Upload cancelled before launching Uploadrr; not launched.",
     "Sin buscar duplicados en {tracker} (-sdc): lo pidió el usuario con «Subir igualmente».":

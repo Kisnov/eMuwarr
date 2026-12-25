@@ -5,6 +5,7 @@ de verdad), salvo donde se simula con Popen falso una carrera de milisegundos.
 """
 from __future__ import annotations
 
+import io
 import json
 import os
 import signal
@@ -21,7 +22,8 @@ from tests.hilos_de_subida import esperar_hilo_de_subida
 
 from emuwarez_uploadrr.database import connect, db_path
 from emuwarez_uploadrr.services import upload_execution as ue
-from emuwarez_uploadrr.services.upload_execution import concurrencia, config as cfg, ejecucion, estado
+from emuwarez_uploadrr.services.upload_execution import concurrencia, config as cfg, ejecucion, estado, salida
+from emuwarez_uploadrr.services.upload_result_parser import build_error_summary
 from emuwarez_uploadrr.services.upload_execution import (
     CONFIRMATION_TOKEN,
     cancel_upload_job,
@@ -287,8 +289,8 @@ def test_cancelar_justo_despues_del_popen_detiene_el_proceso(db_conn, tmp_path):
     jid = _job(db_conn)
     proc = MagicMock(pid=4242, returncode=-15)
     proc.wait.return_value = -15
-    proc.stdout = iter([])
-    proc.stderr = iter([])
+    proc.stdout = io.StringIO()
+    proc.stderr = io.StringIO()
 
     def lanzar(*a, **k):
         _cancelar_en_la_base(jid)  # Cancelar no ve ningún PID todavía
@@ -305,8 +307,8 @@ def test_uploadrr_arranca_en_su_propio_grupo_de_procesos(db_conn, tmp_path):
     jid = _job(db_conn)
     proc = MagicMock(pid=4242, returncode=0)
     proc.wait.return_value = 0
-    proc.stdout = iter([])
-    proc.stderr = iter([])
+    proc.stdout = io.StringIO()
+    proc.stderr = io.StringIO()
 
     with patch("subprocess.Popen", return_value=proc) as popen:
         ue._run_uploadrr_subprocess(jid, _cmd(tmp_path), [])
@@ -476,7 +478,7 @@ class _MkvmergeFalso:
     def __init__(self, real):
         self._real = real
         self.pid = real.pid
-        self.stdout = iter([])
+        self.stdout = io.StringIO()
 
     def wait(self, timeout=None):
         return self._real.wait(timeout)
@@ -658,3 +660,73 @@ def test_a_line_that_fails_to_save_does_not_lose_the_next_ones(db_conn, monkeypa
     assert len(fallos) == 1 and fallos[0] is not None
     with pytest.raises(sqlite3.ProgrammingError):  # the failed line's connection was dropped, the next one is new
         fallos[0].execute("SELECT 1")
+
+
+def _run_python(jid, code, process=lambda _l: None, secrets=()):
+    import subprocess
+    import sys
+    proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            stdin=subprocess.DEVNULL, text=True)
+    return ejecucion._leer_y_esperar(jid, proc, 60, list(secrets), process)
+
+
+def test_a_very_long_output_keeps_its_start_its_end_and_the_lines_of_the_result(db_conn, monkeypatch):
+    monkeypatch.setattr(salida, "PRIMERAS", 5)
+    monkeypatch.setattr(salida, "ULTIMAS", 3)
+    jid, seen = _job(db_conn), []
+    code, _, out, _ = _run_python(jid, """
+for i in range(100): print(f"line {i}")
+print("Torrent URL: https://emuwarez.me/torrents/77")
+for i in range(100, 200): print(f"line {i}")
+""", seen.append)
+
+    url = "Torrent URL: https://emuwarez.me/torrents/77"
+    assert code == 0 and len(seen) == 201  # every line is still looked at as it comes
+    assert out == [*(f"line {i}" for i in range(5)), url, "line 197", "line 198", "line 199"]
+    assert _lineas_registradas(db_conn, jid) == [
+        *(f"line {i}" for i in range(5)), url, "Salida demasiado larga: se omiten 192 líneas.",
+        "line 197", "line 198", "line 199"]
+
+
+def test_a_line_without_end_is_cut_and_the_pipe_is_still_emptied(db_conn):
+    jid, seen = _job(db_conn), []
+    code, timed_out, out, _ = _run_python(jid, "print('x' * 3_000_000); print('last')", seen.append)
+    assert (code, timed_out) == (0, False)
+    assert [len(line) for line in out] == [salida.MAX_LINEA, 4]
+    assert len(seen) == 2 and max(map(len, seen)) < 100_000
+
+
+def test_what_a_cut_line_leaves_out_is_not_taken_for_a_line_of_the_result(db_conn):
+    jid, seen = _job(db_conn), []
+    _run_python(jid, f"print('x' * {salida._LECTURA} + 'Torrent URL: https://emuwarez.me/torrents/1')", seen.append)
+    assert len(seen) == 1 and "Torrent URL" not in seen[0]
+
+
+def test_a_secret_where_a_line_is_cut_is_not_kept_in_part(db_conn):
+    jid, secret = _job(db_conn), "s3cret-key-0123456789"
+    _, _, out, _ = _run_python(jid, f"print('x' * {salida.MAX_LINEA - 5} + '{secret}')", secrets=[secret])
+    assert "s3cre" not in out[0] and "s3cre" not in _lineas_registradas(db_conn, jid)[0]
+
+
+def test_a_secret_split_by_the_read_is_not_kept_when_the_line_gets_short(db_conn):
+    """Hiding `token=…` leaves the line short enough to show its end, where the read split another secret."""
+    jid, secret = _job(db_conn), "s3cret-key-0123456789"
+    start = f"'token=' + 'x' * {salida._LECTURA - 20} + ' end s3cret-key-0123456789' + 'z' * 100"
+    _, _, out, _ = _run_python(jid, f"print({start})", secrets=[secret])
+    assert len(out[0]) < 100 and "s3cr" not in out[0]
+
+
+def test_the_reason_of_a_failure_in_the_middle_of_a_long_output_is_kept(db_conn, monkeypatch):
+    monkeypatch.setattr(salida, "PRIMERAS", 5)
+    monkeypatch.setattr(salida, "ULTIMAS", 3)
+    jid = _job(db_conn)
+    code, _, out, err = _run_python(jid, """
+for i in range(50): print(f"line {i}")
+print("Upload failed: The name has already been taken.")
+for i in range(80): print(f"ERROR    boom {i}")
+for i in range(50): print(f"line {i}")
+raise SystemExit(1)
+""")
+    reason = "Upload failed: The name has already been taken."
+    assert build_error_summary("\n".join(err), "\n".join(out), code) == f"{reason}\nExit code: 1"
+    assert reason in _lineas_registradas(db_conn, jid)

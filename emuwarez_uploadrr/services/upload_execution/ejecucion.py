@@ -67,6 +67,7 @@ from .consultas import (
     validate_upload_job_start,
     with_current_base_sources,
 )
+from .salida import Salida, lineas
 from .estado import (
     _avanzar_job,
     _check_trailer_and_log,
@@ -754,26 +755,28 @@ def _leer_y_esperar(
 ) -> tuple[int, bool, list[str], list[str]]:
     """Registra en el job cada línea redactada, pasa la cruda a `procesar` (que no debe lanzar) y espera a que salga.
     Con `seguidor`, mientras tanto va leyendo el fichero de eventos, y al salir hace su última lectura.
-    Devuelve (código de salida, si se pasó del timeout, líneas de stdout, líneas de stderr)."""
-    stdout_lines: list[str] = []
-    stderr_lines: list[str] = []
+    Devuelve (código de salida, si se pasó del timeout, líneas de stdout, líneas de stderr), sin las del medio si hubo
+    demasiadas (salida.py)."""
+    stdout, stderr = Salida(), Salida()
 
-    def _read_stream(stream, level, stream_name, buf):
+    def _read_stream(stream, level, stream_name, salida):
         # One connection per reader thread for the whole job, each line still committed on its own: opening (with
         # init_db) and closing one per line cost a WAL checkpoint, with its fsyncs, whenever it was the last one open.
         conn = None
         try:
-            for line in stream:
-                line = line.rstrip("\n")
+            for line, cortada in lineas(stream):
                 safe_line = redact_secrets(line, secrets)
-                buf.append(safe_line)
+                if cortada:  # it may end in the first part of a secret
+                    safe_line = safe_line[:-max(map(len, secrets), default=0) or None]
+                registrar = salida.guardar(safe_line)
                 # Si guardar la línea falla (base bloqueada, disco lleno) se
                 # sigue leyendo: sin nadie vaciando la tubería, Uploadrr se
                 # queda bloqueado escribiendo hasta el timeout.
                 try:
-                    if conn is None:
-                        conn = _get_db_conn()
-                    append_upload_log(job_id, level, safe_line, stream=stream_name, conn=conn)
+                    if registrar:
+                        if conn is None:
+                            conn = _get_db_conn()
+                        append_upload_log(job_id, level, safe_line, stream=stream_name, conn=conn)
                 except Exception:
                     logger.exception("Subida %s: no se pudo registrar una línea de %s", job_id, stream_name)
                     # The next line starts on a fresh connection, without whatever this one left half done.
@@ -784,12 +787,12 @@ def _leer_y_esperar(
 
     t_out = threading.Thread(
         target=_read_stream,
-        args=(proc.stdout, "info", "stdout", stdout_lines),
+        args=(proc.stdout, "info", "stdout", stdout),
         daemon=True,
     )
     t_err = threading.Thread(
         target=_read_stream,
-        args=(proc.stderr, "warning", "stderr", stderr_lines),
+        args=(proc.stderr, "warning", "stderr", stderr),
         daemon=True,
     )
     t_out.start()
@@ -824,7 +827,25 @@ def _leer_y_esperar(
         parar_eventos.set()
         t_eventos.join(timeout=5)
         seguidor.finish()
-    return returncode, timed_out, stdout_lines, stderr_lines
+    for salida, level, stream_name in ((stdout, "info", "stdout"), (stderr, "warning", "stderr")):
+        _registrar_las_ultimas(job_id, salida, level, stream_name)
+    return returncode, timed_out, stdout.todas(), stderr.todas()
+
+
+def _registrar_las_ultimas(job_id: int, salida: Salida, level: str, stream_name: str) -> None:
+    """The end of an output too long to be logged whole as it came. Never raises: the upload is already decided."""
+    omitidas, ultimas = salida.ultimas()
+    if not ultimas:
+        return
+    try:
+        with closing(_get_db_conn()) as conn:
+            if omitidas:
+                append_upload_log(job_id, "warning", t("Salida demasiado larga: se omiten {n} líneas.", n=omitidas),
+                                  stream="system", conn=conn)
+            for linea in ultimas:
+                append_upload_log(job_id, level, linea, stream=stream_name, conn=conn)
+    except Exception:
+        logger.exception("Subida %s: no se pudo registrar el final de %s", job_id, stream_name)
 
 
 def _forget_process(job_id: int, proc: subprocess.Popen) -> None:

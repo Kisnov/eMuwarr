@@ -15,6 +15,7 @@ enlace (ver _preparar_fichero).
 """
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import os
@@ -2083,6 +2084,7 @@ def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, mo
     Lanza NoSePudoPreparar si falla la edición de las pistas del original.
     """
     from .upload_folder import clone, plain_link
+    from .uploadrr_contract import get_allowed_roots
     from .mkv_remux import (apply_remux, build_remux_plan, editing_file, idiomas_elegidos, overrides_al_dia,
                             overrides_cambian, read_tracks_json, refijar_pistas, toca_el_fichero,
                             REMUX_CONFIRMATION_TOKEN)
@@ -2109,7 +2111,7 @@ def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, mo
             metodo = i18n.t("sin enlace: ya está en la carpeta de subidas")
         elif metodo is None:
             with editing_file(origen):  # se pudo soltar antes de que fallara la copia
-                metodo = plain_link(origen, destino)
+                metodo = plain_link(origen, destino, roots=get_allowed_roots(conn))
         hecho = [*hecho, metodo] if metodo != "reflink" else hecho
         if not editado:
             hecho.append(i18n.t("el original no se ha tocado"))
@@ -2158,8 +2160,14 @@ def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, mo
     # Ya con los nombres automáticos (los pudo poner otra subida), lo elegido a mano sigue pendiente.
     pistas_en_copia = plan.get("status") == "ready" or overrides_cambian(plan, overrides, modo)
 
+    def sigue_dentro() -> None:
+        """Right before writing the original: its folder may have changed since it was checked."""
+        if _fuera_de_raices(origen, conn):
+            raise CouldNotPrepare(i18n.t("El archivo está fuera de los allowed_roots configurados: {path}", path=origen))
+
     editado, hecho = False, []
     if pistas_en_copia and not private and motivo is None:
+        sigue_dentro()
         r = apply_remux(item_id, apply=True, dry_run=False, confirmation=REMUX_CONFIRMATION_TOKEN,
                         overrides=overrides, conn=conn, on_progress=on_progress, ruta=origen)
         if r.get("status") != "applied":
@@ -2185,6 +2193,7 @@ def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, mo
         item_id, conn=conn, ruta=destino, nombre=nombre_del_titulo).get("internal_mkv_title")
     titulo_en_copia = bool(deseado) and titulo_actual(origen) != deseado
     if titulo_en_copia and not private and motivo is None:
+        sigue_dentro()
         fallo = titulo(origen)
         if fallo:
             log("warning", i18n.t("no se pudo poner el título interno: {error}", error=fallo))
@@ -2217,9 +2226,9 @@ def _preparar_con_turno(job_id: int, item_id: int, origen: str, destino: str, mo
                                 reason=motivo), i18n.t("sin reflink por el ajuste"))
     try:
         if private:
-            clone(origen, destino, approved=approved)
+            clone(origen, destino, approved=approved, roots=get_allowed_roots(conn))
         else:
-            clone(origen, destino)
+            clone(origen, destino, roots=get_allowed_roots(conn))
     except OSError as e:
         if private:
             raise IntakeEditFailed from e
@@ -3185,7 +3194,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
     from .upload_execution import append_upload_log, update_phase_progress
     from .mkv_remux import modo_pistas, toca_el_fichero
     from .upload_folder import (LINKS_LOCK, in_uploads_folder, prepare_disc_folder,
-                                prepare_pack_folder, prepare_single_file)
+                                plain_link, prepare_pack_folder, prepare_single_file)
+    from .uploadrr_contract import get_allowed_roots
     from .nomenclature import marcar_nombre_aplicado
 
     job_id, conn, ficheros, is_season = t.job_id, t.conn, t.ficheros, t.is_season
@@ -3367,7 +3377,8 @@ def _paso_preparar(t: _Trabajo) -> bool:
         t.que = i18n.t("{n} capítulo(s)", n=preparada.get("cuantos", 0))
     elif disc_root:
         # A BDMV folder: its tree, linked as it is (nothing inside a disc is edited), under the release's name.
-        preparada = prepare_disc_folder(ficheros[0][2], disc_root, root=raiz)
+        preparada = prepare_disc_folder(ficheros[0][2], disc_root, root=raiz,
+                                        link=functools.partial(plain_link, roots=get_allowed_roots(conn)))
         t.que = i18n.t("el disco")
     else:
         preparada = prepare_single_file(ficheros[0][1], ficheros[0][2], root=raiz, prepare=preparar)

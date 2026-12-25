@@ -2820,9 +2820,9 @@ def test_intake_api_to_worker(case, client, auth_headers, conn, raiz, instancia,
     monkeypatch.setattr(mkv_title, "titulo_actual", lambda path: "Old")
     monkeypatch.setattr(mkv_title, "apply_internal_title_update", title)
 
-    def link(source, target):
+    def link(source, target, **kw):
         links.append(target)
-        return real_link(source, target)
+        return real_link(source, target, **kw)
 
     def ready(*a, **kw):
         if case == "copy_changed":
