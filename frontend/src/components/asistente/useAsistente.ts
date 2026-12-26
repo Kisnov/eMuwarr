@@ -75,7 +75,8 @@ export interface PropsAsistente {
 export type PreseleccionDePeticion = { season?: number | null; episode?: number | null; tracker?: string | null }
 
 // A choice of trackers, whatever its order.
-const idsDe = (trackers: readonly { id: string }[]) => trackers.map(d => d.id).sort().join(',')
+const idsDe = (trackers: readonly { id: string }[]) =>
+  trackers.map(d => d.id).sort((a, b) => a.localeCompare(b, 'en')).join(',')
 
 // Lo editado en unos campos, tal como se guarda por elemento.
 const fieldAdjustments = (f: NomenclatureFields): Ajustes =>
