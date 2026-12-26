@@ -30,8 +30,6 @@ fichero en el mismo PR que cierra un punto: bórralo.**
 
 ## Por hacer: descripciones y prevalidación
 
-- **Subtítulos forzados: distinguir No de desconocido.** En los avisos previos, tratar como desconocido el indicador
-  ausente en MediaInfo sin cambiar las reglas de marcado ni la edición del fichero. Cubrir los tres estados en pruebas.
 - **Informe MediaInfo incompleto.** Detectar pistas ausentes o bitrates no disponibles en el informe respecto a los
   datos disponibles, sin inventar valores, exigir campos no aplicables ni bloquear la subida.
 

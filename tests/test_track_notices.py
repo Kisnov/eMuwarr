@@ -51,6 +51,20 @@ def test_a_short_track_not_marked_forced_is_named():
                        "marcado como forzado ni lo dice su nombre."]
 
 
+def test_a_short_track_with_no_forced_indicator_stays_unknown():
+    short = _sub("es", 40)
+    del short["Forced"]
+    assert tn.forced_subtitle_notices(_info(_sub("es", 1200), short)) == []
+
+
+def test_a_forced_name_still_counts_when_the_indicator_is_missing():
+    full = _sub("es", 1200, title="Spanish Forced")
+    del full["Forced"]
+    notices = tn.forced_subtitle_notices(_info(full, _sub("es", 40, forced=True)))
+    assert notices == ["El subtítulo 1 (ESP) está marcado como forzado, pero parece completo: tiene 1200 líneas y el "
+                       "forzado de ese idioma muchas menos. Un reproductor lo activaría solo en lugar del forzado."]
+
+
 def test_both_wrong_gives_both_notices():
     notices = tn.forced_subtitle_notices(_info(_sub("es", 1200, forced=True), _sub("es", 40)))
     assert [n.split(" (")[0] for n in notices] == ["El subtítulo 1", "El subtítulo 2"]
@@ -200,6 +214,21 @@ def test_upload_checks_show_them_as_yellow_checks(db_conn, tmp_path, monkeypatch
     assert checks["audio_duration"]["status"] == "skip"
     assert checks["audio_duration"]["message"].startswith("La pista de audio 1 (ESP) dura 1:36:00")
     assert r["ready"] is True
+
+
+@pytest.mark.parametrize("flag, expected", [("Yes", []), ("No", ["skip"]), (None, [])])
+def test_upload_checks_only_warn_for_an_explicit_no_on_a_short_track(db_conn, tmp_path, monkeypatch, flag, expected):
+    f = tmp_path / "movie.mkv"
+    f.write_bytes(b"x" * 2048)
+    short = _sub("es", 40)
+    if flag is None:
+        del short["Forced"]
+    else:
+        short["Forced"] = flag
+    _read_in_the_wizard(f, _info(VIDEO, _audio("es", 6000), _sub("es", 1200), short), monkeypatch)
+    result = uc.run_upload_checks(db_conn, _movie(db_conn, f), scope="content")
+    assert [c["status"] for c in result["checks"] if c["id"] == "forced_subtitles"] == expected
+    assert result["ready"] is True
 
 
 def test_upload_checks_say_nothing_when_the_file_was_not_read(db_conn, tmp_path, monkeypatch):
