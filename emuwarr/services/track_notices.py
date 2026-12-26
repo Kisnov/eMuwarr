@@ -51,7 +51,7 @@ def forced_subtitle_notices(info: dict) -> list[str]:
     from .mkv_remux import _is_forced
     from .spam_signatures import is_advert
 
-    by_language: dict[str, list[tuple[int, int, bool]]] = {}
+    by_language: dict[str, list[tuple[int, int, bool | None]]] = {}
     texts = [tr for tr in media_probe.media_tracks(info) if tr.get("@type") == "Text"]
     for position, track in enumerate(texts, 1):
         count = _number(track.get("ElementCount"))
@@ -59,8 +59,11 @@ def forced_subtitle_notices(info: dict) -> list[str]:
         # An advert track is flagged by its own check; it is no forced/full candidate.
         if not count or language == "UND" or is_advert(track):
             continue
-        forced = _is_forced({"forced_track": str(track.get("Forced") or "").lower() == "yes",
-                             "track_name": track.get("Title")})
+        flag = str(track.get("Forced") or "").strip().lower()
+        if _is_forced({"forced_track": flag == "yes", "track_name": track.get("Title")}):
+            forced = True
+        else:
+            forced = False if flag == "no" else None
         by_language.setdefault(language, []).append((position, int(count), forced))
 
     notices: list[str] = []
@@ -76,7 +79,7 @@ def forced_subtitle_notices(info: dict) -> list[str]:
                 notices.append(t("El subtítulo {n} ({language}) está marcado como forzado, pero parece completo: "
                                  "tiene {count} líneas y el forzado de ese idioma muchas menos. Un reproductor lo "
                                  "activaría solo en lugar del forzado.", n=position, language=language, count=count))
-            elif not forced and count <= longest * FORCED_MAX_RATIO:
+            elif forced is False and count <= longest * FORCED_MAX_RATIO:
                 notices.append(t("El subtítulo {n} ({language}) parece forzado ({count} líneas frente a {longest} del "
                                  "completo), pero no está marcado como forzado ni lo dice su nombre.",
                                  n=position, language=language, count=count, longest=longest))
