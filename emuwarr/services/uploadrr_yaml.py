@@ -239,11 +239,11 @@ def _read_block_mapping(lines: list[str]) -> Optional[dict[str, Any]]:
     for line in lines:
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        item = re.match(r"\s+-\s+(.*)$", line)
+        item = re.match(r"\s+-\s", line)
         if item:
             if not key or not (result[key] is None or isinstance(result[key], list)):
                 return None
-            result[key] = [*(result[key] or []), _block_value(item.group(1))]
+            result[key] = [*(result[key] or []), _block_value(line[item.end():])]
             continue
         pair, spaces = _BLOCK_KEY.match(line), len(line) - len(line.lstrip())
         if not pair or spaces != (indent or spaces):

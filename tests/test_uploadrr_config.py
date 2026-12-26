@@ -54,7 +54,8 @@ def test_a_qbittorrent_entry_with_one_option_per_line_keeps_them(written):
     text = "\n".join([
         "TORRENT_CLIENTS:", f"  {written}:  # mine", "    torrent_client: qbit", "    qbit_url: http://old  # home",
         "    # the NAS sees another path", "    'local_path': '/data, all'", "    remote_path: /volume1/data#1",
-        "    automatic_management_paths:  # folders", "      - /a", "      - '/b'", "    VERIFY_WEBUI_CERTIFICATE: false",
+        "    automatic_management_paths:  # folders", "      - /a", "      -   '/b c'  # second folder",
+        "    VERIFY_WEBUI_CERTIFICATE: false",
         "    content_layout:", "    qbit_cat:  # none", "  other: {a: 1}"])
     before = yaml.safe_load(text)["TORRENT_CLIENTS"]
     assert get_child_inline_mapping(text.splitlines(), "TORRENT_CLIENTS", "qbit") == {
