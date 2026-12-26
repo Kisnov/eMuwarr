@@ -61,7 +61,8 @@ def test_a_forced_name_still_counts_when_the_indicator_is_missing():
     full = _sub("es", 1200, title="Spanish Forced")
     del full["Forced"]
     notices = tn.forced_subtitle_notices(_info(full, _sub("es", 40, forced=True)))
-    assert len(notices) == 1 and notices[0].startswith("El subtítulo 1 (ESP) está marcado como forzado")
+    assert notices == ["El subtítulo 1 (ESP) está marcado como forzado, pero parece completo: tiene 1200 líneas y el "
+                       "forzado de ese idioma muchas menos. Un reproductor lo activaría solo en lugar del forzado."]
 
 
 def test_both_wrong_gives_both_notices():
