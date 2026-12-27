@@ -121,7 +121,9 @@ def update_instance(
     if url is not None:
         actual = get_instance(conn, instance_id)
         sets.append("url = ?")
-        params.append(_destino(actual.type if actual else "", url, conn))
+        # The edit form sends the saved path even for a rename or a pause. Neither needs disk access.
+        unchanged_folder = actual is not None and actual.type == InstanceType.CARPETA.value and url == actual.url
+        params.append(actual.url if unchanged_folder else _destino(actual.type if actual else "", url, conn))
         # One saved by an earlier version with `user:password@` still saves unchanged (the edit form sends it back).
         if actual is not None and actual.type != InstanceType.CARPETA.value and params[-1] != actual.url:
             _url_nueva_valida(url, params[-1])
@@ -234,6 +236,8 @@ def clave_para_el_destino(instance: InstanceConfig, *, url: Optional[str], api_k
 def aviso_si_cambia_el_destino(instance: InstanceConfig, *, url: Optional[str], api_key: Optional[str]) -> Optional[str]:
     """Con otra URL o clave, prueba la nueva: si no responde devuelve el aviso (se guarda igual, hay instancias apagadas
     días). Las fichas se casan por su id de Radarr/Sonarr, así que si apunta a otro servidor la sincronización las mezcla."""
+    if instance.type == InstanceType.CARPETA.value and (url is None or url == instance.url):
+        return None
     nueva_url = _destino(instance.type, url) if url is not None else instance.url
     # The stored key never goes to another URL (`clave_para_el_destino` refuses that edit first).
     nueva_clave = api_key.strip() if api_key is not None else (instance.api_key if nueva_url == instance.url else "")

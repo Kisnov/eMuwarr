@@ -155,7 +155,17 @@ def test_crear_una_carpeta_que_existe_la_guarda(client, auth_headers, monkeypatc
     cleared = client.put(settings, headers=auth_headers, json={"library_additional_roots": []})
     assert cleared.json()["library_additional_roots"] == []
     assert cleared.json()["uploadrr_allowed_roots"] == roots
-    assert client.get("/api/instances", headers=auth_headers).json()[0]["name"] == "Manual"
+    current = client.get("/api/instances", headers=auth_headers).json()[0]
+    assert current["name"] == "Manual"
+    endpoint = f"/api/instances/{current['id']}"
+    edited = client.put(endpoint, headers=auth_headers, json={
+        "name": "Paused", "enabled": False, "url": folder["url"],
+    })
+    assert edited.status_code == 200
+    assert edited.json()["enabled"] is False and edited.json()["name"] == "Paused"
+    moved = client.put(endpoint, headers=auth_headers, json={"url": str(tmp_path / "other")})
+    assert moved.status_code == 400
+    assert moved.json()["detail"] == "Autoriza esta carpeta en Configuración → Acceso a la biblioteca."
 
 
 def test_la_comprobacion_de_radarr_y_sonarr_normaliza_y_no_filtra_la_clave(monkeypatch):
