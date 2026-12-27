@@ -21,6 +21,8 @@
          a Inter. crossorigin es obligatorio en las fuentes aunque sean del mismo origen. -->
     <link rel="preload" href="/src/assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <meta property="og:image" content="/android-chrome-512x512.png?v=2" />
+    <!-- Empty on purpose: with it UI SDK adds its styles in a way the CSP allows, instead of <style> elements it blocks. -->
+    <meta property="csp-nonce" />
   </head>
   <body>
     <div id="root"></div>

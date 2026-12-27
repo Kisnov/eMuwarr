@@ -37,13 +37,13 @@
 /* Topbar: el icono de usuario toma el acento */
 .topbar-user > svg { color: var(--text-accent); }
 
-/* HeaderFilter: panel del filtro (top y left van en línea) */
+/* HeaderFilter: panel del filtro. Lo coloca UI SDK, en la capa superior del navegador (sin z-index), y --available-height
+   es el sitio que queda a ese lado de la cabecera: sin ella, en una ventana baja el panel se salía por arriba. */
 .menores-filtro-panel {
-  position: fixed;
-  z-index: 2000;
   min-width: 170px;
   max-width: min(340px, calc(var(--vw100) - 16px));
-  max-height: 300px;
+  max-height: min(300px, var(--available-height, 300px));
+  color: var(--text-primary);
   overflow-y: auto;
   padding: 4px;
   background: var(--bg-surface);

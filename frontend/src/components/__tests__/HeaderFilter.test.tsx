@@ -1,16 +1,20 @@
 // @vitest-environment jsdom
 /**
- * El menú de filtro de columna se cierra al tocar fuera. Lo hace con `pointerdown`, no con `mousedown`: en iOS
- * tocar fuera no genera eventos de ratón, así que con `mousedown` el menú se quedaba abierto.
+ * El menú de filtro de columna se cierra al tocar fuera: con el ratón en el `pointerdown`, y con el dedo al acabar el
+ * toque (`click`), para que deslizar la página no lo cierre.
  */
 import { act, useState } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { HeaderFilter } from '../HeaderFilter'
-import { desmontar, montar, pulsar } from './dom'
+import { desmontar, esperar, montar, pulsar } from './dom'
 
 // El tooltip mide el texto con un Range, que jsdom no sabe medir.
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+// jsdom has no layout and hides every [popover]: without these UI SDK takes the menu's controls for hidden and never
+// focuses one.
+Element.prototype.checkVisibility = () => true
+document.head.append(Object.assign(document.createElement('style'), { textContent: '[popover] { display: block !important }' }))
 
 const OPCIONES = [{ value: '', label: 'Todos' }, { value: 'a', label: 'Alfa' }, { value: 'b', label: 'Beta' }]
 
@@ -32,16 +36,29 @@ const disparar = (el: Element, tipo: string) =>
 async function abrir() {
   await montar(<Arnes />)
   await pulsar(document.querySelector('.hf-trigger') ?? undefined)
-  expect(menu()).not.toBeNull()
+  await esperar(() => menu()?.contains(document.activeElement))
 }
 
 describe('HeaderFilter', () => {
   afterEach(desmontar)
 
-  it('se cierra con un toque fuera (pointerdown)', async () => {
+  it('se cierra con una pulsación fuera (pointerdown)', async () => {
     await abrir()
     await disparar(document.getElementById('fuera')!, 'pointerdown')
     expect(menu()).toBeNull()
+  })
+
+  it('con el dedo se cierra al acabar el toque fuera, no al empezarlo', async () => {
+    await abrir()
+    const fuera = document.getElementById('fuera')!
+    const dedo = (tipo: string) => act(async () => {
+      fuera.dispatchEvent(new PointerEvent(tipo, { bubbles: true, cancelable: true, pointerType: 'touch' }))
+    })
+    await dedo('pointerdown')
+    expect(menu()).not.toBeNull()
+    await dedo('pointerup')
+    await dedo('click')
+    await esperar(() => menu() === null)
   })
 
   it('no se cierra con un toque dentro del menú', async () => {
@@ -72,22 +89,29 @@ describe('HeaderFilter', () => {
     await disparar(document.getElementById('fuera')!, 'mousedown')
     expect(menu()).not.toBeNull()
   })
-  it('Tab tras el último control lo cierra y devuelve el foco a la cabecera; Mayús+Tab antes del primero también', async () => {
+  it('Tab tras el último control lo cierra y sigue por la página, detrás de la cabecera', async () => {
     await abrir()
-    const controles = () => [...menu()!.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)')]
-    const ultimo = controles().slice(-1)[0]
-    ultimo.focus()
+    const ultimo = [...menu()!.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)')].slice(-1)[0]
+    await act(async () => { ultimo.focus() })
     const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
     await act(async () => { ultimo.dispatchEvent(tab) })
     expect(tab.defaultPrevented).toBe(true)
-    expect(menu()).toBeNull()
-    expect(document.activeElement).toBe(document.querySelector('.hf-trigger'))
+    await esperar(() => menu() === null)
+    expect(document.activeElement).toBe(document.getElementById('otro'))
+  })
 
-    await pulsar(document.querySelector('.hf-trigger') ?? undefined)
-    const primero = controles()[0]
-    expect(document.activeElement).toBe(primero)
+  it('Mayús+Tab antes del primer control devuelve el foco a la cabecera', async () => {
+    await abrir()
+    const primero = document.activeElement as HTMLElement
     await act(async () => { primero.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })) })
-    expect(menu()).toBeNull()
+    expect(document.activeElement).toBe(document.querySelector('.hf-trigger'))
+    expect(menu()).not.toBeNull()
+  })
+
+  it('Escape lo cierra y devuelve el foco a la cabecera', async () => {
+    await abrir()
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
+    await esperar(() => menu() === null)
     expect(document.activeElement).toBe(document.querySelector('.hf-trigger'))
   })
 

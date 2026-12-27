@@ -421,9 +421,8 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
-  /* Above .modal-overlay (1000, components.css) AND the other 2000-level
-     floating layers (Tooltip.tsx, HeaderFilter.tsx) — notifications must
-     stay on top of literally anything else in the UI. */
+  /* Above .modal-overlay (1000, components.css) and Tooltip.tsx (2000). Only the column filter goes over it: it opens
+     in the browser's top layer, and closes when the focus or a press goes elsewhere. */
   z-index: 2100;
   overflow: hidden;
 }
