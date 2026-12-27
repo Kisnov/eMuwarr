@@ -333,11 +333,32 @@ def test_identification_resumes_when_the_library_folder_is_allowed_again(conn, r
     set_setting_canonical(conn, "library.additional_roots", "[]")
     conn.commit()
     carpeta.identificar_pendientes(conn, pausa=0)
-    assert not http_falso.peticiones and carpeta.contar_para_ia(conn) == 1
+    assert not http_falso.peticiones and carpeta.contar_para_ia(conn) == 0
+    assert carpeta.nada_que_identificar(conn)
     set_setting_canonical(conn, "library.additional_roots", json.dumps([str(raiz)]))
     conn.commit()
     http_falso.responde(respuesta(200, json=_openai(json.dumps(GUESS))))
     assert carpeta.identificar_pendientes(conn, pausa=0)["sugeridas_ia"] == 1
+
+
+def test_blocked_titles_do_not_take_the_next_folders_batch(conn, raiz, tmdb_falso, http_falso, monkeypatch):
+    monkeypatch.setattr(carpeta, "IA_POR_PASADA", 1)
+    _escanear(conn, raiz, RARO)
+    second = raiz.parent / "second"
+    second.mkdir()
+    (second / "Otra.2025.mkv").write_bytes(b"movie")
+    instance = get_instance(conn, add_instance(conn, "carpeta", "Second", str(second), ""))
+    library.sync_instance(conn, instance)
+    carpeta.identificar_pendientes(conn, pausa=0)
+    assert carpeta.contar_para_ia(conn) == 2
+    set_setting_canonical(conn, "library.additional_roots", json.dumps([str(second)]))
+    conn.commit()
+    _encender(conn)
+    http_falso.responde(respuesta(200, json=_openai(json.dumps(GUESS))))
+    result = carpeta.identificar_pendientes(conn, pausa=0)
+    assert (result["sugeridas_ia"], result["quedan_ia"]) == (1, 0)
+    assert len(http_falso.peticiones) == 1
+    assert json.loads(http_falso.ultima.content)["messages"][1]["content"] == "Path: Otra.2025.mkv"
 
 
 def test_la_ia_deja_una_sugerencia_que_no_se_confirma_en_bloque(conn, raiz, tmdb_falso, http_falso):
@@ -674,7 +695,7 @@ def test_sin_tiempo_para_tmdb_queda_sin_marcar(conn, raiz, tmdb_falso, monkeypat
     _encender(conn)
     monkeypatch.setattr(ai_assistant, "guess_name", lambda *a, **k: ai_assistant.NameGuess.model_validate(GUESS))
     fila = dict(conn.execute(f"SELECT li.id, li.item_type, li.title, li.path, i.url {carpeta._SQL_PARA_IA}",
-                             (carpeta.TIPO,)).fetchone())
+                             (carpeta.TIPO, carpeta._ai_folders(conn))).fetchone())
     reloj = iter([0.0, 24.0])  # the model took almost all of it
     assert carpeta._sugerir_con_ia(conn, fila, ai_assistant.provider(conn), 25, lambda: next(reloj)) == "nada"
     assert "ia" not in _peli(conn)["raw"] and ("movie", TITULO, 1966) not in tmdb_falso

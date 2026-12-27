@@ -1215,7 +1215,7 @@ _SQL_PARA_IA = (
     "FROM library_items li JOIN instances i ON i.id = li.instance_id WHERE li.instance_type = ? "
     "AND li.tmdb_id IS NULL AND li.item_type IN ('movie', 'series') AND i.enabled = 1 AND json_valid(li.raw_json) "
     "AND json_extract(li.raw_json, '$.candidatos') IS NOT NULL AND json_extract(li.raw_json, '$.sugerencia') IS NULL "
-    "AND json_extract(li.raw_json, '$.ia') IS NULL"
+    "AND json_extract(li.raw_json, '$.ia') IS NULL AND i.id IN (SELECT value FROM json_each(?))"
 )
 # At most this many AI questions a pass: a local model on a NAS can take a minute for each one.
 IA_POR_PASADA = 10
@@ -1282,9 +1282,21 @@ def _anotar(conn, item_id: int, campos: dict, raw_usado: dict, ruta_usada: Optio
     return True
 
 
+def _ai_folders(conn) -> str:
+    """Apply the same folder selection before counting and limiting the batch."""
+    allowed = []
+    for row in conn.execute("SELECT id, url FROM instances WHERE type = ? AND enabled = 1", (TIPO,)):
+        try:
+            ruta_de_carpeta(row["url"], conn)
+        except ValueError:
+            continue
+        allowed.append(row["id"])
+    return json.dumps(allowed)
+
+
 def contar_para_ia(conn) -> int:
     """How many titles wait for the AI assistant (counted whether or not it is on)."""
-    return conn.execute(f"SELECT COUNT(*) {_SQL_PARA_IA}", (TIPO,)).fetchone()[0]
+    return conn.execute(f"SELECT COUNT(*) {_SQL_PARA_IA}", (TIPO, _ai_folders(conn))).fetchone()[0]
 
 
 def nada_que_identificar(conn) -> bool:
@@ -1454,7 +1466,7 @@ def _pasada_ia(conn, fin: float, reloj, dormir,
     from ..ai_assistant import provider as proveedor_actual
     filas = [dict(f) for f in conn.execute(
         f"SELECT li.id, li.item_type, li.title, li.path, i.url {_SQL_PARA_IA} ORDER BY li.id LIMIT ?",
-        (TIPO, IA_POR_PASADA)).fetchall()]
+        (TIPO, _ai_folders(conn), IA_POR_PASADA)).fetchall()]
     sugeridas = 0
     for fila in filas:
         queda = fin - reloj()
