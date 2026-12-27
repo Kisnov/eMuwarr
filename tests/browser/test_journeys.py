@@ -182,7 +182,7 @@ def test_a_setting_is_still_there_after_a_reload(installed):
     page.get_by_role("link", name="TMDb").click()
     page.get_by_role("combobox", name="Región").select_option("MX")
     page.get_by_role("button", name="Guardar").click()
-    expect(page.get_by_text("Guardad")).to_be_visible()
+    expect(page.get_by_text("✓ Configuración guardada", exact=True)).to_be_visible()
     page.reload()
     expect(page.get_by_role("combobox", name="Región")).to_have_value("MX")
 
@@ -196,7 +196,7 @@ def test_another_main_tracker_is_where_uploads_start(installed):
     page.get_by_role("button", name="Guardar").click()
     page.get_by_role("combobox", name="Tracker principal").select_option(OTHER_TRACKER.nombre)
     page.get_by_role("button", name="Guardar").click()
-    expect(page.get_by_text("Guardad")).to_be_visible()
+    expect(page.get_by_text("✓ Configuración guardada", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name=f"Mensajes en {OTHER_TRACKER.nombre}")).to_have_attribute(
         "href", f"{OTHER_TRACKER.url}/users/usuario/conversations")
     upload_the_movie(page, tracker=OTHER_TRACKER.nombre)

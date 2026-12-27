@@ -37,18 +37,29 @@ _RE_DIGIT = re.compile(r"\d")
 _RE_SYMBOL = re.compile(r"[^a-zA-Z0-9]")
 
 
+def strength_messages() -> dict[str, str]:
+    """Public guidance, independent of the value being checked."""
+    return {
+        "length": t("La contraseña debe tener al menos 12 caracteres"),
+        "lower": t("La contraseña debe contener al menos una letra minúscula"),
+        "upper": t("La contraseña debe contener al menos una letra mayúscula"),
+        "digit": t("La contraseña debe contener al menos un número"),
+        "symbol": t("La contraseña debe contener al menos un símbolo"),
+    }
+
+
 def validate_password_strength(password: str) -> Optional[str]:
     """Return an error message if weak, or None if strong enough."""
     if len(password) < 12:
-        return t("La contraseña debe tener al menos 12 caracteres")
+        return strength_messages()["length"]
     if not _RE_LOWER.search(password):
-        return t("La contraseña debe contener al menos una letra minúscula")
+        return strength_messages()["lower"]
     if not _RE_UPPER.search(password):
-        return t("La contraseña debe contener al menos una letra mayúscula")
+        return strength_messages()["upper"]
     if not _RE_DIGIT.search(password):
-        return t("La contraseña debe contener al menos un número")
+        return strength_messages()["digit"]
     if not _RE_SYMBOL.search(password):
-        return t("La contraseña debe contener al menos un símbolo")
+        return strength_messages()["symbol"]
     return None
 
 
