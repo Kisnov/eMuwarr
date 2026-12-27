@@ -375,14 +375,18 @@ def list_config_backups(directory: Path | None = None) -> list[dict]:
 
 
 def resolver_copia(nombre: str) -> Path | None:
-    """La copia con ese nombre dentro de get_backup_dir(), o None si no es una de las que lista
-    list_config_backups. La API no acepta rutas: el patrón no admite ni `/` ni `.` fuera de la
-    extensión, así que no lee ningún tar de fuera de esa carpeta."""
-    if not _NOMBRE_COPIA.match(nombre):
+    """Select a regular file from the backup directory by its exact inventory name."""
+    if not _NOMBRE_COPIA.fullmatch(nombre):
         return None
-    ruta = get_backup_dir() / nombre
-    # is_file() sigue los enlaces: un enlace con nombre de copia llevaría a un tar de fuera.
-    return ruta if ruta.is_file() and not ruta.is_symlink() else None
+    directory = get_backup_dir()
+    try:
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                if entry.name == nombre and entry.is_file(follow_symlinks=False):
+                    return Path(entry.path)
+    except OSError:
+        return None
+    return None
 
 
 class _GzipAcotado(gzip.GzipFile):
