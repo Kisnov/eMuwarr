@@ -34,6 +34,19 @@ export function BibliotecaCard({ form }: { form: ConfigForm }) {
           />
         )}
       </Campo>
+      <Campo etiqueta={t('Carpetas adicionales de Biblioteca')} ayuda={t('Una ruta por línea. Permiten añadir carpetas manuales sin autorizar subidas. No cambian los permisos de edición.')}>
+        {c => (
+          <textarea
+            {...c}
+            className="form-input"
+            rows={2}
+            value={form.libraryRoots}
+            onChange={e => form.setLibraryRoots(e.target.value)}
+            placeholder="/archivo"
+            spellCheck={false}
+          />
+        )}
+      </Campo>
     </div>
   )
 }

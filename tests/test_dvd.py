@@ -1,4 +1,5 @@
 """A full DVD kept as a VIDEO_TS folder: one film, named FDVD from its main title set, uploaded as the whole disc."""
+import json
 import os
 import shutil
 import struct
@@ -8,6 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
+from emuwarr.services.settings import set_setting_canonical
 from emuwarr.services import disc_info, full_disc, media_info_service, upload_folder
 
 
@@ -262,6 +264,7 @@ def test_the_manual_folder_counts_a_dvd_as_one_film(isolated_db, tmp_path, monke
     vob = _dvd(library / "Amelie.2001.DVD9")
     conn = connect(isolated_db / "e.db")
     init_db(conn)
+    set_setting_canonical(conn, "library.additional_roots", json.dumps([str(tmp_path)]))
     cur = conn.execute("INSERT INTO instances (name, type, url, api_key, enabled) VALUES ('Discos', 'carpeta', ?, '', 1)",
                        (str(library),))
     conn.commit()
@@ -284,6 +287,7 @@ def test_a_manual_folder_set_to_video_ts_names_the_film_after_the_disc(isolated_
     root = str(vob.parent)  # the disc's own VIDEO_TS
     conn = connect(isolated_db / "e.db")
     init_db(conn)
+    set_setting_canonical(conn, "library.additional_roots", json.dumps([str(tmp_path)]))
     cur = conn.execute("INSERT INTO instances (name, type, url, api_key, enabled) VALUES ('Disco', 'carpeta', ?, '', 1)",
                        (root,))
     conn.commit()

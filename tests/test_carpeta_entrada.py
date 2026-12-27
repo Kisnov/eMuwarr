@@ -86,6 +86,7 @@ def raiz(tmp_path):
 def conn(isolated_db, raiz):
     c = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(c)
+    set_setting_canonical(c, "library.additional_roots", json.dumps([str(isolated_db)]))
     set_setting_canonical(c, "tmdb.api_key", "clave-tmdb")
     c.commit()
     yield c
@@ -110,6 +111,18 @@ def _dejar(raiz, rel, n=10):
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_bytes(b"x" * n)
     return f
+
+
+def test_intake_waits_for_permission_before_recording_a_baseline(conn, instancia, raiz):
+    from emuwarr.services.library.carpeta import FolderNotAllowed
+    set_setting_canonical(conn, "library.additional_roots", "[]")
+    conn.commit()
+    with pytest.raises(FolderNotAllowed):
+        intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    assert not intake_folder.get_rules(conn, instancia.id)["enabled"]
+    set_setting_canonical(conn, "library.additional_roots", json.dumps([str(raiz)]))
+    conn.commit()
+    assert _activar(conn, instancia)["enabled"]
 
 
 def _activar(conn, instancia, **reglas):
@@ -648,7 +661,7 @@ def test_la_tarea_esta_registrada_y_sin_carpetas_no_hace_nada(conn):
     # Called as the task itself (the scheduler skips it before this when no folder is set up: test_tareas_sin_trabajo).
 
 
-def test_api_lee_y_guarda_las_reglas(client, auth_headers, raiz):
+def test_api_lee_y_guarda_las_reglas(client, auth_headers, raiz, conn):
     creada = client.post("/api/instances", headers=auth_headers,
                          json={"type": "carpeta", "name": "Entrada", "url": str(raiz), "api_key": ""})
     assert creada.status_code == 201
@@ -1098,7 +1111,7 @@ def test_moverla_a_una_ruta_que_no_se_puede_leer_no_deja_lista_vacia(conn, raiz,
     assert intake_folder.get_rules(conn, instancia.id)["base_pendiente"] is True
 
 
-def test_la_lista_al_activar_no_depende_de_leer_el_tamano(raiz, monkeypatch):
+def test_la_lista_al_activar_no_depende_de_leer_el_tamano(conn, raiz, monkeypatch):
     f = _dejar(raiz, CON_ID)
     monkeypatch.setattr(intake_folder, "_look", lambda raiz: {})   # a size that can't be read meanwhile
     assert list(intake_folder.snapshot(str(raiz))) == [str(f)]
@@ -1136,7 +1149,7 @@ def test_lo_que_ya_estaba_y_no_se_leyo_al_activar_no_es_nuevo_cuando_aparece(con
     assert get_setting_raw(conn, intake_folder._absent_key(instancia.id)) is None   # nothing left to wait for
 
 
-def test_una_carpeta_vacia_o_sin_montar_no_deja_lista(raiz):
+def test_una_carpeta_vacia_o_sin_montar_no_deja_lista(conn, raiz):
     """An unmounted share looks like a fully empty folder: no list, rather than one that makes everything on it new.
     One that holds anything else is there: its list is empty."""
     assert intake_folder.snapshot(str(raiz)) == {}
@@ -1548,7 +1561,7 @@ def test_lo_que_no_se_midio_al_activar_no_cuenta_como_que_ya_estaba(conn, raiz, 
     assert _marca(conn, "Oppenheimer")["estado"] != "previo" and len(_avisos(conn)) == 1
 
 
-def test_la_lista_al_activar_incluye_lo_que_no_se_pudo_mirar(raiz, monkeypatch):
+def test_la_lista_al_activar_incluye_lo_que_no_se_pudo_mirar(conn, raiz, monkeypatch):
     f = _dejar(raiz, CON_ID)
     monkeypatch.setattr(carpeta.os.path, "isfile", lambda p: False)   # a stat that fails for a moment
     assert list(intake_folder.snapshot(str(raiz))) == [str(f)]
@@ -1710,7 +1723,7 @@ def test_si_no_se_puede_leer_la_cola_la_marca_espera_a_la_siguiente_vuelta(conn,
     assert aviso["title"] == "Subida encolada" and len(conn.execute("SELECT id FROM upload_jobs").fetchall()) == 1
 
 
-def test_la_lista_al_activar_no_entra_donde_la_biblioteca_no_entra(raiz, monkeypatch):
+def test_la_lista_al_activar_no_entra_donde_la_biblioteca_no_entra(conn, raiz, monkeypatch):
     f = _dejar(raiz, CON_ID)
     (raiz / "Sample").mkdir()
     monkeypatch.setattr(os, "walk", _walk_que_falla_en(raiz / "Sample", os.walk))
@@ -1853,7 +1866,7 @@ def test_la_carpeta_no_cuenta_como_encolado_si_el_despachador_se_ha_cerrado(
     assert [a["title"] for a in _avisos(conn)] == ["Listo para subir"]
 
 
-def test_la_lista_al_activar_conserva_un_video_que_no_se_puede_medir(raiz, monkeypatch):
+def test_la_lista_al_activar_conserva_un_video_que_no_se_puede_medir(conn, raiz, monkeypatch):
     f = _dejar(raiz, CON_ID)
     monkeypatch.setattr(intake_folder, "_identity", lambda path: None)   # its stat fails right then
     assert intake_folder.snapshot(str(raiz)) == {str(f): None}

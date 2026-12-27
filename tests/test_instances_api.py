@@ -118,6 +118,7 @@ def test_create_duplicate_name_reports_name_error_before_connection_test(client,
 
 def test_crear_una_carpeta_que_no_existe_falla_y_no_la_guarda(client, auth_headers, monkeypatch, tmp_path):
     monkeypatch.setattr(instances, "test_connection_params", _COMPROBACION_REAL)
+    assert client.put("/api/settings", headers=auth_headers, json={"library_additional_roots": [str(tmp_path)]}).is_success
     resp = client.post("/api/instances", headers=auth_headers,
                        json={"type": "carpeta", "name": "Manual", "url": str(tmp_path / "no-existe"), "api_key": ""})
     assert resp.status_code == 400
@@ -125,13 +126,55 @@ def test_crear_una_carpeta_que_no_existe_falla_y_no_la_guarda(client, auth_heade
     assert client.get("/api/instances", headers=auth_headers).json() == []
 
 
+def test_library_settings_keep_one_path_per_line(client, auth_headers):
+    url = "/api/settings"
+    roots = {"library_additional_roots": ["/series, especiales", "/archivo"]}
+    assert client.put(url, headers=auth_headers, json=roots).json()["library_additional_roots"] == roots["library_additional_roots"]
+    for value in ("/series\n/archivo", "/series\r/archivo", "relativa"):
+        response = client.put(url, headers=auth_headers, json={"library_additional_roots": [value]})
+        assert response.status_code == 422
+    assert client.get(url, headers=auth_headers).json()["library_additional_roots"] == roots["library_additional_roots"]
+
+
 def test_crear_una_carpeta_que_existe_la_guarda(client, auth_headers, monkeypatch, tmp_path):
     monkeypatch.setattr(instances, "test_connection_params", _COMPROBACION_REAL)
     (tmp_path / "videos").mkdir()
+    settings = "/api/settings"
+    roots = client.get(settings, headers=auth_headers).json()["uploadrr_allowed_roots"]
+    folder = {"type": "carpeta", "name": "Manual", "url": str(tmp_path / "videos"), "api_key": ""}
+    denied = client.post("/api/instances", headers=auth_headers, json=folder)
+    assert denied.status_code == 400
+    assert denied.json()["detail"] == "Autoriza esta carpeta en Configuración → Acceso a la biblioteca."
+    saved = client.put(settings, headers=auth_headers, json={"library_additional_roots": [str(tmp_path)]})
+    assert saved.json()["library_additional_roots"] == [str(tmp_path)]
+    assert saved.json()["uploadrr_allowed_roots"] == roots
     resp = client.post("/api/instances", headers=auth_headers,
                        json={"type": "carpeta", "name": "Manual", "url": str(tmp_path / "videos"), "api_key": ""})
     assert resp.status_code == 201, resp.text
     assert [i["type"] for i in client.get("/api/instances", headers=auth_headers).json()] == ["carpeta"]
+    cleared = client.put(settings, headers=auth_headers, json={"library_additional_roots": []})
+    assert cleared.json()["library_additional_roots"] == []
+    assert cleared.json()["uploadrr_allowed_roots"] == roots
+    current = client.get("/api/instances", headers=auth_headers).json()[0]
+    assert current["name"] == "Manual"
+    endpoint = f"/api/instances/{current['id']}"
+    edited = client.put(endpoint, headers=auth_headers, json={
+        "name": "Paused", "enabled": False, "url": folder["url"],
+    })
+    assert edited.status_code == 200
+    assert edited.json()["enabled"] is False and edited.json()["name"] == "Paused"
+    moved = client.put(endpoint, headers=auth_headers, json={"url": str(tmp_path / "other")})
+    assert moved.status_code == 400
+    assert moved.json()["detail"] == "Autoriza esta carpeta en Configuración → Acceso a la biblioteca."
+    for payload in ({"enabled": True}, {"enabled": True, "url": folder["url"]}):
+        blocked = client.put(endpoint, headers=auth_headers, json=payload)
+        assert blocked.status_code == 400
+        assert blocked.json()["detail"] == moved.json()["detail"]
+    assert client.get("/api/instances", headers=auth_headers).json()[0]["enabled"] is False
+    restored = client.put(settings, headers=auth_headers, json={"library_additional_roots": [str(tmp_path)]})
+    assert restored.status_code == 200
+    resumed = client.put(endpoint, headers=auth_headers, json={"enabled": True})
+    assert resumed.status_code == 200 and resumed.json()["enabled"] is True
 
 
 def test_la_comprobacion_de_radarr_y_sonarr_normaliza_y_no_filtra_la_clave(monkeypatch):

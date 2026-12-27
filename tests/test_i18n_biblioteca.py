@@ -29,9 +29,14 @@ def test_adding_an_instance_explains_in_english(english, conn, monkeypatch):
         instances.add_instance(conn, "radarr", "Nuevo", "http://nuevo", "clave", test_connection=True)
 
 
-def test_checking_a_manual_folder_in_english(english, tmp_path):
+def test_checking_a_manual_folder_in_english(english, tmp_path, db_conn):
+    import json
+    from emuwarr.services.settings import set_setting_canonical
     from emuwarr.services.library.carpeta import probar_carpeta
 
+    assert probar_carpeta(str(tmp_path))["error"] == "Allow this folder in Settings → Library access."
+    set_setting_canonical(db_conn, "library.additional_roots", json.dumps([str(tmp_path)]))
+    db_conn.commit()
     (tmp_path / "peli.mkv").write_bytes(b"x")
     assert probar_carpeta(str(tmp_path))["message"] == "1 video in the folder"
     assert probar_carpeta("relativa") == {"ok": False, "error": "The folder path must be absolute (start with /)"}

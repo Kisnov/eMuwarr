@@ -92,14 +92,43 @@ def _ultimos_retenidos(conn, instance_id: int, raiz: str) -> set[int]:
     return {i for i in guardado["ids"] if isinstance(i, int)}
 
 
-def ruta_de_carpeta(ruta: str) -> str:
+class FolderNotAllowed(ValueError):
+    """A temporary lack of permission is not an identification result."""
+
+
+def additional_library_roots(conn: sqlite3.Connection) -> list[str]:
+    from ...database import get_setting_canonical
+    try:
+        roots = json.loads(get_setting_canonical(conn, "library.additional_roots") or "[]")
+    except ValueError:
+        return []
+    return [r for r in roots if isinstance(r, str) and r.startswith("/")] if isinstance(roots, list) else []
+
+
+def ruta_de_carpeta(ruta: str, conn: sqlite3.Connection | None = None) -> str:
     from ..upload_folder import uploads_roots
     ruta = (ruta or "").strip()
-    if not ruta.startswith("/"):
+    if not ruta.startswith("/") or "\x00" in ruta:
         raise ValueError(i18n.t("La ruta de la carpeta debe ser absoluta (empieza por /)"))
+    from ..uploadrr_contract import get_allowed_roots
+    if conn is None:
+        from contextlib import closing
+        from ...database import connect
+        with closing(connect()) as reader:
+            return ruta_de_carpeta(ruta, reader)
     ruta = os.path.normpath(ruta)
+    roots = get_allowed_roots(conn) + additional_library_roots(conn)
+    resolved = os.path.realpath(ruta)
+    for root in roots:
+        if not os.path.isabs(root) or "\x00" in root:
+            continue
+        base = os.path.realpath(root)
+        if resolved == base or resolved.startswith(os.path.join(base, "")):
+            break
+    else:
+        raise FolderNotAllowed(i18n.t("Autoriza esta carpeta en Configuración → Acceso a la biblioteca."))
     # Sus enlaces saldrían como elementos de la biblioteca; una carpeta de dentro sí vale.
-    subidas = next((r for r in uploads_roots() if os.path.realpath(ruta) == os.path.realpath(r)), None)
+    subidas = next((r for r in uploads_roots() if resolved == os.path.realpath(r)), None)
     if subidas:
         raise ValueError(i18n.t("La carpeta manual no puede ser la carpeta de subidas ({ruta})", ruta=subidas))
     return ruta
@@ -354,7 +383,7 @@ def _relative_path(ruta: str, raiz: str) -> str:
 def probar_carpeta(ruta: str, conn: sqlite3.Connection | None = None) -> dict:
     """{ok, message, warning | error} para el botón «Comprobar carpeta». Nunca lanza."""
     try:
-        ruta = ruta_de_carpeta(ruta)
+        ruta = ruta_de_carpeta(ruta, conn)
     except ValueError as exc:
         return {"ok": False, "error": texto_de_error(exc)}
     if not os.path.isdir(ruta) or not os.access(ruta, os.R_OK | os.X_OK):
@@ -722,7 +751,7 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
     `marcas` (marcas_de_filas, read before the scan) tells what another process saw meanwhile. What isn't seen is judged
     under the write lock, which the caller keeps until it has pruned: a folder moved meanwhile stops there, with
     nothing held or removed."""
-    raiz = ruta_de_carpeta(instance.url)
+    raiz = ruta_de_carpeta(instance.url, conn)
     if not os.path.isdir(raiz) or not os.access(raiz, os.R_OK | os.X_OK):
         raise IntegrationError(i18n.t("No existe o no se puede leer la carpeta {ruta}", ruta=raiz))
     if marcas is None:
@@ -1186,7 +1215,7 @@ _SQL_PARA_IA = (
     "FROM library_items li JOIN instances i ON i.id = li.instance_id WHERE li.instance_type = ? "
     "AND li.tmdb_id IS NULL AND li.item_type IN ('movie', 'series') AND i.enabled = 1 AND json_valid(li.raw_json) "
     "AND json_extract(li.raw_json, '$.candidatos') IS NOT NULL AND json_extract(li.raw_json, '$.sugerencia') IS NULL "
-    "AND json_extract(li.raw_json, '$.ia') IS NULL"
+    "AND json_extract(li.raw_json, '$.ia') IS NULL AND i.id IN (SELECT value FROM json_each(?))"
 )
 # At most this many AI questions a pass: a local model on a NAS can take a minute for each one.
 IA_POR_PASADA = 10
@@ -1253,9 +1282,21 @@ def _anotar(conn, item_id: int, campos: dict, raw_usado: dict, ruta_usada: Optio
     return True
 
 
+def _ai_folders(conn) -> str:
+    """Apply the same folder selection before counting and limiting the batch."""
+    allowed = []
+    for row in conn.execute("SELECT id, url FROM instances WHERE type = ? AND enabled = 1", (TIPO,)):
+        try:
+            ruta_de_carpeta(row["url"], conn)
+        except ValueError:
+            continue
+        allowed.append(row["id"])
+    return json.dumps(allowed)
+
+
 def contar_para_ia(conn) -> int:
     """How many titles wait for the AI assistant (counted whether or not it is on)."""
-    return conn.execute(f"SELECT COUNT(*) {_SQL_PARA_IA}", (TIPO,)).fetchone()[0]
+    return conn.execute(f"SELECT COUNT(*) {_SQL_PARA_IA}", (TIPO, _ai_folders(conn))).fetchone()[0]
 
 
 def nada_que_identificar(conn) -> bool:
@@ -1281,7 +1322,9 @@ def _ruta_para_ia(conn, fila: dict) -> Optional[str]:
     if not ruta:
         return None
     try:
-        return safe_relative_path(os.path.relpath(ruta, ruta_de_carpeta(fila["url"])))
+        return safe_relative_path(os.path.relpath(ruta, ruta_de_carpeta(fila["url"], conn)))
+    except FolderNotAllowed:
+        raise
     except ValueError:
         return None
 
@@ -1423,7 +1466,7 @@ def _pasada_ia(conn, fin: float, reloj, dormir,
     from ..ai_assistant import provider as proveedor_actual
     filas = [dict(f) for f in conn.execute(
         f"SELECT li.id, li.item_type, li.title, li.path, i.url {_SQL_PARA_IA} ORDER BY li.id LIMIT ?",
-        (TIPO, IA_POR_PASADA)).fetchall()]
+        (TIPO, _ai_folders(conn), IA_POR_PASADA)).fetchall()]
     sugeridas = 0
     for fila in filas:
         queda = fin - reloj()
@@ -1435,6 +1478,8 @@ def _pasada_ia(conn, fin: float, reloj, dormir,
         try:
             if _sugerir_con_ia(conn, fila, proveedor, queda, reloj) == "sugerida":
                 sugeridas += 1
+        except FolderNotAllowed:
+            continue  # Leave it pending until this folder is authorized again.
         except SyncAlreadyRunning:
             return sugeridas, None, ("sincronizacion", i18n.t("ha empezado una sincronización de biblioteca"))
         except _FalloTmdb as fallo:

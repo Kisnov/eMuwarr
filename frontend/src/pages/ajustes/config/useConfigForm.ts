@@ -17,12 +17,12 @@ function configSignature(v: {
   tags: string[]; gruposPR: string[]; gruposAnon: string[]; providerOrder: string[]; region: string
   emuUsername: string; ignoreSpecials: boolean; addLogo: boolean; sinGrupo: boolean; excludeGroups: boolean; excludedGroups: string; capturasPorCapitulo: boolean; templateSignature: boolean; plantillaDescripcion: string; modoDePistas: ModoPistas; sinCopiasReflink: boolean; sincronizarAlVolver: boolean
   recentLimit: number; uiLanguage: Language; uploadMaxConcurrent: number; qbitUrl: string; qbitPublicUrl: string; qbitTag: string; qbitUser: string
-  imgEnabled: string[]; allowedRoots: string; marcasTrackers: Record<string, MarcasTracker>; pausedTrackers: string[]; principalTracker: string
+  imgEnabled: string[]; allowedRoots: string; libraryRoots: string; marcasTrackers: Record<string, MarcasTracker>; pausedTrackers: string[]; principalTracker: string
   newKey?: string; trackerKeys?: Record<string, string>; clearTrackerKeys?: Record<string, boolean>; qbitPass?: string; qbitQui?: string; quitarQui?: boolean; quitarQbitPass?: boolean
 }): Record<string, string> {
   const campos: Record<string, unknown> = {
     tags: v.tags, gruposPR: v.gruposPR, gruposAnon: v.gruposAnon, providerOrder: v.providerOrder, region: v.region, emuUsername: v.emuUsername,
-    ignoreSpecials: v.ignoreSpecials, addLogo: v.addLogo, sinGrupo: v.sinGrupo, excludeGroups: v.excludeGroups, excludedGroups: v.excludedGroups, capturasPorCapitulo: v.capturasPorCapitulo, templateSignature: v.templateSignature, plantillaDescripcion: v.plantillaDescripcion, modoDePistas: v.modoDePistas, sinCopiasReflink: v.sinCopiasReflink, sincronizarAlVolver: v.sincronizarAlVolver, recentLimit: v.recentLimit, uiLanguage: v.uiLanguage, uploadMaxConcurrent: v.uploadMaxConcurrent, qbitUrl: v.qbitUrl, qbitPublicUrl: v.qbitPublicUrl, qbitTag: v.qbitTag, qbitUser: v.qbitUser, imgEnabled: v.imgEnabled, allowedRoots: v.allowedRoots, marcasTrackers: v.marcasTrackers, principalTracker: v.principalTracker,
+    ignoreSpecials: v.ignoreSpecials, addLogo: v.addLogo, sinGrupo: v.sinGrupo, excludeGroups: v.excludeGroups, excludedGroups: v.excludedGroups, capturasPorCapitulo: v.capturasPorCapitulo, templateSignature: v.templateSignature, plantillaDescripcion: v.plantillaDescripcion, modoDePistas: v.modoDePistas, sinCopiasReflink: v.sinCopiasReflink, sincronizarAlVolver: v.sincronizarAlVolver, recentLimit: v.recentLimit, uiLanguage: v.uiLanguage, uploadMaxConcurrent: v.uploadMaxConcurrent, qbitUrl: v.qbitUrl, qbitPublicUrl: v.qbitPublicUrl, qbitTag: v.qbitTag, qbitUser: v.qbitUser, imgEnabled: v.imgEnabled, allowedRoots: v.allowedRoots, libraryRoots: v.libraryRoots, marcasTrackers: v.marcasTrackers, principalTracker: v.principalTracker,
     newKey: v.newKey ?? '', qbitPass: v.qbitPass ?? '', qbitQui: v.qbitQui ?? '', quitarQui: v.quitarQui ?? false, quitarQbitPass: v.quitarQbitPass ?? false,
     // One field per tracker key and per removal, so two keys typed count as two changes.
     ...Object.fromEntries(Object.entries(onlySet(v.trackerKeys)).map(([id, k]) => [`trackerKey:${id}`, k])),
@@ -198,6 +198,7 @@ export function useConfigForm() {
   const [imgEnabled, setImgEnabled] = useState<string[]>([])
   // Uploadrr sandboxing: folder(s) where THIS container reaches the media,
   // comma-separated. Empty means real uploads fail closed until it's set.
+  const [libraryRoots, setLibraryRoots] = useState('')
   const [allowedRoots, setAllowedRoots] = useState('')
   // The group marks of each tracker with its own (null: the general ones; eMuwarez always uses those).
   const [marcasTrackers, setMarcasTrackers] = useState<Record<string, MarcasTracker>>({})
@@ -215,7 +216,7 @@ export function useConfigForm() {
   }]))
   const currentSig = configSignature({
     tags: tagsAGuardar, gruposPR: prAGuardar, gruposAnon: anonAGuardar, providerOrder, region, emuUsername,
-    ignoreSpecials, addLogo, sinGrupo, excludeGroups, excludedGroups, capturasPorCapitulo, templateSignature, plantillaDescripcion, modoDePistas, sinCopiasReflink, sincronizarAlVolver, recentLimit, uiLanguage, uploadMaxConcurrent, qbitUrl, qbitPublicUrl, qbitTag, qbitUser, imgEnabled, allowedRoots, marcasTrackers: marcasAGuardar, pausedTrackers, principalTracker,
+    ignoreSpecials, addLogo, sinGrupo, excludeGroups, excludedGroups, capturasPorCapitulo, templateSignature, plantillaDescripcion, modoDePistas, sinCopiasReflink, sincronizarAlVolver, recentLimit, uiLanguage, uploadMaxConcurrent, qbitUrl, qbitPublicUrl, qbitTag, qbitUser, imgEnabled, allowedRoots, libraryRoots, marcasTrackers: marcasAGuardar, pausedTrackers, principalTracker,
     newKey, trackerKeys, clearTrackerKeys, qbitPass, qbitQui, quitarQui, quitarQbitPass,
   })
   const cambios = baseline ? contarCambios(baseline, currentSig) : 0
@@ -264,6 +265,7 @@ export function useConfigForm() {
         setQbitUser(s.qbit_username ?? '')
         setImgEnabled(s.image_hosts_enabled ?? [])
         setAllowedRoots((s.uploadrr_allowed_roots ?? []).join(', '))
+        setLibraryRoots((s.library_additional_roots ?? []).join('\n'))
         setPausedTrackers(s.paused_trackers ?? [])
         setPrincipalTracker(principalOf(s))
         setMarcasTrackers(marcasTrackersDe(s, s.upload_tags?.length ? s.upload_tags : [s.default_release_tag]))
@@ -279,6 +281,7 @@ export function useConfigForm() {
           qbitUrl: s.qbit_url ?? '', qbitPublicUrl: s.qbit_public_url ?? '', qbitTag: s.qbit_tag ?? '', qbitUser: s.qbit_username ?? '',
           imgEnabled: s.image_hosts_enabled ?? [],
           allowedRoots: (s.uploadrr_allowed_roots ?? []).join(', '),
+          libraryRoots: (s.library_additional_roots ?? []).join('\n'),
           marcasTrackers: marcasTrackersDe(s, s.upload_tags?.length ? s.upload_tags : [s.default_release_tag]),
           pausedTrackers: s.paused_trackers ?? [], principalTracker: principalOf(s),
         }))
@@ -371,9 +374,13 @@ export function useConfigForm() {
         qbit_tag: qbitTag.trim(),
         qbit_username: qbitUser.trim(),
         image_hosts_enabled: imgEnabled,
-        uploadrr_allowed_roots: allowedRoots,
         marcas_por_tracker: marcasAGuardar,
       }
+      // Saving an unrelated field must not restore a folder removed in another tab.
+      if (changedFields.includes('libraryRoots')) {
+        payload.library_additional_roots = libraryRoots.split('\n').map(r => r.trim()).filter(Boolean)
+      }
+      if (changedFields.includes('allowedRoots')) payload.uploadrr_allowed_roots = allowedRoots
       // Only the switches changed here: a tab opened before another one's pause must not resume that tracker.
       const switched = changedFields.filter(k => k.startsWith('pausedTracker:')).map(k => k.slice('pausedTracker:'.length))
       if (switched.length) payload.tracker_paused = Object.fromEntries(switched.map(id => [id, pausedTrackers.includes(id)]))
@@ -438,7 +445,8 @@ export function useConfigForm() {
       setNewKey('')
       setTrackerKeys({})
       setClearTrackerKeys({})
-      setAllowedRoots((updated.uploadrr_allowed_roots ?? []).join(', '))
+      setAllowedRoots(now => now === allowedRoots ? (updated.uploadrr_allowed_roots ?? []).join(', ') : now)
+      setLibraryRoots(now => now === libraryRoots ? (updated.library_additional_roots ?? []).join('\n') : now)
       // An emptied list comes back as the default one; an edit made while saving stays.
       setExcludedGroups(now => (now.trim() === excludedGroups.trim() ? updated.requests_excluded_groups ?? '' : now))
       setPausedTrackers(adopt(pausedTrackers, updated.paused_trackers ?? []))
@@ -456,6 +464,7 @@ export function useConfigForm() {
         qbitUrl: updated.qbit_url ?? '', qbitPublicUrl: updated.qbit_public_url ?? '', qbitTag: updated.qbit_tag ?? '', qbitUser: updated.qbit_username ?? '',
         imgEnabled: updated.image_hosts_enabled ?? [],
         allowedRoots: (updated.uploadrr_allowed_roots ?? []).join(', '),
+        libraryRoots: (updated.library_additional_roots ?? []).join('\n'),
         marcasTrackers: marcasTrackersDe(updated, updated.upload_tags?.length ? updated.upload_tags : [updated.default_release_tag]),
         pausedTrackers: updated.paused_trackers ?? [], principalTracker: principalOf(updated),
       }))
@@ -485,7 +494,7 @@ export function useConfigForm() {
     uiLanguage, setUiLanguage, uploadMaxConcurrent, setUploadMaxConcurrent,
     qbitUrl, setQbitUrl, qbitPublicUrl, setQbitPublicUrl, qbitTag, setQbitTag, qbitUser, setQbitUser, qbitPass, setQbitPass,
     quitarQbitPass, setQuitarQbitPass, qbitQui, setQbitQui, quitarQui, setQuitarQui,
-    imgEnabled, setImgEnabled, allowedRoots, setAllowedRoots,
+    imgEnabled, setImgEnabled, allowedRoots, setAllowedRoots, libraryRoots, setLibraryRoots,
     marcasTrackers, setMarcasTrackers,
   }
 }

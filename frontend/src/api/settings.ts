@@ -61,6 +61,7 @@ export interface SettingsData {
   marcas_por_tracker?: Record<string, MarcasTracker>
   emu_username: string | null
   uploadrr_timeout: number
+  library_additional_roots?: string[]
   uploadrr_allowed_roots: string[]
   notify_discord_enabled: boolean
   notify_discord_webhook_configured: boolean
@@ -124,6 +125,7 @@ export interface SettingsUpdatePayload {
   marcas_por_tracker?: Record<string, MarcasTracker>
   emu_username?: string
   uploadrr_timeout?: number
+  library_additional_roots?: string[]
   uploadrr_allowed_roots?: string[] | string
   notify_discord_enabled?: boolean
   notify_discord_webhook_url?: string

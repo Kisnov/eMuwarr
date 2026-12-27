@@ -481,11 +481,11 @@ def _take_baseline(conn: sqlite3.Connection, instance, rules: dict) -> None:
     were saved or the folder moved meanwhile (that edit stands, and the next check takes the baseline again)."""
     from .library import _sin_sincronizar
     from .library.carpeta import ruta_de_carpeta
-    scanned_on = _device(ruta_de_carpeta(instance.url))
+    scanned_on = _device(ruta_de_carpeta(instance.url, conn))
     if scanned_on is None:
         return   # unreadable root: no point scanning it (the same wait as below)
     _scan(conn, instance.id)
-    device = _device(ruta_de_carpeta(instance.url))   # again after the scan: a share mounted meanwhile shows here
+    device = _device(ruta_de_carpeta(instance.url, conn))   # again after the scan: a share mounted meanwhile shows here
     if device is None or device != scanned_on:
         # The root can't be read right now (a share dropping): a baseline without its identity couldn't tell a share
         # mounted later. Or it changed during the scan: the rows may be the disk's under the share. It waits for a
@@ -1085,7 +1085,7 @@ def _root(conn: sqlite3.Connection, instance_id: int) -> Optional[str]:
     from .instances import get_instance
     from .library.carpeta import ruta_de_carpeta
     instance = get_instance(conn, instance_id)
-    return ruta_de_carpeta(instance.url) if instance and instance.type == "carpeta" else None
+    return ruta_de_carpeta(instance.url, conn) if instance and instance.type == "carpeta" else None
 
 
 def _inside_folder(conn: sqlite3.Connection, row: dict, instance_id: int) -> bool:
@@ -1097,7 +1097,7 @@ def _inside_folder(conn: sqlite3.Connection, row: dict, instance_id: int) -> boo
     if instance is None:
         return False
     from .path_mapping import resolve_local_path, ruta_de_lectura
-    root = os.path.realpath(ruta_de_carpeta(instance.url))
+    root = os.path.realpath(ruta_de_carpeta(instance.url, conn))
     # Both the library's path and the one the upload will read (a prepared copy, or a path mapping, can differ).
     read = ruta_de_lectura(row, conn) or row["path"]
     for path in (row["path"], resolve_local_path(read, conn) or read):
@@ -1501,9 +1501,9 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
     counts = {"nuevos": 0, "listos": 0, "encolados": 0}
     if rules.get("base_pendiente"):
         _take_baseline(conn, instance, rules)   # SyncAlreadyRunning: the next check takes it
-        _OBSERVED[instance.id] = _look(ruta_de_carpeta(instance.url))
+        _OBSERVED[instance.id] = _look(ruta_de_carpeta(instance.url, conn))
         return counts
-    device = _device(ruta_de_carpeta(instance.url))
+    device = _device(ruta_de_carpeta(instance.url, conn))
     saved_device = rules.get("dispositivo")
     if device is not None and ((saved_device is None and rules["auto_upload"])
                                or (saved_device is not None and device != saved_device)):
@@ -1511,7 +1511,7 @@ def _check_folder(conn: sqlite3.Connection, instance, rules: dict) -> dict:
         return counts
     if device is not None:
         _SEEN_AT[instance.id] = time.time()
-    seen = _look(ruta_de_carpeta(instance.url))
+    seen = _look(ruta_de_carpeta(instance.url, conn))
     before = _OBSERVED.get(instance.id)
     _OBSERVED[instance.id] = seen
     if before is None:

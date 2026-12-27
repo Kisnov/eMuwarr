@@ -9,6 +9,8 @@ library: dict[str, str] = {
     'No se puede leer la carpeta': 'No es pot llegir la carpeta',
     'Tipo de instancia no soportado: {tipo}': "Tipus d'instància no compatible: {tipo}",
     'Tipo desconocido: {tipo}': 'Tipus desconegut: {tipo}',
+    "Escribe cada ruta de Biblioteca en una sola línea.": "Escriu cada ruta de Biblioteca en una sola línia.",
+    "Autoriza esta carpeta en Configuración → Acceso a la biblioteca.": "Autoritza aquesta carpeta a Configuració → Accés a la biblioteca.",
     'La ruta de la carpeta debe ser absoluta (empieza por /)': 'La ruta de la carpeta ha de ser absoluta (comença per /)',
     'La carpeta manual no puede ser la carpeta de subidas ({ruta})': 'La carpeta manual no pot ser la carpeta de pujades ({ruta})',
     'No se puede leer {ruta}: {motivo}': 'No es pot llegir {ruta}: {motivo}',

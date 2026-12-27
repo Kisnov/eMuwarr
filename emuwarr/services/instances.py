@@ -24,11 +24,11 @@ _VALID_INSTANCE_TYPES = (InstanceType.RADARR.value, InstanceType.SONARR.value, I
 ERROR_URL_NO_VALIDA = N_("La URL debe empezar por http:// o https:// e incluir un host válido")
 
 
-def _destino(instance_type: str, url: str) -> str:
+def _destino(instance_type: str, url: str, conn=None) -> str:
     """La URL de Radarr/Sonarr, o la ruta de una carpeta manual (sin http:// delante)."""
     if instance_type == InstanceType.CARPETA.value:
         from .library.carpeta import ruta_de_carpeta
-        return ruta_de_carpeta(url)
+        return ruta_de_carpeta(url, conn)
     if (url or "").strip().startswith("/"):
         raise ValueError(t(ERROR_URL_NO_VALIDA))
     return normalize_base_url(url)
@@ -74,7 +74,7 @@ def add_instance(
     existing = conn.execute("SELECT id FROM instances WHERE name = ?", (name,)).fetchone()
     if existing:
         raise ValueError(t("Ya existe una instancia con el nombre '{name}'.", name=name))
-    escrita, url = url, _destino(instance_type, url)
+    escrita, url = url, _destino(instance_type, url, conn)
     # Stored and shown verbatim (the instance list, Settings): no `user:password@` in a new one. Checked as typed too:
     # `ftp://u:p@host` comes out of _destino as `http://ftp://u:p@host`, whose host part is `ftp:`.
     if instance_type != InstanceType.CARPETA.value:
@@ -121,7 +121,9 @@ def update_instance(
     if url is not None:
         actual = get_instance(conn, instance_id)
         sets.append("url = ?")
-        params.append(_destino(actual.type if actual else "", url))
+        # The edit form sends the saved path even for a rename or a pause. Neither needs disk access.
+        unchanged_folder = actual is not None and actual.type == InstanceType.CARPETA.value and url == actual.url
+        params.append(actual.url if unchanged_folder else _destino(actual.type if actual else "", url, conn))
         # One saved by an earlier version with `user:password@` still saves unchanged (the edit form sends it back).
         if actual is not None and actual.type != InstanceType.CARPETA.value and params[-1] != actual.url:
             _url_nueva_valida(url, params[-1])
@@ -169,7 +171,7 @@ def update_instance(
                 # The write lock first, then the read: another edit can't commit between what we read as «before» and
                 # our UPDATE, so a change of server is always seen and the note of the old one dropped.
                 conn.execute("BEGIN IMMEDIATE")
-            before_row = conn.execute("SELECT type, url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
+            before_row = conn.execute("SELECT type, url, api_key, enabled FROM instances WHERE id = ?", (instance_id,)).fetchone()
             before = (before_row["url"], before_row["api_key"]) if before_row is not None else None
             if (began and _retries > 0 and actual is not None and actual.type == InstanceType.CARPETA.value
                     and before is not None and before[0] != actual.url):
@@ -185,6 +187,14 @@ def update_instance(
                     conn.rollback()
                 raise ValueError(t("Otro cambio ha guardado otra URL mientras tanto: no se ha cambiado nada. Vuelve a "
                                    "abrir la instancia."))
+            if (enabled and before_row is not None and not before_row["enabled"]
+                    and before_row["type"] == InstanceType.CARPETA.value):
+                try:
+                    _destino(before_row["type"], url if url is not None else before_row["url"], conn)
+                except ValueError:
+                    if began:
+                        conn.rollback()
+                    raise
             cur = conn.execute(
                 f"UPDATE instances SET {', '.join(sets)} WHERE id = ?",
                 params,
@@ -234,6 +244,8 @@ def clave_para_el_destino(instance: InstanceConfig, *, url: Optional[str], api_k
 def aviso_si_cambia_el_destino(instance: InstanceConfig, *, url: Optional[str], api_key: Optional[str]) -> Optional[str]:
     """Con otra URL o clave, prueba la nueva: si no responde devuelve el aviso (se guarda igual, hay instancias apagadas
     días). Las fichas se casan por su id de Radarr/Sonarr, así que si apunta a otro servidor la sincronización las mezcla."""
+    if instance.type == InstanceType.CARPETA.value and (url is None or url == instance.url):
+        return None
     nueva_url = _destino(instance.type, url) if url is not None else instance.url
     # The stored key never goes to another URL (`clave_para_el_destino` refuses that edit first).
     nueva_clave = api_key.strip() if api_key is not None else (instance.api_key if nueva_url == instance.url else "")
