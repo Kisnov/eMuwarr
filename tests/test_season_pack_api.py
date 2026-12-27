@@ -262,11 +262,15 @@ def test_las_comprobaciones_reciben_lo_editado_a_mano(client, auth_headers, isol
     response = client.post(url, params={"source": " WEB-DL ", "tag": " GRÜP.O+ "}, headers=auth_headers)
     assert response.status_code == 200
     assert visto["ajustes"] == {"source": "WEB-DL", "tag": "GRÜP.O+"}
+    for tag in (".", ".."):
+        response = client.post(url, params={"tag": tag}, headers=auth_headers)
+        assert response.status_code == 200
+        assert visto["ajustes"] == {"tag": tag}
     for field, value in (("source", "BluRay/SD"), ("tag", "A\\B"), ("tag", "A\nB"), ("source", ".")):
         visto.clear()
         response = client.post(url, params={field: value}, headers=auth_headers)
         assert response.status_code == 422
-        assert field.title() in response.json()["detail"]
+        assert response.json()["detail"] == f"Nombre no válido: «{field.title()}»"
         assert not visto
 
 

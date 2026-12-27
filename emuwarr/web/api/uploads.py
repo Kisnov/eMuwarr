@@ -240,6 +240,9 @@ def _release_field(value: str, field: str) -> str:
     value = value.strip()
     if not value:
         return ""
+    # Settings allows these literal suffixes. A tag is appended to the release, never a folder on its own.
+    if field == "Tag" and value in (".", ".."):
+        return value
     name = bare_name(value)
     if not name or "\\" in name or not name.isprintable():
         raise HTTPException(status_code=422, detail=t("Nombre no válido: «{name}»", name=field))
