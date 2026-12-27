@@ -185,6 +185,9 @@ Do not forward the port from your router. See [Web access](DEPLOYMENT_DOCKER.md#
   *Path mapping (remote library)*.
 - **Allowed paths** (Settings → *Library access*) is `/data` by default. If you mount the data root at another path,
   put it there.
+- **Manual folders outside those paths.** In versions after 2.12.0 they are only scanned if they are inside *Allowed
+  paths* or *Additional library folders*, on the same page. The latter don't authorize uploads. If a folder asks for
+  permission in Instances after updating, add it there: its titles are kept.
 
 ### Versions and rolling back
 

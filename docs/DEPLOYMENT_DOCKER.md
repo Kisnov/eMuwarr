@@ -69,6 +69,9 @@ De ahí salen las reglas:
 - **Rutas permitidas.** La app comprueba que lo que entrega a Uploadrr está dentro de Configuración → *Acceso a
   la biblioteca* → *Rutas permitidas*, que por defecto es `/data`. Si montas la raíz de datos en otra ruta,
   ponla ahí.
+- **Carpetas manuales fuera de esas rutas.** En versiones posteriores a la 2.12.0 solo se escanean si están dentro
+  de las *Rutas permitidas* o de *Carpetas adicionales de Biblioteca*, en la misma página. Las segundas no autorizan
+  subidas. Si al actualizar una carpeta pide autorización en Instancias, añádela ahí: sus fichas se conservan.
 
 ### Películas y series en discos distintos
 
