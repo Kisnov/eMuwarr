@@ -228,6 +228,12 @@ def cmd_web_doctor() -> int:
             if isinstance(version, str) and re.fullmatch(r"[0-9]{1,9}(?:\.[0-9]{1,9}){1,5}", version):
                 numbers = [str(int(part)).zfill(len(part)) for part in version.split(".")]
                 print("    Versión: " + ".".join(numbers))
+        elif name == "arr_health_config":
+            for service in ("Radarr", "Sonarr"):
+                enabled = details.get(f"{service.lower()}_enabled")
+                total = details.get(f"{service.lower()}_total")
+                if type(enabled) is int and type(total) is int and 0 <= enabled <= total:
+                    print(f"    {service}: {enabled:d}/{total:d} habilitadas")
         elif name == "required_secrets":
             for key, service in (("tmdb", "TMDb"), ("tracker", "Tracker")):
                 state = {"configurado": "configurado", "no configurado": "no configurado"}.get(details.get(key))

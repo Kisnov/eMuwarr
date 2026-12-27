@@ -47,6 +47,9 @@ def test_account_command_keeps_database_errors_private(monkeypatch, capsys, comm
 
 def test_doctor_only_prints_known_fields(monkeypatch, capsys):
     checks = [
+        {"name": "arr_health_config", "status": "ok", "message": "private",
+         "details": {"radarr_enabled": 1, "radarr_total": 2, "sonarr_enabled": 0, "sonarr_total": 0,
+                     "last_sync": "private"}},
         {"name": "required_secrets", "status": "warning", "message": "private",
          "details": {"tmdb": "configurado", "tracker": "no configurado", "private": "private"}},
         {"name": "herramienta_ffmpeg", "status": "ok", "message": "private", "details": {"version": "7.1"}},
@@ -60,7 +63,8 @@ def test_doctor_only_prints_known_fields(monkeypatch, capsys):
     output = capsys.readouterr()
     assert "private" not in output.out + output.err
     assert output.out == (
-        "\nDiagnóstico del sistema\n\nClaves de TMDb y trackers: ⚠ Aviso\n"
+        "\nDiagnóstico del sistema\n\nRadarr y Sonarr: ✓ Correcto\n"
+        "    Radarr: 1/2 habilitadas\n    Sonarr: 0/0 habilitadas\nClaves de TMDb y trackers: ⚠ Aviso\n"
         "    TMDb: configurado\n    Tracker: no configurado\n"
         "    Comprueba las claves de TMDb y de al menos un tracker.\n"
         "ffmpeg: ✓ Correcto\n    Versión: 7.1\nmkbrr: ✗ Error\n"
