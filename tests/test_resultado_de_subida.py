@@ -73,6 +73,24 @@ def test_una_subida_completada_guarda_la_ficha_y_el_id_del_torrent(db_conn, tmp_
     assert artefactos["torrent_id"]["value"] == "123456"
 
 
+def test_a_finished_upload_can_ask_its_tracker_for_the_seeders(db_conn, tmp_path, monkeypatch):
+    # Through the real run: the page address must be read from the column the run writes.
+    from emuwarr.services import emu_torrent_stats
+    from emuwarr.services.settings import set_setting
+
+    asked = []
+    monkeypatch.setattr(emu_torrent_stats, "emu_get_torrent",
+                        lambda key, torrent_id, *a, **kw: asked.append(torrent_id) or {"seeders": 3})
+    emu_torrent_stats.olvidar_cache()
+    set_setting(db_conn, "emu.api_key", "clave")
+    jid = _job(db_conn, "ready")
+    _ejecutar(db_conn, tmp_path, jid, returncode=0, stdout=SALIDA_CON_OTRAS_URLS)
+
+    stats = emu_torrent_stats.estadisticas_de_la_subida(db_conn, jid)
+    emu_torrent_stats.olvidar_cache()
+    assert (stats["aplica"], stats["disponible"], stats["seeders"], asked) == (True, True, 3, [123456])
+
+
 def test_sin_la_linea_fija_no_se_inventa_ninguna_ficha(db_conn, tmp_path):
     jid = _job(db_conn, "ready")
     job = _ejecutar(db_conn, tmp_path, jid, returncode=0, stdout="TMDb: https://www.themoviedb.org/movie/550\nid: 54321\n")

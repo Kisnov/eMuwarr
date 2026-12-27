@@ -186,7 +186,6 @@ def _job_to_detail(
         # Phase 6D
         result_url=j.get("result_url"),
         result_torrent_id=j.get("result_torrent_id"),
-        result_tracker=j.get("result_tracker"),
         result_category=j.get("result_category"),
         duration_seconds=j.get("duration_seconds"),
         retry_count=j.get("retry_count") or 0,

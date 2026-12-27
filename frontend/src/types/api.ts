@@ -696,7 +696,6 @@ export interface UploadJob {
   // Phase 6D
   result_url?: string | null
   result_torrent_id?: string | null
-  result_tracker?: string | null
   // El tracker al que va la subida (services/trackers.py): su id y su nombre.
   tracker?: string
   tracker_nombre?: string

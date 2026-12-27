@@ -116,6 +116,7 @@ def test_uploading_a_movie(installed):
     expect(upload_row(page)).to_contain_text("Completado")
     upload_row(page).get_by_text(TITLE).click()
     expect(page.get_by_role("link", name="Ver en eMuwarez")).to_have_attribute("href", TORRENT_PAGE)
+    expect(page.get_by_test_id("stats-tracker")).to_contain_text("12 veces")
 
 
 def test_an_upload_the_tracker_rejects_is_retried(installed, guion_uploadrr):
@@ -208,4 +209,7 @@ def test_uploading_a_movie_from_a_phone(installed):
     page.set_viewport_size({"width": 390, "height": 844})
     upload_the_movie(page, look=fits_the_screen)
     expect(upload_row(page)).to_contain_text("Completado")
+    fits_the_screen(page)
+    upload_row(page).get_by_text(TITLE).click()
+    expect(page.get_by_test_id("stats-tracker")).to_contain_text("12 veces")
     fits_the_screen(page)

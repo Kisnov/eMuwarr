@@ -310,7 +310,7 @@ def test_upload_list_flags_the_pending_one(client, auth_headers, conn, tracker):
     filas = []
     for torrent_id in (18434, 18532):
         cur = conn.execute(
-            "INSERT INTO upload_jobs (title, path, status, result_tracker, result_torrent_id, finished_at, safe_command_json) "
+            "INSERT INTO upload_jobs (title, path, status, result_url, result_torrent_id, finished_at, safe_command_json) "
             "VALUES ('Peli', '/x', 'completed', ?, ?, ?, '{}')",
             (f"https://emu-warez.com/torrents/{torrent_id}", str(torrent_id),
              (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()))

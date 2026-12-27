@@ -79,7 +79,7 @@ def test_pending_moderation_follows_a_language_switch_through_the_cache(db_conn,
     monkeypatch.setattr(ets, "emu_get_torrent", not_there)
     ets.olvidar_cache()
     set_setting(db_conn, "emu.api_key", "key")
-    job = db_conn.execute("INSERT INTO upload_jobs (title, path, status, result_tracker) VALUES "
+    job = db_conn.execute("INSERT INTO upload_jobs (title, path, status, result_url) VALUES "
                           "('Film', '/x', 'completed', 'https://emu-warez.com/torrents/321')").lastrowid
     db_conn.commit()
     assert "pendiente de moderación" in ets.estadisticas_de_la_subida(db_conn, job)["mensaje"]

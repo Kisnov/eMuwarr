@@ -1179,7 +1179,6 @@ class UploadJobDetail(BaseModel):
     # Phase 6D fields
     result_url: Optional[str] = None
     result_torrent_id: Optional[str] = None
-    result_tracker: Optional[str] = None
     result_category: Optional[str] = None
     duration_seconds: Optional[int] = None
     retry_count: int = 0

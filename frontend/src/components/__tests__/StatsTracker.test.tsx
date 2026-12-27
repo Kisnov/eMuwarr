@@ -13,7 +13,7 @@ import { boton, desmontar, esperar, montar, pulsar, texto } from './dom'
 
 const m = vi.mocked(getTrackerStats)
 const subida = (parcial: Partial<UploadJob> = {}): UploadJob =>
-  ({ id: 7, status: 'completed', result_tracker: 'https://emu-warez.com/torrents/321', ...parcial }) as UploadJob
+  ({ id: 7, status: 'completed', result_url: 'https://emu-warez.com/torrents/321', ...parcial }) as UploadJob
 const stats = (parcial: Partial<TrackerStats> = {}): TrackerStats => ({
   aplica: true, configurado: true, disponible: true, mensaje: null, actualizado: '2026-11-04T10:00:00+00:00',
   seeders: 7, leechers: 2, completadas: 15000, freeleech: null, doble_subida: false, ...parcial,
@@ -52,7 +52,8 @@ describe('StatsTrackerBloque', () => {
   })
 
   it('sin ficha o sin completar no pide nada ni pinta el bloque', async () => {
-    await montar(<StatsTrackerBloque job={subida({ result_tracker: null })} />)
+    await montar(<StatsTrackerBloque job={subida({ result_url: null })} />)
+    await montar(<StatsTrackerBloque job={subida({ result_url: 'https://example.test/captura.jpg' })} />)
     await montar(<StatsTrackerBloque job={subida({ status: 'failed' })} />)
     expect(m).not.toHaveBeenCalled()
     expect(document.querySelector('[data-testid="stats-tracker"]')).toBeNull()

@@ -1,6 +1,6 @@
 """Las estadísticas que el tracker de una subida da del torrent que subiste: seeders, leechers y veces completado.
 
-La subida guarda la ficha del torrent (`upload_jobs.result_tracker`, la línea `Torrent URL:` de Uploadrr); de ella
+La subida guarda la ficha del torrent (`upload_jobs.result_url`, la línea `Torrent URL:` de Uploadrr); de ella
 sale solo el id numérico (`/torrents/<id>`) y se pide `GET /api/torrents/<id>` al tracker de la subida, con su clave y su
 URL (`Tracker.url`), nunca a la URL que traiga la subida. Una llamada por subida y no por la lista:
 la clave de eMuwarez la comparten Sonarr, Radarr, qui y las subidas con 30 peticiones por minuto, así que solo se pide al
@@ -73,8 +73,8 @@ def estadisticas_de_la_subida(conn: sqlite3.Connection, job_id: int, *, refresca
     """`{aplica, configurado, disponible, mensaje, actualizado, seeders, leechers, completadas, ...}`.
     `aplica` es falso si la subida no existe o no llegó a su tracker (sin ficha). Un fallo del tracker es
     `disponible: false` con su mensaje, nunca una excepción."""
-    fila = conn.execute("SELECT status, result_tracker, tracker FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
-    torrent_id = id_de_la_ficha(fila["result_tracker"]) if fila and fila["status"] == "completed" else None
+    fila = conn.execute("SELECT status, result_url, tracker FROM upload_jobs WHERE id = ?", (job_id,)).fetchone()
+    torrent_id = id_de_la_ficha(fila["result_url"]) if fila and fila["status"] == "completed" else None
     base = {"aplica": torrent_id is not None, "configurado": False, "disponible": False, "mensaje": None,
             "actualizado": None}
     if torrent_id is None:
