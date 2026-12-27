@@ -117,6 +117,13 @@ def test_nothing_is_left_when_it_cannot_be_linked(uploads, monkeypatch):
     assert not (uploads / "NOBS" / "Pack").exists() and len(list(pack.iterdir())) == 2
 
 
+def test_upload_target_takes_one_entry_in_the_selected_folder(uploads):
+    folder = str(uploads / "DARK")
+    assert uq.upload_target(folder, "Movie (2026).mkv") == str(uploads / "DARK" / "Movie (2026).mkv")
+    with pytest.raises(ValueError):
+        uq.upload_target(folder, "Season 1/Episode.mkv")
+
+
 def test_only_the_uploads_folder_and_its_trackers_folders_count(uploads, tmp_path):
     root = str(uploads)
     assert upload_folder.folder_of(f"{root}/Movie.mkv") == (root, root)
