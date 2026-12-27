@@ -535,6 +535,8 @@ def test_the_validated_digest_is_signed_by_the_only_job_with_an_oidc_token():
     }
     sign = jobs["firmar"]
     assert sign["needs"] == "imagen" and "needs.imagen.outputs.digest != ''" in sign["if"]
+    # Without a status function, the tests a :dev build skips would skip the signer too, with a green run.
+    assert "!cancelled()" in sign["if"] and "needs.imagen.result == 'success'" in sign["if"]
     assert [name for name, job in jobs.items() if "id-token" in job.get("permissions", {})] == ["firmar"]
     assert "contents" not in sign["permissions"]
     step = sign["steps"][-1]
