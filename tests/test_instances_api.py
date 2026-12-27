@@ -126,6 +126,16 @@ def test_crear_una_carpeta_que_no_existe_falla_y_no_la_guarda(client, auth_heade
     assert client.get("/api/instances", headers=auth_headers).json() == []
 
 
+def test_library_settings_keep_one_path_per_line(client, auth_headers):
+    url = "/api/settings"
+    roots = {"library_additional_roots": ["/series, especiales", "/archivo"]}
+    assert client.put(url, headers=auth_headers, json=roots).json()["library_additional_roots"] == roots["library_additional_roots"]
+    for value in ("/series\n/archivo", "/series\r/archivo", "relativa"):
+        response = client.put(url, headers=auth_headers, json={"library_additional_roots": [value]})
+        assert response.status_code == 422
+    assert client.get(url, headers=auth_headers).json()["library_additional_roots"] == roots["library_additional_roots"]
+
+
 def test_crear_una_carpeta_que_existe_la_guarda(client, auth_headers, monkeypatch, tmp_path):
     monkeypatch.setattr(instances, "test_connection_params", _COMPROBACION_REAL)
     (tmp_path / "videos").mkdir()
@@ -134,7 +144,7 @@ def test_crear_una_carpeta_que_existe_la_guarda(client, auth_headers, monkeypatc
     folder = {"type": "carpeta", "name": "Manual", "url": str(tmp_path / "videos"), "api_key": ""}
     denied = client.post("/api/instances", headers=auth_headers, json=folder)
     assert denied.status_code == 400
-    assert "Acceso a la biblioteca" in denied.json()["detail"]
+    assert denied.json()["detail"] == "Autoriza esta carpeta en Configuración → Acceso a la biblioteca."
     saved = client.put(settings, headers=auth_headers, json={"library_additional_roots": [str(tmp_path)]})
     assert saved.json()["library_additional_roots"] == [str(tmp_path)]
     assert saved.json()["uploadrr_allowed_roots"] == roots

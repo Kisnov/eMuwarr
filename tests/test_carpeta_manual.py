@@ -962,8 +962,9 @@ def test_revoking_the_folder_stops_the_scan_without_pruning(conn, instancia, lec
     assert before
     set_setting_canonical(conn, "library.additional_roots", "[]")
     conn.commit()
-    with pytest.raises(ValueError, match="Autoriza esta carpeta"):
+    with pytest.raises(ValueError) as error:
         _escanear(conn, instancia)
+    assert str(error.value) == "Autoriza esta carpeta en Configuración → Acceso a la biblioteca."
     assert set(_filas(conn, instancia)) == before
 
 
@@ -974,7 +975,8 @@ def test_manual_folder_checks_follow_library_permission_changes(conn, carpeta_di
     assert carpeta.probar_carpeta(str(carpeta_dir), conn)["ok"]
     set_setting_canonical(conn, "uploadrr.allowed_roots", "[]")
     set_setting_canonical(conn, "library.additional_roots", json.dumps([str(carpeta_dir)]))
-    assert "fuera de las rutas permitidas" in carpeta.probar_carpeta(str(carpeta_dir), conn)["warning"]
+    assert carpeta.probar_carpeta(str(carpeta_dir), conn)["warning"] == (
+        "La carpeta está fuera de las rutas permitidas para subir (Ajustes)")
     set_setting_canonical(conn, "library.additional_roots", "[]")
     assert not carpeta.probar_carpeta(str(carpeta_dir), conn)["ok"]
 

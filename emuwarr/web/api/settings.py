@@ -399,6 +399,8 @@ def update_settings(
 ) -> SettingsResponse:
     errors: list[str] = []
 
+    if any("\r" in r or "\n" in r for r in body.library_additional_roots or []):
+        errors.append(i18n.t("Escribe cada ruta de Biblioteca en una sola línea."))
     library_roots = list(dict.fromkeys(r.strip() for r in body.library_additional_roots or [] if r.strip()))
     if any(not r.startswith("/") or "\x00" in r for r in library_roots):
         errors.append(i18n.t("La ruta de la carpeta debe ser absoluta (empieza por /)"))
