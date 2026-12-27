@@ -530,7 +530,9 @@ def test_dependabot_merge_dispatches_a_dev_build_only_after_merging(tmp_path, de
 
 def test_the_validated_digest_is_signed_by_the_only_job_with_an_oidc_token():
     jobs = PUBLISH["jobs"]
-    assert jobs["imagen"]["outputs"] == {"digest": "${{ steps.validada.outputs.digest }}"}
+    assert jobs["imagen"]["outputs"] == {
+        "digest": "${{ steps.validada.outputs.digest || steps.publicada.outputs.digest }}",
+    }
     sign = jobs["firmar"]
     assert sign["needs"] == "imagen" and "needs.imagen.outputs.digest != ''" in sign["if"]
     assert [name for name, job in jobs.items() if "id-token" in job.get("permissions", {})] == ["firmar"]
@@ -538,3 +540,16 @@ def test_the_validated_digest_is_signed_by_the_only_job_with_an_oidc_token():
     step = sign["steps"][-1]
     assert step["env"] == {"INDEX_DIGEST": "${{ needs.imagen.outputs.digest }}"}
     assert step["run"] == f'cosign sign --yes "{IMAGE}@$INDEX_DIGEST"'
+
+
+def test_a_rerun_of_a_published_release_still_hands_its_digest_to_the_signer(run_step):
+    assert _step("publicada")["if"] == "steps.version.outputs.hecha == 'true'"
+    result, output, calls = run_step("publicada", CHECKED=INDEX)
+    assert result.returncode == 0, result.stderr
+    assert output == {"digest": INDEX}
+    assert calls == [f"buildx imagetools inspect --format {{{{.Manifest.Digest}}}} {IMAGE}:checked-{COMMIT}-{VERSION}"]
+    result, output, _ = run_step("publicada")
+    assert result.returncode == 0 and output == {} and "::warning::" in result.stdout
+    for env in ({"CHECKED_ERROR": "unauthorized"}, {"CHECKED": "not-a-digest"}):
+        result, output, _ = run_step("publicada", **env)
+        assert result.returncode != 0 and output == {}
