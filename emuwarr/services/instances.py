@@ -171,7 +171,7 @@ def update_instance(
                 # The write lock first, then the read: another edit can't commit between what we read as «before» and
                 # our UPDATE, so a change of server is always seen and the note of the old one dropped.
                 conn.execute("BEGIN IMMEDIATE")
-            before_row = conn.execute("SELECT type, url, api_key FROM instances WHERE id = ?", (instance_id,)).fetchone()
+            before_row = conn.execute("SELECT type, url, api_key, enabled FROM instances WHERE id = ?", (instance_id,)).fetchone()
             before = (before_row["url"], before_row["api_key"]) if before_row is not None else None
             if (began and _retries > 0 and actual is not None and actual.type == InstanceType.CARPETA.value
                     and before is not None and before[0] != actual.url):
@@ -187,6 +187,14 @@ def update_instance(
                     conn.rollback()
                 raise ValueError(t("Otro cambio ha guardado otra URL mientras tanto: no se ha cambiado nada. Vuelve a "
                                    "abrir la instancia."))
+            if (enabled and before_row is not None and not before_row["enabled"]
+                    and before_row["type"] == InstanceType.CARPETA.value):
+                try:
+                    _destino(before_row["type"], url if url is not None else before_row["url"], conn)
+                except ValueError:
+                    if began:
+                        conn.rollback()
+                    raise
             cur = conn.execute(
                 f"UPDATE instances SET {', '.join(sets)} WHERE id = ?",
                 params,
