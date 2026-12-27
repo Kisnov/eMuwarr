@@ -233,6 +233,19 @@ def _retry_from(j: dict) -> Optional[str]:
     return resume_from(j.get("status"), j.get("etapa_parada"))
 
 
+def _release_field(value: str, field: str) -> str:
+    """Keep explicit empty wizard choices, otherwise require a single name component."""
+    from ...services.upload_folder import bare_name
+
+    value = value.strip()
+    if not value:
+        return ""
+    name = bare_name(value)
+    if not name or "\\" in name or not name.isprintable():
+        raise HTTPException(status_code=422, detail=t("Nombre no válido: «{name}»", name=field))
+    return name
+
+
 @router.post("/library/{item_id}/upload/checks")
 def upload_checks(
     item_id: int,
@@ -277,10 +290,10 @@ def upload_checks(
     settings = {"title": title.strip()} if title and title.strip() else {}
     if source is not None:
         # "" is the wizard's Source left at «— Seleccionar —»: the name goes without it, so no type may be deduced.
-        settings["source"] = source.strip()
+        settings["source"] = _release_field(source, "Source")
     if tag is not None:
         # "" es «Sin Tag» elegido a mano.
-        settings["tag"] = tag.strip()
+        settings["tag"] = _release_field(tag, "Tag")
     if chosen:
         settings["idiomas"] = chosen
     with open_db() as conn:
