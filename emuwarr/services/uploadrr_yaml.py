@@ -77,8 +77,10 @@ def set_block_key(lines: list[str], block: str, key: str, value: str, indent: in
     return f"{block}.{key} creado"
 
 
-# Entre comillas simples YAML pliega los saltos de línea y no admite controles.
-_NO_CABE_EN_COMILLAS_SIMPLES = re.compile("[\x00-\x08\x0a-\x1f\x7f-\x9f\u2028\u2029]")
+def _needs_escapes(value: str) -> bool:
+    """YAML folds line breaks in single quotes. Among C0 controls only a tab can stay literal."""
+    return any((ord(char) < 32 and char != "\t") or 127 <= ord(char) <= 159 or char in "\u2028\u2029"
+               for char in value)
 
 
 def yaml_scalar(value: Any) -> str:
@@ -91,7 +93,7 @@ def yaml_scalar(value: Any) -> str:
     if isinstance(value, (list, tuple)):
         return "[" + ", ".join(yaml_scalar(v) for v in value) + "]"
     value = str(value)
-    if _NO_CABE_EN_COMILLAS_SIMPLES.search(value):
+    if _needs_escapes(value):
         # Entre dobles y con escapes; los controles C1 y los separadores Unicode
         # (que json deja tal cual) también, o YAML los leería como salto de línea.
         doble = json.dumps(value, ensure_ascii=False)
