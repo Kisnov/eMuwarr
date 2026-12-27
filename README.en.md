@@ -17,6 +17,7 @@
 [![Coverage](https://codecov.io/gh/Kisnov/eMuwarr/branch/dev/graph/badge.svg)](https://app.codecov.io/gh/Kisnov/eMuwarr/tree/dev)
 [![Security](https://sonarcloud.io/api/project_badges/measure?project=Kisnov_eMuwarr&metric=security_rating&branch=dev)](https://sonarcloud.io/summary/overall?id=Kisnov_eMuwarr&branch=dev)
 [![Reliability](https://sonarcloud.io/api/project_badges/measure?project=Kisnov_eMuwarr&metric=reliability_rating&branch=dev)](https://sonarcloud.io/summary/overall?id=Kisnov_eMuwarr&branch=dev)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18880/badge)](https://www.bestpractices.dev/projects/18880)
 [![Image](https://img.shields.io/github/v/release/Kisnov/eMuwarr?label=image&logo=docker&logoColor=white&color=2496ED)](https://github.com/users/Kisnov/packages/container/package/emuwarr)
 [![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FKisnov%2FeMuwarr%2Finsignias%2Fdescargas.json)](https://github.com/Kisnov/eMuwarr/pkgs/container/emuwarr/versions?filters%5Bversion_type%5D=tagged)
 
