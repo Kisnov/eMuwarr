@@ -397,6 +397,16 @@ def test_stage_qbittorrent_config_without_qui_drops_a_previous_one():
 
 # --- EJEC-1: contraseñas y claves con caracteres que YAML trata aparte --------
 
+def test_yaml_scalar_preserves_control_boundaries_and_literal_tabs():
+    from emuwarr.services.uploadrr_yaml import yaml_scalar
+
+    for code in (*range(32), 32, 126, *range(127, 161), 0x2028, 0x2029):
+        value = f"a{chr(code)}b"
+        scalar = yaml_scalar(value)
+        assert yaml.safe_load(scalar) == value
+        assert scalar.startswith("'") == (code in (9, 32, 126, 160))
+
+
 _VALORES_DIFICILES = [
     "a\\b", "\\", "\\\\", "it's \"q\"", "'", "''", "tab\taqui", "con # almohadilla",
     "con: dos puntos", "llaves } { y , comas [ ]", "ñandú", "  con espacios  ", "true", "123",
