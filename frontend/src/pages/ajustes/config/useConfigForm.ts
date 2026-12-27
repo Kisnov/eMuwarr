@@ -374,10 +374,13 @@ export function useConfigForm() {
         qbit_tag: qbitTag.trim(),
         qbit_username: qbitUser.trim(),
         image_hosts_enabled: imgEnabled,
-        library_additional_roots: libraryRoots.split('\n').map(r => r.trim()).filter(Boolean),
-        uploadrr_allowed_roots: allowedRoots,
         marcas_por_tracker: marcasAGuardar,
       }
+      // Saving an unrelated field must not restore a folder removed in another tab.
+      if (changedFields.includes('libraryRoots')) {
+        payload.library_additional_roots = libraryRoots.split('\n').map(r => r.trim()).filter(Boolean)
+      }
+      if (changedFields.includes('allowedRoots')) payload.uploadrr_allowed_roots = allowedRoots
       // Only the switches changed here: a tab opened before another one's pause must not resume that tracker.
       const switched = changedFields.filter(k => k.startsWith('pausedTracker:')).map(k => k.slice('pausedTracker:'.length))
       if (switched.length) payload.tracker_paused = Object.fromEntries(switched.map(id => [id, pausedTrackers.includes(id)]))
@@ -442,7 +445,7 @@ export function useConfigForm() {
       setNewKey('')
       setTrackerKeys({})
       setClearTrackerKeys({})
-      setAllowedRoots((updated.uploadrr_allowed_roots ?? []).join(', '))
+      setAllowedRoots(now => now === allowedRoots ? (updated.uploadrr_allowed_roots ?? []).join(', ') : now)
       setLibraryRoots(now => now === libraryRoots ? (updated.library_additional_roots ?? []).join('\n') : now)
       // An emptied list comes back as the default one; an edit made while saving stays.
       setExcludedGroups(now => (now.trim() === excludedGroups.trim() ? updated.requests_excluded_groups ?? '' : now))

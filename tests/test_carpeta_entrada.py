@@ -113,6 +113,18 @@ def _dejar(raiz, rel, n=10):
     return f
 
 
+def test_intake_waits_for_permission_before_recording_a_baseline(conn, instancia, raiz):
+    from emuwarr.services.library.carpeta import FolderNotAllowed
+    set_setting_canonical(conn, "library.additional_roots", "[]")
+    conn.commit()
+    with pytest.raises(FolderNotAllowed):
+        intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"]})
+    assert not intake_folder.get_rules(conn, instancia.id)["enabled"]
+    set_setting_canonical(conn, "library.additional_roots", json.dumps([str(raiz)]))
+    conn.commit()
+    assert _activar(conn, instancia)["enabled"]
+
+
 def _activar(conn, instancia, **reglas):
     """Turns it on and runs the first check, which records what the folder holds then (nothing, in most tests)."""
     guardadas = intake_folder.save_rules(conn, instancia.id, {"enabled": True, "trackers": ["emu"], **reglas})

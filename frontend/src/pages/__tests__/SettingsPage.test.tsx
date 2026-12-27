@@ -286,7 +286,6 @@ describe('Configuración: the shared form', () => {
       qbit_tag: 'Nuevo',
       qbit_username: 'admin',
       image_hosts_enabled: ['imgbox', 'imgbb'],
-      uploadrr_allowed_roots: '/data',
       remux_track_mode: 'solo_renombrar',
       upload_max_concurrent: 1,
     })
@@ -1480,6 +1479,19 @@ describe('Configuración: search and save bar', () => {
     expect(cambios()).toBeUndefined()
   })
 
+  it('does not send stale folder choices with an unrelated save', async () => {
+    vi.mocked(fetchSettings).mockResolvedValueOnce({ ...structuredClone(AJUSTES), library_additional_roots: ['/old'] })
+    await montar()
+    const field = document.querySelector<HTMLTextAreaElement>('textarea[placeholder="/archivo"]')!
+    expect(field.value).toBe('/old')
+    await escribir(campo('Tag'), 'Nuevo')
+    await pulsar(boton('Guardar'))
+    const payload = vi.mocked(updateSettings).mock.calls[0][0]
+    expect(payload).not.toHaveProperty('library_additional_roots')
+    expect(payload).not.toHaveProperty('uploadrr_allowed_roots')
+    expect(field.value).toBe('')
+  })
+
   it('keeps edits to library folders made while saving', async () => {
     await montar()
     const field = document.querySelector<HTMLTextAreaElement>('textarea[placeholder="/archivo"]')!
@@ -1501,7 +1513,7 @@ describe('Configuración: search and save bar', () => {
     expect(cambios()).toBe('1 campo ha cambiado')
     await pulsar(boton('Guardar'))
     expect(vi.mocked(updateSettings).mock.calls[0][0]).toMatchObject({
-      library_additional_roots: ['/archivo, familiar', '/series'], uploadrr_allowed_roots: '/data',
+      library_additional_roots: ['/archivo, familiar', '/series'],
     })
     expect(extra().value).toBe('/archivo, familiar\n/series')
     await escribir(extra(), '')

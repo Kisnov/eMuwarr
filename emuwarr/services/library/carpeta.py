@@ -92,6 +92,10 @@ def _ultimos_retenidos(conn, instance_id: int, raiz: str) -> set[int]:
     return {i for i in guardado["ids"] if isinstance(i, int)}
 
 
+class FolderNotAllowed(ValueError):
+    """A temporary lack of permission is not an identification result."""
+
+
 def additional_library_roots(conn: sqlite3.Connection) -> list[str]:
     from ...database import get_setting_canonical
     try:
@@ -122,7 +126,7 @@ def ruta_de_carpeta(ruta: str, conn: sqlite3.Connection | None = None) -> str:
         if resolved == base or resolved.startswith(os.path.join(base, "")):
             break
     else:
-        raise ValueError(i18n.t("Autoriza esta carpeta en Configuración → Acceso a la biblioteca."))
+        raise FolderNotAllowed(i18n.t("Autoriza esta carpeta en Configuración → Acceso a la biblioteca."))
     # Sus enlaces saldrían como elementos de la biblioteca; una carpeta de dentro sí vale.
     subidas = next((r for r in uploads_roots() if resolved == os.path.realpath(r)), None)
     if subidas:
@@ -1307,6 +1311,8 @@ def _ruta_para_ia(conn, fila: dict) -> Optional[str]:
         return None
     try:
         return safe_relative_path(os.path.relpath(ruta, ruta_de_carpeta(fila["url"], conn)))
+    except FolderNotAllowed:
+        raise
     except ValueError:
         return None
 
@@ -1460,6 +1466,8 @@ def _pasada_ia(conn, fin: float, reloj, dormir,
         try:
             if _sugerir_con_ia(conn, fila, proveedor, queda, reloj) == "sugerida":
                 sugeridas += 1
+        except FolderNotAllowed:
+            continue  # Leave it pending until this folder is authorized again.
         except SyncAlreadyRunning:
             return sugeridas, None, ("sincronizacion", i18n.t("ha empezado una sincronización de biblioteca"))
         except _FalloTmdb as fallo:

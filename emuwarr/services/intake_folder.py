@@ -182,7 +182,7 @@ def snapshot(url: str) -> Optional[dict[str, Optional[list[int]]]]:
             return {path: _identity(path) for path in found}
         with os.scandir(root) as entries:
             return {} if any(True for _ in entries) else None
-    except (OSError, IntegrationError, ValueError):
+    except (OSError, IntegrationError):
         return None
 
 

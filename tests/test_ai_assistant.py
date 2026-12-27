@@ -326,6 +326,20 @@ def test_apagado_no_pregunta_nada(conn, raiz, tmdb_falso, http_falso):
     assert carpeta.identificar_pendientes(conn, pausa=0)["estado"] == "nada"
 
 
+def test_identification_resumes_when_the_library_folder_is_allowed_again(conn, raiz, tmdb_falso, http_falso):
+    _escanear(conn, raiz, RARO)
+    carpeta.identificar_pendientes(conn, pausa=0)
+    _encender(conn)
+    set_setting_canonical(conn, "library.additional_roots", "[]")
+    conn.commit()
+    carpeta.identificar_pendientes(conn, pausa=0)
+    assert not http_falso.peticiones and carpeta.contar_para_ia(conn) == 1
+    set_setting_canonical(conn, "library.additional_roots", json.dumps([str(raiz)]))
+    conn.commit()
+    http_falso.responde(respuesta(200, json=_openai(json.dumps(GUESS))))
+    assert carpeta.identificar_pendientes(conn, pausa=0)["sugeridas_ia"] == 1
+
+
 def test_la_ia_deja_una_sugerencia_que_no_se_confirma_en_bloque(conn, raiz, tmdb_falso, http_falso):
     _escanear(conn, raiz, RARO)
     carpeta.identificar_pendientes(conn, pausa=0)  # TMDb finds nothing by the name
