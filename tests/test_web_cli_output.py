@@ -1,7 +1,7 @@
 """Console output for the web commands, using only synthetic inputs."""
 import pytest
 
-from emuwarr import cli
+from emuwarr import cli, database
 from emuwarr.services import runtime_diagnostics
 from emuwarr.web import security
 
@@ -16,20 +16,32 @@ def test_password_hint_is_independent_of_validator_text(monkeypatch, capsys, com
     monkeypatch.setenv("EMUWAREZ_ADMIN_PASSWORD", "sample")
     monkeypatch.setattr(security, "validate_password_strength", lambda value: f"invalid: {value}")
     assert _web(monkeypatch, command, "--username", "example") == 1
-    assert capsys.readouterr().out == "✗ Usa al menos 12 caracteres con minúsculas, mayúsculas, números y símbolos.\n"
+    assert capsys.readouterr().out == "✗ La contraseña no cumple los requisitos.\n"
+
+
+def test_known_rule_shows_specific_guidance(monkeypatch, capsys):
+    monkeypatch.setenv("EMUWAREZ_ADMIN_PASSWORD", "sample")
+    assert _web(monkeypatch, "create-admin", "--username", "example") == 1
+    assert capsys.readouterr().out == "✗ La contraseña debe tener al menos 12 caracteres\n"
 
 
 @pytest.mark.parametrize("command", ["create-admin", "reset-password"])
-def test_account_command_keeps_database_errors_private(monkeypatch, capsys, command):
+@pytest.mark.parametrize("failure, guidance", [
+    (OSError, "No se pudo guardar la cuenta. Comprueba el usuario y el acceso a la base de datos."),
+    (database.BaseMasNuevaError, "La base de datos es más reciente. Actualiza eMuwarr antes de continuar."),
+    (database.MigrationBackupError, "No se pudo crear la copia previa a la migración. "
+     "Revisa el espacio libre y los permisos de escritura."),
+])
+def test_account_command_keeps_database_errors_private(monkeypatch, capsys, command, failure, guidance):
     def unavailable(_path):
-        raise OSError("internal detail")
+        raise failure("internal detail")
 
     monkeypatch.setenv("EMUWAREZ_ADMIN_PASSWORD", "sample")
     monkeypatch.setattr(security, "validate_password_strength", lambda _: None)
     monkeypatch.setattr("emuwarr.comandos.web.connect", unavailable)
     assert _web(monkeypatch, command, "--username", "example") == 1
     output = capsys.readouterr()
-    assert "base de datos" in output.out
+    assert output.out == f"✗ {guidance}\n"
     assert "internal detail" not in output.out + output.err
 
 
@@ -47,10 +59,15 @@ def test_doctor_only_prints_known_fields(monkeypatch, capsys):
     assert _web(monkeypatch, "doctor") == 1
     output = capsys.readouterr()
     assert "private" not in output.out + output.err
-    assert "TMDb: configurado" in output.out and "Tracker: no configurado" in output.out
-    assert "ffmpeg: ✓ Correcto\n    Versión: 7.1" in output.out
-    assert "mkbrr: ✗ Error" in output.out and "Otra comprobación: ? Sin verificar" in output.out
-    assert "Advertencias: 1" in output.out and "Errores: 1" in output.out
+    assert output.out == (
+        "\nDiagnóstico del sistema\n\nClaves de TMDb y trackers: ⚠ Aviso\n"
+        "    TMDb: configurado\n    Tracker: no configurado\n"
+        "    Comprueba las claves de TMDb y de al menos un tracker.\n"
+        "ffmpeg: ✓ Correcto\n    Versión: 7.1\nmkbrr: ✗ Error\n"
+        "    Comprueba que la herramienta esté instalada y responda en el contenedor.\n"
+        "Otra comprobación: ? Sin verificar\n\nConsulta los detalles en Configuración → Diagnóstico.\n"
+        "\nAdvertencias: 1\n\nErrores: 1\n\n✗ Hay errores que resolver\n"
+    )
 
 
 def test_doctor_warning_alone_keeps_success_exit_code(monkeypatch, capsys):
@@ -60,5 +77,8 @@ def test_doctor_warning_alone_keeps_success_exit_code(monkeypatch, capsys):
     })
     assert _web(monkeypatch, "doctor") == 0
     output = capsys.readouterr().out
-    assert "Rutas permitidas: ⚠ Aviso" in output and "Advertencias: 1" in output
-    assert "✓ Sistema listo" in output and "private" not in output
+    assert output == (
+        "\nDiagnóstico del sistema\n\nRutas permitidas: ⚠ Aviso\n"
+        "    Revisa uploadrr.allowed_roots y los montajes de la biblioteca.\n"
+        "\nConsulta los detalles en Configuración → Diagnóstico.\n\nAdvertencias: 1\n\n✓ Sistema listo\n"
+    )
