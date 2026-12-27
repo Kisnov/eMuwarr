@@ -84,6 +84,8 @@ class World:
                           "ratio": "1.00", "buffer": "0 B", "seeding": 1, "leeching": 0, "seedbonus": "0",
                           "hit_and_runs": 0},
             "/api/torrents/filter": {"data": [], "links": {"next": None}, "meta": {"total": 0, "last_page": 1}},
+            "/api/torrents/999999": {"type": "torrent", "id": "999999", "attributes": {
+                "seeders": 3, "leechers": 1, "times_completed": 12, "freeleech": "0%", "double_upload": False}},
             "/api/requests/filter": {"data": self.requests, "links": {"next": None},
                                      "meta": {"total": len(self.requests), "last_page": 1}},
         }.get(path)

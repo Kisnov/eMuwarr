@@ -53,7 +53,7 @@ def chats(monkeypatch):
 
 def _upload(conn, torrent_id, *, finished=START - timedelta(hours=1), command="upload.py X", tracker="emu"):
     cur = conn.execute(
-        "INSERT INTO upload_jobs (title, path, status, tracker, result_torrent_id, result_tracker, finished_at, "
+        "INSERT INTO upload_jobs (title, path, status, tracker, result_torrent_id, result_url, finished_at, "
         "safe_command_json) VALUES (?, '/x', 'completed', ?, ?, ?, ?, ?)",
         (f"Peli {torrent_id}", tracker, str(torrent_id), f"https://emu-warez.com/torrents/{torrent_id}",
          finished.isoformat(), json.dumps({"args_preview": command})))

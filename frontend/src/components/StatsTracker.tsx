@@ -4,8 +4,8 @@ import type { UploadJob } from '../types/api'
 import { formatDateTimeSeconds, formatNumero } from '../utils/format'
 import { t } from '../i18n'
 
-// Solo la subida completada que llegó a su tracker tiene ficha (`result_tracker`) de la que pedir sus contadores.
-const tieneFicha = (job: UploadJob) => job.status === 'completed' && !!job.result_tracker
+// Solo la subida completada que llegó a su tracker tiene ficha (`result_url`) de la que pedir sus contadores.
+const tieneFicha = (job: UploadJob) => job.status === 'completed' && /\/torrents\/\d+/.test(job.result_url ?? '')
 
 // El bloque «En <tracker>» del detalle de una subida: seeders, leechers y veces completado. Se pide al entrar y con
 // «Actualizar», nunca por reloj: la clave de eMuwarez se comparte con Sonarr, Radarr y otras aplicaciones.

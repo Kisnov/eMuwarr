@@ -23,7 +23,7 @@ export const panel: Record<string, string> = {
   'Ver': 'Mostra',
   'Ver detalle de la subida': 'Mostra el detall de la pujada',
   'Subida #{id}': 'Pujada #{id}',
-  'en {time}': "d'aquí a {time}",
+  'en {time}': 'en {time}',
   '{n} subiendo': '{n} pujant',
   '{n} en cola': '{n} a la cua',
   '+{n} en cola': '+{n} a la cua',

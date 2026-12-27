@@ -28,7 +28,7 @@ def conn():
 
 
 def _subida(conn, *, estado="completed", ficha="https://emu-warez.com/torrents/321"):
-    cur = conn.execute("INSERT INTO upload_jobs (title, path, status, result_tracker) VALUES ('Peli', '/x', ?, ?)", (estado, ficha))
+    cur = conn.execute("INSERT INTO upload_jobs (title, path, status, result_url) VALUES ('Peli', '/x', ?, ?)", (estado, ficha))
     conn.commit()
     return cur.lastrowid
 
@@ -168,7 +168,7 @@ def test_una_subida_a_otro_tracker_se_pide_a_ese_tracker_con_su_clave(conn, monk
         return dict(TORRENTE["attributes"])
 
     monkeypatch.setattr(ets, "emu_get_torrent", falso)
-    job = conn.execute("INSERT INTO upload_jobs (title, path, status, result_tracker, tracker) "
+    job = conn.execute("INSERT INTO upload_jobs (title, path, status, result_url, tracker) "
                        "VALUES ('Peli', '/x', 'completed', 'https://nobs.rawsmoke.net/torrents/55', 'nobs')").lastrowid
     conn.commit()
     assert estadisticas_de_la_subida(conn, job)["mensaje"] == "Falta la API key de N.O.B.S en Configuración."
@@ -189,7 +189,7 @@ def test_la_misma_clave_y_el_mismo_id_en_dos_trackers_no_comparten_cache(conn, m
     set_setting(conn, "emu.api_key", "misma")
     set_setting(conn, "nobs.api_key", "misma")
     emu = _subida(conn, ficha="https://emu-warez.com/torrents/55")
-    nobs = conn.execute("INSERT INTO upload_jobs (title, path, status, result_tracker, tracker) "
+    nobs = conn.execute("INSERT INTO upload_jobs (title, path, status, result_url, tracker) "
                         "VALUES ('Peli', '/x', 'completed', 'https://nobs.rawsmoke.net/torrents/55', 'nobs')").lastrowid
     conn.commit()
     estadisticas_de_la_subida(conn, emu)

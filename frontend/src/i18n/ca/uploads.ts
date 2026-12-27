@@ -262,7 +262,7 @@ export const uploads: Record<string, string> = {
   'Creada: {date}': 'Creada: {date}',
   'Finalizada: {date}': 'Finalitzada: {date}',
   'Progreso global de la subida': 'Progrés global de la pujada',
-  'en {time}': "d'aquí a {time}",
+  'en {time}': 'en {time}',
   'tras {time}': 'al cap de {time}',
   'Abrir en {name}': 'Obre a {name}',
   'Ocultar intentos anteriores': 'Amaga els intents anteriors',
