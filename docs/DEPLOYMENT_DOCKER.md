@@ -280,7 +280,8 @@ cosign verify ghcr.io/kisnov/emuwarr:latest \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-`:dev` se comprueba igual. No van firmadas `:multitracker`, las `:pr-<n>` ni las que construyas tú.
+`:dev` se comprueba igual. No van firmadas `:multitracker`, las `:pr-<n>`, las que construyas tú ni una publicada
+sin Actions con `scripts/desplegar.sh`.
 
 ## 8. Backup
 
