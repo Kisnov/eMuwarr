@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import os
+import re
 
 from ..database import connect, init_db, db_path, preparar_base
+
+_PASSWORD_HINT = "✗ Usa al menos 12 caracteres con minúsculas, mayúsculas, números y símbolos."
 
 
 def cmd_web_setup_status() -> int:
@@ -48,9 +51,8 @@ def cmd_web_create_admin(args) -> int:
             print("\nCancelado.")
             return 1
     from ..web.security import validate_password_strength
-    err = validate_password_strength(password)
-    if err:
-        print(f"✗ {err}")
+    if validate_password_strength(password):
+        print(_PASSWORD_HINT)
         return 1
     try:
         with connect(db_path()) as conn:
@@ -62,8 +64,8 @@ def cmd_web_create_admin(args) -> int:
             uid = create_user(conn, args.username, password, role="admin")
             conn.commit()
         print(f"✓ Usuario administrador '{args.username}' creado con ID {uid}")
-    except Exception as exc:
-        print(f"✗ {exc}")
+    except Exception:
+        print("✗ No se pudo crear el administrador. Comprueba el usuario y el acceso a la base de datos.")
         return 1
     return 0
 
@@ -85,9 +87,8 @@ def cmd_web_reset_password(args) -> int:
             print("\nCancelado.")
             return 1
     from ..web.security import validate_password_strength
-    err = validate_password_strength(password)
-    if err:
-        print(f"✗ {err}")
+    if validate_password_strength(password):
+        print(_PASSWORD_HINT)
         return 1
     try:
         with connect(db_path()) as conn:
@@ -100,8 +101,8 @@ def cmd_web_reset_password(args) -> int:
             update_password(conn, user["id"], password)
             conn.commit()
         print(f"✓ Contraseña de '{args.username}' restablecida.")
-    except Exception as exc:
-        print(f"✗ {exc}")
+    except Exception:
+        print("✗ No se pudo restablecer la contraseña. Comprueba el acceso a la base de datos.")
         return 1
     return 0
 
@@ -173,19 +174,39 @@ def cmd_web_info() -> int:
     return 0
 
 
+_DOCTOR_LABELS = {
+    "environment": "Entorno", "config_dir": "Carpeta de configuración", "database": "Base de datos",
+    "frontend_dist": "Interfaz web", "uploadrr_mount": "Uploadrr", "allowed_roots": "Rutas permitidas",
+    "uploads_dirs": "Carpetas de subidas", "required_secrets": "Claves de TMDb y trackers",
+    "arr_health_config": "Radarr y Sonarr", "dolby_vision": "Capturas Dolby Vision",
+}
+_TOOLS = {f"herramienta_{tool}": tool for tool in ("ffmpeg", "mediainfo", "mkvmerge", "mkbrr")}
+
+
 def cmd_web_doctor() -> int:
     from emuwarr.services.runtime_diagnostics import get_runtime_diagnostics
     result = get_runtime_diagnostics()
-    icons = {"ok": "✓", "warning": "⚠", "error": "✗", "unknown": "?"}
-    print("\nRuntime diagnostics\n")
+    statuses = {"ok": "✓ Correcto", "warning": "⚠ Aviso", "error": "✗ Error"}
+    print("\nDiagnóstico del sistema\n")
     for check in result["checks"]:
-        icon = icons.get(check["status"], "?")
-        label = check["name"].replace("_", " ").title()
-        print(f"{label}:")
-        print(f"  {icon} {check['message']}")
-        if check.get("details"):
-            for k, v in check["details"].items():
-                print(f"    {k}: {v}")
+        # Console output can be captured by Docker. Only print known labels and typed values.
+        name = check["name"]
+        tool = _TOOLS.get(name)
+        label = tool or _DOCTOR_LABELS.get(name, "Otra comprobación")
+        status = statuses.get(check["status"], "? Sin verificar")
+        print(f"{label}: {status}")
+        details = check.get("details") or {}
+        if tool:
+            version = details.get("version")
+            if isinstance(version, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", version):
+                print(f"    Versión: {version}")
+        elif name == "required_secrets":
+            for key, service in (("tmdb", "TMDb"), ("tracker", "Tracker")):
+                state = {"configurado": "configurado", "no configurado": "no configurado"}.get(details.get(key))
+                if state:
+                    print(f"    {service}: {state}")
+    if result["warnings"] or result["errors"]:
+        print("\nConsulta los detalles en Configuración → Diagnóstico.")
     if result["warnings"]:
         print(f"\nAdvertencias: {len(result['warnings'])}")
     if result["errors"]:
