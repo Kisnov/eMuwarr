@@ -21,6 +21,20 @@ MAX_VERSIONES = 4
 
 # Newest first. Each entry: (version, [(title, one-line detail), ...]).
 CATALOGO: list[tuple[str, list[tuple[str, str]]]] = [
+    ("2.13.0", [
+        (N_("Tracker principal"),
+         N_("Elígelo en Configuración → Subida. Todos los trackers están además en una sola lista.")),
+        (N_("Tres temas nuevos"),
+         N_("Lavanda, Café y Claro (beta), para elegir en Configuración.")),
+        (N_("Cómo va cada subida"),
+         N_("El detalle enseña seeders, leechers y descargas en su tracker, también en las subidas que ya tenías.")),
+        (N_("Carpetas manuales"),
+         N_("Las que están fuera de las rutas permitidas (por defecto /data) ya no se escanean hasta que las añadas en Configuración → Acceso a la biblioteca. No se pierde ningún título.")),
+        (N_("Si un tracker desaparece"),
+         N_("Figura como cerrado: no se le vuelve a llamar y lo que tenías allí se conserva.")),
+        (N_("Más seguridad"),
+         N_("Las imágenes de Docker van firmadas, para comprobar su origen, con mejoras de seguridad y arreglos.")),
+    ]),
     ("2.12.0", [
         (N_("Pausar un tracker"),
          N_("En Configuración, un tracker en pausa no se lee ni recibe subidas, y no hay que quitarlo ni volver a configurarlo.")),

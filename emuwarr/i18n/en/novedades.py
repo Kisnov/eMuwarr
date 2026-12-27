@@ -50,4 +50,16 @@ novedades: dict[str, str] = {
         "Each tracker has its own in the uploads folder, with hard links that take no extra disk space.",
     "Mejores capturas en vídeo entrelazado u oscuro, la Biblioteca filtra mejor y una subida completada ya no se da por fallida.":
         "Better screenshots on interlaced or dark video, the Library filters better and a completed upload is no longer marked as failed.",
+    "Tracker principal": "Main tracker",
+    "Elígelo en Configuración → Subida. Todos los trackers están además en una sola lista.": "Choose it in Settings → Upload. All trackers are also in a single list.",
+    "Tres temas nuevos": "Three new themes",
+    "Lavanda, Café y Claro (beta), para elegir en Configuración.": "Lavender, Coffee and Light (beta), to pick in Settings.",
+    "Cómo va cada subida": "How each upload is doing",
+    "El detalle enseña seeders, leechers y descargas en su tracker, también en las subidas que ya tenías.": "The detail shows seeders, leechers and downloads on its tracker, also for uploads you already had.",
+    "Carpetas manuales": "Manual folders",
+    "Las que están fuera de las rutas permitidas (por defecto /data) ya no se escanean hasta que las añadas en Configuración → Acceso a la biblioteca. No se pierde ningún título.": "Those outside the allowed paths (/data by default) are no longer scanned until you add them in Settings → Library access. No title is lost.",
+    "Si un tracker desaparece": "If a tracker disappears",
+    "Figura como cerrado: no se le vuelve a llamar y lo que tenías allí se conserva.": "It shows as closed: it is not called again and what you had there is kept.",
+    "Más seguridad": "More security",
+    "Las imágenes de Docker van firmadas, para comprobar su origen, con mejoras de seguridad y arreglos.": "Docker images are signed, so you can check where they come from, with security improvements and fixes.",
 }

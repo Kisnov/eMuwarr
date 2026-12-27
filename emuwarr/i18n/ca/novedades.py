@@ -40,4 +40,16 @@ novedades: dict[str, str] = {
         "A la carpeta de pujades cada tracker té la seva, amb enllaços durs que no ocupen més disc.",
     "Mejores capturas en vídeo entrelazado u oscuro, la Biblioteca filtra mejor y una subida completada ya no se da por fallida.":
         "Millors captures en vídeo entrellaçat o fosc, la Biblioteca filtra millor i una pujada acabada ja no es dona per fallida.",
+    "Tracker principal": "Tracker principal",
+    "Elígelo en Configuración → Subida. Todos los trackers están además en una sola lista.": "Tria'l a Configuració → Pujada. A més, tots els trackers són en una sola llista.",
+    "Tres temas nuevos": "Tres temes nous",
+    "Lavanda, Café y Claro (beta), para elegir en Configuración.": "Lavanda, Cafè i Clar (beta), per triar a Configuració.",
+    "Cómo va cada subida": "Com va cada pujada",
+    "El detalle enseña seeders, leechers y descargas en su tracker, también en las subidas que ya tenías.": "El detall mostra seeders, leechers i descàrregues al seu tracker, també a les pujades que ja tenies.",
+    "Carpetas manuales": "Carpetes manuals",
+    "Las que están fuera de las rutas permitidas (por defecto /data) ya no se escanean hasta que las añadas en Configuración → Acceso a la biblioteca. No se pierde ningún título.": "Les que són fora de les rutes permeses (per defecte /data) ja no s'escanegen fins que les afegeixis a Configuració → Accés a la biblioteca. No es perd cap títol.",
+    "Si un tracker desaparece": "Si un tracker desapareix",
+    "Figura como cerrado: no se le vuelve a llamar y lo que tenías allí se conserva.": "Consta com a tancat: no se'l torna a cridar i el que hi tenies es conserva.",
+    "Más seguridad": "Més seguretat",
+    "Las imágenes de Docker van firmadas, para comprobar su origen, con mejoras de seguridad y arreglos.": "Les imatges de Docker van signades, per comprovar-ne l'origen, amb millores de seguretat i correccions.",
 }
