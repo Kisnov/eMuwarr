@@ -139,6 +139,13 @@ def tareas_siempre_con_trabajo(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_task_left_busy(monkeypatch):
+    """A task one test left busy logs its next start at DEBUG, which another test on the same worker would miss."""
+    from emuwarr.services import scheduler
+    monkeypatch.setattr(scheduler, "_BUSY_LAST_TIME", set())
+
+
+@pytest.fixture(autouse=True)
 def sin_claves_rechazadas(monkeypatch):
     """A key one test got rejected (emu.clave_rechazada) doesn't stop the next test's walks."""
     from emuwarr.integrations import emu
