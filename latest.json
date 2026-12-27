@@ -2,74 +2,86 @@
   "novedades": {
     "es": [
       {
-        "titulo": "Pausar un tracker",
-        "detalle": "En Configuración, un tracker en pausa no se lee ni recibe subidas, y no hay que quitarlo ni volver a configurarlo."
+        "titulo": "Tracker principal",
+        "detalle": "Elígelo en Configuración → Subida. Todos los trackers están además en una sola lista."
       },
       {
-        "titulo": "Ningún tracker es obligatorio",
-        "detalle": "La aplicación funciona con cualquiera de ellos, también al instalarla."
+        "titulo": "Tres temas nuevos",
+        "detalle": "Lavanda, Café y Claro (beta), para elegir en Configuración."
       },
       {
-        "titulo": "Trackers en inglés",
-        "detalle": "Cada uno recibe el nombre y la descripción que pide su guía, y sigue su propia norma de idioma."
+        "titulo": "Cómo va cada subida",
+        "detalle": "El detalle enseña seeders, leechers y descargas en su tracker, también en las subidas que ya tenías."
       },
       {
-        "titulo": "Una carpeta por tracker",
-        "detalle": "En la carpeta de subidas cada tracker tiene la suya, con enlaces duros que no ocupan más disco."
+        "titulo": "Carpetas manuales",
+        "detalle": "Las que están fuera de las rutas permitidas (por defecto /data) ya no se escanean hasta que las añadas en Configuración → Acceso a la biblioteca. No se pierde ningún título."
       },
       {
-        "titulo": "Menos fallos",
-        "detalle": "Mejores capturas en vídeo entrelazado u oscuro, la Biblioteca filtra mejor y una subida completada ya no se da por fallida."
+        "titulo": "Si un tracker desaparece",
+        "detalle": "Figura como cerrado: no se le vuelve a llamar y lo que tenías allí se conserva."
+      },
+      {
+        "titulo": "Más seguridad",
+        "detalle": "Las imágenes de Docker van firmadas, para comprobar su origen, con mejoras de seguridad y arreglos."
       }
     ],
     "en": [
       {
-        "titulo": "Pause a tracker",
-        "detalle": "In Settings, a paused tracker is not read and gets no uploads, with no need to remove it and set it up again."
+        "titulo": "Main tracker",
+        "detalle": "Choose it in Settings → Upload. All trackers are also in a single list."
       },
       {
-        "titulo": "No tracker is mandatory",
-        "detalle": "The app works with any of them, from setup on."
+        "titulo": "Three new themes",
+        "detalle": "Lavender, Coffee and Light (beta), to pick in Settings."
       },
       {
-        "titulo": "English-language trackers",
-        "detalle": "Each one gets the name and description its guide asks for, and follows its own language rule."
+        "titulo": "How each upload is doing",
+        "detalle": "The detail shows seeders, leechers and downloads on its tracker, also for uploads you already had."
       },
       {
-        "titulo": "One folder per tracker",
-        "detalle": "Each tracker has its own in the uploads folder, with hard links that take no extra disk space."
+        "titulo": "Manual folders",
+        "detalle": "Those outside the allowed paths (/data by default) are no longer scanned until you add them in Settings → Library access. No title is lost."
       },
       {
-        "titulo": "Fewer bugs",
-        "detalle": "Better screenshots on interlaced or dark video, the Library filters better and a completed upload is no longer marked as failed."
+        "titulo": "If a tracker disappears",
+        "detalle": "It shows as closed: it is not called again and what you had there is kept."
+      },
+      {
+        "titulo": "More security",
+        "detalle": "Docker images are signed, so you can check where they come from, with security improvements and fixes."
       }
     ],
     "ca": [
       {
-        "titulo": "Posa un tracker en pausa",
-        "detalle": "A Configuració, un tracker en pausa no es llegeix ni rep pujades, i no cal treure'l ni tornar-lo a configurar."
+        "titulo": "Tracker principal",
+        "detalle": "Tria'l a Configuració → Pujada. A més, tots els trackers són en una sola llista."
       },
       {
-        "titulo": "Cap tracker no és obligatori",
-        "detalle": "L'aplicació funciona amb qualsevol d'ells, també en instal·lar-la."
+        "titulo": "Tres temes nous",
+        "detalle": "Lavanda, Cafè i Clar (beta), per triar a Configuració."
       },
       {
-        "titulo": "Trackers en anglès",
-        "detalle": "Cadascun rep el nom i la descripció que demana la seva guia, i segueix la seva norma d'idioma."
+        "titulo": "Com va cada pujada",
+        "detalle": "El detall mostra seeders, leechers i descàrregues al seu tracker, també a les pujades que ja tenies."
       },
       {
-        "titulo": "Una carpeta per tracker",
-        "detalle": "A la carpeta de pujades cada tracker té la seva, amb enllaços durs que no ocupen més disc."
+        "titulo": "Carpetes manuals",
+        "detalle": "Les que són fora de les rutes permeses (per defecte /data) ja no s'escanegen fins que les afegeixis a Configuració → Accés a la biblioteca. No es perd cap títol."
       },
       {
-        "titulo": "Menys errors",
-        "detalle": "Millors captures en vídeo entrellaçat o fosc, la Biblioteca filtra millor i una pujada acabada ja no es dona per fallida."
+        "titulo": "Si un tracker desapareix",
+        "detalle": "Consta com a tancat: no se'l torna a cridar i el que hi tenies es conserva."
+      },
+      {
+        "titulo": "Més seguretat",
+        "detalle": "Les imatges de Docker van signades, per comprovar-ne l'origen, amb millores de seguretat i correccions."
       }
     ]
   },
-  "commit": "4a51b502eb7e447c89aa35de3a5f86c2324511a2",
-  "fecha": "2026-12-24 12:37 UTC",
-  "digest": "sha256:92261b707b94108d4cb784c75cc0f9a27f06de83b7a39babd8beda424cdeae02",
-  "notas": "Pausa de trackers, ninguno obligatorio, nombres según cada tracker y correcciones",
-  "version": "2.12.0"
+  "commit": "1d94437bdf6d5ad607222be275b6d05bc1298d22",
+  "fecha": "2026-12-27 17:47 UTC",
+  "digest": "sha256:f241ed71e86359dfa7a36896d48569917d799b09bc081632ee04e156a2836b6d",
+  "notas": "Elige el tracker principal, tres temas nuevos, imágenes de Docker firmadas y mejoras de seguridad. Antes de actualizar: las carpetas manuales fuera de las rutas permitidas (por defecto /data) dejan de escanearse hasta añadirlas en Configuración → Acceso a la biblioteca (no se pierde ningún título). Si no usas Docker, repite la instalación una vez y usa el comando «emuwarr».",
+  "version": "2.13.0"
 }
