@@ -233,7 +233,9 @@ def cmd_web_doctor() -> int:
                 enabled = details.get(f"{service.lower()}_enabled")
                 total = details.get(f"{service.lower()}_total")
                 if type(enabled) is int and type(total) is int and 0 <= enabled <= total:
-                    print(f"    {service}: {enabled:d}/{total:d} habilitadas")
+                    print(f"    {service}: {int(enabled)}/{int(total)} habilitadas")
+                else:
+                    print(f"    {service}: recuento no disponible")
         elif name == "required_secrets":
             for key, service in (("tmdb", "TMDb"), ("tracker", "Tracker")):
                 state = {"configurado": "configurado", "no configurado": "no configurado"}.get(details.get(key))

@@ -76,13 +76,15 @@ def test_doctor_only_prints_known_fields(monkeypatch, capsys):
 
 def test_doctor_warning_alone_keeps_success_exit_code(monkeypatch, capsys):
     monkeypatch.setattr(runtime_diagnostics, "get_runtime_diagnostics", lambda: {
-        "checks": [{"name": "allowed_roots", "status": "warning", "message": "private"}],
+        "checks": [{"name": "arr_health_config", "status": "warning", "message": "private",
+                    "details": {"radarr_enabled": "private", "radarr_total": 1}}],
         "warnings": ["private"], "errors": [], "ok": True,
     })
     assert _web(monkeypatch, "doctor") == 0
     output = capsys.readouterr().out
     assert output == (
-        "\nDiagnóstico del sistema\n\nRutas permitidas: ⚠ Aviso\n"
-        "    Revisa uploadrr.allowed_roots y los montajes de la biblioteca.\n"
+        "\nDiagnóstico del sistema\n\nRadarr y Sonarr: ⚠ Aviso\n"
+        "    Radarr: recuento no disponible\n    Sonarr: recuento no disponible\n"
+        "    Revisa las instancias activas de Radarr y Sonarr.\n"
         "\nConsulta los detalles en Configuración → Diagnóstico.\n\nAdvertencias: 1\n\n✓ Sistema listo\n"
     )
