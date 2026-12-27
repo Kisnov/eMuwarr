@@ -271,6 +271,21 @@ la anterior con `EMUWARR_TAG`; si cambió el esquema, hay que restaurar esa copi
 ([Versiones y volver atrás](../README.md#versiones-y-volver-atrás)). Si construyes la imagen tú, haz `git pull` y
 repite los dos comandos de [Construir la imagen tú mismo](#construir-la-imagen-tú-mismo).
 
+### Comprobar la firma de la imagen
+
+Las imágenes publicadas van firmadas con [Sigstore](https://docs.sigstore.dev) desde la versión siguiente a la 2.12.0.
+No hay una clave que descargar: la firma acredita que la imagen la construyó el flujo «Publicar versión» de este
+repositorio. Con [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 o posterior:
+
+```bash
+cosign verify ghcr.io/kisnov/emuwarr:latest \
+  --certificate-identity https://github.com/Kisnov/eMuwarr/.github/workflows/publicar.yml@refs/heads/dev \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+`:dev` se comprueba igual. No van firmadas `:multitracker`, las `:pr-<n>`, las que construyas tú ni una publicada
+sin Actions con `scripts/desplegar.sh`.
+
 ## 8. Backup
 
 En Configuración → Backup, «Crear backup ahora» genera un `.tar.gz` de `/config` en `/config/backups`, sin la

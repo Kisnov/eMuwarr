@@ -219,6 +219,8 @@ jobs:
     permissions:
       contents: write
       packages: write
+    outputs:
+      digest: ${{ steps.validada.outputs.digest || steps.publicada.outputs.digest }}
     env:
       ACCION: ${{ needs.decidir.outputs.accion }}
       REF: ${{ inputs.ref }}
@@ -278,6 +280,27 @@ jobs:
             git tag -a "v$version" -m "Versión $version"
           fi
           echo "version=$(python3 scripts/subir_version.py --ver)" >> "$GITHUB_OUTPUT"
+
+      # A re-run of a finished release builds nothing, so «firmar» takes the digest that was scanned then.
+      - id: publicada
+        name: Localizar la imagen ya publicada
+        if: steps.version.outputs.hecha == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          checked="ghcr.io/kisnov/emuwarr:checked-$(git rev-parse HEAD)-$VERSION"
+          if result="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$checked" 2>&1)"; then
+            [[ "$result" =~ ^sha256:[0-9a-f]{64}$ ]]
+            echo "digest=$result" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # desplegar.sh writes no checked tag: there is nothing to sign then.
+          case "$result" in
+            "ERROR: $checked: not found"|"ERROR: $checked: manifest unknown")
+              echo "::warning::La versión v$VERSION no tiene imagen validada por este workflow; no se firma." ;;
+            *) echo "::error::No se pudo consultar la imagen publicada."; exit 1 ;;
+          esac
 
       - id: sello
         if: steps.version.outputs.hecha != 'true'
@@ -474,3 +497,27 @@ jobs:
             gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Versión $VERSION" \
               --notes "$NOTAS" --generate-notes --notes-start-tag "$anterior"
           fi
+
+  # Its own job, so only the signer gets an OIDC token. It signs by digest once the image is out: if it fails,
+  # «Re-run failed jobs» signs that same digest without building or publishing again.
+  firmar:
+    needs: imagen
+    if: ${{ !cancelled() && needs.imagen.result == 'success' && needs.imagen.outputs.digest != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      packages: write
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Firmar la imagen publicada
+        env:
+          INDEX_DIGEST: ${{ needs.imagen.outputs.digest }}
+        run: cosign sign --yes "ghcr.io/kisnov/emuwarr@$INDEX_DIGEST"
