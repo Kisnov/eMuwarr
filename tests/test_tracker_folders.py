@@ -122,6 +122,20 @@ def test_upload_target_takes_one_entry_in_the_selected_folder(uploads):
     assert uq.upload_target(folder, "Movie (2026).mkv") == str(uploads / "DARK" / "Movie (2026).mkv")
     with pytest.raises(ValueError):
         uq.upload_target(folder, "Season 1/Episode.mkv")
+    with pytest.raises(ValueError):
+        uq.upload_target(folder, "Movie\x00.mkv")
+
+
+def test_upload_target_keeps_the_folder_alias_and_the_seeded_link(uploads, tmp_path, monkeypatch):
+    movie = tmp_path / "Original.mkv"
+    movie.write_bytes(b"movie")
+    alias = tmp_path / "alias"
+    alias.symlink_to(uploads, target_is_directory=True)
+    name = "Pel·lícula (2026) - GRUPO.mkv"
+    (uploads / name).symlink_to(movie)
+    monkeypatch.chdir(tmp_path)
+    assert uq.upload_target("./alias/", name) == f"./alias/{name}"
+    assert uq.upload_target(str(alias), name) == str(alias / name)
 
 
 def test_only_the_uploads_folder_and_its_trackers_folders_count(uploads, tmp_path):
