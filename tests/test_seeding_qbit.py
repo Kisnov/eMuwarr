@@ -289,6 +289,7 @@ def test_una_lista_que_no_lo_es_cuenta_como_sin_datos(http_falso, respuesta_info
     http_falso.responde(lambda r: respuesta_info if r.url.path.endswith("/info") else LOGIN_OK)
     r = _salud()
     assert not r["disponible"] and r["items"] == []
+    assert r["mensaje"] == "qBittorrent no devolvió la lista de torrents"
 
 
 def test_con_el_proxy_de_qui_se_consulta_ese_y_no_qbit_url(http_falso):
@@ -340,6 +341,20 @@ def test_endpoint_con_qbittorrent_caido_es_200_y_no_filtra_url_ni_claves(client,
     for secreto in ("CLAVE-SECRETA-DE-QUI", "qui.lan", "CLAVE-DE-QBIT", "qbit.lan"):
         assert secreto not in cuerpo
     assert r.json()["disponible"] is False
+
+
+def test_seeding_returns_only_public_messages_on_refresh_and_cache_hit(client, auth_headers, monkeypatch, caplog):
+    _config()
+
+    def unavailable(*_args):
+        raise sq.ErrorQbit("internal diagnostic detail")
+
+    monkeypatch.setattr(sq, "_consultar", unavailable)
+    for url in ("/api/uploads/seeding?refresh=true", "/api/uploads/seeding"):
+        response = client.get(url, headers=auth_headers)
+        assert response.status_code == 200
+        assert response.json()["mensaje"] == sq.MENSAJE_SIN_RESPUESTA
+        assert "internal diagnostic detail" not in response.text + caplog.text
 
 
 def test_an_outage_is_warned_once_in_the_log(http_falso, caplog):

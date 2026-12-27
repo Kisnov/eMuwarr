@@ -43,7 +43,7 @@ from urllib.parse import urlsplit
 from .. import i18n
 from ..i18n import N_
 from ..integrations import http_cliente
-from ..integrations.base import texto_de_error
+from ..integrations.base import ERROR_URL_CON_PARAMETROS
 from ..integrations.qbittorrent import ErrorQbit, qbit_listar_torrents
 from .ajustes_registro import error_de_url_publica
 from . import upload_folder
@@ -177,6 +177,17 @@ def _configuracion(conn: sqlite3.Connection) -> tuple[str, str, str, str]:
             etiqueta)
 
 
+def _public_error(error: ErrorQbit) -> str:
+    """Keep the known public explanations in the shared cache, never exception text."""
+    if error.credenciales:
+        return i18n.t("Usuario o contraseña de qBittorrent incorrectos")
+    for message in (i18n.t("La URL de qBittorrent no es válida"), i18n.t(ERROR_URL_CON_PARAMETROS),
+                    i18n.t(MENSAJE_SIN_CONFIGURAR), i18n.t("qBittorrent no devolvió la lista de torrents")):
+        if str(error) == message:
+            return message
+    return i18n.t(MENSAJE_SIN_RESPUESTA)
+
+
 def _consultar(url: str, usuario: str, clave: str) -> list[dict[str, Any]]:
     """La lista de qBittorrent con un reintento si no hay conexión y un reloj para toda la consulta."""
     def _una_vez() -> list[dict[str, Any]]:
@@ -209,7 +220,7 @@ def _torrents(url: str, usuario: str, clave: str, *, refrescar: bool) -> tuple[O
         try:
             lista, motivo = _consultar(url, usuario, clave), ""
         except ErrorQbit as exc:
-            lista, motivo = None, texto_de_error(exc, clave)
+            lista, motivo = None, _public_error(exc)
             # Ni la excepción ni la URL: solo que falló. Once per outage: it is read every hour, also with the PC off.
             repeated = _cache is not None and _cache[0] == huella and _cache[2] is None and _cache[3] == motivo
             logger.log(logging.DEBUG if repeated else logging.WARNING,
