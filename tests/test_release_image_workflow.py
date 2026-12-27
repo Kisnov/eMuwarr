@@ -526,3 +526,16 @@ def test_dependabot_merge_dispatches_a_dev_build_only_after_merging(tmp_path, de
     assert run.returncode == 0, run.stderr
     assert output.read_text() == "accion=prueba\n"
     assert PROMOTE["if"] == "env.ACCION == 'prueba' && github.ref_name == 'dev'"
+
+
+def test_the_validated_digest_is_signed_before_anything_public_moves():
+    names = [step.get("name") or step.get("uses", "") for step in STEPS]
+    sign = names.index("Firmar la imagen validada")
+    assert names.index("Validar las imágenes finales por arquitectura") < sign
+    pushes_git = next(i for i, step in enumerate(STEPS) if "git push" in step.get("run", ""))
+    assert sign < names.index("Promover la imagen de desarrollo") < pushes_git
+    assert sign < STEPS.index(_step("etiquetas"))
+    assert STEPS[sign]["if"] == "steps.validada.outcome == 'success'"
+    assert STEPS[sign]["env"] == {"INDEX_DIGEST": "${{ steps.validada.outputs.digest }}"}
+    assert f'cosign sign --yes "{IMAGE}@$INDEX_DIGEST"' == STEPS[sign]["run"]
+    assert PUBLISH["jobs"]["imagen"]["permissions"]["id-token"] == "write"

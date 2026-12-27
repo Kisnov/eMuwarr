@@ -219,6 +219,7 @@ jobs:
     permissions:
       contents: write
       packages: write
+      id-token: write  # keyless signature of the published image
     env:
       ACCION: ${{ needs.decidir.outputs.accion }}
       REF: ${{ inputs.ref }}
@@ -388,6 +389,16 @@ jobs:
           done
           [[ "$failed" = 0 ]]
           echo "digest=$INDEX_DIGEST" >> "$GITHUB_OUTPUT"
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: steps.validada.outcome == 'success'
+
+      # Signed by digest, before any public tag or git ref moves: a failed signature publishes nothing.
+      - name: Firmar la imagen validada
+        if: steps.validada.outcome == 'success'
+        env:
+          INDEX_DIGEST: ${{ steps.validada.outputs.digest }}
+        run: cosign sign --yes "ghcr.io/kisnov/emuwarr@$INDEX_DIGEST"
 
       - id: promover
         name: Promover la imagen de desarrollo
