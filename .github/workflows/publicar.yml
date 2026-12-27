@@ -219,7 +219,8 @@ jobs:
     permissions:
       contents: write
       packages: write
-      id-token: write  # keyless signature of the published image
+    outputs:
+      digest: ${{ steps.validada.outputs.digest }}
     env:
       ACCION: ${{ needs.decidir.outputs.accion }}
       REF: ${{ inputs.ref }}
@@ -390,16 +391,6 @@ jobs:
           [[ "$failed" = 0 ]]
           echo "digest=$INDEX_DIGEST" >> "$GITHUB_OUTPUT"
 
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        if: steps.validada.outcome == 'success'
-
-      # Signed by digest, before any public tag or git ref moves: a failed signature publishes nothing.
-      - name: Firmar la imagen validada
-        if: steps.validada.outcome == 'success'
-        env:
-          INDEX_DIGEST: ${{ steps.validada.outputs.digest }}
-        run: cosign sign --yes "ghcr.io/kisnov/emuwarr@$INDEX_DIGEST"
-
       - id: promover
         name: Promover la imagen de desarrollo
         if: env.ACCION == 'prueba' && github.ref_name == 'dev'
@@ -485,3 +476,27 @@ jobs:
             gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Versión $VERSION" \
               --notes "$NOTAS" --generate-notes --notes-start-tag "$anterior"
           fi
+
+  # Its own job, so only the signer gets an OIDC token. It signs by digest once the image is out: if it fails,
+  # «Re-run failed jobs» signs that same digest without building or publishing again.
+  firmar:
+    needs: imagen
+    if: ${{ !cancelled() && needs.imagen.result == 'success' && needs.imagen.outputs.digest != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      packages: write
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Firmar la imagen publicada
+        env:
+          INDEX_DIGEST: ${{ needs.imagen.outputs.digest }}
+        run: cosign sign --yes "ghcr.io/kisnov/emuwarr@$INDEX_DIGEST"

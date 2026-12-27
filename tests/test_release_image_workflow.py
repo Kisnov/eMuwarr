@@ -528,14 +528,13 @@ def test_dependabot_merge_dispatches_a_dev_build_only_after_merging(tmp_path, de
     assert PROMOTE["if"] == "env.ACCION == 'prueba' && github.ref_name == 'dev'"
 
 
-def test_the_validated_digest_is_signed_before_anything_public_moves():
-    names = [step.get("name") or step.get("uses", "") for step in STEPS]
-    sign = names.index("Firmar la imagen validada")
-    assert names.index("Validar las imágenes finales por arquitectura") < sign
-    pushes_git = next(i for i, step in enumerate(STEPS) if "git push" in step.get("run", ""))
-    assert sign < names.index("Promover la imagen de desarrollo") < pushes_git
-    assert sign < STEPS.index(_step("etiquetas"))
-    assert STEPS[sign]["if"] == "steps.validada.outcome == 'success'"
-    assert STEPS[sign]["env"] == {"INDEX_DIGEST": "${{ steps.validada.outputs.digest }}"}
-    assert f'cosign sign --yes "{IMAGE}@$INDEX_DIGEST"' == STEPS[sign]["run"]
-    assert PUBLISH["jobs"]["imagen"]["permissions"]["id-token"] == "write"
+def test_the_validated_digest_is_signed_by_the_only_job_with_an_oidc_token():
+    jobs = PUBLISH["jobs"]
+    assert jobs["imagen"]["outputs"] == {"digest": "${{ steps.validada.outputs.digest }}"}
+    sign = jobs["firmar"]
+    assert sign["needs"] == "imagen" and "needs.imagen.outputs.digest != ''" in sign["if"]
+    assert [name for name, job in jobs.items() if "id-token" in job.get("permissions", {})] == ["firmar"]
+    assert "contents" not in sign["permissions"]
+    step = sign["steps"][-1]
+    assert step["env"] == {"INDEX_DIGEST": "${{ needs.imagen.outputs.digest }}"}
+    assert step["run"] == f'cosign sign --yes "{IMAGE}@$INDEX_DIGEST"'
