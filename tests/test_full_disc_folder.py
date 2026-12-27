@@ -1,10 +1,12 @@
 """A full Blu-ray kept as a BDMV folder: Radarr's path is one of its streams, and what goes up is the disc's tree."""
+import json
 import os
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
+from emuwarr.services.settings import set_setting_canonical
 from emuwarr.services import full_disc, media_info_service, upload_folder
 
 
@@ -295,6 +297,7 @@ def test_the_manual_folder_scan_names_a_disc_by_its_folder(isolated_db, tmp_path
     _disc(library / "Dune.2021.1080p.BluRay")
     conn = connect(isolated_db / "e.db")
     init_db(conn)
+    set_setting_canonical(conn, "library.additional_roots", json.dumps([str(tmp_path)]))
     cur = conn.execute("INSERT INTO instances (name, type, url, api_key, enabled) VALUES ('Discos', 'carpeta', ?, '', 1)",
                        (str(library),))
     conn.commit()
@@ -422,6 +425,7 @@ def test_a_rescan_keeps_a_disc_s_confirmation_when_another_stream_becomes_the_la
     _disc(library / "Dune (2021)")
     conn = connect(isolated_db / "e.db")
     init_db(conn)
+    set_setting_canonical(conn, "library.additional_roots", json.dumps([str(tmp_path)]))
     cur = conn.execute("INSERT INTO instances (name, type, url, api_key, enabled) VALUES ('Discos', 'carpeta', ?, '', 1)",
                        (str(library),))
     conn.commit()

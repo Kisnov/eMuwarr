@@ -14,6 +14,7 @@ library: dict[str, str] = {
     "Tipo de instancia no soportado: {tipo}": "Unsupported instance type: {tipo}",
     "Tipo desconocido: {tipo}": "Unknown type: {tipo}",
     # services/library/carpeta.py (manual folders)
+    "Autoriza esta carpeta en Configuración → Acceso a la biblioteca.": "Allow this folder in Settings → Library access.",
     "La ruta de la carpeta debe ser absoluta (empieza por /)": "The folder path must be absolute (start with /)",
     "La carpeta manual no puede ser la carpeta de subidas ({ruta})":
         "The manual folder cannot be the uploads folder ({ruta})",

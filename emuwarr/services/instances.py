@@ -24,11 +24,11 @@ _VALID_INSTANCE_TYPES = (InstanceType.RADARR.value, InstanceType.SONARR.value, I
 ERROR_URL_NO_VALIDA = N_("La URL debe empezar por http:// o https:// e incluir un host válido")
 
 
-def _destino(instance_type: str, url: str) -> str:
+def _destino(instance_type: str, url: str, conn=None) -> str:
     """La URL de Radarr/Sonarr, o la ruta de una carpeta manual (sin http:// delante)."""
     if instance_type == InstanceType.CARPETA.value:
         from .library.carpeta import ruta_de_carpeta
-        return ruta_de_carpeta(url)
+        return ruta_de_carpeta(url, conn)
     if (url or "").strip().startswith("/"):
         raise ValueError(t(ERROR_URL_NO_VALIDA))
     return normalize_base_url(url)
@@ -74,7 +74,7 @@ def add_instance(
     existing = conn.execute("SELECT id FROM instances WHERE name = ?", (name,)).fetchone()
     if existing:
         raise ValueError(t("Ya existe una instancia con el nombre '{name}'.", name=name))
-    escrita, url = url, _destino(instance_type, url)
+    escrita, url = url, _destino(instance_type, url, conn)
     # Stored and shown verbatim (the instance list, Settings): no `user:password@` in a new one. Checked as typed too:
     # `ftp://u:p@host` comes out of _destino as `http://ftp://u:p@host`, whose host part is `ftp:`.
     if instance_type != InstanceType.CARPETA.value:
@@ -121,7 +121,7 @@ def update_instance(
     if url is not None:
         actual = get_instance(conn, instance_id)
         sets.append("url = ?")
-        params.append(_destino(actual.type if actual else "", url))
+        params.append(_destino(actual.type if actual else "", url, conn))
         # One saved by an earlier version with `user:password@` still saves unchanged (the edit form sends it back).
         if actual is not None and actual.type != InstanceType.CARPETA.value and params[-1] != actual.url:
             _url_nueva_valida(url, params[-1])

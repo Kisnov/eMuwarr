@@ -3,6 +3,8 @@ those tasks up (no «started» event, no task_runs row, no tracker call), and Ta
 there is work (a folder marked as intake, an instance, a key) the task runs on its next turn."""
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from emuwarr.database import set_state
@@ -91,6 +93,8 @@ def test_una_carpeta_de_entrada_activada_hace_que_la_tarea_corra(conn, ejecutore
     llamadas, _ = ejecutores
     carpeta_entrada = tmp_path / "entrada"
     carpeta_entrada.mkdir()
+    set_setting(conn, "library.additional_roots", json.dumps([str(tmp_path)]))
+    conn.commit()
     instancia = get_instance(conn, add_instance(conn, "carpeta", "Entrada", str(carpeta_entrada), ""))
     # A manual folder that isn't an intake folder doesn't count.
     assert scheduler.run_scheduled_task(conn, scheduler.TASK_INTAKE)["status"] == "skipped"
@@ -158,6 +162,7 @@ def test_con_la_biblioteca_guardada_la_sincronizacion_corre_aunque_no_haya_insta
 def test_la_vigilancia_de_instancias_pide_la_opcion_y_una_instancia_arr(conn, ejecutores, tmp_path):
     llamadas, _ = ejecutores
     # A manual folder isn't something to ask «do you answer?»
+    set_setting(conn, "library.additional_roots", json.dumps([str(tmp_path)]))
     add_instance(conn, "carpeta", "Entrada", str(tmp_path), "")
     assert scheduler.run_scheduled_task(conn, scheduler.TASK_INSTANCE_WATCH)["summary"] == \
         "No hay instancias de Radarr o Sonarr activas"

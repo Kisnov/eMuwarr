@@ -189,9 +189,9 @@ const searchBox = () => [...document.querySelectorAll<HTMLInputElement>('input[a
 
 const openAreas = () => [...document.querySelectorAll<HTMLElement>('[data-area]')].filter(e => !e.hidden).map(e => e.dataset.area)
 
-async function escribir(el: HTMLInputElement | HTMLSelectElement, valor: string) {
+async function escribir(el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, valor: string) {
   await act(async () => {
-    const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
+    const proto = Object.getPrototypeOf(el)
     Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, valor)
     el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }))
   })
@@ -206,6 +206,7 @@ beforeEach(() => {
   // Como el servidor: devuelve los ajustes ya guardados, y las rutas permitidas como lista.
   vi.mocked(updateSettings).mockImplementation(async p => ({
     ...structuredClone(AJUSTES), ...p, clear: undefined,
+    library_additional_roots: p.library_additional_roots ?? [],
     uploadrr_allowed_roots: typeof p.uploadrr_allowed_roots === 'string' ? p.uploadrr_allowed_roots.split(',').map(x => x.trim()) : AJUSTES.uploadrr_allowed_roots,
   } as unknown as SettingsData))
   vi.mocked(getMaintenanceStatus).mockResolvedValue({
@@ -1477,6 +1478,35 @@ describe('Configuración: search and save bar', () => {
     expect(sent.find(p => 'notify_discord_events' in p)?.notify_discord_events).toEqual(['upload_done'])
     expect(sent.find(p => 'qbit_tag' in p)?.qbit_tag).toBe('Nuevo')
     expect(cambios()).toBeUndefined()
+  })
+
+  it('keeps edits to library folders made while saving', async () => {
+    await montar()
+    const field = document.querySelector<HTMLTextAreaElement>('textarea[placeholder="/archivo"]')!
+    let finish!: (s: SettingsData) => void
+    vi.mocked(updateSettings).mockReturnValueOnce(new Promise<SettingsData>(resolve => { finish = resolve }))
+    await escribir(field, '/series')
+    await pulsar(boton('Guardar'))
+    await escribir(field, '/archivo')
+    await act(async () => { finish({ ...structuredClone(AJUSTES), library_additional_roots: ['/series'] }) })
+    await esperar()
+    expect(field.value).toBe('/archivo')
+    expect(cambios()).toBe('1 campo ha cambiado')
+  })
+
+  it('saves and clears extra library folders independently of uploads', async () => {
+    await montar()
+    const extra = () => document.querySelector<HTMLTextAreaElement>('textarea[placeholder="/archivo"]')!
+    await escribir(extra(), '/archivo, familiar\n/series')
+    expect(cambios()).toBe('1 campo ha cambiado')
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[0][0]).toMatchObject({
+      library_additional_roots: ['/archivo, familiar', '/series'], uploadrr_allowed_roots: '/data',
+    })
+    expect(extra().value).toBe('/archivo, familiar\n/series')
+    await escribir(extra(), '')
+    await pulsar(boton('Guardar'))
+    expect(vi.mocked(updateSettings).mock.calls[1][0].library_additional_roots).toEqual([])
   })
 
   it('Rutas permitidas (formerly Avanzado) lives in Biblioteca and is saved with the rest', async () => {

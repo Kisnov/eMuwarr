@@ -272,7 +272,8 @@ def raiz(tmp_path):
 
 
 @pytest.fixture
-def conn(db):
+def conn(db, tmp_path):
+    set_setting_canonical(db, "library.additional_roots", json.dumps([str(tmp_path)]))
     set_setting_canonical(db, "tmdb.api_key", "clave-tmdb")
     db.commit()
     return db

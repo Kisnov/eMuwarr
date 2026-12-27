@@ -92,14 +92,39 @@ def _ultimos_retenidos(conn, instance_id: int, raiz: str) -> set[int]:
     return {i for i in guardado["ids"] if isinstance(i, int)}
 
 
-def ruta_de_carpeta(ruta: str) -> str:
+def additional_library_roots(conn: sqlite3.Connection) -> list[str]:
+    from ...database import get_setting_canonical
+    try:
+        roots = json.loads(get_setting_canonical(conn, "library.additional_roots") or "[]")
+    except ValueError:
+        return []
+    return [r for r in roots if isinstance(r, str) and r.startswith("/")] if isinstance(roots, list) else []
+
+
+def ruta_de_carpeta(ruta: str, conn: sqlite3.Connection | None = None) -> str:
     from ..upload_folder import uploads_roots
     ruta = (ruta or "").strip()
-    if not ruta.startswith("/"):
+    if not ruta.startswith("/") or "\x00" in ruta:
         raise ValueError(i18n.t("La ruta de la carpeta debe ser absoluta (empieza por /)"))
+    from ..uploadrr_contract import get_allowed_roots
+    if conn is None:
+        from contextlib import closing
+        from ...database import connect
+        with closing(connect()) as reader:
+            return ruta_de_carpeta(ruta, reader)
     ruta = os.path.normpath(ruta)
+    roots = get_allowed_roots(conn) + additional_library_roots(conn)
+    resolved = os.path.realpath(ruta)
+    for root in roots:
+        if not os.path.isabs(root) or "\x00" in root:
+            continue
+        base = os.path.realpath(root)
+        if resolved == base or resolved.startswith(os.path.join(base, "")):
+            break
+    else:
+        raise ValueError(i18n.t("Autoriza esta carpeta en Configuración → Acceso a la biblioteca."))
     # Sus enlaces saldrían como elementos de la biblioteca; una carpeta de dentro sí vale.
-    subidas = next((r for r in uploads_roots() if os.path.realpath(ruta) == os.path.realpath(r)), None)
+    subidas = next((r for r in uploads_roots() if resolved == os.path.realpath(r)), None)
     if subidas:
         raise ValueError(i18n.t("La carpeta manual no puede ser la carpeta de subidas ({ruta})", ruta=subidas))
     return ruta
@@ -354,7 +379,7 @@ def _relative_path(ruta: str, raiz: str) -> str:
 def probar_carpeta(ruta: str, conn: sqlite3.Connection | None = None) -> dict:
     """{ok, message, warning | error} para el botón «Comprobar carpeta». Nunca lanza."""
     try:
-        ruta = ruta_de_carpeta(ruta)
+        ruta = ruta_de_carpeta(ruta, conn)
     except ValueError as exc:
         return {"ok": False, "error": texto_de_error(exc)}
     if not os.path.isdir(ruta) or not os.access(ruta, os.R_OK | os.X_OK):
@@ -722,7 +747,7 @@ def escanear(conn: sqlite3.Connection, instance: InstanceConfig, *, visto: str, 
     `marcas` (marcas_de_filas, read before the scan) tells what another process saw meanwhile. What isn't seen is judged
     under the write lock, which the caller keeps until it has pruned: a folder moved meanwhile stops there, with
     nothing held or removed."""
-    raiz = ruta_de_carpeta(instance.url)
+    raiz = ruta_de_carpeta(instance.url, conn)
     if not os.path.isdir(raiz) or not os.access(raiz, os.R_OK | os.X_OK):
         raise IntegrationError(i18n.t("No existe o no se puede leer la carpeta {ruta}", ruta=raiz))
     if marcas is None:
@@ -1281,7 +1306,7 @@ def _ruta_para_ia(conn, fila: dict) -> Optional[str]:
     if not ruta:
         return None
     try:
-        return safe_relative_path(os.path.relpath(ruta, ruta_de_carpeta(fila["url"])))
+        return safe_relative_path(os.path.relpath(ruta, ruta_de_carpeta(fila["url"], conn)))
     except ValueError:
         return None
 

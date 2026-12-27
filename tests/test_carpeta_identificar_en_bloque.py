@@ -106,6 +106,7 @@ def conn(isolated_db, raiz):
     raiz.mkdir()
     c = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(c)
+    set_setting_canonical(c, "library.additional_roots", json.dumps([str(isolated_db)]))
     set_setting_canonical(c, "tmdb.api_key", "clave-tmdb")
     c.commit()
     yield c
@@ -564,6 +565,7 @@ def test_el_escaneo_dice_si_la_tarea_va_a_poder_seguir(client, auth_headers, tmp
     monkeypatch.setattr(media_info_service, "read_media_info_summary", lambda ruta: dict(MEDIA))
     _crear(tmp_path / "m", PELI_ID)
     c = conectar()
+    set_setting_canonical(c, "library.additional_roots", json.dumps([str(tmp_path)]))
     if como != "sin_clave":
         set_setting_canonical(c, "tmdb.api_key", "clave-tmdb")
     c.commit()

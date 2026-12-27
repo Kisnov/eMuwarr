@@ -25,6 +25,8 @@ export const settings: Record<string, string> = {
   'Guardar cambios': 'Desa els canvis',
   'Guardar': 'Desa',
   'Descartar': 'Descarta',
+  'Carpetas adicionales de Biblioteca': 'Carpetes addicionals de Biblioteca',
+  'Una ruta por línea. Permiten añadir carpetas manuales sin autorizar subidas. No cambian los permisos de edición.': 'Una ruta per línia. Permeten afegir carpetes manuals sense autoritzar pujades. No canvien els permisos d’edició.',
   'Acceso a la biblioteca': 'Accés a la biblioteca',
   'Antes de subir un archivo, la app comprueba que su ruta está dentro de una de estas carpetas: una red de seguridad para que nunca se toque un archivo fuera de donde debería. Si la dejas vacía, las subidas reales se bloquearán hasta que la rellenes.': "Abans de pujar un fitxer, l'aplicació comprova que la seva ruta és dins d'una d'aquestes carpetes: una xarxa de seguretat perquè no es toqui mai cap fitxer fora d'on hauria de ser. Si la deixes buida, les pujades reals es bloquejaran fins que l'omplis.",
   'La carpeta donde este contenedor accede a tu biblioteca (el punto de montaje del volumen, no necesariamente el mismo que reportan Radarr/Sonarr). Por ejemplo: {path} si lo montas igual que Radarr/Sonarr. Varias rutas separadas por comas.': 'La carpeta on aquest contenidor accedeix a la teva biblioteca (el punt de muntatge del volum, no necessàriament el mateix que indiquen Radarr/Sonarr). Per exemple: {path} si el muntes igual que a Radarr/Sonarr. Diverses rutes separades per comes.',

@@ -132,7 +132,7 @@ const FIELD_AREAS: Record<string, string> = {
   tags: 'subida', gruposPR: 'subida', gruposAnon: 'subida', sinGrupo: 'subida', modoDePistas: 'subida', addLogo: 'subida', plantillaDescripcion: 'subida', templateSignature: 'subida', sinCopiasReflink: 'subida',
   capturasPorCapitulo: 'subida', uploadMaxConcurrent: 'subida',
   ignoreSpecials: 'biblioteca', excludeGroups: 'biblioteca', excludedGroups: 'biblioteca',
-  sincronizarAlVolver: 'biblioteca', recentLimit: 'biblioteca', allowedRoots: 'biblioteca',
+  sincronizarAlVolver: 'biblioteca', recentLimit: 'biblioteca', allowedRoots: 'biblioteca', libraryRoots: 'biblioteca',
   uiLanguage: 'interfaz',
 }
 const areaOfField = (k: string) => FIELD_AREAS[k]

@@ -49,7 +49,7 @@ router = APIRouter(tags=["settings"])
 # partir de otros ajustes y las órdenes de un PUT. Lo comprueba
 # tests/test_ajustes_registro.py.
 OUTSIDE_REGISTRY: frozenset[str] = frozenset({
-    "upload_tags", "upload_tags_personal_release", "upload_tags_anonimos", "marcas_por_tracker", "provider_priority_order", "uploadrr_allowed_roots", "path_mappings",
+    "upload_tags", "upload_tags_personal_release", "upload_tags_anonimos", "marcas_por_tracker", "provider_priority_order", "uploadrr_allowed_roots", "library_additional_roots", "path_mappings",
     "image_hosts_available", "image_hosts_enabled", "image_host_keys_configured", "image_host_keys",
     # The other trackers' API keys (ajustes_registro, `tracker`): a list in the GET, a dict in the PUT.
     "other_trackers", "tracker_api_keys",
@@ -122,6 +122,7 @@ class SettingsResponse(BaseModel):
     # Phase 10F: Uploadrr runtime settings (no secrets involved here).
     uploadrr_timeout: int = AJUSTES["uploadrr_timeout"].defecto
     uploadrr_allowed_roots: list[str] = []
+    library_additional_roots: list[str] = []
     # Phase 11A: notification providers (Discord webhook / Telegram bot).
     notify_discord_enabled: bool = False
     notify_discord_webhook_configured: bool = False
@@ -206,6 +207,7 @@ class SettingsUpdateRequest(BaseModel):
     # Accepts either a list of strings or a single CSV string (frontend may
     # submit either a textarea/CSV field or a parsed list).
     uploadrr_allowed_roots: Optional[list[str] | str] = None
+    library_additional_roots: Optional[list[str]] = None
     # Phase 11A: notifications
     notify_discord_enabled: Optional[bool] = None
     notify_discord_webhook_url: Optional[str] = None
@@ -345,6 +347,7 @@ def _build_response(conn) -> SettingsResponse:
     img_enabled = get_enabled_hosts(conn)
     img_keys_configured = [h["id"] for h in IMAGE_HOSTS if (get_host_key(conn, h["id"]) or "").strip()]
 
+    from ...services.library.carpeta import additional_library_roots
     raw_roots = get_setting_canonical(conn, "uploadrr.allowed_roots")
     if raw_roots is None:
         # Never configured — same default get_allowed_roots() enforces, so
@@ -370,6 +373,7 @@ def _build_response(conn) -> SettingsResponse:
         marcas_por_tracker={tid: own_tags(conn, tid) for tid in TRACKERS if tid != EMU.id},
         provider_priority_order=priority,
         uploadrr_allowed_roots=allowed_roots,
+        library_additional_roots=additional_library_roots(conn),
         qbit_configured=qbit_configured,
         image_hosts_available=img_available,
         image_hosts_enabled=img_enabled,
@@ -394,6 +398,10 @@ def update_settings(
     current_user: dict = Depends(require_auth),
 ) -> SettingsResponse:
     errors: list[str] = []
+
+    library_roots = list(dict.fromkeys(r.strip() for r in body.library_additional_roots or [] if r.strip()))
+    if any(not r.startswith("/") or "\x00" in r for r in library_roots):
+        errors.append(i18n.t("La ruta de la carpeta debe ser absoluta (empieza por /)"))
 
     if body.default_release_tag is not None:
         tag = body.default_release_tag.strip()
@@ -598,6 +606,8 @@ def update_settings(
             enabled = body.image_hosts_enabled if body.image_hosts_enabled is not None else get_enabled_hosts(conn)
             set_config(conn, enabled, body.image_host_keys or {})
 
+        if body.library_additional_roots is not None:
+            set_setting(conn, "library.additional_roots", json.dumps(library_roots, ensure_ascii=False))
         if body.uploadrr_allowed_roots is not None:
             normalized = _normalize_allowed_roots(body.uploadrr_allowed_roots)
             set_setting(conn, "uploadrr.allowed_roots", json.dumps(normalized, ensure_ascii=False))

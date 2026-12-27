@@ -72,6 +72,7 @@ def fichas(monkeypatch):
 def conn(isolated_db, carpeta_dir):
     c = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(c)
+    set_setting_canonical(c, "library.additional_roots", json.dumps([str(isolated_db)]))
     set_setting_canonical(c, "tmdb.api_key", "clave-tmdb")
     c.commit()
     yield c
@@ -955,6 +956,29 @@ def test_las_comprobaciones_de_radarr_y_sonarr_no_ven_la_carpeta(conn, instancia
     assert {i.type for i in list_instances(conn, enabled_only=True, solo_arr=True)} == {"radarr"}
 
 
+def test_revoking_the_folder_stops_the_scan_without_pruning(conn, instancia, lecturas, busquedas):
+    _escanear(conn, instancia)
+    before = set(_filas(conn, instancia))
+    assert before
+    set_setting_canonical(conn, "library.additional_roots", "[]")
+    conn.commit()
+    with pytest.raises(ValueError, match="Autoriza esta carpeta"):
+        _escanear(conn, instancia)
+    assert set(_filas(conn, instancia)) == before
+
+
+def test_manual_folder_checks_follow_library_permission_changes(conn, carpeta_dir):
+    set_setting_canonical(conn, "library.additional_roots", "[]")
+    assert not carpeta.probar_carpeta(str(carpeta_dir), conn)["ok"]
+    set_setting_canonical(conn, "uploadrr.allowed_roots", json.dumps([str(carpeta_dir)]))
+    assert carpeta.probar_carpeta(str(carpeta_dir), conn)["ok"]
+    set_setting_canonical(conn, "uploadrr.allowed_roots", "[]")
+    set_setting_canonical(conn, "library.additional_roots", json.dumps([str(carpeta_dir)]))
+    assert "fuera de las rutas permitidas" in carpeta.probar_carpeta(str(carpeta_dir), conn)["warning"]
+    set_setting_canonical(conn, "library.additional_roots", "[]")
+    assert not carpeta.probar_carpeta(str(carpeta_dir), conn)["ok"]
+
+
 def test_probar_carpeta(conn, carpeta_dir, tmp_path):
     assert carpeta.probar_carpeta(str(tmp_path / "no-existe"))["ok"] is False
     assert carpeta.probar_carpeta("relativa/x") == {
@@ -1107,6 +1131,7 @@ def test_la_migracion_admite_carpeta(isolated_db):
 def clave_tmdb(isolated_db):
     c = connect(isolated_db / "emuwarez_uploadrr.db")
     init_db(c)
+    set_setting_canonical(c, "library.additional_roots", json.dumps([str(isolated_db)]))
     set_setting_canonical(c, "tmdb.api_key", "clave-tmdb")
     c.commit()
     c.close()
@@ -1153,7 +1178,7 @@ def test_api_valida_la_ruta_y_la_url_segun_el_tipo(client, auth_headers, carpeta
     assert sin_clave.status_code == 422
 
 
-def test_api_identificar_errores(client, auth_headers, carpeta_dir, lecturas, busquedas):
+def test_api_identificar_errores(client, auth_headers, carpeta_dir, lecturas, busquedas, conn):
     assert client.post("/api/library/999/identificar", headers=auth_headers,
                        json={"tmdb_id": "1"}).status_code == 404
     _crear(client, auth_headers, carpeta_dir)

@@ -118,6 +118,7 @@ def test_create_duplicate_name_reports_name_error_before_connection_test(client,
 
 def test_crear_una_carpeta_que_no_existe_falla_y_no_la_guarda(client, auth_headers, monkeypatch, tmp_path):
     monkeypatch.setattr(instances, "test_connection_params", _COMPROBACION_REAL)
+    assert client.put("/api/settings", headers=auth_headers, json={"library_additional_roots": [str(tmp_path)]}).is_success
     resp = client.post("/api/instances", headers=auth_headers,
                        json={"type": "carpeta", "name": "Manual", "url": str(tmp_path / "no-existe"), "api_key": ""})
     assert resp.status_code == 400
@@ -128,10 +129,23 @@ def test_crear_una_carpeta_que_no_existe_falla_y_no_la_guarda(client, auth_heade
 def test_crear_una_carpeta_que_existe_la_guarda(client, auth_headers, monkeypatch, tmp_path):
     monkeypatch.setattr(instances, "test_connection_params", _COMPROBACION_REAL)
     (tmp_path / "videos").mkdir()
+    settings = "/api/settings"
+    roots = client.get(settings, headers=auth_headers).json()["uploadrr_allowed_roots"]
+    folder = {"type": "carpeta", "name": "Manual", "url": str(tmp_path / "videos"), "api_key": ""}
+    denied = client.post("/api/instances", headers=auth_headers, json=folder)
+    assert denied.status_code == 400
+    assert "Acceso a la biblioteca" in denied.json()["detail"]
+    saved = client.put(settings, headers=auth_headers, json={"library_additional_roots": [str(tmp_path)]})
+    assert saved.json()["library_additional_roots"] == [str(tmp_path)]
+    assert saved.json()["uploadrr_allowed_roots"] == roots
     resp = client.post("/api/instances", headers=auth_headers,
                        json={"type": "carpeta", "name": "Manual", "url": str(tmp_path / "videos"), "api_key": ""})
     assert resp.status_code == 201, resp.text
     assert [i["type"] for i in client.get("/api/instances", headers=auth_headers).json()] == ["carpeta"]
+    cleared = client.put(settings, headers=auth_headers, json={"library_additional_roots": []})
+    assert cleared.json()["library_additional_roots"] == []
+    assert cleared.json()["uploadrr_allowed_roots"] == roots
+    assert client.get("/api/instances", headers=auth_headers).json()[0]["name"] == "Manual"
 
 
 def test_la_comprobacion_de_radarr_y_sonarr_normaliza_y_no_filtra_la_clave(monkeypatch):
