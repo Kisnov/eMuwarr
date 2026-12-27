@@ -127,6 +127,24 @@ def test_resolver_copia_devuelve_la_copia_que_existe_y_none_si_no(config_dir):
     assert bs.resolver_copia("emuwarez_config_20260102_000000.tar.gz") is None
 
 
+def test_backup_selection_uses_the_exact_inventory_entry(tmp_path, monkeypatch):
+    folder = tmp_path / "backups"
+    monkeypatch.setattr(bs, "get_backup_dir", lambda: folder)
+    name = "emuwarez_config_20260101_000000.tar.gz"
+    assert bs.resolver_copia(name) is None
+    folder.mkdir()
+    (folder / "emuwarez_config_20260101_000001.tar.gz").mkdir()
+    assert bs.resolver_copia("emuwarez_config_20260101_000001.tar.gz") is None
+    selected = _copia(name, folder)
+    assert bs.resolver_copia(name) == selected
+
+    def unavailable(_folder):
+        raise PermissionError
+
+    monkeypatch.setattr(bs.os, "scandir", unavailable)
+    assert bs.resolver_copia(name) is None
+
+
 def test_la_lista_dice_de_que_tipo_es_cada_copia(config_dir):
     carpeta = bs._get_backup_dir()
     for nombre in ("emuwarez_config_20260101_000000.tar.gz", "emuwarez_config_20260101_000001_with_secrets.tar.gz",
