@@ -178,10 +178,11 @@ def plain_link(source: str, target: str, *, roots: list[str] | None = None) -> s
     return t("enlace duro") if _link(source, target, roots) == "duro" else t("enlace simbólico")
 
 
-def _bare_name(name: str) -> bool:
+def bare_name(name: str) -> str | None:
     """Un nombre sin carpetas: con "/" o ".." el enlace (y el borrado previo)
     caería fuera de la carpeta de subidas."""
-    return bool(name) and name not in (".", "..") and os.path.basename(name) == name
+    entry = os.path.basename(name) if name else ""
+    return entry if entry == name and entry not in ("", ".", "..") else None
 
 
 class CouldNotPrepare(Exception):
@@ -223,7 +224,7 @@ def prepare_pack_folder(
                 "errors": [t("No existe: {path}", path=f) for f in missing]}
     root = root or root_for(files[0][0])
     target = os.path.join(root, release_name)
-    bad = [n for _, n in files if not _bare_name(n)]
+    bad = [n for _, n in files if not bare_name(n)]
     if bad:
         return {"status": "blocked", "carpeta": None,
                 "errors": [t("Nombre de capítulo no válido: «{name}»", name=n) for n in bad]}
@@ -269,7 +270,7 @@ def prepare_disc_folder(
 
     Como un pack, si la carpeta ya existía (un reintento) se rehace."""
     from .full_disc import disc_files
-    if not release_name.strip(" .") or not _bare_name(release_name):
+    if not release_name.strip(" .") or not bare_name(release_name):
         return {"status": "blocked", "carpeta": None,
                 "errors": [t("El título del disco no vale como carpeta: «{name}»", name=release_name)]}
     try:
@@ -330,7 +331,7 @@ def prepare_single_file(
         return {"status": "blocked", "ruta": None,
                 "errors": [t("No existe: {path}", path=file or t("(sin ruta)"))]}
     root = root or root_for(file)
-    if name is not None and not _bare_name(name):
+    if name is not None and not bare_name(name):
         return {"status": "blocked", "ruta": None, "errors": [t("Nombre no válido: «{name}»", name=name)]}
     if not ensure_root(root):
         return {"status": "blocked", "ruta": None,
@@ -502,7 +503,10 @@ def folder_of(path: str) -> Optional[tuple[str, str]]:
     inside = os.path.relpath(os.path.realpath(os.path.dirname(os.path.abspath(path))), os.path.realpath(root))
     if inside == os.curdir:
         return root, root
-    return (root, os.path.join(root, inside)) if inside in {tr.uploadrr for tr in trackers.TRACKERS.values()} else None
+    for tracker in trackers.TRACKERS.values():
+        if inside == tracker.uploadrr:
+            return root, os.path.join(root, tracker.uploadrr)
+    return None
 
 
 def _fail(error: OSError) -> None:
