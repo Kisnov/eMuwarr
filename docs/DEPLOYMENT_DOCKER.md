@@ -286,6 +286,9 @@ cosign verify ghcr.io/kisnov/emuwarr:latest \
 `:dev` se comprueba igual. No van firmadas `:multitracker`, las `:pr-<n>`, las que construyas tú ni una publicada
 sin Actions con `scripts/desplegar.sh`.
 
+`cosign verify` muestra el digest que ha comprobado (`sha256:…`). Para desplegar exactamente esa imagen, ponla en el
+Compose como `ghcr.io/kisnov/emuwarr@sha256:…` en vez de una etiqueta, que puede cambiar con la siguiente versión.
+
 ## 8. Backup
 
 En Configuración → Backup, «Crear backup ahora» genera un `.tar.gz` de `/config` en `/config/backups`, sin la
