@@ -1876,11 +1876,16 @@ def _destino_sin_dueno(conn, destino: str, job_id: int, origenes: list[str]) -> 
 def upload_target(root: str, name: str) -> str:
     """`name` as an entry of `root`. A name comes from a title (the user can write it), already cleaned: one that still
     leaves the folder, or is the folder itself, is an error."""
-    from .upload_folder import bare_name
-    entry = bare_name(name)
-    if entry is None:
+    if not name or "\x00" in name:
         raise ValueError(f"Nombre no válido para la carpeta de subidas: {name!r}")
-    return os.path.join(root, entry)  # Keep the configured spelling of the root.
+    # Check the directory entry, not the file it may link to. The latter can live in the library.
+    base = os.path.abspath(root)
+    target = os.path.normpath(os.path.join(base, name))
+    parent, entry = os.path.split(target)
+    if parent != base or entry != name:
+        raise ValueError(f"Nombre no válido para la carpeta de subidas: {name!r}")
+    # Keep relative roots and aliases exactly as configured for existing jobs.
+    return os.path.join(root, entry)
 
 
 def _probe_folder(destino: str | None) -> str | None:
