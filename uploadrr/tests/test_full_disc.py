@@ -294,6 +294,17 @@ def test_a_blu_ray_is_named_by_its_original_audio(tmp_path, original, audio):
     assert mi.get_audio("u", {"original_language": original, "year": "2020"}, bdinfo)[1] == audio
 
 
+def test_a_cantonese_original_is_the_chinese_track(tmp_path):
+    mi = object.__new__(MediaInfoHandler)
+    mi._cache, mi.base_dir = {}, tmp_path
+    bdinfo = {"audio": [{"language": "English", "codec": "DTS-HD Master Audio", "channels": "5.1"},
+                        {"language": "Chinese", "codec": "LPCM Audio", "channels": "1.0"}]}
+    meta = {"original_language": "cn", "year": "2020"}  # as TMDb writes it
+
+    assert mi.get_audio("u", meta, bdinfo)[:2] == ("DUAL", "LPCM 1.0")
+    assert mi.get_audio("u", meta, {"audio": bdinfo["audio"][1:]})[0] == "CHINESE"  # not DUBBED
+
+
 @pytest.fixture
 def dvd(tmp_path, monkeypatch):
     """A DVD with VOBs of the durations given, whose captures are written as (file, name, second) without ffmpeg."""

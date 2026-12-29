@@ -10,6 +10,7 @@ import langcodes
 from pymediainfo import MediaInfo
 
 from src.utils.console import console, log
+from src.utils.english_names import _language
 
 from .args import parse_tmdb_id
 
@@ -247,15 +248,16 @@ class MediaInfoHandler:
         fmt = commercial = additional = format_settings = channel_layout = "Unknown"
         channels = chan = "2.0"
         track = {}
+        original = _language(meta.get("original_language"))  # TMDb's `cn` is the `zh` of the tracks
 
         if audio_tracks:
             track_num = 0
-            if meta.get("original_language"):
+            if original:
                 track_num = next(
                     (
                         i
                         for i, t in enumerate(audio_tracks)
-                        if t.get("Language_String2", "").lower() == meta["original_language"].lower()
+                        if _language(t.get("Language_String2")) == original
                         and "commentary" not in t.get("Title", "").lower()
                     ),
                     0,
@@ -272,11 +274,8 @@ class MediaInfoHandler:
 
         elif bdinfo:
             listed = bdinfo.get("audio") or [{}]
-            original = (meta.get("original_language") or "").lower()
             # BDInfo lists its best track first, which can be a dub. A disc is named by its original, like a file.
-            audio_data = next(
-                (a for a in listed if _bdinfo_audio_track(a.get("language", "")).get("Language_String2") == original), listed[0]
-            )
+            audio_data = next((a for a in listed if original and _language(a.get("language")) == original), listed[0])
             fmt = audio_data.get("codec", "Unknown")
             commercial = fmt
             additional = audio_data.get("atmos_why_you_be_like_this", "")
@@ -323,7 +322,7 @@ class MediaInfoHandler:
         # === Language Detection ===
         lang = ""
         if meta.get("original_language") and not is_silent:
-            original_lang = meta["original_language"].lower()
+            original_lang = "zh" if original == "zh" else meta["original_language"].lower()
             chinese_codes = ["cmn", "yue", "nan", "hak", "wuu", "cjy", "gan", "hsn", "mnp", "cdo", "czh", "lzh", "zho"]
             languages = set()
             language_tracks = []
