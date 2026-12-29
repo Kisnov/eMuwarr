@@ -41,7 +41,7 @@ class MediaInfoHandler:
         self._cache: Dict[str, dict] = {}
 
     async def load(
-        self, uuid: str, media_path: str, is_dir: bool, export_text: bool = True, dvd_patch: bool = False, bdmv: bool = False
+        self, uuid: str, media_path: str, is_dir: bool, export_text: bool = True, dvd_patch: bool = False
     ) -> dict:
         """Load or generate MediaInfo data, caching the result."""
         if uuid in self._cache:
@@ -77,10 +77,7 @@ class MediaInfoHandler:
                         media_path, output="STRING", full=False, mediainfo_options={"inform_version": "1"}
                     )
                     clean_path = media_info_text
-                    if bdmv:
-                        # Sanitize text output for BDMV
-                        clean_path = await self._generate_bdmv_text_output(media_info_text, media_path, uuid)
-                    elif dvd_patch:
+                    if dvd_patch:
                         clean_path = media_info_text.replace(str(tmp_dir), uuid)
                     else:
                         clean_path = media_info_text.replace(media_path, basename)
@@ -103,46 +100,11 @@ class MediaInfoHandler:
             console.print(f"[bold red]Error processing MediaInfo for {media_path}: {e}")
             raise
 
-    async def _generate_bdmv_text_output(self, media_info_text: str, clpi_path: str, uuid: str) -> str:
-        """Sanitize text output for BDMV to reference .m2ts, adjust format, and use .m2ts file size."""
-        clpi_path = Path(clpi_path)
-        clpi_name = clpi_path.stem
-        parts = clpi_path.parts
-        bdmv_index = parts.index("BDMV")
-        disc_path = Path(*parts[:bdmv_index])
-        m2ts_path = disc_path / "BDMV" / "STREAM" / f"{clpi_name}.m2ts"
-
-        if not m2ts_path.exists():
-            console.print(f"[bold red]Corresponding .m2ts file not found: {m2ts_path}")
-            raise FileNotFoundError(f".m2ts file {m2ts_path} not found")
-
-        # Sanitize text output
-        lines = media_info_text.splitlines()
-        output = []
-        for line in lines:
-            if line.startswith("Complete name"):
-                # Replace .clpi path with .m2ts path, keep from disc root
-                complete_name = line.split(":", 1)[1].strip()
-                complete_name = complete_name.replace(str(clpi_path), str(m2ts_path))
-                complete_name = str(Path(complete_name).relative_to(disc_path))
-                output.append(f"Complete name                            : {complete_name}")
-            elif line.startswith("Format") and "Blu-ray Clip info" in line:
-                output.append("Format                                   : BDAV")
-            elif line.startswith("File size"):
-                # Use .m2ts file size
-                m2ts_size = m2ts_path.stat().st_size
-                readable_size = f"{m2ts_size / (1024**3):.2f} GiB"
-                output.append(f"File size                                : {readable_size}")
-            else:
-                output.append(line)
-
-        return "\n".join(output)
-
     async def exportInfo(
-        self, media_path: str, is_dir: bool, uuid: str, export_text: bool = True, dvd_patch: bool = False, bdmv: bool = False
+        self, media_path: str, is_dir: bool, uuid: str, export_text: bool = True, dvd_patch: bool = False
     ) -> dict:
         """Export MediaInfo data to JSON and TXT"""
-        return await self.load(uuid, media_path, is_dir, export_text, dvd_patch, bdmv)
+        return await self.load(uuid, media_path, is_dir, export_text, dvd_patch)
 
     def get_resolution(self, guess, uuid: str) -> str:
         """Extract resolution from cached MediaInfo JSON."""
@@ -331,7 +293,7 @@ class MediaInfoHandler:
                 else:
                     chan = "2.0"
 
-        if not tracks and bdinfo:  # an ISO has no MediaInfo: its audio languages come from BDInfo ("Spanish")
+        if not tracks and bdinfo:  # a Blu-ray has no MediaInfo: its audio languages come from BDInfo ("Spanish")
             tracks = [_bdinfo_audio_track(a["language"]) for a in bdinfo.get("audio", [])]
 
         # === Silent Film detection ===
@@ -435,7 +397,7 @@ class MediaInfoHandler:
                 with open(json_path, "r", encoding="utf-8") as f:
                     mi = json.load(f)
                     self._cache[uuid] = mi
-            elif not bdinfo:  # an ISO has no MediaInfo: its HDR comes from BDInfo
+            elif not bdinfo:  # a Blu-ray has no MediaInfo: its HDR comes from BDInfo
                 log.error(f"MediaInfo.json not found for uuid: {uuid}")
                 return ""
 

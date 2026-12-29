@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from src import discparse
+from src import discparse, videoprocessor
 from src.discparse import DiscParse
 from src.exceptions import BDInfoExtractionError
+from src.mediainfo import MediaInfoHandler
+from src.screenshots import generator as generator_module
 from src.screenshots.generator import ScreenshotGenerator
 from src.videoprocessor import VideoProcessor
 
@@ -207,20 +210,59 @@ def test_an_iso_is_a_blu_ray(monkeypatch, tmp_path):
     assert seen == [[{"path": str(iso), "name": "Peli 2020", "type": "BDMV", "summary": "", "bdinfo": "", "iso": True}]]
 
 
+def test_a_blu_ray_folder_is_described_by_its_main_playlist(monkeypatch, tmp_path):
+    clips = tmp_path / "Peli 2020" / "BDMV" / "CLIPINF"
+    clips.mkdir(parents=True)
+    (clips / "00100.clpi").write_bytes(b"\0" * 90)  # an extra with a longer clip than the film's
+
+    async def not_scene(video, imdb):
+        return video, False, imdb
+
+    async def export_info(**_kwargs):
+        raise AssertionError("no clip speaks for the disc")
+
+    monkeypatch.setattr(videoprocessor, "is_scene", not_scene)
+    monkeypatch.setattr(MediaInfoHandler, "_instance", None)
+    handler = MediaInfoHandler({}, str(tmp_path))
+    monkeypatch.setattr(handler, "exportInfo", export_info)
+    processor = VideoProcessor({"DEFAULT": {}, "TRACKERS": {}}, handler, tmp_path)
+    bdinfo = {"title": "Peli", "label": "PELI", "video": [{"res": "1080p"}],
+              "audio": [{"language": "Spanish", "codec": "DTS-HD Master Audio", "channels": "5.1"},
+                        {"language": "English", "codec": "Dolby Digital Audio", "channels": "2.0"}]}
+    meta = {"manual_type": "disc", "manual_year": 2020, "is_disc": "BDMV", "path": str(clips.parents[1]), "uuid": "u",
+            "category": "MOVIE", "discs": [{"bdinfo": bdinfo}], "bdinfo": bdinfo, "original_language": "en"}
+
+    meta = run(processor._process_disc_type(meta, None))
+
+    assert (meta["type"], meta["filename"], meta["resolution"]) == ("DISC", "Peli", "1080p")
+    assert handler.get_audio("u", meta, bdinfo)[:3] == ("DUAL", "DTS-HD MA 5.1", "5.1")
+
+
+def test_the_screenshots_of_a_blu_ray_folder_are_timed_in_seconds(monkeypatch, tmp_path):
+    stream = tmp_path / "BDMV" / "STREAM"
+    stream.mkdir(parents=True)
+    (stream / "00001.m2ts").write_bytes(b"\0")
+    (stream / "00800.m2ts").write_bytes(b"\0" * 9)
+    video = SimpleNamespace(track_type="Video", duration=6735000)
+    monkeypatch.setattr(generator_module.MediaInfo, "parse", lambda _path: SimpleNamespace(tracks=[video]))
+    generator = ScreenshotGenerator.__new__(ScreenshotGenerator)
+
+    assert generator.get_main_m2ts_and_duration({"path": str(tmp_path), "discs": [{}]}) == (str(stream / "00800.m2ts"), 6735.0)
+
+
 def test_the_screenshots_of_an_iso_come_through_libbluray():
     generator = ScreenshotGenerator.__new__(ScreenshotGenerator)
     meta = {"path": "/u/Peli.iso", "discs": [{"path": "/u/Peli.iso", "iso": True}], "bdinfo": {"length": "1:52:15"}}
 
-    assert generator.get_main_m2ts_and_duration(meta, "u") == ("bluray:/u/Peli.iso", 6735.0)
+    assert generator.get_main_m2ts_and_duration(meta) == ("bluray:/u/Peli.iso", 6735.0)
     meta["bdinfo"]["length"] = "0:00:15"
     with pytest.raises(ValueError, match="too short"):
-        generator.get_main_m2ts_and_duration(meta, "u")
+        generator.get_main_m2ts_and_duration(meta)
 
 
 def test_the_hdr_of_an_iso_comes_from_bdinfo(tmp_path):
-    from src.mediainfo import MediaInfoHandler
     mi = object.__new__(MediaInfoHandler)
-    mi._cache, mi.base_dir = {}, tmp_path  # an ISO never gets a MediaInfo.json
+    mi._cache, mi.base_dir = {}, tmp_path  # a Blu-ray never gets a MediaInfo.json
     bdinfo = {"video": [{"hdr_dv": "HDR10"}, {"hdr_dv": "Dolby Vision"}]}
 
     assert mi.get_hdr("u", bdinfo) == "DV HDR"
@@ -228,7 +270,6 @@ def test_the_hdr_of_an_iso_comes_from_bdinfo(tmp_path):
 
 
 def test_without_mediainfo_the_audio_languages_of_an_iso_come_from_bdinfo(tmp_path):
-    from src.mediainfo import MediaInfoHandler
     mi = object.__new__(MediaInfoHandler)
     mi._cache, mi.base_dir = {}, tmp_path
     bdinfo = {"audio": [{"language": "Spanish", "codec": "DTS-HD Master Audio", "channels": "7.1"},

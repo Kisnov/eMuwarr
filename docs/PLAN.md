@@ -113,7 +113,8 @@ se leen el catálogo y el perfil (cómo se añade un UNIT3D: [guía de trackers]
 Se suben un ISO de Blu-ray, una carpeta `BDMV` y una carpeta de DVD (`VIDEO_TS`) como `Full BluRay` / `FDVD` (tipo
 «Full Disc»); la comprobación «Disco completo: subida en beta» lo avisa sin bloquear. Probado solo con discos de prueba
 (2026-12-11): un Blu-ray sintético en carpeta y en ISO UDF y un DVD PAL hecho con dvdauthor, por la app (nombre,
-tamaño, idiomas) y por el código de Uploadrr (go-bdinfo, `get_dvdinfo`, capturas, torrent con mkbrr). Un ISO de Blu-ray
+tamaño, idiomas) y por el código de Uploadrr (go-bdinfo, `get_dvdinfo`, capturas, torrent con mkbrr); y la carpeta y un
+DVD de dos VOB (2026-12-29), subidos enteros a trackers simulados y sembrando en un qBittorrent de verdad. Un ISO de Blu-ray
 con puente ISO 9660 no se sube: go-bdinfo 0.4.2 solo lee UDF puro (se podría arreglar en go-bdinfo). Falta, con un
 disco real:
 
@@ -122,7 +123,7 @@ disco real:
 - Radarr: qué fichero guarda al reescanear una carpeta `BDMV` (un `.m2ts` de `BDMV/STREAM`) o `VIDEO_TS` (un `.VOB`), y
   si la importación de una **descarga** BR-DISK mueve solo el `.m2ts`. «Organizar/Renombrar» o una mejora en Radarr
   rompen el disco: el aviso de beta del asistente lo dice.
-- Que qBittorrent siembre la carpeta enlazada. «Subir también a…» de un disco sin su `tmp/<nombre>` rehace las
+- «Subir también a…» de un disco sin su `tmp/<nombre>` rehace las
   capturas (`capturas_alojadas.huellas` solo mira ficheros sueltos).
 
 ## Por decidir: buscar el tráiler en YouTube
@@ -144,10 +145,6 @@ el contenido y la petición, no lo editado. «Subir todas» manda la tanda enter
 (`POST /uploads/tanda`, como un lote): se encola aunque se deje la pantalla o se recargue. Las comprobaciones de una
 tanda van de tres en tres. Queda:
 
-- Medir en el NAS una tanda real (Detective Conan, 31 temporadas): el cálculo ya no se repite (planes, lecturas de
-  MediaInfo, conexiones y TMDb: `tests/test_tanda_rapida.py`) y las temporadas se comprueban de tres en tres, pero la
-  primera pasada sigue leyendo cada fichero una vez con MediaInfo, y cuánto tarda eso con ficheros reales (y si tres a
-  la vez ayuda o estorba en discos de plato) solo se mide allí: el número es `A_LA_VEZ` en `useComprobaciones.ts`.
 - La tabla de una tanda con el Source y el Tag editables en cada fila, si hace falta: hoy se edita la temporada
   elegida y «Usar este Source y Tag en todas» lleva lo suyo a las demás.
 
