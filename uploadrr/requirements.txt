@@ -13,7 +13,7 @@ langcodes[data]==3.5.1
 pillow==13.0.0
 psutil==7.2.2
 pyimgbox==1.0.7
-pymediainfo==7.0.1
+pymediainfo==8.0.0
 pyyaml==6.0.5
 qbittorrent-api==2026.11.0
 requests==2.34.2
