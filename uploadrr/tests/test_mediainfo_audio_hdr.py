@@ -109,8 +109,13 @@ def test_un_sd_lleva_el_codec_de_un_encode(handler, formato, codec):
     assert handler.get_video_encode(uuid, "SD")[0] == codec
 
 
-def test_a_cantonese_file_is_named_by_its_original_audio(handler):
+@pytest.mark.parametrize("original, codec", [("cn", "DD"), ("zh", "AAC")])
+@pytest.mark.parametrize("mandarin_code", ["zh", "cmn"])
+def test_a_chinese_file_is_named_by_its_own_original_audio(handler, original, codec, mandarin_code):
+    """With both Mandarin and Cantonese, whichever goes first."""
     dub = _audio(Format="DTS", Language_String2="en", Language_String3="eng")
     cantonese = _audio(Format="AC-3", Language_String2="yue", Language_String3="yue")
-    uuid = _con_pistas(handler, _video(), dub, cantonese)
-    assert handler.get_audio(uuid, {"original_language": "cn"})[:2] == ("DUAL", "DD 5.1")
+    mandarin = _audio(Format="AAC", Language_String2=mandarin_code, Language_String3="cmn")
+    for tracks in ((dub, cantonese, mandarin), (dub, mandarin, cantonese)):
+        uuid = _con_pistas(handler, _video(), *tracks)
+        assert handler.get_audio(uuid, {"original_language": original})[:2] == ("DUAL", f"{codec} 5.1")

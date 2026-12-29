@@ -25,6 +25,17 @@ def _bdinfo_audio_track(language: str) -> dict:
             "Language_String2": code.language, "Language_String3": code.to_alpha3()}
 
 
+def _original_track(languages: list[str], original: str | None) -> int:
+    """The position of the first track in the original language, 0 if none is. The exact code wins, so that Mandarin and
+    Cantonese (TMDb's `cn`) aren't mistaken when the tracks tell them apart; a plain `zh` or BDInfo's "Chinese" is either."""
+    code = (original or "").lower()
+    exact = {"cn": {"yue"}, "zh": {"zh", "cmn"}}.get(code, {code} - {""})
+    alike = _language(code)
+    found = [i for i, language in enumerate(languages) if language.lower() in exact]
+    found += [i for i, language in enumerate(languages) if alike and _language(language) == alike]
+    return found[0] if found else 0
+
+
 class MediaInfoHandler:
     _instance = None
 
@@ -248,21 +259,10 @@ class MediaInfoHandler:
         fmt = commercial = additional = format_settings = channel_layout = "Unknown"
         channels = chan = "2.0"
         track = {}
-        original = _language(meta.get("original_language"))  # TMDb's `cn` is the `zh` of the tracks
 
         if audio_tracks:
-            track_num = 0
-            if original:
-                track_num = next(
-                    (
-                        i
-                        for i, t in enumerate(audio_tracks)
-                        if _language(t.get("Language_String2")) == original
-                        and "commentary" not in t.get("Title", "").lower()
-                    ),
-                    0,
-                )
-            track = audio_tracks[min(track_num, len(audio_tracks) - 1)]
+            spoken = ["" if "commentary" in t.get("Title", "").lower() else t.get("Language_String2", "") for t in audio_tracks]
+            track = audio_tracks[_original_track(spoken, meta.get("original_language"))]
 
             fmt = track.get("Format", "Unknown")
             # El JSON de mediainfo lo llama Format_Commercial_IfAny («Dolby TrueHD with Dolby Atmos»).
@@ -275,7 +275,7 @@ class MediaInfoHandler:
         elif bdinfo:
             listed = bdinfo.get("audio") or [{}]
             # BDInfo lists its best track first, which can be a dub. A disc is named by its original, like a file.
-            audio_data = next((a for a in listed if original and _language(a.get("language")) == original), listed[0])
+            audio_data = listed[_original_track([a.get("language", "") for a in listed], meta.get("original_language"))]
             fmt = audio_data.get("codec", "Unknown")
             commercial = fmt
             additional = audio_data.get("atmos_why_you_be_like_this", "")
@@ -322,7 +322,8 @@ class MediaInfoHandler:
         # === Language Detection ===
         lang = ""
         if meta.get("original_language") and not is_silent:
-            original_lang = "zh" if original == "zh" else meta["original_language"].lower()
+            original_lang = meta["original_language"].lower()
+            original_lang = "zh" if original_lang == "cn" else original_lang  # TMDb's Cantonese
             chinese_codes = ["cmn", "yue", "nan", "hak", "wuu", "cjy", "gan", "hsn", "mnp", "cdo", "czh", "lzh", "zho"]
             languages = set()
             language_tracks = []
