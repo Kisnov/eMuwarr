@@ -71,6 +71,7 @@ se leen el catálogo y el perfil (cómo se añade un UNIT3D: [guía de trackers]
   - Los internacionales (DarkPeers, OnlyEncodes+, ReelFliX, InfinityHD).
 - **Lat-Team** sin subida real (`ids_checked` sigue en `false`, así que no se le sube): la cuenta de Gabriel no puede
   subir. Cuando pueda, releer los ids de `/torrents/create`, poner `ids_checked` a `true` y hacer una subida real.
+  Antes, `spanish_mark` debe leer también BDInfo: un Blu-ray no tiene MediaInfo y su nombre sale sin `[CAST]` ni `[SUBS]`.
 - **seedpool** queda fuera hasta que la cuenta de Gabriel llegue: solo suben MegaPool (12 meses y 25 TiB sembrando) y
   grupos por invitación.
 - **Panel con muchos trackers** (se espera a tener 20; decidido el 10/12): entonces no caben todos: elegir qué

@@ -235,7 +235,7 @@ def test_a_blu_ray_folder_is_described_by_its_main_playlist(monkeypatch, tmp_pat
     meta = run(processor._process_disc_type(meta, None))
 
     assert (meta["type"], meta["filename"], meta["resolution"]) == ("DISC", "Peli", "1080p")
-    assert handler.get_audio("u", meta, bdinfo)[:3] == ("DUAL", "DTS-HD MA 5.1", "5.1")
+    assert handler.get_audio("u", meta, bdinfo)[:3] == ("DUAL", "DD 2.0", "2.0")
 
 
 def test_the_screenshots_of_a_blu_ray_folder_are_timed_in_seconds(monkeypatch, tmp_path):
@@ -277,7 +277,21 @@ def test_without_mediainfo_the_audio_languages_of_an_iso_come_from_bdinfo(tmp_pa
 
     lang, _audio, chan, commentary, silent = mi.get_audio("u", {"original_language": "en", "year": "2020"}, bdinfo)
 
-    assert (lang, chan, commentary, silent) == ("DUAL", "7.1", False, False)  # BDInfo's own notation
+    assert (lang, chan, commentary, silent) == ("DUAL", "5.1", False, False)  # BDInfo's own notation
+
+
+@pytest.mark.parametrize("original, audio", [
+    ("ja", "LPCM 2.0"),        # BDInfo puts the dub with more channels first
+    ("fr", "DTS-HD MA 5.1"),   # the disc has no original track
+    (None, "DTS-HD MA 5.1"),
+])
+def test_a_blu_ray_is_named_by_its_original_audio(tmp_path, original, audio):
+    mi = object.__new__(MediaInfoHandler)
+    mi._cache, mi.base_dir = {}, tmp_path
+    bdinfo = {"audio": [{"language": "English", "codec": "DTS-HD Master Audio", "channels": "5.1"},
+                        {"language": "Japanese", "codec": "LPCM Audio", "channels": "2.0"}]}
+
+    assert mi.get_audio("u", {"original_language": original, "year": "2020"}, bdinfo)[1] == audio
 
 
 @pytest.fixture

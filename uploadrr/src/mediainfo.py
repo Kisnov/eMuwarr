@@ -271,7 +271,12 @@ class MediaInfoHandler:
             channel_layout = track.get("ChannelLayout", track.get("ChannelLayout_Original", ""))
 
         elif bdinfo:
-            audio_data = (bdinfo.get("audio") or [{}])[0]
+            listed = bdinfo.get("audio") or [{}]
+            original = (meta.get("original_language") or "").lower()
+            # BDInfo lists its best track first, which can be a dub. A disc is named by its original, like a file.
+            audio_data = next(
+                (a for a in listed if _bdinfo_audio_track(a.get("language", "")).get("Language_String2") == original), listed[0]
+            )
             fmt = audio_data.get("codec", "Unknown")
             commercial = fmt
             additional = audio_data.get("atmos_why_you_be_like_this", "")
