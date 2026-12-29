@@ -20,7 +20,7 @@ from src.utils import eventos
 from src.utils.console import console, log
 
 from .utils.loads import get_distributor, get_region, load_json
-from .utils.meta import find_largest_clpi, get_dvd_size, get_video_codec
+from .utils.meta import get_dvd_size, get_video_codec
 
 DEFAULT_OPTS: FrozenSet[tuple[str, FrozenSet[str]]] = frozenset()
 EXCLUDE_COUNTRY_LANG: FrozenSet[tuple[str, FrozenSet[str]]] = frozenset({("excludes", frozenset(["country", "language"]))})
@@ -124,11 +124,7 @@ class VideoProcessor:
         if meta["is_disc"] == "BDMV":
             video, meta["scene"], meta["imdb"] = await is_scene(meta["path"], meta.get("imdb"))
             meta["video"] = video
-            # An ISO has no CLPI that MediaInfo can open: everything comes from BDInfo (the tracker only gets its report).
-            if not meta.get("edit", False) and not meta["discs"][0].get("iso"):
-                clpi_path = await find_largest_clpi(meta["path"])
-                await self.mihandle.exportInfo(media_path=str(clpi_path), is_dir=False, uuid=meta["uuid"], export_text=True, bdmv=True)
-
+            # No MediaInfo of a clip: BDInfo reads the main playlist, and a clip can be an extra or hold tracks it hides.
             try:
                 title = meta["discs"][0]["bdinfo"]["title"]
                 guess_name = re.sub(r"Blu-ray™|-\s*|Vol\.\s*\d+", "", title).strip()

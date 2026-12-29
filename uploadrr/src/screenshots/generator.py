@@ -241,7 +241,7 @@ class ScreenshotGenerator:
         return {"main": all_screenshots[:screens], "episodes": {}}
 
     async def _generate_bdmv(self, meta, filename, uuid, bdinfo, num_screens):  # TODO Perfect this. NN to test on TV BDMV
-        file, length = self.get_main_m2ts_and_duration(meta, uuid)
+        file, length = self.get_main_m2ts_and_duration(meta)
         keyframe = "nokey" if ("VC-1" in bdinfo["video"][0]["codec"] or bdinfo["video"][0]["hdr_dv"]) else "none"
         ss_times = [img.get("ss_time") for img in meta.get("image_list", {}).get("main", []) if "ss_time" in img]
         if not ss_times or (len(ss_times) < num_screens):
@@ -663,7 +663,7 @@ class ScreenshotGenerator:
             raise ValueError(f"Duration {duration} seconds is too short for {source}")
         return duration
 
-    def get_main_m2ts_and_duration(self, meta: dict, uuid: str) -> Tuple[str, float]:
+    def get_main_m2ts_and_duration(self, meta: dict) -> Tuple[str, float]:
         """Returns the path and duration (in seconds) of the largest .m2ts file in a BD structure."""
         disc = meta["discs"][0]
         if disc.get("iso"):
@@ -680,20 +680,8 @@ class ScreenshotGenerator:
             raise FileNotFoundError(f"No .m2ts files found in {stream_path}")
 
         largest = max(m2ts_files, key=lambda p: p.stat().st_size)
-        cached = self.mihandle._cache.get(uuid)
-        duration = None
-        if cached:
-            for track in cached.get("media", {}).get("track", []):
-                if track.get("@type") == "Video" and "Duration" in track:
-                    duration = float(track["Duration"])
-                    break
-
-        if duration is None:
-            mi = MediaInfo.parse(str(largest))
-            for track in mi.tracks:
-                if track.track_type == "Video" and track.duration:
-                    duration = float(track.duration)
-                    break
+        videos = [t for t in MediaInfo.parse(str(largest)).tracks if t.track_type == "Video" and t.duration]
+        duration = float(videos[0].duration) / 1000 if videos else None  # MediaInfo gives milliseconds
 
         duration = self._checked_duration(duration, largest)
         log.debug(f"RETURNING LARGEST ({str(largest)}) + DURATION ({duration})")

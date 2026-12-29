@@ -72,7 +72,7 @@ def audio_languages(meta: Dict[str, Any]) -> List[str]:
     when a track doesn't say its own: it may be the original, and a tag that guesses is worse than none."""
     found: List[str] = []
     tracks = media_tracks(meta)
-    if not tracks:  # an ISO: its languages come from BDInfo ("Japanese")
+    if not tracks:  # a Blu-ray: its languages come from BDInfo ("Japanese")
         tracks = [{"@type": "Audio", "Language": track.get("language")}
                   for track in (meta.get("bdinfo") or {}).get("audio") or []]
     for track in tracks:

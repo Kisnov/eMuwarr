@@ -314,25 +314,6 @@ def get_video_codec(bdinfo: Dict) -> str:
     return codec
 
 
-def find_largest_clpi(disc_path: str):
-    """Find the largest .clpi file in BDMV/CLIPINF or BDMV/BACKUP/CLIPINF."""
-    base_path = Path(disc_path)
-    clpi_paths = [base_path / "BDMV" / "CLIPINF", base_path / "BDMV" / "BACKUP" / "CLIPINF"]
-
-    largest_clpi = None
-    max_size = 0
-
-    for clpi_dir in clpi_paths:
-        if clpi_dir.exists():
-            for clpi_file in clpi_dir.glob("*.clpi"):
-                file_size = clpi_file.stat().st_size
-                if file_size > max_size:
-                    max_size = file_size
-                    largest_clpi = clpi_file
-
-    return largest_clpi
-
-
 def get_dvd_size(discs):
     sizes = []
     dvd_sizes = []
