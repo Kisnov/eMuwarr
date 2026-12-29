@@ -9,7 +9,7 @@ guessit==4.5.5
 httpx==0.29.0
 imdbinfo==0.17.0
 Jinja2==3.1.6
-langcodes[data]==3.5.1
+langcodes[data]==3.5.2
 pillow==13.0.0
 psutil==7.2.2
 pyimgbox==1.0.7
