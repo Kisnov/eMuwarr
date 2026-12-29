@@ -20,14 +20,14 @@
     "@codecov/vite-plugin": "^2.0.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@typescript-eslint/parser": "8.76.0",
+    "@typescript-eslint/parser": "8.77.0",
     "@typescript/native": "npm:typescript@^7.0.2",
     "@vitejs/plugin-react": "^6.3.1",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "jsdom": "^31.3.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vite": "^8.4.3",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
   },
   "overrides": {
