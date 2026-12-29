@@ -181,7 +181,8 @@ file and a logo), not revived from git history.
 
 - A full Blu-ray (a folder with `BDMV`, or an `.iso`) gets its BDInfo report from go-bdinfo (`bdinfo` on `PATH`, pinned in
   the app image): `bdinfo <disc> --main -o tmp/<uuid>/BDINFO.txt`, the main playlist only. It is sent as `bdinfo` with
-  `mediainfo` empty. A Blu-ray (folder or ISO) has no MediaInfo; its screenshots come from `ffmpeg -i bluray:<iso>`.
+  `mediainfo` empty. Neither has MediaInfo. Screenshots come from the largest `.m2ts`,
+  or `ffmpeg -i bluray:<iso>`.
 - The `.torrent` is hashed with mkbrr when it is on `PATH` (the app image installs a pinned one), torf otherwise.
   The mkbrr result must list exactly the files torf would pick, or it is rebuilt with torf. When mkbrr warns of
   an incomplete season pack, `print` writes `Incomplete season pack: season N, missing episodes A, B`.
